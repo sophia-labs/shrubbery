@@ -12,18 +12,19 @@
  *
  * The descriptor runs in Node at build time, so it may read the environment (a
  * path to assets the extension does not vendor, say). An extension imports
- * packages by name as if it were Shrubbery's runtime package: `@shrubbery/*`,
- * lit, yjs, TipTap resolve to the very copies the shell uses, never to anything
- * in the extension's directory, so a TipTap extension it builds is one the
- * shell's editor accepts.
+ * packages by name as Shrubbery's runtime package would, or else as one of the
+ * `@shrubbery/*` packages the runtime depends on would (the editor kernel holds
+ * @tiptap/pm, say): lit, yjs, TipTap and `@shrubbery/*` resolve to the very
+ * copies the shell uses, never to anything in the extension's directory, so a
+ * TipTap extension it builds is one the shell's editor accepts.
  *
  * `virtual:shrubbery-shell-extensions` imports each entry statically and exports
  * the module namespaces, in the order the list names them. Unset, the list is
  * empty and the build is exactly the build without this plugin.
  */
 
-import { existsSync, realpathSync } from 'node:fs'
-import { isAbsolute, join, resolve, sep } from 'node:path'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { type Plugin, searchForWorkspaceRoot, type UserConfig } from 'vite'
 
@@ -31,7 +32,7 @@ const VIRTUAL_ID = 'virtual:shrubbery-shell-extensions'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 const DESCRIPTOR = 'shrubbery-extension.mjs'
 
-/** An extension's bare imports resolve as if this package imported them. */
+/** An extension's bare imports resolve as if this package (or a `@shrubbery/*` package it depends on) imported them. */
 const ANCHOR_PACKAGE = '@shrubbery/runtime'
 const isBare = (id: string) => !/^(\.{1,2}\/|\/|\0|[a-zA-Z]:)/.test(id) && !id.startsWith('virtual:')
 
@@ -68,6 +69,21 @@ export async function loadShellExtension(dir: string): Promise<ResolvedShellExte
   return { dir, entry, vite: descriptor.vite ?? {} }
 }
 
+/** The directory holding the package.json of the package `file` belongs to. */
+function packageDir(file: string): string {
+  let dir = dirname(file)
+  while (!existsSync(join(dir, 'package.json')) && dirname(dir) !== dir) dir = dirname(dir)
+  return dir
+}
+
+/** Where an extension's bare imports are resolved from: the anchor package, then its `@shrubbery/*` dependencies. */
+export function anchorImporters(anchorFile: string): string[] {
+  const dir = packageDir(anchorFile)
+  const shrubbery = join(dir, 'node_modules', '@shrubbery')
+  const dependencies = existsSync(shrubbery) ? readdirSync(shrubbery).sort().map(name => join(shrubbery, name, 'package.json')) : []
+  return [join(dir, 'package.json'), ...dependencies]
+}
+
 /** The virtual module's source: one static import per extension, in order. */
 export function shellExtensionsModule(extensions: readonly Pick<ResolvedShellExtension, 'entry'>[]): string {
   const imports = extensions.map((extension, index) => `import * as extension${index} from ${JSON.stringify(extension.entry)}`)
@@ -77,7 +93,7 @@ export function shellExtensionsModule(extensions: readonly Pick<ResolvedShellExt
 export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
   let extensions: ResolvedShellExtension[] = []
   let root = process.cwd()
-  let anchor: Promise<string | null> | null = null
+  let importers: Promise<string[]> | null = null
   return {
     name: 'shrubbery-shell-extensions',
     enforce: 'pre',
@@ -106,10 +122,15 @@ export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
     async resolveId(id, importer, options) {
       if (id === VIRTUAL_ID) return RESOLVED_ID
       if (!importer || !isBare(id) || !extensions.some(extension => importer.startsWith(`${extension.dir}${sep}`))) return null
-      anchor ??= this.resolve(ANCHOR_PACKAGE, join(root, 'index.html'), { skipSelf: true }).then(found => found?.id ?? null)
-      const from = await anchor
-      if (!from) throw new Error(`Shell extensions: ${ANCHOR_PACKAGE} does not resolve from ${root}`)
-      return this.resolve(id, from, { ...options, skipSelf: true })
+      importers ??= this.resolve(ANCHOR_PACKAGE, join(root, 'index.html'), { skipSelf: true }).then(found => {
+        if (!found) throw new Error(`Shell extensions: ${ANCHOR_PACKAGE} does not resolve from ${root}`)
+        return anchorImporters(found.id)
+      })
+      for (const from of await importers) {
+        const found = await this.resolve(id, from, { ...options, skipSelf: true })
+        if (found) return found
+      }
+      return null
     },
     load(id) {
       return id === RESOLVED_ID ? shellExtensionsModule(extensions) : null

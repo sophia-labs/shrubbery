@@ -72,11 +72,12 @@ describe('vite-shell-extensions', () => {
   })
 
   it('builds an extension whose packages resolve to the shell\'s own copies', async () => {
-    // @tiptap/core is not in this app's node_modules: it resolves only as @shrubbery/runtime resolves it.
+    // Neither TipTap package is in this app's node_modules: @tiptap/core resolves as @shrubbery/runtime
+    // resolves it, @tiptap/pm as the editor kernel (a runtime dependency) does.
     const extension = extensionDir("export default { entry: './src/index.ts' }\n")
     writeFileSync(
       join(extension, 'src/index.ts'),
-      "import { Extension } from '@tiptap/core'\nimport { html } from 'lit'\nexport const probe = Extension.create({ name: 'shellExtensionProbe' })\nexport const view = html`<p>probe</p>`\nexport function register() {}\n",
+      "import { Extension } from '@tiptap/core'\nimport { PluginKey } from '@tiptap/pm/state'\nimport { html } from 'lit'\nexport const probe = Extension.create({ name: 'shellExtensionProbe' })\nexport const key = new PluginKey('shellExtensionKey')\nexport const view = html`<p>probe</p>`\nexport function register() {}\n",
     )
     mkdirSync(FIXTURES, { recursive: true })
     const root = mkdtempSync(join(FIXTURES, 'root-'))
@@ -92,5 +93,6 @@ describe('vite-shell-extensions', () => {
     })) as Rollup.RollupOutput
     const code = output.output.filter(chunk => chunk.type === 'chunk').map(chunk => chunk.code).join('\n')
     expect(code).toContain('shellExtensionProbe')
+    expect(code).toContain('shellExtensionKey')
   }, 120_000)
 })
