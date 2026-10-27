@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Plugin, UserConfig } from 'vite'
+import { build, type Plugin, type Rollup, type UserConfig } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   loadShellExtension,
@@ -33,7 +33,7 @@ describe('vite-shell-extensions', () => {
   it('names nothing when SHRUBBERY_EXTENSIONS is unset, and the module exports an empty list', async () => {
     const plugin = shellExtensions({})
     expect(await hook(plugin, 'config')()).toEqual({})
-    expect(hook(plugin, 'resolveId')('virtual:shrubbery-shell-extensions')).toBe('\0virtual:shrubbery-shell-extensions')
+    expect(await hook(plugin, 'resolveId')('virtual:shrubbery-shell-extensions')).toBe('\0virtual:shrubbery-shell-extensions')
     expect(hook(plugin, 'load')('\0virtual:shrubbery-shell-extensions')).toBe('export default []\n')
   })
 
@@ -56,18 +56,41 @@ describe('vite-shell-extensions', () => {
     )
   })
 
-  it('merges each descriptor into the build: shared packages deduped, aliases kept, its directory served', async () => {
+  it('merges each descriptor into the build: its dedupe and aliases kept, its directory served', async () => {
     const one = extensionDir(
       "export default { entry: './src/index.ts', vite: { resolve: { alias: { '@machine': '/opt/machine' }, dedupe: ['codemirror'] } } }\n",
     )
     const two = extensionDir("export default { entry: './src/index.ts' }\n")
     const plugin = shellExtensions({ SHRUBBERY_EXTENSIONS: `${one}, ${two}` })
     const config = (await hook(plugin, 'config')()) as UserConfig
-    expect(config.resolve?.dedupe).toEqual(expect.arrayContaining(['lit', 'yjs', '@tiptap/pm', 'codemirror']))
+    expect(config.resolve?.dedupe).toEqual(['codemirror'])
     expect(config.resolve?.alias).toEqual([{ find: '@machine', replacement: '/opt/machine' }])
     expect(config.server?.fs?.allow).toEqual(expect.arrayContaining([one, two]))
     expect(hook(plugin, 'load')('\0virtual:shrubbery-shell-extensions')).toBe(
       `import * as extension0 from ${JSON.stringify(join(one, 'src/index.ts'))}\nimport * as extension1 from ${JSON.stringify(join(two, 'src/index.ts'))}\nexport default [extension0, extension1]\n`,
     )
   })
+
+  it('builds an extension whose packages resolve to the shell\'s own copies', async () => {
+    // @tiptap/core is not in this app's node_modules: it resolves only as @shrubbery/runtime resolves it.
+    const extension = extensionDir("export default { entry: './src/index.ts' }\n")
+    writeFileSync(
+      join(extension, 'src/index.ts'),
+      "import { Extension } from '@tiptap/core'\nimport { html } from 'lit'\nexport const probe = Extension.create({ name: 'shellExtensionProbe' })\nexport const view = html`<p>probe</p>`\nexport function register() {}\n",
+    )
+    mkdirSync(FIXTURES, { recursive: true })
+    const root = mkdtempSync(join(FIXTURES, 'root-'))
+    made.push(root)
+    writeFileSync(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>\n')
+    writeFileSync(join(root, 'main.js'), "import extensions from 'virtual:shrubbery-shell-extensions'\nconsole.log(extensions.map(e => e.probe.name))\n")
+    const output = (await build({
+      configFile: false,
+      root,
+      logLevel: 'silent',
+      plugins: [shellExtensions({ SHRUBBERY_EXTENSIONS: extension })],
+      build: { write: false, minify: false },
+    })) as Rollup.RollupOutput
+    const code = output.output.filter(chunk => chunk.type === 'chunk').map(chunk => chunk.code).join('\n')
+    expect(code).toContain('shellExtensionProbe')
+  }, 120_000)
 })

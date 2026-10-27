@@ -12,16 +12,18 @@
  *
  * The descriptor runs in Node at build time, so it may read the environment (a
  * path to assets the extension does not vendor, say). An extension imports
- * Shrubbery's packages by name; they resolve from this app, never from the
- * extension's directory, so there is one copy of each (lit, yjs, TipTap, …).
+ * packages by name as if it were Shrubbery's runtime package: `@shrubbery/*`,
+ * lit, yjs, TipTap resolve to the very copies the shell uses, never to anything
+ * in the extension's directory, so a TipTap extension it builds is one the
+ * shell's editor accepts.
  *
  * `virtual:shrubbery-shell-extensions` imports each entry statically and exports
  * the module namespaces, in the order the list names them. Unset, the list is
  * empty and the build is exactly the build without this plugin.
  */
 
-import { existsSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { type Plugin, searchForWorkspaceRoot, type UserConfig } from 'vite'
 
@@ -29,8 +31,9 @@ const VIRTUAL_ID = 'virtual:shrubbery-shell-extensions'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 const DESCRIPTOR = 'shrubbery-extension.mjs'
 
-/** Packages every extension shares with the shell: they must resolve to the shell's own copies. */
-const SHARED = ['lit', 'yjs', 'y-protocols', '@tiptap/core', '@tiptap/pm']
+/** An extension's bare imports resolve as if this package imported them. */
+const ANCHOR_PACKAGE = '@shrubbery/runtime'
+const isBare = (id: string) => !/^(\.{1,2}\/|\/|\0|[a-zA-Z]:)/.test(id) && !id.startsWith('virtual:')
 
 export interface ShellExtensionDescriptor {
   readonly entry: string
@@ -54,6 +57,8 @@ export function shellExtensionDirs(value: string | undefined): string[] {
 }
 
 export async function loadShellExtension(dir: string): Promise<ResolvedShellExtension> {
+  // Real paths: the importers Vite hands resolveId are real paths, and they are matched against this.
+  dir = realpathSync(dir)
   const module = await import(pathToFileURL(join(dir, DESCRIPTOR)).href) as { default?: ShellExtensionDescriptor }
   const descriptor = module.default
   if (!descriptor || typeof descriptor.entry !== 'string')
@@ -71,6 +76,8 @@ export function shellExtensionsModule(extensions: readonly Pick<ResolvedShellExt
 
 export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
   let extensions: ResolvedShellExtension[] = []
+  let root = process.cwd()
+  let anchor: Promise<string | null> | null = null
   return {
     name: 'shrubbery-shell-extensions',
     enforce: 'pre',
@@ -80,7 +87,7 @@ export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
       const fragments = extensions.map(extension => extension.vite)
       return {
         resolve: {
-          dedupe: [...SHARED, ...fragments.flatMap(fragment => fragment.resolve?.dedupe ?? [])],
+          dedupe: fragments.flatMap(fragment => fragment.resolve?.dedupe ?? []),
           alias: fragments.flatMap(fragment => {
             const alias = fragment.resolve?.alias
             if (!alias) return []
@@ -93,8 +100,16 @@ export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
         server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), ...extensions.map(extension => extension.dir)] } },
       }
     },
-    resolveId(id) {
-      return id === VIRTUAL_ID ? RESOLVED_ID : null
+    configResolved(config) {
+      root = config.root
+    },
+    async resolveId(id, importer, options) {
+      if (id === VIRTUAL_ID) return RESOLVED_ID
+      if (!importer || !isBare(id) || !extensions.some(extension => importer.startsWith(`${extension.dir}${sep}`))) return null
+      anchor ??= this.resolve(ANCHOR_PACKAGE, join(root, 'index.html'), { skipSelf: true }).then(found => found?.id ?? null)
+      const from = await anchor
+      if (!from) throw new Error(`Shell extensions: ${ANCHOR_PACKAGE} does not resolve from ${root}`)
+      return this.resolve(id, from, { ...options, skipSelf: true })
     },
     load(id) {
       return id === RESOLVED_ID ? shellExtensionsModule(extensions) : null
