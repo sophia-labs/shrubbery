@@ -1,5 +1,6 @@
 import { isEnabled, localFeatureOptIns } from '@shrubbery/source/features'
 import { sophiaAppHref } from '@shrubbery/components/sophia-suite'
+import { shellExtensionRoutes } from './shell-extensions.js'
 
 /**
  * The Garden app picker's link to the standalone Hoja notes app (/hoja/).
@@ -32,6 +33,8 @@ export interface SuiteAppLink {
   readonly label: string
   readonly icon: string
   readonly href: string
+  readonly description?: string
+  readonly stage?: string
 }
 
 export interface SuiteAppLinksInput extends HojaSuiteHrefInput {
@@ -71,7 +74,27 @@ export function suiteAppLinks(input: SuiteAppLinksInput): SuiteAppLink[] {
   if (hoja && !shell.has('hoja')) {
     links.push({ id: 'hoja', label: 'Hoja', icon: 'leaf', href: sophiaAppHref(hoja, input.graphId) })
   }
+  // Extension apps need no gate here: a build carries one only when it chose to (shell-extensions.ts).
+  for (const extension of shellExtensionRoutes()) {
+    if (shell.has(extension.id)) continue
+    links.push({
+      id: extension.id,
+      label: extension.label,
+      icon: extension.icon,
+      href: sophiaAppHref(`/${extension.id}`, input.graphId),
+      ...(extension.description ? { description: extension.description } : {}),
+      ...(extension.stage ? { stage: extension.stage } : {}),
+    })
+  }
   return links
+}
+
+/** An extension route's links: Garden (back into the same workspace) and the suite's other apps. */
+export function extensionRouteAppLinks(input: SuiteAppLinksInput, id: string): SuiteAppLink[] {
+  return [
+    { id: 'garden', label: 'Garden', icon: 'sprout', href: sophiaAppHref('/', input.graphId) },
+    ...suiteAppLinks({ ...input, shellApps: ['garden', id] }),
+  ]
 }
 
 /**

@@ -31,6 +31,8 @@ import { localeSource, t as msg } from '@shrubbery/nucleus'
 //    theme → skin CSS. One import gives the chrome its --mn-* values + the
 //    [data-skin]/[data-theme] skin/theme blocks. Backend-free.
 import '@shrubbery/tokens/tokens.css'
+// The build's shell extensions register before any route is detected (cell/shell-extensions.ts).
+import './cell/shell-extensions-boot.js'
 import {
   applySkinTheme,
   effectiveTheme,
@@ -638,7 +640,7 @@ import { makeStarterStartupNotice } from './cell/new-user-starter-notice.js'
 import { redeemShareLinkFromLocation, showShareLinkLanding } from './cell/share-link-redemption.js'
 import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
 import { withGrapevineWorkspace } from './cell/grapevine-workspace.js'
-import { choreographRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
+import { choreographRouteAppLinks, extensionRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
 import { flowAppEnabled, withFlowWorkspace } from './cell/flow-workspace.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
 import type { MnGrapevinePane } from './cell/grapevine-pane.js'
@@ -13092,7 +13094,11 @@ function organismAppRouteOptions(
   onClose?: (route: OrganismAppRoute) => void,
 ): MountOrganismAppRouteOptions {
   const detectedRoute = detectOrganismAppRoute(location)
-  const contract = deploymentContract ?? (detectedRoute?.kind === 'home' || detectedRoute?.kind === 'choreograph' ? createLocalGardendContract() : null)
+  const contract = deploymentContract ?? (
+    detectedRoute?.kind === 'home' || detectedRoute?.kind === 'choreograph' || detectedRoute?.kind === 'extension'
+      ? createLocalGardendContract()
+      : null
+  )
   // Home is itself a route, but its real local contract must remain available
   // when Account Settings opens over it without rebooting the document.
   if (!deploymentContract && detectedRoute?.kind === 'home' && contract) deploymentContract = contract
@@ -13114,6 +13120,15 @@ function organismAppRouteOptions(
         dev: import.meta.env.DEV,
         graphId,
       }),
+      extensionContract: contract,
+      extensionGraphId: currentGraphId,
+      extensionAppLinks: (graphId: string, id: string) => extensionRouteAppLinks({
+        deploymentMode: deploymentConfig.mode,
+        userId: hostedAuthSession?.userId() ?? null,
+        env: import.meta.env,
+        dev: import.meta.env.DEV,
+        graphId,
+      }, id),
       gardenHomeService: createGardenHomeService(contract),
     } : {}),
     ...(hostedAuthSession ? {

@@ -1,0 +1,103 @@
+/**
+ * vite-shell-extensions.ts — compiles a build's shell extensions in
+ * (src/cell/shell-extensions.ts says what an extension may register).
+ *
+ * `SHRUBBERY_EXTENSIONS` is a comma-separated list of absolute directories, each
+ * holding a `shrubbery-extension.mjs` descriptor:
+ *
+ *   export default {
+ *     entry: './src/index.ts',   // the module that exports register(host), relative to the directory
+ *     vite: { resolve: { alias: { … }, dedupe: [ … ] } },   // optional: merged into this build's config
+ *   }
+ *
+ * The descriptor runs in Node at build time, so it may read the environment (a
+ * path to assets the extension does not vendor, say). An extension imports
+ * Shrubbery's packages by name; they resolve from this app, never from the
+ * extension's directory, so there is one copy of each (lit, yjs, TipTap, …).
+ *
+ * `virtual:shrubbery-shell-extensions` imports each entry statically and exports
+ * the module namespaces, in the order the list names them. Unset, the list is
+ * empty and the build is exactly the build without this plugin.
+ */
+
+import { existsSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { type Plugin, searchForWorkspaceRoot, type UserConfig } from 'vite'
+
+const VIRTUAL_ID = 'virtual:shrubbery-shell-extensions'
+const RESOLVED_ID = `\0${VIRTUAL_ID}`
+const DESCRIPTOR = 'shrubbery-extension.mjs'
+
+/** Packages every extension shares with the shell: they must resolve to the shell's own copies. */
+const SHARED = ['lit', 'yjs', 'y-protocols', '@tiptap/core', '@tiptap/pm']
+
+export interface ShellExtensionDescriptor {
+  readonly entry: string
+  readonly vite?: UserConfig
+}
+
+export interface ResolvedShellExtension {
+  readonly dir: string
+  readonly entry: string
+  readonly vite: UserConfig
+}
+
+/** The directories `SHRUBBERY_EXTENSIONS` names; each must be absolute and hold a descriptor. */
+export function shellExtensionDirs(value: string | undefined): string[] {
+  const dirs = (value ?? '').split(',').map(part => part.trim()).filter(Boolean)
+  for (const dir of dirs) {
+    if (!isAbsolute(dir)) throw new Error(`SHRUBBERY_EXTENSIONS: "${dir}" is not an absolute path`)
+    if (!existsSync(join(dir, DESCRIPTOR))) throw new Error(`SHRUBBERY_EXTENSIONS: ${dir} has no ${DESCRIPTOR}`)
+  }
+  return dirs
+}
+
+export async function loadShellExtension(dir: string): Promise<ResolvedShellExtension> {
+  const module = await import(pathToFileURL(join(dir, DESCRIPTOR)).href) as { default?: ShellExtensionDescriptor }
+  const descriptor = module.default
+  if (!descriptor || typeof descriptor.entry !== 'string')
+    throw new Error(`${join(dir, DESCRIPTOR)} must export default { entry }`)
+  const entry = resolve(dir, descriptor.entry)
+  if (!existsSync(entry)) throw new Error(`${join(dir, DESCRIPTOR)}: entry ${entry} does not exist`)
+  return { dir, entry, vite: descriptor.vite ?? {} }
+}
+
+/** The virtual module's source: one static import per extension, in order. */
+export function shellExtensionsModule(extensions: readonly Pick<ResolvedShellExtension, 'entry'>[]): string {
+  const imports = extensions.map((extension, index) => `import * as extension${index} from ${JSON.stringify(extension.entry)}`)
+  return [...imports, `export default [${extensions.map((_, index) => `extension${index}`).join(', ')}]`, ''].join('\n')
+}
+
+export function shellExtensions(env: NodeJS.ProcessEnv = process.env): Plugin {
+  let extensions: ResolvedShellExtension[] = []
+  return {
+    name: 'shrubbery-shell-extensions',
+    enforce: 'pre',
+    async config() {
+      extensions = await Promise.all(shellExtensionDirs(env.SHRUBBERY_EXTENSIONS).map(loadShellExtension))
+      if (!extensions.length) return {}
+      const fragments = extensions.map(extension => extension.vite)
+      return {
+        resolve: {
+          dedupe: [...SHARED, ...fragments.flatMap(fragment => fragment.resolve?.dedupe ?? [])],
+          alias: fragments.flatMap(fragment => {
+            const alias = fragment.resolve?.alias
+            if (!alias) return []
+            return Array.isArray(alias)
+              ? alias
+              : Object.entries(alias as Record<string, string>).map(([find, replacement]) => ({ find, replacement }))
+          }),
+        },
+        // Setting `allow` replaces Vite's default, so the workspace root stays on the list.
+        server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), ...extensions.map(extension => extension.dir)] } },
+      }
+    },
+    resolveId(id) {
+      return id === VIRTUAL_ID ? RESOLVED_ID : null
+    },
+    load(id) {
+      return id === RESOLVED_ID ? shellExtensionsModule(extensions) : null
+    },
+  }
+}
