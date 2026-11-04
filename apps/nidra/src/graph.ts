@@ -38,6 +38,9 @@ export function siteTriples(site: SiteSource): Triple[] {
   const p = site.product
   add(PRODUCT_IRI, RDF_TYPE, iri(nid('Product')))
   add(PRODUCT_IRI, DCT_TITLE, lit(p.title))
+  add(PRODUCT_IRI, nid('pitch'), lit(p.pitch))
+  add(PRODUCT_IRI, nid('cta'), lit(p.cta))
+  add(PRODUCT_IRI, nid('platformNote'), lit(p.platformNote))
   add(PRODUCT_IRI, nid('tagline'), lit(p.tagline))
   add(PRODUCT_IRI, DCT_DESCRIPTION, lit(p.description))
   add(PRODUCT_IRI, nid('status'), lit(p.status))

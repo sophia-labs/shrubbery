@@ -7,7 +7,8 @@
  * `dcterms:`; the layouts are the graph's `:ux:config` (`ux:layoutJson`, the
  * Koch and Ovillo pattern).
  *
- *   nid:Product   dcterms:title, nid:tagline, dcterms:description, nid:status,
+ *   nid:Product   dcterms:title, nid:pitch, nid:cta, nid:platformNote, nid:tagline,
+ *                 dcterms:description, nid:status,
  *                 nid:statusNote, nid:contactLabel, nid:contactEmail,
  *                 nid:contactSubject, nid:legal, nid:copyright, nid:checksums
  *   nid:Page      dcterms:title, nid:path, nid:position, nid:navLabel,

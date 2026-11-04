@@ -41,10 +41,11 @@ describe('the layouts', () => {
     for (const route of ROUTE_NAMES) expect(validateNidraLayout(layouts.docs[route]).ok).toBe(true)
   })
 
-  it('open the home page with the hero, offer the download second and end on the waitlist', () => {
+  it('open the home page with the Download hero, then what Nidra is, then the files, and end on the waitlist', () => {
     const cells = pageCells(layouts, 'home')
     expect(cells[0]!.faceId).toBe(NIDRA_FACE_IDS.hero)
-    expect(cells[1]!.faceId).toBe(NIDRA_FACE_IDS.downloads)
+    expect(cells[1]!.faceId).toBe(NIDRA_FACE_IDS.about)
+    expect(cells[2]!.faceId).toBe(NIDRA_FACE_IDS.downloads)
     expect(cells.at(-1)!.faceId).toBe(NIDRA_FACE_IDS.waitlist)
   })
 

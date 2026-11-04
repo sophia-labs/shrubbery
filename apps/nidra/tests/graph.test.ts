@@ -68,7 +68,7 @@ describe('the model', () => {
     expect(model.downloads.map((d) => [d.fileName, d.bytes, d.sha256, d.href])).toEqual(DOWNLOADS.map((d) => [d.fileName, d.bytes, d.sha256, `/download/${d.fileName}`]))
     expect(model.product.checksumsHref).toBe(`/download/${CHECKSUMS_FILE}`)
     for (const d of model.downloads) expect(d.sha256).toMatch(/^[0-9a-f]{64}$/)
-    expect(formatBytes(11578407)).toBe('11.6 MB')
+    expect(formatBytes(11580563)).toBe('11.6 MB')
   })
 
   it('says each file’s license beside it, with the license text linked', () => {

@@ -23,6 +23,7 @@ export const UX_LAYOUT_DOCUMENT = `${UX_NS}LayoutDocument`
 /** The site's closed face catalogue: the faces a graph-authored Nidra layout may name. */
 export const NIDRA_FACE_IDS = Object.freeze({
   hero: 'nidra.hero.v1',
+  about: 'nidra.about.v1',
   pageHead: 'nidra.page-head.v1',
   prose: 'nidra.prose.v1',
   cards: 'nidra.cards.v1',
@@ -79,6 +80,7 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
   const docs: Record<NidraRouteName, LayoutDocument> = {
     home: pageDoc('home', [
       cell('hero', F.hero, PRODUCT_IRI),
+      cell('about', F.about, PRODUCT_IRI),
       cell('download', F.downloads, s('home-download')),
       cell('graph', F.prose, s('home-graph')),
       cell('agent', F.prose, s('home-agent')),

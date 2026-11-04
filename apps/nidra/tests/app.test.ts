@@ -80,14 +80,18 @@ describe('nidra-site', () => {
     const root = await settle(await mount('/'))
     const hero = root.querySelector('[data-face="hero"]')!
     expect(hero.querySelector('.wordmark')?.textContent?.trim()).toBe('Nidra')
-    expect(hero.textContent).toContain('Coming soon')
-    const actions = [...hero.querySelectorAll('mn-button')].map((b) => b.getAttribute('href'))
-    expect(actions).toEqual(['/download', '/#waitlist'])
+    expect(hero.querySelector('.pitch')?.textContent).toBe('We made Auto Ontology nice, and truly a graph.')
+    // One call to action: Download, with where it runs under it.
+    expect([...hero.querySelectorAll('mn-button')].map((b) => [b.getAttribute('href'), (b as unknown as { label: string }).label])).toEqual([['/download', 'Download']])
+    expect(hero.querySelector('.platform-note')?.textContent).toMatch(/macOS, Linux or Windows.*x86-64.*Apple Silicon/)
+    const about = root.querySelector('[data-face="about"]')!
+    expect(about.textContent).toContain('Connect a SQL warehouse and Nidra profiles its tables and columns')
+    expect(about.textContent).toContain('Hosted Nidra is coming soon')
     const files = [...root.querySelectorAll('[data-face="downloads"] .file')]
     expect(files.length).toBe(2)
     expect(files.map((f) => f.querySelector('.sha-value')?.textContent)).toEqual([
-      '61d92d241aef96f90e8dc446d58b5d773742de5a3d87f7339d0a3b03dced415b',
-      'b66d54d5b15cd68f92661381605ab1d00a1c819c1fe8bf03720c0f4d2609fc02',
+      '8f66b50ab4c05081348959af4cf091a449ed50d5dcde8b1bed75af3899232a68',
+      '395a87dfafa913c3fe70468932fc34ca7671195018831b4dea08a444fc6eee20',
     ])
     const licenses = files.map((f) => [...f.querySelectorAll('.file-license a')].map((a) => a.getAttribute('href')))
     expect(licenses[0]).toEqual(['https://www.apache.org/licenses/LICENSE-2.0'])

@@ -204,7 +204,7 @@ export class NidraSite extends LitElement {
         radial-gradient(1.5px 1.5px at 48% 86%, color-mix(in srgb, var(--mn-band-text) 40%, transparent), transparent);
       opacity: var(--nidra-stars, 0.9);
     }
-    .hero-copy { position: relative; z-index: 1; max-width: 760px; }
+    .hero-copy { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -225,17 +225,17 @@ export class NidraSite extends LitElement {
       display: flex;
       align-items: center;
       gap: 18px;
-      margin: 0 0 18px;
+      margin: 0 0 22px;
       font-size: clamp(3.5rem, 2.4rem + 6vw, 6.5rem);
       line-height: 0.95;
       font-weight: 400;
       color: var(--mn-band-text);
     }
     .wordmark-mark { flex: none; width: 0.62em; height: 0.62em; color: var(--mn-band-accent); filter: drop-shadow(0 0 22px color-mix(in srgb, var(--mn-band-accent) 55%, transparent)); }
-    .tagline { margin: 0 0 22px; font-family: var(--mn-font-display, Georgia, serif); font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem); line-height: 1.3; color: var(--mn-band-text); }
-    .desc { margin: 0 0 18px; max-width: 64ch; font-size: 1.0625rem; line-height: 1.7; color: var(--mn-band-text-muted); }
-    .status-note { margin: 0 0 30px; font-size: 1rem; color: var(--mn-band-text); }
-    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .pitch { margin: 0 0 34px; max-width: 30ch; font-family: var(--mn-font-display, Georgia, serif); font-size: clamp(1.375rem, 1.1rem + 1.2vw, 2rem); line-height: 1.3; color: var(--mn-band-text); }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .actions mn-button { --mn-button-hit-size: 52px; }
+    .platform-note { margin: 18px 0 0; max-width: 52ch; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-band-text-muted); }
     .page-head { padding: clamp(44px, 7vw, 80px) 0 clamp(36px, 5vw, 56px); }
     .page-head .display { color: var(--mn-band-text); }
     .lede { margin: 16px 0 0; max-width: 62ch; font-size: 1.1875rem; line-height: 1.6; color: var(--mn-band-text-muted); }

@@ -12,6 +12,9 @@ import { DCT_DESCRIPTION, DCT_TITLE, NID, PRODUCT_IRI, RDF_TYPE, nid } from './v
 export interface SiteProduct {
   readonly iri: string
   readonly title: string
+  readonly pitch: string
+  readonly cta: string
+  readonly platformNote: string
   readonly tagline: string
   readonly description: string
   readonly status: string
@@ -125,6 +128,9 @@ export function parseSite(triples: readonly Triple[]): SiteModel {
   const product: SiteProduct = {
     iri: PRODUCT_IRI,
     title: one(PRODUCT_IRI, DCT_TITLE),
+    pitch: one(PRODUCT_IRI, nid('pitch')),
+    cta: one(PRODUCT_IRI, nid('cta')),
+    platformNote: one(PRODUCT_IRI, nid('platformNote')),
     tagline: one(PRODUCT_IRI, nid('tagline')),
     description: one(PRODUCT_IRI, DCT_DESCRIPTION),
     status: one(PRODUCT_IRI, nid('status')),

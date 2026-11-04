@@ -59,21 +59,34 @@ function head(s: SiteSection, level: 'h1' | 'h2' = 'h2'): TemplateResult {
 
 // ── The faces ───────────────────────────────────────────────────────────────
 
+/** The opening: the name, one line, one Download button, where it runs. */
 function heroFace(v: FaceValue): TemplateResult {
   const p = v.model.product
   return html`<section class="face band hero" data-face="hero" aria-labelledby="nidra-name">
-    <div class="wrap hero-grid">
+    <div class="wrap">
       <div class="hero-copy">
-        <p class="status-pill"><span class="pill-dot" aria-hidden="true"></span>Hosted Nidra · ${p.status}</p>
         <h1 class="wordmark" id="nidra-name">${mark(56, 'wordmark-mark')}<span>${p.title}</span></h1>
-        <p class="tagline">${p.tagline}</p>
-        <p class="desc">${p.description}</p>
-        <p class="status-note">${p.statusNote}</p>
+        <p class="pitch">${p.pitch}</p>
         <div class="actions">
-          <mn-button href="/download" variant="primary" size="lg" icon="download" label="Download the local edition"></mn-button>
-          <mn-button href="/#waitlist" variant="secondary" size="lg" icon="mail" label="Join the waitlist"></mn-button>
+          <mn-button href="/download" variant="primary" size="lg" icon="download" label=${p.cta || 'Download'}></mn-button>
         </div>
+        ${p.platformNote ? html`<p class="platform-note">${p.platformNote}</p>` : nothing}
       </div>
+    </div>
+  </section>`
+}
+
+/** What Nidra is: the tagline, the description, and where hosted Nidra stands. */
+function aboutFace(v: FaceValue): TemplateResult {
+  const p = v.model.product
+  return html`<section class="face" data-face="about">
+    <div class="wrap narrow">
+      <header class="section-head">
+        <p class="kicker">What Nidra is</p>
+        <h2 class="heading">${p.tagline}</h2>
+      </header>
+      <p class="prose">${p.description}</p>
+      <p class="prose">${p.statusNote} <a href="/#waitlist">Join the waitlist</a>.</p>
     </div>
   </section>`
 }
@@ -270,6 +283,7 @@ const PAGE = `${SITE_ORIGIN}/id/page/`
 
 export const NIDRA_FACE_CATALOGUE: readonly WorkspaceBoundFaceDefinition[] = [
   face(NIDRA_FACE_IDS.hero, acceptsIri(PRODUCT_IRI), heroFace),
+  face(NIDRA_FACE_IDS.about, acceptsIri(PRODUCT_IRI), aboutFace),
   face(NIDRA_FACE_IDS.pageHead, acceptsIri(PAGE), pageHeadFace),
   face(NIDRA_FACE_IDS.prose, acceptsIri(SECTION), proseFace),
   face(NIDRA_FACE_IDS.cards, acceptsIri(SECTION), cardsFace),

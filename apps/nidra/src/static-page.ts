@@ -30,13 +30,20 @@ const prose = (body: string): string => paragraphs(body).map((p) => `<p>${inline
 function sectionHtml(model: SiteModel, cell: Cell): string {
   const F = NIDRA_FACE_IDS
   const p = model.product
-  if (cell.iri === PRODUCT_IRI) {
+  if (cell.iri === PRODUCT_IRI && cell.faceId === F.hero) {
     return `<section class="static-hero">
 <h1>${escapeHtml(p.title)}</h1>
-<p class="static-tagline">${escapeHtml(p.tagline)}</p>
+<p class="static-tagline">${escapeHtml(p.pitch)}</p>
+<p><a href="/download">${escapeHtml(p.cta || 'Download')}</a></p>
+<p>${escapeHtml(p.platformNote)}</p>
+</section>`
+  }
+  if (cell.iri === PRODUCT_IRI) {
+    return `<section>
+<p class="static-kicker">What Nidra is</p>
+<h2>${escapeHtml(p.tagline)}</h2>
 <p>${escapeHtml(p.description)}</p>
-<p><strong>Hosted Nidra: ${escapeHtml(p.status)}.</strong> ${escapeHtml(p.statusNote)}</p>
-<p><a href="/download">Download the local edition</a> · <a href="#waitlist">Join the waitlist</a></p>
+<p>${escapeHtml(p.statusNote)} <a href="#waitlist">Join the waitlist</a>.</p>
 </section>`
   }
   const page = model.pages.find((candidate) => candidate.iri === cell.iri)
@@ -91,7 +98,8 @@ ${pageCells(layouts, route).map((cell) => sectionHtml(model, cell)).filter(Boole
 
 function sectionMarkdown(model: SiteModel, cell: Cell): string {
   const p = model.product
-  if (cell.iri === PRODUCT_IRI) return `> ${p.tagline}\n\n${p.description}\n\nHosted Nidra: ${p.status}. ${p.statusNote}`
+  if (cell.iri === PRODUCT_IRI && cell.faceId === NIDRA_FACE_IDS.hero) return `> ${p.pitch}\n\n[${p.cta || 'Download'}](https://nidra.computer/download). ${p.platformNote}`
+  if (cell.iri === PRODUCT_IRI) return `### ${p.tagline}\n\n${p.description}\n\nHosted Nidra: ${p.status}. ${p.statusNote}`
   const page = model.pages.find((candidate) => candidate.iri === cell.iri)
   if (page) return page.lede
   const s = model.sectionByIri.get(cell.iri)
