@@ -84,7 +84,6 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
       cell('gardend-more', F.prose, s('home-gardend-more')),
       cell('about', F.about, PRODUCT_IRI),
       cell('download', F.downloads, s('home-download')),
-      cell('graph', F.prose, s('home-graph')),
       cell('agent', F.prose, s('home-agent')),
       cell('capabilities', F.cards, s('home-capabilities')),
       cell('local', F.commands, s('home-local')),

@@ -179,7 +179,7 @@ export const SECTIONS: readonly SectionContent[] = [
     title: 'What the graph is, for people who do not care about graphs',
     body: [
       'Auto Ontology started with Neo4j and ported to Postgres; we keep it inside something richer than Neo4j, and even richer than most RDF graphs.',
-      'The catalog was always a graph: databases contain schemas, schemas contain tables, tables contain columns, and columns point at each other through foreign keys and joins. What changed is where it is kept.',
+      'The catalog was always a graph: databases contain schemas, schemas contain tables, tables contain columns, columns point at each other through foreign keys and joins, and a glossary term points at the columns that represent it and the SQL that computes it. What changed is where it is kept.',
     ].join('\n\n'),
     items: [
       {
@@ -195,7 +195,7 @@ export const SECTIONS: readonly SectionContent[] = [
       {
         icon: 'nidra',
         title: 'Now: gardend',
-        body: 'Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads.',
+        body: 'Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres.',
       },
     ],
   },
@@ -220,16 +220,6 @@ export const SECTIONS: readonly SectionContent[] = [
     kicker: 'Download',
     title: 'The local edition',
     body: 'Nidra runs on your machine with Docker Compose. Two files: the engine source with its compose file, and the gardend image. Check them against their SHA-256 before you run them.',
-  },
-  {
-    slug: 'home-graph',
-    page: 'home',
-    kicker: 'Why a graph',
-    title: 'Why the ontology lives in a graph',
-    body: [
-      'Auto Ontology keeps its catalog and its glossary as rows in Postgres. Nidra keeps the same records in gardend, the Sophia engine: the catalog, the glossary, the SQL attributes and the vector index are one RDF graph, and there is no Postgres.',
-      'It is the shape this data already has. Tables contain columns, columns join, a term points at the columns that represent it and at the SQL that computes it. In a graph those links are the data: you can follow them with SPARQL, and people and agents can read, correct and extend the same graph the agent answers from.',
-    ].join('\n\n'),
   },
   {
     slug: 'home-agent',

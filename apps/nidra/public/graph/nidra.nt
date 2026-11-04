@@ -62,7 +62,7 @@
 <https://nidra.computer/id/item/home-gardend-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/item/home-gardend-3> <http://purl.org/dc/terms/title> "Now: gardend" .
 <https://nidra.computer/id/item/home-gardend-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
-<https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#body> "Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads." .
+<https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#body> "Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres." .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#icon> "nidra" .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-gardend> .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
@@ -271,12 +271,12 @@
 <https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#body> "The agent is Auto Ontology’s text-to-SQL agent, kept as it is. It finds the terms and columns a question is about, writes SQL in your warehouse’s dialect, runs it, and repairs the query when it fails. You get the answer, the rows and the SQL behind them.\n\nIts catalog reads go to the graph. Every one of them is graded against upstream’s own recorded answers for the same reads, so the agent sees the catalog it would have seen in Postgres." .
 <https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#kicker> "The agent" .
 <https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
-<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-capabilities> <http://purl.org/dc/terms/title> "What you get" .
 <https://nidra.computer/id/section/home-capabilities> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#kicker> "What it does" .
 <https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
-<https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#position> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-download> <http://purl.org/dc/terms/title> "The local edition" .
 <https://nidra.computer/id/section/home-download> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#body> "Nidra runs on your machine with Docker Compose. Two files: the engine source with its compose file, and the gardend image. Check them against their SHA-256 before you run them." .
@@ -290,28 +290,22 @@
 <https://nidra.computer/id/section/home-gardend-more> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-gardend> <http://purl.org/dc/terms/title> "What the graph is, for people who do not care about graphs" .
 <https://nidra.computer/id/section/home-gardend> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
-<https://nidra.computer/id/section/home-gardend> <https://nidra.computer/ns/site#body> "Auto Ontology started with Neo4j and ported to Postgres; we keep it inside something richer than Neo4j, and even richer than most RDF graphs.\n\nThe catalog was always a graph: databases contain schemas, schemas contain tables, tables contain columns, and columns point at each other through foreign keys and joins. What changed is where it is kept." .
+<https://nidra.computer/id/section/home-gardend> <https://nidra.computer/ns/site#body> "Auto Ontology started with Neo4j and ported to Postgres; we keep it inside something richer than Neo4j, and even richer than most RDF graphs.\n\nThe catalog was always a graph: databases contain schemas, schemas contain tables, tables contain columns, columns point at each other through foreign keys and joins, and a glossary term points at the columns that represent it and the SQL that computes it. What changed is where it is kept." .
 <https://nidra.computer/id/section/home-gardend> <https://nidra.computer/ns/site#kicker> "The graph" .
 <https://nidra.computer/id/section/home-gardend> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
 <https://nidra.computer/id/section/home-gardend> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
-<https://nidra.computer/id/section/home-graph> <http://purl.org/dc/terms/title> "Why the ontology lives in a graph" .
-<https://nidra.computer/id/section/home-graph> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
-<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#body> "Auto Ontology keeps its catalog and its glossary as rows in Postgres. Nidra keeps the same records in gardend, the Sophia engine: the catalog, the glossary, the SQL attributes and the vector index are one RDF graph, and there is no Postgres.\n\nIt is the shape this data already has. Tables contain columns, columns join, a term points at the columns that represent it and at the SQL that computes it. In a graph those links are the data: you can follow them with SPARQL, and people and agents can read, correct and extend the same graph the agent answers from." .
-<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#kicker> "Why a graph" .
-<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
-<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-local> <http://purl.org/dc/terms/title> "Run it on your machine today" .
 <https://nidra.computer/id/section/home-local> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#body> "Download the two files, load the gardend image, set a chat model and `GARDEND_TOKEN` in `.env`, and start the compose project. [The download page](/download) has the checksums; [Run it locally](/run-locally) has every step." .
 <https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#kicker> "Run it locally" .
 <https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
-<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#position> "7"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#position> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-waitlist> <http://purl.org/dc/terms/title> "Hosted Nidra is coming soon" .
 <https://nidra.computer/id/section/home-waitlist> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#body> "A hosted semantic layer for your warehouse: a login, an isolated graph per customer, an MCP endpoint for your agents, backups and upgrades. Leave your email and we will tell you when it opens. We use this list for that and nothing else." .
 <https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#kicker> "Hosted Nidra" .
 <https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
-<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#position> "8"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#position> "7"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/how-graph> <http://purl.org/dc/terms/title> "The Sophia graph" .
 <https://nidra.computer/id/section/how-graph> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/how-graph> <https://nidra.computer/ns/site#body> "Every stage reads and writes one graph in gardend, the Sophia engine: one process owns the graph, keeps it in an embedded Oxigraph store, answers SPARQL, and keeps the vector index the agent searches (gardend’s `find`, with a local embedding model, so no embedding endpoint is needed).\n\nThe RDF is a W3C Direct Mapping of Auto Ontology’s own catalog schema: a row becomes a resource, a column a property, a foreign key a link to the row it names. Because the mapping is derived from upstream’s schema, a column added upstream exports without a code change." .
