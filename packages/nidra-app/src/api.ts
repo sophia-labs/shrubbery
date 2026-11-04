@@ -531,7 +531,10 @@ export class NidraClient {
     const out: Testimony[] = []
     for (const witness of new Set(witnesses)) {
       const result = await this.tool<{ objects?: Array<{ subject: string; predicates?: Record<string, string[]> }> }>('emporium_query', {
+        // Read as of now: a record the memory lane writes is a head of its own lineage, which the object query counts as
+        // current only at a time (without `as_of` it found the record and called no head current, gardend 0.1.4).
         graph_id: graphId, vocab: 'sophia-memory-core', class: 'MemoryRecord', criteria: { tag: 'nidra' }, observer: witness,
+        as_of: new Date(Date.now() + 60_000).toISOString(),
       })
       for (const object of result.objects ?? []) out.push(testimonyOf(object, witness))
     }

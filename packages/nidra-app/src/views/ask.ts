@@ -66,6 +66,7 @@ export class NidraAsk extends LitElement {
   @state() private sessionId: string | null = null
   @state() private conversations: ListedConversation[] | null = null
   @state() private listError: string | null = null
+  @state() private current: string | null = null
   private unsubscribe: (() => void) | null = null
   private face: ChatPanelFace | null = null
 
@@ -125,6 +126,8 @@ export class NidraAsk extends LitElement {
         this.conversations = (await service.listSessions()).map(item => ({ id: item.id, title: item.title ?? 'New conversation', updatedAt: item.updated_at, forkOf: null }))
       }
       this.listError = null
+      // The conversation open now, as the chat host left it (a fork binds itself to the slot).
+      this.current = service.slotSessions()[service.activeSlot] ?? this.sessionId
     } catch (error) {
       this.listError = `The conversations could not be listed: ${(error as Error).message}`
     }
@@ -139,6 +142,7 @@ export class NidraAsk extends LitElement {
     if (!service) return
     service.bindSlotSession(service.activeSlot, id)
     this.sessionId = id
+    this.current = id
   }
 
   private async newConversation(): Promise<void> {
@@ -196,7 +200,7 @@ export class NidraAsk extends LitElement {
         <ul>
           ${(this.conversations ?? []).map(item => html`
             <li>
-              <button type="button" class="nidra-history-item" aria-current=${item.id === this.sessionId ? 'true' : 'false'} @click=${() => this.openConversation(item.id)}>
+              <button type="button" class="nidra-history-item" aria-current=${item.id === (this.current ?? this.sessionId) ? 'true' : 'false'} @click=${() => this.openConversation(item.id)}>
                 <span class="nidra-history-q">${item.title || 'New conversation'}</span>
                 <span class="nidra-quiet nidra-history-meta">
                   ${item.forkOf ? html`<span class="nidra-fork" title="A fork: it goes on from another conversation">⑂ fork of ${item.forkOf}</span> · ` : nothing}
