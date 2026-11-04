@@ -308,7 +308,7 @@ function waitlistFace(v: FaceValue): TemplateResult {
               <div class="form-row">
                 <mn-button variant="primary" icon="mail" label=${w.status === 'sending' ? 'Sending…' : 'Join the waitlist'} ?loading=${w.status === 'sending'}
                   @click=${(e: Event) => (e.currentTarget as HTMLElement).closest('form')?.requestSubmit()}></mn-button>
-                <span class="form-note">No cookies, no tracking. Only this address is kept.</span>
+                <span class="form-note">No cookies. Cloudflare’s cookieless analytics counts visits; the waitlist address is used for nothing else.</span>
               </div>
               ${w.status === 'error' ? html`<p class="form-error" role="alert">${w.message}</p>` : nothing}
             </form>`}

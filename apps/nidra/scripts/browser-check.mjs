@@ -7,12 +7,16 @@
 // footer, and each page shows its own heading. Full-page screenshots of each go into <out-dir>.
 // --waitlist also submits the home page's waitlist form (a real POST: only against a local Worker).
 // --resolve=<host>:<ip> pins a host to an address (a DNS change this machine's resolver has not seen yet).
+// --beacon also checks Cloudflare's Web Analytics beacon on every page: its script loads and it reports
+// (on a proxied zone, to the site's own /cdn-cgi/rum).
 // Exits 1 if a check fails.
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const [base, out] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
 const tryWaitlist = process.argv.includes('--waitlist')
+const beacon = process.argv.includes('--beacon')
+const insights = []
 const resolve = process.argv.find((a) => a.startsWith('--resolve='))?.slice('--resolve='.length)
 if (!base || !out) {
   console.error('usage: node scripts/browser-check.mjs <base-url> <out-dir> [--waitlist]')
@@ -50,6 +54,8 @@ try {
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning', 'assert'].includes(m.params.type)) logs.push(`console.${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description).join(' ')}`)
     if (m.method === 'Runtime.exceptionThrown') logs.push(`EXCEPTION: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`)
     if (m.method === 'Log.entryAdded' && m.params.entry.level !== 'verbose' && m.params.entry.level !== 'info') logs.push(`log.${m.params.entry.level}: ${m.params.entry.text} ${m.params.entry.url ?? ''}`)
+    if (m.method === 'Network.responseReceived' && /cloudflareinsights\.com|\/cdn-cgi\/rum/.test(m.params.response.url)) insights.push({ url: m.params.response.url, status: m.params.response.status })
+    if (m.method === 'Network.loadingFailed' && /cloudflareinsights/.test(m.params.errorText + (m.params.blockedReason ?? ''))) insights.push({ url: m.params.requestId, status: 0, error: m.params.errorText })
   }
   const cdp = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
   const ev = async (expr) => {
@@ -58,6 +64,7 @@ try {
     return r.result?.result?.value
   }
   await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable')
+  if (beacon) await cdp('Network.enable')
 
   for (const [scheme] of [['light'], ['dark']]) {
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
@@ -66,6 +73,7 @@ try {
       for (const [name, path, heading] of PAGES) {
         if (scheme === 'dark' && name !== 'home' && name !== 'download') continue
         logs = []
+        const seenBefore = insights.length
         await cdp('Page.navigate', { url: `${base}${path}` })
         let ready = false
         for (let i = 0; i < 100 && !ready; i++) {
@@ -95,6 +103,11 @@ try {
         check(m.h1 === heading, `${tag}: the heading is "${heading}" (${m.h1})`)
         check(m.skin === 'nidra' && m.theme === scheme, `${tag}: data-skin=nidra data-theme=${scheme} (${m.skin}/${m.theme})`)
         check(logs.length === 0, `${tag}: the console is clean${logs.length ? `\n      ${logs.join('\n      ')}` : ''}`)
+        if (beacon) {
+          for (let i = 0; i < 30 && !insights.slice(seenBefore).some((r) => /beacon\.min\.js/.test(r.url)); i++) await sleep(100)
+          const here = insights.slice(seenBefore)
+          check(here.some((r) => /static\.cloudflareinsights\.com\/beacon\.min\.js/.test(r.url) && r.status === 200), `${tag}: the analytics beacon script loads (${here.map((r) => `${r.status} ${r.url.split('?')[0]}`).join(', ') || 'no request'})`)
+        }
         const fold = await cdp('Page.captureScreenshot', { format: 'png' })
         writeFileSync(`${out}/${name}-${size}-${scheme}-fold.png`, Buffer.from(fold.result.data, 'base64'))
         // The whole page: a viewport as tall as the document (so nothing is captured that a reader would not see).
@@ -120,6 +133,14 @@ try {
     check(/You are on the list/.test(result), `the waitlist form posts and confirms (${result})`)
     const shot = await cdp('Page.captureScreenshot', { format: 'png' })
     writeFileSync(`${out}/waitlist-joined.png`, Buffer.from(shot.result.data, 'base64'))
+  }
+  if (beacon) {
+    // The beacon reports on page hide too: leave the last page, then look for its reports.
+    await cdp('Page.navigate', { url: 'about:blank' })
+    await sleep(1500)
+    // On a proxied zone it reports to the site's own /cdn-cgi/rum (cloudflareinsights.com/cdn-cgi/rum otherwise).
+    const reports = insights.filter((r) => /\/cdn-cgi\/rum/.test(r.url))
+    check(reports.length > 0 && reports.every((r) => r.status >= 200 && r.status < 300), `the beacon reports (${reports.length} reports to ${[...new Set(reports.map((r) => new URL(r.url).host))].join(', ') || 'nowhere'}: ${[...new Set(reports.map((r) => r.status))].join(', ') || 'none'})`)
   }
 } catch (e) {
   check(false, `the check ran: ${e instanceof Error ? e.message : e}`)

@@ -101,6 +101,18 @@ describe('each page without script', () => {
     expect(headers).toMatch(/\/install\.ps1\n {2}Content-Type: text\/plain; charset=utf-8/)
   })
 
+  it('the CSP lets Cloudflare’s cookieless analytics through, and nothing else widens', () => {
+    const csp = /Content-Security-Policy: (.*)/.exec(readFileSync(join(PUBLIC, '_headers'), 'utf8'))![1]!
+    const directives = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...values]) => [name, values]))
+    expect(directives['default-src']).toEqual(["'none'"])
+    expect(directives['script-src']).toEqual(["'self'", 'https://static.cloudflareinsights.com'])
+    expect(directives['connect-src']).toEqual(["'self'", 'https://cloudflareinsights.com'])
+    for (const name of ['img-src', 'font-src', 'manifest-src']) expect(directives[name]).toEqual(["'self'"])
+    expect(directives['style-src']).toEqual(["'self'", "'unsafe-inline'"])
+    expect(directives['form-action']).toEqual(["'self'"])
+    expect(directives['frame-ancestors']).toEqual(["'none'"])
+  })
+
   it('llms.txt holds every page, the files and the legal line', () => {
     const text = llmsTxt(model, layouts, ROUTE_NAMES)
     expect(text.startsWith('# Nidra\n')).toBe(true)

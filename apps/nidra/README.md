@@ -33,4 +33,6 @@ the hub) serves `dist/` as static assets and runs a small Worker only for
 and `/api/waitlist` (the hosted waitlist, in the KV namespace `nidra-waitlist`).
 Copy `dist/` into that directory's `public/` and run `wrangler deploy` there.
 `_headers` (here in `public/`) carries the CSP: own-origin scripts, styles,
-fonts and fetches; form posts to the same origin only.
+fonts and fetches, plus Cloudflare's cookieless Web Analytics beacon (its script
+from static.cloudflareinsights.com, its report to cloudflareinsights.com);
+form posts to the same origin only.

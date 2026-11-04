@@ -73,7 +73,7 @@ function sectionHtml(model: SiteModel, cell: Cell): string {
 <p><label>Email <input name="email" type="email" autocomplete="email" required maxlength="254"></label></p>
 <p><label>Note (optional) <input name="note" type="text" maxlength="500"></label></p>
 <p class="static-trap" aria-hidden="true"><label>Website <input name="website" type="text" tabindex="-1" autocomplete="off"></label></p>
-<p><button type="submit">Join the waitlist</button> No cookies, no tracking. Only this address is kept.</p>
+<p><button type="submit">Join the waitlist</button> No cookies. Cloudflare’s cookieless analytics counts visits; the waitlist address is used for nothing else.</p>
 </form>
 <p>${escapeHtml(p.contactLabel)} <a href="mailto:${escapeHtml(p.contactEmail)}?subject=${encodeURIComponent(p.contactSubject)}">${escapeHtml(p.contactEmail)}</a></p>`)
   }
