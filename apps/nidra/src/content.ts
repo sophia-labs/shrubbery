@@ -21,8 +21,9 @@ export interface ProductContent {
   readonly title: string
   /** The home page's opening line, beside the one Download button. */
   readonly pitch: string
-  /** The Download button's label. */
+  /** The hero button's label, and where it goes. */
   readonly cta: string
+  readonly ctaHref: string
   /** Under the button: where it runs. */
   readonly platformNote: string
   readonly tagline: string
@@ -82,13 +83,14 @@ export interface DownloadContent {
 export const PRODUCT: ProductContent = {
   title: 'Nidra',
   pitch: 'We made Auto Ontology nice, and truly a graph.',
-  cta: 'Download',
-  platformNote: 'For any machine with Docker: macOS, Linux or Windows. The gardend image is x86-64; on Apple Silicon, Docker Desktop runs it through emulation.',
+  cta: 'Run Nidra',
+  ctaHref: '/#run',
+  platformNote: 'One command on macOS, Linux or Windows, with Docker Desktop.',
   tagline: 'The semantic layer for your warehouse.',
   description:
     'Connect a SQL warehouse and Nidra profiles its tables and columns, then compiles a semantic layer over them: a glossary of your business terms, what each column means, the joins that matter and named SQL for your metrics. Every customer gets an isolated knowledge graph that people and agents can read, correct and extend. Ask a question in plain language and you get the answer with the SQL behind it, and your Claude, Cursor or in-house agents can sign in to the same layer over MCP.',
   status: 'Coming soon',
-  statusNote: 'The local edition is a download today. Hosted Nidra is coming soon.',
+  statusNote: 'The local edition runs on your own machine today, with one command. Hosted Nidra is coming soon.',
   contactLabel: 'Early access and questions:',
   contactEmail: 'vera@sophia-labs.com',
   contactSubject: 'Nidra',
@@ -104,7 +106,7 @@ export const PAGES: readonly PageContent[] = [
     path: '/',
     title: 'Nidra',
     navLabel: 'Nidra',
-    description: 'Nidra: the semantic layer for your SQL warehouse. The local edition is a download today; hosted Nidra is coming soon.',
+    description: 'Nidra: the semantic layer for your SQL warehouse. Run the local edition with one command today; hosted Nidra is coming soon.',
   },
   {
     slug: 'how-it-works',
@@ -120,18 +122,18 @@ export const PAGES: readonly PageContent[] = [
     path: '/run-locally',
     title: 'Run it locally',
     navLabel: 'Run it locally',
-    description: 'Run Nidra on your own machine with Docker Compose: the engine, the ingestion service and gardend.',
+    description: 'Run Nidra on your own machine with one command: one container with gardend, the engine and the Sophia UI.',
     kicker: 'Run it locally',
-    lede: 'The local edition is three containers: gardend holds the graph, the engine answers on port 3001, and the ingestion service catalogs your warehouse.',
+    lede: 'One container: gardend holds the graph and serves the Sophia UI, the engine answers on port 3001, and the ingestion service catalogues your warehouse. It needs Docker and a model key.',
   },
   {
     slug: 'download',
     path: '/download',
-    title: 'Download',
-    navLabel: 'Download',
-    description: 'Download the Nidra local edition: the engine source with its compose file, and the gardend image.',
-    kicker: 'Download',
-    lede: 'Two files under two licenses: the engine source with its compose file, and the gardend image for docker load. Check them against their SHA-256 before you run them.',
+    title: 'Advanced',
+    navLabel: 'Advanced',
+    description: 'Run Nidra with Docker Compose from two files: the engine source with its compose file, and the gardend image.',
+    kicker: 'Advanced',
+    lede: 'The one command is the whole install. If you would rather run the parts yourself, here is the same Nidra as a Docker Compose project, from two files under two licenses.',
   },
 ]
 
@@ -169,6 +171,14 @@ const START_STEP = [
 ].join('\n')
 
 const UNPACK_STEP = 'tar xzf nidra-local-20261103.tar.gz && cd nidra-local-20261103'
+
+/** The one container, by hand (what install.sh and install.ps1 run). */
+const DOCKER_RUN = [
+  'docker run -d --name nidra --restart unless-stopped \\',
+  '  -p 127.0.0.1:8086:8086 -p 127.0.0.1:3001:3001 -v nidra:/data \\',
+  '  -e OPENROUTER_API_KEY=sk-or-... ghcr.io/sophia-labs/nidra',
+  'docker exec nidra nidra url',
+].join('\n')
 
 const ASK_STEP = [
   "curl -s -X POST http://127.0.0.1:3001/api/chat/completions \\",
@@ -221,11 +231,42 @@ export const SECTIONS: readonly SectionContent[] = [
     ],
   },
   {
-    slug: 'home-download',
+    slug: 'home-run',
     page: 'home',
-    kicker: 'Download',
-    title: 'The local edition',
-    body: 'Nidra runs on your machine with Docker Compose. Two files: the engine source with its compose file, and the gardend image. Check them against their SHA-256 before you run them.',
+    kicker: 'Run Nidra',
+    title: 'One command',
+    body: [
+      'Needs Docker Desktop (macOS, Linux or Windows).',
+      'Any OpenAI-compatible key works. `OPENROUTER_API_KEY` is the one-variable case. For DeepSeek, pass `DEFAULT_MODELS_ENDPOINT=https://api.deepseek.com/v1`, `DEFAULT_MODELS_API_KEY` and `DEFAULT_MODELS_MODEL=deepseek-v4-pro`.',
+      'The first start catalogues the Chinook sample and compiles its glossary: a few minutes.',
+      'The image is about 730 MB to pull, x86-64; on Apple Silicon, Docker Desktop runs it through emulation.',
+      'It includes the Sophia UI with the Nidra screens and the embedding model. After the pull, only the model calls need the network.',
+      'The image bundles the engine ([Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)), gardend ([PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)), ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)) and multilingual-e5-small ([MIT](https://huggingface.co/intfloat/multilingual-e5-small)).',
+      'Prefer Docker Compose and two files? See [Advanced](/download).',
+    ].join('\n\n'),
+    items: [
+      {
+        title: 'macOS and Linux',
+        body: 'It asks for your OpenRouter key, starts Nidra and opens it in your browser. Run it again to update; your data stays.',
+        codeLabel: 'Terminal',
+        language: 'sh',
+        code: 'curl -fsSL https://nidra.computer/install.sh | sh',
+      },
+      {
+        title: 'Windows',
+        body: 'It asks for your OpenRouter key, starts Nidra and opens it in your browser. Run it again to update; your data stays.',
+        codeLabel: 'PowerShell',
+        language: 'powershell',
+        code: 'irm https://nidra.computer/install.ps1 | iex',
+      },
+      {
+        title: 'Docker only',
+        body: 'Then open the link the last command prints (`http://localhost:8086/nidra#key=…`). It carries your key, so keep it to yourself.',
+        codeLabel: 'Terminal',
+        language: 'sh',
+        code: DOCKER_RUN,
+      },
+    ],
   },
   {
     slug: 'home-agent',
@@ -262,20 +303,6 @@ export const SECTIONS: readonly SectionContent[] = [
         icon: 'network',
         title: 'One graph for people and agents',
         body: 'The catalog and glossary are RDF in gardend: query them with SPARQL, or attach the engine to your own Sophia app and keep them in a graph of yours.',
-      },
-    ],
-  },
-  {
-    slug: 'home-local',
-    page: 'home',
-    kicker: 'Run it locally',
-    title: 'Run it on your machine today',
-    body: 'Download the two files, load the gardend image, set a chat model and `GARDEND_TOKEN` in `.env`, and start the compose project. [The download page](/download) has the checksums; [Run it locally](/run-locally) has every step.',
-    items: [
-      {
-        codeLabel: 'Start Nidra',
-        language: 'sh',
-        code: START_STEP,
       },
     ],
   },
@@ -348,10 +375,79 @@ export const SECTIONS: readonly SectionContent[] = [
 
   // ── Run it locally ─────────────────────────────────────────────────────────
   {
-    slug: 'local-steps',
+    slug: 'local-settings',
     page: 'run-locally',
+    title: 'Settings',
+    body: 'All optional. For the script, set them first (in PowerShell as `$env:NAME`); for `docker run`, the model settings go in as `-e NAME=value` and the ports on the left of each `-p`.',
+    items: [
+      { title: '`NIDRA_MODEL`', body: 'An OpenRouter model id. The default is Claude Sonnet, with Haiku for the small calls.' },
+      { title: '`DEFAULT_MODELS_ENDPOINT`, `_API_KEY`, `_MODEL`', body: 'Any OpenAI-compatible endpoint instead of OpenRouter (with `docker run`).' },
+      { title: '`NIDRA_PORT`', body: 'The page, 8086 by default.' },
+      { title: '`NIDRA_API_PORT`', body: 'The engine API, 3001 by default.' },
+      { title: '`NIDRA_NO_OPEN=1`', body: 'The script prints the link instead of opening a browser.' },
+    ],
+  },
+  {
+    slug: 'local-lifecycle',
+    page: 'run-locally',
+    title: 'Stop, start, update',
+    body: 'Your data stays in the Docker volume `nidra`. Running the script again updates Nidra and keeps it.',
+    items: [
+      {
+        codeLabel: 'Stop, start, the link again',
+        language: 'sh',
+        code: 'docker stop nidra\ndocker start nidra\ndocker exec nidra nidra url',
+      },
+    ],
+  },
+  {
+    slug: 'local-warehouse',
+    page: 'run-locally',
+    kicker: 'Your data',
+    title: 'Point it at your warehouse',
+    body: 'Nidra starts on the Chinook sample (a music store, in SQLite). To catalogue your own warehouse (Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite), add `-e CONNECTION_STRINGS=<your connection string>` to the `docker run` command. The ingestion service catalogues it at startup.',
+  },
+  {
+    slug: 'local-ask',
+    page: 'run-locally',
+    title: 'Ask from the command line',
+    body: 'The page is the easy way. The engine API answers on port 3001 too:',
+    items: [
+      {
+        codeLabel: 'Ask',
+        language: 'sh',
+        code: ASK_STEP,
+      },
+    ],
+  },
+  {
+    slug: 'local-built',
+    page: 'run-locally',
+    kicker: 'In the source',
+    title: 'How it is built',
+    items: [
+      { title: '`auto_ontology/rdf/`', body: 'The Direct Mapping of upstream’s catalog schema, the gardend client, the write primitive and the backend switch.' },
+      { title: '`auto_ontology/dal_rdf/`', body: 'Every catalog read and write, ported to SPARQL and graded by upstream’s golden captures.' },
+      { title: '`auto_ontology/vdb/gardend.py`', body: 'The vector store, on gardend’s `find`.' },
+      { title: '`nidra/gardend/`', body: 'The gardend release image plus ONNX Runtime.' },
+      { title: '`nidra/closure.sh`', body: 'The proof that nothing of the engine’s state is in Postgres.' },
+    ],
+  },
+
+  // ── Advanced (/download) ─────────────────────────────────────────────────────
+  {
+    slug: 'download-files',
+    page: 'download',
+    kicker: 'The two files',
+    title: 'The local edition, 3 November 2026',
+    body: 'Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to. The engine’s source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra).',
+  },
+  {
+    slug: 'local-steps',
+    page: 'download',
+    kicker: 'Docker Compose',
     title: 'Five steps',
-    body: 'You need Docker with Compose and an API key for an OpenAI-compatible chat model. [Download](/download) the two files into one folder first.',
+    body: 'You need Docker with Compose and an API key for an OpenAI-compatible chat model. Download the two files above into one folder first.',
     items: [
       {
         title: '1. Load the gardend image',
@@ -391,57 +487,15 @@ export const SECTIONS: readonly SectionContent[] = [
   },
   {
     slug: 'local-ports',
-    page: 'run-locally',
-    title: 'If a port is taken',
+    page: 'download',
+    title: 'If a port is taken (Compose)',
     body: 'Set `NIDRA_PORT` (the engine, 3001 by default) or `GARDEND_PORT` (gardend, 7691 by default) in `.env` and start it again; then use that port in the `curl` commands.',
   },
   {
-    slug: 'local-warehouse',
-    page: 'run-locally',
-    kicker: 'Your data',
-    title: 'Point it at your warehouse',
-    body: 'Set `CONNECTION_STRINGS` in `.env` to your warehouse (Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite) and restart. The ingestion service catalogs it at startup and again every `INGEST_INTERVAL_HOURS`.',
-  },
-  {
     slug: 'local-sophia',
-    page: 'run-locally',
+    page: 'download',
     kicker: 'Optional: your Sophia app',
     title: 'Or keep the catalog in a graph of yours',
-    body: 'The steps above are the standalone edition: the compose project runs its own gardend. If you have the Sophia app, you can use one of its graphs instead. Run without the bundled gardend (`--scale gardend=0`) and point the engine at your Sophia app: `GARDEND_URL` to the app’s loopback API (`http://host.docker.internal:7674`), `GARDEND_TOKEN` to a token from `gardend token create --grant session-all`, and `GARDEND_GRAPH_ID` to the graph you want the catalog in. Turn `find` on for that graph with `gardend index --graph <id>`.',
-  },
-  {
-    slug: 'local-built',
-    page: 'run-locally',
-    kicker: 'In the source',
-    title: 'How it is built',
-    items: [
-      { title: '`auto_ontology/rdf/`', body: 'The Direct Mapping of upstream’s catalog schema, the gardend client, the write primitive and the backend switch.' },
-      { title: '`auto_ontology/dal_rdf/`', body: 'Every catalog read and write, ported to SPARQL and graded by upstream’s golden captures.' },
-      { title: '`auto_ontology/vdb/gardend.py`', body: 'The vector store, on gardend’s `find`.' },
-      { title: '`nidra/gardend/`', body: 'The gardend release image plus ONNX Runtime.' },
-      { title: '`nidra/closure.sh`', body: 'The proof that nothing of the engine’s state is in Postgres.' },
-    ],
-  },
-
-  // ── Download ───────────────────────────────────────────────────────────────
-  {
-    slug: 'download-files',
-    page: 'download',
-    title: 'The local edition, 3 November 2026',
-    body: 'Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to. The engine’s source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra).',
-  },
-  {
-    slug: 'download-next',
-    page: 'download',
-    kicker: 'Then',
-    title: 'Run it',
-    body: 'Load the image, unpack the source, set a chat model and `GARDEND_TOKEN` in `.env` and start the compose project. [Run it locally](/run-locally) has each step.',
-    items: [
-      {
-        codeLabel: 'In the folder with both files',
-        language: 'sh',
-        code: ['docker load -i nidra-gardend-20261103.tar.gz', UNPACK_STEP, ENV_STEP, START_STEP].join('\n'),
-      },
-    ],
+    body: 'The Compose project above runs its own gardend, as the one command does. If you have the Sophia app, you can use one of its graphs instead. Run without the bundled gardend (`--scale gardend=0`) and point the engine at your Sophia app: `GARDEND_URL` to the app’s loopback API (`http://host.docker.internal:7674`), `GARDEND_TOKEN` to a token from `gardend token create --grant session-all`, and `GARDEND_GRAPH_ID` to the graph you want the catalog in. Turn `find` on for that graph with `gardend index --graph <id>`.',
   },
 ]

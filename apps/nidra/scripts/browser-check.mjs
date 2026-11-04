@@ -20,7 +20,7 @@ if (!base || !out) {
 }
 mkdirSync(out, { recursive: true })
 const LEGAL = 'Nidra is built on NVIDIA Auto Ontology (Apache-2.0). Sophia Labs is not affiliated with NVIDIA.'
-const PAGES = [['home', '/', 'Nidra'], ['how-it-works', '/how-it-works', 'How it works'], ['run-locally', '/run-locally', 'Run it locally'], ['download', '/download', 'Download']]
+const PAGES = [['home', '/', 'Nidra'], ['how-it-works', '/how-it-works', 'How it works'], ['run-locally', '/run-locally', 'Run it locally'], ['download', '/download', 'Advanced']]
 const WIDTHS = [['desktop', 1440, 900], ['phone', 390, 844]]
 const port = 9300 + Math.floor(Math.random() * 400)
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'

@@ -14,6 +14,7 @@ export interface SiteProduct {
   readonly title: string
   readonly pitch: string
   readonly cta: string
+  readonly ctaHref: string
   readonly platformNote: string
   readonly tagline: string
   readonly description: string
@@ -134,6 +135,7 @@ export function parseSite(triples: readonly Triple[]): SiteModel {
     title: one(PRODUCT_IRI, DCT_TITLE),
     pitch: one(PRODUCT_IRI, nid('pitch')),
     cta: one(PRODUCT_IRI, nid('cta')),
+    ctaHref: one(PRODUCT_IRI, nid('ctaHref')),
     platformNote: one(PRODUCT_IRI, nid('platformNote')),
     tagline: one(PRODUCT_IRI, nid('tagline')),
     description: one(PRODUCT_IRI, DCT_DESCRIPTION),

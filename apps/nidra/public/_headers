@@ -10,3 +10,11 @@
 /graph/*
   Cache-Control: public, max-age=300
   Content-Type: application/n-triples; charset=utf-8
+
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
+
+/install.ps1
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300

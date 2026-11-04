@@ -41,10 +41,11 @@ describe('the layouts', () => {
     for (const route of ROUTE_NAMES) expect(validateNidraLayout(layouts.docs[route]).ok).toBe(true)
   })
 
-  it('open the home page with the Download hero, then the graph explained, then what Nidra is, then the files, and end on the waitlist', () => {
+  it('open the home page with the hero, then the one command, then the graph explained and what Nidra is, and end on the waitlist', () => {
     const cells = pageCells(layouts, 'home')
-    expect(cells.slice(0, 5).map((c) => c.faceId)).toEqual([NIDRA_FACE_IDS.hero, NIDRA_FACE_IDS.cards, NIDRA_FACE_IDS.prose, NIDRA_FACE_IDS.about, NIDRA_FACE_IDS.downloads])
-    expect(cells[1]!.iri).toBe('https://nidra.computer/id/section/home-gardend')
+    expect(cells.slice(0, 5).map((c) => c.faceId)).toEqual([NIDRA_FACE_IDS.hero, NIDRA_FACE_IDS.run, NIDRA_FACE_IDS.cards, NIDRA_FACE_IDS.prose, NIDRA_FACE_IDS.about])
+    expect(cells[1]!.iri).toBe('https://nidra.computer/id/section/home-run')
+    expect(cells.some((c) => c.faceId === NIDRA_FACE_IDS.downloads)).toBe(false)
     expect(cells.at(-1)!.faceId).toBe(NIDRA_FACE_IDS.waitlist)
   })
 
@@ -68,15 +69,36 @@ describe('each page without script', () => {
     })
   }
 
-  it('home: the description, both downloads with their SHA-256, and a waitlist form that posts without script', () => {
+  it('home: the description, all three ways to run it as rows, and a waitlist form that posts without script', () => {
     const html = staticPageHtml(model, layouts, 'home')
     expect(html).toContain('Connect a SQL warehouse and Nidra profiles its tables and columns')
+    expect(html).toContain('<section id="run">')
+    expect(html).toContain('curl -fsSL https://nidra.computer/install.sh | sh')
+    expect(html).toContain('irm https://nidra.computer/install.ps1 | iex')
+    expect(html).toContain('ghcr.io/sophia-labs/nidra')
+    expect(html).not.toContain('nidra-gardend-20261103.tar.gz')
+    expect(html).toMatch(/<form method="post" action="\/api\/waitlist">/)
+    expect(html).toContain('name="email"')
+  })
+
+  it('advanced: the one command first, then both files with their SHA-256', () => {
+    const html = staticPageHtml(model, layouts, 'download')
+    expect(html.indexOf('install.sh')).toBeLessThan(html.indexOf('nidra-gardend-20261103.tar.gz'))
     for (const d of model.downloads) {
       expect(html).toContain(`href="/download/${d.fileName}"`)
       expect(html).toContain(d.sha256)
     }
-    expect(html).toMatch(/<form method="post" action="\/api\/waitlist">/)
-    expect(html).toContain('name="email"')
+  })
+
+  it('serves the two install scripts as they are in the fork', () => {
+    const sh = readFileSync(join(PUBLIC, 'install.sh'), 'utf8')
+    const ps1 = readFileSync(join(PUBLIC, 'install.ps1'), 'utf8')
+    expect(sh.startsWith('#!/bin/sh\n# Nidra: ask your databases questions in plain words.')).toBe(true)
+    expect(sh).toContain('ghcr.io/sophia-labs/nidra:latest')
+    expect(ps1).toContain("'ghcr.io/sophia-labs/nidra:latest'")
+    const headers = readFileSync(join(PUBLIC, '_headers'), 'utf8')
+    expect(headers).toMatch(/\/install\.sh\n {2}Content-Type: text\/plain; charset=utf-8/)
+    expect(headers).toMatch(/\/install\.ps1\n {2}Content-Type: text\/plain; charset=utf-8/)
   })
 
   it('llms.txt holds every page, the files and the legal line', () => {

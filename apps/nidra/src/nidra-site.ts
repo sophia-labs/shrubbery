@@ -311,6 +311,27 @@ export class NidraSite extends LitElement {
       .stage:not(:last-child)::after { top: auto; bottom: -19px; right: auto; left: 30px; transform: rotate(90deg); }
     }
 
+    /* ── The run block ── */
+    .run-panel { margin-top: 8px; border: 1px solid var(--mn-color-border-default, #e5e7eb); border-radius: var(--mn-radius-surface, 12px); background: var(--mn-color-surface-raised, #fff); box-shadow: var(--mn-shadow-sm, none); overflow: hidden; }
+    .run-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 6px 0; border-bottom: 1px solid var(--mn-color-border-subtle, #eee); background: var(--mn-color-surface-panel, #f9f8fc); }
+    .run-tabs [role='tab'] {
+      font: inherit; font-family: var(--mn-font-chrome, system-ui, sans-serif); font-size: 0.9375rem; font-weight: 600;
+      padding: 10px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer;
+      color: var(--mn-color-text-secondary, #4f4a62); border-radius: var(--mn-radius-control, 6px) var(--mn-radius-control, 6px) 0 0;
+    }
+    .run-tabs [role='tab']:hover { color: var(--mn-color-text-primary, #221c34); background: var(--mn-color-surface-hover, rgb(0 0 0 / 0.04)); }
+    .run-tabs [role='tab'][aria-selected='true'] { color: var(--mn-color-text-accent, #551eae); border-bottom-color: var(--mn-color-border-accent, #551eae); background: var(--mn-color-surface-raised, #fff); }
+    .run-tabs [role='tab']:focus-visible { outline: 2px solid var(--mn-focus-ring-color, #6e3cd2); outline-offset: -2px; }
+    .run-body { padding: 16px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+    .run-after { margin: 0; font-size: 0.9375rem; line-height: 1.6; color: var(--mn-color-text-secondary, #4f4a62); }
+    .run-notes { margin: 18px 0 0; padding: 0 0 0 1.1em; display: grid; gap: 6px; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-color-text-secondary, #4f4a62); max-width: 72ch; }
+    .run-notes li::marker { color: var(--mn-color-text-accent, #551eae); }
+    @media (max-width: 640px) {
+      .run-tabs { flex-wrap: nowrap; gap: 0; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: none; }
+      .run-tabs [role='tab'] { flex: 1 1 auto; padding: 10px 8px; font-size: 0.8125rem; white-space: nowrap; }
+      .run-body { padding: 12px; }
+    }
+
     /* ── Commands ── */
     .steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 10px; }
     .step { min-width: 0; }
@@ -406,6 +427,8 @@ export class NidraSite extends LitElement {
   @state() private theme: Theme = initialTheme()
   @state() private skin: Skin = initialSkin()
   @state() private waitlist: WaitlistState = { status: 'idle', message: '' }
+  /** The run block's tab: Windows for a Windows visitor, macOS and Linux for everyone else. */
+  @state() private runTab: number = /windows/i.test(globalThis.navigator?.userAgent ?? '') ? 1 : 0
 
   private bindingsCache: { key: unknown[]; map: Map<string, unknown> } | null = null
 
@@ -509,18 +532,25 @@ export class NidraSite extends LitElement {
     })
   }
 
+  private readonly onRunTab = (index: number): void => {
+    this.runTab = index
+  }
+
   // ── The surface model ──────────────────────────────────────────────────────
 
   private surfaceModel(read: SiteRead, route: NidraRouteName): WorkspaceSurfaceModel<null> {
     const document: LayoutDocument = read.layouts.docs[route]
-    const key = [read, route, this.waitlist]
+    const key = [read, route, this.waitlist, this.runTab]
     let bindings = this.bindingsCache?.key.every((part, i) => part === key[i]) ? this.bindingsCache.map : null
     if (!bindings) {
       bindings = new Map<string, unknown>()
       const bind = (d: ViewDescriptor): void => {
         const id = d.params?.bindingId
         if (typeof id !== 'string' || d.resource.kind !== 'iri') return
-        const value: FaceValue = { model: read.model, iri: d.resource.iri, waitlist: this.waitlist, onWaitlistSubmit: this.onWaitlistSubmit }
+        const value: FaceValue = {
+          model: read.model, iri: d.resource.iri, waitlist: this.waitlist, onWaitlistSubmit: this.onWaitlistSubmit,
+          runTab: this.runTab, onRunTab: this.onRunTab,
+        }
         bindings!.set(id, value)
       }
       for (const node of Object.values(document.nodes)) {
@@ -549,7 +579,7 @@ export class NidraSite extends LitElement {
     return html`<nav slot="nav" class="site-nav" aria-label="Site">
       ${link('/how-it-works', 'How it works', 'how-it-works', 'nav-optional')}
       ${link('/run-locally', 'Run it locally', 'run-locally')}
-      ${link('/download', 'Download', 'download', 'nav-cta')}
+      <a href="/#run" class="nav-cta">Run Nidra</a>
     </nav>`
   }
 
@@ -580,7 +610,7 @@ export class NidraSite extends LitElement {
           <p>${p?.copyright ?? '© 2026 Sophia Labs'} · ${p?.contactLabel ?? 'Early access and questions:'} <a href=${mail}>${p?.contactEmail ?? 'vera@sophia-labs.com'}</a></p>
         </div>
         <nav class="foot-nav" aria-label="Footer">
-          <a href="/">Home</a><a href="/how-it-works">How it works</a><a href="/run-locally">Run it locally</a><a href="/download">Download</a><a href="/#waitlist">Waitlist</a><a href=${p?.source || SOURCE_HREF} class="foot-source">Source</a>
+          <a href="/">Home</a><a href="/how-it-works">How it works</a><a href="/run-locally">Run it locally</a><a href="/download">Advanced</a><a href="/#waitlist">Waitlist</a><a href=${p?.source || SOURCE_HREF} class="foot-source">Source</a>
         </nav>
         ${r
           ? html`<p class="testimony">This page is read from the nidra-site graph: ${r.model.tripleCount} triples (${r.sourceKind}, captured ${new Date(r.capturedAt).toISOString().slice(0, 10)}), layout from ${layout === 'graph' ? 'the graph' : 'the site’s built-in layout'}.</p>`

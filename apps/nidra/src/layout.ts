@@ -24,6 +24,7 @@ export const UX_LAYOUT_DOCUMENT = `${UX_NS}LayoutDocument`
 export const NIDRA_FACE_IDS = Object.freeze({
   hero: 'nidra.hero.v1',
   about: 'nidra.about.v1',
+  run: 'nidra.run.v1',
   pageHead: 'nidra.page-head.v1',
   prose: 'nidra.prose.v1',
   cards: 'nidra.cards.v1',
@@ -80,13 +81,12 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
   const docs: Record<NidraRouteName, LayoutDocument> = {
     home: pageDoc('home', [
       cell('hero', F.hero, PRODUCT_IRI),
+      cell('run', F.run, s('home-run')),
       cell('gardend', F.cards, s('home-gardend')),
       cell('gardend-more', F.prose, s('home-gardend-more')),
       cell('about', F.about, PRODUCT_IRI),
-      cell('download', F.downloads, s('home-download')),
       cell('agent', F.prose, s('home-agent')),
       cell('capabilities', F.cards, s('home-capabilities')),
-      cell('local', F.commands, s('home-local')),
       cell('waitlist', F.waitlist, s('home-waitlist')),
     ], timestamp),
     'how-it-works': pageDoc('how-it-works', [
@@ -97,16 +97,20 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
     ], timestamp),
     'run-locally': pageDoc('run-locally', [
       cell('head', F.pageHead, pageIri('run-locally')),
-      cell('steps', F.commands, s('local-steps')),
-      cell('ports', F.prose, s('local-ports')),
+      cell('run', F.run, s('home-run')),
+      cell('settings', F.prose, s('local-settings')),
+      cell('lifecycle', F.commands, s('local-lifecycle')),
       cell('warehouse', F.prose, s('local-warehouse')),
-      cell('sophia', F.prose, s('local-sophia')),
+      cell('ask', F.commands, s('local-ask')),
       cell('built', F.prose, s('local-built')),
     ], timestamp),
     download: pageDoc('download', [
       cell('head', F.pageHead, pageIri('download')),
+      cell('run', F.run, s('home-run')),
       cell('files', F.downloads, s('download-files')),
-      cell('next', F.commands, s('download-next')),
+      cell('steps', F.commands, s('local-steps')),
+      cell('ports', F.prose, s('local-ports')),
+      cell('sophia', F.prose, s('local-sophia')),
     ], timestamp),
   }
   for (const [route, doc] of Object.entries(docs)) {

@@ -34,7 +34,7 @@ function sectionHtml(model: SiteModel, cell: Cell): string {
     return `<section class="static-hero">
 <h1>${escapeHtml(p.title)}</h1>
 <p class="static-tagline">${escapeHtml(p.pitch)}</p>
-<p><a href="/download">${escapeHtml(p.cta || 'Download')}</a></p>
+<p><a href="${escapeHtml(p.ctaHref || '#run')}">${escapeHtml(p.cta || 'Run Nidra')}</a></p>
 <p>${escapeHtml(p.platformNote)}</p>
 </section>`
   }
@@ -53,12 +53,13 @@ function sectionHtml(model: SiteModel, cell: Cell): string {
   const parts: string[] = []
   if (s.kicker) parts.push(`<p class="static-kicker">${escapeHtml(s.kicker)}</p>`)
   if (s.title) parts.push(`<h2>${inlineHtml(s.title)}</h2>`)
-  if (s.body) parts.push(prose(s.body))
+  if (s.body && cell.faceId !== F.run) parts.push(prose(s.body))
   for (const item of s.items) {
     if (item.title) parts.push(`<h3>${inlineHtml(item.title)}</h3>`)
     if (item.body) parts.push(`<p>${inlineHtml(item.body)}</p>`)
     if (item.code) parts.push(`<pre><code>${escapeHtml(item.code)}</code></pre>`)
   }
+  if (cell.faceId === F.run && s.body) parts.push(`<ul>\n${paragraphs(s.body).map((line) => `<li>${inlineHtml(line)}</li>`).join('\n')}\n</ul>`)
   if (cell.faceId === F.downloads) {
     parts.push('<ul>')
     for (const f of model.downloads) {
@@ -76,7 +77,7 @@ function sectionHtml(model: SiteModel, cell: Cell): string {
 </form>
 <p>${escapeHtml(p.contactLabel)} <a href="mailto:${escapeHtml(p.contactEmail)}?subject=${encodeURIComponent(p.contactSubject)}">${escapeHtml(p.contactEmail)}</a></p>`)
   }
-  const id = cell.faceId === F.waitlist ? ' id="waitlist"' : cell.faceId === F.downloads ? ' id="download"' : ''
+  const id = cell.faceId === F.waitlist ? ' id="waitlist"' : cell.faceId === F.downloads ? ' id="download"' : cell.faceId === F.run ? ' id="run"' : ''
   return `<section${id}>\n${parts.join('\n')}\n</section>`
 }
 
@@ -98,7 +99,7 @@ ${pageCells(layouts, route).map((cell) => sectionHtml(model, cell)).filter(Boole
 
 function sectionMarkdown(model: SiteModel, cell: Cell): string {
   const p = model.product
-  if (cell.iri === PRODUCT_IRI && cell.faceId === NIDRA_FACE_IDS.hero) return `> ${p.pitch}\n\n[${p.cta || 'Download'}](https://nidra.computer/download). ${p.platformNote}`
+  if (cell.iri === PRODUCT_IRI && cell.faceId === NIDRA_FACE_IDS.hero) return `> ${p.pitch}\n\n${p.platformNote}`
   if (cell.iri === PRODUCT_IRI) return `### ${p.tagline}\n\n${p.description}\n\nHosted Nidra: ${p.status}. ${p.statusNote}${p.licenseNote ? `\n\n${p.licenseNote}` : ''}`
   const page = model.pages.find((candidate) => candidate.iri === cell.iri)
   if (page) return page.lede

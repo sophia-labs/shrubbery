@@ -14,7 +14,7 @@ import { icon } from '@shrubbery/components/site'
 import { NIDRA_CRESCENT_PATH } from '@shrubbery/components/nidra-mark'
 import type { ResourceLocator } from '@shrubbery/nucleus/layout'
 import type { WorkspaceBoundFaceDefinition } from '@shrubbery/runtime/layout/surface'
-import { inline, prose } from './inline.js'
+import { inline, paragraphs, prose } from './inline.js'
 import { NIDRA_FACE_IDS } from './layout.js'
 import { formatBytes, type SiteModel, type SiteSection } from './model.js'
 import { PRODUCT_IRI, SITE_ORIGIN } from './vocab.js'
@@ -32,6 +32,9 @@ export interface FaceValue {
   readonly iri: string
   readonly waitlist: WaitlistState
   readonly onWaitlistSubmit: (form: HTMLFormElement) => void
+  /** Which way to run Nidra the run block shows (an item index), and how to choose another. */
+  readonly runTab: number
+  readonly onRunTab: (index: number) => void
 }
 
 /** The crescent and two stars (the mark), at a size, in currentColor. */
@@ -68,10 +71,53 @@ function heroFace(v: FaceValue): TemplateResult {
         <h1 class="wordmark" id="nidra-name">${mark(56, 'wordmark-mark')}<span>${p.title}</span></h1>
         <p class="pitch">${p.pitch}</p>
         <div class="actions">
-          <mn-button href="/download" variant="primary" size="xl" icon="download" label=${p.cta || 'Download'}></mn-button>
+          <mn-button href=${p.ctaHref || '/#run'} variant="primary" size="xl" icon="terminal" label=${p.cta || 'Run Nidra'}></mn-button>
         </div>
         ${p.platformNote ? html`<p class="platform-note">${p.platformNote}</p>` : nothing}
       </div>
+    </div>
+  </section>`
+}
+
+/**
+ * The run block: one way to run Nidra per item (macOS and Linux, Windows,
+ * Docker only), as tabs, each a copyable command; under it the section's
+ * paragraphs as one line each (what it needs, the key, the first start, the
+ * size, what is inside, the licenses). The shell keeps which tab is shown.
+ */
+function runFace(v: FaceValue): TemplateResult {
+  const s = sectionOf(v)
+  if (!s) return absent(`what <${v.iri}> says`)
+  const tabs = s.items
+  const current = Math.min(Math.max(v.runTab, 0), Math.max(tabs.length - 1, 0))
+  const id = (i: number, part: string) => `run-${part}-${i}`
+  const keys = (event: KeyboardEvent): void => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step || tabs.length === 0) return
+    event.preventDefault()
+    const next = (current + step + tabs.length) % tabs.length
+    v.onRunTab(next)
+    const list = event.currentTarget as HTMLElement
+    requestAnimationFrame(() => list.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus())
+  }
+  const item = tabs[current]
+  return html`<section class="face run" data-face="run" id="run">
+    <div class="wrap narrow">
+      ${head(s)}
+      <div class="run-panel">
+        <div class="run-tabs" role="tablist" aria-label="How to run Nidra" @keydown=${keys}>
+          ${tabs.map((t, i) => html`<button type="button" role="tab" id=${id(i, 'tab')} aria-controls=${id(i, 'panel')}
+            aria-selected=${i === current ? 'true' : 'false'} tabindex=${i === current ? '0' : '-1'}
+            @click=${() => v.onRunTab(i)}>${inline(t.title)}</button>`)}
+        </div>
+        ${item
+          ? html`<div class="run-body" role="tabpanel" id=${id(current, 'panel')} aria-labelledby=${id(current, 'tab')}>
+              <mn-code-block .code=${item.code} label=${item.codeLabel} language=${item.language} ?prompt=${item.language === 'sh'}></mn-code-block>
+              ${item.body ? html`<p class="run-after">${inline(item.body)}</p>` : nothing}
+            </div>`
+          : nothing}
+      </div>
+      ${s.body ? html`<ul class="run-notes">${paragraphs(s.body).map((line) => html`<li>${inline(line)}</li>`)}</ul>` : nothing}
     </div>
   </section>`
 }
@@ -292,6 +338,7 @@ const PAGE = `${SITE_ORIGIN}/id/page/`
 export const NIDRA_FACE_CATALOGUE: readonly WorkspaceBoundFaceDefinition[] = [
   face(NIDRA_FACE_IDS.hero, acceptsIri(PRODUCT_IRI), heroFace),
   face(NIDRA_FACE_IDS.about, acceptsIri(PRODUCT_IRI), aboutFace),
+  face(NIDRA_FACE_IDS.run, acceptsIri(SECTION), runFace),
   face(NIDRA_FACE_IDS.pageHead, acceptsIri(PAGE), pageHeadFace),
   face(NIDRA_FACE_IDS.prose, acceptsIri(SECTION), proseFace),
   face(NIDRA_FACE_IDS.cards, acceptsIri(SECTION), cardsFace),
