@@ -199,3 +199,11 @@ export async function readChatStream(
     reader.releaseLock()
   }
 }
+
+/** The engine reports "LLM failed to produce a response." as a result when every model call failed. */
+export const MODEL_FAILED = 'The model did not answer: every call to it failed (a refused key, an exhausted balance, or a model the endpoint does not serve). Check Settings, or ask again in a minute.'
+
+/** Why a result is not an answer, or null when it is one. */
+export function resultFailure(answer: Pick<ChatAnswer, 'response' | 'sql_code'>): string | null {
+  return /^LLM failed to produce a response/.test(answer.response.trim()) && !answer.sql_code.trim() ? MODEL_FAILED : null
+}

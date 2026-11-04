@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyStep, createSseParser, parseChatEvent, readChatStream, type ChatEvent, type StepView } from '../sse.js'
+import { applyStep, createSseParser, MODEL_FAILED, parseChatEvent, readChatStream, resultFailure, type ChatEvent, type StepView } from '../sse.js'
 import { columnsOf, rowsFromDb } from '../rows.js'
 
 /** A real answer from the engine (Chinook, "Which five genres have the most tracks?"), captured 2026-11-03. */
@@ -97,5 +97,14 @@ describe('reading a response body', () => {
     const result = seen.find(event => event.type === 'result')
     expect(result?.type === 'result' && rowsFromDb(result.answer.sql_response_from_db)?.[0]).toEqual({ Name: 'Rock ñandú ✓' })
     expect(seen.at(-1)).toEqual({ type: 'done' })
+  })
+})
+
+describe('resultFailure', () => {
+  it('reads the engine\'s "LLM failed" result as a failure, not an answer', () => {
+    expect(resultFailure({ response: 'LLM failed to produce a response.', sql_code: '' })).toBe(MODEL_FAILED)
+  })
+  it('passes a real answer', () => {
+    expect(resultFailure({ response: 'This finds the five genres…', sql_code: 'SELECT 1' })).toBeNull()
   })
 })

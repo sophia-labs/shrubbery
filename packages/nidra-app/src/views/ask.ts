@@ -9,7 +9,7 @@ import { LitElement, html, nothing } from 'lit'
 import { property, state } from 'lit/decorators.js'
 import type { EngineDatabase, HistoryItem, NidraClient } from '../api.js'
 import { rowsFromDb, type Row } from '../rows.js'
-import { applyStep, type ChatAnswer, type StepView } from '../sse.js'
+import { applyStep, type ChatAnswer, MODEL_FAILED, resultFailure, type StepView } from '../sse.js'
 import { duration } from '../time.js'
 import { loading, problem, prose, rowsTable, sqlBlock, when } from '../ui.js'
 
@@ -116,7 +116,9 @@ export class NidraAsk extends LitElement {
         if (event.type === 'step') this.steps = applyStep(this.steps, event, Date.now())
         else if (event.type === 'result') {
           answer = event.answer
-          this.current = { ...this.current!, answer: event.answer.response, sql: event.answer.sql_code, rows: rowsFromDb(event.answer.sql_response_from_db) }
+          const refused = resultFailure(event.answer)
+          if (refused) failure = refused
+          else this.current = { ...this.current!, answer: event.answer.response, sql: event.answer.sql_code, rows: rowsFromDb(event.answer.sql_response_from_db) }
         } else if (event.type === 'error') failure = event.message
       }, controller.signal)
     } catch (error) {
@@ -146,10 +148,10 @@ export class NidraAsk extends LitElement {
     this.current = {
       question: item.question,
       targetDb: item.targetDb,
-      answer: item.answer,
+      answer: item.ok || !item.answer || !/^LLM failed to produce a response/.test(item.answer) ? item.answer : '',
       sql: item.sql,
       rows: item.rows,
-      error: item.ok ? null : item.error ?? 'This question was not answered.',
+      error: item.ok ? null : item.error ?? (item.answer && /^LLM failed to produce a response/.test(item.answer) ? MODEL_FAILED : 'This question was not answered.'),
       askedAt: item.askedAt,
       seconds: item.seconds,
       fromHistory: true,
@@ -231,7 +233,7 @@ export class NidraAsk extends LitElement {
           <p class="nidra-quiet">
             ${current.targetDb ? html`in <strong>${current.targetDb}</strong> · ` : nothing}
             ${current.askedAt ? html`asked ${when(current.askedAt)}` : nothing}
-            ${current.seconds !== null && !this.running ? html`${current.askedAt ? ' · ' : ''}answered in ${duration(current.seconds * 1000)}` : nothing}
+            ${current.seconds !== null && !this.running ? html`${current.askedAt ? ' · ' : ''}${current.error ? 'ended after' : 'answered in'} ${duration(current.seconds * 1000)}` : nothing}
             ${this.running ? html`${duration(this.now - this.startedAt)}` : nothing}
           </p>
         </header>
