@@ -31,6 +31,8 @@ const SURFACE_TAG = 'nidra-surface'
 defineWorkspaceSurfaceElement(SURFACE_TAG, NIDRA_FACE_CATALOGUE)
 
 const THEME_KEY = 'nidra.theme'
+/** The engine's repository, for the footer when the graph has not been read (the graph's nid:source wins). */
+const SOURCE_HREF = 'https://github.com/sophia-labs/nidra'
 const CONTROLS: readonly MnAppBarControl[] = ['theme']
 
 /** The route a path names: one of the site's pages, or none (not found). */
@@ -578,7 +580,7 @@ export class NidraSite extends LitElement {
           <p>${p?.copyright ?? '© 2026 Sophia Labs'} · ${p?.contactLabel ?? 'Early access and questions:'} <a href=${mail}>${p?.contactEmail ?? 'vera@sophia-labs.com'}</a></p>
         </div>
         <nav class="foot-nav" aria-label="Footer">
-          <a href="/">Home</a><a href="/how-it-works">How it works</a><a href="/run-locally">Run it locally</a><a href="/download">Download</a><a href="/#waitlist">Waitlist</a>
+          <a href="/">Home</a><a href="/how-it-works">How it works</a><a href="/run-locally">Run it locally</a><a href="/download">Download</a><a href="/#waitlist">Waitlist</a><a href=${p?.source || SOURCE_HREF} class="foot-source">Source</a>
         </nav>
         ${r
           ? html`<p class="testimony">This page is read from the nidra-site graph: ${r.model.tripleCount} triples (${r.sourceKind}, captured ${new Date(r.capturedAt).toISOString().slice(0, 10)}), layout from ${layout === 'graph' ? 'the graph' : 'the site’s built-in layout'}.</p>`

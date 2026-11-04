@@ -93,6 +93,12 @@ describe('nidra-site', () => {
     const about = root.querySelector('[data-face="about"]')!
     expect(about.textContent).toContain('Connect a SQL warehouse and Nidra profiles its tables and columns')
     expect(about.textContent).toContain('Hosted Nidra is coming soon')
+    expect(about.querySelector('.license-note a')?.getAttribute('href')).toBe('https://github.com/sophia-labs/nidra')
+    // gardend is linked to its repository where the graph section names it.
+    expect([...graph.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('https://github.com/sophia-labs/gardend')
+    expect(root.querySelector('[data-face="prose"] a')?.getAttribute('href')).toBe('https://github.com/sophia-labs/gardend')
+    expect(root.querySelector('footer a.foot-source')?.getAttribute('href')).toBe('https://github.com/sophia-labs/nidra')
+    expect([...root.querySelectorAll('[data-face="downloads"] .prose a')].map((a) => a.getAttribute('href'))).not.toContain('https://github.com/sophia-labs/nidra')
     const files = [...root.querySelectorAll('[data-face="downloads"] .file')]
     expect(files.length).toBe(2)
     expect(files.map((f) => f.querySelector('.sha-value')?.textContent)).toEqual([
@@ -138,6 +144,8 @@ describe('nidra-site', () => {
     await settle(site)
     expect(location.pathname).toBe('/download')
     expect(root.querySelector('[data-face="page-head"] h1')?.textContent).toBe('Download')
+    expect([...root.querySelectorAll('[data-face="downloads"] .prose a')].map((a) => a.getAttribute('href'))).toContain('https://github.com/sophia-labs/nidra')
+    expect(root.querySelector('footer a.foot-source')?.getAttribute('href')).toBe('https://github.com/sophia-labs/nidra')
     const lost = await mount('/no-such-page')
     await lost.updateComplete
     await new Promise((r) => setTimeout(r, 50))

@@ -62,7 +62,7 @@
 <https://nidra.computer/id/item/home-gardend-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/item/home-gardend-3> <http://purl.org/dc/terms/title> "Now: gardend" .
 <https://nidra.computer/id/item/home-gardend-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
-<https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#body> "Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres." .
+<https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#body> "Where Nidra keeps it. The same graph, row for row, as RDF in [gardend](https://github.com/sophia-labs/gardend), the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres." .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#icon> "nidra" .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-gardend> .
 <https://nidra.computer/id/item/home-gardend-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
@@ -250,14 +250,16 @@
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#copyright> "© 2026 Sophia Labs" .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#cta> "Download" .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#legal> "Nidra is built on NVIDIA Auto Ontology (Apache-2.0). Sophia Labs is not affiliated with NVIDIA." .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#licenseNote> "The Nidra engine is open source under the Apache License 2.0; its source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra)." .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#pitch> "We made Auto Ontology nice, and truly a graph." .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#platformNote> "For any machine with Docker: macOS, Linux or Windows. The gardend image is x86-64; on Apple Silicon, Docker Desktop runs it through emulation." .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#source> "https://github.com/sophia-labs/nidra" .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#status> "Coming soon" .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#statusNote> "The local edition is a download today. Hosted Nidra is coming soon." .
 <https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#tagline> "The semantic layer for your warehouse." .
 <https://nidra.computer/id/section/download-files> <http://purl.org/dc/terms/title> "The local edition, 3 November 2026" .
 <https://nidra.computer/id/section/download-files> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
-<https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#body> "Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to." .
+<https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#body> "Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to. The engine’s source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra)." .
 <https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/download> .
 <https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/download-next> <http://purl.org/dc/terms/title> "Run it" .
@@ -285,7 +287,7 @@
 <https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-gardend-more> <http://purl.org/dc/terms/title> "What gardend is" .
 <https://nidra.computer/id/section/home-gardend-more> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
-<https://nidra.computer/id/section/home-gardend-more> <https://nidra.computer/ns/site#body> "gardend is an RDF graph store: Oxigraph inside, SPARQL 1.1, named graphs. It runs as one process per graph, local-first, and the graph lives in a folder you can copy. On top of the RDF it holds things most RDF stores do not:" .
+<https://nidra.computer/id/section/home-gardend-more> <https://nidra.computer/ns/site#body> "[gardend](https://github.com/sophia-labs/gardend) is an RDF graph store: Oxigraph inside, SPARQL 1.1, named graphs. It runs as one process per graph, local-first, and the graph lives in a folder you can copy. On top of the RDF it holds things most RDF stores do not:" .
 <https://nidra.computer/id/section/home-gardend-more> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
 <https://nidra.computer/id/section/home-gardend-more> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/home-gardend> <http://purl.org/dc/terms/title> "What the graph is, for people who do not care about graphs" .

@@ -58,9 +58,10 @@ describe('the layouts', () => {
 
 describe('each page without script', () => {
   for (const route of ROUTE_NAMES) {
-    it(`${route}: carries the legal line, its title and every section's title`, () => {
+    it(`${route}: carries the legal line, the Source link, its title and every section's title`, () => {
       const html = staticPageHtml(model, layouts, route)
       expect(html).toContain(LEGAL_LINE)
+      expect(html).toContain('<a href="https://github.com/sophia-labs/nidra">Source</a>')
       const page = model.pageBySlug.get(route)!
       for (const s of model.sectionsByPage.get(page.iri) ?? []) if (s.title) expect(html).toContain(inlineHtml(s.title))
       expect(html).not.toMatch(/<script/i)

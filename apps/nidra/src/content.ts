@@ -34,6 +34,10 @@ export interface ProductContent {
   readonly contactSubject: string
   readonly legal: string
   readonly copyright: string
+  /** The engine's public source (the fork). */
+  readonly source: string
+  /** The "What Nidra is" block's one line about licensing (inline format). */
+  readonly licenseNote: string
 }
 
 export interface PageContent {
@@ -90,6 +94,8 @@ export const PRODUCT: ProductContent = {
   contactSubject: 'Nidra',
   legal: LEGAL_LINE,
   copyright: '© 2026 Sophia Labs',
+  source: 'https://github.com/sophia-labs/nidra',
+  licenseNote: 'The Nidra engine is open source under the Apache License 2.0; its source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra).',
 }
 
 export const PAGES: readonly PageContent[] = [
@@ -195,7 +201,7 @@ export const SECTIONS: readonly SectionContent[] = [
       {
         icon: 'nidra',
         title: 'Now: gardend',
-        body: 'Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres.',
+        body: 'Where Nidra keeps it. The same graph, row for row, as RDF in [gardend](https://github.com/sophia-labs/gardend), the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads. The glossary, the SQL attributes and the vector index are in the same graph; there is no Postgres.',
       },
     ],
   },
@@ -203,7 +209,7 @@ export const SECTIONS: readonly SectionContent[] = [
     slug: 'home-gardend-more',
     page: 'home',
     title: 'What gardend is',
-    body: 'gardend is an RDF graph store: Oxigraph inside, SPARQL 1.1, named graphs. It runs as one process per graph, local-first, and the graph lives in a folder you can copy. On top of the RDF it holds things most RDF stores do not:',
+    body: '[gardend](https://github.com/sophia-labs/gardend) is an RDF graph store: Oxigraph inside, SPARQL 1.1, named graphs. It runs as one process per graph, local-first, and the graph lives in a folder you can copy. On top of the RDF it holds things most RDF stores do not:',
     items: [
       { title: '`find`', body: 'Search over every entity by meaning and by words, in any language, with the model inside. No API.' },
       { title: 'Shared documents', body: 'Several people and agents can edit the same document at once (a CRDT).' },
@@ -422,7 +428,7 @@ export const SECTIONS: readonly SectionContent[] = [
     slug: 'download-files',
     page: 'download',
     title: 'The local edition, 3 November 2026',
-    body: 'Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to.',
+    body: 'Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to. The engine’s source is on GitHub: [sophia-labs/nidra](https://github.com/sophia-labs/nidra).',
   },
   {
     slug: 'download-next',

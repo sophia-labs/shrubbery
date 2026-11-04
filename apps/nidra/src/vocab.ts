@@ -10,7 +10,8 @@
  *   nid:Product   dcterms:title, nid:pitch, nid:cta, nid:platformNote, nid:tagline,
  *                 dcterms:description, nid:status,
  *                 nid:statusNote, nid:contactLabel, nid:contactEmail,
- *                 nid:contactSubject, nid:legal, nid:copyright, nid:checksums
+ *                 nid:contactSubject, nid:legal, nid:copyright, nid:checksums,
+ *                 nid:source (the engine's repository), nid:licenseNote
  *   nid:Page      dcterms:title, nid:path, nid:position, nid:navLabel,
  *                 dcterms:description (the meta description), nid:kicker, nid:lede
  *   nid:Section   nid:onPage → Page, nid:position, nid:kicker, dcterms:title, nid:body

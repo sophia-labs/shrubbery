@@ -43,7 +43,7 @@ function sectionHtml(model: SiteModel, cell: Cell): string {
 <p class="static-kicker">What Nidra is</p>
 <h2>${escapeHtml(p.tagline)}</h2>
 <p>${escapeHtml(p.description)}</p>
-<p>${escapeHtml(p.statusNote)} <a href="#waitlist">Join the waitlist</a>.</p>
+<p>${escapeHtml(p.statusNote)} <a href="#waitlist">Join the waitlist</a>.</p>${p.licenseNote ? `\n<p>${inlineHtml(p.licenseNote)}</p>` : ''}
 </section>`
   }
   const page = model.pages.find((candidate) => candidate.iri === cell.iri)
@@ -91,7 +91,7 @@ ${pageCells(layouts, route).map((cell) => sectionHtml(model, cell)).filter(Boole
 </main>
 <footer>
 <p>${escapeHtml(LEGAL_LINE)}</p>
-<p>${escapeHtml(p.copyright)} · ${escapeHtml(p.contactLabel)} <a href="mailto:${escapeHtml(p.contactEmail)}?subject=${encodeURIComponent(p.contactSubject)}">${escapeHtml(p.contactEmail)}</a></p>
+<p>${escapeHtml(p.copyright)} · ${escapeHtml(p.contactLabel)} <a href="mailto:${escapeHtml(p.contactEmail)}?subject=${encodeURIComponent(p.contactSubject)}">${escapeHtml(p.contactEmail)}</a>${p.source ? ` · <a href="${escapeHtml(p.source)}">Source</a>` : ''}</p>
 </footer>
 </div>`
 }
@@ -99,7 +99,7 @@ ${pageCells(layouts, route).map((cell) => sectionHtml(model, cell)).filter(Boole
 function sectionMarkdown(model: SiteModel, cell: Cell): string {
   const p = model.product
   if (cell.iri === PRODUCT_IRI && cell.faceId === NIDRA_FACE_IDS.hero) return `> ${p.pitch}\n\n[${p.cta || 'Download'}](https://nidra.computer/download). ${p.platformNote}`
-  if (cell.iri === PRODUCT_IRI) return `### ${p.tagline}\n\n${p.description}\n\nHosted Nidra: ${p.status}. ${p.statusNote}`
+  if (cell.iri === PRODUCT_IRI) return `### ${p.tagline}\n\n${p.description}\n\nHosted Nidra: ${p.status}. ${p.statusNote}${p.licenseNote ? `\n\n${p.licenseNote}` : ''}`
   const page = model.pages.find((candidate) => candidate.iri === cell.iri)
   if (page) return page.lede
   const s = model.sectionByIri.get(cell.iri)

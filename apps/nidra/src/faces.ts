@@ -87,6 +87,7 @@ function aboutFace(v: FaceValue): TemplateResult {
       </header>
       <p class="prose">${p.description}</p>
       <p class="prose">${p.statusNote} <a href="/#waitlist">Join the waitlist</a>.</p>
+      ${p.licenseNote ? html`<p class="prose license-note">${inline(p.licenseNote)}</p>` : nothing}
     </div>
   </section>`
 }

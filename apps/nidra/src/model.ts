@@ -26,6 +26,10 @@ export interface SiteProduct {
   readonly copyright: string
   /** Where the SHA256SUMS file is served, if the graph names one. */
   readonly checksumsHref: string
+  /** The engine's public source. */
+  readonly source: string
+  /** One line about licensing (inline format). */
+  readonly licenseNote: string
 }
 
 export interface SitePage {
@@ -141,6 +145,8 @@ export function parseSite(triples: readonly Triple[]): SiteModel {
     legal: one(PRODUCT_IRI, nid('legal')),
     copyright: one(PRODUCT_IRI, nid('copyright')),
     checksumsHref: one(PRODUCT_IRI, nid('checksums')),
+    source: one(PRODUCT_IRI, nid('source')),
+    licenseNote: one(PRODUCT_IRI, nid('licenseNote')),
   }
 
   const byPosition = <T extends { readonly position: number; readonly iri: string }>(a: T, b: T) => a.position - b.position || a.iri.localeCompare(b.iri)

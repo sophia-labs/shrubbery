@@ -50,6 +50,8 @@ export function siteTriples(site: SiteSource): Triple[] {
   add(PRODUCT_IRI, nid('contactSubject'), lit(p.contactSubject))
   add(PRODUCT_IRI, nid('legal'), lit(p.legal))
   add(PRODUCT_IRI, nid('copyright'), lit(p.copyright))
+  add(PRODUCT_IRI, nid('source'), lit(p.source))
+  add(PRODUCT_IRI, nid('licenseNote'), lit(p.licenseNote))
   add(PRODUCT_IRI, nid('checksums'), lit(`/download/${site.checksumsFile}`))
 
   site.pages.forEach((page, index) => {
