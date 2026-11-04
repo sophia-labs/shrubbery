@@ -97,6 +97,7 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
     'run-locally': pageDoc('run-locally', [
       cell('head', F.pageHead, pageIri('run-locally')),
       cell('steps', F.commands, s('local-steps')),
+      cell('ports', F.prose, s('local-ports')),
       cell('warehouse', F.prose, s('local-warehouse')),
       cell('sophia', F.prose, s('local-sophia')),
       cell('built', F.prose, s('local-built')),

@@ -2,24 +2,24 @@
 # graphIri: urn:mnemosyne:local:graph:nidra-site:user:rdf
 # capturedAt: 1793728800000 (2026-11-03T18:00:00.000Z)
 # source: apps/nidra/src/content.ts
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <http://purl.org/dc/terms/description> "The gardend image (the Sophia engine with ONNX Runtime for its vector index), for docker load." .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Download> .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#bytes> "71735296"^^<http://www.w3.org/2001/XMLSchema#integer> .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#fileName> "nidra-gardend-20261103.tar" .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#href> "/download/nidra-gardend-20261103.tar" .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#license> "The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE))." .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
-<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#sha256> "395a87dfafa913c3fe70468932fc34ca7671195018831b4dea08a444fc6eee20" .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <http://purl.org/dc/terms/description> "The gardend image for docker load: the Sophia engine with ONNX Runtime and the multilingual-e5-small embedding model built in. Includes the embedding model; works offline." .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Download> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#bytes> "365117235"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#fileName> "nidra-gardend-20261103.tar.gz" .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#href> "/download/nidra-gardend-20261103.tar.gz" .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#license> "The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)) and the multilingual-e5-small embedding model ([MIT](https://huggingface.co/intfloat/multilingual-e5-small), intfloat)." .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar.gz> <https://nidra.computer/ns/site#sha256> "b22ca56c718de6e789cb749a0ac11cf29f950df7f466aeec4a12350e28509dd2" .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <http://purl.org/dc/terms/description> "The engine source and compose.nidra.yaml: the semantic layer, the text-to-SQL agent, the ingestion service and the Chinook sample." .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Download> .
-<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#bytes> "11580563"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#bytes> "11581371"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#fileName> "nidra-local-20261103.tar.gz" .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#href> "/download/nidra-local-20261103.tar.gz" .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#license> "The Nidra engine, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), built on NVIDIA Auto Ontology (Sophia Labs is not affiliated with NVIDIA)." .
 <https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
-<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#sha256> "8f66b50ab4c05081348959af4cf091a449ed50d5dcde8b1bed75af3899232a68" .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#sha256> "b086192493cdea083400bd80668f92d3c879ee3473f7f98221538948b90b8287" .
 <https://nidra.computer/id/item/download-next-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
-<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar\ntar xzf nidra-local-20261103.tar.gz && cd nidra-local-20261103\ncp .env.example .env\n# In .env, set DEFAULT_MODELS_ENDPOINT, DEFAULT_MODELS_API_KEY and DEFAULT_MODELS_MODEL\n# to any OpenAI-compatible chat model (OpenRouter works; no embedding endpoint is needed),\n# and GARDEND_TOKEN to a long random string (for example: openssl rand -hex 32).\n# builds the engine image on first run\ndocker compose -f compose.nidra.yaml up -d\ncurl -s http://127.0.0.1:3001/api/health" .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar.gz\ntar xzf nidra-local-20261103.tar.gz && cd nidra-local-20261103\ncp .env.example .env\n# In .env, set DEFAULT_MODELS_ENDPOINT, DEFAULT_MODELS_API_KEY and DEFAULT_MODELS_MODEL\n# to any OpenAI-compatible chat model (OpenRouter works; no embedding endpoint is needed),\n# and GARDEND_TOKEN to a long random string (for example: openssl rand -hex 32).\n# builds the engine image on first run\ndocker compose -f compose.nidra.yaml up -d\ncurl -s http://127.0.0.1:3001/api/health" .
 <https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#codeLabel> "In the folder with both files" .
 <https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/download-next> .
 <https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#language> "sh" .
@@ -120,7 +120,8 @@
 <https://nidra.computer/id/item/local-built-5> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/item/local-steps-1> <http://purl.org/dc/terms/title> "1. Load the gardend image" .
 <https://nidra.computer/id/item/local-steps-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
-<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar" .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#body> "About 365 MB. The image carries its embedding model, so the search index builds with no network." .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar.gz" .
 <https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#codeLabel> "Load gardend" .
 <https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
 <https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#language> "sh" .
@@ -266,13 +267,18 @@
 <https://nidra.computer/id/section/local-built> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#kicker> "In the source" .
 <https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
-<https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-ports> <http://purl.org/dc/terms/title> "If a port is taken" .
+<https://nidra.computer/id/section/local-ports> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/local-ports> <https://nidra.computer/ns/site#body> "Set `NIDRA_PORT` (the engine, 3001 by default) or `GARDEND_PORT` (gardend, 7691 by default) in `.env` and start it again; then use that port in the `curl` commands." .
+<https://nidra.computer/id/section/local-ports> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
+<https://nidra.computer/id/section/local-ports> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/local-sophia> <http://purl.org/dc/terms/title> "Or keep the catalog in a graph of yours" .
 <https://nidra.computer/id/section/local-sophia> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#body> "The steps above are the standalone edition: the compose project runs its own gardend. If you have the Sophia app, you can use one of its graphs instead. Run without the bundled gardend (`--scale gardend=0`) and point the engine at your Sophia app: `GARDEND_URL` to the app’s loopback API (`http://host.docker.internal:7674`), `GARDEND_TOKEN` to a token from `gardend token create --grant session-all`, and `GARDEND_GRAPH_ID` to the graph you want the catalog in. Turn `find` on for that graph with `gardend index --graph <id>`." .
 <https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#kicker> "Optional: your Sophia app" .
 <https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
-<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
 <https://nidra.computer/id/section/local-steps> <http://purl.org/dc/terms/title> "Five steps" .
 <https://nidra.computer/id/section/local-steps> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
 <https://nidra.computer/id/section/local-steps> <https://nidra.computer/ns/site#body> "You need Docker with Compose and an API key for an OpenAI-compatible chat model. [Download](/download) the two files into one folder first." .
@@ -283,4 +289,4 @@
 <https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#body> "Set `CONNECTION_STRINGS` in `.env` to your warehouse (Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite) and restart. The ingestion service catalogs it at startup and again every `INGEST_INTERVAL_HOURS`." .
 <https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#kicker> "Your data" .
 <https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
-<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .

@@ -90,8 +90,8 @@ describe('nidra-site', () => {
     const files = [...root.querySelectorAll('[data-face="downloads"] .file')]
     expect(files.length).toBe(2)
     expect(files.map((f) => f.querySelector('.sha-value')?.textContent)).toEqual([
-      '8f66b50ab4c05081348959af4cf091a449ed50d5dcde8b1bed75af3899232a68',
-      '395a87dfafa913c3fe70468932fc34ca7671195018831b4dea08a444fc6eee20',
+      'b086192493cdea083400bd80668f92d3c879ee3473f7f98221538948b90b8287',
+      'b22ca56c718de6e789cb749a0ac11cf29f950df7f466aeec4a12350e28509dd2',
     ])
     const licenses = files.map((f) => [...f.querySelectorAll('.file-license a')].map((a) => a.getAttribute('href')))
     expect(licenses[0]).toEqual(['https://www.apache.org/licenses/LICENSE-2.0'])
@@ -120,7 +120,7 @@ describe('nidra-site', () => {
     const root = await settle(await mount('/run-locally'))
     const blocks = [...root.querySelectorAll('[data-face="commands"] mn-code-block')] as Array<HTMLElement & { code: string; prompt: boolean }>
     expect(blocks.length).toBe(5)
-    expect(blocks[0]!.code).toBe('docker load -i nidra-gardend-20261103.tar')
+    expect(blocks[0]!.code).toBe('docker load -i nidra-gardend-20261103.tar.gz')
     expect(blocks.every((b) => b.prompt)).toBe(true)
   })
 

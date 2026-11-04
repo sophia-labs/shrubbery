@@ -68,7 +68,8 @@ describe('the model', () => {
     expect(model.downloads.map((d) => [d.fileName, d.bytes, d.sha256, d.href])).toEqual(DOWNLOADS.map((d) => [d.fileName, d.bytes, d.sha256, `/download/${d.fileName}`]))
     expect(model.product.checksumsHref).toBe(`/download/${CHECKSUMS_FILE}`)
     for (const d of model.downloads) expect(d.sha256).toMatch(/^[0-9a-f]{64}$/)
-    expect(formatBytes(11580563)).toBe('11.6 MB')
+    expect(formatBytes(11581371)).toBe('11.6 MB')
+    expect(formatBytes(365117235)).toBe('365.1 MB')
   })
 
   it('says each file’s license beside it, with the license text linked', () => {
@@ -76,6 +77,7 @@ describe('the model', () => {
     expect(engine!.license).toBe('The Nidra engine, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), built on NVIDIA Auto Ontology (Sophia Labs is not affiliated with NVIDIA).')
     expect(image!.license).toContain('The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs.')
     expect(image!.license).toContain('ONNX Runtime ([MIT]')
+    expect(image!.license).toContain('multilingual-e5-small embedding model ([MIT](https://huggingface.co/intfloat/multilingual-e5-small), intfloat)')
   })
 
   it('refuses a graph that is not the site graph', () => {

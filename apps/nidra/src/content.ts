@@ -134,15 +134,15 @@ export const DOWNLOADS: readonly DownloadContent[] = [
     fileName: 'nidra-local-20261103.tar.gz',
     description: 'The engine source and compose.nidra.yaml: the semantic layer, the text-to-SQL agent, the ingestion service and the Chinook sample.',
     license: 'The Nidra engine, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), built on NVIDIA Auto Ontology (Sophia Labs is not affiliated with NVIDIA).',
-    bytes: 11580563,
-    sha256: '8f66b50ab4c05081348959af4cf091a449ed50d5dcde8b1bed75af3899232a68',
+    bytes: 11581371,
+    sha256: 'b086192493cdea083400bd80668f92d3c879ee3473f7f98221538948b90b8287',
   },
   {
-    fileName: 'nidra-gardend-20261103.tar',
-    description: 'The gardend image (the Sophia engine with ONNX Runtime for its vector index), for docker load.',
-    license: 'The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)).',
-    bytes: 71735296,
-    sha256: '395a87dfafa913c3fe70468932fc34ca7671195018831b4dea08a444fc6eee20',
+    fileName: 'nidra-gardend-20261103.tar.gz',
+    description: 'The gardend image for docker load: the Sophia engine with ONNX Runtime and the multilingual-e5-small embedding model built in. Includes the embedding model; works offline.',
+    license: 'The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)) and the multilingual-e5-small embedding model ([MIT](https://huggingface.co/intfloat/multilingual-e5-small), intfloat).',
+    bytes: 365117235,
+    sha256: 'b22ca56c718de6e789cb749a0ac11cf29f950df7f466aeec4a12350e28509dd2',
   },
 ]
 
@@ -317,9 +317,10 @@ export const SECTIONS: readonly SectionContent[] = [
     items: [
       {
         title: '1. Load the gardend image',
+        body: 'About 365 MB. The image carries its embedding model, so the search index builds with no network.',
         codeLabel: 'Load gardend',
         language: 'sh',
-        code: 'docker load -i nidra-gardend-20261103.tar',
+        code: 'docker load -i nidra-gardend-20261103.tar.gz',
       },
       {
         title: '2. Unpack the source',
@@ -349,6 +350,12 @@ export const SECTIONS: readonly SectionContent[] = [
         code: ASK_STEP,
       },
     ],
+  },
+  {
+    slug: 'local-ports',
+    page: 'run-locally',
+    title: 'If a port is taken',
+    body: 'Set `NIDRA_PORT` (the engine, 3001 by default) or `GARDEND_PORT` (gardend, 7691 by default) in `.env` and start it again; then use that port in the `curl` commands.',
   },
   {
     slug: 'local-warehouse',
@@ -395,7 +402,7 @@ export const SECTIONS: readonly SectionContent[] = [
       {
         codeLabel: 'In the folder with both files',
         language: 'sh',
-        code: ['docker load -i nidra-gardend-20261103.tar', UNPACK_STEP, ENV_STEP, START_STEP].join('\n'),
+        code: ['docker load -i nidra-gardend-20261103.tar.gz', UNPACK_STEP, ENV_STEP, START_STEP].join('\n'),
       },
     ],
   },

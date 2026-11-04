@@ -198,7 +198,7 @@ function downloadsFace(v: FaceValue): TemplateResult {
             ${files.map((f) => html`<li class="file">
               <mn-card>
                 <div slot="header" class="file-head">
-                  <span class="file-icon" aria-hidden="true">${icon(f.fileName.endsWith('.tar') ? 'hard-drive' : 'download', { size: 18 })}</span>
+                  <span class="file-icon" aria-hidden="true">${icon(f.fileName.includes('gardend') ? 'hard-drive' : 'download', { size: 18 })}</span>
                   <span class="file-name">${f.fileName}</span>
                   <span class="file-size">${formatBytes(f.bytes)}</span>
                 </div>
