@@ -1,0 +1,28 @@
+{
+  "name": "@shrubbery/nidra-app",
+  "version": "0.0.0",
+  "description": "Nidra in Sophia: the /nidra route (Ask, Catalog, Glossary, Sources, Settings), a Shrubbery shell extension over the local `nidra` service. Compiled only into a build that names it in SHRUBBERY_EXTENSIONS.",
+  "type": "module",
+  "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:run": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@shrubbery/components": "workspace:*",
+    "@shrubbery/hoja": "workspace:*",
+    "lit": "^3.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "typescript": "^5.4.5",
+    "vitest": "^4.0.13"
+  }
+}

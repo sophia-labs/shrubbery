@@ -1152,6 +1152,28 @@ importers:
         specifier: ^3.2.6
         version: 3.2.6(@types/node@22.19.21)(happy-dom@15.11.7)(jsdom@25.0.1(canvas@3.2.3))(lightningcss@1.32.0)(sass@1.51.0)
 
+  packages/nidra-app:
+    dependencies:
+      '@shrubbery/components':
+        specifier: workspace:*
+        version: link:../components
+      '@shrubbery/hoja':
+        specifier: workspace:*
+        version: link:../hoja
+      lit:
+        specifier: ^3.1.4
+        version: 3.3.3
+    devDependencies:
+      '@types/node':
+        specifier: ^22.7.4
+        version: 22.19.21
+      typescript:
+        specifier: ^5.4.5
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.13
+        version: 4.1.9(@types/node@22.19.21)(happy-dom@15.11.7)(jsdom@25.0.1(canvas@3.2.3))(vite@8.0.16(@types/node@22.19.21)(esbuild@0.28.1)(sass@1.51.0)(tsx@4.22.4))
+
   packages/nucleus:
     dependencies:
       '@excalidraw/common':
