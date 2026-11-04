@@ -33,6 +33,8 @@ export class NidraCatalog extends LitElement {
   @property({ attribute: false }) client!: NidraClient
   @property({ attribute: false }) contract: NidraContract | null = null
   @property({ type: String }) graphId = 'nidra'
+  /** A table to look for (from a link in an answer). */
+  @property({ type: String }) lookFor = ''
 
   @state() private databases: CatalogDatabase[] | null = null
   @state() private error: string | null = null
@@ -96,6 +98,10 @@ export class NidraCatalog extends LitElement {
     } catch (error) {
       this.columns = new Map(this.columns).set(iri, { error: (error as Error).message })
     }
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has('lookFor') && this.lookFor && this.lookFor !== this.query) this.onQuery(this.lookFor)
   }
 
   private onQuery(value: string): void {

@@ -610,6 +610,7 @@ export {
 export { ChoreoModesSurface, type ChoreoRunOverviewItem, type ChoreoRunOverviewResult, type ChoreoRunOverviewPort } from './choreo-modes-surface.js'
 export { ChoreoAgentProfile } from './choreo-agent-profile.js'
 export * from './choreo-modes-model.js'
+export { beingFaceMark, beingFaceShapes, knownBeingFace, NIDRA_FACE } from './being-face-mark.js'
 export { WfAgentStatusView, type WfAgentStatusReport, type WfAgentStatusSubject, type WfAgentStatusReadState } from './wf-agent-status-view.js'
 export {
   MnSnapshotDiff,

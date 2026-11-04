@@ -211,6 +211,14 @@ export interface HostedChatServiceOptions {
    * (409 `workspace_chat_requires_owner_scope`; the Domain Agent's `invalid_request`), so the page names it.
    */
   readonly graphOwnerPrincipal?: () => string | null | undefined
+  /**
+   * Bind every conversation to one headed chat workflow other than the two built-in ones: a being of its own, such as
+   * Nidra's `nidra-chat-v1`. It takes the workspace chat's inputs (`trigger`, `contextRefs`, `seed`), never a voice
+   * (the being's routing is the host's), and the list holds only its conversations. Such a service also forks
+   * (`branchSession`): a new conversation of the same being that goes on from the old one up to a message, carried
+   * as a seed, with the old one named as its source.
+   */
+  readonly pinnedWorkflow?: { readonly name: string; readonly uri?: string; readonly label?: string }
 }
 
 interface Cloud2ChatDescriptor {
@@ -235,7 +243,7 @@ interface Cloud2ChatDescriptor {
   /** ISO time the initial invocation was sent (for reconciling a lost response). */
   invocationSubmittedAt?: string
   /** The workflow this conversation launched (or will launch) with. */
-  workflowName?: typeof WORKFLOW_NAME | typeof WORKSPACE_WORKFLOW_NAME
+  workflowName?: string
   runId?: string
   agentSessionId?: string
   cursor: number
@@ -307,7 +315,7 @@ interface WorkflowSummary {
 }
 
 interface ChatWorkflow {
-  readonly name: typeof WORKFLOW_NAME | typeof WORKSPACE_WORKFLOW_NAME
+  readonly name: string
   readonly workflowUri: string
   readonly definitionDigest: string
   /** The input names the registry entry declares (`inputs.properties`). */
@@ -354,6 +362,12 @@ interface AgentSessionResponse {
 
 /** Build the production ChatService over graph-scoped gateway routes. */
 export function makeHostedChatService(opts: HostedChatServiceOptions): ChatService {
+  const pinned = opts.pinnedWorkflow
+    ? { name: opts.pinnedWorkflow.name, uri: opts.pinnedWorkflow.uri ?? `urn:sophia:wf:${opts.pinnedWorkflow.name}`, label: opts.pinnedWorkflow.label ?? null }
+    : null
+  /** The workflow that takes a seed and a window: the pinned one, else the workspace assistant. */
+  const SEED_WORKFLOW_NAME = pinned?.name ?? WORKSPACE_WORKFLOW_NAME
+  const SEED_WORKFLOW_URI = pinned?.uri ?? WORKSPACE_WORKFLOW_URI
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch?.bind(globalThis)
   if (!fetchImpl) throw new Error('Hosted ChatService requires fetch.')
   const readTimeoutMs = opts.readTimeoutMs ?? READ_TIMEOUT_MS
@@ -628,7 +642,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
         let entry: ChatWorkflow | undefined
         try {
           const body = await json<{ workflows?: WorkflowSummary[] }>('/workflows', { signal: readSignal() }, graphId)
-          entry = validatedWorkflow(body.workflows ?? [], WORKSPACE_WORKFLOW_NAME, WORKSPACE_WORKFLOW_URI, ['trigger'])
+          entry = validatedWorkflow(body.workflows ?? [], SEED_WORKFLOW_NAME, SEED_WORKFLOW_URI, ['trigger'])
         } catch {
           return NO_CAPABILITIES
         }
@@ -845,7 +859,8 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
   async function hostSessionRows(graphId: string): Promise<SessionRow[]> {
     if (absentSessionLists.has(graphId)) return []
     // Through the gateway the graph is the route's; straight to a local Choreograph, the query names it.
-    const scope = opts.viaLocalService ? `&graph_id=${encodeURIComponent(graphId)}` : ''
+    const scope = (opts.viaLocalService ? `&graph_id=${encodeURIComponent(graphId)}` : '')
+      + (pinned ? `&workflow=${encodeURIComponent(pinned.name)}` : '')
     try {
       const response = await request(
         `${CHAT_SESSIONS_PATH}&limit=${SESSION_LIST_LIMIT}${scope}`,
@@ -1010,9 +1025,10 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
   }> {
     const body = await json<{ workflows?: WorkflowSummary[] }>('/workflows', { signal: readSignal() }, value.graphId)
     const workflows = body.workflows ?? []
-    const domain = validatedWorkflow(workflows, WORKFLOW_NAME, WORKFLOW_URI,
+    // A pinned being is the only workflow this service launches: no Domain Agent, no workspace assistant.
+    const domain = pinned ? undefined : validatedWorkflow(workflows, WORKFLOW_NAME, WORKFLOW_URI,
       ['definitionDocumentId', 'trigger', 'contextRefs'])
-    const workspace = validatedWorkflow(workflows, WORKSPACE_WORKFLOW_NAME, WORKSPACE_WORKFLOW_URI, ['trigger'])
+    const workspace = validatedWorkflow(workflows, SEED_WORKFLOW_NAME, SEED_WORKFLOW_URI, ['trigger'])
     // The registry is read at every launch; what it says now is what the host can do now.
     if (value.graphId === boundGraph() && absorbRegistry(value.graphId, workspace)) notifyListeners()
     return { domain, workspace }
@@ -1025,7 +1041,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     // A conversation that picked up an earlier one belongs to the workspace assistant for good:
     // it is the only workflow that takes the window, and a refused launch (credit, price, a
     // provider down) must not turn the retry into a Domain Agent one that can never carry it.
-    const preferWorkspace = value.workflowName === WORKSPACE_WORKFLOW_NAME
+    const preferWorkspace = value.workflowName === SEED_WORKFLOW_NAME
       || value.continuation !== undefined
       || unprovisionedGraphs.has(value.graphId)
       || domainAgentRefused.has(value.graphId)
@@ -1067,7 +1083,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     }
     const claimed = new Set([...descriptors.values()].map(other => other.runId).filter(Boolean))
     const candidates = runs.filter(run =>
-      (run.workflowName === WORKFLOW_NAME || run.workflowName === WORKSPACE_WORKFLOW_NAME)
+      (pinned ? run.workflowName === pinned.name : (run.workflowName === WORKFLOW_NAME || run.workflowName === WORKSPACE_WORKFLOW_NAME))
       && run.graphId === value.graphId
       && typeof run.runId === 'string'
       && !claimed.has(run.runId)
@@ -1126,7 +1142,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       // and only where the registry says it takes a seed: a Domain Agent, or a host that
       // has stopped advertising it, would drop the window and answer a plain chat while
       // the person believed it had been carried over. Refused before anything is sent.
-      if (workflow.name !== WORKSPACE_WORKFLOW_NAME || !workflow.inputs.has(SEED_INPUT)) {
+      if (workflow.name !== SEED_WORKFLOW_NAME || !workflow.inputs.has(SEED_INPUT)) {
         throw new ChatServiceFailure(CANNOT_CONTINUE, { phase: 'submit', recovery: 'none' })
       }
       seed = await postSeed(value)
@@ -1195,7 +1211,8 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     readonly status: number
   }> {
     const suffix = value.virtualId.slice('c2chat-'.length)
-    const workspace = workflow.name === WORKSPACE_WORKFLOW_NAME
+    // A pinned being takes the workspace chat's inputs (never a voice: its registry entry declares none).
+    const workspace = workflow.name === WORKSPACE_WORKFLOW_NAME || workflow.name === pinned?.name
     // The voice goes only where the registry says it will be read (an older host drops
     // a key it does not know, and the person would believe they had chosen), and not
     // for the House default, which is what the host runs when it is not told.
@@ -1284,7 +1301,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       }
       resetUnstartedLaunch(value)
       // A picked-up conversation stays pinned to the workspace assistant; any other is chosen afresh.
-      value.workflowName = value.continuation ? WORKSPACE_WORKFLOW_NAME : undefined
+      value.workflowName = value.continuation ? SEED_WORKFLOW_NAME : undefined
       save(value)
       // A refusal about credits or pricing has its own kind and its own words: it is the
       // platform's answer about this person's account, not a fault of the workspace.
@@ -1787,7 +1804,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     await submitCommand(value, abort)
   }
 
-  return {
+  const service: ChatService = {
     get activeSlot() { return activeSlot },
     archive: continuationArchive,
 
@@ -2129,7 +2146,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       }
       const title = continuedTitle(plan.intent.title)
       const value = createDescriptor({ title, ...(model ? { modelId: model.id } : {}) })
-      value.workflowName = WORKSPACE_WORKFLOW_NAME
+      value.workflowName = SEED_WORKFLOW_NAME
       value.continuation = {
         lineage: {
           archiveConversationUrn: plan.intent.conversationId,
@@ -2200,6 +2217,53 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       persistSlots(opts, activeSlot, slots)
     },
   }
+  // A pinned being forks: a new conversation of the same being that goes on from this one up to (not including)
+  // the chosen message, carried as a seed (the window is exactly those messages, the source named in the lineage).
+  // Choreograph has no fork of an Agent Session of its own (its documents keep \`forks: []\`): this is the honest
+  // version, the continuation machinery the workspace chat uses for an imported conversation.
+  if (pinned) {
+    service.branchSession = async (sessionId, message) => {
+      const source = descriptor(sessionId)
+      const { messages } = await service.hydrateSession(sessionId)
+      const at = messages.findIndex(candidate => candidate.id === message.id)
+      const before = (at >= 0 ? messages.slice(0, at) : messages)
+        .filter(candidate => (candidate.role === 'user' || candidate.role === 'assistant') && candidate.content.trim() && candidate.origin !== 'window')
+      const window: WindowMessage[] = before.map(candidate => ({
+        id: candidate.id,
+        role: candidate.role,
+        text: candidate.content,
+        at: candidate.createdAt || 0,
+        ...(candidate.voice ? { voice: candidate.voice } : {}),
+      }))
+      const title = `${shownTitle(source) ?? 'Conversation'} · fork`
+      const value = createDescriptor({ graphId: source.graphId, title })
+      value.workflowName = pinned.name
+      if (window.length > 0) {
+        value.continuation = {
+          lineage: {
+            archiveConversationUrn: `urn:choreograph:agent-session:${source.agentSessionId ?? source.virtualId}`,
+            revisionId: message.id,
+            title: shownTitle(source),
+          },
+          total: window.length,
+          omitted: 0,
+          sourceVoices: [],
+          firstAt: window[0]?.at ? new Date(window[0].at).toISOString() : null,
+          lastAt: window.at(-1)?.at ? new Date(window.at(-1)!.at).toISOString() : null,
+          pickedUpAt: new Date().toISOString(),
+          voiceLabel: pinned.label ?? pinned.name,
+          providerNotice: `A fork of "${shownTitle(source) ?? 'this conversation'}": ${pinned.label ?? pinned.name} reads it up to here, and the original is kept as it was.`,
+        }
+        writeWindow(value.virtualId, window)
+      }
+      save(value)
+      touchActivity(value)
+      notifyListeners()
+      return { session: descriptorSummary(value), text: message.content }
+    }
+  }
+  return service
+
 }
 
 /** A read that was given up on: `AbortSignal.timeout` rejects a fetch with a TimeoutError, the fallback controller with an AbortError. */

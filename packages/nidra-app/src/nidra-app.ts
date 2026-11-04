@@ -5,7 +5,8 @@
  */
 import { LitElement, html, nothing } from 'lit'
 import { property, state } from 'lit/decorators.js'
-import { type HealthView, type NidraClient, DEFAULT_GRAPH_ID } from './api.js'
+import { type ComputeNidra, type HealthView, type NidraClient, DEFAULT_GRAPH_ID } from './api.js'
+import { NIDRA_OPEN_EVENT, type NidraOpenDetail } from './answer.js'
 import { nidraMark } from './mark.js'
 import type { NidraContract } from './shell.js'
 import { TABS, type TabId } from './tabs.js'
@@ -13,6 +14,7 @@ import { problem } from './ui.js'
 import './views/ask.js'
 import './views/catalog.js'
 import './views/glossary.js'
+import './views/questions.js'
 import './views/settings.js'
 import './views/sources.js'
 
@@ -31,6 +33,12 @@ export class NidraApp extends LitElement {
   @state() private restart: 'none' | 'waiting-down' | 'waiting-up' = 'none'
   private restartSince = 0
   @state() private visited = new Set<TabId>()
+  /** Nidra's being as Compute states it (null: no Nidra in this Compute; undefined: not asked yet). */
+  @state() private compute: ComputeNidra | null | undefined = undefined
+  /** Who the person is, as gardend names them to the service: the witness of their testimony. */
+  @state() private userId: string | null = null
+  /** Where a link in an answer asked to go, per view. */
+  @state() private lookFor: Partial<Record<TabId, string>> = {}
   private timer: ReturnType<typeof setTimeout> | null = null
   private alive = false
   private controller: AbortController | null = null
@@ -43,15 +51,32 @@ export class NidraApp extends LitElement {
     super.connectedCallback()
     this.alive = true
     this.addEventListener('nidra-restarting', this.onRestarting)
+    this.addEventListener(NIDRA_OPEN_EVENT, this.onOpen as EventListener)
     void this.check()
+    void this.learnBeing()
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback()
     this.alive = false
     this.removeEventListener('nidra-restarting', this.onRestarting)
+    this.removeEventListener(NIDRA_OPEN_EVENT, this.onOpen as EventListener)
     if (this.timer) clearTimeout(this.timer)
     this.controller?.abort()
+  }
+
+  /** Who Nidra is (Compute's registry entry) and who is looking (the service's view of the caller). */
+  private async learnBeing(): Promise<void> {
+    const [compute, me] = await Promise.allSettled([this.client.computeNidra(), this.client.whoami()])
+    this.compute = compute.status === 'fulfilled' ? compute.value : null
+    this.userId = me.status === 'fulfilled' ? me.value.userId : null
+  }
+
+  private readonly onOpen = (event: CustomEvent<NidraOpenDetail>) => {
+    const detail = event.detail
+    if (!detail) return
+    this.lookFor = { ...this.lookFor, [detail.tab]: detail.focus }
+    this.select(detail.tab)
   }
 
   private get restarting(): boolean {
@@ -162,7 +187,7 @@ export class NidraApp extends LitElement {
       <div class="nidra">
         <header class="nidra-head">
           <div class="nidra-brand">${nidraMark(26)}<span class="nidra-wordmark">Nidra</span>
-            <span class="nidra-quiet nidra-tagline">your databases, in plain words · graph <code>${this.graphId}</code></span></div>
+            <span class="nidra-quiet nidra-tagline">your databases, in plain words · graph <code>${this.graphId}</code>${this.compute ? html` · a being of Sophia Compute (${this.compute.routing.model})` : nothing}</span></div>
           <nav class="nidra-tabs" role="tablist" aria-label="Nidra">
             ${TABS.map(item => html`<button type="button" role="tab" class="nidra-tab" aria-selected=${item.id === tab ? 'true' : 'false'}
               ?disabled=${!(running || (serviceUp && item.id === 'settings'))} @click=${() => this.select(item.id)}>${item.label}</button>`)}
@@ -170,11 +195,15 @@ export class NidraApp extends LitElement {
         </header>
         <main class="nidra-body">
           ${this.renderStatus()}
-          ${this.visited.has('ask') && running ? html`<nidra-ask .client=${this.client} ?hidden=${tab !== 'ask'}></nidra-ask>` : nothing}
-          ${this.visited.has('catalog') && running ? html`<nidra-catalog .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} ?hidden=${tab !== 'catalog'}></nidra-catalog>` : nothing}
-          ${this.visited.has('glossary') && running ? html`<nidra-glossary .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} ?hidden=${tab !== 'glossary'}></nidra-glossary>` : nothing}
+          ${this.visited.has('ask') && running && this.compute !== undefined ? html`<nidra-ask .client=${this.client} .contract=${this.contract} .graphId=${this.graphId}
+            .compute=${this.compute} .userId=${this.userId} ?hidden=${tab !== 'ask'}></nidra-ask>` : nothing}
+          ${this.visited.has('questions') && running ? html`<nidra-questions .client=${this.client} .contract=${this.contract} .graphId=${this.graphId}
+            .being=${this.compute?.being ?? null} .userId=${this.userId} .lookFor=${this.lookFor.questions ?? ''} ?hidden=${tab !== 'questions'}></nidra-questions>` : nothing}
+          ${this.visited.has('catalog') && running ? html`<nidra-catalog .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} .lookFor=${this.lookFor.catalog ?? ''} ?hidden=${tab !== 'catalog'}></nidra-catalog>` : nothing}
+          ${this.visited.has('glossary') && running ? html`<nidra-glossary .client=${this.client} .contract=${this.contract} .graphId=${this.graphId}
+            .lookFor=${this.lookFor.glossary ?? ''} .being=${this.compute?.being ?? null} .userId=${this.userId} ?hidden=${tab !== 'glossary'}></nidra-glossary>` : nothing}
           ${this.visited.has('sources') && running ? html`<nidra-sources .client=${this.client} ?hidden=${tab !== 'sources'}></nidra-sources>` : nothing}
-          ${this.visited.has('settings') && serviceUp ? html`<nidra-settings .client=${this.client} .restarting=${this.restarting} ?hidden=${tab !== 'settings' || !visible}></nidra-settings>` : nothing}
+          ${this.visited.has('settings') && serviceUp ? html`<nidra-settings .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} .restarting=${this.restarting} ?hidden=${tab !== 'settings' || !visible}></nidra-settings>` : nothing}
         </main>
       </div>`
   }

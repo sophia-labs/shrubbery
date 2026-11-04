@@ -1,50 +1,42 @@
-/** The model settings form: only what the person changed is sent, and the key only when typed. */
+/**
+ * What Settings says about Nidra since round 2: who the being is and how Sophia Compute routes it. Nothing here is
+ * edited: the routing is Compute's (its being's provider and model), the key is the profile's (DEEPSEEK_API_KEY for
+ * the deepseek egress), set with gardend's own command, never through a page.
+ */
+import type { ComputeNidra, SettingsView } from './api.js'
 
-export interface ModelSettings {
-  readonly endpoint: string
-  readonly model: string
-  readonly keySet: boolean
-  readonly keyFrom: 'nidra' | 'openrouter' | null
-}
-
-export interface SettingsForm {
-  readonly endpoint: string
-  readonly model: string
-  /** What the person typed into the key field; never filled from the server. */
+export interface RoutingWords {
+  readonly line: string
   readonly key: string
+  /** The command that sets the missing key (or turns Compute on), or null when nothing is missing. */
+  readonly fix: string | null
 }
 
-export interface SettingsPayload {
-  endpoint?: string
-  model?: string
-  key?: string
-}
-
-export function settingsPayload(saved: Pick<ModelSettings, 'endpoint' | 'model'>, form: SettingsForm): SettingsPayload {
-  const payload: SettingsPayload = {}
-  const endpoint = form.endpoint.trim()
-  const model = form.model.trim()
-  const key = form.key.trim()
-  if (endpoint && endpoint !== saved.endpoint.trim()) payload.endpoint = endpoint
-  if (model && model !== saved.model.trim()) payload.model = model
-  if (key) payload.key = key
-  return payload
-}
-
-/** A plain check before saving: an endpoint is an http(s) URL. Returns what is wrong, or null. */
-export function endpointProblem(endpoint: string): string | null {
-  const text = endpoint.trim()
-  if (!text) return null
-  try {
-    const url = new URL(text)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? null : 'The endpoint must start with https:// (or http://).'
-  } catch {
-    return 'The endpoint is not a web address.'
+export function routingWords(compute: ComputeNidra | null, settings: SettingsView | null): RoutingWords {
+  if (!compute) {
+    return {
+      line: 'Sophia Compute has no Nidra being here (its workflow nidra-chat-v1 is not registered): turn Compute on, or update it.',
+      key: settings?.engine.keySet ? `The engine has a key (${settings.engine.keyFrom ?? 'set'}).` : 'No key.',
+      fix: 'gardend service enable choreograph --profile ~/sophia',
+    }
   }
+  const routing = compute.routing
+  const line = `${routing.model} through ${routing.provider}${routing.baseUrl ? ` (${routing.baseUrl})` : ''}, at most $${routing.maxCostUsd.toFixed(2)} and ${routing.maxTurns} turns a conversation.`
+  if (!routing.knownProvider) return { line, key: `Compute has no egress for ${routing.provider}.`, fix: null }
+  if (!routing.keyConfigured) {
+    return {
+      line,
+      key: `No key: Compute reads ${routing.keyEnv} from the profile, and it is not set.`,
+      fix: `gardend service env set ${routing.keyEnv} --profile ~/sophia`,
+    }
+  }
+  return { line, key: `The key is set (${routing.keyEnv}, in the profile: Compute and the engine read the same one).`, fix: null }
 }
 
-export function keyStatus(settings: Pick<ModelSettings, 'keySet' | 'keyFrom'>): string {
-  if (!settings.keySet) return 'No key is set.'
-  if (settings.keyFrom === 'openrouter') return 'A key is set (your OpenRouter key).'
-  return "A key is set (in Nidra's settings)."
+/** Whether the engine runs on the being's routing, in words. */
+export function engineWords(settings: SettingsView | null): string {
+  if (!settings) return 'The engine has not said what it runs on.'
+  const { engine, routing } = settings
+  if (routing.from === 'compute') return `The engine answers with ${engine.model} too (${engine.endpoint}), as Compute routes the being.`
+  return `The engine could not ask Compute (${routing.reason ?? 'no answer'}) and runs on ${engine.model} (${engine.endpoint}).`
 }

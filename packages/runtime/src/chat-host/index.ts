@@ -36,6 +36,7 @@ export {
   type HojaComposerDetail,
   type HojaWikiLinkResolver,
   type HojaWikiLinkSuggestion,
+  type ChatPanelFace,
 } from './chat-host.js'
 export { CHAT_CONTINUE_EVENT, type ConversationHomePorts } from './conversation-home-ports.js'
 export { mountChatHost } from './mount-chat-host.js'

@@ -7,7 +7,7 @@
  */
 import { LitElement, html, nothing } from 'lit'
 import { property, state } from 'lit/decorators.js'
-import type { ColumnAttribute, ColumnRef, NidraClient, SqlAttribute, Term } from '../api.js'
+import type { BeingFacts, ColumnAttribute, ColumnRef, NidraClient, SqlAttribute, Term, Testimony } from '../api.js'
 import {
   KINDS,
   KIND_QUERIES,
@@ -21,8 +21,11 @@ import {
   type KindId,
 } from '../glossary-data.js'
 import type { NidraContract } from '../shell.js'
+import { personWitness, witnessWords } from '../question.js'
+
+const termIri = (id: string) => `urn:ao:term/id=${encodeURIComponent(id)}`
 import { envelopeRows } from '../terms.js'
-import { certification, loading, problem, sqlBlock } from '../ui.js'
+import { certification, loading, problem, sqlBlock, when } from '../ui.js'
 
 interface Detail {
   readonly columns: ColumnAttribute[] | null
@@ -36,7 +39,14 @@ export class NidraGlossary extends LitElement {
   @property({ attribute: false }) client!: NidraClient
   @property({ attribute: false }) contract: NidraContract | null = null
   @property({ type: String }) graphId = 'nidra'
+  /** A term to look for (from a link in an answer). */
+  @property({ type: String }) lookFor = ''
+  @property({ attribute: false }) being: BeingFacts | null = null
+  /** The person, as gardend names them to the service: the witness of the testimony they give here. */
+  @property({ type: String }) userId: string | null = null
 
+  @state() private testimony: Testimony[] | null = null
+  @state() private testimonyError: string | null = null
   @state() private query = ''
   @state() private terms: Term[] | null = null
   @state() private total = 0
@@ -60,6 +70,7 @@ export class NidraGlossary extends LitElement {
     super.connectedCallback()
     void this.load()
     void this.loadKinds()
+    void this.loadTestimony()
   }
 
   disconnectedCallback(): void {
@@ -99,10 +110,30 @@ export class NidraGlossary extends LitElement {
     }
   }
 
-  private onQuery(value: string): void {
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has('lookFor') && this.lookFor && this.lookFor !== this.query) this.onQuery(this.lookFor, true)
+    if ((changed.has('being') || changed.has('userId')) && this.isConnected && this.testimony !== null) void this.loadTestimony()
+  }
+
+  /** Everything witnessed about this graph's terms: corrections and certifications, by a person or by Nidra. */
+  private async loadTestimony(): Promise<void> {
+    try {
+      this.testimony = await this.client.testimonies(this.graphId, [personWitness(this.userId ?? 'owner'), ...(this.being ? [this.being.agentId] : [])])
+      this.testimonyError = null
+    } catch (error) {
+      this.testimonyError = `The testimony could not be read: ${(error as Error).message}`
+    }
+  }
+
+  private onQuery(value: string, selectFirst = false): void {
     this.query = value
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.load(), 300)
+    this.timer = setTimeout(() => void this.load().then(() => {
+      if (selectFirst && this.terms?.length) {
+        const exact = this.terms.find(term => term.name.toLowerCase() === value.toLowerCase()) ?? this.terms[0]
+        void this.select(exact.id)
+      }
+    }), 300)
   }
 
   private async select(id: string, quiet = false): Promise<void> {
@@ -136,14 +167,30 @@ export class NidraGlossary extends LitElement {
     }
   }
 
-  /** One certification write, then the term's state worked out again by the engine. */
-  private async certify(key: string, write: () => Promise<unknown>): Promise<void> {
+  /**
+   * One certification: through the service (the engine's PATCH and its receipt of who and when), then the person's
+   * testimony in their own membrane (Emporium: who, when, what, about which term), then the term worked out again.
+   */
+  private async certify(key: string, write: () => Promise<unknown>, said?: { readonly what: string; readonly certified: boolean; readonly part: string }): Promise<void> {
     const termId = this.selected
     if (!termId || this.busy.has(key)) return
     this.busy = new Set([...this.busy, key])
     this.writeError = null
     try {
       await write()
+      const named = this.terms?.find(item => item.id === termId)
+      if (said && named) {
+        await this.client.testify({
+          graphId: this.graphId,
+          witness: personWitness(this.userId ?? 'owner'),
+          content: `${said.certified ? 'Certified' : 'Withdrew the certification of'} ${said.what} of the glossary term "${named.name}".`,
+          tags: ['certification', said.certified ? 'certified' : 'uncertified', `part:${said.part}`, `term:${named.id}`],
+          about: [{ uri: termIri(named.id), label: named.name, kind: 'ArtifactReference' }],
+        }).catch(error => {
+          this.writeError = `Certified, but your testimony was not kept: ${(error as Error).message}`
+        })
+        void this.loadTestimony()
+      }
       const [term] = await Promise.all([this.client.term(termId), this.select(termId, true)])
       const fresh = term.data
       if (fresh && this.terms) this.terms = this.terms.map(item => (item.id === fresh.id ? { ...item, ...fresh } : item))
@@ -156,7 +203,7 @@ export class NidraGlossary extends LitElement {
     }
   }
 
-  private toggle(key: string, on: boolean | undefined, what: string, write: (next: boolean) => Promise<unknown>) {
+  private toggle(key: string, on: boolean | undefined, what: string, write: (next: boolean) => Promise<unknown>, part = 'name', words = what) {
     const busy = this.busy.has(key)
     const pressed = Boolean(on)
     return html`<button
@@ -165,7 +212,7 @@ export class NidraGlossary extends LitElement {
       aria-pressed=${pressed ? 'true' : 'false'}
       aria-label=${`${what}: ${pressed ? 'certified; press to take the certification off' : 'not certified; press to certify'}`}
       ?disabled=${busy}
-      @click=${() => void this.certify(key, () => write(!pressed))}
+      @click=${() => void this.certify(key, () => write(!pressed), { what: words, certified: !pressed, part })}
     ><span aria-hidden="true">${busy ? '…' : pressed ? '✓' : '○'}</span> ${busy ? 'Saving…' : pressed ? 'Certified' : 'Certify'}</button>`
   }
 
@@ -211,12 +258,12 @@ export class NidraGlossary extends LitElement {
           ${certification(term.certification)}
           ${parts ? html`<span class="nidra-quiet">${parts.certified} of ${parts.total} parts certified</span>` : nothing}
         </header>
-        <p class="nidra-note">Certification is a flag today: Nidra keeps whether each part is certified, not who certified it or when, and the engine does not yet act on it when it answers. A term is certified when its name, its description and every attribute are; partly certified when some are.</p>
+        <p class="nidra-note">A certification is testimony: the engine keeps the flag, and the graph keeps who certified it, when, and what they said (below). A term is certified when its name, its description and every attribute are; partly certified when some are.</p>
         ${term.description ? html`<p>${term.description}</p>` : html`<p class="nidra-quiet">No description yet.</p>`}
         ${problem(this.writeError)}
         <dl class="nidra-facts">
-          <div><dt>Name</dt><dd>${this.toggle(`name:${term.id}`, term.name_certified, `${term.name}, its name`, next => this.client.certifyTerm(term.id, 'name', next))}</dd></div>
-          <div><dt>Description</dt><dd>${this.toggle(`description:${term.id}`, term.description_certified, `${term.name}, its description`, next => this.client.certifyTerm(term.id, 'description', next))}</dd></div>
+          <div><dt>Name</dt><dd>${this.toggle(`name:${term.id}`, term.name_certified, `${term.name}, its name`, next => this.client.certify({ termId: term.id, part: 'name', certified: next }), 'name', 'the name')}</dd></div>
+          <div><dt>Description</dt><dd>${this.toggle(`description:${term.id}`, term.description_certified, `${term.name}, its description`, next => this.client.certify({ termId: term.id, part: 'description', certified: next }), 'description', 'the description')}</dd></div>
           ${term.synonyms?.length ? html`<div><dt>Also called</dt><dd>${term.synonyms.map(word => html`<span class="nidra-chip nidra-chip-static">${word}</span>`)}</dd></div>` : nothing}
           ${term.zones?.length ? html`<div><dt>Zones</dt><dd>${term.zones.map(zone => html`<span class="nidra-chip nidra-chip-static"><span class="nidra-dot" style=${zone.color ? `background:${zone.color}` : ''} aria-hidden="true"></span>${zone.name}${zone.enabled === false ? ' (off)' : ''}</span>`)}</dd></div>` : nothing}
           ${term.schema_names?.length ? html`<div><dt>Schemas</dt><dd>${term.schema_names.join(', ')}</dd></div>` : nothing}
@@ -235,7 +282,7 @@ export class NidraGlossary extends LitElement {
                     ${this.renderColumn(column.primary_column, column.source_column ?? '')}
                     ${column.referenced_columns?.length ? html`<div class="nidra-quiet nidra-also">also in</div>${column.referenced_columns.map(ref => this.renderColumn(ref, ''))}` : nothing}
                   </td>
-                  <td>${this.toggle(`column:${column.id}`, column.certified, `${column.name}`, next => this.client.certifyColumnAttribute(term.id, column.id, next))}</td>
+                  <td>${this.toggle(`column:${column.id}`, column.certified, `${column.name}`, next => this.client.certify({ termId: term.id, part: 'column_attribute', attributeId: column.id, certified: next }), 'column_attribute', `the column attribute ${column.name}`)}</td>
                 </tr>`)}</tbody>
             </table></div>` : html`<p class="nidra-quiet">No columns are tied to this term.</p>`}` : nothing}
         ${detail?.sqls ? html`
@@ -249,14 +296,34 @@ export class NidraGlossary extends LitElement {
                 ${kind ? html`<span class="nidra-chip nidra-chip-static" title=${kind.meaning}>${kind.label}</span>` : nothing}
                 ${sql.database_name ? html`<span class="nidra-quiet">in ${sql.database_name}</span>` : nothing}
                 <span class="nidra-spacer"></span>
-                ${this.toggle(`sql:${sql.id}`, sql.certified, sql.name, next => this.client.certifySqlAttribute(sql.id, next))}
+                ${this.toggle(`sql:${sql.id}`, sql.certified, sql.name, next => this.client.certify({ termId: term.id, part: 'sql_attribute', attributeId: sql.id, certified: next }), 'sql_attribute', `the SQL attribute ${sql.name}`)}
               </header>
               ${kind ? html`<p class="nidra-quiet">${kind.label}: ${kind.meaning}</p>` : nothing}
               ${sql.description ? html`<p>${sql.description}</p>` : nothing}
               ${sqlBlock(sql.sql ?? sql.expression ?? '', 'SQL')}
             </section>`
           }) : html`<p class="nidra-quiet">No SQL attributes are defined on this term.</p>`}` : nothing}
+        ${this.renderTestimony(term)}
       </article>`
+  }
+
+  private renderTestimony(term: Term) {
+    const iri = termIri(term.id)
+    const about = (this.testimony ?? []).filter(item => item.about.includes(iri) || item.tags.includes(`term:${term.id}`))
+    const me = personWitness(this.userId ?? 'owner')
+    return html`
+      <h3>Testimony</h3>
+      ${problem(this.testimonyError, () => void this.loadTestimony())}
+      ${this.testimony === null && !this.testimonyError ? loading('Reading what was said about it…') : nothing}
+      ${this.testimony && !about.length ? html`<p class="nidra-quiet">Nobody has certified or corrected this term yet. A certification above, or a correction from an answer, is kept here with its witness.</p>` : nothing}
+      <ol class="nidra-testimony">
+        ${about.map(item => html`
+          <li data-kind=${item.tags.includes('correction') ? 'correction' : 'certification'}>
+            <span class="nidra-badge" data-tone=${item.tags.includes('correction') ? 'partial' : 'good'}>${item.tags.includes('correction') ? 'Correction' : 'Certification'}</span>
+            <span>${item.content}</span>
+            <span class="nidra-quiet nidra-witness">— ${witnessWords(item.witness, this.being, me)}${item.at ? html`, ${when(item.at)}` : nothing}</span>
+          </li>`)}
+      </ol>`
   }
 
   render() {

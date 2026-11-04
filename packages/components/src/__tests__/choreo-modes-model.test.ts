@@ -3,11 +3,15 @@
  * The SPARQL text is exercised against a real engine in
  * apps/organism/src/cell/__tests__/choreograph-modes-service.test.ts.
  */
+import { nothing } from 'lit'
 import { describe, expect, it } from 'vitest'
 import '../choreo-modes-surface.js'
 import type { ChoreoModesSurface } from '../choreo-modes-surface.js'
+import { beingFaceMark, beingFaceShapes, knownBeingFace, NIDRA_FACE } from '../being-face-mark.js'
 import {
   agentModesUpdate,
+  agentsFromRows,
+  agentsQuery,
   describeTools,
   effectiveToolCount,
   groupTools,
@@ -127,6 +131,29 @@ describe('choreo-modes-model', () => {
       ['x', 'read', 'x'],
       ['y', 'write', 'y'],
     ])
+  })
+})
+
+describe('a being with a face of its own', () => {
+  // The row gardend's sparql_query gave for Nidra in Vera's graph `nidra`, 2026-11-03 (N-Triples terms).
+  const rows: Record<string, string>[] = [{
+    agent: '<urn:sophia:agent:agent-1bf361d63710b699>',
+    label: '"Nidra"',
+    face: `<${NIDRA_FACE}>`,
+  }, { agent: '<urn:sophia:agent:agent-0123456789abcdef>', label: '"Clerk"' }]
+  it('reads agt:face beside the label, and leaves every other being its botanical mark', () => {
+    expect(agentsQuery(10, 0)).toContain('agt:face ?f')
+    const [clerk, nidra] = agentsFromRows(rows, [])
+    expect(nidra).toMatchObject({ agentId: 'agent-1bf361d63710b699', label: 'Nidra', face: NIDRA_FACE })
+    expect(clerk.face).toBeUndefined()
+    expect(knownBeingFace(NIDRA_FACE)).toBe(true)
+    expect(knownBeingFace('urn:sophia:face:unknown')).toBe(false)
+  })
+  it('draws the crescent (the same shapes as Nidra\'s mark), and nothing for a face it does not know', () => {
+    expect(beingFaceShapes(NIDRA_FACE)).toBe('<path d="M15 2.25a9.75 9.75 0 1 0 6.75 16.5A8.25 8.25 0 0 1 15 2.25z"/><circle cx="18.75" cy="6" r="0.6"/><circle cx="21.4" cy="10.5" r="0.35"/>')
+    expect(beingFaceShapes('urn:sophia:face:unknown')).toBeNull()
+    expect(beingFaceMark('urn:sophia:face:unknown')).toBe(nothing)
+    expect(beingFaceMark(NIDRA_FACE)).not.toBe(nothing)
   })
 })
 
