@@ -84,6 +84,12 @@ describe('nidra-site', () => {
     // One call to action: Download, with where it runs under it.
     expect([...hero.querySelectorAll('mn-button')].map((b) => [b.getAttribute('href'), (b as unknown as { label: string }).label])).toEqual([['/download', 'Download']])
     expect(hero.querySelector('.platform-note')?.textContent).toMatch(/macOS, Linux or Windows.*x86-64.*Apple Silicon/)
+    // Right after the hero: the graph explained, Neo4j → Postgres → gardend.
+    const faces = [...root.querySelectorAll('[data-face]')].map((f) => f.getAttribute('data-face'))
+    expect(faces.slice(0, 4)).toEqual(['hero', 'cards', 'prose', 'about'])
+    const graph = root.querySelectorAll('[data-face]')[1]!
+    expect(graph.querySelector('h2')?.textContent).toBe('What the graph is, for people who do not care about graphs')
+    expect([...graph.querySelectorAll('.card-title')].map((t) => t.textContent?.trim())).toEqual(['First: Neo4j', 'Then: Postgres', 'Now: gardend'])
     const about = root.querySelector('[data-face="about"]')!
     expect(about.textContent).toContain('Connect a SQL warehouse and Nidra profiles its tables and columns')
     expect(about.textContent).toContain('Hosted Nidra is coming soon')

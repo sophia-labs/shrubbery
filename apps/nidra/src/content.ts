@@ -173,6 +173,48 @@ const ASK_STEP = [
 export const SECTIONS: readonly SectionContent[] = [
   // ── Home ───────────────────────────────────────────────────────────────────
   {
+    slug: 'home-gardend',
+    page: 'home',
+    kicker: 'The graph',
+    title: 'What the graph is, for people who do not care about graphs',
+    body: [
+      'Auto Ontology started with Neo4j and ported to Postgres; we keep it inside something richer than Neo4j, and even richer than most RDF graphs.',
+      'The catalog was always a graph: databases contain schemas, schemas contain tables, tables contain columns, and columns point at each other through foreign keys and joins. What changed is where it is kept.',
+    ].join('\n\n'),
+    items: [
+      {
+        icon: 'network',
+        title: 'First: Neo4j',
+        body: 'Where Auto Ontology began. Its catalog is a labeled property graph: nodes for databases, schemas, tables, columns, SQL statements and analyses; edges for contains, foreign key, join, union and has-sql.',
+      },
+      {
+        icon: 'table',
+        title: 'Then: Postgres',
+        body: 'Where NVIDIA moved it. The same graph became Postgres tables, and NVIDIA kept a golden file that captures every read of that graph, to check the port.',
+      },
+      {
+        icon: 'nidra',
+        title: 'Now: gardend',
+        body: 'Where Nidra keeps it. The same graph, row for row, as RDF in gardend, the Sophia engine: a direct mapping of the 33 tables, where a row is a resource, a column is a property and a foreign key is a link. NVIDIA’s own golden captures pass identically against it: 1,068 reads.',
+      },
+    ],
+  },
+  {
+    slug: 'home-gardend-more',
+    page: 'home',
+    title: 'What gardend is',
+    body: 'gardend is an RDF graph store: Oxigraph inside, SPARQL 1.1, named graphs. It runs as one process per graph, local-first, and the graph lives in a folder you can copy. On top of the RDF it holds things most RDF stores do not:',
+    items: [
+      { title: '`find`', body: 'Search over every entity by meaning and by words, in any language, with the model inside. No API.' },
+      { title: 'Shared documents', body: 'Several people and agents can edit the same document at once (a CRDT).' },
+      { title: 'Emporium', body: 'A correction is recorded with who said it and when, and its lineage. A disagreement is two heads, not a lost update.' },
+      { title: 'Wires, comments and valuations', body: 'On any object. They survive a re-ingest.' },
+      { title: 'Restore points', body: 'For documents.' },
+      { title: 'Memory', body: 'Agents can recall from a paraphrase.' },
+      { title: 'MCP', body: 'Claude or any agent reads and writes the same graph.' },
+    ],
+  },
+  {
     slug: 'home-download',
     page: 'home',
     kicker: 'Download',

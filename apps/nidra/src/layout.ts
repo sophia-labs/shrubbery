@@ -80,6 +80,8 @@ export function defaultNidraLayouts(timestamp = '2026-11-03T00:00:00.000Z'): Rec
   const docs: Record<NidraRouteName, LayoutDocument> = {
     home: pageDoc('home', [
       cell('hero', F.hero, PRODUCT_IRI),
+      cell('gardend', F.cards, s('home-gardend')),
+      cell('gardend-more', F.prose, s('home-gardend-more')),
       cell('about', F.about, PRODUCT_IRI),
       cell('download', F.downloads, s('home-download')),
       cell('graph', F.prose, s('home-graph')),
