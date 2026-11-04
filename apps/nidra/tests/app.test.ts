@@ -1,0 +1,143 @@
+/**
+ * The shell, end to end in happy-dom: a real loopback HTTP server serves the
+ * committed graph fossils, the real static-nt adapter reads them, the real
+ * LayoutInterpreter surface lays the page out with the site's faces, and the
+ * real Shrubbery components draw it. NO MOCKS.
+ */
+import { createServer, type Server } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { join, normalize } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import '@shrubbery/components/site'
+import '../src/nidra-site.js'
+import type { NidraSite } from '../src/nidra-site.js'
+import { routeFor } from '../src/nidra-site.js'
+import { readSite } from '../src/source.js'
+import { emailProblem } from '../src/waitlist.js'
+import { LEGAL_LINE } from '../src/content.js'
+
+const PUBLIC = join(__dirname, '..', 'public')
+let server: Server
+let base = ''
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const path = normalize(decodeURIComponent((req.url ?? '/').split('?')[0]!)).replace(/^(\.\.[/\\])+/, '')
+    readFile(join(PUBLIC, path))
+      .then((body) => { res.writeHead(200, { 'content-type': 'application/n-triples; charset=utf-8' }); res.end(body) })
+      .catch(() => { res.writeHead(404); res.end('not found') })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  // The page and its graph share an origin, as they do on the host.
+  ;(window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`${base}/`)
+})
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+})
+
+async function settle(site: NidraSite): Promise<ShadowRoot> {
+  for (let i = 0; i < 200; i++) {
+    await site.updateComplete
+    const surface = site.shadowRoot!.querySelector('nidra-surface') as (HTMLElement & { whenReady(): Promise<void> }) | null
+    if (surface) {
+      await surface.whenReady()
+      await site.updateComplete
+      return site.shadowRoot!
+    }
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  throw new Error('the site never laid out its page')
+}
+
+async function mount(path: string): Promise<NidraSite> {
+  ;(window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`${base}${path}`)
+  document.body.innerHTML = ''
+  const site = document.createElement('nidra-site') as NidraSite
+  document.body.appendChild(site)
+  return site
+}
+
+describe('reading the site graph over HTTP', () => {
+  it('reads both fossils through the static-nt adapter and testifies with the capture time', async () => {
+    const read = await readSite(base, fetch)
+    expect(read.sourceKind).toBe('static-nt')
+    expect(read.model.pages.length).toBe(4)
+    expect(Object.values(read.layouts.sources)).toEqual(['graph', 'graph', 'graph', 'graph'])
+    expect(new Date(read.capturedAt).toISOString()).toBe('2026-11-03T18:00:00.000Z')
+  })
+
+  it('routes the four paths, with or without a trailing slash, and nothing else', async () => {
+    const read = await readSite(base, fetch)
+    expect(['/', '/how-it-works', '/run-locally/', '/download', '/nope'].map((p) => routeFor(p, read))).toEqual(['home', 'how-it-works', 'run-locally', 'download', null])
+  })
+})
+
+describe('nidra-site', () => {
+  it('home: the hero, the two downloads with their SHA-256, the waitlist, the bar and the legal footer', async () => {
+    const root = await settle(await mount('/'))
+    const hero = root.querySelector('[data-face="hero"]')!
+    expect(hero.querySelector('.wordmark')?.textContent?.trim()).toBe('Nidra')
+    expect(hero.textContent).toContain('Coming soon')
+    const actions = [...hero.querySelectorAll('mn-button')].map((b) => b.getAttribute('href'))
+    expect(actions).toEqual(['/download', '/#waitlist'])
+    const files = [...root.querySelectorAll('[data-face="downloads"] .file')]
+    expect(files.length).toBe(2)
+    expect(files.map((f) => f.querySelector('.sha-value')?.textContent)).toEqual([
+      '61d92d241aef96f90e8dc446d58b5d773742de5a3d87f7339d0a3b03dced415b',
+      'b66d54d5b15cd68f92661381605ab1d00a1c819c1fe8bf03720c0f4d2609fc02',
+    ])
+    const licenses = files.map((f) => [...f.querySelectorAll('.file-license a')].map((a) => a.getAttribute('href')))
+    expect(licenses[0]).toEqual(['https://www.apache.org/licenses/LICENSE-2.0'])
+    expect(licenses[1]![0]).toBe('https://polyformproject.org/licenses/noncommercial/1.0.0/')
+    const form = root.querySelector('#waitlist form') as HTMLFormElement
+    expect(form.getAttribute('action')).toBe('/api/waitlist')
+    expect(form.querySelector('input[name="email"]')).not.toBeNull()
+    expect(root.querySelector('footer .legal')?.textContent).toBe(LEGAL_LINE)
+    const bar = root.querySelector('mn-app-bar')!
+    await (bar as unknown as { updateComplete: Promise<unknown> }).updateComplete
+    expect(bar.shadowRoot!.querySelector('a.masthead')?.getAttribute('href')).toBe('/')
+    expect([...bar.shadowRoot!.querySelectorAll('[data-action]')].map((n) => n.getAttribute('data-action'))).toEqual(['theme'])
+    expect(document.documentElement.getAttribute('data-skin')).toBe('nidra')
+    expect(root.querySelector('nidra-surface')?.hasAttribute('fit-content')).toBe(true)
+  })
+
+  it('how it works: the page head and the four stages, the nav marks the page', async () => {
+    const root = await settle(await mount('/how-it-works'))
+    expect(root.querySelector('[data-face="page-head"] h1')?.textContent).toBe('How it works')
+    expect([...root.querySelectorAll('.stage-title')].map((n) => n.textContent?.trim())).toEqual(['Catalog', 'Glossary', 'Agent', 'MCP'])
+    expect(root.querySelector('.site-nav a[aria-current="page"]')?.getAttribute('href')).toBe('/how-it-works')
+    expect(root.querySelector('footer .legal')?.textContent).toBe(LEGAL_LINE)
+  })
+
+  it('run it locally: every step is a copyable code block with prompts', async () => {
+    const root = await settle(await mount('/run-locally'))
+    const blocks = [...root.querySelectorAll('[data-face="commands"] mn-code-block')] as Array<HTMLElement & { code: string; prompt: boolean }>
+    expect(blocks.length).toBe(5)
+    expect(blocks[0]!.code).toBe('docker load -i nidra-gardend-20261103.tar')
+    expect(blocks.every((b) => b.prompt)).toBe(true)
+  })
+
+  it('a site link routes in place; an unknown path says not found and still prints the legal line', async () => {
+    const site = await mount('/run-locally')
+    const root = await settle(site)
+    const link = root.querySelector('.site-nav a[href="/download"]') as HTMLAnchorElement
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, button: 0 }))
+    await settle(site)
+    expect(location.pathname).toBe('/download')
+    expect(root.querySelector('[data-face="page-head"] h1')?.textContent).toBe('Download')
+    const lost = await mount('/no-such-page')
+    await lost.updateComplete
+    await new Promise((r) => setTimeout(r, 50))
+    expect(lost.shadowRoot!.querySelector('h1')?.textContent).toBe('Not found')
+    expect(lost.shadowRoot!.querySelector('footer .legal')?.textContent).toBe(LEGAL_LINE)
+  })
+
+  it('the waitlist checks an address before it sends it', () => {
+    expect(emailProblem('')).toMatch(/Enter/)
+    expect(emailProblem('not-an-address')).toMatch(/does not look/)
+    expect(emailProblem('ada@example.org')).toBeNull()
+  })
+})

@@ -340,3 +340,60 @@ describe('Workspace Surface binding stability', () => {
     expect(paints).toEqual(['grid-bound'])
   })
 })
+
+function gridLayoutDocument(): LayoutDocument {
+  const cell = (id: string) => ({
+    id,
+    descriptor: { schemaVersion: 1 as const, faceId: FACE_ID, resource: { kind: 'iri' as const, iri: 'urn:test:persistent-editor' }, params: { bindingId: id } },
+  })
+  return {
+    schemaVersion: 1,
+    layoutId: 'test-workspace-grid-surface',
+    scope: 'session',
+    graphId: null,
+    rootNodeId: 'page',
+    nodes: {
+      page: { kind: 'grid', id: 'page', flow: 'stack', minCellWidth: 280, gridRevision: 0, children: { kind: 'fixed', cells: [cell('one'), cell('two')] } },
+    },
+    createdAt: '2026-11-03T00:00:00.000Z',
+    updatedAt: '2026-11-03T00:00:00.000Z',
+  }
+}
+
+describe('Workspace Surface fit-content (a page that scrolls as a document)', () => {
+  async function mounted(document_: LayoutDocument, fit: boolean): Promise<WorkspaceSurfaceElement> {
+    const tag = defineTestSurface([])
+    const surface = document.createElement(tag) as WorkspaceSurfaceElement
+    if (fit) surface.setAttribute('fit-content', '')
+    document.body.appendChild(surface)
+    mountedSurfaces.push(surface)
+    const bindings = new Map<string, unknown>([['one', { text: 'one' }], ['two', { text: 'two' }], ['editor', { text: 'editor' }]])
+    surface.model = { build: () => ({ document: document_, bindings, metadata: null }) }
+    controllerFor(surface).setSize(800, 600)
+    await surface.whenReady()
+    return surface
+  }
+
+  it('without the attribute nothing changes: the element fills its box and fitToContent declines', async () => {
+    const surface = await mounted(gridLayoutDocument(), false)
+    expect(surface.fitToContent()).toBeNull()
+    expect(surface.style.height).toBe('100%')
+  })
+
+  it('with the attribute and a grid root, the element takes the grid interior’s own height', async () => {
+    const surface = await mounted(gridLayoutDocument(), true)
+    const interior = surface.querySelector<HTMLElement>('[data-layout-node-id="page"] > [data-layout-grid-interior]')!
+    expect(interior).not.toBeNull()
+    expect(interior.querySelectorAll('[data-layout-grid-cell-id]').length).toBe(2)
+    const height = surface.fitToContent()
+    // happy-dom lays nothing out, so the measured height is the real (zero) box; a browser measures the cells.
+    expect(height).toBe(Math.ceil(interior.getBoundingClientRect().height))
+    expect(surface.style.height).toBe(`${height}px`)
+  })
+
+  it('with the attribute but a leaf root, it declines and leaves the element filling its box', async () => {
+    const surface = await mounted(layoutDocument(), true)
+    expect(surface.fitToContent()).toBeNull()
+    expect(surface.style.height).toBe('100%')
+  })
+})

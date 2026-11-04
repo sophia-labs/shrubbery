@@ -1,0 +1,342 @@
+/* ═══ SKIN: Nidra ([data-skin=nidra]) ═══════════════════════════════════════
+ * Nidra's identity: deep royal purple. Its primary colour is Nidra Royal,
+ * #3D1484 (the colour nidra.computer launched with), and the rest is built to
+ * sit beside it, the way the Sophia skin sits beside Sophia Blue. An
+ * app-owned skin (like Research or Greenhouse): on the token axis, not in the
+ * shared picker.
+ *
+ * THE PALETTE (raw steps in reference.css, all built in OKLCH):
+ *   nidra-royal   the primary ramp, 50 → 950 on one hue (H 291-293).
+ *                 800 = Nidra Royal #3D1484; 950 its deepest shade #240E4F.
+ *   nidra-mist    light neutrals with a faint lavender cast (chroma ≤ 0.045).
+ *   nidra-night   dark neutrals at chroma 0.05-0.07: dark is a royal night
+ *                 sky, not black. 800-950 are its light inks.
+ *   status        the Sophia red / amber / green ramps: they sit on the same
+ *                 lightness grid, so no status colour outweighs the royal;
+ *                 info IS the royal.
+ *
+ * WHO PLAYS WHAT
+ *   both   the masthead and the brand band (the opening stripe of a public
+ *          page, --mn-band-*) are a royal-950 night in light AND dark: the
+ *          brand keeps its colour whatever the reader's theme.
+ *   light  accent (buttons, markers, the selected-row rule)   royal-700
+ *          hover / pressed                                    royal-800 / royal-950
+ *          accent text, links                                 royal-700 (royal-800 hover)
+ *          focus ring                                         royal-600, 2px + halo
+ *          washes (hover, selected, focus halo)               royal-600 channel at 7-18%
+ *          ink: title / primary / secondary / quiet           royal-950 / mist-900 / -700 / -600
+ *          surfaces, darkest → lightest: canvas mist-100 · panel and bars
+ *          mist-50 · base and editor mist-25 · cards, menus, dialogs white
+ *   dark   royal-700 is too dark to carry contrast at night, so the accent
+ *          becomes a light tint of the same hue: royal-300 (hover royal-200,
+ *          pressed royal-400) with royal-950 ink on it.
+ *          ink: title / primary / secondary / quiet           night-950 / -900 / -850 / -800
+ *          surfaces climb with elevation: canvas night-0 · panel night-50 ·
+ *          base and chrome night-100 · editor night-150 · cards night-200 ·
+ *          menus night-300 · dialogs night-400
+ *
+ * CONTRAST TARGETS (WCAG 2.2 AA; skin-nidra.test.ts measures every pair in both
+ * themes, so a change that breaks one fails the build):
+ *   - every text role ≥ 4.5:1 on every surface it can sit on, washes composited;
+ *   - ink on the accent, danger and warning fills, the masthead and the band
+ *     ≥ 4.5:1;
+ *   - the accent, the focus ring and the selected-row rule ≥ 3:1 against the
+ *     surfaces they mark (non-text UI);
+ *   - hairlines stay deliberately below 3:1: they separate, they do not carry
+ *     meaning.
+ *
+ * STRUCTURE: Literata for display (the wordmark and headings), Public Sans for
+ * chrome and prose; 6px controls and 12px surfaces; labels shown; no grain.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --nidra-font-sans:     'Public Sans Variable', 'Public Sans', -apple-system, 'Helvetica Neue', sans-serif;
+  --nidra-font-display:  'Literata Variable', 'Literata', Georgia, 'Iowan Old Style', serif;
+}
+
+[data-skin="nidra"] {
+  /* ── Type: serif display, sans chrome and prose ───────────────────────── */
+  --mn-font-chrome:    var(--nidra-font-sans);
+  --mn-font-prose:     var(--nidra-font-sans);
+  --mn-font-sans:      var(--nidra-font-sans);
+  --mn-font-display:   var(--nidra-font-display);
+  --mn-tracking-label: 0.08em;
+
+  /* ── Accent: royal purple ─────────────────────────────────────────────── */
+  --mn-color-accent:             var(--mn-ref-nidra-royal-700);
+  --mn-color-accent-hover:       var(--mn-ref-nidra-royal-800);
+  --mn-color-accent-active:      var(--mn-ref-nidra-royal-950);
+  --mn-color-text-accent:        var(--mn-ref-nidra-royal-700);
+  --mn-color-text-accent-strong: var(--mn-ref-nidra-royal-950);
+  --mn-color-text-on-accent:     var(--mn-ref-nidra-mist-0);
+  --mn-color-text-link:          var(--mn-ref-nidra-royal-700);
+  --mn-color-text-link-hover:    var(--mn-ref-nidra-royal-800);
+  --mn-color-border-accent:      var(--mn-ref-nidra-royal-700);
+  --mn-color-border-focus:       var(--mn-ref-nidra-royal-600);
+  --mn-focus-ring-color:         var(--mn-ref-nidra-royal-600);
+  --mn-focus-ring: 0 0 0 2px var(--mn-focus-ring-color), 0 0 0 5px rgb(var(--mn-color-accent-ch) / 0.2);
+  /* The wash channel is royal-600 (#6E3CD2): at 7-18% over paper it stays
+     clearly violet where royal-800 would turn grey. */
+  --mn-color-accent-ch: 110 60 210;
+
+  /* ── Surfaces: quiet lavender paper; hierarchy by hairline and shadow ─── */
+  --mn-color-surface-canvas:   var(--mn-ref-nidra-mist-100);
+  --mn-color-surface-panel:    var(--mn-ref-nidra-mist-50);
+  --mn-color-surface-chrome:   var(--mn-ref-nidra-mist-50);
+  --mn-color-surface-base:     var(--mn-ref-nidra-mist-25);
+  --mn-color-surface-editor:   var(--mn-ref-nidra-mist-25);
+  --mn-color-surface-subtle:   var(--mn-ref-nidra-mist-50);
+  --mn-color-surface-raised:   var(--mn-ref-nidra-mist-0);
+  --mn-color-surface-elevated: var(--mn-ref-nidra-mist-0);
+  --mn-color-surface-overlay:  var(--mn-ref-nidra-mist-0);
+  --mn-color-surface-sunken:   var(--mn-ref-nidra-mist-100);
+  --mn-color-surface-warm:     var(--mn-ref-sophia-amber-50);
+  --mn-color-surface-hover:    rgb(var(--mn-color-accent-ch) / 0.07);
+  --mn-color-surface-active:   rgb(var(--mn-color-accent-ch) / 0.12);
+  --mn-color-surface-accent:        var(--mn-ref-nidra-royal-50);
+  --mn-color-surface-accent-subtle: rgb(var(--mn-color-accent-ch) / 0.07);
+  --mn-color-surface-accent-strong: var(--mn-ref-nidra-royal-100);
+  --mn-color-backdrop: rgb(36 14 79 / 0.36);
+  --mn-atmosphere:
+    radial-gradient(circle at 78% -12%, rgb(110 60 210 / 0.08), transparent 44%),
+    linear-gradient(135deg, rgb(255 255 255 / 0.5), transparent 38%);
+
+  /* ── Ink: violet near-black, titles in the deepest royal ──────────────── */
+  --mn-color-text-title:     var(--mn-ref-nidra-royal-950);
+  --mn-color-text-primary:   var(--mn-ref-nidra-mist-900);
+  --mn-color-text-secondary: var(--mn-ref-nidra-mist-700);
+  --mn-color-text-tertiary:  var(--mn-ref-nidra-mist-600);
+  --mn-color-text-muted:     var(--mn-ref-nidra-mist-600);
+  --mn-color-text-quiet:     var(--mn-ref-nidra-mist-600);
+  --mn-color-text-inverse:   var(--mn-ref-nidra-mist-25);
+  --mn-color-text-danger:    var(--mn-ref-sophia-red-600);
+  /* amber-700, not Sophia's -600: on the royal active wash -600 read 4.46:1. */
+  --mn-color-text-warning:   var(--mn-ref-sophia-amber-700);
+  --mn-color-text-success:   var(--mn-ref-sophia-green-700);
+
+  /* ── Borders and rules ────────────────────────────────────────────────── */
+  --mn-color-border-subtle:  var(--mn-ref-nidra-mist-150);
+  --mn-color-border-default: var(--mn-ref-nidra-mist-200);
+  --mn-color-border-strong:  var(--mn-ref-nidra-mist-400);
+  --mn-color-rule:           rgb(34 28 52 / 0.09);
+  --mn-color-rule-strong:    rgb(34 28 52 / 0.16);
+  --mn-rule-hair:   1px solid var(--mn-ref-nidra-mist-150);
+  --mn-rule-line:   1px solid var(--mn-ref-nidra-mist-200);
+  --mn-rule-frame:  1px solid var(--mn-ref-nidra-mist-300);
+  --mn-chrome-rule: var(--mn-rule-frame);
+
+  /* ── Status: Sophia's status hues; info is the royal ──────────────────── */
+  --mn-color-success:         var(--mn-ref-sophia-green-600);
+  --mn-color-success-strong:  var(--mn-ref-sophia-green-700);
+  --mn-color-success-surface: var(--mn-ref-sophia-green-50);
+  --mn-color-success-border:  var(--mn-ref-sophia-green-200);
+  --mn-color-warning:         var(--mn-ref-sophia-amber-600);
+  --mn-color-warning-strong:  var(--mn-ref-sophia-amber-700);
+  --mn-color-warning-surface: var(--mn-ref-sophia-amber-50);
+  --mn-color-warning-border:  var(--mn-ref-sophia-amber-200);
+  --mn-color-action-warning:  var(--mn-ref-sophia-amber-700);
+  --mn-color-on-warning:      var(--mn-ref-nidra-mist-0);
+  --mn-color-danger:          var(--mn-ref-sophia-red-600);
+  --mn-color-danger-strong:   var(--mn-ref-sophia-red-700);
+  --mn-color-danger-surface:  var(--mn-ref-sophia-red-50);
+  --mn-color-danger-border:   var(--mn-ref-sophia-red-200);
+  --mn-color-action-danger:   var(--mn-ref-sophia-red-600);
+  --mn-color-on-danger:       var(--mn-ref-nidra-mist-0);
+  --mn-color-info:            var(--mn-ref-nidra-royal-600);
+  --mn-color-info-strong:     var(--mn-ref-nidra-royal-800);
+  --mn-color-info-surface:    var(--mn-ref-nidra-royal-50);
+  --mn-color-info-border:     var(--mn-ref-nidra-royal-200);
+
+  /* ── Bars: a royal-night masthead in every theme; a quiet floor ───────── */
+  --mn-top-bar-bg:            var(--mn-ref-nidra-royal-950);
+  --mn-top-bar-border:        var(--mn-ref-nidra-royal-900);
+  --mn-top-bar-text:          var(--mn-ref-nidra-night-950);
+  --mn-top-bar-text-muted:    var(--mn-ref-nidra-royal-300);
+  --mn-bottom-bar-bg:         var(--mn-ref-nidra-mist-50);
+  --mn-bottom-bar-border:     var(--mn-ref-nidra-mist-200);
+  --mn-bottom-bar-text:       var(--mn-ref-nidra-mist-700);
+  --mn-bottom-bar-text-muted: var(--mn-ref-nidra-mist-600);
+
+  /* ── The brand band: the same royal night as the masthead ─────────────── */
+  --mn-band-bg:         var(--mn-ref-nidra-royal-950);
+  --mn-band-glow:
+    radial-gradient(ellipse 70% 90% at 82% -10%, rgb(110 60 210 / 0.55), transparent 62%),
+    radial-gradient(ellipse 60% 80% at -6% 112%, rgb(61 20 132 / 0.9), transparent 66%);
+  --mn-band-text:       var(--mn-ref-nidra-night-950);
+  --mn-band-text-muted: var(--mn-ref-nidra-night-850);
+  --mn-band-accent:     var(--mn-ref-nidra-royal-300);
+  --mn-band-border:     rgb(197 186 251 / 0.22);
+
+  /* ── Floating material: solid, a hairline edge and a soft lift ────────── */
+  --mn-material-popover-tint:   var(--mn-color-surface-elevated);
+  --mn-material-popover-solid:  var(--mn-color-surface-elevated);
+  --mn-material-popover-bg:     var(--mn-color-surface-elevated);
+  --mn-material-popover-filter: none;
+  --mn-material-popover-edge:   var(--mn-ref-nidra-mist-300);
+  --mn-material-specular:       0 0 0 transparent;
+  --mn-material-lift:           var(--mn-shadow-lg);
+  --mn-material-popover-shadow: var(--mn-shadow-lg);
+
+  /* ── Geometry ─────────────────────────────────────────────────────────── */
+  --mn-radius-control: var(--mn-radius-md);   /* 6px */
+  --mn-radius-surface: var(--mn-radius-xl);   /* 12px */
+  --mn-radius-popover: var(--mn-radius-lg);
+  --mn-label-display:   inline;
+  --mn-texture-display: none;
+
+  /* ── Depth: royal-tinted, short and soft ──────────────────────────────── */
+  --mn-shadow-xs:     0 1px 2px rgb(36 14 79 / 0.06);
+  --mn-shadow-sm:     0 1px 2px rgb(36 14 79 / 0.06), 0 2px 6px rgb(36 14 79 / 0.05);
+  --mn-shadow-md:     0 2px 4px rgb(36 14 79 / 0.05), 0 8px 20px rgb(36 14 79 / 0.09);
+  --mn-shadow-lg:     0 4px 10px rgb(36 14 79 / 0.07), 0 16px 40px rgb(36 14 79 / 0.13);
+  --mn-shadow-xl:     0 8px 18px rgb(36 14 79 / 0.08), 0 28px 64px rgb(36 14 79 / 0.17);
+  --mn-shadow-chrome: 0 1px 0 rgb(36 14 79 / 0.04);
+  --mn-shadow-card:   var(--mn-shadow-xs);
+
+  /* The physical editor page stays paper-white in every theme; its ink
+     accent is Nidra Royal. */
+  --mn-editor-paper-accent:       var(--mn-ref-nidra-royal-800);
+  --mn-editor-paper-accent-hover: var(--mn-ref-nidra-royal-950);
+  --mn-editor-paper-accent-soft:  var(--mn-ref-nidra-royal-50);
+  --mn-editor-paper-accent-ch:    61 20 132;
+
+  font-family: var(--nidra-font-sans);
+}
+
+/* ── Dark ────────────────────────────────────────────────────────────────────
+   Its own design, not an inversion. Every colour role the light block sets is
+   restated here (the light block outranks theme-dark.css, so anything left out
+   would leak the light value into dark). */
+[data-theme="dark"][data-skin="nidra"] {
+  /* ── Accent: a light tint of the same hue ─────────────────────────────── */
+  --mn-color-accent:             var(--mn-ref-nidra-royal-300);
+  --mn-color-accent-hover:       var(--mn-ref-nidra-royal-200);
+  --mn-color-accent-active:      var(--mn-ref-nidra-royal-400);
+  --mn-color-text-accent:        var(--mn-ref-nidra-royal-300);
+  --mn-color-text-accent-strong: var(--mn-ref-nidra-royal-200);
+  --mn-color-text-on-accent:     var(--mn-ref-nidra-royal-950);
+  --mn-color-text-link:          var(--mn-ref-nidra-royal-300);
+  --mn-color-text-link-hover:    var(--mn-ref-nidra-royal-200);
+  --mn-color-border-accent:      var(--mn-ref-nidra-royal-300);
+  --mn-color-border-focus:       var(--mn-ref-nidra-royal-300);
+  --mn-focus-ring-color:         var(--mn-ref-nidra-royal-300);
+  --mn-color-accent-ch: 167 147 244;   /* royal-400 #A793F4 */
+
+  /* ── Surfaces: night, climbing with elevation ─────────────────────────── */
+  --mn-color-surface-canvas:   var(--mn-ref-nidra-night-0);
+  --mn-color-surface-panel:    var(--mn-ref-nidra-night-50);
+  --mn-color-surface-chrome:   var(--mn-ref-nidra-night-100);
+  --mn-color-surface-base:     var(--mn-ref-nidra-night-100);
+  --mn-color-surface-editor:   var(--mn-ref-nidra-night-150);
+  --mn-color-surface-subtle:   var(--mn-ref-nidra-night-150);
+  --mn-color-surface-raised:   var(--mn-ref-nidra-night-200);
+  --mn-color-surface-elevated: var(--mn-ref-nidra-night-300);
+  --mn-color-surface-overlay:  var(--mn-ref-nidra-night-400);
+  --mn-color-surface-sunken:   var(--mn-ref-nidra-night-0);
+  --mn-color-surface-warm:     color-mix(in srgb, var(--mn-ref-sophia-amber-400) 6%, var(--mn-ref-nidra-night-150));
+  --mn-color-surface-hover:    rgb(var(--mn-color-accent-ch) / 0.08);
+  --mn-color-surface-active:   rgb(var(--mn-color-accent-ch) / 0.14);
+  --mn-color-surface-accent:   rgb(var(--mn-color-accent-ch) / 0.14);
+  --mn-color-surface-accent-subtle: rgb(var(--mn-color-accent-ch) / 0.08);
+  --mn-color-surface-accent-strong: rgb(var(--mn-color-accent-ch) / 0.22);
+  --mn-color-backdrop: rgb(6 3 16 / 0.68);
+  --mn-atmosphere:
+    radial-gradient(circle at 78% -12%, rgb(167 147 244 / 0.09), transparent 42%),
+    linear-gradient(135deg, rgb(255 255 255 / 0.012), transparent 34%);
+
+  /* ── Ink: soft lavender white, never pure ─────────────────────────────── */
+  --mn-color-text-title:     var(--mn-ref-nidra-night-950);
+  --mn-color-text-primary:   var(--mn-ref-nidra-night-900);
+  --mn-color-text-secondary: var(--mn-ref-nidra-night-850);
+  --mn-color-text-tertiary:  var(--mn-ref-nidra-night-800);
+  --mn-color-text-muted:     var(--mn-ref-nidra-night-800);
+  --mn-color-text-quiet:     var(--mn-ref-nidra-night-800);
+  --mn-color-text-inverse:   var(--mn-ref-nidra-mist-900);
+  --mn-color-text-danger:    var(--mn-ref-sophia-red-300);
+  --mn-color-text-warning:   var(--mn-ref-sophia-amber-300);
+  --mn-color-text-success:   var(--mn-ref-sophia-green-300);
+
+  /* ── Borders and rules ────────────────────────────────────────────────── */
+  --mn-color-border-subtle:  var(--mn-ref-nidra-night-300);
+  --mn-color-border-default: var(--mn-ref-nidra-night-500);
+  --mn-color-border-strong:  var(--mn-ref-nidra-night-700);
+  --mn-color-rule:           rgb(199 197 220 / 0.10);
+  --mn-color-rule-strong:    rgb(199 197 220 / 0.18);
+  --mn-rule-hair:   1px solid var(--mn-ref-nidra-night-300);
+  --mn-rule-line:   1px solid var(--mn-ref-nidra-night-500);
+  --mn-rule-frame:  1px solid var(--mn-ref-nidra-night-600);
+  --mn-chrome-rule: var(--mn-rule-frame);
+
+  /* ── Status: the light steps of each hue; fills carry dark ink ────────── */
+  --mn-color-success:         var(--mn-ref-sophia-green-400);
+  --mn-color-success-strong:  var(--mn-ref-sophia-green-300);
+  --mn-color-success-surface: color-mix(in srgb, var(--mn-ref-sophia-green-400) 12%, transparent);
+  --mn-color-success-border:  color-mix(in srgb, var(--mn-ref-sophia-green-400) 32%, transparent);
+  --mn-color-warning:         var(--mn-ref-sophia-amber-400);
+  --mn-color-warning-strong:  var(--mn-ref-sophia-amber-300);
+  --mn-color-warning-surface: color-mix(in srgb, var(--mn-ref-sophia-amber-400) 12%, transparent);
+  --mn-color-warning-border:  color-mix(in srgb, var(--mn-ref-sophia-amber-400) 32%, transparent);
+  --mn-color-action-warning:  var(--mn-ref-sophia-amber-400);
+  --mn-color-on-warning:      var(--mn-ref-nidra-night-0);
+  --mn-color-danger:          var(--mn-ref-sophia-red-400);
+  --mn-color-danger-strong:   var(--mn-ref-sophia-red-300);
+  --mn-color-danger-surface:  color-mix(in srgb, var(--mn-ref-sophia-red-400) 12%, transparent);
+  --mn-color-danger-border:   color-mix(in srgb, var(--mn-ref-sophia-red-400) 32%, transparent);
+  --mn-color-action-danger:   var(--mn-ref-sophia-red-600);
+  --mn-color-on-danger:       var(--mn-ref-nidra-mist-0);
+  --mn-color-info:            var(--mn-ref-nidra-royal-300);
+  --mn-color-info-strong:     var(--mn-ref-nidra-royal-200);
+  --mn-color-info-surface:    color-mix(in srgb, var(--mn-ref-nidra-royal-400) 12%, transparent);
+  --mn-color-info-border:     color-mix(in srgb, var(--mn-ref-nidra-royal-400) 32%, transparent);
+
+  /* ── Bars: the masthead keeps the royal night; the floor is night ─────── */
+  --mn-top-bar-bg:            var(--mn-ref-nidra-royal-950);
+  --mn-top-bar-border:        var(--mn-ref-nidra-night-500);
+  --mn-top-bar-text:          var(--mn-ref-nidra-night-950);
+  --mn-top-bar-text-muted:    var(--mn-ref-nidra-royal-300);
+  --mn-bottom-bar-bg:         var(--mn-ref-nidra-night-50);
+  --mn-bottom-bar-border:     var(--mn-ref-nidra-night-400);
+  --mn-bottom-bar-text:       var(--mn-ref-nidra-night-850);
+  --mn-bottom-bar-text-muted: var(--mn-ref-nidra-night-800);
+
+  /* ── The brand band: the same night, its edge against the darker canvas ─ */
+  --mn-band-bg:         var(--mn-ref-nidra-royal-950);
+  --mn-band-glow:
+    radial-gradient(ellipse 70% 90% at 82% -10%, rgb(110 60 210 / 0.5), transparent 62%),
+    radial-gradient(ellipse 60% 80% at -6% 112%, rgb(61 20 132 / 0.85), transparent 66%);
+  --mn-band-text:       var(--mn-ref-nidra-night-950);
+  --mn-band-text-muted: var(--mn-ref-nidra-night-850);
+  --mn-band-accent:     var(--mn-ref-nidra-royal-300);
+  --mn-band-border:     rgb(197 186 251 / 0.18);
+
+  /* ── Floating material ────────────────────────────────────────────────── */
+  --mn-material-popover-edge:   var(--mn-ref-nidra-night-600);
+
+  /* ── Depth: near-black shadows; elevation also climbs the night ramp ──── */
+  --mn-shadow-xs:     0 1px 2px rgb(4 2 12 / 0.32);
+  --mn-shadow-sm:     0 1px 2px rgb(4 2 12 / 0.32), 0 3px 8px rgb(4 2 12 / 0.24);
+  --mn-shadow-md:     0 2px 6px rgb(4 2 12 / 0.32), 0 10px 24px rgb(4 2 12 / 0.32);
+  --mn-shadow-lg:     0 4px 12px rgb(4 2 12 / 0.34), 0 20px 48px rgb(4 2 12 / 0.42);
+  --mn-shadow-xl:     0 8px 20px rgb(4 2 12 / 0.38), 0 32px 72px rgb(4 2 12 / 0.52);
+  --mn-shadow-chrome: 0 1px 0 rgb(4 2 12 / 0.32);
+}
+
+/* Text selection wears the wash channel in both themes. */
+[data-skin="nidra"] ::selection {
+  background: rgb(var(--mn-color-accent-ch) / 0.28);
+}
+
+/* More contrast: the quiet inks step up to secondary and the hairlines to the
+   strong border, in both themes. */
+@media (prefers-contrast: more) {
+  [data-skin="nidra"],
+  [data-theme="dark"][data-skin="nidra"] {
+    --mn-color-text-tertiary:  var(--mn-color-text-secondary);
+    --mn-color-text-muted:     var(--mn-color-text-secondary);
+    --mn-color-text-quiet:     var(--mn-color-text-secondary);
+    --mn-color-border-subtle:  var(--mn-color-border-strong);
+    --mn-color-border-default: var(--mn-color-border-strong);
+    --mn-top-bar-text-muted:   var(--mn-top-bar-text);
+    --mn-band-text-muted:      var(--mn-band-text);
+  }
+}

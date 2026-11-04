@@ -43,6 +43,7 @@
 import { html, type TemplateResult } from 'lit'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
 import { OVILLO_MARK_NODE } from './ovillo-mark.js'
+import { NIDRA_MARK_NODE } from './nidra-mark.js'
 import {
   // Theme / skin / chrome actions
   Sun,
@@ -184,6 +185,11 @@ import {
   Telescope,
   Workflow,
 
+  Terminal,
+  Mail,
+  ShieldCheck,
+  Plug,
+  HardDrive,
   type IconNode,
 } from 'lucide'
 
@@ -301,6 +307,8 @@ const iconMap: Record<string, IconNode> = {
   'guitar': Guitar,
   // Not lucide's: Ovillo's own mark, an egg made out of one string (ovillo-mark.ts).
   'ovillo': OVILLO_MARK_NODE as IconNode,
+  // Not lucide's: Nidra's own mark, a crescent and two stars (nidra-mark.ts).
+  'nidra': NIDRA_MARK_NODE as IconNode,
   'undo': RotateCcw,
   'rotate-ccw': RotateCcw,
   'trash': Trash2,
@@ -373,6 +381,11 @@ const iconMap: Record<string, IconNode> = {
   'flame': Flame,
   'target': Target,
   'coins': Coins,
+  'terminal': Terminal,
+  'mail': Mail,
+  'shield-check': ShieldCheck,
+  'plug': Plug,
+  'hard-drive': HardDrive,
 }
 
 export type IconName = keyof typeof iconMap

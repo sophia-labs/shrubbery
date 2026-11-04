@@ -1,0 +1,283 @@
+# shrubbery fossil v1
+# graphIri: urn:mnemosyne:local:graph:nidra-site:user:rdf
+# capturedAt: 1793728800000 (2026-11-03T18:00:00.000Z)
+# source: apps/nidra/src/content.ts
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <http://purl.org/dc/terms/description> "The gardend image (the Sophia engine with ONNX Runtime for its vector index), for docker load." .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Download> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#bytes> "71734784"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#fileName> "nidra-gardend-20261103.tar" .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#href> "/download/nidra-gardend-20261103.tar" .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#license> "The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE))." .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-gardend-20261103.tar> <https://nidra.computer/ns/site#sha256> "b66d54d5b15cd68f92661381605ab1d00a1c819c1fe8bf03720c0f4d2609fc02" .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <http://purl.org/dc/terms/description> "The engine source and compose.nidra.yaml: the semantic layer, the text-to-SQL agent, the ingestion service and the Chinook sample." .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Download> .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#bytes> "11578407"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#fileName> "nidra-local-20261103.tar.gz" .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#href> "/download/nidra-local-20261103.tar.gz" .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#license> "The Nidra engine, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), built on NVIDIA Auto Ontology (Sophia Labs is not affiliated with NVIDIA)." .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/download/nidra-local-20261103.tar.gz> <https://nidra.computer/ns/site#sha256> "61d92d241aef96f90e8dc446d58b5d773742de5a3d87f7339d0a3b03dced415b" .
+<https://nidra.computer/id/item/download-next-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar\ntar -xzf nidra-local-20261103.tar.gz\ncd nidra-local-20261103\ncp .env.example .env\n# In .env, set the three DEFAULT_MODELS_ lines to any OpenAI-compatible chat model\n# (OpenRouter works: DEFAULT_MODELS_ENDPOINT=https://openrouter.ai/api/v1);\n# no embedding endpoint is needed. Then add these two lines:\n#   GARDEND_IMAGE=nidra-gardend:20261103\n#   GARDEND_TOKEN=<a long random string, e.g. from: openssl rand -hex 32>\n# and delete the CONNECTION_STRINGS line to start on the Chinook sample.\ndocker compose -f compose.nidra.yaml build auto-ontology\ndocker compose -f compose.nidra.yaml up -d\ncurl -s http://127.0.0.1:3001/api/health" .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#codeLabel> "In the folder with both files" .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/download-next> .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/download-next-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/home-capabilities-1> <http://purl.org/dc/terms/title> "A catalog of any SQL warehouse" .
+<https://nidra.computer/id/item/home-capabilities-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/home-capabilities-1> <https://nidra.computer/ns/site#body> "Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite. The ingestion service profiles every table and column and sweeps again every `INGEST_INTERVAL_HOURS`." .
+<https://nidra.computer/id/item/home-capabilities-1> <https://nidra.computer/ns/site#icon> "database" .
+<https://nidra.computer/id/item/home-capabilities-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-capabilities> .
+<https://nidra.computer/id/item/home-capabilities-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/home-capabilities-2> <http://purl.org/dc/terms/title> "A glossary compiled from it" .
+<https://nidra.computer/id/item/home-capabilities-2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/home-capabilities-2> <https://nidra.computer/ns/site#body> "Business terms, what each column means, the joins that matter between tables, and SQL attributes: named SQL for your metrics, filed under the term they compute." .
+<https://nidra.computer/id/item/home-capabilities-2> <https://nidra.computer/ns/site#icon> "book-open" .
+<https://nidra.computer/id/item/home-capabilities-2> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-capabilities> .
+<https://nidra.computer/id/item/home-capabilities-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/home-capabilities-3> <http://purl.org/dc/terms/title> "Answers with their SQL" .
+<https://nidra.computer/id/item/home-capabilities-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/home-capabilities-3> <https://nidra.computer/ns/site#body> "`POST /api/chat/completions` streams the agent’s steps, then the answer, the rows and the SQL, so every number can be checked against your warehouse." .
+<https://nidra.computer/id/item/home-capabilities-3> <https://nidra.computer/ns/site#icon> "terminal" .
+<https://nidra.computer/id/item/home-capabilities-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-capabilities> .
+<https://nidra.computer/id/item/home-capabilities-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/home-capabilities-4> <http://purl.org/dc/terms/title> "One graph for people and agents" .
+<https://nidra.computer/id/item/home-capabilities-4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/home-capabilities-4> <https://nidra.computer/ns/site#body> "The catalog and glossary are RDF in gardend: query them with SPARQL, or attach the engine to your own Sophia app and keep them in a graph of yours." .
+<https://nidra.computer/id/item/home-capabilities-4> <https://nidra.computer/ns/site#icon> "network" .
+<https://nidra.computer/id/item/home-capabilities-4> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-capabilities> .
+<https://nidra.computer/id/item/home-capabilities-4> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/home-local-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/home-local-1> <https://nidra.computer/ns/site#code> "docker compose -f compose.nidra.yaml build auto-ontology\ndocker compose -f compose.nidra.yaml up -d\ncurl -s http://127.0.0.1:3001/api/health" .
+<https://nidra.computer/id/item/home-local-1> <https://nidra.computer/ns/site#codeLabel> "Start Nidra" .
+<https://nidra.computer/id/item/home-local-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/home-local> .
+<https://nidra.computer/id/item/home-local-1> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/home-local-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-pipeline-1> <http://purl.org/dc/terms/title> "Catalog" .
+<https://nidra.computer/id/item/how-pipeline-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-pipeline-1> <https://nidra.computer/ns/site#body> "The ingestion service connects to your warehouse and profiles every table and column. It writes databases, schemas, tables, columns, keys and joins to the graph, and sweeps again on a schedule." .
+<https://nidra.computer/id/item/how-pipeline-1> <https://nidra.computer/ns/site#icon> "database" .
+<https://nidra.computer/id/item/how-pipeline-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-pipeline> .
+<https://nidra.computer/id/item/how-pipeline-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-pipeline-2> <http://purl.org/dc/terms/title> "Glossary" .
+<https://nidra.computer/id/item/how-pipeline-2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-pipeline-2> <https://nidra.computer/ns/site#body> "Semantic compilation reads the catalog with a chat model and writes the semantic layer: terms, what each column means, semantic foreign keys between tables, and SQL attributes, named SQL expressions under a term." .
+<https://nidra.computer/id/item/how-pipeline-2> <https://nidra.computer/ns/site#icon> "book-open" .
+<https://nidra.computer/id/item/how-pipeline-2> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-pipeline> .
+<https://nidra.computer/id/item/how-pipeline-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-pipeline-3> <http://purl.org/dc/terms/title> "Agent" .
+<https://nidra.computer/id/item/how-pipeline-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-pipeline-3> <https://nidra.computer/ns/site#body> "A question in plain language goes to the text-to-SQL agent. It finds the terms and columns, writes SQL in your warehouse’s dialect, runs it, repairs it when it fails, and returns the answer, the rows and the SQL." .
+<https://nidra.computer/id/item/how-pipeline-3> <https://nidra.computer/ns/site#icon> "terminal" .
+<https://nidra.computer/id/item/how-pipeline-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-pipeline> .
+<https://nidra.computer/id/item/how-pipeline-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-pipeline-4> <http://purl.org/dc/terms/title> "MCP" .
+<https://nidra.computer/id/item/how-pipeline-4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-pipeline-4> <https://nidra.computer/ns/site#body> "Hosted Nidra serves the same layer to your agents over MCP: `ask_question`, `check_answerable`, `search_terms`, `get_term`, `describe_table` and the rest of upstream’s read-only tools. The local edition serves the engine’s HTTP API on port 3001." .
+<https://nidra.computer/id/item/how-pipeline-4> <https://nidra.computer/ns/site#icon> "plug" .
+<https://nidra.computer/id/item/how-pipeline-4> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-pipeline> .
+<https://nidra.computer/id/item/how-pipeline-4> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-proof-1> <http://purl.org/dc/terms/title> "The reads" .
+<https://nidra.computer/id/item/how-proof-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-proof-1> <https://nidra.computer/ns/site#body> "Every catalog read is ported to SPARQL and replayed against upstream’s golden captures (`auto_ontology/dal/tests/golden/`), the same file NVIDIA used when it moved this catalog from Neo4j to Postgres." .
+<https://nidra.computer/id/item/how-proof-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-proof> .
+<https://nidra.computer/id/item/how-proof-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-proof-2> <http://purl.org/dc/terms/title> "The writes" .
+<https://nidra.computer/id/item/how-proof-2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-proof-2> <https://nidra.computer/ns/site#body> "Every write is ported too, and compared row for row with what Postgres would hold (`dev_tools/fixtures/write_diff.py`)." .
+<https://nidra.computer/id/item/how-proof-2> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-proof> .
+<https://nidra.computer/id/item/how-proof-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/how-proof-3> <http://purl.org/dc/terms/title> "No Postgres" .
+<https://nidra.computer/id/item/how-proof-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/how-proof-3> <https://nidra.computer/ns/site#body> "`nidra/closure.sh` seeds the fixture with Postgres unreachable and replays the golden: nothing of the engine’s state is in Postgres." .
+<https://nidra.computer/id/item/how-proof-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/how-proof> .
+<https://nidra.computer/id/item/how-proof-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-built-1> <http://purl.org/dc/terms/title> "`auto_ontology/rdf/`" .
+<https://nidra.computer/id/item/local-built-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-built-1> <https://nidra.computer/ns/site#body> "The Direct Mapping of upstream’s catalog schema, the gardend client, the write primitive and the backend switch." .
+<https://nidra.computer/id/item/local-built-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-built> .
+<https://nidra.computer/id/item/local-built-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-built-2> <http://purl.org/dc/terms/title> "`auto_ontology/dal_rdf/`" .
+<https://nidra.computer/id/item/local-built-2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-built-2> <https://nidra.computer/ns/site#body> "Every catalog read and write, ported to SPARQL and graded by upstream’s golden captures." .
+<https://nidra.computer/id/item/local-built-2> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-built> .
+<https://nidra.computer/id/item/local-built-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-built-3> <http://purl.org/dc/terms/title> "`auto_ontology/vdb/gardend.py`" .
+<https://nidra.computer/id/item/local-built-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-built-3> <https://nidra.computer/ns/site#body> "The vector store, on gardend’s `find`." .
+<https://nidra.computer/id/item/local-built-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-built> .
+<https://nidra.computer/id/item/local-built-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-built-4> <http://purl.org/dc/terms/title> "`nidra/gardend/`" .
+<https://nidra.computer/id/item/local-built-4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-built-4> <https://nidra.computer/ns/site#body> "The gardend release image plus ONNX Runtime." .
+<https://nidra.computer/id/item/local-built-4> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-built> .
+<https://nidra.computer/id/item/local-built-4> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-built-5> <http://purl.org/dc/terms/title> "`nidra/closure.sh`" .
+<https://nidra.computer/id/item/local-built-5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-built-5> <https://nidra.computer/ns/site#body> "The proof that nothing of the engine’s state is in Postgres." .
+<https://nidra.computer/id/item/local-built-5> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-built> .
+<https://nidra.computer/id/item/local-built-5> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-steps-1> <http://purl.org/dc/terms/title> "1. Load the gardend image" .
+<https://nidra.computer/id/item/local-steps-1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#code> "docker load -i nidra-gardend-20261103.tar" .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#codeLabel> "Load gardend" .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/local-steps-1> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-steps-2> <http://purl.org/dc/terms/title> "2. Unpack the source" .
+<https://nidra.computer/id/item/local-steps-2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-steps-2> <https://nidra.computer/ns/site#code> "tar -xzf nidra-local-20261103.tar.gz\ncd nidra-local-20261103" .
+<https://nidra.computer/id/item/local-steps-2> <https://nidra.computer/ns/site#codeLabel> "Unpack" .
+<https://nidra.computer/id/item/local-steps-2> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
+<https://nidra.computer/id/item/local-steps-2> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/local-steps-2> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-steps-3> <http://purl.org/dc/terms/title> "3. Choose a model" .
+<https://nidra.computer/id/item/local-steps-3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#body> "Any OpenAI-compatible chat model works for both compiling the glossary and answering; OpenRouter works. No embedding endpoint is needed: gardend embeds locally. Use the same model for ingest and for questions." .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#code> "cp .env.example .env\n# In .env, set the three DEFAULT_MODELS_ lines to any OpenAI-compatible chat model\n# (OpenRouter works: DEFAULT_MODELS_ENDPOINT=https://openrouter.ai/api/v1);\n# no embedding endpoint is needed. Then add these two lines:\n#   GARDEND_IMAGE=nidra-gardend:20261103\n#   GARDEND_TOKEN=<a long random string, e.g. from: openssl rand -hex 32>\n# and delete the CONNECTION_STRINGS line to start on the Chinook sample." .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#codeLabel> "Configure" .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/local-steps-3> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-steps-4> <http://purl.org/dc/terms/title> "4. Start it" .
+<https://nidra.computer/id/item/local-steps-4> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#body> "This builds the engine image from the source (a few minutes the first time) and starts gardend from the image you loaded." .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#code> "docker compose -f compose.nidra.yaml build auto-ontology\ndocker compose -f compose.nidra.yaml up -d\ncurl -s http://127.0.0.1:3001/api/health" .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#codeLabel> "Start Nidra" .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/local-steps-4> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/item/local-steps-5> <http://purl.org/dc/terms/title> "5. Ask a question" .
+<https://nidra.computer/id/item/local-steps-5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Item> .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#body> "The first ingest of the Chinook sample runs at startup. Then:" .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#code> "curl -s -X POST http://127.0.0.1:3001/api/chat/completions \\\n  -H 'content-type: application/json' -H 'x-auto-ontology-user-id: me' \\\n  -d '{\"question\": \"How many tracks did each artist sell last year?\"}'" .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#codeLabel> "Ask" .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#inSection> <https://nidra.computer/id/section/local-steps> .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#language> "sh" .
+<https://nidra.computer/id/item/local-steps-5> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/page/download> <http://purl.org/dc/terms/description> "Download the Nidra local edition: the engine source with its compose file, and the gardend image." .
+<https://nidra.computer/id/page/download> <http://purl.org/dc/terms/title> "Download" .
+<https://nidra.computer/id/page/download> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Page> .
+<https://nidra.computer/id/page/download> <https://nidra.computer/ns/site#kicker> "Download" .
+<https://nidra.computer/id/page/download> <https://nidra.computer/ns/site#lede> "Two files under two licenses: the engine source with its compose file, and the gardend image for docker load. Check them against their SHA-256 before you run them." .
+<https://nidra.computer/id/page/download> <https://nidra.computer/ns/site#navLabel> "Download" .
+<https://nidra.computer/id/page/download> <https://nidra.computer/ns/site#path> "/download" .
+<https://nidra.computer/id/page/download> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/page/home> <http://purl.org/dc/terms/description> "Nidra: the semantic layer for your SQL warehouse. The local edition is a download today; hosted Nidra is coming soon." .
+<https://nidra.computer/id/page/home> <http://purl.org/dc/terms/title> "Nidra" .
+<https://nidra.computer/id/page/home> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Page> .
+<https://nidra.computer/id/page/home> <https://nidra.computer/ns/site#navLabel> "Nidra" .
+<https://nidra.computer/id/page/home> <https://nidra.computer/ns/site#path> "/" .
+<https://nidra.computer/id/page/home> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/page/how-it-works> <http://purl.org/dc/terms/description> "How Nidra works: catalog, glossary, agent and MCP, over one Sophia graph." .
+<https://nidra.computer/id/page/how-it-works> <http://purl.org/dc/terms/title> "How it works" .
+<https://nidra.computer/id/page/how-it-works> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Page> .
+<https://nidra.computer/id/page/how-it-works> <https://nidra.computer/ns/site#kicker> "How it works" .
+<https://nidra.computer/id/page/how-it-works> <https://nidra.computer/ns/site#lede> "Four stages, one graph. Each stage reads what the one before it wrote, and everything it writes stays in the graph." .
+<https://nidra.computer/id/page/how-it-works> <https://nidra.computer/ns/site#navLabel> "How it works" .
+<https://nidra.computer/id/page/how-it-works> <https://nidra.computer/ns/site#path> "/how-it-works" .
+<https://nidra.computer/id/page/how-it-works> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/page/run-locally> <http://purl.org/dc/terms/description> "Run Nidra on your own machine with Docker Compose: the engine, the ingestion service and gardend." .
+<https://nidra.computer/id/page/run-locally> <http://purl.org/dc/terms/title> "Run it locally" .
+<https://nidra.computer/id/page/run-locally> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Page> .
+<https://nidra.computer/id/page/run-locally> <https://nidra.computer/ns/site#kicker> "Run it locally" .
+<https://nidra.computer/id/page/run-locally> <https://nidra.computer/ns/site#lede> "The local edition is three containers: gardend holds the graph, the engine answers on port 3001, and the ingestion service catalogs your warehouse." .
+<https://nidra.computer/id/page/run-locally> <https://nidra.computer/ns/site#navLabel> "Run it locally" .
+<https://nidra.computer/id/page/run-locally> <https://nidra.computer/ns/site#path> "/run-locally" .
+<https://nidra.computer/id/page/run-locally> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/product/nidra> <http://purl.org/dc/terms/description> "Connect a SQL warehouse and Nidra profiles its tables and columns, then compiles a semantic layer over them: a glossary of your business terms, what each column means, the joins that matter and named SQL for your metrics. Every customer gets an isolated knowledge graph that people and agents can read, correct and extend. Ask a question in plain language and you get the answer with the SQL behind it, and your Claude, Cursor or in-house agents can sign in to the same layer over MCP." .
+<https://nidra.computer/id/product/nidra> <http://purl.org/dc/terms/title> "Nidra" .
+<https://nidra.computer/id/product/nidra> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Product> .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#checksums> "/download/SHA256SUMS-20261103.txt" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#contactEmail> "vera@sophia-labs.com" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#contactLabel> "Early access and questions:" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#contactSubject> "Nidra" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#copyright> "© 2026 Sophia Labs" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#legal> "Nidra is built on NVIDIA Auto Ontology (Apache-2.0). Sophia Labs is not affiliated with NVIDIA." .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#status> "Coming soon" .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#statusNote> "The local edition is a download today. Hosted Nidra is coming soon." .
+<https://nidra.computer/id/product/nidra> <https://nidra.computer/ns/site#tagline> "The semantic layer for your warehouse." .
+<https://nidra.computer/id/section/download-files> <http://purl.org/dc/terms/title> "The local edition, 3 November 2026" .
+<https://nidra.computer/id/section/download-files> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#body> "Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to." .
+<https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/download> .
+<https://nidra.computer/id/section/download-files> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/download-next> <http://purl.org/dc/terms/title> "Run it" .
+<https://nidra.computer/id/section/download-next> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/download-next> <https://nidra.computer/ns/site#body> "Load the image, unpack the source, set a chat model in `.env` and start the compose project. [Run it locally](/run-locally) has each step." .
+<https://nidra.computer/id/section/download-next> <https://nidra.computer/ns/site#kicker> "Then" .
+<https://nidra.computer/id/section/download-next> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/download> .
+<https://nidra.computer/id/section/download-next> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-agent> <http://purl.org/dc/terms/title> "Ask in plain language, get the SQL" .
+<https://nidra.computer/id/section/home-agent> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#body> "The agent is Auto Ontology’s text-to-SQL agent, kept as it is. It finds the terms and columns a question is about, writes SQL in your warehouse’s dialect, runs it, and repairs the query when it fails. You get the answer, the rows and the SQL behind them.\n\nIts catalog reads go to the graph. Every one of them is graded against upstream’s own recorded answers for the same reads, so the agent sees the catalog it would have seen in Postgres." .
+<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#kicker> "The agent" .
+<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-agent> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-capabilities> <http://purl.org/dc/terms/title> "What you get" .
+<https://nidra.computer/id/section/home-capabilities> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#kicker> "What it does" .
+<https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-capabilities> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-download> <http://purl.org/dc/terms/title> "The local edition" .
+<https://nidra.computer/id/section/home-download> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#body> "Nidra runs on your machine with Docker Compose. Two files: the engine source with its compose file, and the gardend image. Check them against their SHA-256 before you run them." .
+<https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#kicker> "Download" .
+<https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-download> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-graph> <http://purl.org/dc/terms/title> "Why the ontology lives in a graph" .
+<https://nidra.computer/id/section/home-graph> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#body> "Auto Ontology keeps its catalog and its glossary as rows in Postgres. Nidra keeps the same records in gardend, the Sophia engine: the catalog, the glossary, the SQL attributes and the vector index are one RDF graph, and there is no Postgres.\n\nIt is the shape this data already has. Tables contain columns, columns join, a term points at the columns that represent it and at the SQL that computes it. In a graph those links are the data: you can follow them with SPARQL, and people and agents can read, correct and extend the same graph the agent answers from." .
+<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#kicker> "Why a graph" .
+<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-graph> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-local> <http://purl.org/dc/terms/title> "Run it on your machine today" .
+<https://nidra.computer/id/section/home-local> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#body> "Download the two files, load the gardend image, set a chat model in `.env`, and start the compose project. [The download page](/download) has the checksums; [Run it locally](/run-locally) has every step." .
+<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#kicker> "Run it locally" .
+<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-local> <https://nidra.computer/ns/site#position> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/home-waitlist> <http://purl.org/dc/terms/title> "Hosted Nidra is coming soon" .
+<https://nidra.computer/id/section/home-waitlist> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#body> "A hosted semantic layer for your warehouse: a login, an isolated graph per customer, an MCP endpoint for your agents, backups and upgrades. Leave your email and we will tell you when it opens. We use this list for that and nothing else." .
+<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#kicker> "Hosted Nidra" .
+<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/home> .
+<https://nidra.computer/id/section/home-waitlist> <https://nidra.computer/ns/site#position> "6"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/how-graph> <http://purl.org/dc/terms/title> "The Sophia graph" .
+<https://nidra.computer/id/section/how-graph> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/how-graph> <https://nidra.computer/ns/site#body> "Every stage reads and writes one graph in gardend, the Sophia engine: one process owns the graph, keeps it in an embedded Oxigraph store, answers SPARQL, and keeps the vector index the agent searches (gardend’s `find`, with a local embedding model, so no embedding endpoint is needed).\n\nThe RDF is a W3C Direct Mapping of Auto Ontology’s own catalog schema: a row becomes a resource, a column a property, a foreign key a link to the row it names. Because the mapping is derived from upstream’s schema, a column added upstream exports without a code change." .
+<https://nidra.computer/id/section/how-graph> <https://nidra.computer/ns/site#kicker> "Behind every stage" .
+<https://nidra.computer/id/section/how-graph> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/how-it-works> .
+<https://nidra.computer/id/section/how-graph> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/how-pipeline> <http://purl.org/dc/terms/title> "Catalog, glossary, agent, MCP" .
+<https://nidra.computer/id/section/how-pipeline> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/how-pipeline> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/how-it-works> .
+<https://nidra.computer/id/section/how-pipeline> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/how-proof> <http://purl.org/dc/terms/title> "Graded by upstream’s own captures" .
+<https://nidra.computer/id/section/how-proof> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/how-proof> <https://nidra.computer/ns/site#kicker> "How we know it holds" .
+<https://nidra.computer/id/section/how-proof> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/how-it-works> .
+<https://nidra.computer/id/section/how-proof> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-built> <http://purl.org/dc/terms/title> "How it is built" .
+<https://nidra.computer/id/section/local-built> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#kicker> "In the source" .
+<https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
+<https://nidra.computer/id/section/local-built> <https://nidra.computer/ns/site#position> "4"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-sophia> <http://purl.org/dc/terms/title> "Keep the catalog in a graph of yours" .
+<https://nidra.computer/id/section/local-sophia> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#body> "Run without the bundled gardend (`--scale gardend=0`) and point the engine at your Sophia app instead: `GARDEND_URL` to the app’s loopback API (`http://host.docker.internal:7674`), `GARDEND_TOKEN` to a token from `gardend token create --grant session-all`, and `GARDEND_GRAPH_ID` to the graph you want the catalog in. Turn `find` on for that graph with `gardend index --graph <id>`." .
+<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#kicker> "Your Sophia app" .
+<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
+<https://nidra.computer/id/section/local-sophia> <https://nidra.computer/ns/site#position> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-steps> <http://purl.org/dc/terms/title> "Five steps" .
+<https://nidra.computer/id/section/local-steps> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/local-steps> <https://nidra.computer/ns/site#body> "You need Docker with Compose and an API key for an OpenAI-compatible chat model. [Download](/download) the two files into one folder first." .
+<https://nidra.computer/id/section/local-steps> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
+<https://nidra.computer/id/section/local-steps> <https://nidra.computer/ns/site#position> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://nidra.computer/id/section/local-warehouse> <http://purl.org/dc/terms/title> "Point it at your warehouse" .
+<https://nidra.computer/id/section/local-warehouse> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://nidra.computer/ns/site#Section> .
+<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#body> "Set `CONNECTION_STRINGS` in `.env` to your warehouse (Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite) and restart. The ingestion service catalogs it at startup and again every `INGEST_INTERVAL_HOURS`." .
+<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#kicker> "Your data" .
+<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#onPage> <https://nidra.computer/id/page/run-locally> .
+<https://nidra.computer/id/section/local-warehouse> <https://nidra.computer/ns/site#position> "2"^^<http://www.w3.org/2001/XMLSchema#integer> .

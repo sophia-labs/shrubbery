@@ -290,6 +290,15 @@
   --mn-bottom-bar-text-muted: var(--mn-hds-n-12);
   --mn-layout-tab-strip-bg:   var(--mn-hds-face);
 
+  /* The brand band is the active caption too: a black stripe, white type, the
+     desktop's yellow for its marks, the window's red for its edge. */
+  --mn-band-bg:         var(--mn-hds-caption);
+  --mn-band-glow:       none;
+  --mn-band-text:       var(--mn-hds-caption-text);
+  --mn-band-text-muted: var(--mn-hds-face);
+  --mn-band-accent:     var(--mn-hds-desktop);
+  --mn-band-border:     var(--mn-hds-window);
+
   /* ── Geometry: square and compact ───────────────────────────────────────── */
   --mn-radius-sm:      0;
   --mn-radius-default: 0;
@@ -528,6 +537,15 @@
   --mn-bottom-bar-text:       var(--mn-hds-button-text);
   --mn-bottom-bar-text-muted: var(--mn-hds-n-94);
   --mn-layout-tab-strip-bg:   var(--mn-hds-face);
+
+  /* The brand band is the active caption too: a black stripe, white type, the
+     desktop's yellow for its marks, the window's red for its edge. */
+  --mn-band-bg:         var(--mn-hds-caption);
+  --mn-band-glow:       none;
+  --mn-band-text:       var(--mn-hds-caption-text);
+  --mn-band-text-muted: var(--mn-hds-face);
+  --mn-band-accent:     var(--mn-hds-desktop);
+  --mn-band-border:     var(--mn-hds-window);
 
   /* Depth: bevels read on a dark face; floating things take a grey hard shadow. */
   --mn-shadow-md: var(--mn-hds-raised), 2px 2px 0 var(--mn-hds-gray-text);

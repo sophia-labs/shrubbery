@@ -1,0 +1,394 @@
+/**
+ * content.ts — the words of nidra.computer, as the source the `nidra-site`
+ * graph is built from (scripts/build-graph.mts writes public/graph/*.nt).
+ *
+ * The site never reads this module: it reads the graph. This is where a person
+ * edits the words (or a graph editor edits the triples and this file follows).
+ * Kept literal: what Nidra is and does today, nothing it does not.
+ *
+ * Copy that must survive from the launch page, exactly: the name, the
+ * description paragraph, "Coming soon", the contact line and the legal line.
+ * tests/graph.test.ts holds them to it.
+ */
+
+/** When these words were last changed (the graph fossils' capture time). */
+export const CONTENT_REVISION = '2026-11-03T18:00:00.000Z'
+
+/** The legal line, exactly as the launch page carried it. Code-owned: every page prints it. */
+export const LEGAL_LINE = 'Nidra is built on NVIDIA Auto Ontology (Apache-2.0). Sophia Labs is not affiliated with NVIDIA.'
+
+export interface ProductContent {
+  readonly title: string
+  readonly tagline: string
+  readonly description: string
+  readonly status: string
+  readonly statusNote: string
+  readonly contactLabel: string
+  readonly contactEmail: string
+  readonly contactSubject: string
+  readonly legal: string
+  readonly copyright: string
+}
+
+export interface PageContent {
+  readonly slug: string
+  readonly path: string
+  readonly title: string
+  readonly navLabel: string
+  readonly description: string
+  readonly kicker?: string
+  readonly lede?: string
+}
+
+export interface ItemContent {
+  readonly title?: string
+  readonly body?: string
+  readonly icon?: string
+  readonly code?: string
+  readonly codeLabel?: string
+  readonly language?: string
+  readonly href?: string
+  readonly hrefLabel?: string
+}
+
+export interface SectionContent {
+  readonly slug: string
+  readonly page: string
+  readonly kicker?: string
+  readonly title?: string
+  readonly body?: string
+  readonly items?: readonly ItemContent[]
+}
+
+export interface DownloadContent {
+  readonly fileName: string
+  readonly description: string
+  /** What the file is and under which license, with the license text linked (inline format). */
+  readonly license: string
+  readonly bytes: number
+  readonly sha256: string
+}
+
+export const PRODUCT: ProductContent = {
+  title: 'Nidra',
+  tagline: 'The semantic layer for your warehouse.',
+  description:
+    'Connect a SQL warehouse and Nidra profiles its tables and columns, then compiles a semantic layer over them: a glossary of your business terms, what each column means, the joins that matter and named SQL for your metrics. Every customer gets an isolated knowledge graph that people and agents can read, correct and extend. Ask a question in plain language and you get the answer with the SQL behind it, and your Claude, Cursor or in-house agents can sign in to the same layer over MCP.',
+  status: 'Coming soon',
+  statusNote: 'The local edition is a download today. Hosted Nidra is coming soon.',
+  contactLabel: 'Early access and questions:',
+  contactEmail: 'vera@sophia-labs.com',
+  contactSubject: 'Nidra',
+  legal: LEGAL_LINE,
+  copyright: '© 2026 Sophia Labs',
+}
+
+export const PAGES: readonly PageContent[] = [
+  {
+    slug: 'home',
+    path: '/',
+    title: 'Nidra',
+    navLabel: 'Nidra',
+    description: 'Nidra: the semantic layer for your SQL warehouse. The local edition is a download today; hosted Nidra is coming soon.',
+  },
+  {
+    slug: 'how-it-works',
+    path: '/how-it-works',
+    title: 'How it works',
+    navLabel: 'How it works',
+    description: 'How Nidra works: catalog, glossary, agent and MCP, over one Sophia graph.',
+    kicker: 'How it works',
+    lede: 'Four stages, one graph. Each stage reads what the one before it wrote, and everything it writes stays in the graph.',
+  },
+  {
+    slug: 'run-locally',
+    path: '/run-locally',
+    title: 'Run it locally',
+    navLabel: 'Run it locally',
+    description: 'Run Nidra on your own machine with Docker Compose: the engine, the ingestion service and gardend.',
+    kicker: 'Run it locally',
+    lede: 'The local edition is three containers: gardend holds the graph, the engine answers on port 3001, and the ingestion service catalogs your warehouse.',
+  },
+  {
+    slug: 'download',
+    path: '/download',
+    title: 'Download',
+    navLabel: 'Download',
+    description: 'Download the Nidra local edition: the engine source with its compose file, and the gardend image.',
+    kicker: 'Download',
+    lede: 'Two files under two licenses: the engine source with its compose file, and the gardend image for docker load. Check them against their SHA-256 before you run them.',
+  },
+]
+
+export const DOWNLOADS: readonly DownloadContent[] = [
+  {
+    fileName: 'nidra-local-20261103.tar.gz',
+    description: 'The engine source and compose.nidra.yaml: the semantic layer, the text-to-SQL agent, the ingestion service and the Chinook sample.',
+    license: 'The Nidra engine, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), built on NVIDIA Auto Ontology (Sophia Labs is not affiliated with NVIDIA).',
+    bytes: 11578407,
+    sha256: '61d92d241aef96f90e8dc446d58b5d773742de5a3d87f7339d0a3b03dced415b',
+  },
+  {
+    fileName: 'nidra-gardend-20261103.tar',
+    description: 'The gardend image (the Sophia engine with ONNX Runtime for its vector index), for docker load.',
+    license: 'The Sophia engine (gardend) image, [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/); commercial use by arrangement with Sophia Labs. It includes ONNX Runtime ([MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE)).',
+    bytes: 71734784,
+    sha256: 'b66d54d5b15cd68f92661381605ab1d00a1c819c1fe8bf03720c0f4d2609fc02',
+  },
+]
+
+/** The checksum file beside the downloads (it is itself a download). */
+export const CHECKSUMS_FILE = 'SHA256SUMS-20261103.txt'
+
+const ENV_STEP = [
+  'cp .env.example .env',
+  '# In .env, set the three DEFAULT_MODELS_ lines to any OpenAI-compatible chat model',
+  '# (OpenRouter works: DEFAULT_MODELS_ENDPOINT=https://openrouter.ai/api/v1);',
+  '# no embedding endpoint is needed. Then add these two lines:',
+  '#   GARDEND_IMAGE=nidra-gardend:20261103',
+  '#   GARDEND_TOKEN=<a long random string, e.g. from: openssl rand -hex 32>',
+  '# and delete the CONNECTION_STRINGS line to start on the Chinook sample.',
+].join('\n')
+
+const START_STEP = [
+  'docker compose -f compose.nidra.yaml build auto-ontology',
+  'docker compose -f compose.nidra.yaml up -d',
+  'curl -s http://127.0.0.1:3001/api/health',
+].join('\n')
+
+const ASK_STEP = [
+  "curl -s -X POST http://127.0.0.1:3001/api/chat/completions \\",
+  "  -H 'content-type: application/json' -H 'x-auto-ontology-user-id: me' \\",
+  `  -d '{"question": "How many tracks did each artist sell last year?"}'`,
+].join('\n')
+
+export const SECTIONS: readonly SectionContent[] = [
+  // ── Home ───────────────────────────────────────────────────────────────────
+  {
+    slug: 'home-download',
+    page: 'home',
+    kicker: 'Download',
+    title: 'The local edition',
+    body: 'Nidra runs on your machine with Docker Compose. Two files: the engine source with its compose file, and the gardend image. Check them against their SHA-256 before you run them.',
+  },
+  {
+    slug: 'home-graph',
+    page: 'home',
+    kicker: 'Why a graph',
+    title: 'Why the ontology lives in a graph',
+    body: [
+      'Auto Ontology keeps its catalog and its glossary as rows in Postgres. Nidra keeps the same records in gardend, the Sophia engine: the catalog, the glossary, the SQL attributes and the vector index are one RDF graph, and there is no Postgres.',
+      'It is the shape this data already has. Tables contain columns, columns join, a term points at the columns that represent it and at the SQL that computes it. In a graph those links are the data: you can follow them with SPARQL, and people and agents can read, correct and extend the same graph the agent answers from.',
+    ].join('\n\n'),
+  },
+  {
+    slug: 'home-agent',
+    page: 'home',
+    kicker: 'The agent',
+    title: 'Ask in plain language, get the SQL',
+    body: [
+      'The agent is Auto Ontology’s text-to-SQL agent, kept as it is. It finds the terms and columns a question is about, writes SQL in your warehouse’s dialect, runs it, and repairs the query when it fails. You get the answer, the rows and the SQL behind them.',
+      'Its catalog reads go to the graph. Every one of them is graded against upstream’s own recorded answers for the same reads, so the agent sees the catalog it would have seen in Postgres.',
+    ].join('\n\n'),
+  },
+  {
+    slug: 'home-capabilities',
+    page: 'home',
+    kicker: 'What it does',
+    title: 'What you get',
+    items: [
+      {
+        icon: 'database',
+        title: 'A catalog of any SQL warehouse',
+        body: 'Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite. The ingestion service profiles every table and column and sweeps again every `INGEST_INTERVAL_HOURS`.',
+      },
+      {
+        icon: 'book-open',
+        title: 'A glossary compiled from it',
+        body: 'Business terms, what each column means, the joins that matter between tables, and SQL attributes: named SQL for your metrics, filed under the term they compute.',
+      },
+      {
+        icon: 'terminal',
+        title: 'Answers with their SQL',
+        body: '`POST /api/chat/completions` streams the agent’s steps, then the answer, the rows and the SQL, so every number can be checked against your warehouse.',
+      },
+      {
+        icon: 'network',
+        title: 'One graph for people and agents',
+        body: 'The catalog and glossary are RDF in gardend: query them with SPARQL, or attach the engine to your own Sophia app and keep them in a graph of yours.',
+      },
+    ],
+  },
+  {
+    slug: 'home-local',
+    page: 'home',
+    kicker: 'Run it locally',
+    title: 'Run it on your machine today',
+    body: 'Download the two files, load the gardend image, set a chat model in `.env`, and start the compose project. [The download page](/download) has the checksums; [Run it locally](/run-locally) has every step.',
+    items: [
+      {
+        codeLabel: 'Start Nidra',
+        language: 'sh',
+        code: START_STEP,
+      },
+    ],
+  },
+  {
+    slug: 'home-waitlist',
+    page: 'home',
+    kicker: 'Hosted Nidra',
+    title: 'Hosted Nidra is coming soon',
+    body: 'A hosted semantic layer for your warehouse: a login, an isolated graph per customer, an MCP endpoint for your agents, backups and upgrades. Leave your email and we will tell you when it opens. We use this list for that and nothing else.',
+  },
+
+  // ── How it works ───────────────────────────────────────────────────────────
+  {
+    slug: 'how-pipeline',
+    page: 'how-it-works',
+    title: 'Catalog, glossary, agent, MCP',
+    items: [
+      {
+        icon: 'database',
+        title: 'Catalog',
+        body: 'The ingestion service connects to your warehouse and profiles every table and column. It writes databases, schemas, tables, columns, keys and joins to the graph, and sweeps again on a schedule.',
+      },
+      {
+        icon: 'book-open',
+        title: 'Glossary',
+        body: 'Semantic compilation reads the catalog with a chat model and writes the semantic layer: terms, what each column means, semantic foreign keys between tables, and SQL attributes, named SQL expressions under a term.',
+      },
+      {
+        icon: 'terminal',
+        title: 'Agent',
+        body: 'A question in plain language goes to the text-to-SQL agent. It finds the terms and columns, writes SQL in your warehouse’s dialect, runs it, repairs it when it fails, and returns the answer, the rows and the SQL.',
+      },
+      {
+        icon: 'plug',
+        title: 'MCP',
+        body: 'Hosted Nidra serves the same layer to your agents over MCP: `ask_question`, `check_answerable`, `search_terms`, `get_term`, `describe_table` and the rest of upstream’s read-only tools. The local edition serves the engine’s HTTP API on port 3001.',
+      },
+    ],
+  },
+  {
+    slug: 'how-graph',
+    page: 'how-it-works',
+    kicker: 'Behind every stage',
+    title: 'The Sophia graph',
+    body: [
+      'Every stage reads and writes one graph in gardend, the Sophia engine: one process owns the graph, keeps it in an embedded Oxigraph store, answers SPARQL, and keeps the vector index the agent searches (gardend’s `find`, with a local embedding model, so no embedding endpoint is needed).',
+      'The RDF is a W3C Direct Mapping of Auto Ontology’s own catalog schema: a row becomes a resource, a column a property, a foreign key a link to the row it names. Because the mapping is derived from upstream’s schema, a column added upstream exports without a code change.',
+    ].join('\n\n'),
+  },
+  {
+    slug: 'how-proof',
+    page: 'how-it-works',
+    kicker: 'How we know it holds',
+    title: 'Graded by upstream’s own captures',
+    items: [
+      {
+        title: 'The reads',
+        body: 'Every catalog read is ported to SPARQL and replayed against upstream’s golden captures (`auto_ontology/dal/tests/golden/`), the same file NVIDIA used when it moved this catalog from Neo4j to Postgres.',
+      },
+      {
+        title: 'The writes',
+        body: 'Every write is ported too, and compared row for row with what Postgres would hold (`dev_tools/fixtures/write_diff.py`).',
+      },
+      {
+        title: 'No Postgres',
+        body: '`nidra/closure.sh` seeds the fixture with Postgres unreachable and replays the golden: nothing of the engine’s state is in Postgres.',
+      },
+    ],
+  },
+
+  // ── Run it locally ─────────────────────────────────────────────────────────
+  {
+    slug: 'local-steps',
+    page: 'run-locally',
+    title: 'Five steps',
+    body: 'You need Docker with Compose and an API key for an OpenAI-compatible chat model. [Download](/download) the two files into one folder first.',
+    items: [
+      {
+        title: '1. Load the gardend image',
+        codeLabel: 'Load gardend',
+        language: 'sh',
+        code: 'docker load -i nidra-gardend-20261103.tar',
+      },
+      {
+        title: '2. Unpack the source',
+        codeLabel: 'Unpack',
+        language: 'sh',
+        code: 'tar -xzf nidra-local-20261103.tar.gz\ncd nidra-local-20261103',
+      },
+      {
+        title: '3. Choose a model',
+        body: 'Any OpenAI-compatible chat model works for both compiling the glossary and answering; OpenRouter works. No embedding endpoint is needed: gardend embeds locally. Use the same model for ingest and for questions.',
+        codeLabel: 'Configure',
+        language: 'sh',
+        code: ENV_STEP,
+      },
+      {
+        title: '4. Start it',
+        body: 'This builds the engine image from the source (a few minutes the first time) and starts gardend from the image you loaded.',
+        codeLabel: 'Start Nidra',
+        language: 'sh',
+        code: START_STEP,
+      },
+      {
+        title: '5. Ask a question',
+        body: 'The first ingest of the Chinook sample runs at startup. Then:',
+        codeLabel: 'Ask',
+        language: 'sh',
+        code: ASK_STEP,
+      },
+    ],
+  },
+  {
+    slug: 'local-warehouse',
+    page: 'run-locally',
+    kicker: 'Your data',
+    title: 'Point it at your warehouse',
+    body: 'Set `CONNECTION_STRINGS` in `.env` to your warehouse (Postgres, Snowflake, Databricks, DuckDB, MySQL, Trino, ClickHouse or SQLite) and restart. The ingestion service catalogs it at startup and again every `INGEST_INTERVAL_HOURS`.',
+  },
+  {
+    slug: 'local-sophia',
+    page: 'run-locally',
+    kicker: 'Your Sophia app',
+    title: 'Keep the catalog in a graph of yours',
+    body: 'Run without the bundled gardend (`--scale gardend=0`) and point the engine at your Sophia app instead: `GARDEND_URL` to the app’s loopback API (`http://host.docker.internal:7674`), `GARDEND_TOKEN` to a token from `gardend token create --grant session-all`, and `GARDEND_GRAPH_ID` to the graph you want the catalog in. Turn `find` on for that graph with `gardend index --graph <id>`.',
+  },
+  {
+    slug: 'local-built',
+    page: 'run-locally',
+    kicker: 'In the source',
+    title: 'How it is built',
+    items: [
+      { title: '`auto_ontology/rdf/`', body: 'The Direct Mapping of upstream’s catalog schema, the gardend client, the write primitive and the backend switch.' },
+      { title: '`auto_ontology/dal_rdf/`', body: 'Every catalog read and write, ported to SPARQL and graded by upstream’s golden captures.' },
+      { title: '`auto_ontology/vdb/gardend.py`', body: 'The vector store, on gardend’s `find`.' },
+      { title: '`nidra/gardend/`', body: 'The gardend release image plus ONNX Runtime.' },
+      { title: '`nidra/closure.sh`', body: 'The proof that nothing of the engine’s state is in Postgres.' },
+    ],
+  },
+
+  // ── Download ───────────────────────────────────────────────────────────────
+  {
+    slug: 'download-files',
+    page: 'download',
+    title: 'The local edition, 3 November 2026',
+    body: 'Both files are needed. Verify them with `shasum -a 256 -c SHA256SUMS-20261103.txt` in the folder you downloaded them to.',
+  },
+  {
+    slug: 'download-next',
+    page: 'download',
+    kicker: 'Then',
+    title: 'Run it',
+    body: 'Load the image, unpack the source, set a chat model in `.env` and start the compose project. [Run it locally](/run-locally) has each step.',
+    items: [
+      {
+        codeLabel: 'In the folder with both files',
+        language: 'sh',
+        code: ['docker load -i nidra-gardend-20261103.tar', 'tar -xzf nidra-local-20261103.tar.gz', 'cd nidra-local-20261103', ENV_STEP, START_STEP].join('\n'),
+      },
+    ],
+  },
+]

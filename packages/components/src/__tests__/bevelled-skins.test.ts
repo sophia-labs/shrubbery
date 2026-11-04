@@ -54,7 +54,7 @@ const host = (rest: string) => `:host(${LIST}) ${rest}`
 
 // [component, a selector tail that must be keyed on the shared list]
 const ADMITTED: ReadonlyArray<readonly [string, { styles?: CSSResultGroup }, string]> = [
-  ['mn-button', MnButton, 'button {'],
+  ['mn-button', MnButton, '.control {'],
   ['mn-icon-button', MnIconButton, 'button {'],
   ['mn-icon-button tooltip', MnIconButton, '.tooltip {'],
   ['mn-input', MnInput, '.input-wrap {'],

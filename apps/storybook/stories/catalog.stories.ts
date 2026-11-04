@@ -131,6 +131,15 @@ function renderPrimitive(tag: string): TemplateResult | null {
           showLabels
         ></mn-ribbon>
       `
+    case 'mn-code-block':
+      return html`
+        <mn-code-block
+          label="Start it"
+          language="sh"
+          prompt
+          code=${'cp .env.example .env\ndocker compose -f compose.nidra.yaml up -d --build\ncurl -s http://127.0.0.1:3001/api/health'}
+        ></mn-code-block>
+      `
     case 'mn-card':
       return html`
         <mn-card>
@@ -1547,6 +1556,7 @@ export const MnAudioPlayer: Story = memberStory('mn-audio-player')
 export const MnEnergyLedger: Story = memberStory('mn-energy-ledger')
 export const MnRibbon: Story = memberStory('mn-ribbon')
 export const MnCard: Story = memberStory('mn-card')
+export const MnCodeBlock: Story = memberStory('mn-code-block')
 export const MnRelations: Story = memberStory('mn-relations')
 export const MnGraph: Story = memberStory('mn-graph')
 export const MnGraphThree: Story = memberStory('mn-graph-three')

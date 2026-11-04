@@ -186,6 +186,8 @@ describe('the glyph is legible: its outline reaches 3:1 on every surface, in eve
       'mithras/light', 'research/light', 'research/dark', 'greenhouse/light', 'greenhouse/dark', 'observatory/light', 'observatory/dark',
       // Hot Dog Stand reached main after wave 0 (10-04); it is measured like every other skin.
       'hotdog-stand/light', 'hotdog-stand/dark',
+      // Nidra (11-03), an app-owned skin like Research and Greenhouse, in both themes.
+      'nidra/light', 'nidra/dark',
     ].sort())
   })
 
@@ -221,6 +223,7 @@ describe('the glyph is legible: its outline reaches 3:1 on every surface, in eve
       return [g.card, g.panel, g.base, g.paper].some(ground => ratio(stroke, ground) < WCAG_NON_TEXT)
     }).map(root => `${root.skin}/${root.theme}`)
     // emporium/dark joined on 2026-10-20: the Sophia skin keeps border-strong a hairline below 3:1 in both themes.
-    expect(failing.sort()).toEqual(['garden/light', 'garden/dark', 'emporium/light', 'emporium/dark', 'research/light', 'research/dark', 'greenhouse/light', 'observatory/light'].sort())
+    // nidra/* joined on 2026-11-03 for the same reason (its hairlines are built like the Sophia skin's).
+    expect(failing.sort()).toEqual(['garden/light', 'garden/dark', 'emporium/light', 'emporium/dark', 'research/light', 'research/dark', 'greenhouse/light', 'observatory/light', 'nidra/light', 'nidra/dark'].sort())
   })
 })

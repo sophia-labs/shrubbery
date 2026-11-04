@@ -37,6 +37,10 @@
  *                 of that name (yellow desktop, red windows, black captions);
  *                 palette decoded from its CONTROL.INI entry
  *                 + [data-theme=dark][data-skin=hotdog-stand] "After Hours"
+ *   skin-nidra [data-skin=nidra] — Nidra's deep royal purple (Nidra Royal
+ *                 #3D1484); app-owned, a royal-night masthead and brand band
+ *                 in both themes
+ *                 + [data-theme=dark][data-skin=nidra] royal-night override
  *
  * Adapted (NOT copied verbatim) from garden/frontend/src/index.css's layered
  * architecture (S2 reference → S3 semantic → S4 component → S5 theme →
@@ -45,7 +49,7 @@
  *
  * Skins/themes apply via root attributes on the document element:
  *   data-theme = light | dark      (orthogonal)
- *   data-skin  = garden | emporium | 98 | glass | mithras | hotdog-stand | research | greenhouse | observatory (and/or data-design = emporium)
+ *   data-skin  = garden | emporium | 98 | glass | mithras | hotdog-stand | research | greenhouse | observatory | nidra (and/or data-design = emporium)
  *   data-editor-material = paper | classic-word   (absent = continuous; orthogonal)
  *   data-stance = room | bench | constitution | dispatch (orthogonal)
  *   data-kind = identity | state | metric | prose | reference | testimony | affordance
@@ -74,3 +78,4 @@
 @import './skin-observatory.css';
 @import './skin-mithras.css';
 @import './skin-hotdog-stand.css';
+@import './skin-nidra.css';

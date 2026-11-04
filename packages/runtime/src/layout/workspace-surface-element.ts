@@ -83,6 +83,8 @@ export interface WorkspaceSurfaceElement<TMeta = unknown> extends HTMLElement {
   model: WorkspaceSurfaceModel<TMeta> | null
   whenReady(): Promise<void>
   surfaceDocument(): LayoutDocument | null
+  /** With the `fit-content` attribute and a grid root: grow to the grid's content height (see the element). */
+  fitToContent(): number | null
 }
 
 class WorkspaceSurfaceBindingStore {
@@ -332,6 +334,9 @@ export function defineWorkspaceSurfaceElement(
     private measuredWidth = 0
     private measuredHeight = 0
     private rebuildEpoch = 0
+    /** `fit-content`: the root grid interior this element grows to, and its observer. */
+    private fitTarget: HTMLElement | null = null
+    private fitObserver: ResizeObserver | null = null
 
     constructor() {
       super()
@@ -377,6 +382,9 @@ export function defineWorkspaceSurfaceElement(
     }
 
     disconnectedCallback(): void {
+      this.fitObserver?.disconnect()
+      this.fitObserver = null
+      this.fitTarget = null
       queueMicrotask(() => {
         if (this.isConnected) return
         const controller = this.controller
@@ -425,6 +433,41 @@ export function defineWorkspaceSurfaceElement(
 
     surfaceDocument(): LayoutDocument | null {
       return this.controller?.currentDocument() ?? this.currentBuild?.document ?? null
+    }
+
+    /**
+     * `fit-content` (opt-in, attribute): a document whose root is a grid makes
+     * this element exactly as tall as that grid's content, so the PAGE scrolls
+     * (a public site: anchors, the browser's own scroll, a footer after the
+     * content) instead of the grid's inner scroller. Without the attribute, or
+     * for any other root, nothing changes: the element fills its box. Returns
+     * the height applied, or null when it does not apply. A shell may call it
+     * after a change the observer cannot see (fonts loading).
+     */
+    fitToContent(): number | null {
+      if (!this.hasAttribute('fit-content')) return null
+      const doc = this.surfaceDocument()
+      const root = doc ? doc.nodes[doc.rootNodeId] : undefined
+      if (root?.kind !== 'grid') return null
+      const outer = Array.from(this.querySelectorAll<HTMLElement>('[data-layout-node-kind="grid"]')).find(
+        (candidate) => candidate.dataset.layoutNodeId === root.id,
+      )
+      const interior = outer
+        ? Array.from(outer.children).find((child): child is HTMLElement => child instanceof HTMLElement && child.dataset.layoutGridInterior === 'true') ?? null
+        : null
+      if (!interior) return null
+      if (interior !== this.fitTarget) {
+        this.fitObserver?.disconnect()
+        this.fitTarget = interior
+        if (typeof ResizeObserver !== 'undefined') {
+          this.fitObserver = new ResizeObserver(() => { this.fitToContent() })
+          this.fitObserver.observe(interior)
+        }
+      }
+      const height = Math.ceil(interior.getBoundingClientRect().height)
+      const next = `${height}px`
+      if (this.style.height !== next) this.style.height = next
+      return height
     }
 
     private ensureController(): void {
@@ -492,6 +535,7 @@ export function defineWorkspaceSurfaceElement(
       const epoch = ++this.rebuildEpoch
       void controller.whenReady().then(() => {
         if (epoch !== this.rebuildEpoch || !this.isConnected) return
+        this.fitToContent()
         this.dispatchEvent(new CustomEvent('sh-workspace-surface-ready', {
           bubbles: true,
           composed: true,
