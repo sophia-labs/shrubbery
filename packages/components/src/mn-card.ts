@@ -37,6 +37,10 @@ export class MnCard extends SkinAware(LitElement) {
     .card {
       display: flex;
       flex-direction: column;
+      /* A host given a height (a card in a grid row, stretched to its
+         neighbours) fills it, so the footers of a row of cards sit on one
+         line; with an auto host this is a no-op. */
+      min-height: 100%;
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
       border-radius: var(--mn-radius-surface, 6px);
       background: var(--mn-color-surface-base, #fff);

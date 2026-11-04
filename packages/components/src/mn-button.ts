@@ -22,7 +22,8 @@ import { BEVELLED } from './bevelled-skins.js'
 import { icon as renderIcon, iconStyles, type IconName } from './icons.js'
 
 export type MnButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'toolbar'
-export type MnButtonSize = 'xs' | 'sm' | 'md' | 'lg'
+/** `xl` is a page's one call to action (a hero's Download): taller, wider, in the large text step. */
+export type MnButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 
 @customElement('mn-button')
 export class MnButton extends SkinAware(LitElement) {
@@ -100,6 +101,14 @@ export class MnButton extends SkinAware(LitElement) {
       min-height: max(38px, var(--mn-button-hit-size, 0px));
       padding: 0 var(--mn-space-5, 20px);
       font-size: var(--mn-text-base, 15px);
+    }
+
+    .size-xl {
+      min-height: max(50px, var(--mn-button-hit-size, 0px));
+      padding: 0 var(--mn-space-7, 28px);
+      gap: var(--mn-space-3, 12px);
+      font-size: var(--mn-text-lg, 18px);
+      font-weight: var(--mn-font-weight-semibold, 600);
     }
 
     .variant-primary {
@@ -299,7 +308,7 @@ export class MnButton extends SkinAware(LitElement) {
   }
 
   private iconSize(): number {
-    return { xs: 12, sm: 14, md: 16, lg: 18 }[this.size] ?? 16
+    return { xs: 12, sm: 14, md: 16, lg: 18, xl: 20 }[this.size] ?? 16
   }
 
   /** The control's content, shared by the <button> and the <a>. Wrapped in a display:contents span so the

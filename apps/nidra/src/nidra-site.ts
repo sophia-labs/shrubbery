@@ -125,11 +125,14 @@ export class NidraSite extends LitElement {
     /* A reading column, left-aligned with the wide sections so every heading starts on one line. */
     .wrap.narrow > * { max-width: 780px; }
     @media (max-width: 640px) { .wrap { padding: 0 16px; } }
-    .face { padding: 56px 0 8px; }
-    @media (max-width: 640px) { .face { padding: 40px 0 4px; } }
+    /* The vertical rhythm: one step between sections (the Garden landing's
+       breath, scaled to the viewport), a half step from a heading to its body. */
+    .face { padding: clamp(48px, 4vw + 24px, 84px) 0 8px; }
+    .face:last-child { padding-bottom: clamp(24px, 3vw, 48px); }
+    @media (max-width: 640px) { .face { padding-top: 44px; padding-bottom: 4px; } }
 
     .kicker {
-      margin: 0 0 8px;
+      margin: 0 0 10px;
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: 0.75rem;
       font-weight: 600;
@@ -143,16 +146,18 @@ export class NidraSite extends LitElement {
       font-weight: 500;
       letter-spacing: -0.01em;
       overflow-wrap: anywhere;
+      text-wrap: balance;
     }
     .display { margin: 0; font-size: clamp(2.125rem, 1.6rem + 2.4vw, 3.25rem); line-height: 1.08; }
-    .heading { margin: 0 0 14px; font-size: clamp(1.5rem, 1.25rem + 1.1vw, 2.125rem); line-height: 1.15; }
+    .heading { margin: 0 0 16px; font-size: clamp(1.5rem, 1.25rem + 1.1vw, 2.125rem); line-height: 1.15; }
     .section-head { margin-bottom: 4px; }
     .prose {
-      margin: 0 0 14px;
-      max-width: 68ch;
+      margin: 0 0 16px;
+      max-width: 66ch;
       font-size: 1.0625rem;
       line-height: 1.65;
       color: var(--mn-color-text-secondary, #4f4a62);
+      text-wrap: pretty;
     }
     code {
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -189,7 +194,7 @@ export class NidraSite extends LitElement {
       border-bottom: 1px solid var(--mn-band-border);
     }
     .band .kicker { color: var(--mn-band-accent); }
-    .hero { padding: clamp(56px, 9vw, 112px) 0 clamp(56px, 8vw, 96px); position: relative; overflow: hidden; }
+    .hero { padding: clamp(64px, 9vw, 120px) 0 clamp(64px, 8vw, 104px); position: relative; overflow: hidden; }
     .hero::after {
       content: '';
       position: absolute;
@@ -231,20 +236,26 @@ export class NidraSite extends LitElement {
       font-weight: 400;
       color: var(--mn-band-text);
     }
-    .wordmark-mark { flex: none; width: 0.62em; height: 0.62em; color: var(--mn-band-accent); filter: drop-shadow(0 0 22px color-mix(in srgb, var(--mn-band-accent) 55%, transparent)); }
-    .pitch { margin: 0 0 34px; max-width: 30ch; font-family: var(--mn-font-display, Georgia, serif); font-size: clamp(1.375rem, 1.1rem + 1.2vw, 2rem); line-height: 1.3; color: var(--mn-band-text); }
-    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-    .actions mn-button { --mn-button-hit-size: 52px; }
-    .platform-note { margin: 18px 0 0; max-width: 52ch; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-band-text-muted); }
+    .wordmark-mark { flex: none; width: 0.62em; height: 0.62em; color: var(--mn-band-accent); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--mn-band-accent) 40%, transparent)); }
+    .pitch { margin: 0 0 36px; max-width: 30ch; font-family: var(--mn-font-display, Georgia, serif); font-size: clamp(1.375rem, 1.1rem + 1.2vw, 2rem); line-height: 1.3; color: var(--mn-band-text); }
+    /* The one button: the band's lavender, a soft glow under it so it is the
+       brightest thing on the night, 56px tall so a thumb lands on it. */
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; filter: drop-shadow(0 10px 28px color-mix(in srgb, var(--mn-band-accent) 36%, transparent)); }
+    .actions mn-button { --mn-button-hit-size: 56px; }
+    .platform-note { margin: 22px 0 0; max-width: 50ch; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-band-text-muted); text-wrap: pretty; }
     .page-head { padding: clamp(44px, 7vw, 80px) 0 clamp(36px, 5vw, 56px); }
     .page-head .display { color: var(--mn-band-text); }
     .lede { margin: 16px 0 0; max-width: 62ch; font-size: 1.1875rem; line-height: 1.6; color: var(--mn-band-text-muted); }
     .lede code { background: color-mix(in srgb, var(--mn-band-text) 12%, transparent); color: var(--mn-band-text); }
 
     /* ── Cards ── */
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-top: 8px; }
+    /* A card on the canvas wears the raised surface (white on paper; one night
+       step up in dark, where the base is a shade from the canvas and a card on
+       it had no edge). */
+    .cards mn-card, .file mn-card { --mn-color-surface-base: var(--mn-color-surface-raised, #fff); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-top: 12px; }
     .cards mn-card { height: 100%; }
-    .card-body { padding: 8px 6px 6px; display: grid; gap: 10px; align-content: start; }
+    .card-body { padding: 10px 8px 8px; display: grid; gap: 10px; align-content: start; }
     .card-icon {
       display: inline-flex; align-items: center; justify-content: center;
       width: 38px; height: 38px; border-radius: var(--mn-radius-control, 6px);
@@ -304,19 +315,26 @@ export class NidraSite extends LitElement {
     .step-title { margin: 0 0 8px; font-size: 1.25rem; }
     .step .prose { margin-bottom: 10px; }
 
-    /* ── Downloads ── */
-    .files { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+    /* ── Downloads: each file a record (name and size in the card's header,
+          what it is and its sum in the body, the button in the footer, so the
+          two buttons sit on one line whatever the licenses' length) ── */
+    .files { list-style: none; margin: 12px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
     .file mn-card { height: 100%; }
-    .file-body { padding: 8px 6px 6px; display: grid; gap: 12px; align-content: start; justify-items: start; }
-    .file-head { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
+    .file-head { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 4px; font-weight: 500; letter-spacing: 0; text-transform: none; }
     .file-icon { display: inline-flex; color: var(--mn-color-text-accent, #551eae); }
     .file-name { flex: 1 1 auto; min-width: 0; font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 0.9375rem; font-weight: 600; color: var(--mn-color-text-primary, #221c34); overflow-wrap: anywhere; }
-    .file-size { flex: none; font-size: 0.8125rem; color: var(--mn-color-text-tertiary, #635e75); font-variant-numeric: tabular-nums; }
-    .file-text { margin: 0; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-color-text-secondary, #4f4a62); }
-    .sha { margin: 0; display: grid; gap: 4px; width: 100%; }
-    .file-license { margin: 0; display: grid; gap: 4px; font-size: 0.875rem; line-height: 1.55; color: var(--mn-color-text-secondary, #4f4a62); }
+    .file-size { flex: none; font-family: var(--mn-font-chrome, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 500; color: var(--mn-color-text-tertiary, #635e75); font-variant-numeric: tabular-nums; }
+    .file-body { padding: 8px 4px 6px; display: grid; gap: 14px; align-content: start; }
+    .file-text { margin: 0; font-size: 0.9375rem; line-height: 1.55; color: var(--mn-color-text-secondary, #4f4a62); text-wrap: pretty; }
+    .file-license { margin: 0; display: grid; gap: 4px; font-size: 0.875rem; line-height: 1.55; color: var(--mn-color-text-secondary, #4f4a62); text-wrap: pretty; }
+    .file-foot { padding: 6px 4px; }
+    .sha { margin: 0; display: grid; gap: 5px; width: 100%; }
     .sha-label { font-family: var(--mn-font-chrome, system-ui, sans-serif); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mn-color-text-tertiary, #635e75); }
-    .sha-value { display: block; padding: 8px 10px; font-size: 0.78rem; line-height: 1.5; word-break: break-all; user-select: all; border: 1px solid var(--mn-color-border-subtle, #eee); }
+    /* The sum as two lines of 32 hex characters: the shape a sum has in a
+       SHA256SUMS file, so a reader compares it line by line, never a lone
+       pair of characters orphaned on a second line. */
+    .sha-value { display: grid; padding: 9px 12px; font-size: 0.8125rem; line-height: 1.55; letter-spacing: 0.02em; user-select: all; border: 1px solid var(--mn-color-border-subtle, #eee); border-radius: var(--mn-radius-control, 6px); }
+    .sha-value span { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; }
 
     /* ── Waitlist ── */
     .waitlist-panel {
@@ -326,7 +344,11 @@ export class NidraSite extends LitElement {
       background: var(--mn-color-surface-raised, #fff);
       box-shadow: var(--mn-shadow-md, none);
     }
-    .quiet-pill { margin-bottom: 16px; }
+    /* The panel's head: the kicker and the status pill on one line, the
+       heading under them (three "coming soon"s stacked read as a stutter). */
+    .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+    .panel-head .kicker { margin: 0; }
+    .quiet-pill { margin: 0; padding: 4px 12px; font-size: 0.6875rem; }
     .waitlist-form { display: grid; gap: 14px; margin-top: 6px; }
     .field { display: grid; gap: 6px; }
     .field-label { font-family: var(--mn-font-chrome, system-ui, sans-serif); font-size: 0.875rem; font-weight: 600; color: var(--mn-color-text-primary, #221c34); }

@@ -315,10 +315,14 @@
   /* ── Depth: near-black shadows; elevation also climbs the night ramp ──── */
   --mn-shadow-xs:     0 1px 2px rgb(4 2 12 / 0.32);
   --mn-shadow-sm:     0 1px 2px rgb(4 2 12 / 0.32), 0 3px 8px rgb(4 2 12 / 0.24);
-  --mn-shadow-md:     0 2px 6px rgb(4 2 12 / 0.32), 0 10px 24px rgb(4 2 12 / 0.32);
-  --mn-shadow-lg:     0 4px 12px rgb(4 2 12 / 0.34), 0 20px 48px rgb(4 2 12 / 0.42);
-  --mn-shadow-xl:     0 8px 20px rgb(4 2 12 / 0.38), 0 32px 72px rgb(4 2 12 / 0.52);
+  --mn-shadow-md:     inset 0 1px 0 rgb(244 243 251 / 0.05), 0 2px 6px rgb(4 2 12 / 0.32), 0 10px 24px rgb(4 2 12 / 0.32);
+  --mn-shadow-lg:     inset 0 1px 0 rgb(244 243 251 / 0.06), 0 4px 12px rgb(4 2 12 / 0.34), 0 20px 48px rgb(4 2 12 / 0.42);
+  --mn-shadow-xl:     inset 0 1px 0 rgb(244 243 251 / 0.06), 0 8px 20px rgb(4 2 12 / 0.38), 0 32px 72px rgb(4 2 12 / 0.52);
   --mn-shadow-chrome: 0 1px 0 rgb(4 2 12 / 0.32);
+  /* A shadow alone vanishes on a night canvas: a card and a raised panel also
+     carry a one-pixel light edge along the top (night-950 at 5%), the way a lit
+     surface catches light from above. */
+  --mn-shadow-card:   inset 0 1px 0 rgb(244 243 251 / 0.05), 0 1px 2px rgb(4 2 12 / 0.32), 0 3px 8px rgb(4 2 12 / 0.24);
 }
 
 /* Text selection wears the wash channel in both themes. */

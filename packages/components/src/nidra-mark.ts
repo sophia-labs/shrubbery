@@ -12,9 +12,14 @@
 /** The crescent, as one SVG path in a 0 0 24 24 box. */
 export const NIDRA_CRESCENT_PATH = 'M15 2.25a9.75 9.75 0 1 0 6.75 16.5A8.25 8.25 0 0 1 15 2.25z'
 
-/** The mark as a lucide-style icon node: `[tag, attrs][]`. */
+/**
+ * The mark as a lucide-style icon node: `[tag, attrs][]`. The crescent and the
+ * stars are FILLED in currentColor (the icon system strokes every node; a
+ * hollow crescent in the masthead beside the solid one of the wordmark and the
+ * favicon read as two marks), so at 16-20 px it is the same solid moon.
+ */
 export const NIDRA_MARK_NODE: Array<[string, Record<string, string>]> = [
-  ['path', { d: NIDRA_CRESCENT_PATH }],
-  ['circle', { cx: '18.75', cy: '6', r: '0.6' }],
-  ['circle', { cx: '21.4', cy: '10.5', r: '0.35' }],
+  ['path', { d: NIDRA_CRESCENT_PATH, fill: 'currentColor' }],
+  ['circle', { cx: '18.75', cy: '6', r: '0.6', fill: 'currentColor' }],
+  ['circle', { cx: '21.4', cy: '10.5', r: '0.35', fill: 'currentColor' }],
 ]

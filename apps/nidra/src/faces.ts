@@ -68,7 +68,7 @@ function heroFace(v: FaceValue): TemplateResult {
         <h1 class="wordmark" id="nidra-name">${mark(56, 'wordmark-mark')}<span>${p.title}</span></h1>
         <p class="pitch">${p.pitch}</p>
         <div class="actions">
-          <mn-button href="/download" variant="primary" size="lg" icon="download" label=${p.cta || 'Download'}></mn-button>
+          <mn-button href="/download" variant="primary" size="xl" icon="download" label=${p.cta || 'Download'}></mn-button>
         </div>
         ${p.platformNote ? html`<p class="platform-note">${p.platformNote}</p>` : nothing}
       </div>
@@ -197,15 +197,17 @@ function downloadsFace(v: FaceValue): TemplateResult {
         : html`<ul class="files">
             ${files.map((f) => html`<li class="file">
               <mn-card>
+                <div slot="header" class="file-head">
+                  <span class="file-icon" aria-hidden="true">${icon(f.fileName.endsWith('.tar') ? 'hard-drive' : 'download', { size: 18 })}</span>
+                  <span class="file-name">${f.fileName}</span>
+                  <span class="file-size">${formatBytes(f.bytes)}</span>
+                </div>
                 <div class="file-body">
-                  <div class="file-head">
-                    <span class="file-icon" aria-hidden="true">${icon(f.fileName.endsWith('.tar') ? 'hard-drive' : 'download', { size: 18 })}</span>
-                    <span class="file-name">${f.fileName}</span>
-                    <span class="file-size">${formatBytes(f.bytes)}</span>
-                  </div>
                   <p class="file-text">${f.description}</p>
                   ${f.license ? html`<p class="file-license"><span class="sha-label">License</span><span>${inline(f.license)}</span></p>` : nothing}
-                  <p class="sha"><span class="sha-label">SHA-256</span><code class="sha-value">${f.sha256}</code></p>
+                  <p class="sha"><span class="sha-label">SHA-256</span><code class="sha-value"><span>${f.sha256.slice(0, 32)}</span><span>${f.sha256.slice(32)}</span></code></p>
+                </div>
+                <div slot="footer" class="file-foot">
                   <mn-button href=${f.href} variant="primary" icon="download" label=${`Download ${f.fileName}`}></mn-button>
                 </div>
               </mn-card>
@@ -236,8 +238,13 @@ function waitlistFace(v: FaceValue): TemplateResult {
   return html`<section class="face waitlist" data-face="waitlist" id="waitlist">
     <div class="wrap narrow">
       <div class="waitlist-panel">
-        ${head(s)}
-        <p class="status-pill quiet-pill">${p.status}</p>
+        <header class="section-head">
+          <div class="panel-head">
+            ${s.kicker ? html`<p class="kicker">${s.kicker}</p>` : nothing}
+            <span class="status-pill quiet-pill"><span class="pill-dot" aria-hidden="true"></span>${p.status}</span>
+          </div>
+          ${s.title ? html`<h2 class="heading">${inline(s.title)}</h2>` : nothing}
+        </header>
         ${s.body ? prose(s.body) : nothing}
         ${w.status === 'joined'
           ? html`<p class="joined" role="status">${icon('check', { size: 16 })} You are on the list. We will write to <strong>${w.message}</strong> when hosted Nidra opens.</p>`
