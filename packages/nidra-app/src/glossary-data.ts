@@ -52,11 +52,10 @@ export const KIND_QUERIES: Readonly<Record<KindId, string>> = {
     ?tb ${p('catalog_table', 'name')} ?table .
     ?a ${p('column_attribute', 'name')} ?attribute ; ${p('column_attribute', 'term_name')} ?term .
   } } ORDER BY ?table ?column LIMIT 1`,
-  'sql-attribute': `SELECT ?name ?source ?expression ?description WHERE { GRAPH ?g {
+  'sql-attribute': `SELECT ?name ?source ?expression WHERE { GRAPH ?g {
     ?s a ${cls('sql_attribute')} ; ${p('sql_attribute', 'name')} ?name .
     OPTIONAL { ?s ${p('sql_attribute', 'source')} ?source }
     OPTIONAL { ?s ${p('sql_attribute', 'expression')} ?expression }
-    OPTIONAL { ?s ${p('sql_attribute', 'description')} ?description }
   } } ORDER BY ?name LIMIT 1`,
   'custom-analysis': `SELECT ?name ?description WHERE { GRAPH ?g {
     ?x a ${cls('custom_analysis')} ; ${p('custom_analysis', 'name')} ?name .
@@ -79,7 +78,7 @@ export function kindExample(kind: KindId, rows: readonly ValueRow[]): KindExampl
       return { title: `${text(row.table)}.${text(row.column)}`, detail: `points at ${text(row.term)} · ${text(row.attribute)}`, sql: null }
     case 'sql-attribute': {
       const source = sqlKind(text(row.source))
-      return { title: text(row.name), detail: [source ? source.label : '', text(row.description)].filter(Boolean).join(' · ') || null, sql: text(row.expression) || null }
+      return { title: text(row.name), detail: source ? source.label : null, sql: text(row.expression) || null }
     }
     case 'custom-analysis':
       return { title: text(row.name), detail: text(row.description) || null, sql: null }

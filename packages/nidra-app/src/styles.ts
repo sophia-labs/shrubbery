@@ -151,7 +151,7 @@ export const NIDRA_CSS = `
 .nidra-kind { border: 1px solid var(--mn-color-border-subtle); border-radius: 8px; padding: 10px 12px; min-width: 0; }
 .nidra-kind h3 { margin: 0 0 4px; font-size: var(--mn-text-md, 15px); }
 .nidra-kind p { margin: 0 0 6px; font-size: var(--mn-text-sm, 13px); }
-.nidra-kind-example { overflow-wrap: anywhere; }
+.nidra-kind-example { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .nidra-kind-sql { display: block; font-size: var(--mn-text-xs, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); }
 .nidra-sql-attr header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 

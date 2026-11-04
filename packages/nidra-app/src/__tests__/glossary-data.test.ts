@@ -34,7 +34,7 @@ describe('the kinds explainer', () => {
   })
 
   it('gives an SQL attribute its kind and its SQL', () => {
-    const rows = envelopeRows({ rows: [{ name: '"Playlist Tracks"', source: '"bridgeTable"', expression: '"SELECT pt.* FROM main.PlaylistTrack AS pt"' }] })
+    const rows = envelopeRows({ rows: [{ name: '"Playlist Tracks"', source: '"bridgeTable"', expression: '"SELECT pt.* FROM main.PlaylistTrack AS pt"', description: '"Links playlists to their tracks."' }] })
     const example = kindExample('sql-attribute', rows)
     expect(example?.title).toBe('Playlist Tracks')
     expect(example?.detail).toBe('bridge table')
