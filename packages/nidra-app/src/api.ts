@@ -138,8 +138,15 @@ export interface ColumnAttribute {
   readonly datatype?: string | null
   readonly certified?: boolean
   readonly sample_values?: unknown
-  readonly primary_column?: { readonly column_name?: string; readonly table_name?: string } | null
-  readonly referenced_columns?: ReadonlyArray<{ readonly column_name?: string; readonly table_name?: string }> | null
+  readonly primary_column?: ColumnRef | null
+  readonly referenced_columns?: ReadonlyArray<ColumnRef> | null
+}
+
+/** A catalog column an attribute maps to, as the engine names it (`id` is the catalog_column row's id). */
+export interface ColumnRef {
+  readonly id?: string
+  readonly column_name?: string
+  readonly table_name?: string
 }
 
 export interface SqlAttribute {
@@ -248,6 +255,29 @@ export class NidraClient {
 
   sqlAttributes(termId: string): Promise<{ data: SqlAttribute[] }> {
     return this.engine(`/terms/${encodeURIComponent(termId)}/sql-attributes`)
+  }
+
+  /** One term, with its certification state worked out again (the rollup over its parts). */
+  term(termId: string): Promise<{ data: Term }> {
+    return this.engine(`/terms/${encodeURIComponent(termId)}`)
+  }
+
+  /** `PATCH {base}/api{path}`: the engine's own partial updates. */
+  enginePatch<T>(path: string, body: unknown): Promise<T> {
+    return this.request(`${this.base}/api${path}`, { method: 'PATCH', body })
+  }
+
+  /** Certify (or not) a term's name or its description. */
+  certifyTerm(termId: string, part: 'name' | 'description', certified: boolean): Promise<unknown> {
+    return this.enginePatch(`/terms/${encodeURIComponent(termId)}`, part === 'name' ? { name_certified: certified } : { description_certified: certified })
+  }
+
+  certifyColumnAttribute(termId: string, attributeId: string, certified: boolean): Promise<unknown> {
+    return this.enginePatch(`/terms/${encodeURIComponent(termId)}/column-attributes/${encodeURIComponent(attributeId)}`, { certified })
+  }
+
+  certifySqlAttribute(attributeId: string, certified: boolean): Promise<unknown> {
+    return this.enginePatch(`/sql-attributes/${encodeURIComponent(attributeId)}`, { certified })
   }
 
   connections(): Promise<{ data: Array<Record<string, unknown>>; count: number }> {

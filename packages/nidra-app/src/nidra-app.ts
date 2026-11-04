@@ -172,7 +172,7 @@ export class NidraApp extends LitElement {
           ${this.renderStatus()}
           ${this.visited.has('ask') && running ? html`<nidra-ask .client=${this.client} ?hidden=${tab !== 'ask'}></nidra-ask>` : nothing}
           ${this.visited.has('catalog') && running ? html`<nidra-catalog .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} ?hidden=${tab !== 'catalog'}></nidra-catalog>` : nothing}
-          ${this.visited.has('glossary') && running ? html`<nidra-glossary .client=${this.client} ?hidden=${tab !== 'glossary'}></nidra-glossary>` : nothing}
+          ${this.visited.has('glossary') && running ? html`<nidra-glossary .client=${this.client} .contract=${this.contract} .graphId=${this.graphId} ?hidden=${tab !== 'glossary'}></nidra-glossary>` : nothing}
           ${this.visited.has('sources') && running ? html`<nidra-sources .client=${this.client} ?hidden=${tab !== 'sources'}></nidra-sources>` : nothing}
           ${this.visited.has('settings') && serviceUp ? html`<nidra-settings .client=${this.client} .restarting=${this.restarting} ?hidden=${tab !== 'settings' || !visible}></nidra-settings>` : nothing}
         </main>

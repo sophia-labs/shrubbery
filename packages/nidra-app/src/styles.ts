@@ -129,6 +129,30 @@ export const NIDRA_CSS = `
 .nidra-facts dt { color: var(--mn-color-text-secondary); font-size: var(--mn-text-sm, 13px); }
 .nidra-facts dd { margin: 0; }
 .nidra-sql-attr { border-top: 1px solid var(--mn-color-border-subtle); padding-top: var(--mn-space-2, 8px); margin-top: var(--mn-space-2, 8px); }
+.nidra-sql-attr > header { display: flex; align-items: center; gap: var(--mn-space-2, 8px); flex-wrap: wrap; }
+.nidra-sql-attr > header .nidra-chip { margin: 0; }
+.nidra-spacer { flex: 1 1 auto; }
+.nidra-note { font-size: var(--mn-text-sm, 13px); color: var(--mn-color-text-secondary); border-left: 3px solid var(--mn-color-border-accent, var(--mn-color-border-subtle)); padding: 4px 10px; margin: 0 0 var(--mn-space-3, 12px); background: var(--mn-color-surface-subtle, transparent); border-radius: 0 6px 6px 0; }
+.nidra-cert-toggle { display: inline-flex; align-items: center; gap: 5px; appearance: none; font: inherit; font-size: var(--mn-text-xs, 12px); font-weight: var(--mn-font-weight-medium, 500); padding: 2px 10px; border-radius: var(--mn-radius-full, 999px); border: 1px solid var(--mn-color-border-default, var(--mn-color-border-subtle)); background: var(--mn-color-surface-raised, transparent); color: var(--mn-color-text-accent, var(--mn-color-text-primary)); cursor: pointer; white-space: nowrap; }
+.nidra-cert-toggle:hover { border-color: var(--mn-color-border-accent); }
+.nidra-cert-toggle:focus-visible { outline: 2px solid var(--mn-color-focus-ring, var(--mn-color-border-accent)); outline-offset: 2px; }
+.nidra-cert-toggle[aria-pressed='true'] { color: var(--mn-color-text-success); border-color: var(--mn-color-success-border); background: var(--mn-color-success-surface); }
+.nidra-cert-toggle:disabled { opacity: 0.6; cursor: progress; }
+.nidra-attr-table td, .nidra-attr-table th { vertical-align: top; }
+.nidra-profile + .nidra-profile { margin-top: 6px; }
+.nidra-profile code { font-size: var(--mn-text-sm, 13px); }
+.nidra-also { margin-top: 6px; font-size: var(--mn-text-xs, 12px); }
+.nidra-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.nidra-samples .nidra-chip { margin: 0; }
+.nidra-sample { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: var(--mn-text-xs, 12px); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nidra-kinds > summary { cursor: pointer; list-style-position: outside; }
+.nidra-kinds > summary .nidra-quiet { font-size: var(--mn-text-sm, 13px); }
+.nidra-kind-list { list-style: none; margin: var(--mn-space-3, 12px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--mn-space-3, 12px); }
+.nidra-kind { border: 1px solid var(--mn-color-border-subtle); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.nidra-kind h3 { margin: 0 0 4px; font-size: var(--mn-text-md, 15px); }
+.nidra-kind p { margin: 0 0 6px; font-size: var(--mn-text-sm, 13px); }
+.nidra-kind-example { overflow-wrap: anywhere; }
+.nidra-kind-sql { display: block; font-size: var(--mn-text-xs, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); }
 .nidra-sql-attr header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 
 /* Sources */
