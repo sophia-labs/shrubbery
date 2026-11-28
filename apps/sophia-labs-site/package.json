@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:run": "vitest run",
     "sync:install": "tsx scripts/sync-install.ts",
-    "check:links": "tsx scripts/check-links.ts"
+    "check:links": "tsx scripts/check-links.ts",
+    "check:browser": "node scripts/browser-check.mjs"
   },
   "dependencies": {
     "@shrubbery/components": "workspace:*",

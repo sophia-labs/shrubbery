@@ -13,6 +13,7 @@ export interface SiteLinks {
   readonly app: string | null
   readonly vehicle: string | null
   readonly compute: string | null
+  readonly grapevine: string | null
 }
 
 export interface SiteConfig {
@@ -27,6 +28,8 @@ export interface SiteConfig {
   /** A contact address; null prints none. */
   readonly contactEmail: string | null
   readonly links: SiteLinks
+  /** A component's state line by brochure id; absent or null shows the default in content.ts. */
+  readonly states: Readonly<Record<string, string>>
 }
 
 /** Environment variable that overrides each top-level value. */
@@ -77,7 +80,11 @@ export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): Site
     releaseVersion: optional(pick('releaseVersion'), 'releaseVersion'),
     licenseLine: optional(pick('licenseLine'), 'licenseLine'),
     contactEmail,
-    links: { cli: link('cli'), engine: link('engine'), app: link('app'), vehicle: link('vehicle'), compute: link('compute') },
+    links: { cli: link('cli'), engine: link('engine'), app: link('app'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
+    states: Object.fromEntries(Object.entries((raw.states ?? {}) as Record<string, unknown>).flatMap(([id, value]) => {
+      const line = optional(value, `states.${id}`)
+      return line === null ? [] : [[id, line]]
+    })),
   }
 }
 
