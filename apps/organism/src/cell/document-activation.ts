@@ -359,6 +359,23 @@ function isEmptyUpdate(update: Uint8Array): boolean {
   return true
 }
 
+/** Whether a parked Y.Doc update holds any text a person wrote (its top-level types read as XML or text). */
+function recoveryHasText(update: Uint8Array): boolean {
+  const probe = new Y.Doc()
+  try {
+    Y.applyUpdate(probe, update)
+    for (const name of [...probe.share.keys()]) {
+      const text = probe.getXmlFragment(name).toString().replace(/<[^>]*>/g, '')
+      if (text.trim() !== '') return true
+    }
+    return false
+  } catch {
+    return true
+  } finally {
+    probe.destroy()
+  }
+}
+
 function copyRecord(record: DocumentCacheRecord): DocumentCacheRecord {
   return { ...record, update: copyUpdate(record.update) }
 }
@@ -1955,7 +1972,44 @@ export class DocumentActivationManager {
       normalizedGraph,
       snapshots.map(snapshot => snapshot.documentId),
     )
+    await this.settleParkedCopies(normalizedUser, normalizedGraph, snapshots)
     return { imported, mergedOffline, replaced, pruned }
+  }
+
+  /**
+   * A parked copy whose lifetime the cell now carries again (the listing has the note under the very incarnation
+   * the copy was parked with: its create was applied after all, or the engine adopted this client's identity)
+   * is no longer testimony of a loss. An empty copy (no text) is deleted; a copy whose every change the note
+   * already holds is marked reapplied (kept, greyed). A copy holding edits the note does not have stays as it
+   * is, for the person to act on.
+   */
+  private async settleParkedCopies(
+    userId: string,
+    graphId: string,
+    snapshots: readonly CompleteDocumentMirrorSnapshot[],
+  ): Promise<void> {
+    let parked: readonly DocumentRecoveryRecord[]
+    try {
+      parked = (await this.cache.listUserRecoveries(userId)).filter(record =>
+        record.graphId === graphId && (record.reappliedAt ?? null) === null)
+    } catch {
+      return
+    }
+    if (parked.length === 0) return
+    const live = new Map(snapshots.map(snapshot => [snapshot.documentId, snapshot]))
+    for (const record of parked) {
+      const snapshot = live.get(record.documentId)
+      if (!snapshot || record.incarnation === null || record.incarnation !== snapshot.incarnation) continue
+      try {
+        if (!recoveryHasText(record.update)) {
+          await this.cache.deleteRecovery(record.key)
+        } else if (isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
+          await this.cache.markRecoveryReapplied(record.key, this.now())
+        }
+      } catch (error) {
+        this.emit({ type: 'cache-error', key: record, operation: 'write', error })
+      }
+    }
   }
 
   /**
