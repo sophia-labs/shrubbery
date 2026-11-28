@@ -436,6 +436,7 @@ import {
   parkedSidebarSection,
   type ParkedWorkModel,
 } from './cell/parked-work.js'
+import { restoreSnapshotExactly, toolRecord } from './cell/doc-history-restore.js'
 import {
   resolutionMenuModel,
   pickResolution,
@@ -4575,6 +4576,14 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
 
   const activeStore = store
   const requestId = ++latestDocHistoryRequest
+  // The note's revision as the history opens: a restore refuses to overwrite a note changed since.
+  docHistoryRevision = null
+  void activeStore.contract.rawMcp.callTool('read_document', { graphId, documentId, format: 'markdown', maxChars: 1 })
+    .then((raw) => {
+      const revision = toolRecord(raw).revision
+      if (requestId === latestDocHistoryRequest && typeof revision === 'number') docHistoryRevision = { graphId, documentId, revision }
+    })
+    .catch(() => {})
   currentDocHistorySurface = {
     graphId,
     documentId,
@@ -4761,6 +4770,8 @@ function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
   })
 }
 
+let docHistoryRevision: { readonly graphId: string; readonly documentId: string; readonly revision: number } | null = null
+
 function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
   const surface = currentDocHistorySurface
   if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
@@ -4778,17 +4789,30 @@ function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
     currentDocHistorySurface = { ...latest, restoreBusy: true }
     rerenderCurrentSource()
     const activeStore = store
-    void fetchDocumentSnapshotText(activeStore.contract, surface.graphId, surface.documentId, detail.snapshotId, 'html')
-      .then((html) => {
-        const live = currentLiveEditor()
-        if (!live || surface.documentId !== openDocId) {
-          throw new Error('The document editor is not open.')
-        }
-        if (!live.restoreHtml(html)) {
-          throw new Error('The editor rejected the snapshot content.')
+    const seen = docHistoryRevision?.graphId === surface.graphId && docHistoryRevision.documentId === surface.documentId
+      ? docHistoryRevision.revision
+      : null
+    // The exact route first (the engine's stored document, block ids and all); the snapshot's HTML into the open
+    // editor when this engine keeps no stored document for it.
+    void restoreSnapshotExactly(activeStore.contract.rawMcp, {
+      graphId: surface.graphId,
+      documentId: surface.documentId,
+      snapshotId: detail.snapshotId,
+      expectedRevision: seen,
+    })
+      .then(async (route) => {
+        if (route === 'unavailable') {
+          const html = await fetchDocumentSnapshotText(activeStore.contract, surface.graphId, surface.documentId, detail.snapshotId, 'html')
+          const live = currentLiveEditor()
+          if (!live || surface.documentId !== openDocId) {
+            throw new Error('The document editor is not open.')
+          }
+          if (!live.restoreHtml(html)) {
+            throw new Error('The editor rejected the snapshot content.')
+          }
         }
         clearDocHistoryState()
-        ok(`restored ${surface.documentId} to ${label}`)
+        ok(`restored ${surface.documentId} to ${label}${route === 'xml' ? ' (exact)' : ''}`)
         rerenderCurrentSource()
       })
       .catch((e) => {
