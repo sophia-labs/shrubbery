@@ -187,6 +187,14 @@ export class GatewayCrdtBackend implements CrdtBackend {
         shouldConnect,
       })
     }) ?? null
+    // This client's own create came back under the identity it minted (the engine adopted it): re-join the room
+    // under that identity. The document and its content are the same; nothing is quarantined.
+    const rebindUnsubscribe = activation?.onRebind(next => {
+      provider.params.document_incarnation = next
+      if (destroyed || !shouldConnect) return
+      provider.disconnect()
+      if (this.options.auth.token()) provider.connect()
+    }) ?? null
     if (activation) {
       void activation.connectionPermit.then(permit => {
         if (destroyed || permit.status !== 'allowed') {
@@ -278,6 +286,7 @@ export class GatewayCrdtBackend implements CrdtBackend {
       clearLocalPresence(provider.awareness)
       activation?.dispose()
       activationStateUnsubscribe?.()
+      rebindUnsubscribe?.()
       provider.off('status', onStatus)
       provider.off('sync', onSync)
       provider.off('connection-close', onConnectionEnd)

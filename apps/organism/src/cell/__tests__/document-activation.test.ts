@@ -987,6 +987,72 @@ describe('a document this client created and has not yet seen on the cell', () =
   })
 })
 
+describe('the cell adopts the identity this client minted for its own create', () => {
+  const FOREIGN = 'incarnation-foreign'
+  const MINE = 'incarnation-mine'
+  const OTHER = 'incarnation-someone-else'
+
+  async function liveUnderForeign(remoteIncarnation: () => string) {
+    const storage = new MemoryDocumentActivationStorage()
+    await storage.put({ ...record(KEY, updateWithText('typed under the foreign identity'), 'live'), incarnation: FOREIGN })
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => ({ update: updateWithText(''), incarnation: remoteIncarnation() }),
+      validationRetryMs: 25,
+    })
+    manager.rememberOwnIncarnation(KEY, MINE)
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    return { storage, manager, doc, activation }
+  }
+
+  it('an open note whose identity moves to the one this client minted is rebound, not replaced', async () => {
+    const { manager, doc, activation } = await liveUnderForeign(() => FOREIGN)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: FOREIGN })
+    const rebound: string[] = []
+    activation.onRebind(next => { rebound.push(next) })
+    doc.getText('body').insert(doc.getText('body').length, ' +local')
+
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: MINE, update: updateWithText('') },
+    ])
+    expect(rebound).toEqual([MINE])
+    expect(activation.state.get().conflict).toBeNull()
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(doc.getText('body').toString()).toContain('typed under the foreign identity +local')
+    expect(await manager.recoveries(KEY)).toEqual([])
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('any other change of identity is still a replacement', async () => {
+    const { manager, doc, activation } = await liveUnderForeign(() => FOREIGN)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: FOREIGN })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: OTHER, update: updateWithText('') },
+    ])
+    expect(activation.state.get().conflict).toBe('replaced')
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('opening a note cached under the foreign identity after the cell adopted this client\'s: permitted under it', async () => {
+    const { activation, doc } = await liveUnderForeign(() => MINE)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: MINE })
+    expect(activation.state.get().conflict).toBeNull()
+    expect(doc.getText('body').toString()).toContain('typed under the foreign identity')
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('opening a note cached under one identity when the cell has another that is not this client\'s: replaced', async () => {
+    const { activation, doc } = await liveUnderForeign(() => OTHER)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'conflict', reason: 'replaced' })
+    activation.dispose()
+    doc.destroy()
+  })
+})
+
 describe('parked copies of a note the cell carries again', () => {
   function editorUpdate(text: string, base?: Uint8Array): Uint8Array {
     const doc = new Y.Doc()
