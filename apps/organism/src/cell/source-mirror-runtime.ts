@@ -575,6 +575,7 @@ export class SourceMirrorRuntime {
             const state = entry.manager.get()
             if (state.graphIncarnation && state.pending > 0) {
               await entry.manager.flush()
+              this.confirmAppliedCreates(entry)
             }
             const bundle = await entry.manager.pull()
             await this.options.documentActivation.importCompleteMirror(
@@ -629,6 +630,22 @@ export class SourceMirrorRuntime {
       })()
     }
     return entry.followUp
+  }
+
+  /** Tell Document Activation which of this client's creates the cell has applied (by their push receipts). */
+  private confirmAppliedCreates(entry: MirrorEntry): void {
+    for (const record of entry.manager.outboxRecords()) {
+      const operation = record.operation
+      if (record.status !== 'applied'
+        || operation.kind !== 'documentLifecycle'
+        || (operation.action !== 'create' && operation.action !== 'recreate')
+        || typeof operation.documentId !== 'string'
+        || typeof operation.newDocumentIncarnation !== 'string') continue
+      this.options.documentActivation.confirmCreated(
+        { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId },
+        operation.newDocumentIncarnation,
+      )
+    }
   }
 
   /** Start sync without making the caller's visible activation wait for it. */

@@ -870,6 +870,36 @@ describe('a document this client created and has not yet seen on the cell', () =
     doc.destroy()
   })
 
+  it('connects once its push receipt confirms the create, even when no complete listing can be pulled', async () => {
+    const fetchSnapshot = vi.fn(async () => ({ update: empty(), incarnation: 'incarnation-new' }))
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+
+    // A receipt for another lifetime of the id confirms nothing.
+    manager.confirmCreated(KEY, 'incarnation-other')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+
+    manager.confirmCreated(KEY, 'incarnation-new')
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: 'incarnation-new' })
+
+    activation.dispose()
+    doc.destroy()
+  })
+
   it('does not read the cell for it until the create is confirmed, however long that takes, so no read can race the create', async () => {
     const fetchSnapshot = vi.fn(async () => {
       throw notFound()

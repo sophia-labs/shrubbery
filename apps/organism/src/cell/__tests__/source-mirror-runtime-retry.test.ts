@@ -207,6 +207,67 @@ describe('SourceMirrorRuntime delivery retry', () => {
     }, { timeout: 2_000, interval: 25 })
   })
 
+  it('confirms an applied create to Document Activation even when the complete pull is refused', async () => {
+    const graphId = 'too-large-graph'
+    const graphIncarnation = '44444444-4444-4444-8444-444444444444'
+    const workspace = new Y.Doc()
+    const bundle = await createProvisionalSourceBundle({
+      graphId,
+      graphIncarnation,
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const operation: SourceOperation = {
+      kind: 'documentLifecycle',
+      operationId: 'create-in-a-large-graph',
+      action: 'create',
+      documentId: 'doc-new',
+      title: 'New',
+      newDocumentIncarnation: '55555555-5555-4555-8555-555555555555',
+    } as SourceOperation
+    const caller: SourceSyncToolCaller = {
+      async callTool(name, args) {
+        if (name === 'source_pull') {
+          throw Object.assign(new Error('Complete offline source mirror exceeds transfer capacity; online access unchanged'), { code: 'source_bundle_too_large' })
+        }
+        if (name !== 'source_push') throw new Error(`unexpected tool ${name}`)
+        const operations = args.operations as readonly SourceOperation[]
+        const receipts = await Promise.all(operations.map(async item => ({
+          operationId: item.operationId,
+          digest: await sourceOperationDigest(item),
+          acceptedRevision: 1,
+          status: 'applied' as const,
+          duplicate: false,
+          outcome: { outcome: 'applied' },
+        })))
+        const result: SourcePushResult = { ok: true, graphId, graphIncarnation, revision: 1, receipts }
+        return result
+      },
+    }
+    const unavailable = vi.fn(async () => { throw new Error('live REST is not used by this proof') })
+    const documentActivation = new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() })
+    const confirmed = vi.spyOn(documentActivation, 'confirmCreated')
+    const runtime = new SourceMirrorRuntime({
+      auth: new FixedAuth(),
+      caller,
+      liveRest: { graphs: unavailable, query: unavailable, update: unavailable } as unknown as RestClient,
+      documentActivation,
+      storage: combinedStorage(),
+    })
+    const manager = await runtime.open(graphId)
+    await manager.bootstrap(bundle)
+    await manager.enqueue(operation)
+    runtime.backgroundSync(graphId)
+
+    await vi.waitFor(() => {
+      expect(manager.get().errorCode).toBe('source_bundle_too_large')
+      expect(confirmed).toHaveBeenCalledWith(
+        { userId: 'offline-retry-user', graphId, documentId: 'doc-new' },
+        '55555555-5555-4555-8555-555555555555',
+      )
+    }, { timeout: 2_000, interval: 25 })
+  })
+
   it('retries a transient first pull until proactive hydration is complete', async () => {
     const graphId = 'first-pull-retry-graph'
     const graphIncarnation = '22222222-2222-4222-8222-222222222222'

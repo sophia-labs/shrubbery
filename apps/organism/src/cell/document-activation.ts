@@ -1963,6 +1963,17 @@ export class DocumentActivationManager {
    * is the complete graph membership set. Used by offline document creation;
    * the next complete source epoch performs the ordinary merge-and-prune pass.
    */
+  /**
+   * The cell has applied this client's create of the document under the incarnation this client minted
+   * (its push receipt says so): reads of it are now answered, so a binding waiting on the create may read.
+   * Needed beside the complete-listing confirmation because a complete pull can be refused (a graph too
+   * large for one transfer) while pushes still land.
+   */
+  confirmCreated(key: DocumentActivationKey, incarnation: string): void {
+    const encoded = documentActivationKey(this.normalizedKey(key))
+    if (this.unconfirmedCreations.get(encoded)?.incarnation === incarnation) this.confirmCreation(encoded)
+  }
+
   async importMirrorDocument(
     userId: string,
     graphId: string,
