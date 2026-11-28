@@ -637,15 +637,17 @@ export class SourceMirrorRuntime {
   private rememberUndeliveredCreates(entry: MirrorEntry): void {
     for (const record of entry.manager.outboxRecords()) {
       const operation = record.operation
-      if (record.status !== 'pending'
-        || operation.kind !== 'documentLifecycle'
+      if (operation.kind !== 'documentLifecycle'
         || (operation.action !== 'create' && operation.action !== 'recreate')
         || typeof operation.documentId !== 'string'
         || typeof operation.newDocumentIncarnation !== 'string') continue
-      this.options.documentActivation.rememberUnconfirmedCreate(
-        { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId },
-        operation.newDocumentIncarnation,
-      )
+      const key = { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId }
+      if (record.status === 'pending') {
+        this.options.documentActivation.rememberUnconfirmedCreate(key, operation.newDocumentIncarnation)
+      } else if (record.status === 'accepted' || record.status === 'applied') {
+        // The identity this client minted for its own create: if the cell adopts it later, that is a rebind.
+        this.options.documentActivation.rememberOwnIncarnation(key, operation.newDocumentIncarnation)
+      }
     }
   }
 

@@ -144,6 +144,12 @@ export interface VisibleDocumentActivation {
   readonly renderSource: Promise<DocumentRenderSource>
   readonly state: ReactiveSource<DocumentActivationState>
   readonly connectionPermit: Promise<DocumentConnectionPermit>
+  /**
+   * The note's identity moved, after the permit, to the one this client minted for its own create (the engine
+   * adopted it over an identity a reader had minted): the room must be re-joined under `incarnation`. The
+   * document and its content are the same; nothing is quarantined.
+   */
+  onRebind(listener: (incarnation: string) => void): () => void
   /** Resolves once every state snapshot queued before this call is durable. */
   flush(): Promise<void>
   dispose(): void
@@ -271,6 +277,8 @@ interface ActiveDocumentBinding {
   readonly identity: DocumentActivationKey
   quarantine(reason: 'deleted' | 'replaced'): Promise<void>
   discard(reason: DocumentConflictReason): void
+  /** Move to this client's own minted identity (see `VisibleDocumentActivation.onRebind`). */
+  rebind(incarnation: string, update: Uint8Array | null): void
 }
 
 interface UnconfirmedCreation {
@@ -1007,6 +1015,13 @@ export class DocumentActivationManager {
    */
   private readonly unconfirmedCreations = new Map<string, UnconfirmedCreation>()
   private readonly recoveryListeners = new Set<(userId: string, graphId: string) => void>()
+  /**
+   * The identity this client minted for its own create of each note (by key). When the cell's identity for a
+   * note changes to exactly this one, the note is this client's own lifetime coming back (the engine adopted
+   * it over an identity a reader minted), not a replacement: it is rebound, not quarantined. Any other change
+   * of identity is still a replacement.
+   */
+  private readonly ownIncarnations = new Map<string, string>()
   private readonly metricRenderSources: Record<DocumentRenderSource, number> = {
     memory: 0,
     indexeddb: 0,
@@ -1424,10 +1439,31 @@ export class DocumentActivationManager {
       })
     }
 
+    const rebindListeners = new Set<(incarnation: string) => void>()
+    // The note is this client's own lifetime under the identity it minted: take it, keep every local change
+    // (the same Yjs document; the cell's update merges in), re-join the room under it once permitted.
+    const rebind = (next: string, update: Uint8Array | null): void => {
+      if (disposed || conflicted || incarnation === next) return
+      if (update) {
+        try { Y.applyUpdate(doc, update, CACHE_APPLY_ORIGIN) } catch { /* the room's sync brings it */ }
+      }
+      incarnation = next
+      this.tombstones.delete(encoded)
+      if (permitSettled) {
+        permittedIncarnation = next
+        liveUnfenced = false
+        for (const listener of [...rebindListeners]) {
+          try { listener(next) } catch { /* the listener's fault is its own */ }
+        }
+      }
+      if (rendered) schedulePersist(synchronized ? 'live' : 'offline')
+    }
+
     const binding: ActiveDocumentBinding = {
       identity: normalized,
       quarantine: reason => quarantine(reason, true),
       discard: reason => { void quarantine(reason, false) },
+      rebind,
     }
     const bindings = this.activeBindings.get(encoded) ?? new Set<ActiveDocumentBinding>()
     bindings.add(binding)
@@ -1575,6 +1611,10 @@ export class DocumentActivationManager {
               incarnation = remote.incarnation
               schedulePersist(synchronized ? 'live' : 'offline')
             } else if (remote.incarnation !== permittedIncarnation) {
+              if (this.isOwnIncarnation(encoded, remote.incarnation)) {
+                rebind(remote.incarnation, remote.update)
+                break
+              }
               await quarantine('replaced', true)
               break
             }
@@ -1667,6 +1707,13 @@ export class DocumentActivationManager {
           return
         }
         if (cacheHit && (!incarnation || incarnation !== remote.incarnation)) {
+          if (incarnation && this.isOwnIncarnation(encoded, remote.incarnation)) {
+            // This client's own create, its identity adopted by the cell over a foreign one: not a replacement.
+            rebind(remote.incarnation, normalizedUpdate)
+            settlePermit({ status: 'allowed', incarnation: remote.incarnation })
+            ensureFenceMonitor()
+            return
+          }
           await quarantine(incarnation ? 'replaced' : 'unfenced', true)
           return
         }
@@ -1737,6 +1784,10 @@ export class DocumentActivationManager {
       renderSource,
       state: activationState.source,
       connectionPermit,
+      onRebind: (listener: (incarnation: string) => void): (() => void) => {
+        rebindListeners.add(listener)
+        return () => { rebindListeners.delete(listener) }
+      },
       flush,
       dispose: (): void => {
         if (disposed) return
@@ -1940,15 +1991,26 @@ export class DocumentActivationManager {
           replaced += 1
           const bindings = [...(this.activeBindings.get(encoded) ?? [])]
           if (bindings.length > 0) {
-            await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
-          } else {
-            if (existing.record.authority === 'offline') {
-              await this.cache.putRecovery({
-                ...recoveryFromCache(existing.record, 'replaced', this.now()),
-                relatedOperationIds: await this.resolveRelatedOperations(key, existing.record.incarnation),
-              })
+            if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+              // This client's own lifetime, adopted by the cell: rebind, keep the local copy's changes.
+              Y.applyUpdate(probe, existing.record.update)
+              for (const binding of bindings) binding.rebind(snapshot.incarnation, snapshot.update)
+            } else {
+              await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
             }
-            await this.cache.delete(key)
+          } else {
+            if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+              // This client's own lifetime, adopted by the cell: its cached changes carry over.
+              Y.applyUpdate(probe, existing.record.update)
+            } else {
+              if (existing.record.authority === 'offline') {
+                await this.cache.putRecovery({
+                  ...recoveryFromCache(existing.record, 'replaced', this.now()),
+                  relatedOperationIds: await this.resolveRelatedOperations(key, existing.record.incarnation),
+                })
+              }
+              await this.cache.delete(key)
+            }
           }
         } else if (sameIncarnation && existing) {
           Y.applyUpdate(probe, existing.record.update)
@@ -2033,6 +2095,7 @@ export class DocumentActivationManager {
    */
   confirmCreated(key: DocumentActivationKey, incarnation: string): void {
     const encoded = documentActivationKey(this.normalizedKey(key))
+    this.ownIncarnations.set(encoded, incarnation)
     if (this.unconfirmedCreations.get(encoded)?.incarnation === incarnation) this.confirmCreation(encoded)
   }
 
@@ -2057,8 +2120,18 @@ export class DocumentActivationManager {
     }
   }
 
+  /** This client minted `incarnation` for its own create of the note (the source mirror's outbox says so). */
+  rememberOwnIncarnation(key: DocumentActivationKey, incarnation: string): void {
+    this.ownIncarnations.set(documentActivationKey(this.normalizedKey(key)), incarnation)
+  }
+
+  private isOwnIncarnation(encoded: string, incarnation: string | null): boolean {
+    return incarnation !== null && this.ownIncarnations.get(encoded) === incarnation
+  }
+
   rememberUnconfirmedCreate(key: DocumentActivationKey, incarnation: string): void {
     const encoded = documentActivationKey(this.normalizedKey(key))
+    this.ownIncarnations.set(encoded, incarnation)
     if (!this.unconfirmedCreations.has(encoded)) this.unconfirmedCreations.set(encoded, unconfirmedCreation(incarnation))
   }
 
@@ -2087,7 +2160,13 @@ export class DocumentActivationManager {
         replaced = 1
         const bindings = [...(this.activeBindings.get(encoded) ?? [])]
         if (bindings.length > 0) {
-          await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
+          if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+            // This client's own lifetime, adopted by the cell: rebind, keep the local copy's changes.
+            Y.applyUpdate(probe, existing.record.update)
+            for (const binding of bindings) binding.rebind(snapshot.incarnation, snapshot.update)
+          } else {
+            await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
+          }
         } else {
           if (existing.record.authority === 'offline') {
             await this.cache.putRecovery({
@@ -2114,6 +2193,7 @@ export class DocumentActivationManager {
         this.unconfirmedCreations.get(encoded)?.settle()
         this.unconfirmedCreations.set(encoded, unconfirmedCreation(snapshot.incarnation))
       }
+      this.ownIncarnations.set(encoded, snapshot.incarnation)
       return { imported: 1, mergedOffline, replaced, pruned: 0 }
     } finally {
       probe.destroy()

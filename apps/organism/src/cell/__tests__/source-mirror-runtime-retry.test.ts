@@ -389,6 +389,51 @@ describe('SourceMirrorRuntime delivery retry', () => {
     remote.destroy()
   })
 
+  it('when it opens, tells Document Activation the identity this client minted for each create the cell has seen', async () => {
+    const graphId = 'own-identity-graph'
+    const graphIncarnation = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const workspace = new Y.Doc()
+    const bundle = await createProvisionalSourceBundle({
+      graphId,
+      graphIncarnation,
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const storage = combinedStorage()
+    const unavailable = vi.fn(async () => { throw new Error('live REST is not used by this proof') })
+    const liveRest = { graphs: unavailable, query: unavailable, update: unavailable } as unknown as RestClient
+    const stuck: SourceSyncToolCaller = {
+      async callTool(name, args) {
+        if (name === 'source_pull') return bundle
+        const operations = args.operations as readonly SourceOperation[]
+        const receipts = await Promise.all(operations.map(async item => ({
+          operationId: item.operationId, digest: await sourceOperationDigest(item), acceptedRevision: 1,
+          status: 'accepted' as const, duplicate: false, outcome: { outcome: 'accepted' }, effectError: 'fenced by a reader',
+        })))
+        const result: SourcePushResult = { ok: false, graphId, graphIncarnation, revision: 1, receipts }
+        return result
+      },
+    }
+    const first = new SourceMirrorRuntime({ auth: new FixedAuth(), caller: stuck, liveRest, documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }), storage })
+    const manager = await first.open(graphId)
+    await manager.bootstrap(bundle)
+    await manager.enqueue({
+      kind: 'documentLifecycle', operationId: 'create-stuck', action: 'create', documentId: 'doc-stuck', title: 'Stuck',
+      newDocumentIncarnation: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    } as SourceOperation)
+    await manager.flush()
+    expect(manager.outboxRecords()[0]).toMatchObject({ status: 'accepted' })
+
+    const activation = new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() })
+    const remembered = vi.spyOn(activation, 'rememberOwnIncarnation')
+    const second = new SourceMirrorRuntime({ auth: new FixedAuth(), caller: stuck, liveRest, documentActivation: activation, storage })
+    await second.open(graphId)
+    expect(remembered).toHaveBeenCalledWith(
+      { userId: 'offline-retry-user', graphId, documentId: 'doc-stuck' },
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    )
+  })
+
   it('retries a transient first pull until proactive hydration is complete', async () => {
     const graphId = 'first-pull-retry-graph'
     const graphIncarnation = '22222222-2222-4222-8222-222222222222'
