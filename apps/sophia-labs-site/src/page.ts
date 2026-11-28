@@ -48,19 +48,27 @@ export function headHtml(config: SiteConfig): string {
   ].join('\n    ')
 }
 
+/** The words a brochure shows under the config: its bundled variant when `states.<id>` is "bundled". */
+export function brochureWords(b: Brochure, config: SiteConfig): Pick<Brochure, 'what' | 'use' | 'bring' | 'state'> {
+  const override = config.states[b.id]
+  if (override === 'bundled' && b.bundled) return b.bundled
+  const state = override ?? (config.releaseVersion && b.releasedState ? b.releasedState(config.releaseVersion) : b.state)
+  return { what: b.what, use: b.use, bring: b.bring, state }
+}
+
 function brochureHtml(b: Brochure, config: SiteConfig): string {
   const href = config.links[b.link]
-  const state = config.states[b.id] ?? (config.releaseVersion && b.releasedState ? b.releasedState(config.releaseVersion) : b.state)
+  const w = brochureWords(b, config)
   const badge = b.group === 'service' ? ` <span class="badge" title="Bring your own key">${e(SERVICES_INTRO.badge)}</span>` : ''
   return `
         <article class="brochure" id="${e(b.id)}" aria-labelledby="${e(b.id)}-title">
           <h3 id="${e(b.id)}-title">${e(b.name)}${badge}</h3>
-          <p class="what">${e(b.what)}</p>
-          <p class="use">${e(b.use)}</p>${b.command ? `
-          ${codeBlock(b.command, `${b.id}-command`, b.name, false)}` : ''}
-          <p class="command-note">${e(b.commandNote)}</p>${b.bring ? `
-          <p class="bring"><span class="state-label">You bring</span> ${e(b.bring)}</p>` : ''}
-          <p class="state"><span class="state-label">State</span> ${e(state)}</p>${href ? `
+          <p class="what">${e(w.what)}</p>${w.use ? `
+          <p class="use">${e(w.use)}</p>` : ''}${b.command ? `
+          ${codeBlock(b.command, `${b.id}-command`, b.name, false)}` : ''}${b.commandNote ? `
+          <p class="command-note">${e(b.commandNote)}</p>` : ''}${w.bring ? `
+          <p class="bring"><span class="state-label">You bring</span> ${e(w.bring)}</p>` : ''}
+          <p class="state"><span class="state-label">State</span> ${e(w.state)}</p>${href ? `
           <p class="source"><a href="${e(href)}">${e(b.linkLabel)}</a></p>` : ''}
         </article>`
 }
@@ -79,7 +87,9 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
   const footer: string[] = [`<span>${e(SITE_NAME)}</span>`]
   if (config.licenseLine) footer.push(`<span class="license">${e(config.licenseLine)}</span>`)
   if (config.contactEmail) footer.push(`<a href="mailto:${e(config.contactEmail)}">${e(config.contactEmail)}</a>`)
-  if (config.links.cli) footer.push(`<a href="${e(config.links.cli)}">Source of sophia</a>`)
+  const repos = [...new Set(BROCHURES.map((b) => config.links[b.link]).filter((href): href is string => href !== null))]
+  const repoRow = repos.length ? `
+      <p class="repos">Source: ${repos.map((href) => `<a href="${e(href)}">${e(new URL(href).pathname.replace(/^\//, ''))}</a>`).join(' · ')}</p>` : ''
 
   return `<a class="skip" href="#main">Skip to the install command</a>
     <header class="bar">
@@ -124,11 +134,11 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
         </div>
         <h2 class="services-title" id="services">${e(SERVICES_INTRO.title)}</h2>
         <p class="services-intro">${e(SERVICES_INTRO.body)}</p>
-        <div class="brochures">${BROCHURES.filter((b) => b.group === 'service').map((b) => brochureHtml(b, config)).join('')}
+        <div class="brochures services">${BROCHURES.filter((b) => b.group === 'service').map((b) => brochureHtml(b, config)).join('')}
         </div>
       </section>
     </main>
     <footer class="foot">
-      ${footer.join('\n      ')}
+      ${footer.join('\n      ')}${repoRow}
     </footer>`
 }

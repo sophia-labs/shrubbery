@@ -64,7 +64,8 @@ describe('the page without script', () => {
   })
 
   it('says nothing of a hosted service', () => {
-    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`
+    // Zulip Cloud is Zulip's own service, named as one place a person's Zulip organization may live.
+    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/Zulip Cloud/g, 'Zulip')
     for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
       expect(text).not.toMatch(word)
     }
@@ -86,9 +87,8 @@ describe('the brochures', () => {
   })
 
   it('flips a state line with one config value', () => {
-    const html = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'In the engine bundle.' } }), script)
-    expect(html).toContain('In the engine bundle.')
-    expect(html).not.toContain('Not yet in the engine bundle.')
+    const html = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, engine: 'A line of its own.' } }), script)
+    expect(html).toContain('A line of its own.')
     const released = bodyHtml(resolveConfig(rawConfig, { SITE_RELEASE_VERSION: '0.7.0' }), script)
     expect(released).toContain('Released: sophia 0.7.0')
     expect(released).not.toContain('not yet in a published release')
@@ -104,5 +104,25 @@ describe('the brochures', () => {
   it('links each brochure to a configured link, and every anchor in the nav exists', () => {
     const html = bodyHtml(resolveConfig(rawConfig), script)
     for (const m of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${m[1]}"`)
+  })
+})
+
+describe('Grapevine', () => {
+  const script = checkInstallScript()
+  const today = bodyHtml(resolveConfig(rawConfig), script)
+  const shipped = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'bundled' } }), script)
+
+  it('says today only that a local version is in progress', () => {
+    expect(today).toContain('a local version that runs beside the engine on your own Zulip and model keys is in progress')
+    expect(today).toContain('Not yet in the engine bundle.')
+    expect(today).not.toContain('Mention your agent in Zulip')
+  })
+
+  it('switches to the words for the day it ships with one value', () => {
+    expect(shipped).toContain('messages in the streams you choose become memory in your own graph, on your machine')
+    expect(shipped).toContain('Mention your agent in Zulip and it answers in the same topic')
+    expect(shipped).toContain('In the engine bundle, off until you turn it on.')
+    expect(shipped).not.toContain('Not yet in the engine bundle.')
+    expect(shipped).not.toContain('is in progress')
   })
 })

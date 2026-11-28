@@ -57,7 +57,7 @@ try {
   for (const script of [true, false]) {
     for (const scheme of ['light', 'dark']) {
       if (!script && scheme === 'dark') continue // without script the page is light
-      for (const width of [390, 1440]) {
+      for (const width of [390, 1024, 1440]) {
         const tag = `${width}px ${scheme}${script ? '' : ' no-script'}`
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme, javaScriptEnabled: script })
         const page = await ctx.newPage()

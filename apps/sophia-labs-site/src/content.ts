@@ -76,12 +76,12 @@ export interface Brochure {
   readonly navLabel: string
   /** What it is, in one sentence. */
   readonly what: string
-  /** What you do with it, in two or three. */
-  readonly use: string
+  /** What you do with it, in two or three (none where nothing is usable yet). */
+  readonly use?: string
   /** One real command, shown with a copy button (none where no command is true today). */
   readonly command?: string
   /** What the command does, or the one fact shown when there is no command. */
-  readonly commandNote: string
+  readonly commandNote?: string
   /** core: part of what the install gives you; service: a service of the engine you turn on, on your own keys. */
   readonly group: 'core' | 'service'
   /** What you bring for it (services only), e.g. a model provider key. */
@@ -89,6 +89,11 @@ export interface Brochure {
   /** The state line, true today. site.config.json `states.<id>` replaces it; for the CLI, `releasedState` does once `releaseVersion` is set. */
   readonly state: string
   readonly releasedState?: (version: string) => string
+  /**
+   * The words for the day it ships, true then and not before. site.config.json
+   * `states.<id>: "bundled"` switches to them (and to their state line).
+   */
+  readonly bundled?: Pick<Brochure, 'what' | 'use' | 'bring' | 'state'>
   readonly link: LinkKey
   /** The link's words. */
   readonly linkLabel: string
@@ -107,8 +112,8 @@ export const BROCHURES: readonly Brochure[] = [
     navLabel: 'CLI',
     what: 'One command for your Sophia: it starts the engine for your home, works with graphs and documents, and connects agents.',
     use: 'Write, read and search documents from the shell, run SPARQL, and pipe one note into another. Back a graph up whole and restore it in another home, bring back an earlier version of a note with sophia doc history and sophia doc restore, and ask sophia doctor what is wrong with a setup. Every verb answers in JSON with --json.',
-    command: 'sophia graph backup notes --out notes.tar.gz',
-    commandNote: 'The whole graph, history included, in one archive with its sha256 (the engine stopped).',
+    command: 'sophia find heron',
+    commandNote: 'Searches the text of your documents; --semantic adds the engine’s semantic index.',
     state: 'Pre-release: sophia is not yet in a published release. The install command above works from its first release.',
     releasedState: (version) => `Released: sophia ${version}, for Linux and macOS.`,
     link: 'cli',
@@ -182,18 +187,19 @@ export const BROCHURES: readonly Brochure[] = [
     linkLabel: 'sophia-labs/choreograph',
   },
   {
-    // PROVISIONAL: the words below come from Grapevine's README; the crew is
-    // establishing what a local Grapevine needs, and these three sentences
-    // are replaced when it reports.
     id: 'grapevine',
     group: 'service',
     name: 'Grapevine',
     navLabel: 'Grapevine',
-    what: 'Grapevine connects a Zulip organization to your Sophia: the conversations stay in Zulip, and the graph keeps what they mean.',
-    use: 'Messages from the organization become objects in your graph, and an agent you address by name can answer in the thread. Grapevine does not host Zulip; it works with an organization you already run or use.',
-    commandNote: 'Zulip stays the conversation store; Grapevine is the narrow edge between it and your graph.',
+    what: 'Grapevine, Sophia’s bridge to Zulip, is built and tested, and a local version that runs beside the engine on your own Zulip and model keys is in progress.',
+    bring: 'A Zulip organization (on Zulip Cloud, or one you already run) and a bot’s email and API key. Grapevine runs no model itself: the agent that answers runs in Sophia Compute, on Compute’s model key.',
     state: 'Not yet in the engine bundle.',
-    bring: 'Your own Zulip organization and a bot’s API key for it, and a model provider key for the agent that answers.',
+    bundled: {
+      what: 'Grapevine connects your own Zulip organization to your local Sophia: messages in the streams you choose become memory in your own graph, on your machine.',
+      use: 'Mention your agent in Zulip and it answers in the same topic, thinking with your graph and running on your own model key. Bring your own keys: a Zulip bot key and a model key; nothing goes through our servers.',
+      bring: 'A Zulip organization (on Zulip Cloud, or one you already run) and a bot’s email and API key; the agent that answers runs in Sophia Compute, on Compute’s model key.',
+      state: 'In the engine bundle, off until you turn it on.',
+    },
     link: 'grapevine',
     linkLabel: 'sophia-labs/grapevine',
   },

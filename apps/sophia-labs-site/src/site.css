@@ -194,6 +194,9 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   color: var(--mn-color-text-accent);
   vertical-align: middle;
 }
+.brochures.services { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.repos { flex-basis: 100%; margin: 0; font-size: var(--mn-text-xs); color: var(--mn-color-text-secondary); }
+.repos a { color: var(--mn-color-text-secondary); }
 .components .services-title { margin-top: var(--mn-space-12); }
 .services-intro { margin: 0 0 var(--mn-space-6); max-width: 62ch; font-family: var(--mn-font-prose); line-height: var(--mn-leading-prose); color: var(--mn-color-text-secondary); }
 .brochure .source { margin: var(--mn-space-2) 0 0; font-size: var(--mn-text-sm); }
