@@ -88,6 +88,23 @@ describe('registry document keyboard parity', () => {
     expect(calls).toEqual(['zen', 'zen'])
   })
 
+  it('opens Version history from Mod+Shift+H, also from inside the editor, ahead of the editor\'s own binding', () => {
+    const registry = new CommandRegistryImpl()
+    const calls: string[] = []
+    registry.register({
+      id: 'document.history', label: 'Open Version History', category: 'Document', shortcut: 'Mod+Shift+H',
+      surfaces: ['palette', 'context', 'shortcut'], run: () => { calls.push('history') },
+    })
+    const editor = document.body.appendChild(document.createElement('div'))
+    editor.contentEditable = 'true'
+    const event = dispatchKey(editor, { key: 'H', code: 'KeyH', ctrlKey: true, shiftKey: true }, key => {
+      expect(handleRegistryDocumentShortcut(key, registry, ctx)).toBe('document.history')
+    })
+    // Consumed in the capture phase: the editor never sees the chord (its highlight toggle does not run).
+    expect(event.defaultPrevented).toBe(true)
+    expect(calls).toEqual(['history'])
+  })
+
   it('does not consume unavailable, repeated, text-entry, contenteditable, or modal shortcuts', () => {
     const registry = new CommandRegistryImpl()
     const calls: string[] = []
