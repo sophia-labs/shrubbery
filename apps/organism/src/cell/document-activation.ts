@@ -1497,16 +1497,13 @@ export class DocumentActivationManager {
       return creation && cacheHit?.record.incarnation === creation.incarnation ? creation : undefined
     }
 
-    // Wait for the cell to confirm the create before reading the document from it: a read while the create is
-    // in flight can only say "not there yet". A bounded fallback keeps a lost confirmation from stalling it.
+    // Wait for the cell to confirm the create before reading the document from it, however long the create
+    // takes: a read while it is in flight can only say "not there yet", and a read inside the create's window
+    // can make the engine mint an identity of its own, which then fences the create out. The source mirror keeps retrying delivery while the create is pending;
+    // until it lands the note stays editable from its provisional copy, its edits kept as offline work.
     const waitForCreateConfirmation = (creation: UnconfirmedCreation): Promise<void> => new Promise(resolve => {
-      const fallback = setTimeout(resolve, this.validationRetryMs * 8)
-      const done = (): void => {
-        clearTimeout(fallback)
-        resolve()
-      }
-      void creation.settled.then(done)
-      validationAbort.signal.addEventListener('abort', done, { once: true })
+      void creation.settled.then(resolve)
+      validationAbort.signal.addEventListener('abort', () => resolve(), { once: true })
     })
 
     ensureFenceMonitor = (): void => {

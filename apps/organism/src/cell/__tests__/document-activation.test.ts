@@ -808,9 +808,9 @@ describe('a document this client created and has not yet seen on the cell', () =
     const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
     await activation.whenEditable
 
-    // The 404 the cell gives while the create is still in flight.
-    await vi.waitFor(() => expect(fetchSnapshot).toHaveBeenCalled())
+    // The create is still in flight (the cell would answer 404): no conflict, no read.
     await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
     expect(activation.state.get().phase).not.toBe('conflict')
     expect(activation.state.get().conflict).toBeNull()
 
@@ -870,7 +870,7 @@ describe('a document this client created and has not yet seen on the cell', () =
     doc.destroy()
   })
 
-  it('does not read the cell for it until the create is confirmed, so no read can race the create', async () => {
+  it('does not read the cell for it until the create is confirmed, however long that takes, so no read can race the create', async () => {
     const fetchSnapshot = vi.fn(async () => {
       throw notFound()
     })
@@ -887,7 +887,8 @@ describe('a document this client created and has not yet seen on the cell', () =
     const doc = new Y.Doc()
     const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
     await activation.whenEditable
-    await new Promise(resolve => setTimeout(resolve, 100))
+    // Far past any retry interval (25 ms here): a slow create must not be read while it is in flight.
+    await new Promise(resolve => setTimeout(resolve, 600))
     expect(fetchSnapshot).not.toHaveBeenCalled()
     expect(activation.state.get().phase).toBe('offline-clean')
 
