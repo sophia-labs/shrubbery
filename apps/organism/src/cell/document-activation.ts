@@ -359,6 +359,23 @@ function isEmptyUpdate(update: Uint8Array): boolean {
   return true
 }
 
+/** Whether a parked Y.Doc update holds any text a person wrote (its top-level types read as XML or text). */
+function recoveryHasText(update: Uint8Array): boolean {
+  const probe = new Y.Doc()
+  try {
+    Y.applyUpdate(probe, update)
+    for (const name of [...probe.share.keys()]) {
+      const text = probe.getXmlFragment(name).toString().replace(/<[^>]*>/g, '')
+      if (text.trim() !== '') return true
+    }
+    return false
+  } catch {
+    return true
+  } finally {
+    probe.destroy()
+  }
+}
+
 function copyRecord(record: DocumentCacheRecord): DocumentCacheRecord {
   return { ...record, update: copyUpdate(record.update) }
 }
@@ -989,6 +1006,7 @@ export class DocumentActivationManager {
    * incarnation-bearing snapshot of it.
    */
   private readonly unconfirmedCreations = new Map<string, UnconfirmedCreation>()
+  private readonly recoveryListeners = new Set<(userId: string, graphId: string) => void>()
   private readonly metricRenderSources: Record<DocumentRenderSource, number> = {
     memory: 0,
     indexeddb: 0,
@@ -1384,6 +1402,7 @@ export class DocumentActivationManager {
             }
             recoveryKey = recovery.key
             await this.cache.putRecovery(recovery)
+            this.recoveriesChanged(normalized.userId, normalized.graphId)
           }
         }
         await this.cache.delete(normalized)
@@ -1955,7 +1974,50 @@ export class DocumentActivationManager {
       normalizedGraph,
       snapshots.map(snapshot => snapshot.documentId),
     )
+    await this.settleParkedCopies(normalizedUser, normalizedGraph, snapshots)
     return { imported, mergedOffline, replaced, pruned }
+  }
+
+  /**
+   * A parked copy of a note the cell carries again is settled. An empty copy (no text) is deleted, whatever
+   * lifetime it was parked from (the engine may since have adopted this client's identity over a foreign one).
+   * A copy whose every change the note already holds (the same Yjs history: nothing in it is missing from the
+   * note) is marked reapplied (kept, greyed). A copy holding edits the note does not have stays as it is, for
+   * the person to act on.
+   */
+  private async settleParkedCopies(
+    userId: string,
+    graphId: string,
+    snapshots: readonly CompleteDocumentMirrorSnapshot[],
+  ): Promise<void> {
+    let parked: readonly DocumentRecoveryRecord[]
+    try {
+      parked = (await this.cache.listUserRecoveries(userId)).filter(record =>
+        record.graphId === graphId && (record.reappliedAt ?? null) === null)
+    } catch {
+      return
+    }
+    if (parked.length === 0) return
+    const live = new Map(snapshots.map(snapshot => [snapshot.documentId, snapshot]))
+    let changed = false
+    for (const record of parked) {
+      const snapshot = live.get(record.documentId)
+      if (!snapshot) continue
+      try {
+        if (!recoveryHasText(record.update)) {
+          // Nothing a person wrote is in it, and the note is there: whatever lifetime it was parked from (the
+          // engine may since have adopted this client's identity over a foreign one), there is nothing to keep.
+          await this.cache.deleteRecovery(record.key)
+          changed = true
+        } else if (isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
+          await this.cache.markRecoveryReapplied(record.key, this.now())
+          changed = true
+        }
+      } catch (error) {
+        this.emit({ type: 'cache-error', key: record, operation: 'write', error })
+      }
+    }
+    if (changed) this.recoveriesChanged(userId, graphId)
   }
 
   /**
@@ -1979,6 +2041,22 @@ export class DocumentActivationManager {
    * in its durable outbox when it opens). The set of unconfirmed creates is in memory; without this a reload
    * before delivery would let a listing that does not carry the note yet prune or park it.
    */
+  /**
+   * Hear when this manager adds, settles or removes parked copies of a graph's notes (a quarantine parks one; a
+   * listing that carries the note again settles it). The parked-work view reads `userRecoveries` again on it:
+   * neither change moves any source-mirror counter.
+   */
+  subscribeRecoveries(listener: (userId: string, graphId: string) => void): () => void {
+    this.recoveryListeners.add(listener)
+    return () => { this.recoveryListeners.delete(listener) }
+  }
+
+  private recoveriesChanged(userId: string, graphId: string): void {
+    for (const listener of [...this.recoveryListeners]) {
+      try { listener(userId, graphId) } catch { /* a listener's fault is its own */ }
+    }
+  }
+
   rememberUnconfirmedCreate(key: DocumentActivationKey, incarnation: string): void {
     const encoded = documentActivationKey(this.normalizedKey(key))
     if (!this.unconfirmedCreations.has(encoded)) this.unconfirmedCreations.set(encoded, unconfirmedCreation(incarnation))

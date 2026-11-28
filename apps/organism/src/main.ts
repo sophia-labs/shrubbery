@@ -11484,12 +11484,22 @@ function startCellMode(): void {
     if (store !== nextStore) return
     renderCellState(state, nextConfigStore.get())
   })
-  stopSourceMirrorSubscription = nextStore.contract.sourceMirror.subscribe(
+  const stopMirrorState = nextStore.contract.sourceMirror.subscribe(
     (changedGraphId, state) => {
       if (store !== nextStore || changedGraphId !== graphId) return
       applySourceMirrorState(state)
     },
   )
+  // Parked copies change without moving any mirror counter (a quarantine parks one; a listing that carries the
+  // note again settles it): read parked work again when they do.
+  const stopRecoveries = nextStore.contract.documentActivation.subscribeRecoveries((_userId, changedGraphId) => {
+    if (store !== nextStore || changedGraphId !== graphId) return
+    void refreshParkedWork(graphId)
+  })
+  stopSourceMirrorSubscription = () => {
+    stopMirrorState()
+    stopRecoveries()
+  }
   // Cold durability is opened first, with no network dependency. The complete
   // mirror can therefore serve immediate reads while the source-aware
   // flush→pull reconciliation proceeds under background activation.
