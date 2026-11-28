@@ -1060,6 +1060,16 @@ describe('parked copies of a note the cell carries again', () => {
     expect(record?.reappliedAt ?? null).toBeNull()
   })
 
+  it('marks reapplied a parked copy of another lifetime whose changes the note already holds (identity adopted, content kept)', async () => {
+    const parked = editorUpdate('typed under the foreign identity')
+    const { manager, key } = await parkedWith(parked, 'incarnation-foreign', 'doc-adopted-text')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: editorUpdate('and later', parked) },
+    ])
+    const [record] = await manager.recoveries(key)
+    expect(record?.reappliedAt).toBeTypeOf('number')
+  })
+
   it('deletes an empty parked copy of another lifetime once the note is there (a foreign identity since adopted)', async () => {
     const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-foreign', 'doc-adopted')
     await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
