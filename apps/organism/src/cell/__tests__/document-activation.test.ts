@@ -1034,6 +1034,22 @@ describe('parked copies of a note the cell carries again', () => {
     expect(record?.reappliedAt ?? null).toBeNull()
   })
 
+  it('tells subscribers when it settles parked copies, so the parked-work view can read them again', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-mine', 'doc-heard')
+    const heard: string[] = []
+    const stop = manager.subscribeRecoveries((userId, graphId) => { heard.push(`${userId}/${graphId}`) })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('anything') },
+    ])
+    expect(heard).toEqual([`${KEY.userId}/${KEY.graphId}`])
+    // Nothing left to settle: no second notice.
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('anything') },
+    ])
+    expect(heard).toHaveLength(1)
+    stop()
+  })
+
   it('leaves a parked copy of another lifetime alone', async () => {
     const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-old', 'doc-other-life')
     await manager.importCompleteMirror(KEY.userId, KEY.graphId, [

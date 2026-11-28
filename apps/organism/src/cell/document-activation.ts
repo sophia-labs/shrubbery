@@ -1006,6 +1006,7 @@ export class DocumentActivationManager {
    * incarnation-bearing snapshot of it.
    */
   private readonly unconfirmedCreations = new Map<string, UnconfirmedCreation>()
+  private readonly recoveryListeners = new Set<(userId: string, graphId: string) => void>()
   private readonly metricRenderSources: Record<DocumentRenderSource, number> = {
     memory: 0,
     indexeddb: 0,
@@ -1401,6 +1402,7 @@ export class DocumentActivationManager {
             }
             recoveryKey = recovery.key
             await this.cache.putRecovery(recovery)
+            this.recoveriesChanged(normalized.userId, normalized.graphId)
           }
         }
         await this.cache.delete(normalized)
@@ -1997,19 +1999,23 @@ export class DocumentActivationManager {
     }
     if (parked.length === 0) return
     const live = new Map(snapshots.map(snapshot => [snapshot.documentId, snapshot]))
+    let changed = false
     for (const record of parked) {
       const snapshot = live.get(record.documentId)
       if (!snapshot || record.incarnation === null || record.incarnation !== snapshot.incarnation) continue
       try {
         if (!recoveryHasText(record.update)) {
           await this.cache.deleteRecovery(record.key)
+          changed = true
         } else if (isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
           await this.cache.markRecoveryReapplied(record.key, this.now())
+          changed = true
         }
       } catch (error) {
         this.emit({ type: 'cache-error', key: record, operation: 'write', error })
       }
     }
+    if (changed) this.recoveriesChanged(userId, graphId)
   }
 
   /**
@@ -2033,6 +2039,22 @@ export class DocumentActivationManager {
    * in its durable outbox when it opens). The set of unconfirmed creates is in memory; without this a reload
    * before delivery would let a listing that does not carry the note yet prune or park it.
    */
+  /**
+   * Hear when this manager adds, settles or removes parked copies of a graph's notes (a quarantine parks one; a
+   * listing that carries the note again settles it). The parked-work view reads `userRecoveries` again on it:
+   * neither change moves any source-mirror counter.
+   */
+  subscribeRecoveries(listener: (userId: string, graphId: string) => void): () => void {
+    this.recoveryListeners.add(listener)
+    return () => { this.recoveryListeners.delete(listener) }
+  }
+
+  private recoveriesChanged(userId: string, graphId: string): void {
+    for (const listener of [...this.recoveryListeners]) {
+      try { listener(userId, graphId) } catch { /* a listener's fault is its own */ }
+    }
+  }
+
   rememberUnconfirmedCreate(key: DocumentActivationKey, incarnation: string): void {
     const encoded = documentActivationKey(this.normalizedKey(key))
     if (!this.unconfirmedCreations.has(encoded)) this.unconfirmedCreations.set(encoded, unconfirmedCreation(incarnation))
