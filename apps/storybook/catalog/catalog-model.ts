@@ -136,6 +136,7 @@ const BUILT_PRIMITIVES: ReadonlyArray<{ tag: string; blurb: string }> = [
   { tag: 'mn-energy-ledger', blurb: 'An Ariadne World’s energy ledger — source work, control work, internal loss, radiation and closure residual as stated, with SI units, exact values and the shares of the work in.' },
   { tag: 'mn-ribbon', blurb: 'General segmented ribbon — accent-ramp tints, active highlight, optional labels (emits mn-ribbon-select). Lifted from wf-phase-ribbon.' },
   { tag: 'mn-card', blurb: 'General catalogue card — header/body/footer slots, interactive surface; the container the primitives sit in.' },
+  { tag: 'mn-code-block', blurb: 'A labelled block of code or commands with a copy button — shell prompts drawn, never copied; falls back to selecting the code when the clipboard is refused.' },
   { tag: 'mn-relations', blurb: 'General relations view — directed FROM→pred→TO edge list (socket-style class-link), predicate/wire kinds; earned by the Emporium pack RELATIONSHIPS section. Generalized, not a port of garden wf viz.' },
   { tag: 'mn-graph', blurb: 'General layered DAG / class-graph — classes as nodes, predicate-range + CRDT-wire edges, longest-path layout, fed by the SAME relationship read-model as mn-relations. Generalized, not a port of garden wf-anatomy-view.' },
   { tag: 'mn-graph-three', blurb: 'General Garden-derived Three/WebGL flat graph — same MnGraphNode/MnGraphEdge substrate as mn-graph, force layout, raycast selection, and wire particles for network views.' },

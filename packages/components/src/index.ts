@@ -55,6 +55,7 @@ import './mn-audio-player.js'
 import './mn-energy-ledger.js'
 import './mn-ribbon.js'
 import './mn-card.js'
+import './mn-code-block.js'
 import './mn-relations.js'
 import './mn-graph.js'
 import './mn-graph-three.js'
@@ -308,6 +309,7 @@ export {
 export { MnEnergyLedgerElement } from './mn-energy-ledger.js'
 export { MnRibbon, type MnRibbonSegment } from './mn-ribbon.js'
 export { MnCard } from './mn-card.js'
+export { MnCodeBlock, codeLines, type MnCodeCopyDetail, type MnCodeLine } from './mn-code-block.js'
 export { MnRelations, type MnRelation } from './mn-relations.js'
 // The general graph substrate. mn-graph is the deterministic SVG layered DAG;
 // mn-graph-three is the controlled Garden paper-craft workspace/document scene.

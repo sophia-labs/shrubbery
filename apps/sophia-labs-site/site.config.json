@@ -1,0 +1,15 @@
+{
+  "$comment": "Everything about this page that depends on where and when it is deployed. Each key can be overridden at build time by the environment variable named in config.ts. Leave a value null to leave its line off the page.",
+  "origin": "https://sophia-labs.com",
+  "installScriptUrl": "https://sophia-labs.com/install.sh",
+  "releaseVersion": null,
+  "licenseLine": null,
+  "contactEmail": null,
+  "links": {
+    "cli": "https://github.com/sophia-labs/sophia-mcp",
+    "engine": "https://github.com/sophia-labs/gardend",
+    "app": "https://github.com/sophia-labs/shrubbery",
+    "vehicle": "https://github.com/sophia-labs/vehicle",
+    "compute": "https://github.com/sophia-labs/choreograph"
+  }
+}

@@ -1,0 +1,157 @@
+/* The homepage layout. Colour, type, spacing, radius and shadow come only from
+ * @shrubbery/tokens role tokens (the Sophia skin, [data-skin=emporium], light
+ * and dark); tests/style.test.ts fails on a colour or font literal here. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  min-height: 100dvh;
+  background: var(--mn-color-surface-base);
+  color: var(--mn-color-text-primary);
+  font-family: var(--mn-font-chrome);
+  font-size: var(--mn-text-md);
+  line-height: var(--mn-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+}
+
+a { color: var(--mn-color-text-link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--mn-color-text-link-hover); }
+a:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--mn-focus-ring); border-radius: var(--mn-radius-control); }
+
+code, pre { font-family: var(--mn-font-mono); }
+
+.skip { position: absolute; left: var(--mn-space-4); top: calc(-1 * var(--mn-space-16)); }
+.skip:focus { top: var(--mn-space-2); background: var(--mn-color-surface-raised); padding: var(--mn-space-2) var(--mn-space-3); }
+
+/* ── The bar ─────────────────────────────────────────────────────────────── */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--mn-space-6);
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: var(--mn-space-5) var(--mn-space-4);
+}
+.wordmark {
+  font-family: var(--mn-font-display);
+  font-weight: var(--mn-font-weight-bold);
+  font-size: var(--mn-text-sm);
+  letter-spacing: var(--mn-tracking-label);
+  text-transform: uppercase;
+  color: var(--mn-color-text-accent);
+  text-decoration: none;
+}
+.bar nav { display: flex; gap: var(--mn-space-5); margin-left: auto; font-size: var(--mn-text-sm); }
+.bar nav a { color: var(--mn-color-text-secondary); text-decoration: none; }
+.bar nav a:hover { color: var(--mn-color-text-primary); }
+
+main { flex: 1 0 auto; width: min(1120px, 100%); margin: 0 auto; padding: 0 var(--mn-space-4); }
+
+/* ── The hero ────────────────────────────────────────────────────────────── */
+.hero { padding: var(--mn-space-12) 0 var(--mn-space-16); max-width: 760px; }
+.hero h1 {
+  margin: 0 0 var(--mn-space-5);
+  font-family: var(--mn-font-display);
+  font-weight: var(--mn-font-weight-semibold);
+  font-size: clamp(var(--mn-text-3xl), 6vw, calc(var(--mn-text-4xl) * 1.5));
+  line-height: var(--mn-leading-tight);
+  letter-spacing: var(--mn-tracking-tight);
+  color: var(--mn-color-text-title);
+  text-wrap: balance;
+}
+.lede {
+  margin: 0 0 var(--mn-space-8);
+  font-family: var(--mn-font-prose);
+  font-size: var(--mn-text-lg);
+  line-height: var(--mn-leading-prose);
+  color: var(--mn-color-text-secondary);
+  max-width: 62ch;
+}
+
+.install {
+  padding: var(--mn-space-5);
+  background: var(--mn-color-surface-raised);
+  border: 1px solid var(--mn-color-border-default);
+  border-radius: var(--mn-radius-surface);
+  box-shadow: var(--mn-shadow-md);
+}
+.install-label {
+  margin: 0 0 var(--mn-space-3);
+  font-size: var(--mn-text-xs);
+  font-weight: var(--mn-font-weight-semibold);
+  letter-spacing: var(--mn-tracking-label);
+  text-transform: uppercase;
+  color: var(--mn-color-text-accent);
+}
+.version { margin-left: var(--mn-space-2); color: var(--mn-color-text-secondary); text-transform: none; letter-spacing: normal; }
+
+.sha { margin: var(--mn-space-3) 0 0; font-size: var(--mn-text-sm); color: var(--mn-color-text-secondary); }
+.hash { font-size: var(--mn-text-xs); color: var(--mn-color-text-primary); overflow-wrap: anywhere; }
+
+.verify { margin-top: var(--mn-space-3); font-size: var(--mn-text-sm); color: var(--mn-color-text-secondary); }
+.verify summary { cursor: pointer; color: var(--mn-color-text-link); width: fit-content; }
+.verify p { margin: var(--mn-space-2) 0; }
+
+.note { margin: var(--mn-space-4) 0 0; font-size: var(--mn-text-sm); line-height: var(--mn-leading-relaxed); color: var(--mn-color-text-secondary); }
+
+/* A command block before mn-code-block is defined (no script, or not yet):
+   the plain <pre> inside it, in the same sunken well. */
+mn-code-block { display: block; }
+mn-code-block:not(:defined) > .fallback {
+  margin: 0;
+  padding: var(--mn-space-3);
+  overflow-x: auto;
+  background: var(--mn-color-surface-sunken);
+  border: 1px solid var(--mn-color-border-default);
+  border-radius: var(--mn-radius-control);
+  font-size: var(--mn-text-sm);
+  color: var(--mn-color-text-primary);
+}
+mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ── What happens next ───────────────────────────────────────────────────── */
+.next { padding: var(--mn-space-12) 0; border-top: 1px solid var(--mn-color-border-subtle); }
+.next h2 {
+  margin: 0 0 var(--mn-space-8);
+  font-family: var(--mn-font-display);
+  font-weight: var(--mn-font-weight-semibold);
+  font-size: var(--mn-text-2xl);
+  color: var(--mn-color-text-title);
+}
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--mn-space-8); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.step { min-width: 0; }
+.step h3 { display: flex; align-items: center; gap: var(--mn-space-3); margin: 0 0 var(--mn-space-3); font-size: var(--mn-text-lg); font-weight: var(--mn-font-weight-semibold); color: var(--mn-color-text-primary); }
+.step-n {
+  display: inline-grid;
+  place-items: center;
+  width: var(--mn-space-7);
+  height: var(--mn-space-7);
+  border-radius: var(--mn-radius-full);
+  background: var(--mn-color-surface-accent);
+  color: var(--mn-color-text-accent);
+  font-size: var(--mn-text-sm);
+}
+.step p { margin: var(--mn-space-3) 0 0; font-family: var(--mn-font-prose); font-size: var(--mn-text-md); line-height: var(--mn-leading-prose); color: var(--mn-color-text-secondary); }
+
+/* ── Footer ──────────────────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mn-space-2) var(--mn-space-6);
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: var(--mn-space-8) var(--mn-space-4);
+  border-top: 1px solid var(--mn-color-border-subtle);
+  font-size: var(--mn-text-sm);
+  color: var(--mn-color-text-secondary);
+}
+
+@media (max-width: 560px) {
+  .hero { padding: var(--mn-space-8) 0 var(--mn-space-10); }
+  .install { padding: var(--mn-space-4); }
+  .bar { gap: var(--mn-space-4); }
+}

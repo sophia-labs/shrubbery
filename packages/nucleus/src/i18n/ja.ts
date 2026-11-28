@@ -2368,6 +2368,10 @@ export const ja = {
   'trace.orphanTag': '親なし',
   'trace.hoverHint': 'スパンにカーソルを合わせるかフォーカスすると、詳細を表示します。',
   'trace.topSelf': '時間の使い道（自己時間）',
+  'code.copied': 'コピーしました',
+  'code.copyLabel': 'コピー：{label}',
+  'code.selected': '選択しました。Ctrl+C または ⌘C でコピーしてください',
+  'code.code': 'コード',
 } as const satisfies Catalog
 
 export const intentionallyIdentical = ['Sophia', 'Sophia Chat', 'Sophia Compute', 'Sophia Desk', 'Sophia Cloud', 'Sophia Labs', 'Hoja', 'Garden', 'Choreograph', 'Choreograph Studio', 'Mithras Flow', 'Grapevine', 'Phanes', 'OpenRouter', 'Discord', 'GitHub', 'IRI', 'Source Sans', 'DM Sans', 'Jakarta', 'Inter', 'Public Sans', 'Comic Neue', 'Literata', 'Lora', 'Crimson', 'Source Serif', 'Domitian', 'JetBrains Mono', 'XS', 'XL', 'Enter', 'Tab', 'Esc', 'Up/Down', 'Mod+Enter', 'Mod+Shift+S', 'A−', 'A+', 'language.english', 'language.japanese'] as const

@@ -1,0 +1,7 @@
+{
+  "$comment": "public/install.sh is a byte-identical copy of this file in sophia-labs/sophia-mcp. The build and the tests refuse a public/install.sh whose sha256 differs from this pin; with SOPHIA_MCP_DIR set they also refuse one that differs from that checkout's copy. Refresh both with `pnpm sync:install <sophia-mcp checkout>`.",
+  "repository": "https://github.com/sophia-labs/sophia-mcp",
+  "path": "scripts/install.sh",
+  "commit": "6b57bc2b4d0479bee935f88b2a5c1eef57077c3d",
+  "sha256": "361408d0708744cd428da12d3f1385f0499840ef726e3d53392a9d7f6bc81e22"
+}

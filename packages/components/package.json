@@ -15,7 +15,8 @@
     "./audio-player": "./src/audio-player.ts",
     "./audio": "./src/audio.ts",
     "./ovillo-mark": "./src/ovillo-mark.ts",
-    "./mus-verdict": "./src/mn-mus-verdict.ts"
+    "./mus-verdict": "./src/mn-mus-verdict.ts",
+    "./code-block": "./src/mn-code-block.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

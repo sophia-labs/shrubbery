@@ -1,0 +1,30 @@
+{
+  "name": "@shrubbery/sophia-labs-site",
+  "version": "0.0.0",
+  "description": "The Sophia Labs homepage: a static page in the Sophia skin with the install command for the sophia CLI. Builds from @shrubbery/tokens and @shrubbery/components alone.",
+  "type": "module",
+  "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsx scripts/postbuild.ts",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:run": "vitest run",
+    "sync:install": "tsx scripts/sync-install.ts",
+    "check:links": "tsx scripts/check-links.ts"
+  },
+  "dependencies": {
+    "@shrubbery/components": "workspace:*",
+    "@shrubbery/tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "happy-dom": "^15.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.4.5",
+    "vite": "^5.4.8",
+    "vitest": "^3.2.6"
+  }
+}
