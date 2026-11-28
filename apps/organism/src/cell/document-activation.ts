@@ -1974,6 +1974,16 @@ export class DocumentActivationManager {
     if (this.unconfirmedCreations.get(encoded)?.incarnation === incarnation) this.confirmCreation(encoded)
   }
 
+  /**
+   * A create this client queued in an earlier page life and has not delivered yet (the source mirror finds it
+   * in its durable outbox when it opens). The set of unconfirmed creates is in memory; without this a reload
+   * before delivery would let a listing that does not carry the note yet prune or park it.
+   */
+  rememberUnconfirmedCreate(key: DocumentActivationKey, incarnation: string): void {
+    const encoded = documentActivationKey(this.normalizedKey(key))
+    if (!this.unconfirmedCreations.has(encoded)) this.unconfirmedCreations.set(encoded, unconfirmedCreation(incarnation))
+  }
+
   async importMirrorDocument(
     userId: string,
     graphId: string,

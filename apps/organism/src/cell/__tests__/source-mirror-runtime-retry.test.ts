@@ -268,6 +268,50 @@ describe('SourceMirrorRuntime delivery retry', () => {
     }, { timeout: 2_000, interval: 25 })
   })
 
+  it('after a reload, a create still waiting in the outbox is not pruned by a listing that does not carry it yet', async () => {
+    const graphId = 'reload-before-delivery-graph'
+    const graphIncarnation = '66666666-6666-4666-8666-666666666666'
+    const workspace = new Y.Doc()
+    const bundle = await createProvisionalSourceBundle({
+      graphId,
+      graphIncarnation,
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const incarnation = '77777777-7777-4777-8777-777777777777'
+    const storage = combinedStorage()
+    const activationStorage = new MemoryDocumentActivationStorage()
+    const offline: SourceSyncToolCaller = { async callTool() { throw new Error('offline') } }
+    const unavailable = vi.fn(async () => { throw new Error('live REST is not used by this proof') })
+    const liveRest = { graphs: unavailable, query: unavailable, update: unavailable } as unknown as RestClient
+
+    // First page life: the note is created offline (queued, provisional copy cached), then the page reloads.
+    const before = new DocumentActivationManager({ storage: activationStorage })
+    const first = new SourceMirrorRuntime({ auth: new FixedAuth(), caller: offline, liveRest, documentActivation: before, storage })
+    const firstManager = await first.open(graphId)
+    await firstManager.bootstrap(bundle)
+    await firstManager.enqueue({
+      kind: 'documentLifecycle',
+      operationId: 'create-before-reload',
+      action: 'create',
+      documentId: 'doc-offline',
+      title: 'Offline',
+      newDocumentIncarnation: incarnation,
+    } as SourceOperation)
+    const empty = new Y.Doc()
+    await before.importMirrorDocument('offline-retry-user', graphId, { documentId: 'doc-offline', incarnation, update: Y.encodeStateAsUpdate(empty) })
+    empty.destroy()
+
+    // Second page life: same storage, fresh runtime and manager. A listing that predates the delivery arrives.
+    const after = new DocumentActivationManager({ storage: activationStorage })
+    const second = new SourceMirrorRuntime({ auth: new FixedAuth(), caller: offline, liveRest, documentActivation: after, storage })
+    await second.open(graphId)
+    await after.importCompleteMirror('offline-retry-user', graphId, [])
+
+    expect(await activationStorage.get(JSON.stringify(['offline-retry-user', graphId, 'doc-offline']))).toBeDefined()
+    expect(await after.recoveries({ userId: 'offline-retry-user', graphId, documentId: 'doc-offline' })).toEqual([])
+  })
+
   it('retries a transient first pull until proactive hydration is complete', async () => {
     const graphId = 'first-pull-retry-graph'
     const graphIncarnation = '22222222-2222-4222-8222-222222222222'

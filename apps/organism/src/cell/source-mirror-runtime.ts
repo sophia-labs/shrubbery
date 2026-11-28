@@ -537,6 +537,7 @@ export class SourceMirrorRuntime {
     const entry = this.entry(graphId)
     if (!entry.opened) {
       entry.opened = entry.manager.open().then(() => {
+        this.rememberUndeliveredCreates(entry)
         this.publish(entry)
       })
     }
@@ -630,6 +631,22 @@ export class SourceMirrorRuntime {
       })()
     }
     return entry.followUp
+  }
+
+  /** Tell Document Activation which creates of an earlier page life the cell has not received yet. */
+  private rememberUndeliveredCreates(entry: MirrorEntry): void {
+    for (const record of entry.manager.outboxRecords()) {
+      const operation = record.operation
+      if (record.status !== 'pending'
+        || operation.kind !== 'documentLifecycle'
+        || (operation.action !== 'create' && operation.action !== 'recreate')
+        || typeof operation.documentId !== 'string'
+        || typeof operation.newDocumentIncarnation !== 'string') continue
+      this.options.documentActivation.rememberUnconfirmedCreate(
+        { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId },
+        operation.newDocumentIncarnation,
+      )
+    }
   }
 
   /** Tell Document Activation which of this client's creates the cell has applied (by their push receipts). */
