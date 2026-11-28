@@ -1820,6 +1820,12 @@ export class DocumentActivationManager {
         documentId,
       }))
     }
+    // A note this client created and the cell has not yet shown is absent from a listing made before its
+    // create landed. That absence is not a deletion: keep it (and its provisional copy) until the cell shows it.
+    for (const encoded of this.unconfirmedCreations.keys()) {
+      const [user, graph, documentId] = JSON.parse(encoded) as [string, string, string]
+      if (user === normalizedUser && graph === normalizedGraph) retained.add(documentId)
+    }
     const preparation = this.currentPreparation
     if (
       preparation?.identity.userId === normalizedUser

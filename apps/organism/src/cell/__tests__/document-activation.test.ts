@@ -829,6 +829,47 @@ describe('a document this client created and has not yet seen on the cell', () =
     doc.destroy()
   })
 
+  it('is not deleted by a complete listing that the cell made before the create landed', async () => {
+    const storage = new MemoryDocumentActivationStorage()
+    let landed = false
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => {
+        if (!landed) throw notFound()
+        return { update: empty(), incarnation: 'incarnation-new' }
+      },
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+
+    // A pull that began before the create was delivered: the listing does not carry the new note yet.
+    const other = { ...KEY, documentId: 'doc-other' }
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: other.documentId, incarnation: 'incarnation-other', update: updateWithText('other') },
+    ])
+    expect(activation.state.get().conflict).toBeNull()
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(await storage.get(documentActivationKey(KEY))).toBeDefined()
+
+    // The next listing carries it: it connects.
+    landed = true
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: other.documentId, incarnation: 'incarnation-other', update: updateWithText('other') },
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: empty() },
+    ])
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: 'incarnation-new' })
+
+    activation.dispose()
+    doc.destroy()
+  })
+
   it('does not read the cell for it until the create is confirmed, so no read can race the create', async () => {
     const fetchSnapshot = vi.fn(async () => {
       throw notFound()
