@@ -29,8 +29,9 @@ const e = escapeHtml
  * the element is unknown and the browser shows the <pre>; once it is defined,
  * its shadow root (which has no slot) draws the block and the <pre> is hidden.
  */
-function codeBlock(text: string, id: string, label: string): string {
-  return `<mn-code-block id="${e(id)}" class="code" prompt label="${e(label)}" code="${e(text)}"><pre class="fallback" aria-label="${e(label)}"><code>${e(text)}</code></pre></mn-code-block>`
+function codeBlock(text: string, id: string, label: string, caption = true): string {
+  const captionAttr = caption ? ` label="${e(label)}"` : ''
+  return `<mn-code-block id="${e(id)}" class="code" prompt${captionAttr} code="${e(text)}"><pre class="fallback" aria-label="${e(label)}"><code>${e(text)}</code></pre></mn-code-block>`
 }
 
 /** The lines that go in <head>. */
@@ -55,7 +56,7 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
   const steps = NEXT_STEPS.map((step, i) => `
         <li class="step">
           <h3><span class="step-n">${i + 1}</span> ${e(step.title)}</h3>
-          ${codeBlock(step.command, `step-${i + 1}`, step.title)}
+          ${codeBlock(step.command, `step-${i + 1}`, step.title, false)}
           <p>${e(step.body)}</p>
         </li>`).join('')
   const footer: string[] = [`<span>${e(SITE_NAME)}</span>`]
@@ -85,7 +86,7 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
           <details class="verify">
             <summary>Check the script before you run it</summary>
             <p>Read it at <a href="${e(script.path)}">${e(script.path)}</a> (${script.bytes} bytes), or compare its checksum with the one above:</p>
-            ${codeBlock(verify, 'verify-command', 'Checksum command')}
+            ${codeBlock(verify, 'verify-command', 'Checksum command', false)}
           </details>
           <p class="note">${e(INSTALL_NOTES.platforms)} ${e(INSTALL_NOTES.verify)}</p>
         </div>
