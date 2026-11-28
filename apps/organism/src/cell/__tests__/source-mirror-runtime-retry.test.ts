@@ -312,6 +312,83 @@ describe('SourceMirrorRuntime delivery retry', () => {
     expect(await after.recoveries({ userId: 'offline-retry-user', graphId, documentId: 'doc-offline' })).toEqual([])
   })
 
+  it('a create the cell says can never succeed stops being re-sent, and the open note says it was replaced', async () => {
+    const graphId = 'lost-create-graph'
+    const graphIncarnation = '99999999-9999-4999-8999-999999999999'
+    const workspace = new Y.Doc()
+    const bundle = await createProvisionalSourceBundle({
+      graphId,
+      graphIncarnation,
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const mine = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const theirs = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    let pushes = 0
+    const caller: SourceSyncToolCaller = {
+      async callTool(name, args) {
+        if (name === 'source_pull') return bundle
+        if (name !== 'source_push') throw new Error(`unexpected tool ${name}`)
+        pushes += 1
+        const operations = args.operations as readonly SourceOperation[]
+        const receipts = await Promise.all(operations.map(async item => ({
+          operationId: item.operationId,
+          digest: await sourceOperationDigest(item),
+          acceptedRevision: 1,
+          status: 'accepted' as const,
+          duplicate: pushes > 1,
+          outcome: { outcome: 'accepted' },
+          effectError: 'document incarnation conflict for doc-lost',
+          effectErrorCode: 'stale_document_incarnation',
+          effectRetryable: false,
+        })))
+        const result: SourcePushResult = { ok: false, graphId, graphIncarnation, revision: 1, receipts }
+        return result
+      },
+    }
+    const unavailable = vi.fn(async () => { throw new Error('live REST is not used by this proof') })
+    const remote = new Y.Doc()
+    remote.getText('body').insert(0, 'written under the other identity')
+    const documentActivation = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot: async () => ({ update: Y.encodeStateAsUpdate(remote), incarnation: theirs }),
+      validationRetryMs: 25,
+    })
+    const runtime = new SourceMirrorRuntime({
+      auth: new FixedAuth(),
+      caller,
+      liveRest: { graphs: unavailable, query: unavailable, update: unavailable } as unknown as RestClient,
+      documentActivation,
+      storage: combinedStorage(),
+    })
+    const manager = await runtime.open(graphId)
+    await manager.bootstrap(bundle)
+    await manager.enqueue({
+      kind: 'documentLifecycle', operationId: 'create-lost', action: 'create', documentId: 'doc-lost', title: 'Lost', newDocumentIncarnation: mine,
+    } as SourceOperation)
+    const empty = new Y.Doc()
+    await documentActivation.importMirrorDocument('offline-retry-user', graphId, { documentId: 'doc-lost', incarnation: mine, update: Y.encodeStateAsUpdate(empty) })
+    empty.destroy()
+    const doc = new Y.Doc()
+    const key = { userId: 'offline-retry-user', graphId, documentId: 'doc-lost' }
+    const activation = documentActivation.activateVisible(key, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+    doc.getText('body').insert(0, 'typed before the create was settled')
+
+    runtime.backgroundSync(graphId)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'conflict', reason: 'replaced' })
+    expect(manager.outboxRecords()[0]).toMatchObject({ status: 'rejected-stale', errorCode: 'stale_document_incarnation' })
+    expect(manager.get()).toMatchObject({ pending: 0, fenced: false })
+    runtime.backgroundSync(graphId)
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect(pushes).toBe(1)
+    expect(await documentActivation.recoveries(key)).toHaveLength(1)
+
+    activation.dispose()
+    doc.destroy()
+    remote.destroy()
+  })
+
   it('retries a transient first pull until proactive hydration is complete', async () => {
     const graphId = 'first-pull-retry-graph'
     const graphIncarnation = '22222222-2222-4222-8222-222222222222'

@@ -512,6 +512,76 @@ describe('SourceMirrorManager', () => {
     expect(mirror.outboxRecords()[0]).toMatchObject({ status: 'applied' })
   })
 
+  it('stops re-sending an accepted effect the authority says can never succeed, without fencing the graph', async () => {
+    const storage = new MemorySourceMirrorStorage()
+    const transport = new Transport()
+    const mirror = manager(storage, transport)
+    await mirror.open()
+    await mirror.pull()
+    await mirror.enqueue({
+      kind: 'documentLifecycle',
+      operationId: 'client-a:create-lost:1',
+      action: 'create',
+      documentId: 'doc-lost',
+      title: 'Lost',
+      newDocumentIncarnation: '88888888-8888-4888-8888-888888888888',
+    })
+    transport.pushTransform = result => ({
+      ...result,
+      ok: false,
+      receipts: result.receipts.map(receipt => ({
+        ...receipt,
+        status: 'accepted',
+        effectError: 'document incarnation conflict for doc-lost',
+        effectErrorCode: 'stale_document_incarnation',
+        effectRetryable: false,
+        outcome: { outcome: 'accepted' },
+      })),
+    })
+
+    await mirror.flush()
+    expect(mirror.outboxRecords()[0]).toMatchObject({
+      status: 'rejected-stale',
+      errorCode: 'stale_document_incarnation',
+      error: 'document incarnation conflict for doc-lost',
+    })
+    // One document's lost create is not a graph-lifetime fence.
+    expect(mirror.get()).toMatchObject({ pending: 0, fenced: false })
+    // Never re-sent.
+    await mirror.flush()
+    expect(transport.pushes).toHaveLength(1)
+    // And it stays terminal after a cold reopen.
+    const reopened = manager(storage, transport)
+    await reopened.open()
+    expect(reopened.outboxRecords()[0]).toMatchObject({ status: 'rejected-stale' })
+    expect(reopened.get()).toMatchObject({ pending: 0, fenced: false })
+  })
+
+  it('keeps re-sending an accepted effect that is retryable, or from an engine that does not say', async () => {
+    const storage = new MemorySourceMirrorStorage()
+    const transport = new Transport()
+    const mirror = manager(storage, transport)
+    await mirror.open()
+    await mirror.pull()
+    await mirror.enqueue({ kind: 'graphMetadata', operationId: 'client-a:retryable:1', title: 'Again' })
+    transport.pushTransform = result => ({
+      ...result,
+      ok: false,
+      receipts: result.receipts.map(receipt => ({
+        ...receipt,
+        status: 'accepted',
+        effectError: 'a hosted room has the note open',
+        effectErrorCode: 'stale_document_incarnation',
+        effectRetryable: true,
+        outcome: { outcome: 'accepted' },
+      })),
+    })
+    await mirror.flush()
+    expect(mirror.outboxRecords()[0]).toMatchObject({ status: 'accepted' })
+    await mirror.flush()
+    expect(transport.pushes).toHaveLength(2)
+  })
+
   // ── master §3 Slice 3: the merged SourceMirrorState + the coded fault
   // ── ladder's client half (§2.1, §2.2, §2.3, §2.4, §2.13, §2.17) ──────────
 

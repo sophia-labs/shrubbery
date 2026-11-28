@@ -653,7 +653,11 @@ export class SourceMirrorRuntime {
   private confirmAppliedCreates(entry: MirrorEntry): void {
     for (const record of entry.manager.outboxRecords()) {
       const operation = record.operation
-      if (record.status !== 'applied'
+      // Settled either way: applied, or lost for good (the authority says the create can never succeed as it
+      // stands, another identity having won). Either way the note may now be read, and reading shows the truth:
+      // its own identity, or another one, which Document Activation reports as "Document replaced".
+      const lost = record.status === 'rejected-stale' && record.receipt?.effectRetryable === false
+      if ((record.status !== 'applied' && !lost)
         || operation.kind !== 'documentLifecycle'
         || (operation.action !== 'create' && operation.action !== 'recreate')
         || typeof operation.documentId !== 'string'

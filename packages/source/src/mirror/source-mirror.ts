@@ -12,6 +12,7 @@
  */
 import {
   FENCE_CODES,
+  asSourceFaultCode,
   PERMANENT_CODES,
   TARGETED_PERMANENT_CODES,
   classifySourceFault,
@@ -259,6 +260,13 @@ export interface SourceOperationReceipt {
   readonly duplicate: boolean
   readonly outcome: Readonly<Record<string, unknown>>
   readonly effectError?: string
+  /** The effect error's code, when it has one (e.g. `stale_document_incarnation`). Absent from older engines. */
+  readonly effectErrorCode?: string
+  /**
+   * `false`: the effect can never succeed as it stands and the authority no longer runs it; the row is
+   * terminal. `true` or absent (older engines): a later repair may still finish it, so it stays `accepted`.
+   */
+  readonly effectRetryable?: boolean
 }
 
 export interface SourcePushResult {
@@ -876,6 +884,12 @@ function validateReceiptShape(
   }
   if (receipt.effectError !== undefined && typeof receipt.effectError !== 'string') {
     throw new Error(`SourceMirror: ${label} has an invalid effect error`)
+  }
+  if (receipt.effectErrorCode !== undefined && typeof receipt.effectErrorCode !== 'string') {
+    throw new Error(`SourceMirror: ${label} has an invalid effect error code`)
+  }
+  if (receipt.effectRetryable !== undefined && typeof receipt.effectRetryable !== 'boolean') {
+    throw new Error(`SourceMirror: ${label} has an invalid effect retry flag`)
   }
 }
 
@@ -1963,17 +1977,25 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         resolvedReceipt(receipt) && typeof existing.operation.conflictId === 'string'
           ? existing.operation.conflictId
           : existing.resolvedConflictId
+      // An accepted effect the authority says can never succeed (`effectRetryable: false`) is terminal: parked
+      // as `rejected-stale` with the authority's code, never re-sent. It is one operation's verdict, not a
+      // graph-lifetime fence (see `publish()`'s `fenceRow`).
+      const terminal = receipt.status === 'accepted' && receipt.effectRetryable === false && !conflictReceipt(receipt)
+      const errorCode = terminal ? asSourceFaultCode(receipt.effectErrorCode) : null
       const next: SourceOutboxRecord = {
         ...existing,
         status: conflictReceipt(receipt)
           ? 'conflict'
           : receipt.status === 'applied'
             ? 'applied'
-            : 'accepted',
+            : terminal
+              ? 'rejected-stale'
+              : 'accepted',
         updatedAt: this.now(),
         attempts: existing.attempts + (incrementAttempts ? 1 : 0),
         receipt,
         error: receipt.effectError,
+        ...(errorCode ? { errorCode } : {}),
         resolvedConflictId,
       }
       await this.options.storage.putOutbox(next)
@@ -2065,6 +2087,8 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     }
     const fenceRow = (record: SourceOutboxRecord): boolean =>
       record.status === 'rejected-stale' && record.errorCode !== undefined && FENCE_CODES.includes(record.errorCode)
+      // A receipt's per-operation verdict parks that operation; it is not a graph-lifetime fence.
+      && record.receipt?.effectRetryable !== false
     const fencedRows = this.outbox.filter(record => fenceRow(record) && deliverableUnder(record))
     const fenced = isFenceFault(currentFault) || fencedRows.length > 0
     const fenceTestimony = fenced

@@ -166,6 +166,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object'
 }
 
+/** `value` as a known fault code, or null. */
+export function asSourceFaultCode(value: unknown): SourceFaultCode | null {
+  return typeof value === 'string' && SOURCE_FAULT_CODE_SET.has(value) ? (value as SourceFaultCode) : null
+}
+
 function codeFromValue(value: unknown): SourceFaultCode | null {
   if (!isObject(value)) return null
   const code = value.code
