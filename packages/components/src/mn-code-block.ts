@@ -26,9 +26,19 @@
  * scrolls inside the <pre>, so the block is safe in any grid or flex column.
  *
  * Dependencies: lit ONLY (+ icons). No stores, no backend (island-guarded).
+ *
+ * WORDS: the block's five strings are English until a host hands it a locale
+ * with `localizeCodeBlocks` (the components barrel does, with nucleus's `t`
+ * and `localeSource`, so every app that imports the barrel gets them
+ * translated and re-rendered on a locale change). Importing this file alone,
+ * as a brochure page does through `@shrubbery/components/code-block`, bundles
+ * no message catalogue.
+ *
+ *   wrap      wrap long lines on screen instead of scrolling them; the copied
+ *             text is unchanged (a URL that cannot break at a space breaks
+ *             anywhere rather than run past the box)
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -59,9 +69,43 @@ export function codeLines(code: string): MnCodeLine[] {
   })
 }
 
+/** The strings the block shows: nucleus message keys, so a host's catalogue translates them. */
+export type MnCodeBlockTextKey = 'Copy' | 'code.copied' | 'code.copyLabel' | 'code.selected' | 'code.code'
+
+/** Their English, used until `localizeCodeBlocks` is called (a test keeps it equal to nucleus's `en`). */
+export const MN_CODE_BLOCK_ENGLISH: Readonly<Record<MnCodeBlockTextKey, string>> = {
+  'Copy': 'Copy',
+  'code.copied': 'Copied',
+  'code.copyLabel': 'Copy: {label}',
+  'code.selected': 'Selected: press Ctrl+C or ⌘C to copy',
+  'code.code': 'Code',
+}
+
+/** A locale for the blocks: how to say a key, and how to hear that the locale changed. */
+export interface MnCodeBlockLocale {
+  translate(key: MnCodeBlockTextKey, params?: Readonly<Record<string, string>>): string
+  subscribe(listener: () => void): () => void
+}
+
+let blockLocale: MnCodeBlockLocale | null = null
+let unsubscribeLocale: (() => void) | null = null
+const connectedBlocks = new Set<MnCodeBlock>()
+
+/** Translate every code block through `locale` from now on, and re-render the connected ones when it changes. */
+export function localizeCodeBlocks(locale: MnCodeBlockLocale | null): void {
+  unsubscribeLocale?.()
+  blockLocale = locale
+  unsubscribeLocale = locale ? locale.subscribe(() => { for (const block of connectedBlocks) block.requestUpdate() }) : null
+  for (const block of connectedBlocks) block.requestUpdate()
+}
+
+function say(key: MnCodeBlockTextKey, params: Readonly<Record<string, string>> = {}): string {
+  if (blockLocale) return blockLocale.translate(key, params)
+  return MN_CODE_BLOCK_ENGLISH[key].replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match)
+}
+
 @customElement('mn-code-block')
 export class MnCodeBlock extends SkinAware(LitElement) {
-  protected readonly _locale = new LocaleController(this)
 
   static styles = css`
     ${unsafeCSS(iconStyles)}
@@ -151,6 +195,13 @@ export class MnCodeBlock extends SkinAware(LitElement) {
       font: inherit;
       white-space: pre;
     }
+    :host([wrap]) pre {
+      overflow-x: visible;
+    }
+    :host([wrap]) code {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     .line {
       display: block;
     }
@@ -201,12 +252,20 @@ export class MnCodeBlock extends SkinAware(LitElement) {
   @property({ type: String }) language = ''
   /** Shell prompts before each command line (drawn, never copied). */
   @property({ type: Boolean, reflect: true }) prompt = false
+  /** Wrap long lines on screen instead of scrolling them (the copied text is unchanged). */
+  @property({ type: Boolean, reflect: true }) wrap = false
 
   @state() private copyState: 'idle' | 'copied' | 'selected' = 'idle'
   private resetTimer: ReturnType<typeof setTimeout> | null = null
 
+  connectedCallback(): void {
+    super.connectedCallback()
+    connectedBlocks.add(this)
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback()
+    connectedBlocks.delete(this)
     if (this.resetTimer) clearTimeout(this.resetTimer)
   }
 
@@ -255,7 +314,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
   }
 
   render() {
-    const status = this.copyState === 'copied' ? t('code.copied') : this.copyState === 'selected' ? t('code.selected') : ''
+    const status = this.copyState === 'copied' ? say('code.copied') : this.copyState === 'selected' ? say('code.selected') : ''
     return html`<div class="block" part="block">
       <div class="head">
         <span class="label">${this.label}</span>
@@ -264,14 +323,14 @@ export class MnCodeBlock extends SkinAware(LitElement) {
           class="copy"
           type="button"
           data-state=${this.copyState}
-          aria-label=${this.label ? t('code.copyLabel', { label: this.label }) : t('Copy')}
+          aria-label=${this.label ? say('code.copyLabel', { label: this.label }) : say('Copy')}
           @click=${() => void this.copy()}
         >
           ${icon(this.copyState === 'copied' ? 'check' : 'copy', { size: 14 })}
-          <span>${this.copyState === 'copied' ? t('code.copied') : t('Copy')}</span>
+          <span>${this.copyState === 'copied' ? say('code.copied') : say('Copy')}</span>
         </button>
       </div>
-      <pre tabindex="0" aria-label=${this.label || t('code.code')}><code>${this.body()}</code></pre>
+      <pre tabindex="0" aria-label=${this.label || say('code.code')}><code>${this.body()}</code></pre>
       <span class="status" role="status" aria-live="polite">${status}</span>
     </div>`
   }

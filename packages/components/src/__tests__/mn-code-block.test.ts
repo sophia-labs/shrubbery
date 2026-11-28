@@ -99,3 +99,36 @@ describe('mn-code-block — real custom element', () => {
     expect(el.getAttribute('data-skin')).toBe('nidra')
   })
 })
+
+describe('mn-code-block words', () => {
+  it('speaks the English of nucleus’s catalogue before any locale is given', async () => {
+    const { translate } = await import('@shrubbery/nucleus')
+    const { MN_CODE_BLOCK_ENGLISH } = await import('../mn-code-block.js')
+    for (const [key, english] of Object.entries(MN_CODE_BLOCK_ENGLISH)) expect(translate('en', key as keyof typeof MN_CODE_BLOCK_ENGLISH, {})).toBe(english)
+    const el = await mount((c) => { c.code = 'echo hi' })
+    expect(sr(el).querySelector('.copy span')?.textContent).toBe('Copy')
+  })
+
+  it('follows nucleus’s locale once localized, as the components barrel does', async () => {
+    const { localeSource, t } = await import('@shrubbery/nucleus')
+    const { localizeCodeBlocks } = await import('../mn-code-block.js')
+    localizeCodeBlocks({ translate: (key, params) => t(key, params), subscribe: (listener) => localeSource.subscribe(listener) })
+    try {
+      const el = await mount((c) => { c.code = 'echo hi'; c.label = 'Start it' })
+      localeSource.set('ja')
+      await el.updateComplete
+      expect(sr(el).querySelector('.copy span')?.textContent).toBe('コピー')
+      expect(sr(el).querySelector('.copy')?.getAttribute('aria-label')).toBe('コピー：Start it')
+    } finally {
+      localeSource.set('en')
+      localizeCodeBlocks(null)
+    }
+  })
+
+  it('wraps on screen with wrap, and copies the text unchanged', async () => {
+    const long = 'curl -fsSL https://example.org/a/very/long/path/to/an/install/script.sh | sh'
+    const el = await mount((c) => { c.code = long; c.wrap = true; c.prompt = true })
+    expect(el.hasAttribute('wrap')).toBe(true)
+    expect(sr(el).querySelector('code')?.textContent).toBe(`${long}\n`)
+  })
+})
