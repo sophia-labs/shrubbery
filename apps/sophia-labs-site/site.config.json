@@ -1,5 +1,5 @@
 {
-  "$comment": "Everything about this page that depends on where and when it is deployed. Each top-level string can be overridden at build time by the environment variable named in config.ts. Leave a value null to leave its line off the page. states: a component's state line; null shows the default in src/content.ts, which is true today (the CLI unreleased, Grapevine not yet bundled). Write a line here to change one without touching the code.",
+  "$comment": "Everything about this page that depends on where and when it is deployed. Each top-level string can be overridden at build time by the environment variable named in config.ts. Leave a value null to leave its line off the page. states: a component's state line; null shows the default in src/content.ts, which is true today (the CLI unreleased, Grapevine not yet bundled). Write a line here to change one without touching the code. requirements: an optional \"Needs\" line per brochure id (what running it takes on your machine); null or empty prints nothing. requirements.grapevine waits for what a local Zulip needs.",
   "origin": "https://sophia-labs.com",
   "installScriptUrl": "https://sophia-labs.com/install.sh",
   "releaseVersion": null,
@@ -20,6 +20,9 @@
     "mcp": null,
     "vehicle": null,
     "compute": null,
+    "grapevine": null
+  },
+  "requirements": {
     "grapevine": null
   }
 }

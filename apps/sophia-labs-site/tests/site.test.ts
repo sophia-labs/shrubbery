@@ -64,8 +64,8 @@ describe('the page without script', () => {
   })
 
   it('says nothing of a hosted service', () => {
-    // Zulip Cloud is Zulip's own service, named as one place a person's Zulip organization may live.
-    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/Zulip Cloud/g, 'Zulip')
+    // Grapevine's state today names what it was built as; that is history, not a service on offer.
+    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/built and tested as a hosted edge/g, 'built and tested')
     for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
       expect(text).not.toMatch(word)
     }
@@ -113,16 +113,35 @@ describe('Grapevine', () => {
   const shipped = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'bundled' } }), script)
 
   it('says today only that a local version is in progress', () => {
-    expect(today).toContain('a local version that runs beside the engine on your own Zulip and model keys is in progress')
+    expect(today).toContain('the local version, with its own Zulip running beside the engine, is in progress')
     expect(today).toContain('Not yet in the engine bundle.')
-    expect(today).not.toContain('Mention your agent in Zulip')
+    expect(today).not.toContain('an agent you mention answers')
   })
 
   it('switches to the words for the day it ships with one value', () => {
-    expect(shipped).toContain('messages in the streams you choose become memory in your own graph, on your machine')
-    expect(shipped).toContain('Mention your agent in Zulip and it answers in the same topic')
+    expect(shipped).toContain('a Zulip that runs on your own machine beside your Sophia')
+    expect(shipped).toContain('an agent you mention answers in the same topic')
     expect(shipped).toContain('In the engine bundle, off until you turn it on.')
     expect(shipped).not.toContain('Not yet in the engine bundle.')
     expect(shipped).not.toContain('is in progress')
+  })
+})
+
+describe('Grapevine, what you bring', () => {
+  const script = checkInstallScript()
+  for (const [name, states] of [['today', rawConfig.states], ['shipped', { ...rawConfig.states, grapevine: 'bundled' }]] as const) {
+    it(`asks only for a model key (${name})`, () => {
+      const html = bodyHtml(resolveConfig({ ...rawConfig, states }), script)
+      const card = html.slice(html.indexOf('id="grapevine"'), html.indexOf('</article>', html.indexOf('id="grapevine"')))
+      expect(card).toContain('A model provider key')
+      for (const gone of [/organi[sz]ation/i, /bot/i, /API key/, /does not host/i, /already run/i, /Zulip Cloud/]) expect(card).not.toMatch(gone)
+    })
+  }
+
+  it('prints a Needs line only when one is configured', () => {
+    const none = bodyHtml(resolveConfig(rawConfig), script)
+    expect(none).not.toContain('class="needs"')
+    const some = bodyHtml(resolveConfig({ ...rawConfig, requirements: { grapevine: 'A requirements line.' } }), script)
+    expect(some).toContain('<p class="needs"><span class="state-label">Needs</span> A requirements line.</p>')
   })
 })

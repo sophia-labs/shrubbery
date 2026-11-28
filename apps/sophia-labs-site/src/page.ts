@@ -67,7 +67,8 @@ function brochureHtml(b: Brochure, config: SiteConfig): string {
           <p class="use">${e(w.use)}</p>` : ''}${b.command ? `
           ${codeBlock(b.command, `${b.id}-command`, b.name, false)}` : ''}${b.commandNote ? `
           <p class="command-note">${e(b.commandNote)}</p>` : ''}${w.bring ? `
-          <p class="bring"><span class="state-label">You bring</span> ${e(w.bring)}</p>` : ''}
+          <p class="bring"><span class="state-label">You bring</span> ${e(w.bring)}</p>` : ''}${config.requirements[b.id] ? `
+          <p class="needs"><span class="state-label">Needs</span> ${e(config.requirements[b.id])}</p>` : ''}
           <p class="state"><span class="state-label">State</span> ${e(w.state)}</p>${href ? `
           <p class="source"><a href="${e(href)}">${e(b.linkLabel)}</a></p>` : ''}
         </article>`

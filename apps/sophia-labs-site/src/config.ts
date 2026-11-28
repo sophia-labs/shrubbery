@@ -30,6 +30,8 @@ export interface SiteConfig {
   readonly links: SiteLinks
   /** A component's state line by brochure id; absent or null shows the default in content.ts. */
   readonly states: Readonly<Record<string, string>>
+  /** A "Needs" line by brochure id (what running it takes); absent or empty prints none. */
+  readonly requirements: Readonly<Record<string, string>>
 }
 
 /** Environment variable that overrides each top-level value. */
@@ -60,6 +62,14 @@ function httpsUrl(value: string, key: string): string {
   return url.toString()
 }
 
+/** A map of optional lines by brochure id, without the null or empty ones. */
+function lines(value: unknown, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).flatMap(([id, v]) => {
+    const line = optional(v, `${key}.${id}`)
+    return line === null ? [] : [[id, line]]
+  }))
+}
+
 /** The config from the JSON file's contents and an environment. */
 export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): SiteConfig {
   const pick = (key: keyof typeof CONFIG_ENV): unknown => {
@@ -81,10 +91,8 @@ export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): Site
     licenseLine: optional(pick('licenseLine'), 'licenseLine'),
     contactEmail,
     links: { cli: link('cli'), engine: link('engine'), app: link('app'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
-    states: Object.fromEntries(Object.entries((raw.states ?? {}) as Record<string, unknown>).flatMap(([id, value]) => {
-      const line = optional(value, `states.${id}`)
-      return line === null ? [] : [[id, line]]
-    })),
+    states: lines(raw.states, 'states'),
+    requirements: lines(raw.requirements, 'requirements'),
   }
 }
 
