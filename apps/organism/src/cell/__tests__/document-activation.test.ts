@@ -1050,11 +1050,27 @@ describe('parked copies of a note the cell carries again', () => {
     stop()
   })
 
-  it('leaves a parked copy of another lifetime alone', async () => {
-    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-old', 'doc-other-life')
+  it('leaves a parked copy with text from another lifetime alone', async () => {
+    const { manager, key } = await parkedWith(editorUpdate('words of the old life'), 'incarnation-old', 'doc-other-life')
     await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
       { documentId: key.documentId, incarnation: 'incarnation-new', update: updateWithText('replacement') },
     ])
+    const [record] = await manager.recoveries(key)
+    expect(record).toBeDefined()
+    expect(record?.reappliedAt ?? null).toBeNull()
+  })
+
+  it('deletes an empty parked copy of another lifetime once the note is there (a foreign identity since adopted)', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-foreign', 'doc-adopted')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('the note') },
+    ])
+    expect(await manager.recoveries(key)).toEqual([])
+  })
+
+  it('keeps an empty parked copy while the note is absent from the listing', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-mine', 'doc-absent')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [])
     expect(await manager.recoveries(key)).toHaveLength(1)
   })
 })

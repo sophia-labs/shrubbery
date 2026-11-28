@@ -1979,11 +1979,11 @@ export class DocumentActivationManager {
   }
 
   /**
-   * A parked copy whose lifetime the cell now carries again (the listing has the note under the very incarnation
-   * the copy was parked with: its create was applied after all, or the engine adopted this client's identity)
-   * is no longer testimony of a loss. An empty copy (no text) is deleted; a copy whose every change the note
-   * already holds is marked reapplied (kept, greyed). A copy holding edits the note does not have stays as it
-   * is, for the person to act on.
+   * A parked copy of a note the cell carries again is settled. An empty copy (no text) is deleted, whatever
+   * lifetime it was parked from. A copy with text whose lifetime the listing carries (the note under the very
+   * incarnation the copy was parked with: its create was applied after all, or the engine adopted this client's
+   * identity) and whose every change the note already holds is marked reapplied (kept, greyed). A copy holding
+   * edits the note does not have, or of another lifetime, stays as it is, for the person to act on.
    */
   private async settleParkedCopies(
     userId: string,
@@ -2002,12 +2002,15 @@ export class DocumentActivationManager {
     let changed = false
     for (const record of parked) {
       const snapshot = live.get(record.documentId)
-      if (!snapshot || record.incarnation === null || record.incarnation !== snapshot.incarnation) continue
+      if (!snapshot) continue
+      const sameLifetime = record.incarnation !== null && record.incarnation === snapshot.incarnation
       try {
         if (!recoveryHasText(record.update)) {
+          // Nothing a person wrote is in it, and the note is there: whatever lifetime it was parked from (the
+          // engine may since have adopted this client's identity over a foreign one), there is nothing to keep.
           await this.cache.deleteRecovery(record.key)
           changed = true
-        } else if (isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
+        } else if (sameLifetime && isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
           await this.cache.markRecoveryReapplied(record.key, this.now())
           changed = true
         }
