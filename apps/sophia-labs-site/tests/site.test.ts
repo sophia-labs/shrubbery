@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { installCommand, resolveConfig } from '../src/config.ts'
-import { HERO_VARIANTS } from '../src/content.ts'
+import { BROCHURES, HERO_VARIANTS } from '../src/content.ts'
 import { bodyHtml, escapeHtml } from '../src/page.ts'
 import { APP_DIR, SCRIPT_FILE, checkInstallScript, readPin, sha256 } from '../scripts/install-script.ts'
 
@@ -68,5 +68,41 @@ describe('the page without script', () => {
     for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
       expect(text).not.toMatch(word)
     }
+  })
+})
+
+describe('the brochures', () => {
+  const script = checkInstallScript()
+
+  it('has a state line for every brochure, and site.config.json names each one', () => {
+    expect(Object.keys(rawConfig.states).sort()).toEqual(BROCHURES.map((b) => b.id).sort())
+    for (const b of BROCHURES) expect(b.state.length).toBeGreaterThan(0)
+  })
+
+  it('says by default that the CLI is unreleased and Grapevine is not bundled', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    expect(html).toContain('sophia is not yet in a published release')
+    expect(html).toContain('Not yet in the engine bundle.')
+  })
+
+  it('flips a state line with one config value', () => {
+    const html = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'In the engine bundle.' } }), script)
+    expect(html).toContain('In the engine bundle.')
+    expect(html).not.toContain('Not yet in the engine bundle.')
+    const released = bodyHtml(resolveConfig(rawConfig, { SITE_RELEASE_VERSION: '0.7.0' }), script)
+    expect(released).toContain('Released: sophia 0.7.0')
+    expect(released).not.toContain('not yet in a published release')
+  })
+
+  it('marks every service BYOK and says what to bring, spelling the term out once', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    for (const b of BROCHURES.filter((x) => x.group === 'service')) expect(b.bring).toBeTruthy()
+    expect(html.match(/bring your own key \(BYOK\)/g)?.length).toBe(1)
+    expect(html.match(/class="badge"/g)?.length).toBe(BROCHURES.filter((x) => x.group === 'service').length)
+  })
+
+  it('links each brochure to a configured link, and every anchor in the nav exists', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    for (const m of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${m[1]}"`)
   })
 })

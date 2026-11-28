@@ -8,7 +8,7 @@
  */
 
 import { installCommand, type SiteConfig } from './config.js'
-import { HERO, INSTALL_NOTES, MEASURED, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME } from './content.js'
+import { BROCHURES, HERO, SERVICES_INTRO, INSTALL_NOTES, MEASURED, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME, type Brochure } from './content.js'
 
 export interface InstallScript {
   /** Path the build serves the script at. */
@@ -31,7 +31,7 @@ const e = escapeHtml
  */
 function codeBlock(text: string, id: string, label: string, caption = true): string {
   const captionAttr = caption ? ` label="${e(label)}"` : ''
-  return `<mn-code-block id="${e(id)}" class="code" prompt${captionAttr} code="${e(text)}"><pre class="fallback" aria-label="${e(label)}"><code>${e(text)}</code></pre></mn-code-block>`
+  return `<mn-code-block id="${e(id)}" class="code" prompt wrap${captionAttr} code="${e(text)}"><pre class="fallback" aria-label="${e(label)}"><code>${e(text)}</code></pre></mn-code-block>`
 }
 
 /** The lines that go in <head>. */
@@ -46,6 +46,23 @@ export function headHtml(config: SiteConfig): string {
     `<meta property="og:url" content="${e(config.origin)}/" />`,
     `<meta property="og:type" content="website" />`,
   ].join('\n    ')
+}
+
+function brochureHtml(b: Brochure, config: SiteConfig): string {
+  const href = config.links[b.link]
+  const state = config.states[b.id] ?? (config.releaseVersion && b.releasedState ? b.releasedState(config.releaseVersion) : b.state)
+  const badge = b.group === 'service' ? ` <span class="badge" title="Bring your own key">${e(SERVICES_INTRO.badge)}</span>` : ''
+  return `
+        <article class="brochure" id="${e(b.id)}" aria-labelledby="${e(b.id)}-title">
+          <h3 id="${e(b.id)}-title">${e(b.name)}${badge}</h3>
+          <p class="what">${e(b.what)}</p>
+          <p class="use">${e(b.use)}</p>${b.command ? `
+          ${codeBlock(b.command, `${b.id}-command`, b.name, false)}` : ''}
+          <p class="command-note">${e(b.commandNote)}</p>${b.bring ? `
+          <p class="bring"><span class="state-label">You bring</span> ${e(b.bring)}</p>` : ''}
+          <p class="state"><span class="state-label">State</span> ${e(state)}</p>${href ? `
+          <p class="source"><a href="${e(href)}">${e(b.linkLabel)}</a></p>` : ''}
+        </article>`
 }
 
 /** The page body. */
@@ -69,7 +86,8 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
       <a class="wordmark" href="/">${e(SITE_NAME)}</a>
       <nav aria-label="Page">
         <a href="#install">Install</a>
-        <a href="#next">Next</a>
+        <a class="nav-narrow" href="#components">Components</a>
+        ${BROCHURES.map((b) => `<a class="nav-wide" href="#${e(b.id)}">${e(b.navLabel)}</a>`).join('\n        ')}
       </nav>
     </header>
     <main id="main">
@@ -96,6 +114,18 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
         <ol class="steps">${steps}
         </ol>
         <p class="note">${e(MEASURED)}</p>
+      </section>
+      <section class="components" id="components" aria-labelledby="components-title">
+        <h2 id="components-title">What you get</h2>
+        <ul class="toc">
+          ${BROCHURES.map((b) => `<li><a href="#${e(b.id)}">${e(b.name)}</a></li>`).join('\n          ')}
+        </ul>
+        <div class="brochures">${BROCHURES.filter((b) => b.group === 'core').map((b) => brochureHtml(b, config)).join('')}
+        </div>
+        <h2 class="services-title" id="services">${e(SERVICES_INTRO.title)}</h2>
+        <p class="services-intro">${e(SERVICES_INTRO.body)}</p>
+        <div class="brochures">${BROCHURES.filter((b) => b.group === 'service').map((b) => brochureHtml(b, config)).join('')}
+        </div>
       </section>
     </main>
     <footer class="foot">
