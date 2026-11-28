@@ -141,6 +141,72 @@ describe('SourceMirrorRuntime delivery retry', () => {
     }, { timeout: 2_000, interval: 25 })
   })
 
+  it('delivers an intent queued while a sync is already under way, without waiting for another trigger', async () => {
+    const graphId = 'queued-during-sync-graph'
+    const graphIncarnation = '33333333-3333-4333-8333-333333333333'
+    const workspace = new Y.Doc()
+    const bundle = await createProvisionalSourceBundle({
+      graphId,
+      graphIncarnation,
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+
+    let releasePull!: () => void
+    let holdPull: Promise<void> | null = new Promise<void>(resolve => { releasePull = resolve })
+    let pullStarted!: () => void
+    const pulling = new Promise<void>(resolve => { pullStarted = resolve })
+    const pushed: string[] = []
+    const caller: SourceSyncToolCaller = {
+      async callTool(name, args) {
+        if (name === 'source_pull') {
+          if (holdPull) {
+            pullStarted()
+            const held = holdPull
+            holdPull = null
+            await held
+          }
+          return bundle
+        }
+        if (name !== 'source_push') throw new Error(`unexpected tool ${name}`)
+        const operations = args.operations as readonly SourceOperation[]
+        pushed.push(...operations.map(item => item.operationId))
+        const receipts = await Promise.all(operations.map(async item => ({
+          operationId: item.operationId,
+          digest: await sourceOperationDigest(item),
+          acceptedRevision: 1,
+          status: 'applied' as const,
+          duplicate: false,
+          outcome: { outcome: 'applied' },
+        })))
+        const result: SourcePushResult = { ok: true, graphId, graphIncarnation, revision: 1, receipts }
+        return result
+      },
+    }
+    const unavailable = vi.fn(async () => { throw new Error('live REST is not used by this proof') })
+    const runtime = new SourceMirrorRuntime({
+      auth: new FixedAuth(),
+      caller,
+      liveRest: { graphs: unavailable, query: unavailable, update: unavailable } as unknown as RestClient,
+      documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }),
+      storage: combinedStorage(),
+    })
+    const manager = await runtime.open(graphId)
+    await manager.bootstrap(bundle)
+
+    // A sync is under way (its flush found nothing to send; its pull is in flight) when a new intent is queued.
+    runtime.backgroundSync(graphId)
+    await pulling
+    await manager.enqueue({ kind: 'graphMetadata', operationId: 'queued-during-sync', title: 'Queued while pulling' })
+    runtime.backgroundSync(graphId)
+    releasePull()
+
+    await vi.waitFor(() => {
+      expect(pushed).toEqual(['queued-during-sync'])
+      expect(manager.get().pending).toBe(0)
+    }, { timeout: 2_000, interval: 25 })
+  })
+
   it('retries a transient first pull until proactive hydration is complete', async () => {
     const graphId = 'first-pull-retry-graph'
     const graphIncarnation = '22222222-2222-4222-8222-222222222222'

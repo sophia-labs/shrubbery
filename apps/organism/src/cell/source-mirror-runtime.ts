@@ -58,6 +58,8 @@ interface MirrorEntry {
   readonly manager: SourceMirrorManager
   opened: Promise<void> | null
   syncing: Promise<void> | null
+  /** Work was queued while `syncing` was under way, after its flush: run one more pass before it settles. */
+  syncAgain: boolean
   /** A pull that begins after the authority's latest announcement (followAuthority), while one is waiting. */
   followUp: Promise<void> | null
 }
@@ -558,33 +560,41 @@ export class SourceMirrorRuntime {
       // Continue with an unfenced first pull. SourceMirrorManager discards the
       // invalid resident record before rejecting open().
     }
-    if (!entry.syncing) {
+    if (entry.syncing) {
+      // A sync under way may already be past its flush: an intent queued now (a new note's create) would sit
+      // in the outbox until some later trigger. Ask the running sync for one more pass instead.
+      if (entry.manager.get().pending > 0) entry.syncAgain = true
+    } else {
       entry.syncing = (async () => {
-        try {
-          // A brand-new installation has no graph incarnation yet. There can
-          // be no valid outbox records before a complete fenced mirror exists,
-          // so its first synchronization is pull-only.
-          const state = entry.manager.get()
-          if (state.graphIncarnation && state.pending > 0) {
-            await entry.manager.flush()
+        do {
+          entry.syncAgain = false
+          try {
+            // A brand-new installation has no graph incarnation yet. There can
+            // be no valid outbox records before a complete fenced mirror exists,
+            // so its first synchronization is pull-only.
+            const state = entry.manager.get()
+            if (state.graphIncarnation && state.pending > 0) {
+              await entry.manager.flush()
+            }
+            const bundle = await entry.manager.pull()
+            await this.options.documentActivation.importCompleteMirror(
+              entry.userId,
+              entry.graphId,
+              bundle.documents.map(document => ({
+                documentId: document.documentId,
+                incarnation: document.documentIncarnation,
+                update: decodeBase64(document.updateBase64),
+              })),
+            )
+            this.queryEngine.retire(entry.graphId)
+            this.semanticIndexes.delete(entry.graphId)
+          } finally {
+            this.publish(entry)
           }
-          const bundle = await entry.manager.pull()
-          await this.options.documentActivation.importCompleteMirror(
-            entry.userId,
-            entry.graphId,
-            bundle.documents.map(document => ({
-              documentId: document.documentId,
-              incarnation: document.documentIncarnation,
-              update: decodeBase64(document.updateBase64),
-            })),
-          )
-          this.queryEngine.retire(entry.graphId)
-          this.semanticIndexes.delete(entry.graphId)
-        } finally {
-          this.publish(entry)
-        }
+        } while (entry.syncAgain)
       })().finally(() => {
         entry.syncing = null
+        entry.syncAgain = false
       })
     }
     await entry.syncing
@@ -1099,7 +1109,7 @@ export class SourceMirrorRuntime {
         storage: this.storage,
         transport: this.transport,
       })
-      entry = { userId, graphId: normalizedGraph, manager, opened: null, syncing: null, followUp: null }
+      entry = { userId, graphId: normalizedGraph, manager, opened: null, syncing: null, syncAgain: false, followUp: null }
       manager.subscribe(() => this.publish(entry!))
       this.entries.set(key, entry)
     }
