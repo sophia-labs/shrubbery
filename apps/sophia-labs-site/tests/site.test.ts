@@ -65,7 +65,7 @@ describe('the page without script', () => {
 
   it('says nothing of a hosted service', () => {
     // Grapevine's state today names what it was built as; that is history, not a service on offer.
-    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/built and tested as a hosted edge/g, 'built and tested')
+    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/built and tested against Zulip as a hosted edge/g, 'built and tested')
     for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
       expect(text).not.toMatch(word)
     }
@@ -113,14 +113,17 @@ describe('Grapevine', () => {
   const shipped = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'bundled' } }), script)
 
   it('says today only that a local version is in progress', () => {
-    expect(today).toContain('the local version, with its own Zulip running beside the engine, is in progress')
+    expect(today).toContain('the local version, with its own Matrix server running beside the engine, is in progress')
+    expect(today).toContain('built and tested against Zulip as a hosted edge')
     expect(today).toContain('Not yet in the engine bundle.')
     expect(today).not.toContain('an agent you mention answers')
   })
 
   it('switches to the words for the day it ships with one value', () => {
-    expect(shipped).toContain('a Zulip that runs on your own machine beside your Sophia')
-    expect(shipped).toContain('an agent you mention answers in the same topic')
+    expect(shipped).toContain('a Matrix server that runs on your own machine beside your Sophia')
+    expect(shipped).toContain('from the Matrix client you already use')
+    expect(shipped).toContain('Messages in the rooms you choose become memory in your graph')
+    expect(shipped).toContain('an agent you mention answers in the thread')
     expect(shipped).toContain('In the engine bundle, off until you turn it on.')
     expect(shipped).not.toContain('Not yet in the engine bundle.')
     expect(shipped).not.toContain('is in progress')
@@ -134,7 +137,7 @@ describe('Grapevine, what you bring', () => {
       const html = bodyHtml(resolveConfig({ ...rawConfig, states }), script)
       const card = html.slice(html.indexOf('id="grapevine"'), html.indexOf('</article>', html.indexOf('id="grapevine"')))
       expect(card).toContain('A model provider key')
-      for (const gone of [/organi[sz]ation/i, /bot/i, /API key/, /does not host/i, /already run/i, /Zulip Cloud/]) expect(card).not.toMatch(gone)
+      for (const gone of [/organi[sz]ation/i, /bot/i, /API key/, /does not host/i, /already run/i, /Zulip Cloud/, /phone/i, /mobile/i, /Synapse|Conduit|conduwuit|Dendrite|Tuwunel/i]) expect(card).not.toMatch(gone)
     })
   }
 
