@@ -273,6 +273,20 @@ interface ActiveDocumentBinding {
   discard(reason: DocumentConflictReason): void
 }
 
+interface UnconfirmedCreation {
+  /** The incarnation this client minted for the create it queued. */
+  readonly incarnation: string
+  /** Settles when the cell confirms the create, or the record stops being provisional. */
+  readonly settled: Promise<void>
+  settle(): void
+}
+
+function unconfirmedCreation(incarnation: string): UnconfirmedCreation {
+  let settle!: () => void
+  const settled = new Promise<void>(resolve => { settle = resolve })
+  return { incarnation, settled, settle }
+}
+
 function mutableSource<T>(initial: T): {
   readonly source: ReactiveSource<T>
   set(value: T): void
@@ -966,6 +980,15 @@ export class DocumentActivationManager {
   private scopeEpoch = 0
   private readonly tombstones = new Set<string>()
   private readonly activeBindings = new Map<string, Set<ActiveDocumentBinding>>()
+  /**
+   * Documents this client created (offline, through the source mirror) whose
+   * create the cell has not yet confirmed, by key. Until it does, the cell's
+   * 404 for one means "not there yet", never "deleted by someone else": a
+   * document nobody else has seen cannot have been deleted by anyone else.
+   * Confirmation is the cell's complete listing carrying the document, or an
+   * incarnation-bearing snapshot of it.
+   */
+  private readonly unconfirmedCreations = new Map<string, UnconfirmedCreation>()
   private readonly metricRenderSources: Record<DocumentRenderSource, number> = {
     memory: 0,
     indexeddb: 0,
@@ -1467,6 +1490,25 @@ export class DocumentActivationManager {
       validationAbort.signal.addEventListener('abort', () => resolve(), { once: true })
     })
 
+    // This client's own create, still unconfirmed by the cell, and the cached record is that create's
+    // provisional copy (not some other lifetime of the same id).
+    const ownUnconfirmedCreate = (): UnconfirmedCreation | undefined => {
+      const creation = this.unconfirmedCreations.get(encoded)
+      return creation && cacheHit?.record.incarnation === creation.incarnation ? creation : undefined
+    }
+
+    // Wait for the cell to confirm the create before reading the document from it: a read while the create is
+    // in flight can only say "not there yet". A bounded fallback keeps a lost confirmation from stalling it.
+    const waitForCreateConfirmation = (creation: UnconfirmedCreation): Promise<void> => new Promise(resolve => {
+      const fallback = setTimeout(resolve, this.validationRetryMs * 8)
+      const done = (): void => {
+        clearTimeout(fallback)
+        resolve()
+      }
+      void creation.settled.then(done)
+      validationAbort.signal.addEventListener('abort', done, { once: true })
+    })
+
     ensureFenceMonitor = (): void => {
       if (
         fenceMonitorRunning
@@ -1527,6 +1569,7 @@ export class DocumentActivationManager {
             if (isNotFound(error)) {
               if (permittedIncarnation === null && !rendered) continue
               if (synchronized && permittedIncarnation === null) continue
+              if (ownUnconfirmedCreate()) continue
               await quarantine('deleted', true)
               break
             }
@@ -1546,6 +1589,11 @@ export class DocumentActivationManager {
         return
       }
       while (!disposed && !conflicted) {
+        const pendingCreate = ownUnconfirmedCreate()
+        if (pendingCreate) {
+          await waitForCreateConfirmation(pendingCreate)
+          if (disposed || conflicted) return
+        }
         let remote: DocumentRemoteSnapshot
         try {
           remote = await this.fetchSnapshot(
@@ -1556,6 +1604,9 @@ export class DocumentActivationManager {
         } catch (error) {
           if (disposed || conflicted || isAbort(error)) return
           if (isNotFound(error)) {
+            // A document this client created and the cell has not yet shown: not there yet, not deleted.
+            // It stays editable from its provisional copy and connects once the cell confirms it.
+            if (ownUnconfirmedCreate()) continue
             if (cacheHit || rendered) {
               await quarantine('deleted', true)
               return
@@ -1608,6 +1659,7 @@ export class DocumentActivationManager {
         // testimony. A prior binding may remain quarantined, but a fresh open
         // can now attach to this exact replacement authority.
         this.tombstones.delete(encoded)
+        this.confirmCreation(encoded)
         incarnation = remote.incarnation
         if (!rendered) {
           const snapshotRecord = this.record(
@@ -1699,6 +1751,7 @@ export class DocumentActivationManager {
     const normalized = this.normalizedKey(key)
     const encoded = documentActivationKey(normalized)
     this.tombstones.add(encoded)
+    this.confirmCreation(encoded)
     if (this.currentPreparation?.key === encoded) this.cancelPreparation()
     for (const binding of this.activeBindings.get(encoded) ?? []) {
       binding.discard('deleted')
@@ -1716,6 +1769,9 @@ export class DocumentActivationManager {
     this.cancelPreparation()
     if (this.currentScope?.userId === normalizedUser) this.currentScope = null
     this.forgetNavigation(normalizedUser)
+    for (const encoded of [...this.unconfirmedCreations.keys()]) {
+      if ((JSON.parse(encoded) as readonly string[])[0] === normalizedUser) this.confirmCreation(encoded)
+    }
     // Active Y.Docs are just as user-scoped as their IndexedDB records. Lock
     // and discard them before a hosted auth provider can rotate credentials;
     // they must never reconnect under the next human identity.
@@ -1884,6 +1940,7 @@ export class DocumentActivationManager {
           snapshot.incarnation,
         ))
         this.tombstones.delete(encoded)
+        this.confirmCreation(encoded)
         imported += 1
       } finally {
         probe.destroy()
@@ -1949,6 +2006,12 @@ export class DocumentActivationManager {
         snapshot.incarnation,
       ))
       this.tombstones.delete(encoded)
+      // A fresh provisional lifetime: the cell has not seen it yet. (The same lifetime imported again keeps
+      // whatever the cell has already confirmed.)
+      if (!sameIncarnation) {
+        this.unconfirmedCreations.get(encoded)?.settle()
+        this.unconfirmedCreations.set(encoded, unconfirmedCreation(snapshot.incarnation))
+      }
       return { imported: 1, mergedOffline, replaced, pruned: 0 }
     } finally {
       probe.destroy()
@@ -2054,6 +2117,14 @@ export class DocumentActivationManager {
       graphId: normalizedPart(key.graphId, 'graphId'),
       documentId: normalizedPart(key.documentId, 'documentId'),
     }
+  }
+
+  /** The cell has shown this document (or it is gone from this client): it is no longer an unconfirmed create. */
+  private confirmCreation(encoded: string): void {
+    const creation = this.unconfirmedCreations.get(encoded)
+    if (!creation) return
+    this.unconfirmedCreations.delete(encoded)
+    creation.settle()
   }
 
   private record(

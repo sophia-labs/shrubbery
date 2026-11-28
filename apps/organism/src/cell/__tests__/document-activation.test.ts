@@ -778,6 +778,143 @@ describe('DocumentActivationManager', () => {
   })
 })
 
+describe('a document this client created and has not yet seen on the cell', () => {
+  const notFound = () => Object.assign(new Error('document not found'), { status: 404 })
+  const empty = () => {
+    const doc = new Y.Doc()
+    const update = Y.encodeStateAsUpdate(doc)
+    doc.destroy()
+    return update
+  }
+
+  it('is not "deleted remotely" when the cell answers 404 before the create has landed; it connects once it has', async () => {
+    let created = false
+    const fetchSnapshot = vi.fn(async () => {
+      if (!created) throw notFound()
+      return { update: updateWithText('created on the cell'), incarnation: 'incarnation-new' }
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    // What the source mirror does for a create it has queued but not delivered.
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+
+    // The 404 the cell gives while the create is still in flight.
+    await vi.waitFor(() => expect(fetchSnapshot).toHaveBeenCalled())
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(activation.state.get().conflict).toBeNull()
+
+    // The create lands, and the cell's complete listing says so.
+    created = true
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: updateWithText('created on the cell') },
+    ])
+    await expect(activation.connectionPermit).resolves.toEqual({
+      status: 'allowed',
+      incarnation: 'incarnation-new',
+    })
+    expect(activation.state.get().conflict).toBeNull()
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('does not read the cell for it until the create is confirmed, so no read can race the create', async () => {
+    const fetchSnapshot = vi.fn(async () => {
+      throw notFound()
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+    expect(activation.state.get().phase).toBe('offline-clean')
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('once the cell has shown it exists, a later 404 is a remote deletion again', async () => {
+    let exists = true
+    const fetchSnapshot = vi.fn(async () => {
+      if (!exists) throw notFound()
+      return { update: updateWithText('created on the cell'), incarnation: 'incarnation-new' }
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: updateWithText('created on the cell') },
+    ])
+    const first = new Y.Doc()
+    const firstActivation = manager.activateVisible(KEY, first, new Promise<void>(() => {}))
+    await expect(firstActivation.connectionPermit).resolves.toEqual({
+      status: 'allowed',
+      incarnation: 'incarnation-new',
+    })
+    firstActivation.dispose()
+    first.destroy()
+
+    // Another client deletes it; this client opens it again from its cache.
+    exists = false
+    const second = new Y.Doc()
+    const secondActivation = manager.activateVisible(KEY, second, new Promise<void>(() => {}))
+    await expect(secondActivation.connectionPermit).resolves.toEqual({
+      status: 'conflict',
+      reason: 'deleted',
+    })
+    expect(secondActivation.state.get().conflict).toBe('deleted')
+    secondActivation.dispose()
+    second.destroy()
+  })
+
+  it('a cached document this session never created still reads a 404 as a remote deletion', async () => {
+    const storage = new MemoryDocumentActivationStorage()
+    await storage.put(record(KEY, updateWithText('seen on the cell before'), 'live'))
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => { throw notFound() },
+      validationRetryMs: 25,
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await expect(activation.connectionPermit).resolves.toEqual({
+      status: 'conflict',
+      reason: 'deleted',
+    })
+    expect(activation.state.get()).toMatchObject({ phase: 'conflict', conflict: 'deleted' })
+    activation.dispose()
+    doc.destroy()
+  })
+})
+
 describe('document cache persistence timing', () => {
   class CountingStorage extends MemoryDocumentActivationStorage {
     puts = 0
