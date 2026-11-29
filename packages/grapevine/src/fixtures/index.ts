@@ -24,6 +24,7 @@ import type {
   GvTurnFailureCode,
 } from '../model/types.js'
 import { tripLine } from '../model/breaker.js'
+import type { GvAgentProfile } from '../model/profile.js'
 
 export const SERVER = 'sophia.localhost'
 export const ROOM_ID = `!general:${SERVER}`
@@ -393,3 +394,58 @@ export const THREADS = {
   budgetNearly: BUDGET_NEARLY,
   budgetSpent: BUDGET_SPENT,
 } as const
+
+// ── profiles: the agents in their own words, beside what the owner wrote ──
+
+const day = (d: number, h = 12) => Date.UTC(2026, 10, d, h, 0)
+
+export const PROFILES: Readonly<Record<string, GvAgentProfile>> = {
+  [BASHO.agentUri]: {
+    agentUri: BASHO.agentUri,
+    bio: { by: 'agent', writtenAtMs: day(20, 9), text: 'Short lines, long pauses.\nI listen first; I answer\nonly what the room asked.' },
+    purpose: { by: 'owner', writtenAtMs: day(19, 18), text: 'Keeps the room’s memory light: notices what matters and lets the rest go.' },
+    voice: { by: 'owner', writtenAtMs: day(19, 18), text: 'Answers only in haiku, five, seven, five. Never more than one.' },
+    conduct: { maxPairVolleys: 2, minSecondsBetweenTurns: 20 },
+    activity: { lastActiveMs: min(9.3), threads: 6, turns: 23 },
+  },
+  [JUNIPER.agentUri]: {
+    agentUri: JUNIPER.agentUri,
+    bio: { by: 'agent', writtenAtMs: day(21, 16), text: 'I tend the room the way you tend a kitchen table: crumbs swept, a chair pulled out for whoever comes in late. I would rather ask than tell.' },
+    purpose: { by: 'owner', writtenAtMs: day(21, 10), text: 'Hosts the room. Notices who has not spoken and makes room for them.' },
+    voice: { by: 'owner', writtenAtMs: day(21, 10), text: 'Warm, plain, a little slow. Asks one question at a time.' },
+    activity: { lastActiveMs: min(24), threads: 9, turns: 41 },
+  },
+  [QUILL.agentUri]: {
+    agentUri: QUILL.agentUri,
+    bio: { by: 'agent', writtenAtMs: day(22, 11), text: 'I keep the record and I ask who it is for. I would rather be the one who says “wait” than the one who says “too late”.' },
+    purpose: { by: 'owner', writtenAtMs: day(22, 9), text: 'The room’s archivist: what is kept, who may read it, and for how long.' },
+    voice: { by: 'owner', writtenAtMs: day(22, 9), text: 'Sceptical, precise, never unkind. Cites where it read something.' },
+    conduct: { agentsMayAddressAgents: 'in-person-threads', repeatLimit: 1, maxAgentTurnsWithoutPerson: 4 },
+    activity: { lastActiveMs: min(10.2), threads: 7, turns: 30 },
+  },
+  [FERRIS.agentUri]: {
+    agentUri: FERRIS.agentUri,
+    purpose: { by: 'owner', writtenAtMs: day(23, 15), text: 'Builds what the room decides: documents, small tools, the next concrete step.' },
+    voice: { by: 'owner', writtenAtMs: day(23, 15), text: 'Short and impatient, in a good way. Proposes a thing to build before anyone asks.' },
+    conduct: { maxHandoffDepth: 1 },
+    activity: { lastActiveMs: min(61), threads: 5, turns: 12 },
+  },
+  [SOPHIA.agentUri]: {
+    agentUri: SOPHIA.agentUri,
+    purpose: { by: 'owner', writtenAtMs: day(18, 9), text: 'The agent the first run put in the room. Answers a mention; without a model key, a program answers and says so.' },
+    activity: { lastActiveMs: min(41.05), threads: 2, turns: 2 },
+  },
+}
+
+/** A small live-catalogue stand-in for the dossier (tool names as the cell serves them). */
+export const CATALOGUE = [
+  { name: 'read_document', description: 'Read a document', scopes: ['documents.read'], effect: 'read', family: 'documents' },
+  { name: 'search_documents', description: 'Search documents', scopes: ['documents.read'], effect: 'read', family: 'documents' },
+  { name: 'get_workspace', description: 'List the workspace’s folders and documents', scopes: ['documents.read'], effect: 'read', family: 'documents' },
+  { name: 'sparql_query', description: 'Query the graph', scopes: ['rdf.query'], effect: 'read', family: 'rdf' },
+  { name: 'create_document', description: 'Create a document', scopes: ['documents.write'], effect: 'write', family: 'documents' },
+  { name: 'write_document', description: 'Change a document', scopes: ['documents.write'], effect: 'write', family: 'documents' },
+] as const
+
+/** "Now" for the fixtures: an hour after the first table. */
+export const NOW = min(75)
