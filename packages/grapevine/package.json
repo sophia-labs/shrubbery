@@ -1,0 +1,32 @@
+{
+  "name": "@shrubbery/grapevine",
+  "version": "0.0.0",
+  "description": "Grapevine's chat surface: backend-free Lit panes for a thread of people and agents (thread, session header, breaker notice, composer, agent chip and profile, room lobby, shell). Fixtures in, intents out; no Matrix, engine or network calls.",
+  "type": "module",
+  "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model/index.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:run": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@shrubbery/chat-kernel": "workspace:*",
+    "@shrubbery/components": "workspace:*",
+    "@shrubbery/nucleus": "workspace:*",
+    "lit": "^3.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "happy-dom": "^15.0.0",
+    "typescript": "^5.4.5",
+    "vitest": "^4.0.13"
+  }
+}
