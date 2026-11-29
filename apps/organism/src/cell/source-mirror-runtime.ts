@@ -58,6 +58,8 @@ interface MirrorEntry {
   readonly manager: SourceMirrorManager
   opened: Promise<void> | null
   syncing: Promise<void> | null
+  /** Work was queued while `syncing` was under way, after its flush: run one more pass before it settles. */
+  syncAgain: boolean
   /** A pull that begins after the authority's latest announcement (followAuthority), while one is waiting. */
   followUp: Promise<void> | null
 }
@@ -535,6 +537,7 @@ export class SourceMirrorRuntime {
     const entry = this.entry(graphId)
     if (!entry.opened) {
       entry.opened = entry.manager.open().then(() => {
+        this.rememberUndeliveredCreates(entry)
         this.publish(entry)
       })
     }
@@ -558,33 +561,42 @@ export class SourceMirrorRuntime {
       // Continue with an unfenced first pull. SourceMirrorManager discards the
       // invalid resident record before rejecting open().
     }
-    if (!entry.syncing) {
+    if (entry.syncing) {
+      // A sync under way may already be past its flush: an intent queued now (a new note's create) would sit
+      // in the outbox until some later trigger. Ask the running sync for one more pass instead.
+      if (entry.manager.get().pending > 0) entry.syncAgain = true
+    } else {
       entry.syncing = (async () => {
-        try {
-          // A brand-new installation has no graph incarnation yet. There can
-          // be no valid outbox records before a complete fenced mirror exists,
-          // so its first synchronization is pull-only.
-          const state = entry.manager.get()
-          if (state.graphIncarnation && state.pending > 0) {
-            await entry.manager.flush()
+        do {
+          entry.syncAgain = false
+          try {
+            // A brand-new installation has no graph incarnation yet. There can
+            // be no valid outbox records before a complete fenced mirror exists,
+            // so its first synchronization is pull-only.
+            const state = entry.manager.get()
+            if (state.graphIncarnation && state.pending > 0) {
+              await entry.manager.flush()
+              this.confirmAppliedCreates(entry)
+            }
+            const bundle = await entry.manager.pull()
+            await this.options.documentActivation.importCompleteMirror(
+              entry.userId,
+              entry.graphId,
+              bundle.documents.map(document => ({
+                documentId: document.documentId,
+                incarnation: document.documentIncarnation,
+                update: decodeBase64(document.updateBase64),
+              })),
+            )
+            this.queryEngine.retire(entry.graphId)
+            this.semanticIndexes.delete(entry.graphId)
+          } finally {
+            this.publish(entry)
           }
-          const bundle = await entry.manager.pull()
-          await this.options.documentActivation.importCompleteMirror(
-            entry.userId,
-            entry.graphId,
-            bundle.documents.map(document => ({
-              documentId: document.documentId,
-              incarnation: document.documentIncarnation,
-              update: decodeBase64(document.updateBase64),
-            })),
-          )
-          this.queryEngine.retire(entry.graphId)
-          this.semanticIndexes.delete(entry.graphId)
-        } finally {
-          this.publish(entry)
-        }
+        } while (entry.syncAgain)
       })().finally(() => {
         entry.syncing = null
+        entry.syncAgain = false
       })
     }
     await entry.syncing
@@ -619,6 +631,44 @@ export class SourceMirrorRuntime {
       })()
     }
     return entry.followUp
+  }
+
+  /** Tell Document Activation which creates of an earlier page life the cell has not received yet. */
+  private rememberUndeliveredCreates(entry: MirrorEntry): void {
+    for (const record of entry.manager.outboxRecords()) {
+      const operation = record.operation
+      if (operation.kind !== 'documentLifecycle'
+        || (operation.action !== 'create' && operation.action !== 'recreate')
+        || typeof operation.documentId !== 'string'
+        || typeof operation.newDocumentIncarnation !== 'string') continue
+      const key = { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId }
+      if (record.status === 'pending') {
+        this.options.documentActivation.rememberUnconfirmedCreate(key, operation.newDocumentIncarnation)
+      } else if (record.status === 'accepted' || record.status === 'applied') {
+        // The identity this client minted for its own create: if the cell adopts it later, that is a rebind.
+        this.options.documentActivation.rememberOwnIncarnation(key, operation.newDocumentIncarnation)
+      }
+    }
+  }
+
+  /** Tell Document Activation which of this client's creates the cell has applied (by their push receipts). */
+  private confirmAppliedCreates(entry: MirrorEntry): void {
+    for (const record of entry.manager.outboxRecords()) {
+      const operation = record.operation
+      // Settled either way: applied, or lost for good (the authority says the create can never succeed as it
+      // stands, another identity having won). Either way the note may now be read, and reading shows the truth:
+      // its own identity, or another one, which Document Activation reports as "Document replaced".
+      const lost = record.status === 'rejected-stale' && record.receipt?.effectRetryable === false
+      if ((record.status !== 'applied' && !lost)
+        || operation.kind !== 'documentLifecycle'
+        || (operation.action !== 'create' && operation.action !== 'recreate')
+        || typeof operation.documentId !== 'string'
+        || typeof operation.newDocumentIncarnation !== 'string') continue
+      this.options.documentActivation.confirmCreated(
+        { userId: entry.userId, graphId: entry.graphId, documentId: operation.documentId },
+        operation.newDocumentIncarnation,
+      )
+    }
   }
 
   /** Start sync without making the caller's visible activation wait for it. */
@@ -1099,7 +1149,7 @@ export class SourceMirrorRuntime {
         storage: this.storage,
         transport: this.transport,
       })
-      entry = { userId, graphId: normalizedGraph, manager, opened: null, syncing: null, followUp: null }
+      entry = { userId, graphId: normalizedGraph, manager, opened: null, syncing: null, syncAgain: false, followUp: null }
       manager.subscribe(() => this.publish(entry!))
       this.entries.set(key, entry)
     }

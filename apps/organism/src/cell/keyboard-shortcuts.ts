@@ -8,9 +8,11 @@
 
 import type { CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 
-const DOCUMENT_SHORTCUT_IDS = new Set(['document.new', 'document.rename', 'view.zen'])
-// A chord that means the same thing while you are typing (zen is toggled from inside the page you are writing on).
-const TEXT_ENTRY_SHORTCUT_IDS = new Set(['view.zen'])
+const DOCUMENT_SHORTCUT_IDS = new Set(['document.new', 'document.rename', 'document.history', 'view.zen'])
+// Chords that mean the same thing while you are typing (zen is toggled from inside the page you are writing on;
+// Version history is opened from inside the note, and its Mod+Shift+H wins over the editor's highlight toggle,
+// which no menu or button documents).
+const TEXT_ENTRY_SHORTCUT_IDS = new Set(['view.zen', 'document.history'])
 const LANDMARK_SELECTOR = '[role="navigation"], [role="main"], [role="complementary"]'
 const MODAL_SELECTOR = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]'
 

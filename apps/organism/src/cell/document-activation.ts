@@ -144,6 +144,12 @@ export interface VisibleDocumentActivation {
   readonly renderSource: Promise<DocumentRenderSource>
   readonly state: ReactiveSource<DocumentActivationState>
   readonly connectionPermit: Promise<DocumentConnectionPermit>
+  /**
+   * The note's identity moved, after the permit, to the one this client minted for its own create (the engine
+   * adopted it over an identity a reader had minted): the room must be re-joined under `incarnation`. The
+   * document and its content are the same; nothing is quarantined.
+   */
+  onRebind(listener: (incarnation: string) => void): () => void
   /** Resolves once every state snapshot queued before this call is durable. */
   flush(): Promise<void>
   dispose(): void
@@ -271,6 +277,22 @@ interface ActiveDocumentBinding {
   readonly identity: DocumentActivationKey
   quarantine(reason: 'deleted' | 'replaced'): Promise<void>
   discard(reason: DocumentConflictReason): void
+  /** Move to this client's own minted identity (see `VisibleDocumentActivation.onRebind`). */
+  rebind(incarnation: string, update: Uint8Array | null): void
+}
+
+interface UnconfirmedCreation {
+  /** The incarnation this client minted for the create it queued. */
+  readonly incarnation: string
+  /** Settles when the cell confirms the create, or the record stops being provisional. */
+  readonly settled: Promise<void>
+  settle(): void
+}
+
+function unconfirmedCreation(incarnation: string): UnconfirmedCreation {
+  let settle!: () => void
+  const settled = new Promise<void>(resolve => { settle = resolve })
+  return { incarnation, settled, settle }
 }
 
 function mutableSource<T>(initial: T): {
@@ -343,6 +365,23 @@ function isEmptyUpdate(update: Uint8Array): boolean {
     if (update[index] !== EMPTY_UPDATE[index]) return false
   }
   return true
+}
+
+/** Whether a parked Y.Doc update holds any text a person wrote (its top-level types read as XML or text). */
+function recoveryHasText(update: Uint8Array): boolean {
+  const probe = new Y.Doc()
+  try {
+    Y.applyUpdate(probe, update)
+    for (const name of [...probe.share.keys()]) {
+      const text = probe.getXmlFragment(name).toString().replace(/<[^>]*>/g, '')
+      if (text.trim() !== '') return true
+    }
+    return false
+  } catch {
+    return true
+  } finally {
+    probe.destroy()
+  }
 }
 
 function copyRecord(record: DocumentCacheRecord): DocumentCacheRecord {
@@ -966,6 +1005,23 @@ export class DocumentActivationManager {
   private scopeEpoch = 0
   private readonly tombstones = new Set<string>()
   private readonly activeBindings = new Map<string, Set<ActiveDocumentBinding>>()
+  /**
+   * Documents this client created (offline, through the source mirror) whose
+   * create the cell has not yet confirmed, by key. Until it does, the cell's
+   * 404 for one means "not there yet", never "deleted by someone else": a
+   * document nobody else has seen cannot have been deleted by anyone else.
+   * Confirmation is the cell's complete listing carrying the document, or an
+   * incarnation-bearing snapshot of it.
+   */
+  private readonly unconfirmedCreations = new Map<string, UnconfirmedCreation>()
+  private readonly recoveryListeners = new Set<(userId: string, graphId: string) => void>()
+  /**
+   * The identity this client minted for its own create of each note (by key). When the cell's identity for a
+   * note changes to exactly this one, the note is this client's own lifetime coming back (the engine adopted
+   * it over an identity a reader minted), not a replacement: it is rebound, not quarantined. Any other change
+   * of identity is still a replacement.
+   */
+  private readonly ownIncarnations = new Map<string, string>()
   private readonly metricRenderSources: Record<DocumentRenderSource, number> = {
     memory: 0,
     indexeddb: 0,
@@ -1361,6 +1417,7 @@ export class DocumentActivationManager {
             }
             recoveryKey = recovery.key
             await this.cache.putRecovery(recovery)
+            this.recoveriesChanged(normalized.userId, normalized.graphId)
           }
         }
         await this.cache.delete(normalized)
@@ -1382,10 +1439,31 @@ export class DocumentActivationManager {
       })
     }
 
+    const rebindListeners = new Set<(incarnation: string) => void>()
+    // The note is this client's own lifetime under the identity it minted: take it, keep every local change
+    // (the same Yjs document; the cell's update merges in), re-join the room under it once permitted.
+    const rebind = (next: string, update: Uint8Array | null): void => {
+      if (disposed || conflicted || incarnation === next) return
+      if (update) {
+        try { Y.applyUpdate(doc, update, CACHE_APPLY_ORIGIN) } catch { /* the room's sync brings it */ }
+      }
+      incarnation = next
+      this.tombstones.delete(encoded)
+      if (permitSettled) {
+        permittedIncarnation = next
+        liveUnfenced = false
+        for (const listener of [...rebindListeners]) {
+          try { listener(next) } catch { /* the listener's fault is its own */ }
+        }
+      }
+      if (rendered) schedulePersist(synchronized ? 'live' : 'offline')
+    }
+
     const binding: ActiveDocumentBinding = {
       identity: normalized,
       quarantine: reason => quarantine(reason, true),
       discard: reason => { void quarantine(reason, false) },
+      rebind,
     }
     const bindings = this.activeBindings.get(encoded) ?? new Set<ActiveDocumentBinding>()
     bindings.add(binding)
@@ -1467,6 +1545,22 @@ export class DocumentActivationManager {
       validationAbort.signal.addEventListener('abort', () => resolve(), { once: true })
     })
 
+    // This client's own create, still unconfirmed by the cell, and the cached record is that create's
+    // provisional copy (not some other lifetime of the same id).
+    const ownUnconfirmedCreate = (): UnconfirmedCreation | undefined => {
+      const creation = this.unconfirmedCreations.get(encoded)
+      return creation && cacheHit?.record.incarnation === creation.incarnation ? creation : undefined
+    }
+
+    // Wait for the cell to confirm the create before reading the document from it, however long the create
+    // takes: a read while it is in flight can only say "not there yet", and a read inside the create's window
+    // can make the engine mint an identity of its own, which then fences the create out. The source mirror keeps retrying delivery while the create is pending;
+    // until it lands the note stays editable from its provisional copy, its edits kept as offline work.
+    const waitForCreateConfirmation = (creation: UnconfirmedCreation): Promise<void> => new Promise(resolve => {
+      void creation.settled.then(resolve)
+      validationAbort.signal.addEventListener('abort', () => resolve(), { once: true })
+    })
+
     ensureFenceMonitor = (): void => {
       if (
         fenceMonitorRunning
@@ -1517,6 +1611,10 @@ export class DocumentActivationManager {
               incarnation = remote.incarnation
               schedulePersist(synchronized ? 'live' : 'offline')
             } else if (remote.incarnation !== permittedIncarnation) {
+              if (this.isOwnIncarnation(encoded, remote.incarnation)) {
+                rebind(remote.incarnation, remote.update)
+                break
+              }
               await quarantine('replaced', true)
               break
             }
@@ -1527,6 +1625,7 @@ export class DocumentActivationManager {
             if (isNotFound(error)) {
               if (permittedIncarnation === null && !rendered) continue
               if (synchronized && permittedIncarnation === null) continue
+              if (ownUnconfirmedCreate()) continue
               await quarantine('deleted', true)
               break
             }
@@ -1546,6 +1645,11 @@ export class DocumentActivationManager {
         return
       }
       while (!disposed && !conflicted) {
+        const pendingCreate = ownUnconfirmedCreate()
+        if (pendingCreate) {
+          await waitForCreateConfirmation(pendingCreate)
+          if (disposed || conflicted) return
+        }
         let remote: DocumentRemoteSnapshot
         try {
           remote = await this.fetchSnapshot(
@@ -1556,6 +1660,9 @@ export class DocumentActivationManager {
         } catch (error) {
           if (disposed || conflicted || isAbort(error)) return
           if (isNotFound(error)) {
+            // A document this client created and the cell has not yet shown: not there yet, not deleted.
+            // It stays editable from its provisional copy and connects once the cell confirms it.
+            if (ownUnconfirmedCreate()) continue
             if (cacheHit || rendered) {
               await quarantine('deleted', true)
               return
@@ -1600,6 +1707,13 @@ export class DocumentActivationManager {
           return
         }
         if (cacheHit && (!incarnation || incarnation !== remote.incarnation)) {
+          if (incarnation && this.isOwnIncarnation(encoded, remote.incarnation)) {
+            // This client's own create, its identity adopted by the cell over a foreign one: not a replacement.
+            rebind(remote.incarnation, normalizedUpdate)
+            settlePermit({ status: 'allowed', incarnation: remote.incarnation })
+            ensureFenceMonitor()
+            return
+          }
           await quarantine(incarnation ? 'replaced' : 'unfenced', true)
           return
         }
@@ -1608,6 +1722,7 @@ export class DocumentActivationManager {
         // testimony. A prior binding may remain quarantined, but a fresh open
         // can now attach to this exact replacement authority.
         this.tombstones.delete(encoded)
+        this.confirmCreation(encoded)
         incarnation = remote.incarnation
         if (!rendered) {
           const snapshotRecord = this.record(
@@ -1669,6 +1784,10 @@ export class DocumentActivationManager {
       renderSource,
       state: activationState.source,
       connectionPermit,
+      onRebind: (listener: (incarnation: string) => void): (() => void) => {
+        rebindListeners.add(listener)
+        return () => { rebindListeners.delete(listener) }
+      },
       flush,
       dispose: (): void => {
         if (disposed) return
@@ -1699,6 +1818,7 @@ export class DocumentActivationManager {
     const normalized = this.normalizedKey(key)
     const encoded = documentActivationKey(normalized)
     this.tombstones.add(encoded)
+    this.confirmCreation(encoded)
     if (this.currentPreparation?.key === encoded) this.cancelPreparation()
     for (const binding of this.activeBindings.get(encoded) ?? []) {
       binding.discard('deleted')
@@ -1716,6 +1836,9 @@ export class DocumentActivationManager {
     this.cancelPreparation()
     if (this.currentScope?.userId === normalizedUser) this.currentScope = null
     this.forgetNavigation(normalizedUser)
+    for (const encoded of [...this.unconfirmedCreations.keys()]) {
+      if ((JSON.parse(encoded) as readonly string[])[0] === normalizedUser) this.confirmCreation(encoded)
+    }
     // Active Y.Docs are just as user-scoped as their IndexedDB records. Lock
     // and discard them before a hosted auth provider can rotate credentials;
     // they must never reconnect under the next human identity.
@@ -1763,6 +1886,12 @@ export class DocumentActivationManager {
         graphId: normalizedGraph,
         documentId,
       }))
+    }
+    // A note this client created and the cell has not yet shown is absent from a listing made before its
+    // create landed. That absence is not a deletion: keep it (and its provisional copy) until the cell shows it.
+    for (const encoded of this.unconfirmedCreations.keys()) {
+      const [user, graph, documentId] = JSON.parse(encoded) as [string, string, string]
+      if (user === normalizedUser && graph === normalizedGraph) retained.add(documentId)
     }
     const preparation = this.currentPreparation
     if (
@@ -1862,15 +1991,26 @@ export class DocumentActivationManager {
           replaced += 1
           const bindings = [...(this.activeBindings.get(encoded) ?? [])]
           if (bindings.length > 0) {
-            await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
-          } else {
-            if (existing.record.authority === 'offline') {
-              await this.cache.putRecovery({
-                ...recoveryFromCache(existing.record, 'replaced', this.now()),
-                relatedOperationIds: await this.resolveRelatedOperations(key, existing.record.incarnation),
-              })
+            if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+              // This client's own lifetime, adopted by the cell: rebind, keep the local copy's changes.
+              Y.applyUpdate(probe, existing.record.update)
+              for (const binding of bindings) binding.rebind(snapshot.incarnation, snapshot.update)
+            } else {
+              await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
             }
-            await this.cache.delete(key)
+          } else {
+            if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+              // This client's own lifetime, adopted by the cell: its cached changes carry over.
+              Y.applyUpdate(probe, existing.record.update)
+            } else {
+              if (existing.record.authority === 'offline') {
+                await this.cache.putRecovery({
+                  ...recoveryFromCache(existing.record, 'replaced', this.now()),
+                  relatedOperationIds: await this.resolveRelatedOperations(key, existing.record.incarnation),
+                })
+              }
+              await this.cache.delete(key)
+            }
           }
         } else if (sameIncarnation && existing) {
           Y.applyUpdate(probe, existing.record.update)
@@ -1884,6 +2024,7 @@ export class DocumentActivationManager {
           snapshot.incarnation,
         ))
         this.tombstones.delete(encoded)
+        this.confirmCreation(encoded)
         imported += 1
       } finally {
         probe.destroy()
@@ -1895,7 +2036,50 @@ export class DocumentActivationManager {
       normalizedGraph,
       snapshots.map(snapshot => snapshot.documentId),
     )
+    await this.settleParkedCopies(normalizedUser, normalizedGraph, snapshots)
     return { imported, mergedOffline, replaced, pruned }
+  }
+
+  /**
+   * A parked copy of a note the cell carries again is settled. An empty copy (no text) is deleted, whatever
+   * lifetime it was parked from (the engine may since have adopted this client's identity over a foreign one).
+   * A copy whose every change the note already holds (the same Yjs history: nothing in it is missing from the
+   * note) is marked reapplied (kept, greyed). A copy holding edits the note does not have stays as it is, for
+   * the person to act on.
+   */
+  private async settleParkedCopies(
+    userId: string,
+    graphId: string,
+    snapshots: readonly CompleteDocumentMirrorSnapshot[],
+  ): Promise<void> {
+    let parked: readonly DocumentRecoveryRecord[]
+    try {
+      parked = (await this.cache.listUserRecoveries(userId)).filter(record =>
+        record.graphId === graphId && (record.reappliedAt ?? null) === null)
+    } catch {
+      return
+    }
+    if (parked.length === 0) return
+    const live = new Map(snapshots.map(snapshot => [snapshot.documentId, snapshot]))
+    let changed = false
+    for (const record of parked) {
+      const snapshot = live.get(record.documentId)
+      if (!snapshot) continue
+      try {
+        if (!recoveryHasText(record.update)) {
+          // Nothing a person wrote is in it, and the note is there: whatever lifetime it was parked from (the
+          // engine may since have adopted this client's identity over a foreign one), there is nothing to keep.
+          await this.cache.deleteRecovery(record.key)
+          changed = true
+        } else if (isEmptyUpdate(Y.diffUpdate(record.update, Y.encodeStateVectorFromUpdate(snapshot.update)))) {
+          await this.cache.markRecoveryReapplied(record.key, this.now())
+          changed = true
+        }
+      } catch (error) {
+        this.emit({ type: 'cache-error', key: record, operation: 'write', error })
+      }
+    }
+    if (changed) this.recoveriesChanged(userId, graphId)
   }
 
   /**
@@ -1903,6 +2087,54 @@ export class DocumentActivationManager {
    * is the complete graph membership set. Used by offline document creation;
    * the next complete source epoch performs the ordinary merge-and-prune pass.
    */
+  /**
+   * The cell has settled this client's create of the document minted under `incarnation` (its push receipt
+   * says applied, or lost for good): reads of it now tell the truth, so a binding waiting on the create may read.
+   * Needed beside the complete-listing confirmation because a complete pull can be refused (a graph too
+   * large for one transfer) while pushes still land.
+   */
+  confirmCreated(key: DocumentActivationKey, incarnation: string): void {
+    const encoded = documentActivationKey(this.normalizedKey(key))
+    this.ownIncarnations.set(encoded, incarnation)
+    if (this.unconfirmedCreations.get(encoded)?.incarnation === incarnation) this.confirmCreation(encoded)
+  }
+
+  /**
+   * A create this client queued in an earlier page life and has not delivered yet (the source mirror finds it
+   * in its durable outbox when it opens). The set of unconfirmed creates is in memory; without this a reload
+   * before delivery would let a listing that does not carry the note yet prune or park it.
+   */
+  /**
+   * Hear when this manager adds, settles or removes parked copies of a graph's notes (a quarantine parks one; a
+   * listing that carries the note again settles it). The parked-work view reads `userRecoveries` again on it:
+   * neither change moves any source-mirror counter.
+   */
+  subscribeRecoveries(listener: (userId: string, graphId: string) => void): () => void {
+    this.recoveryListeners.add(listener)
+    return () => { this.recoveryListeners.delete(listener) }
+  }
+
+  private recoveriesChanged(userId: string, graphId: string): void {
+    for (const listener of [...this.recoveryListeners]) {
+      try { listener(userId, graphId) } catch { /* a listener's fault is its own */ }
+    }
+  }
+
+  /** This client minted `incarnation` for its own create of the note (the source mirror's outbox says so). */
+  rememberOwnIncarnation(key: DocumentActivationKey, incarnation: string): void {
+    this.ownIncarnations.set(documentActivationKey(this.normalizedKey(key)), incarnation)
+  }
+
+  private isOwnIncarnation(encoded: string, incarnation: string | null): boolean {
+    return incarnation !== null && this.ownIncarnations.get(encoded) === incarnation
+  }
+
+  rememberUnconfirmedCreate(key: DocumentActivationKey, incarnation: string): void {
+    const encoded = documentActivationKey(this.normalizedKey(key))
+    this.ownIncarnations.set(encoded, incarnation)
+    if (!this.unconfirmedCreations.has(encoded)) this.unconfirmedCreations.set(encoded, unconfirmedCreation(incarnation))
+  }
+
   async importMirrorDocument(
     userId: string,
     graphId: string,
@@ -1928,7 +2160,13 @@ export class DocumentActivationManager {
         replaced = 1
         const bindings = [...(this.activeBindings.get(encoded) ?? [])]
         if (bindings.length > 0) {
-          await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
+          if (this.isOwnIncarnation(encoded, snapshot.incarnation)) {
+            // This client's own lifetime, adopted by the cell: rebind, keep the local copy's changes.
+            Y.applyUpdate(probe, existing.record.update)
+            for (const binding of bindings) binding.rebind(snapshot.incarnation, snapshot.update)
+          } else {
+            await Promise.all(bindings.map(binding => binding.quarantine('replaced')))
+          }
         } else {
           if (existing.record.authority === 'offline') {
             await this.cache.putRecovery({
@@ -1949,6 +2187,13 @@ export class DocumentActivationManager {
         snapshot.incarnation,
       ))
       this.tombstones.delete(encoded)
+      // A fresh provisional lifetime: the cell has not seen it yet. (The same lifetime imported again keeps
+      // whatever the cell has already confirmed.)
+      if (!sameIncarnation) {
+        this.unconfirmedCreations.get(encoded)?.settle()
+        this.unconfirmedCreations.set(encoded, unconfirmedCreation(snapshot.incarnation))
+      }
+      this.ownIncarnations.set(encoded, snapshot.incarnation)
       return { imported: 1, mergedOffline, replaced, pruned: 0 }
     } finally {
       probe.destroy()
@@ -2054,6 +2299,14 @@ export class DocumentActivationManager {
       graphId: normalizedPart(key.graphId, 'graphId'),
       documentId: normalizedPart(key.documentId, 'documentId'),
     }
+  }
+
+  /** The cell has shown this document (or it is gone from this client): it is no longer an unconfirmed create. */
+  private confirmCreation(encoded: string): void {
+    const creation = this.unconfirmedCreations.get(encoded)
+    if (!creation) return
+    this.unconfirmedCreations.delete(encoded)
+    creation.settle()
   }
 
   private record(

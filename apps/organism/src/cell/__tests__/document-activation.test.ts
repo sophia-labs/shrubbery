@@ -778,6 +778,379 @@ describe('DocumentActivationManager', () => {
   })
 })
 
+describe('a document this client created and has not yet seen on the cell', () => {
+  const notFound = () => Object.assign(new Error('document not found'), { status: 404 })
+  const empty = () => {
+    const doc = new Y.Doc()
+    const update = Y.encodeStateAsUpdate(doc)
+    doc.destroy()
+    return update
+  }
+
+  it('is not "deleted remotely" when the cell answers 404 before the create has landed; it connects once it has', async () => {
+    let created = false
+    const fetchSnapshot = vi.fn(async () => {
+      if (!created) throw notFound()
+      return { update: updateWithText('created on the cell'), incarnation: 'incarnation-new' }
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    // What the source mirror does for a create it has queued but not delivered.
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+
+    // The create is still in flight (the cell would answer 404): no conflict, no read.
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(activation.state.get().conflict).toBeNull()
+
+    // The create lands, and the cell's complete listing says so.
+    created = true
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: updateWithText('created on the cell') },
+    ])
+    await expect(activation.connectionPermit).resolves.toEqual({
+      status: 'allowed',
+      incarnation: 'incarnation-new',
+    })
+    expect(activation.state.get().conflict).toBeNull()
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('is not deleted by a complete listing that the cell made before the create landed', async () => {
+    const storage = new MemoryDocumentActivationStorage()
+    let landed = false
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => {
+        if (!landed) throw notFound()
+        return { update: empty(), incarnation: 'incarnation-new' }
+      },
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+
+    // A pull that began before the create was delivered: the listing does not carry the new note yet.
+    const other = { ...KEY, documentId: 'doc-other' }
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: other.documentId, incarnation: 'incarnation-other', update: updateWithText('other') },
+    ])
+    expect(activation.state.get().conflict).toBeNull()
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(await storage.get(documentActivationKey(KEY))).toBeDefined()
+
+    // The next listing carries it: it connects.
+    landed = true
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: other.documentId, incarnation: 'incarnation-other', update: updateWithText('other') },
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: empty() },
+    ])
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: 'incarnation-new' })
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('connects once its push receipt confirms the create, even when no complete listing can be pulled', async () => {
+    const fetchSnapshot = vi.fn(async () => ({ update: empty(), incarnation: 'incarnation-new' }))
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+
+    // A receipt for another lifetime of the id confirms nothing.
+    manager.confirmCreated(KEY, 'incarnation-other')
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+
+    manager.confirmCreated(KEY, 'incarnation-new')
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: 'incarnation-new' })
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('does not read the cell for it until the create is confirmed, however long that takes, so no read can race the create', async () => {
+    const fetchSnapshot = vi.fn(async () => {
+      throw notFound()
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await activation.whenEditable
+    // Far past any retry interval (25 ms here): a slow create must not be read while it is in flight.
+    await new Promise(resolve => setTimeout(resolve, 600))
+    expect(fetchSnapshot).not.toHaveBeenCalled()
+    expect(activation.state.get().phase).toBe('offline-clean')
+
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('once the cell has shown it exists, a later 404 is a remote deletion again', async () => {
+    let exists = true
+    const fetchSnapshot = vi.fn(async () => {
+      if (!exists) throw notFound()
+      return { update: updateWithText('created on the cell'), incarnation: 'incarnation-new' }
+    })
+    const manager = new DocumentActivationManager({
+      storage: new MemoryDocumentActivationStorage(),
+      fetchSnapshot,
+      validationRetryMs: 25,
+    })
+    await manager.importMirrorDocument(KEY.userId, KEY.graphId, {
+      documentId: KEY.documentId,
+      incarnation: 'incarnation-new',
+      update: empty(),
+    })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: 'incarnation-new', update: updateWithText('created on the cell') },
+    ])
+    const first = new Y.Doc()
+    const firstActivation = manager.activateVisible(KEY, first, new Promise<void>(() => {}))
+    await expect(firstActivation.connectionPermit).resolves.toEqual({
+      status: 'allowed',
+      incarnation: 'incarnation-new',
+    })
+    firstActivation.dispose()
+    first.destroy()
+
+    // Another client deletes it; this client opens it again from its cache.
+    exists = false
+    const second = new Y.Doc()
+    const secondActivation = manager.activateVisible(KEY, second, new Promise<void>(() => {}))
+    await expect(secondActivation.connectionPermit).resolves.toEqual({
+      status: 'conflict',
+      reason: 'deleted',
+    })
+    expect(secondActivation.state.get().conflict).toBe('deleted')
+    secondActivation.dispose()
+    second.destroy()
+  })
+
+  it('a cached document this session never created still reads a 404 as a remote deletion', async () => {
+    const storage = new MemoryDocumentActivationStorage()
+    await storage.put(record(KEY, updateWithText('seen on the cell before'), 'live'))
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => { throw notFound() },
+      validationRetryMs: 25,
+    })
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    await expect(activation.connectionPermit).resolves.toEqual({
+      status: 'conflict',
+      reason: 'deleted',
+    })
+    expect(activation.state.get()).toMatchObject({ phase: 'conflict', conflict: 'deleted' })
+    activation.dispose()
+    doc.destroy()
+  })
+})
+
+describe('the cell adopts the identity this client minted for its own create', () => {
+  const FOREIGN = 'incarnation-foreign'
+  const MINE = 'incarnation-mine'
+  const OTHER = 'incarnation-someone-else'
+
+  async function liveUnderForeign(remoteIncarnation: () => string) {
+    const storage = new MemoryDocumentActivationStorage()
+    await storage.put({ ...record(KEY, updateWithText('typed under the foreign identity'), 'live'), incarnation: FOREIGN })
+    const manager = new DocumentActivationManager({
+      storage,
+      fetchSnapshot: async () => ({ update: updateWithText(''), incarnation: remoteIncarnation() }),
+      validationRetryMs: 25,
+    })
+    manager.rememberOwnIncarnation(KEY, MINE)
+    const doc = new Y.Doc()
+    const activation = manager.activateVisible(KEY, doc, new Promise<void>(() => {}))
+    return { storage, manager, doc, activation }
+  }
+
+  it('an open note whose identity moves to the one this client minted is rebound, not replaced', async () => {
+    const { manager, doc, activation } = await liveUnderForeign(() => FOREIGN)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: FOREIGN })
+    const rebound: string[] = []
+    activation.onRebind(next => { rebound.push(next) })
+    doc.getText('body').insert(doc.getText('body').length, ' +local')
+
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: MINE, update: updateWithText('') },
+    ])
+    expect(rebound).toEqual([MINE])
+    expect(activation.state.get().conflict).toBeNull()
+    expect(activation.state.get().phase).not.toBe('conflict')
+    expect(doc.getText('body').toString()).toContain('typed under the foreign identity +local')
+    expect(await manager.recoveries(KEY)).toEqual([])
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('any other change of identity is still a replacement', async () => {
+    const { manager, doc, activation } = await liveUnderForeign(() => FOREIGN)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: FOREIGN })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: KEY.documentId, incarnation: OTHER, update: updateWithText('') },
+    ])
+    expect(activation.state.get().conflict).toBe('replaced')
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('opening a note cached under the foreign identity after the cell adopted this client\'s: permitted under it', async () => {
+    const { activation, doc } = await liveUnderForeign(() => MINE)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'allowed', incarnation: MINE })
+    expect(activation.state.get().conflict).toBeNull()
+    expect(doc.getText('body').toString()).toContain('typed under the foreign identity')
+    activation.dispose()
+    doc.destroy()
+  })
+
+  it('opening a note cached under one identity when the cell has another that is not this client\'s: replaced', async () => {
+    const { activation, doc } = await liveUnderForeign(() => OTHER)
+    await expect(activation.connectionPermit).resolves.toEqual({ status: 'conflict', reason: 'replaced' })
+    activation.dispose()
+    doc.destroy()
+  })
+})
+
+describe('parked copies of a note the cell carries again', () => {
+  function editorUpdate(text: string, base?: Uint8Array): Uint8Array {
+    const doc = new Y.Doc()
+    if (base) Y.applyUpdate(doc, base)
+    const paragraph = new Y.XmlElement('paragraph')
+    if (text) paragraph.insert(0, [new Y.XmlText(text)])
+    doc.getXmlFragment('default').push([paragraph])
+    const update = Y.encodeStateAsUpdate(doc)
+    doc.destroy()
+    return update
+  }
+
+  async function parkedWith(update: Uint8Array, incarnation: string, documentId: string) {
+    const storage = new MemoryDocumentActivationStorage()
+    const key = { ...KEY, documentId }
+    await storage.putRecovery(recoveryRecord(key, update, { incarnation, reason: 'deleted', recoveredAt: 5 }))
+    return { storage, key, manager: new DocumentActivationManager({ storage }) }
+  }
+
+  it('deletes an empty parked copy once the listing carries the note under the identity it was parked with', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-mine', 'doc-empty')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('anything') },
+    ])
+    expect(await manager.recoveries(key)).toEqual([])
+  })
+
+  it('marks a parked copy reapplied when the note already holds every change in it', async () => {
+    const parked = editorUpdate('my offline words')
+    const { manager, key } = await parkedWith(parked, 'incarnation-mine', 'doc-held')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: editorUpdate('and more', parked) },
+    ])
+    const [record] = await manager.recoveries(key)
+    expect(record?.reappliedAt).toBeTypeOf('number')
+  })
+
+  it('keeps a parked copy holding edits the note does not have, untouched, for the person to act on', async () => {
+    const { manager, key } = await parkedWith(editorUpdate('words only here'), 'incarnation-mine', 'doc-diverged')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: editorUpdate('the note itself') },
+    ])
+    const [record] = await manager.recoveries(key)
+    expect(record).toBeDefined()
+    expect(record?.reappliedAt ?? null).toBeNull()
+  })
+
+  it('tells subscribers when it settles parked copies, so the parked-work view can read them again', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-mine', 'doc-heard')
+    const heard: string[] = []
+    const stop = manager.subscribeRecoveries((userId, graphId) => { heard.push(`${userId}/${graphId}`) })
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('anything') },
+    ])
+    expect(heard).toEqual([`${KEY.userId}/${KEY.graphId}`])
+    // Nothing left to settle: no second notice.
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('anything') },
+    ])
+    expect(heard).toHaveLength(1)
+    stop()
+  })
+
+  it('leaves a parked copy with text from another lifetime alone', async () => {
+    const { manager, key } = await parkedWith(editorUpdate('words of the old life'), 'incarnation-old', 'doc-other-life')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-new', update: updateWithText('replacement') },
+    ])
+    const [record] = await manager.recoveries(key)
+    expect(record).toBeDefined()
+    expect(record?.reappliedAt ?? null).toBeNull()
+  })
+
+  it('marks reapplied a parked copy of another lifetime whose changes the note already holds (identity adopted, content kept)', async () => {
+    const parked = editorUpdate('typed under the foreign identity')
+    const { manager, key } = await parkedWith(parked, 'incarnation-foreign', 'doc-adopted-text')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: editorUpdate('and later', parked) },
+    ])
+    const [record] = await manager.recoveries(key)
+    expect(record?.reappliedAt).toBeTypeOf('number')
+  })
+
+  it('deletes an empty parked copy of another lifetime once the note is there (a foreign identity since adopted)', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-foreign', 'doc-adopted')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [
+      { documentId: key.documentId, incarnation: 'incarnation-mine', update: updateWithText('the note') },
+    ])
+    expect(await manager.recoveries(key)).toEqual([])
+  })
+
+  it('keeps an empty parked copy while the note is absent from the listing', async () => {
+    const { manager, key } = await parkedWith(editorUpdate(''), 'incarnation-mine', 'doc-absent')
+    await manager.importCompleteMirror(KEY.userId, KEY.graphId, [])
+    expect(await manager.recoveries(key)).toHaveLength(1)
+  })
+})
+
 describe('document cache persistence timing', () => {
   class CountingStorage extends MemoryDocumentActivationStorage {
     puts = 0

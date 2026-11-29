@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { installCommand, resolveConfig } from '../src/config.ts'
+import { BROCHURES, HERO_VARIANTS } from '../src/content.ts'
+import { bodyHtml, escapeHtml } from '../src/page.ts'
+import { APP_DIR, SCRIPT_FILE, checkInstallScript, readPin, sha256 } from '../scripts/install-script.ts'
+
+const rawConfig = JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8'))
+
+describe('the install script', () => {
+  it('is the pinned sophia-mcp script, byte for byte', () => {
+    const script = checkInstallScript()
+    expect(script.sha256).toBe(readPin().sha256)
+    expect(script.sha256).toBe(sha256(readFileSync(SCRIPT_FILE)))
+  })
+
+  it('is refused when SOPHIA_MCP_DIR holds a different script', () => {
+    // A directory whose scripts/install.sh is not ours: this app's own scripts/ has none, so point at a fixture.
+    const dir = join(APP_DIR, 'tests', 'fixtures', 'other-mcp')
+    expect(() => checkInstallScript({ SOPHIA_MCP_DIR: dir })).toThrow(/differs from/)
+  })
+
+  it('matches the sophia-mcp checkout named by SOPHIA_MCP_DIR, when one is named', () => {
+    if (!process.env.SOPHIA_MCP_DIR) return
+    expect(() => checkInstallScript()).not.toThrow()
+  })
+})
+
+describe('the config', () => {
+  it('derives the install command from the one URL', () => {
+    const config = resolveConfig(rawConfig, { SITE_INSTALL_URL: 'https://example.org/i.sh' })
+    expect(installCommand(config)).toBe('curl -fsSL https://example.org/i.sh | sh')
+  })
+
+  it('leaves the license line off by default', () => {
+    const config = resolveConfig(rawConfig)
+    expect(config.licenseLine).toBeNull()
+    const html = bodyHtml(config, checkInstallScript())
+    expect(html).not.toMatch(/licen[cs]e/i)
+    expect(html).not.toContain('PolyForm')
+    expect(html).not.toContain('MIT')
+  })
+
+  it('prints a license line only when one is configured', () => {
+    const config = resolveConfig(rawConfig, { SITE_LICENSE_LINE: 'A license line' })
+    expect(bodyHtml(config, checkInstallScript())).toContain('<span class="license">A license line</span>')
+  })
+
+  it('refuses a non-https install URL', () => {
+    expect(() => resolveConfig(rawConfig, { SITE_INSTALL_URL: 'http://example.org/i.sh' })).toThrow(/https/)
+  })
+})
+
+describe('the page without script', () => {
+  const config = resolveConfig(rawConfig)
+  const script = checkInstallScript()
+  const html = bodyHtml(config, script)
+
+  it('carries the install command and the sha256 as text', () => {
+    expect(html).toContain(`<code>${escapeHtml(installCommand(config))}</code>`)
+    expect(html).toContain(script.sha256)
+    expect(html).toContain('href="/install.sh"')
+  })
+
+  it('says nothing of a hosted service', () => {
+    // Grapevine's state today names what it was built as; that is history, not a service on offer.
+    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/built and tested against Zulip as a hosted edge/g, 'built and tested')
+    for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
+      expect(text).not.toMatch(word)
+    }
+  })
+})
+
+describe('the brochures', () => {
+  const script = checkInstallScript()
+
+  it('has a state line for every brochure, and site.config.json names each one', () => {
+    expect(Object.keys(rawConfig.states).sort()).toEqual(BROCHURES.map((b) => b.id).sort())
+    for (const b of BROCHURES) expect(b.state.length).toBeGreaterThan(0)
+  })
+
+  it('says by default that the CLI is unreleased and Grapevine is not bundled', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    expect(html).toContain('sophia is not yet in a published release')
+    expect(html).toContain('Not yet in the engine bundle.')
+  })
+
+  it('flips a state line with one config value', () => {
+    const html = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, engine: 'A line of its own.' } }), script)
+    expect(html).toContain('A line of its own.')
+    const released = bodyHtml(resolveConfig(rawConfig, { SITE_RELEASE_VERSION: '0.7.0' }), script)
+    expect(released).toContain('Released: sophia 0.7.0')
+    expect(released).not.toContain('not yet in a published release')
+  })
+
+  it('marks every service BYOK and says what to bring, spelling the term out once', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    for (const b of BROCHURES.filter((x) => x.group === 'service')) expect(b.bring).toBeTruthy()
+    expect(html.match(/bring your own key \(BYOK\)/g)?.length).toBe(1)
+    expect(html.match(/class="badge"/g)?.length).toBe(BROCHURES.filter((x) => x.group === 'service').length)
+  })
+
+  it('links each brochure to a configured link, and every anchor in the nav exists', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    for (const m of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${m[1]}"`)
+  })
+})
+
+describe('Grapevine', () => {
+  const script = checkInstallScript()
+  const today = bodyHtml(resolveConfig(rawConfig), script)
+  const shipped = bodyHtml(resolveConfig({ ...rawConfig, states: { ...rawConfig.states, grapevine: 'bundled' } }), script)
+
+  it('says today only that a local version is in progress', () => {
+    expect(today).toContain('the local version, with its own Matrix server running beside the engine, is in progress')
+    expect(today).toContain('built and tested against Zulip as a hosted edge')
+    expect(today).toContain('Not yet in the engine bundle.')
+    expect(today).not.toContain('an agent you mention answers')
+  })
+
+  it('switches to the words for the day it ships with one value', () => {
+    expect(shipped).toContain('a Matrix server that runs on your own machine beside your Sophia')
+    expect(shipped).toContain('from the Matrix client you already use')
+    expect(shipped).toContain('Messages in the rooms you choose become memory in your graph')
+    expect(shipped).toContain('an agent you mention answers in the thread')
+    expect(shipped).toContain('In the engine bundle, off until you turn it on.')
+    expect(shipped).not.toContain('Not yet in the engine bundle.')
+    expect(shipped).not.toContain('is in progress')
+  })
+})
+
+describe('Grapevine, what you bring', () => {
+  const script = checkInstallScript()
+  for (const [name, states] of [['today', rawConfig.states], ['shipped', { ...rawConfig.states, grapevine: 'bundled' }]] as const) {
+    it(`asks only for a model key (${name})`, () => {
+      const html = bodyHtml(resolveConfig({ ...rawConfig, states }), script)
+      const card = html.slice(html.indexOf('id="grapevine"'), html.indexOf('</article>', html.indexOf('id="grapevine"')))
+      expect(card).toContain('A model provider key')
+      for (const gone of [/organi[sz]ation/i, /bot/i, /API key/, /does not host/i, /already run/i, /Zulip Cloud/, /phone/i, /mobile/i, /Synapse|Conduit|conduwuit|Dendrite|Tuwunel/i]) expect(card).not.toMatch(gone)
+    })
+  }
+
+  it('prints a Needs line only when one is configured', () => {
+    const none = bodyHtml(resolveConfig(rawConfig), script)
+    expect(none).not.toContain('class="needs"')
+    const some = bodyHtml(resolveConfig({ ...rawConfig, requirements: { grapevine: 'A requirements line.' } }), script)
+    expect(some).toContain('<p class="needs"><span class="state-label">Needs</span> A requirements line.</p>')
+  })
+})

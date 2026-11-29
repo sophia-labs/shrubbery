@@ -2366,4 +2366,8 @@ export const en = {
   'trace.orphanTag': 'orphan',
   'trace.hoverHint': 'Hover over or focus a span for its details.',
   'trace.topSelf': 'Where the time went (self time)',
+  'code.copied': 'Copied',
+  'code.copyLabel': 'Copy: {label}',
+  'code.selected': 'Selected: press Ctrl+C or ⌘C to copy',
+  'code.code': 'Code',
 } as const

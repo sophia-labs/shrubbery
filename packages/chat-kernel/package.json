@@ -6,7 +6,9 @@
   "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./sandbox-adapter": "./src/sandbox-adapter.ts",
+    "./turn-changes": "./src/turn-changes.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

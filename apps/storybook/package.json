@@ -25,6 +25,7 @@
     "@shrubbery/chat-kernel": "workspace:*",
     "@shrubbery/components": "workspace:*",
     "@shrubbery/editor-kernel": "workspace:*",
+    "@shrubbery/grapevine": "workspace:*",
     "@shrubbery/nucleus": "workspace:*",
     "@shrubbery/organism": "workspace:*",
     "@shrubbery/render": "workspace:*",
