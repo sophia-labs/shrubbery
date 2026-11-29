@@ -74,9 +74,14 @@ export class GvSessionHeader extends SkinAware(LitElement) {
     .state[data-state='stopped'] .dot { border-radius: 2px; background: currentColor; }
     @keyframes pulse { 50% { opacity: 0.45; } }
     .summary { display: none; align-items: center; gap: 8px; min-height: 36px; width: 100%; text-align: left; background: var(--mn-color-surface-raised, #fff); }
-    .summary .marks { display: inline-flex; }
-    .summary .marks gv-agent-mark + gv-agent-mark { margin-left: -6px; }
-    .summary .what { flex: 1; min-width: 0; font-size: var(--mn-text-xs, 12px); }
+    .summary .chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+    .mini { display: inline-flex; align-items: center; gap: 5px; font-size: var(--mn-text-xs, 12px); white-space: nowrap; }
+    .mini-name { font-weight: 600; }
+    .turns { color: var(--mn-color-text-tertiary, #6b746e); font-variant-numeric: tabular-nums; }
+    .turns[data-level='nearly'] { color: var(--mn-color-text-warning, #7a5412); font-weight: 600; }
+    .turns[data-level='spent'] { color: var(--mn-color-text-danger, #a3302a); font-weight: 600; }
+    header[data-many] .summary { display: flex; }
+    header[data-many] .sessions:not([data-open]) { display: none; }
     .summary .chev { transition: transform var(--mn-transition-fast, 120ms ease); }
     .summary[aria-expanded='true'] .chev { transform: rotate(90deg); }
     @container (max-width: 560px) {
@@ -106,7 +111,7 @@ export class GvSessionHeader extends SkinAware(LitElement) {
     </li>`
   }
 
-  /** The one line a narrow pane shows: the agents' faces, what runs, and the tightest budget. */
+  /** One line of chips (face, name, state, turns) shown in place of the strips when a thread has three or more agents, or on a narrow pane. */
   private summary(sessions: readonly GvSession[]): TemplateResult {
     const dir = this.directory!
     const order: GvSessionState[] = ['running', 'stopped', 'idle', 'dormant']
@@ -114,9 +119,15 @@ export class GvSessionHeader extends SkinAware(LitElement) {
     const states = counts.length === 1 ? `all ${STATE_WORDS[counts[0]![0]].label.toLowerCase()}` : counts.map(([st, n]) => `${n} ${STATE_WORDS[st].label.toLowerCase()}`).join(', ')
     const levels = sessions.map(s => readBudget(s.budget).level)
     const budgetWord = levels.includes('spent') ? ' · budget spent' : levels.includes('nearly') ? ' · budget nearly spent' : ''
-    return html`<button class="summary" type="button" aria-expanded=${String(this.sessionsOpen)} aria-controls="sessions" @click=${() => { this.sessionsOpen = !this.sessionsOpen }}>
-      <span class="marks" aria-hidden="true">${sessions.map(s => html`<gv-agent-mark size="xs" .agent=${agentByUri(dir, s.agentUri)}></gv-agent-mark>`)}</span>
-      <span class="what">${sessions.length} ${sessions.length === 1 ? 'agent' : 'agents'} · ${states}${budgetWord}</span>
+    return html`<button class="summary" type="button" aria-expanded=${String(this.sessionsOpen)} aria-controls="sessions"
+        aria-label=${`${sessions.length} ${sessions.length === 1 ? 'agent' : 'agents'}: ${states}${budgetWord}. ${this.sessionsOpen ? 'Hide' : 'Show'} their sessions`}
+        @click=${() => { this.sessionsOpen = !this.sessionsOpen }}>
+      <span class="chips" aria-hidden="true">${sessions.map(s => {
+        const a = agentByUri(dir, s.agentUri)
+        const r = readBudget(s.budget)
+        return html`<span class="mini"><gv-agent-mark size="xs" .agent=${a}></gv-agent-mark><span class="mini-name">${a?.displayName ?? ''}</span>
+          <span class="state" data-state=${s.state}><span class="dot"></span></span><span class="turns" data-level=${r.level}>${s.budget.turns.used}/${s.budget.turns.limit}</span></span>`
+      })}</span>
       <span class="chev" aria-hidden="true">›</span>
     </button>`
   }
@@ -128,7 +139,7 @@ export class GvSessionHeader extends SkinAware(LitElement) {
     const running = thread.sessions.some(s => s.state === 'running')
     const drivers = [...new Set(thread.sessions.map(s => s.driver))]
     const driverIds: GvUserId[] = drivers.length ? drivers : [thread.startedBy]
-    return html`<header aria-label="Thread and its sessions">
+    return html`<header aria-label="Thread and its sessions" ?data-many=${thread.sessions.length >= 3}>
       <div class="top">
         <div class="titles">
           <span class="eyebrow">Thread · ${formatClock(thread.startedAtMs, this.clock)}</span>

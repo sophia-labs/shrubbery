@@ -54,7 +54,7 @@ export class GvComposer extends SkinAware(LitElement) {
   static styles = [baseStyles, css`
     :host { display: block; container-type: inline-size; }
     .composer {
-      position: relative; display: grid; gap: 6px;
+      position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
       padding: var(--mn-space-3, 12px) var(--mn-space-4, 16px);
       border-top: 1px solid var(--mn-color-border-subtle, #dfe5e1);
       background: var(--mn-color-surface-chrome, var(--mn-color-surface-panel, #f7f9f8));
@@ -199,7 +199,7 @@ export class GvComposer extends SkinAware(LitElement) {
       <div class="row">
         <label class="visually-hidden" for="box">${this.thread ? 'Reply in this thread' : 'Message the room'}</label>
         <textarea id="box" rows="1" .value=${this.draft}
-          placeholder=${this.thread?.waitingOn ? 'Reply here to continue' : this.thread ? 'Reply in the thread' : 'Write to the room; @ to ask an agent'}
+          placeholder=${this.thread?.waitingOn ? 'Reply here to continue' : this.thread ? 'Reply in the thread' : 'Start a thread: @ an agent'}
           role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded=${String(listOpen)} aria-controls="mentions"
           aria-activedescendant=${activeId || nothing} aria-describedby="hint"
           ?disabled=${!!this.disabledReason}

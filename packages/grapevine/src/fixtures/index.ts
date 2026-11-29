@@ -25,6 +25,7 @@ import type {
 } from '../model/types.js'
 import { tripLine } from '../model/breaker.js'
 import type { GvAgentProfile } from '../model/profile.js'
+import type { GvRoom, GvServices } from '../model/room.js'
 
 export const SERVER = 'sophia.localhost'
 export const ROOM_ID = `!general:${SERVER}`
@@ -449,3 +450,30 @@ export const CATALOGUE = [
 
 /** "Now" for the fixtures: an hour after the first table. */
 export const NOW = min(75)
+
+// ── rooms, and the services behind them ──
+
+export const ROOMS: readonly GvRoom[] = [
+  { roomId: ROOM_ID, name: 'General', space: 'Sophia', topic: 'The room the first run made. Mention an agent to ask it.', threads: [CHIME, VOLLEY_TRIPPED, FAILED_TURN, NEEDS_APPROVAL] },
+  { roomId: `!workbench:${SERVER}`, name: 'Workbench', space: 'Sophia', topic: 'Ferris builds here.', threads: [{ ...BUDGET_NEARLY, threadKey: `!workbench:${SERVER}/$t5-root`, roomId: `!workbench:${SERVER}` }] },
+  { roomId: `!quiet:${SERVER}`, name: 'Quiet room', space: 'Sophia', threads: [] },
+]
+
+export const SERVICES: GvServices = {
+  chatServer: { state: 'running', serverName: SERVER, clientUrl: 'http://127.0.0.1:8008', federationOff: true },
+  grapevine: { state: 'running', ready: true },
+  compute: { state: 'running' },
+  modelKey: true,
+  recordsConsent: true,
+  graph: 'grapevine',
+  owner: `@owner:${SERVER}`,
+}
+
+/** The first evening, before a model key: Compute runs, a program answers, no run records. */
+export const SERVICES_NO_KEY: GvServices = { ...SERVICES, modelKey: false, recordsConsent: false }
+
+/** Compute is not running (Node.js is missing on this computer). */
+export const SERVICES_COMPUTE_DOWN: GvServices = {
+  ...SERVICES, modelKey: false, recordsConsent: false,
+  compute: { state: 'unavailable', reason: 'Sophia Compute needs Node.js 22.19 or newer, and it is not installed.' },
+}

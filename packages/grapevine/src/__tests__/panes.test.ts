@@ -76,7 +76,8 @@ describe('gv-session-header fold', () => {
   it('folds the sessions into one line a narrow pane can open', async () => {
     const header = await mount<GvSessionHeader>('gv-session-header', { thread: ORDINARY, directory: DIRECTORY, me: MARTA })
     const summary = header.shadowRoot!.querySelector<HTMLButtonElement>('button.summary')!
-    expect(summary.textContent!.replace(/\s+/g, ' ')).toContain('4 agents · 2 idle, 2 dormant')
+    expect(summary.getAttribute('aria-label')).toContain('4 agents: 2 idle, 2 dormant')
+    expect(header.shadowRoot!.querySelector('header')!.hasAttribute('data-many')).toBe(true)
     expect(summary.getAttribute('aria-expanded')).toBe('false')
     summary.click()
     await header.updateComplete
@@ -89,6 +90,8 @@ describe('gv-thread-view', () => {
     const view = await mount<GvThreadView>('gv-thread-view', { thread: ORDINARY, directory: DIRECTORY, me: MARTA, clock: CLOCK })
     expect(text(view)).toContain('Basho here, quiet and dry')
     expect(text(view)).toContain('The author holds the lid.')
+    // Each agent's mode is said once per run of agent messages: 4 agents, 2 runs.
+    expect(view.shadowRoot!.querySelectorAll('article.agent gv-mode-pill')).toHaveLength(8)
     const toggle = view.shadowRoot!.querySelector<HTMLButtonElement>('.turn-toggle')!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     toggle.click()

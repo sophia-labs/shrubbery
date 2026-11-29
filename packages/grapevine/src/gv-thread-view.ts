@@ -35,6 +35,8 @@ export class GvThreadView extends SkinAware(LitElement) {
   /** Item keys whose turn is open (for stories and for a host that restores them). */
   @property({ attribute: false }) expanded: readonly string[] = []
   @state() private open = new Set<string>()
+  /** Agent messages that show their mode: the first of each agent in a run of agent messages. */
+  private pillShown = new Set<string>()
 
   static styles = [baseStyles, css`
     :host { display: block; min-width: 0; }
@@ -131,7 +133,7 @@ export class GvThreadView extends SkinAware(LitElement) {
         return html`<li><article class="agent" aria-label=${`${agent?.displayName ?? 'Agent'}, ${formatClock(item.ts, this.clock)}`}>
           <span class="face"><gv-agent-mark .agent=${agent} mode-iri=${mode?.iri ?? ''} size="md"></gv-agent-mark></span>
           <span class="meta"><gv-agent-chip .agent=${agent} interactive size="xs" hide-mode no-mark></gv-agent-chip>
-            ${mode ? html`<gv-mode-pill .mode=${mode}></gv-mode-pill>` : nothing}
+            ${mode && this.pillShown.has(item.eventId) ? html`<gv-mode-pill .mode=${mode}></gv-mode-pill>` : nothing}
             <span class="time">${formatClock(item.ts, this.clock)}</span>
             ${view?.outcome === 'needs_person' ? html`<span class="tag warning">asks for a person</span>` : nothing}</span>
           <div>
@@ -177,6 +179,12 @@ export class GvThreadView extends SkinAware(LitElement) {
 
   render(): TemplateResult {
     if (!this.thread || !this.directory) return html`<p class="muted" style="padding:16px">Choose a thread to read it.</p>`
+    this.pillShown = new Set()
+    let seen = new Set<string>()
+    for (const item of this.thread.items) {
+      if (item.type === 'person') seen = new Set()
+      else if (item.type === 'agent' && !seen.has(item.sender)) { seen.add(item.sender); this.pillShown.add(item.eventId) }
+    }
     return html`<ol aria-label="Messages in this thread">${repeat(this.thread.items, itemKey, item => this.item(item))}</ol>`
   }
 }
