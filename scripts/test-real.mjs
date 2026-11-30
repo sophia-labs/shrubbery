@@ -53,6 +53,8 @@ const SUITES = [
   // built SPA served with the desktop app's exact policy read from gardend's src-tauri/tauri.conf.json.
   { name: 'app-csp-styles', filter: '@shrubbery/organism', script: 'test:app-csp-styles', engines: ['chromium', 'webkit'] },
   { name: 'files-after-workflow', filter: '@shrubbery/organism', script: 'test:files-after-workflow-gardend', engines: ['chromium'] },
+  // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.
+  { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [
