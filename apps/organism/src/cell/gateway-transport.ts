@@ -119,6 +119,11 @@ export interface GatewayTransportOptions {
   /** Activation polling cadence. Defaults to 500ms; zero is useful in tests. */
   readonly activationPollIntervalMs?: number
   /**
+   * A cold graph is being woken: true when the first `graph_activating` answer arrives, false when the wait ends
+   * (ready, failed or timed out). Drives the quiet "Waking your garden" line; never an error.
+   */
+  readonly onWaking?: (waking: boolean) => void
+  /**
    * Route every graph call to this owner (`user:<sub>`): the transport for another account's graphs, one per owner
    * (see `forOwner`). Unset, a graph id routes through the account's directory, the account's own graph first.
    */
@@ -951,6 +956,21 @@ export class GatewayTransport {
     const timeoutMs = this.options.activationTimeoutMs ?? 90_000
     const intervalMs = this.options.activationPollIntervalMs ?? 500
     const deadline = Date.now() + timeoutMs
+    this.options.onWaking?.(true)
+    try {
+      await this.pollActivation(activation, poll, deadline, timeoutMs, intervalMs)
+    } finally {
+      this.options.onWaking?.(false)
+    }
+  }
+
+  private async pollActivation(
+    activation: GatewayActivationEnvelope,
+    poll: URL,
+    deadline: number,
+    timeoutMs: number,
+    intervalMs: number,
+  ): Promise<void> {
     while (true) {
       const record = activationRecord(
         await this.requestJson('GET', poll.toString()),

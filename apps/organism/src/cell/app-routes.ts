@@ -7,6 +7,7 @@
  * Choreograph (modes).
  */
 
+import { pageActivity } from './page-activity.js'
 import { t } from '@shrubbery/nucleus'
 import { html, noChange, nothing, render as litRender } from 'lit'
 import type {
@@ -62,6 +63,8 @@ import {
   type PendingCheckoutStorage,
 } from './checkout-return.js'
 import { ACCOUNT_CONFIRMED_MESSAGE } from './cognito-auth-session.js'
+import './email-signin.js'
+import type { EmailSigninHandlers } from './email-signin.js'
 import { topUpPreselectFromUrl, type BillingCreditsPort } from './add-credits.js'
 import './add-credits-view.js'
 import './credit-history-view.js'
@@ -160,6 +163,12 @@ export interface MountOrganismAppRouteOptions {
   readonly onAuthResendVerification?: (detail: MnAuthResendVerificationDetail, route: AuthAppRoute) => void | Promise<void>
   /** Real shell-owned authentication effects; components remain controlled. */
   readonly authActions?: OrganismAuthActions
+  /**
+   * The cloud-4 sign-in: an emailed link or code, no password (edge.md section 4). When present, the auth
+   * routes (`/signin`, `/signup`, `/verify`) show the email page and `authActions` is not used. `onAuthSuccess`
+   * is called with 'signin' once the code is accepted.
+   */
+  readonly emailLogin?: Pick<EmailSigninHandlers, 'onRequest' | 'onCode'> & { readonly initialEmail?: string }
   /** Called after a sign-in or email verification completes successfully. */
   readonly onAuthSuccess?: (kind: 'signin' | 'verify', route: AuthAppRoute) => void | Promise<void>
   readonly onLandingAction?: (detail: MnLandingActionDetail, route: LandingAppRoute) => void | Promise<void>
@@ -628,7 +637,8 @@ async function renderOpsHealthRoute(
       ? 15_000
       : options.opsHealthPollIntervalMs
     if (pollIntervalMs !== null && pollIntervalMs > 0 && isActive()) {
-      timer = setInterval(() => { void refresh() }, pollIntervalMs)
+      // An asleep page (hosted cloud-4 only; false elsewhere) holds no graph awake for a health card nobody sees.
+      timer = setInterval(() => { if (!pageActivity.isAsleep()) void refresh() }, pollIntervalMs)
     }
   }
 
@@ -885,6 +895,22 @@ function renderSyncRoute(
 
   if (route.kind === 'legal') {
     litRender(routeFrame(route, nothing, options), host)
+    return
+  }
+
+  if (route.kind === 'auth' && options.emailLogin) {
+    const login = options.emailLogin
+    litRender(routeFrame(route, html`
+      <sophia-email-signin
+        style="width:100%;min-height:100%;"
+        .initialEmail=${login.initialEmail ?? route.pendingIdentity}
+        .handlers=${{
+          onRequest: login.onRequest,
+          onCode: login.onCode,
+          onSignedIn: () => { void options.onAuthSuccess?.('signin', route) },
+        } satisfies EmailSigninHandlers}
+      ></sophia-email-signin>
+    `, options), host)
     return
   }
 

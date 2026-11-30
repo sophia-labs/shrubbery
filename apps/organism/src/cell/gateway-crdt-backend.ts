@@ -36,6 +36,13 @@ import {
   DocumentActivationManager,
   type VisibleDocumentActivation,
 } from './document-activation.js'
+import type { PageActivity } from './page-activity.js'
+import type { WakeReason } from './wake-line.js'
+
+/** The graph's cell closed this socket as idle: no document update for the idle period (gardend fix G2, edge.md 5.1). */
+export const CLOSE_IDLE = 4408
+/** The graph's cell closed this socket because its journal lags: the cell is busy or waking, not broken. */
+export const CLOSE_JOURNAL_LAG = 4503
 
 export type GatewayWebSocketCtor = new (
   url: string | URL,
@@ -54,10 +61,44 @@ export interface GatewayCrdtOptions {
   /** Optional deterministic device/tab identity for tests and embedded hosts. */
   readonly presenceIdentity?: PresenceIdentityControllerOptions
   readonly documentActivation?: DocumentActivationManager
+  /**
+   * How the bearer travels on the upgrade. `query` (default, the Sirin gateway): `?token=`, rewritten and reconnected
+   * on every token change. `subprotocol` (the cloud-4 front door): `bearer.<token>` in `Sec-WebSocket-Protocol`,
+   * nothing in the URL, read when the socket is made; a renewed bearer does not reconnect an open socket, because
+   * the door authorizes at upgrade only.
+   */
+  readonly socketAuth?: 'query' | 'subprotocol'
+  /**
+   * Sockets that sleep (edge.md B1, B2): while the page is asleep every socket is closed; when it wakes, or on
+   * input after a 4408, they reopen. Absent: sockets live as long as the room, as before.
+   */
+  readonly activity?: PageActivity
+  /** A socket is waking the graph (4503, or a reopening) or has stopped. Drives the quiet "Waking your garden" line. */
+  readonly onWake?: (reason: WakeReason, waiting: boolean) => void
   /** Identity-fenced workspace snapshot preflight used before every first open. */
   readonly fetchWorkspaceSnapshot?: (
     graphId: string,
   ) => Promise<{ readonly update: Uint8Array; readonly incarnation: string }>
+}
+
+/**
+ * A WebSocket constructor that presents the CURRENT bearer as the `bearer.<token>` subprotocol every time a socket is
+ * made (a reconnect after a refresh carries the new one), and drops any `token` query parameter. The door echoes the
+ * subprotocol on the 101, which browsers require.
+ */
+export function bearerSubprotocolSocket(
+  Base: GatewayWebSocketCtor,
+  currentToken: () => string | undefined,
+): GatewayWebSocketCtor {
+  const Wrapped = function (url: string | URL, protocols?: string | string[]): unknown {
+    const next = new URL(String(url))
+    next.searchParams.delete('token')
+    const offered = protocols === undefined ? [] : Array.isArray(protocols) ? [...protocols] : [protocols]
+    const token = currentToken()
+    if (token) offered.push(`bearer.${token}`)
+    return new Base(next.toString(), offered.length > 0 ? offered : undefined)
+  }
+  return Wrapped as unknown as GatewayWebSocketCtor
 }
 
 export function gatewayWsRoot(gatewayBaseUrl: string): string {
@@ -78,11 +119,14 @@ export class GatewayCrdtBackend implements CrdtBackend {
   constructor(private readonly options: GatewayCrdtOptions) {
     this.wsRoot = gatewayWsRoot(options.gatewayBaseUrl)
     this.presenceIdentity = new PresenceIdentityController(options.presenceIdentity)
-    this.baseWebSocket = options.WebSocketPolyfill ?? (
+    const base = options.WebSocketPolyfill ?? (
       typeof globalThis.WebSocket === 'function'
         ? globalThis.WebSocket as unknown as GatewayWebSocketCtor
         : undefined
     )
+    this.baseWebSocket = base && options.socketAuth === 'subprotocol'
+      ? bearerSubprotocolSocket(base, () => options.auth.token())
+      : base
   }
 
   open(room: CrdtRoom, doc: CrdtDoc): ProviderHandle {
@@ -98,19 +142,31 @@ export class GatewayCrdtBackend implements CrdtBackend {
 
     const yDoc = (doc as Y.Doc | undefined) ?? new Y.Doc()
     const endpoint = this.endpointFor(room)
-    const params: Record<string, string> = {
-      token: initialToken,
-      user_id: this.options.auth.userId(),
-    }
+    const subprotocol = this.options.socketAuth === 'subprotocol'
+    const params: Record<string, string> = subprotocol
+      ? { user_id: this.options.auth.userId() }
+      : { token: initialToken, user_id: this.options.auth.userId() }
     const provider = new WebsocketProvider(endpoint.serverUrl, endpoint.roomName, yDoc, {
       connect: false,
       params,
       resyncInterval: this.options.resyncInterval ?? 20_000,
-      // Do not wrap this with a bearer subprotocol in gateway mode. The query
-      // token survives the ALB and the gateway swaps it for cell service auth.
+      // Sirin (`query`): do not wrap this with a bearer subprotocol; the query token survives the ALB and the
+      // gateway swaps it for cell service auth. cloud-4 (`subprotocol`): the wrapper adds `bearer.<token>`.
       WebSocketPolyfill: this.baseWebSocket as unknown as typeof WebSocket,
     })
     let shouldConnect = true
+    const activity = this.options.activity
+    const notifyWake = (reason: WakeReason, waiting: boolean): void => { this.options.onWake?.(reason, waiting) }
+    // Why this room is not connected right now, other than a fault: the page is asleep (hidden for a while, or
+    // idle), the cell closed it as idle (4408), or a document conflict ended connecting for good.
+    let asleep = activity?.isAsleep() ?? false
+    let idleClosed = false
+    let blocked = false
+    let hadToken = Boolean(initialToken)
+    const connectNow = (): void => {
+      if (asleep || idleClosed || blocked) return
+      provider.connect()
+    }
     const lifecycle = createCrdtProviderLifecycle({
       connection: 'connecting',
       synchronized: provider.synced,
@@ -127,7 +183,11 @@ export class GatewayCrdtBackend implements CrdtBackend {
     }
     publishPresence()
     const onStatus = ({ status }: { status: string }): void => {
-      if (status === 'connected') publishPresence()
+      if (status === 'connected') {
+        publishPresence()
+        notifyWake('socket', false)
+        notifyWake('journal', false)
+      }
       if (status !== 'connecting' && status !== 'connected' && status !== 'disconnected') return
       const current = lifecycle.source.get()
       lifecycle.set({
@@ -142,9 +202,25 @@ export class GatewayCrdtBackend implements CrdtBackend {
     const onConnectionEnd = (): void => {
       lifecycle.set({ connection: 'disconnected', synchronized: false, shouldConnect })
     }
+    const onConnectionClose = (event?: { readonly code?: number } | null): void => {
+      const code = event?.code
+      if (code === CLOSE_IDLE && activity) {
+        // Quiet: not an error and not a retry. The socket reopens when the person next does something.
+        idleClosed = true
+        shouldConnect = false
+        provider.disconnect()
+        clearLocalPresence(provider.awareness)
+        lifecycle.set({ connection: 'disconnected', synchronized: false, shouldConnect })
+        return
+      }
+      // 4503: the cell's journal lags. y-websocket's own backoff reconnects; the person is told only that the
+      // graph is waking.
+      if (code === CLOSE_JOURNAL_LAG) notifyWake('journal', true)
+      onConnectionEnd()
+    }
     provider.on('status', onStatus)
     provider.on('sync', onSync)
-    provider.on('connection-close', onConnectionEnd)
+    provider.on('connection-close', onConnectionClose as unknown as () => void)
     provider.on('connection-error', onConnectionEnd)
 
     const whenSynced = new Promise<void>(resolve => {
@@ -178,6 +254,7 @@ export class GatewayCrdtBackend implements CrdtBackend {
       && !(room.kind === 'workspace' && this.options.fetchWorkspaceSnapshot)
     const activationStateUnsubscribe = activationState?.subscribe(state => {
       if (state.phase !== 'conflict' || !shouldConnect) return
+      blocked = true
       shouldConnect = false
       provider.disconnect()
       clearLocalPresence(provider.awareness)
@@ -193,12 +270,13 @@ export class GatewayCrdtBackend implements CrdtBackend {
       provider.params.document_incarnation = next
       if (destroyed || !shouldConnect) return
       provider.disconnect()
-      if (this.options.auth.token()) provider.connect()
+      if (this.options.auth.token()) connectNow()
     }) ?? null
     if (activation) {
       void activation.connectionPermit.then(permit => {
         if (destroyed || permit.status !== 'allowed') {
           if (permit.status === 'conflict') {
+            blocked = true
             shouldConnect = false
             lifecycle.set({
               connection: 'disconnected',
@@ -212,7 +290,7 @@ export class GatewayCrdtBackend implements CrdtBackend {
         if (permit.incarnation) {
           provider.params.document_incarnation = permit.incarnation
         }
-        if (this.options.auth.token()) provider.connect()
+        if (this.options.auth.token()) connectNow()
       })
     } else if (room.kind === 'workspace' && this.options.fetchWorkspaceSnapshot) {
       void this.options.fetchWorkspaceSnapshot(room.graphId).then(snapshot => {
@@ -220,9 +298,10 @@ export class GatewayCrdtBackend implements CrdtBackend {
         Y.applyUpdate(yDoc, snapshot.update, 'workspace-snapshot-preflight')
         provider.params.graph_incarnation = snapshot.incarnation
         connectionPermitted = true
-        if (this.options.auth.token()) provider.connect()
+        if (this.options.auth.token()) connectNow()
       }).catch(() => {
         if (destroyed) return
+        blocked = true
         shouldConnect = false
         lifecycle.set({
           connection: 'disconnected',
@@ -231,16 +310,50 @@ export class GatewayCrdtBackend implements CrdtBackend {
         })
       })
     } else {
-      provider.connect()
+      connectNow()
     }
 
     let destroyed = false
+    // Sleep: the page asleep closes this socket; the page awake again, or input after a 4408, opens it.
+    const sleepSocket = (): void => {
+      if (destroyed || asleep) return
+      asleep = true
+      notifyWake('socket', false)
+      notifyWake('journal', false)
+      if (blocked) return
+      shouldConnect = false
+      provider.disconnect()
+      clearLocalPresence(provider.awareness)
+      lifecycle.set({ connection: 'disconnected', synchronized: false, shouldConnect })
+    }
+    const wakeSocket = (): void => {
+      if (destroyed || blocked || (!asleep && !idleClosed) || activity?.isAsleep()) return
+      asleep = false
+      idleClosed = false
+      if (!this.options.auth.token() || !connectionPermitted) return
+      shouldConnect = true
+      lifecycle.set({ connection: 'connecting', synchronized: false, shouldConnect })
+      notifyWake('socket', true)
+      publishPresence()
+      provider.connect()
+    }
+    const unsubscribeActivity = activity?.onChange(state => { if (state === 'asleep') sleepSocket(); else wakeSocket() }) ?? null
+    const unsubscribeInput = activity?.onActivity(() => { if (idleClosed) wakeSocket() }) ?? null
+    // Typing into a room the cell closed as idle is activity too, whether or not an input event reached the page.
+    const onLocalUpdate = (_update: Uint8Array, origin: unknown): void => {
+      if (idleClosed && origin !== provider) wakeSocket()
+    }
+    if (activity) yDoc.on('update', onLocalUpdate)
+
     const unsubscribeAuth = this.options.auth.onChange(() => {
       if (destroyed) return
       const nextToken = this.options.auth.token()
       const nextUserId = this.options.auth.userId()
-      const tokenChanged = provider.params.token !== nextToken
+      // A renewed bearer on the subprotocol carrier is read when the next socket is made; an open socket is
+      // authorized and stays. Only signing in or out, or another person, restarts it.
+      const tokenChanged = subprotocol ? Boolean(nextToken) !== hadToken : provider.params.token !== nextToken
       const userChanged = provider.params.user_id !== nextUserId
+      hadToken = Boolean(nextToken)
       if (!tokenChanged && !userChanged) return
 
       // Stop the socket carrying old credentials. connect() causes both the URL
@@ -259,17 +372,19 @@ export class GatewayCrdtBackend implements CrdtBackend {
         clearLocalPresence(provider.awareness)
         return
       }
-      shouldConnect = Boolean(nextToken)
+      shouldConnect = Boolean(nextToken) && !asleep && !idleClosed
       lifecycle.set({
         connection: shouldConnect ? 'connecting' : 'disconnected',
         synchronized: false,
         shouldConnect,
       })
       provider.disconnect()
-      if (nextToken) provider.params.token = nextToken
-      else delete provider.params.token
+      if (!subprotocol) {
+        if (nextToken) provider.params.token = nextToken
+        else delete provider.params.token
+      }
       provider.params.user_id = nextUserId
-      if (nextToken && connectionPermitted) {
+      if (nextToken && connectionPermitted && shouldConnect) {
         publishPresence()
         provider.connect()
       } else {
@@ -283,13 +398,18 @@ export class GatewayCrdtBackend implements CrdtBackend {
       shouldConnect = false
       lifecycle.set({ connection: 'disconnected', synchronized: false, shouldConnect })
       unsubscribeAuth()
+      unsubscribeActivity?.()
+      unsubscribeInput?.()
+      if (activity) yDoc.off('update', onLocalUpdate)
+      notifyWake('socket', false)
+      notifyWake('journal', false)
       clearLocalPresence(provider.awareness)
       activation?.dispose()
       activationStateUnsubscribe?.()
       rebindUnsubscribe?.()
       provider.off('status', onStatus)
       provider.off('sync', onSync)
-      provider.off('connection-close', onConnectionEnd)
+      provider.off('connection-close', onConnectionClose as unknown as () => void)
       provider.off('connection-error', onConnectionEnd)
       provider.destroy()
       lifecycle.clear()

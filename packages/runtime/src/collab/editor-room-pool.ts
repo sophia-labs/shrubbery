@@ -128,7 +128,16 @@ export class EditorRoomPool {
   private readonly rooms = new Map<EditorRoomKey, RoomEntry>()
   private readonly leases = new Map<string, LeaseState>()
 
-  constructor(private readonly backend: ProviderFactory) {}
+  private readonly unsyncedLingerMs: number
+
+  /**
+   * `unsyncedLingerMs`: how long a released, never-synced room keeps its socket. Default
+   * {@link UNSYNCED_ROOM_LINGER_MS}; the hosted cloud-4 app passes 60 s so a closed pane does not hold a graph awake
+   * (edge.md section 5.1, B3).
+   */
+  constructor(private readonly backend: ProviderFactory, options: { readonly unsyncedLingerMs?: number } = {}) {
+    this.unsyncedLingerMs = options.unsyncedLingerMs ?? UNSYNCED_ROOM_LINGER_MS
+  }
 
   acquire(room: CrdtRoom, attachmentId: string): EditorRoomLease {
     if (!attachmentId) throw new Error('EditorRoomPool: attachmentId must not be empty')
@@ -246,7 +255,7 @@ export class EditorRoomPool {
     entry.lingering = cancel
     unsubscribe = entry.provider.lifecycle.subscribe((lifecycle) => { if (lifecycle.synchronized) done() })
     if (!waiting) unsubscribe()
-    timer = waiting ? setTimeout(done, UNSYNCED_ROOM_LINGER_MS) : undefined
+    timer = waiting ? setTimeout(done, this.unsyncedLingerMs) : undefined
     // The handshake may have finished between the check and the subscription.
     if (entry.provider.lifecycle.get().synchronized) done()
   }
