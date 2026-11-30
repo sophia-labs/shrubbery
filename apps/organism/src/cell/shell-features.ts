@@ -21,7 +21,7 @@ import type {
 } from '@shrubbery/components'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
 import type { EditorPdfSourceLocation, RenderWorkspaceOptions, SidebarNode } from '@shrubbery/runtime'
-import { purgeHostedChatWindows } from '@shrubbery/runtime'
+import { purgeHostedChatWindows, purgeRideChatState } from '@shrubbery/runtime'
 import {
   applyEditorMaterial,
   applySkin,
@@ -336,6 +336,7 @@ export async function settingsAction(
     // The text of earlier conversations that a chat keeps to show again is private text this
     // sign-in read: it goes first, whether or not the provider can be reached to end the session.
     purgeHostedChatWindows(browserStorage())
+    purgeRideChatState(browserStorage())
     await contract.auth.signOut()
     globalThis.location?.assign('/signin')
     return

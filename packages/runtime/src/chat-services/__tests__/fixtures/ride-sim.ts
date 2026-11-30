@@ -27,7 +27,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import type { AddressInfo } from 'node:net'
 
 const PROTOCOL = 'sophia.vehicle-ride.v2'
-const SECRET = 'ride-sim-secret-0123456789'
+export const SECRET = 'ride-sim-secret-0123456789'
 
 export interface SimEvent {
   seq: number

@@ -588,6 +588,8 @@ export {
   type SessionAggregates,
   type CreateSessionRow,
   makeRideChatService,
+  purgeRideChatState,
+  parseVoices,
   type RideChatServiceOptions,
 } from './chat-services/index.js'
 

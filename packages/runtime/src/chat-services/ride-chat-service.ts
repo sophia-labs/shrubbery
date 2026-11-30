@@ -44,10 +44,13 @@ import {
   type MessagePart,
   type SessionSummary,
   type ToolCall,
+  modelIdTail,
   uuid,
 } from '@shrubbery/chat-kernel'
 import {
   type ChatAccess,
+  type ChatBalance,
+  ChatBillingFailure,
   type ChatBranch,
   type ChatCapabilities,
   type ChatDriverState,
@@ -63,6 +66,14 @@ import {
 } from './chat-service.js'
 import { isPlaceholderTitle } from './conversation-home.js'
 import { parseSse } from './hosted-chat-service.js'
+import {
+  annotateVoices,
+  billingFailureMessage,
+  billingRefusalOfResponse,
+  billingRefusalOfTurnFailure,
+  priceFootnote,
+} from './chat-billing.js'
+import { BALANCE_PATH, VOICE_CATALOGUE_PATH, parseBalance, parseCatalogue } from './sobremesa-contract.js'
 
 export const RIDE_PROTOCOL = 'sophia.vehicle-ride.v2'
 /** pi names gardend's tools `mcp__<server>__<tool>`; the chips show the tool. */
@@ -82,8 +93,12 @@ type Fetch = typeof fetch
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export interface RideChatServiceOptions {
-  /** `${origin}/services/vehicle`: gardend's mount of vehicle-host, on this page's origin. */
-  readonly baseUrl: string
+  /**
+   * Where `/g/<graph>/sessions...` hangs. Self-host: `${origin}/services/vehicle`, gardend's mount of vehicle-host, on
+   * this page's origin. Hosted cloud-4: the owner-scoped front door, `https://api.<host>/o/<owner>` (the graph's
+   * `graphBaseUrl` without its `/g/<graph>` tail). A function is read at each request, for a page whose owner moves.
+   */
+  readonly baseUrl: string | (() => string)
   /** The conversation's graph: the workspace the shell is in. */
   readonly graphId: () => string | null
   /** The self-host key (key mode); undefined under Cloudflare Access, whose cookie travels same-origin. */
@@ -107,6 +122,18 @@ export interface RideChatServiceOptions {
    * reply settled), which the tree should show without a reload.
    */
   readonly onWorkspaceChanged?: (graphId: string) => void
+  /**
+   * Hosted cloud-4: the account's credit and voices, which live at the gateway root and not under a graph
+   * (`GET /chat/models`, `GET /billing/balance`). Present: the picker, the price footnote and the balance line work,
+   * a 402 is a refusal for credit in the banner's words, and a voice chosen before the first message travels with it.
+   * Absent (the self-host): none of those, exactly as before.
+   */
+  readonly account?: {
+    /** The gateway root, `https://api.<host>`. */
+    readonly gatewayBaseUrl: string
+    /** The signed-in account's id; a balance for anyone else is not shown. */
+    readonly userId: () => string
+  }
   /**
    * Why chat cannot run on this Sophia, when it cannot (gardend's `/self-host.json` `reason` for an
    * `unavailable` service: no Node.js, or an old one). The panel says it where it says what the chat may do.
@@ -335,7 +362,7 @@ export type RideChatService = ChatService & {
 export function makeRideChatService(opts: RideChatServiceOptions): RideChatService {
   const fetchImpl: Fetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
   const storage = opts.storage ?? null
-  const base = opts.baseUrl.replace(/\/+$/, '')
+  const baseNow = (): string => (typeof opts.baseUrl === 'function' ? opts.baseUrl() : opts.baseUrl).replace(/\/+$/, '')
   const longPollMs = opts.longPollMs ?? LONG_POLL_MS
   const summaries = new Map<string, RideSessionSummary>()
   const claimed = new Set<string>()
@@ -349,6 +376,13 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   const followers = new Map<string, Set<(change: ChatFollowChange) => void>>()
   const summaryWaiters = new Map<string, (() => void)[]>()
   const mirrorsHeard = new Map<string, number>()
+  // Hosted: the voices on offer, the fee the catalogue names, who is listening, and the voice chosen per conversation
+  // before its first message (ride v2 fixes a conversation's model when it begins).
+  let roster: ChatModelOption[] = []
+  let catalogueFeePercent: number | null = null
+  let catalogueLoop: Promise<void> | null = null
+  const rosterListeners = new Set<() => void>()
+  const chosenVoice = new Map<string, string>()
   // This page's turn under way, per conversation: its reply is the stream's to show, not a read of the record's.
   const inFlight = new Map<string, { readonly commandId: string; readonly text: string }>()
 
@@ -423,7 +457,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   ): Promise<Record<string, unknown>> {
     let response: Response
     try {
-      response = await fetchImpl(`${base}${path}`, {
+      response = await fetchImpl(`${baseNow()}${path}`, {
         method,
         headers: headers(body !== undefined),
         credentials: 'same-origin',
@@ -444,9 +478,31 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       const code = typeof frame.code === 'string' ? frame.code : `http_${response.status}`
       const said = typeof frame.message === 'string' ? frame.message : typeof frame.error === 'string' ? frame.error : ''
       const details = asRecord(frame.details)
+      // Hosted: a refusal for credit is the banner's to say (the balance, "Add credits"), never a raw error.
+      const billing = opts.account ? billingRefusalOfResponse(response.status, {
+        ...details,
+        ...frame,
+        code: code === 'out_of_credit' ? 'insufficient_credit' : code,
+        message: said,
+      }) : null
+      if (billing) {
+        throw new ChatBillingFailure(billingFailureMessage(billing), {
+          billing,
+          phase: failure.phase,
+          recovery: billing.kind === 'provider_unavailable' ? 'resubmit' : 'none',
+        })
+      }
       throw new RideFailure(code, response.status, describeFailure(code, response.status, said, details), failure.phase, failure.recovery, details)
     }
     return frame
+  }
+
+  /** Hosted: a run's failure text that says the account is out of credit (`out_of_credit`, `insufficient_credit:`). */
+  function creditFailure(message: string): ChatBillingFailure | null {
+    if (!opts.account) return null
+    const flat = message.replace(/^\s*out_of_credit\b/i, 'insufficient_credit:')
+    const billing = billingRefusalOfTurnFailure(flat)
+    return billing ? new ChatBillingFailure(billingFailureMessage(billing), { billing, phase: 'stream', recovery: 'none' }) : null
   }
 
   function remember(summary: RideSessionSummary): RideSessionSummary {
@@ -637,7 +693,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       while (!signal.aborted) {
         if (!streamUnavailable && streamFailures < MAX_STREAM_RETRIES) {
           try {
-            const response = await fetchImpl(`${base}${path()}`, {
+            const response = await fetchImpl(`${baseNow()}${path()}`, {
               method: 'GET',
               headers: { ...headers(false), Accept: 'text/event-stream' },
               credentials: 'same-origin',
@@ -751,6 +807,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             return { state: 'aborted' }
           } else if (ours && (type === 'command.failed' || type === 'command.interrupted')) {
             const why = typeof payload.error === 'string' ? payload.error : 'The message could not be delivered.'
+            const credit = creditFailure(why)
+            if (credit) return { state: 'failed', failure: credit }
             return { state: 'failed', failure: new ChatServiceFailure(why, { phase: 'stream', recovery: type === 'command.failed' ? 'resubmit' : 'reconcile' }) }
           }
           continue
@@ -796,6 +854,9 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
               return { state: 'aborted' }
             }
             if (payload.stopReason === 'error') {
+              // Hosted: a run that ran out of credit part-way is the banner's, not a bubble.
+              const credit = lastError ? creditFailure(lastError) : null
+              if (credit) return { state: 'failed', failure: credit }
               out.push({ type: 'error', message: lastError ?? 'The model call failed.' })
               return { state: 'completed' }
             }
@@ -832,11 +893,55 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     }
   }
 
-  const capabilities: ChatCapabilities = Object.freeze({
-    voice: false,
-    continuation: false,
-    access: Object.freeze({ owner: 'write', editor: 'write', viewer: 'read' }),
-  })
+  const access = Object.freeze({ owner: 'write', editor: 'write', viewer: 'read' } as const)
+  let capabilities: ChatCapabilities = Object.freeze({ voice: false, continuation: false, access })
+  /** Hosted: a voice can be chosen once the catalogue has answered with at least one. */
+  const refreshCapabilities = (): void => {
+    const voice = Boolean(opts.account) && roster.length > 0
+    if (capabilities.voice !== voice) capabilities = Object.freeze({ voice, continuation: false, access })
+  }
+  const notifyRoster = (): void => {
+    for (const listener of [...rosterListeners]) {
+      try { listener() } catch { /* a listener's fault is its own */ }
+    }
+  }
+
+  /** The id a ride session knows a model by: `provider/model`, here always OpenRouter's. */
+  const rideModelOf = (id: string): string => (id.startsWith('openrouter/') ? id : `openrouter/${id}`)
+  const voiceIdOf = (model: string | undefined): string | null => (model ? model.replace(/^openrouter\//, '') : null)
+
+  /**
+   * The account's voices, read at the gateway root with the person's own bearer (never below a graph, never with
+   * cookies). One read at a time. A failed or slow read leaves the roster as it was: no catalogue, no picker.
+   */
+  function loadCatalogue(): Promise<void> {
+    const account = opts.account
+    const token = opts.token()?.trim()
+    if (!account || !token) return Promise.resolve()
+    if (catalogueLoop) return catalogueLoop
+    const loop = (async () => {
+      try {
+        const response = await fetchImpl(new URL(VOICE_CATALOGUE_PATH, account.gatewayBaseUrl).href, {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15_000),
+        })
+        if (!response.ok) return
+        const next = parseVoices(await response.json())
+        if (!next || next.voices.length === 0) return
+        roster = annotateVoices(next.voices)
+        catalogueFeePercent = next.feePercent
+        refreshCapabilities()
+        notifyRoster()
+      } catch {
+        // No catalogue, no picker.
+      }
+    })().finally(() => { catalogueLoop = null })
+    catalogueLoop = loop
+    return loop
+  }
 
   /** Resolves once this page has a summary of the conversation (with the cursor its record was read at). */
   function summaryOf(sessionId: string): Promise<void> {
@@ -949,7 +1054,9 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     get activeSlot() {
       return activeSlot
     },
-    capabilities,
+    get capabilities(): ChatCapabilities {
+      return capabilities
+    },
     clientId,
     driverState,
     followSession,
@@ -980,7 +1087,15 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       watching.sent()
       let accepted: CommandView
       try {
-        const frame = await command(sessionId, { op: 'prompt', text: userText, ...(refs.length > 0 ? { contextRefs: [...refs].slice(0, 100) } : {}) }, 'submit')
+        const chosen = chosenVoice.get(sessionId)
+        const frame = await command(sessionId, {
+          op: 'prompt',
+          text: userText,
+          ...(refs.length > 0 ? { contextRefs: [...refs].slice(0, 100) } : {}),
+          ...(chosen ? { model: rideModelOf(chosen) } : {}),
+        }, 'submit')
+        // The voice has been given; from here the conversation's own model is the truth.
+        chosenVoice.delete(sessionId)
         const value = asRecord(frame.value)
         accepted = asRecord(value.command) as unknown as CommandView
         if (value.session) remember(value.session as RideSessionSummary)
@@ -1147,15 +1262,74 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     },
 
     models(): ChatModelOption[] {
-      return []
+      return roster
+    },
+
+    voiceFootnote(): string | null {
+      return opts.account ? priceFootnote(roster, catalogueFeePercent) : null
+    },
+
+    subscribe(listener: () => void): () => void {
+      rosterListeners.add(listener)
+      return () => rosterListeners.delete(listener)
     },
 
     async probeCapabilities(): Promise<ChatCapabilities> {
+      if (opts.account && roster.length === 0) await loadCatalogue()
       return capabilities
     },
 
+    /**
+     * Choose the voice of a conversation that has not begun. A ride conversation fixes its model when it begins, so the
+     * choice rides with the first message (`model` on the `prompt` command; a session that already has history keeps its own).
+     */
+    setSessionModel(sessionId: string, modelId: string): void {
+      if (!opts.account) throw new ChatServiceFailure('This chat has no voices to choose from.', { phase: 'submit', recovery: 'none' })
+      const offered = roster.find(model => model.id === modelId)
+      if (!offered || offered.disabled) {
+        throw new ChatServiceFailure('That voice is not on offer. Pick another.', { phase: 'submit', recovery: 'none' })
+      }
+      if (summaries.get(sessionId)?.preview) {
+        throw new ChatServiceFailure('A conversation keeps the voice it began with. Start a new one to change it.', { phase: 'submit', recovery: 'none' })
+      }
+      chosenVoice.set(sessionId, modelId)
+    },
+
+    /** The voice the picker shows: the one chosen before the first message, else the one the conversation runs on. */
     sessionModelId(sessionId: string): string | null {
-      return summaries.get(sessionId)?.model ?? null
+      return chosenVoice.get(sessionId) ?? (opts.account ? voiceIdOf(summaries.get(sessionId)?.model) : (summaries.get(sessionId)?.model ?? null))
+    },
+
+    /**
+     * The account's credit, read the way Settings reads it (the gateway's own route, the person's own bearer, and only for the
+     * person the answer names). A line of text: every way it can fail is "no balance", never an error.
+     */
+    async balance(): Promise<ChatBalance | null> {
+      const account = opts.account
+      const user = account?.userId()
+      const token = opts.token()?.trim()
+      if (!account || !user || !token) return null
+      try {
+        const response = await fetchImpl(new URL(BALANCE_PATH, account.gatewayBaseUrl).href, {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15_000),
+        })
+        if (!response.ok) return null
+        const read = parseBalance(await response.json(), user)
+        // Someone else may have signed in while the answer was on its way.
+        if (!read || account.userId() !== user || opts.token()?.trim() !== token) return null
+        return {
+          initialized: read.initialized,
+          balanceMicroUsd: read.balanceMicroUsd,
+          canMakeRequests: read.canMakeRequests,
+          ...(read.facts ? { facts: read.facts } : {}),
+        }
+      } catch {
+        return null
+      }
     },
 
     sessionVoice(sessionId: string): ChatVoiceMark | null {
@@ -1209,7 +1383,91 @@ function describeFailure(code: string, status: number, said: string, details: Re
       return 'You do not have access to chat in this workspace.'
     case 'http_503':
       return 'Chat is not running on this Sophia right now (gardend starts it; try again in a moment).'
+    case 'model_not_in_tier':
+      return `That voice is not part of your plan${said ? `: ${said}` : ''}. Pick another, or upgrade.`
+    case 'house_cap':
+    case 'credit_pool_exhausted':
+      return 'Sophia has reached its limit for today. It opens again tomorrow. Nothing you wrote is lost.'
+    case 'email_unverified':
+      return 'Verify your email to chat.'
     default:
       return said || `Chat answered HTTP ${status} (${code}).`
   }
+}
+
+/**
+ * The voices an answer to `GET /chat/models?view=chat` names. Two shapes are read: Choreograph's catalogue
+ * (`choreograph.chat-models.v1`, the Sirin gateway's) and the cloud-4 front door's own list
+ * (`{models: [{id, label, tier, inputMicrosPerMTok, outputMicrosPerMTok, contextTokens}]}`, a bare array of the same rows
+ * also read). A micro-dollar price per million tokens is that many millionths of a dollar: the catalogue's USD per
+ * million tokens is it divided by 1,000,000. NOT VERIFIED against the door's real answer (the MONEY lane builds the
+ * route in parallel): a row without both prices is listed disabled, never guessed, and a shape this does not
+ * know leaves the picker empty.
+ */
+export function parseVoices(body: unknown): { readonly voices: ChatModelOption[]; readonly feePercent: number | null } | null {
+  const catalogue = parseCatalogue(body)
+  if (catalogue) return catalogue
+  const root = asRecord(body)
+  const rows = Array.isArray(body) ? body : Array.isArray(root.models) ? root.models : null
+  if (!rows) return null
+  const seen = new Set<string>()
+  const voices: ChatModelOption[] = []
+  for (const raw of rows) {
+    const row = asRecord(raw)
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    if (!id || id.length > 200 || seen.has(id)) continue
+    seen.add(id)
+    const micros = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value / 1_000_000 : null)
+    const priceIn = micros(row.inputMicrosPerMTok)
+    const priceOut = micros(row.outputMicrosPerMTok)
+    const label = typeof row.label === 'string' && row.label.trim() ? row.label.trim() : modelIdTail(id)
+    const refused = row.allowed === false || row.available === false
+    const unpriced = priceIn === null || priceOut === null
+    voices.push({
+      id,
+      label,
+      ...(row.houseDefault === true || row.default === true ? { house: true } : {}),
+      priceInPerMTok: priceIn,
+      priceOutPerMTok: priceOut,
+      contextLength: typeof row.contextTokens === 'number' && Number.isFinite(row.contextTokens) ? row.contextTokens : null,
+      supportsTools: null,
+      ...(refused || unpriced
+        ? {
+          disabled: true,
+          disabledReason: refused
+            ? 'This voice is not part of your plan.'
+            : 'No price is listed for this voice, so it cannot be offered.',
+        }
+        : {}),
+    })
+  }
+  const fee = typeof root.feeBps === 'number' && Number.isFinite(root.feeBps) ? root.feeBps / 100 : null
+  return { voices, feePercent: fee }
+}
+
+/**
+ * Sign-out: forget what this browser kept of the ride chat for the person who leaves (the slots and the local
+ * titles). The client id stays: it names this browser, not the person. Returns how many keys went.
+ */
+export function purgeRideChatState(storage: Pick<globalThis.Storage, 'key' | 'removeItem' | 'length'> | null | undefined): number {
+  if (!storage) return 0
+  const doomed: string[] = []
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index)
+      if (key?.startsWith('sophia.ride.') && key !== 'sophia.ride.client-id') doomed.push(key)
+    }
+  } catch {
+    return 0
+  }
+  let removed = 0
+  for (const key of doomed) {
+    try {
+      storage.removeItem(key)
+      removed += 1
+    } catch {
+      // Blocked: there is nothing to undo.
+    }
+  }
+  return removed
 }
