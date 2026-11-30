@@ -1,3 +1,6 @@
+// @vitest-environment node
+// (the door loopback is another origin, and happy-dom's fetch enforces CORS and drops `authorization` on credentialed
+// cross-origin requests; cookieJarFetch stands in for the browser's jar over Node's own fetch, as it was written to)
 /**
  * The cloud-4 cookie session against a real loopback door (no fetch double; the jar stands in for the browser).
  * Holds: the code signs in and the cookie, not the page, keeps the session; a bearer is minted from the cookie and

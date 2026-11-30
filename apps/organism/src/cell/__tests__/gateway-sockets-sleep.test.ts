@@ -1,3 +1,6 @@
+// @vitest-environment node
+// (the door loopback is another origin, and happy-dom's fetch enforces CORS and drops `authorization` on credentialed
+// cross-origin requests; cookieJarFetch stands in for the browser's jar over Node's own fetch, as it was written to)
 /**
  * Sockets that sleep, over real WebSockets (no mocks): the real GatewayCrdtBackend and y-websocket provider against
  * the door loopback, with the real SessionAuth minting the bearer. Holds (edge.md B1, B2, G2, 5.2):
@@ -7,6 +10,7 @@
  *   - a 4503 (journal lag) close is retried by the provider's own backoff and tells the waking line.
  * Run: pnpm --filter @shrubbery/organism exec vitest run src/cell/__tests__/gateway-sockets-sleep.test.ts
  */
+import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import * as Y from 'yjs'
@@ -17,8 +21,9 @@ import type { WakeReason } from '../wake-line.js'
 import { cookieJarFetch, DoorLoopback } from './support/door-loopback.js'
 
 let door: DoorLoopback
-beforeEach(async () => { door = new DoorLoopback(); await door.start() })
-afterEach(async () => { await door.stop() })
+let page: Window
+beforeEach(async () => { door = new DoorLoopback(); await door.start(); page = new Window({ url: `${door.base}/` }) })
+afterEach(async () => { await page.happyDOM.close(); await door.stop() })
 
 async function until(predicate: () => boolean, what: string, ms = 6_000): Promise<void> {
   const deadline = Date.now() + ms
@@ -32,10 +37,15 @@ async function harness() {
   const auth = new SessionAuth({ base: door.base, fetch: cookieJarFetch() })
   await auth.requestLink('person@example.invalid')
   await auth.verifyCode('person@example.invalid', door.lastMail().code)
-  const doc = document.implementation.createHTMLDocument('t')
+  // the page: happy-dom's own Window (a real DOM), handed to PageActivity as the SPA's document and window
+  const doc = page.document.implementation.createHTMLDocument()
   let visibility: DocumentVisibilityState = 'visible'
   Object.defineProperty(doc, 'visibilityState', { get: () => visibility })
-  const activity = new PageActivity({ document: doc, window, hiddenGraceMs: 120, idleMs: 60_000, inputThrottleMs: 0 })
+  const activity = new PageActivity({
+    document: doc as unknown as Document,
+    window: page as unknown as Window & typeof globalThis,
+    hiddenGraceMs: 120, idleMs: 60_000, inputThrottleMs: 0,
+  })
   activity.enable()
   const wakes: string[] = []
   const backend = new GatewayCrdtBackend({
@@ -47,7 +57,7 @@ async function harness() {
     activity,
     onWake: (reason: WakeReason, waiting: boolean) => { wakes.push(`${reason}:${waiting}`) },
   })
-  const show = (visible: boolean) => { visibility = visible ? 'visible' : 'hidden'; doc.dispatchEvent(new Event('visibilitychange')) }
+  const show = (visible: boolean) => { visibility = visible ? 'visible' : 'hidden'; doc.dispatchEvent(new page.Event('visibilitychange')) }
   return { auth, activity, backend, wakes, show }
 }
 

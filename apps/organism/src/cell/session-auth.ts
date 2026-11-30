@@ -269,7 +269,7 @@ export class SessionAuth implements AuthProvider {
       throw new SessionAuthError('unauthorized', 'You are signed out.', 401)
     }
     if (!response.ok) throw new SessionAuthError(`http_${response.status}`, `Sign-in answered HTTP ${response.status}.`, response.status)
-    const body = await response.json().catch(() => null) as { token?: unknown; expiresAt?: unknown } | null
+    const body = await response.json().catch(() => null) as { token?: unknown; expiresAt?: unknown; email?: unknown } | null
     const token = str(body?.token)
     const claims = decodeClaims(token)
     const sub = str(claims.sub)
@@ -277,7 +277,9 @@ export class SessionAuth implements AuthProvider {
       throw new SessionAuthError('invalid_token', 'The sign-in answer was not a token.', response.status)
     }
     const previous = this.snapshotValue
-    const identity = previous.userId === sub && previous.identity ? previous.identity : this.typedEmail
+    // The door's token answer names the account's own address (`cloudflare/door/src/login/handlers.mjs` issueToken); its
+    // `/me/profile` is the public profile and has none.
+    const identity = str(body?.email) || (previous.userId === sub && previous.identity ? previous.identity : this.typedEmail)
     this.setSnapshot({ status: 'authenticated', userId: sub, identity }, { token, expiresAt: body.expiresAt, sid: str(claims.sid) })
     if (!identity && this.apiBase) void this.learnEmail(sub)
   }

@@ -1,3 +1,6 @@
+// @vitest-environment node
+// (happy-dom drops an explicit `authorization` header from a request whose credentials are 'omit', or 'same-origin' and
+// cross-origin; a browser sends it. The hosted client sends its bearer exactly that way, so this file runs on Node's fetch.)
 /**
  * The cloud-4 hosted chat on the ride client (NO MOCKS: three real HTTP servers; a door-shaped front that
  * authenticates a bearer and serves the owner-scoped `/o/{owner}/g/{graph}/sessions...` routes, `/chat/models` and
@@ -5,8 +8,9 @@
  *
  * What it holds (cloud-4 choreograph-port.md section 2.2, P6):
  *   - every ride request goes to the owner-scoped base, with the bearer, and carries no graph in a body;
- *   - the picker's voices come from `/chat/models` (both the Choreograph catalogue and the door's own list), with the
- *     price footnote; the balance line reads `/billing/balance` for the signed-in person only;
+ *   - the picker's voices come from `/chat/models` (the Choreograph catalogue, and the same catalogue as the cloud-4 door
+ *     serves it, `sophia.chat-model-catalogue.v1`), with the price footnote; the balance line reads `/billing/balance`
+ *     (the door's own fields) for the signed-in person only;
  *   - a voice chosen before the first message travels with it as `openrouter/<id>`;
  *   - a 402 `out_of_credit` is a billing refusal (the banner's words and the balance), not a raw error;
  *   - without `account`, none of this exists (the self-host's chat is untouched);
@@ -23,6 +27,15 @@ const GRAPH = 'notes'
 const OWNER = 'user:11111111-1111-4111-8111-111111111111'
 const SUB = '22222222-2222-4222-8222-222222222222'
 const BEARER = 'door-bearer-1'
+/**
+ * The headers the door's CORS lets a browser send cross-origin (`cloudflare/door/src/hygiene.mjs` CORS_ALLOW_HEADERS), plus the
+ * CORS-safelisted `accept`. The SPA is on the web host and the door's API on `api.`, so a header outside this list never arrives.
+ * Node's fetch does no CORS, so the list is checked against what the client sends.
+ */
+const DOOR_CORS_ALLOWS = new Set(['accept', 'authorization', 'content-type', 'idempotency-key', 'mcp-protocol-version', 'mcp-session-id', 'prefer',
+  'x-public-token', 'x-public-alias', 'x-sophia-graph-generation', 'x-vehicle-client-id', 'last-event-id'])
+/** What the user agent adds by itself: not the client's to choose. */
+const USER_AGENT_HEADERS = new Set(['accept-encoding', 'connection', 'user-agent', 'referer', 'content-length', 'origin', 'host', 'accept-language', 'cache-control', 'pragma'])
 
 class MemoryStorage {
   private readonly values = new Map<string, string>()
@@ -33,14 +46,22 @@ class MemoryStorage {
   removeItem(key: string): void { this.values.delete(key) }
 }
 
-/** A door-shaped front: owner-scoped graph routes to the ride sim, the account's two reads, and a switch for credit. */
+/**
+ * A door-shaped front: owner-scoped graph routes to the ride sim, the account's two reads, and a switch for credit. The
+ * bodies it answers are the cloud-4 door's own (platform `cloudflare/door`): the balance as `src/money/http.mjs` balanceRoute
+ * writes it, the 402 as `src/chat/ride.mjs` moneyRefusal and `failure` write it.
+ */
 class DoorFront {
   server!: Server
   base = ''
   outOfCredit = false
   balanceFor = SUB
+  balance = 1_234_567
+  held = 0
   models: unknown = { schema: 'choreograph.chat-models.v1', pricing: { markupPercent: 20 }, models: [] }
   readonly requests: { method: string; path: string; authorization?: string }[] = []
+  /** Every header name a client sent (less what the user agent adds). */
+  readonly headerNames = new Set<string>()
 
   constructor(private readonly sim: RideSim) {}
 
@@ -62,14 +83,29 @@ class DoorFront {
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
     const url = new URL(req.url ?? '/', this.base)
+    for (const name of Object.keys(req.headers)) if (!USER_AGENT_HEADERS.has(name) && !name.startsWith('sec-')) this.headerNames.add(name)
     this.requests.push({ method: req.method ?? 'GET', path: `${url.pathname}${url.search}`, authorization: req.headers.authorization })
-    if (req.headers.authorization !== `Bearer ${BEARER}`) return this.json(res, 401, { error: 'unauthorized: not signed in', code: 'unauthorized' })
-    if (url.pathname === '/chat/models') return this.json(res, 200, this.models)
+    if (req.headers.authorization !== `Bearer ${BEARER}`) {
+      this.json(res, 401, { error: 'unauthorized: not signed in', code: 'unauthorized' })
+      return
+    }
+    if (url.pathname === '/chat/models') {
+      this.json(res, 200, this.models)
+      return
+    }
     if (url.pathname === '/billing/balance') {
-      return this.json(res, 200, { userId: this.balanceFor, initialized: true, balanceMicroUsd: 1_234_567, can_make_requests: true })
+      const available = this.balance - this.held
+      this.json(res, 200, {
+        userId: this.balanceFor, balanceMicroUsd: this.balance, heldMicroUsd: this.held, availableMicroUsd: available, lifetimeUsageMicroUsd: 0,
+        floorMicroUsd: 0, initialized: true, feeBps: 2000, gateMode: 'enforce', tier: 'free', modelTier: 'free', signupGrantMicroUsd: 1_000_000,
+      })
+      return
     }
     const scoped = /^\/o\/([^/]+)\/g\/([^/]+)(\/sessions(?:\/.*)?)$/.exec(url.pathname)
-    if (!scoped || decodeURIComponent(scoped[1] as string) !== OWNER) return this.json(res, 404, { error: 'not found: route', code: 'not_found' })
+    if (!scoped || decodeURIComponent(scoped[1] as string) !== OWNER) {
+      this.json(res, 404, { error: 'not found: route', code: 'not_found' })
+      return
+    }
     const chunks: Buffer[] = []
     req.on('data', chunk => chunks.push(chunk as Buffer))
     req.on('end', () => {
@@ -79,8 +115,8 @@ class DoorFront {
           protocol: 'sophia.vehicle-ride.v2',
           type: 'error',
           code: 'out_of_credit',
-          message: 'out of credit',
-          details: { balanceMicroUsd: 0, requiredMicroUsd: 15_000 },
+          message: "You're out of credits.",
+          details: { money: 'insufficient_credit' },
         })
       }
       const upstream = httpRequest(`${this.sim.base}${scoped[3]}${url.search}`, {
@@ -98,6 +134,7 @@ class DoorFront {
         },
       }, incoming => {
         res.writeHead(incoming.statusCode ?? 502, { 'content-type': String(incoming.headers['content-type'] ?? 'application/json') })
+        res.flushHeaders()
         incoming.pipe(res)
       })
       upstream.on('error', () => { if (!res.headersSent) this.json(res, 502, { error: 'upstream failed' }) })
@@ -110,11 +147,23 @@ let sim: RideSim
 let door: DoorFront
 let storage: MemoryStorage
 
+/** `GET /chat/models?view=chat` as the cloud-4 door answers it (`cloudflare/door/src/money/http.mjs` modelsRoute); made-up rows. */
+const doorRow = (id: string, name: string, promptUsd: number | null, completionUsd: number | null, extra: Record<string, unknown> = {}) => ({
+  id, name, provider: 'openrouter', vendor: id.split('/')[0], contextLength: 128_000, maxCompletionTokens: null,
+  promptPerMillionUsd: promptUsd, completionPerMillionUsd: completionUsd, tools: true, reasoning: false, inputModalities: ['text'],
+  houseDefault: false, tiered: false, tier: 'free', allowed: true,
+  precisions: [{ precision: 'any', promptPerMillionUsd: promptUsd, completionPerMillionUsd: completionUsd, providers: null }],
+  ...extra,
+})
 const DOOR_MODELS = {
+  schema: 'sophia.chat-model-catalogue.v1', provider: 'openrouter', fetchedAt: '2026-11-30T00:00:00.000Z', stale: false, source: 'catalogue',
+  houseDefault: { provider: 'openrouter', model: 'deepseek/deepseek-v4-flash', admissible: true },
+  pricing: { currency: 'USD', unit: 'per-million-tokens', source: 'openrouter-live-catalogue', markupPercent: 20, markupBps: 2000, precision: { values: ['any'], default: 'any', fullQuantizations: [] } },
+  count: 3,
   models: [
-    { id: 'deepseek/deepseek-v4-flash', label: 'DeepSeek V4 Flash', tier: 'free', inputMicrosPerMTok: 120_000, outputMicrosPerMTok: 480_000, contextTokens: 128_000, houseDefault: true },
-    { id: 'anthropic/claude-sonnet-5', label: 'Claude Sonnet 5', tier: 'paid', inputMicrosPerMTok: 3_600_000, outputMicrosPerMTok: 18_000_000, contextTokens: 200_000, allowed: false },
-    { id: 'vendor/unpriced', label: 'Unpriced', tier: 'paid' },
+    doorRow('deepseek/deepseek-v4-flash', 'DeepSeek: DeepSeek V4 Flash', 0.12, 0.48, { houseDefault: true }),
+    doorRow('anthropic/claude-sonnet-5', 'Anthropic: Claude Sonnet 5', 3.6, 18, { tier: 'paid', allowed: false, contextLength: 200_000 }),
+    doorRow('vendor/unpriced', 'Unpriced', null, null, { tier: 'paid' }),
   ],
 }
 
@@ -155,6 +204,21 @@ describe('the hosted ride chat at the owner-scoped door', () => {
     expect(sim.sessions.get(created.id)?.graphId).toBe(GRAPH)
   })
 
+  it('sends only headers the door\'s CORS lets through from the web host', async () => {
+    door.models = DOOR_MODELS
+    const svc = service()
+    await svc.probeCapabilities?.()
+    await svc.balance?.()
+    const { id } = await svc.createSession({ title: null })
+    svc.setSessionModel?.(id, 'deepseek/deepseek-v4-flash')
+    sim.scripts.push([{ kind: 'say', text: 'Hello.' }])
+    await (await svc.startTurn(id, 'Hi')).done
+    await svc.listSessions()
+    expect(door.headerNames.has('authorization')).toBe(true)
+    expect(door.headerNames.has('x-vehicle-client-id')).toBe(true)
+    expect([...door.headerNames].filter(name => !DOOR_CORS_ALLOWS.has(name))).toEqual([])
+  })
+
   it('reads the bearer afresh for every request (a renewed token is used at once)', async () => {
     let token = BEARER
     const svc = service({ token: () => token })
@@ -170,12 +234,12 @@ describe('voices, footnote and balance', () => {
     door.models = DOOR_MODELS
     const svc = service()
     expect(svc.models()).toEqual([])
-    expect(svc.capabilities.voice).toBe(false)
+    expect(svc.capabilities?.voice).toBe(false)
     let heard = 0
     svc.subscribe?.(() => { heard += 1 })
     const capabilities = await svc.probeCapabilities?.()
     expect(capabilities?.voice).toBe(true)
-    expect(svc.capabilities.voice).toBe(true)
+    expect(svc.capabilities?.voice).toBe(true)
     expect(heard).toBe(1)
     const voices = svc.models()
     expect(voices.map(v => v.id)).toEqual(['deepseek/deepseek-v4-flash', 'anthropic/claude-sonnet-5', 'vendor/unpriced'])
@@ -202,15 +266,22 @@ describe('voices, footnote and balance', () => {
     const svc = service()
     await svc.probeCapabilities?.()
     expect(svc.models()).toEqual([])
+    // a list of rows without the catalogue's schema is not a catalogue; nor is a stale one (the door's seed table before its
+    // first refresh says stale: true)
+    expect(parseVoices({ models: DOOR_MODELS.models })).toBeNull()
+    expect(parseVoices({ ...DOOR_MODELS, stale: true })).toBeNull()
     expect(parseVoices(null)).toBeNull()
     const signedOut = service({ token: () => undefined })
     await signedOut.probeCapabilities?.()
     expect(signedOut.models()).toEqual([])
   })
 
-  it('reads the balance for the signed-in person only', async () => {
+  it('reads the balance for the signed-in person only, with the door\'s facts; nothing available means no request', async () => {
     const mine = await service().balance?.()
-    expect(mine).toMatchObject({ initialized: true, balanceMicroUsd: 1_234_567, canMakeRequests: true })
+    expect(mine).toMatchObject({ initialized: true, balanceMicroUsd: 1_234_567, canMakeRequests: null, facts: { feeBps: 2000, gateMode: 'enforce' } })
+    door.held = door.balance
+    expect(await service().balance?.()).toMatchObject({ balanceMicroUsd: 1_234_567, canMakeRequests: false })
+    door.held = 0
     expect(await service({ userId: 'someone-else' }).balance?.()).toBeNull()
     expect(await service({ token: () => undefined }).balance?.()).toBeNull()
   })
@@ -254,9 +325,33 @@ describe('out of credit', () => {
     const error = await svc.startTurn(id, 'Hi').then(() => null, (e: unknown) => e)
     expect(error).toBeInstanceOf(ChatBillingFailure)
     const failure = error as ChatBillingFailure
-    expect(failure.billing).toEqual({ kind: 'insufficient_credit', balanceMicroUsd: 0, requiredMicroUsd: 15_000 })
+    expect(failure.billing).toEqual({ kind: 'insufficient_credit', balanceMicroUsd: null, requiredMicroUsd: null })
     expect(failure.message).toContain("You're out of credits.")
     expect(failure.recovery).toBe('none')
+  })
+
+  it('is the banner too when a run is refused part-way (the door names the code: out_of_credit)', async () => {
+    const svc = service()
+    const { id } = await svc.createSession({ title: null })
+    sim.scripts.push([{ kind: 'refuse', code: 'out_of_credit', message: "You're out of credits." }])
+    const turn = await svc.startTurn(id, 'Hi')
+    const outcome = await turn.done
+    expect(outcome.state).toBe('failed')
+    const failure = (outcome as { failure: unknown }).failure
+    expect(failure).toBeInstanceOf(ChatBillingFailure)
+    expect((failure as ChatBillingFailure).billing.kind).toBe('insufficient_credit')
+  })
+
+  it('a run refused for the day\'s limit ends in the door\'s words as the reply\'s error, not the credit banner', async () => {
+    const svc = service()
+    const { id } = await svc.createSession({ title: null })
+    sim.scripts.push([{ kind: 'refuse', code: 'credit_pool_exhausted', message: 'the free allowance for today is used up' }])
+    const turn = await svc.startTurn(id, 'Hi')
+    const seen: { type: string; message?: string }[] = []
+    for await (const event of turn.events) seen.push(event as { type: string; message?: string })
+    // a run that fails after its message was delivered is a completed turn with an error (the ride client's rule for any model error)
+    expect((await turn.done).state).toBe('completed')
+    expect(seen.find(event => event.type === 'error')?.message).toContain('free allowance')
   })
 
   it('stays a plain ride failure on the self-host, whose 402 is about a model key', async () => {

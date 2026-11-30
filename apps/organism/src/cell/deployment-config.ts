@@ -12,7 +12,7 @@ export interface OrganismDeploymentEnvironment {
    * unset: Cognito, as before. The cloud-4 SPA build sets this and `VITE_GATEWAY_BASE_URL`.
    */
   readonly VITE_AUTH?: string
-  /** Origin of the web host's `/auth/*` routes for `VITE_AUTH=session`. Default: this page's own origin. */
+  /** Refused when set: the `/auth/*` routes of `VITE_AUTH=session` are always on this page's own origin (the web host). */
   readonly VITE_AUTH_BASE_URL?: string
 }
 
@@ -51,9 +51,13 @@ export function resolveOrganismDeploymentConfig(
   }
 
   if (trimmed(environment.VITE_AUTH).toLowerCase() === 'session') {
-    const authBase = trimmed(environment.VITE_AUTH_BASE_URL).replace(/\/+$/, '')
-    if (authBase && !/^https?:\/\//.test(authBase)) throw new Error('VITE_AUTH_BASE_URL must be an absolute http(s) URL')
-    return { mode: 'hosted', gatewayBaseUrl, session: { base: authBase } }
+    // The sign-in routes (`/auth/email`, `/auth/code`, `/auth/token`, `/auth/logout`) are web-host routes of the front door
+    // (`cloudflare/door/src/routes.mjs`, host 'web'): the API host answers them 404, they carry no CORS, and the session
+    // cookie is `__Host-`, bound to the page's own host. So they are always called on this page's origin, never elsewhere.
+    if (trimmed(environment.VITE_AUTH_BASE_URL)) {
+      throw new Error('VITE_AUTH_BASE_URL is not supported: the sign-in routes are on the page\'s own origin (the web host), never the API host')
+    }
+    return { mode: 'hosted', gatewayBaseUrl, session: { base: '' } }
   }
 
   const region = trimmed(environment.VITE_COGNITO_REGION) || 'us-west-1'

@@ -5,9 +5,10 @@
  * The contract is read from `platform-next/cloudflare/door` (`src/login/handlers.mjs`, README "Login"):
  *   POST /auth/email {email}            -> 202 always; one mail (a link token and a six-digit code) when eligible
  *   POST /auth/code {email, code}       -> 200 {ok, newAccount} + Set-Cookie, or 400 {error, code: 'invalid_code'}
- *   POST /auth/token                    -> cookie in; 200 {token, expiresAt(ms)} or 401 {code: 'unauthorized'} + clearing cookie
+ *   POST /auth/token                    -> cookie in; 200 {token, expiresAt(ms), email} or 401 {code: 'unauthorized'} + clearing cookie
  *   POST /auth/logout                   -> 204, the session revoked, the cookie cleared
- *   GET  /me/profile                    -> {email}
+ *   GET  /me/profile                    -> the public profile {sub, handle, displayName, blurb, visibility, version, ...}: no address
+ *                                          (`src/control/account.mjs` profileView; the address comes with the token)
  * Cookie-authenticated routes need `Origin` equal to this server, or `Sec-Fetch-Site: same-origin`, else 403.
  *
  * WebSockets accept `bearer.<token>` as a subprotocol and echo it (a browser rejects a 101 that does not), refuse a
@@ -191,7 +192,7 @@ export class DoorLoopback {
       const sid = this.cookieOf(request)
       const session = sid ? this.sessions.get(sid) : undefined
       if (!session || session.revoked) return this.json(response, 401, { error: 'unauthorized: not signed in', code: 'unauthorized' }, { 'set-cookie': clearCookie })
-      return this.json(response, 200, this.mintToken(session))
+      return this.json(response, 200, { ...this.mintToken(session), email: this.email })
     }
 
     if (request.method === 'POST' && url.pathname === '/auth/logout') {
@@ -207,7 +208,7 @@ export class DoorLoopback {
     if (request.method === 'GET' && url.pathname === '/me/profile') {
       const token = String(request.headers.authorization ?? '').replace(/^Bearer /, '')
       if (!this.live.has(token)) return this.json(response, 401, { error: 'unauthorized', code: 'unauthorized' })
-      return this.json(response, 200, { email: this.email })
+      return this.json(response, 200, { sub: 'made-up-sub', handle: null, displayName: '', blurb: '', visibility: 'private', version: 0, updatedAt: null, migrationState: null })
     }
 
     this.json(response, 404, { error: 'not found: route', code: 'not_found' })

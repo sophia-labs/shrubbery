@@ -44,7 +44,6 @@ import {
   type MessagePart,
   type SessionSummary,
   type ToolCall,
-  modelIdTail,
   uuid,
 } from '@shrubbery/chat-kernel'
 import {
@@ -497,10 +496,14 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     return frame
   }
 
-  /** Hosted: a run's failure text that says the account is out of credit (`out_of_credit`, `insufficient_credit:`). */
-  function creditFailure(message: string): ChatBillingFailure | null {
+  /**
+   * Hosted: a run that failed because the account is out of credit. The cloud-4 door says so by code on the failed command
+   * and on `run.error` (`code: 'out_of_credit'`, `cloudflare/door/src/chat/conversation.mjs` endRun); its words are MONEY's
+   * ("You're out of credits."). A failure text that starts `out_of_credit` or `insufficient_credit:` is read too.
+   */
+  function creditFailure(message: string, code?: unknown): ChatBillingFailure | null {
     if (!opts.account) return null
-    const flat = message.replace(/^\s*out_of_credit\b/i, 'insufficient_credit:')
+    const flat = code === 'out_of_credit' ? 'insufficient_credit:' : message.replace(/^\s*out_of_credit\b/i, 'insufficient_credit:')
     const billing = billingRefusalOfTurnFailure(flat)
     return billing ? new ChatBillingFailure(billingFailureMessage(billing), { billing, phase: 'stream', recovery: 'none' }) : null
   }
@@ -777,6 +780,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       let step = ''
       let budget: string | null = null
       let lastError: string | null = null
+      let lastErrorCode: unknown
       // After a reconnect the deltas sent while away are lost: say nothing more of this step until it completes.
       let deaf = false
       const say = (text: string) => {
@@ -807,7 +811,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             return { state: 'aborted' }
           } else if (ours && (type === 'command.failed' || type === 'command.interrupted')) {
             const why = typeof payload.error === 'string' ? payload.error : 'The message could not be delivered.'
-            const credit = creditFailure(why)
+            const credit = creditFailure(why, payload.code)
             if (credit) return { state: 'failed', failure: credit }
             return { state: 'failed', failure: new ChatServiceFailure(why, { phase: 'stream', recovery: type === 'command.failed' ? 'resubmit' : 'reconcile' }) }
           }
@@ -838,6 +842,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             break
           case 'run.error':
             if (typeof payload.message === 'string') lastError = payload.message
+            lastErrorCode = payload.code
             break
           case 'watch.failed':
             return {
@@ -855,7 +860,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             }
             if (payload.stopReason === 'error') {
               // Hosted: a run that ran out of credit part-way is the banner's, not a bubble.
-              const credit = lastError ? creditFailure(lastError) : null
+              const credit = lastError ? creditFailure(lastError, lastErrorCode) : null
               if (credit) return { state: 'failed', failure: credit }
               out.push({ type: 'error', message: lastError ?? 'The model call failed.' })
               return { state: 'completed' }
@@ -1383,9 +1388,13 @@ function describeFailure(code: string, status: number, said: string, details: Re
       return 'You do not have access to chat in this workspace.'
     case 'http_503':
       return 'Chat is not running on this Sophia right now (gardend starts it; try again in a moment).'
-    case 'model_not_in_tier':
-      return `That voice is not part of your plan${said ? `: ${said}` : ''}. Pick another, or upgrade.`
-    case 'house_cap':
+    // the cloud-4 door's codes (`cloudflare/door/src/chat/ride.mjs` moneyRefusal, `routes.mjs`): MONEY's model_not_in_tier
+    // and house_cap arrive as model_not_allowed (403) and credit_pool_exhausted (429); insufficient_credit as out_of_credit (402,
+    // the billing banner above)
+    case 'model_not_allowed':
+      return `That voice is not part of your plan${said ? `: ${said}` : ''}. Pick another, or add credits.`
+    case 'model_fixed':
+      return 'A conversation keeps the voice it began with. Start a new one to change it.'
     case 'credit_pool_exhausted':
       return 'Sophia has reached its limit for today. It opens again tomorrow. Nothing you wrote is lost.'
     case 'email_unverified':
@@ -1396,53 +1405,13 @@ function describeFailure(code: string, status: number, said: string, details: Re
 }
 
 /**
- * The voices an answer to `GET /chat/models?view=chat` names. Two shapes are read: Choreograph's catalogue
- * (`choreograph.chat-models.v1`, the Sirin gateway's) and the cloud-4 front door's own list
- * (`{models: [{id, label, tier, inputMicrosPerMTok, outputMicrosPerMTok, contextTokens}]}`, a bare array of the same rows
- * also read). A micro-dollar price per million tokens is that many millionths of a dollar: the catalogue's USD per
- * million tokens is it divided by 1,000,000. NOT VERIFIED against the door's real answer (the MONEY lane builds the
- * route in parallel): a row without both prices is listed disabled, never guessed, and a shape this does not
- * know leaves the picker empty.
+ * The voices an answer to `GET /chat/models?view=chat` names: Choreograph's catalogue (`choreograph.chat-models.v1`, the
+ * Sirin gateway's) or the same catalogue as the cloud-4 front door serves it (`sophia.chat-model-catalogue.v1`, with
+ * `allowed` per row: a voice the plan does not include is listed disabled). Read by {@link parseCatalogue}, one parser for
+ * both; anything else, or a stale catalogue, leaves the picker empty.
  */
 export function parseVoices(body: unknown): { readonly voices: ChatModelOption[]; readonly feePercent: number | null } | null {
-  const catalogue = parseCatalogue(body)
-  if (catalogue) return catalogue
-  const root = asRecord(body)
-  const rows = Array.isArray(body) ? body : Array.isArray(root.models) ? root.models : null
-  if (!rows) return null
-  const seen = new Set<string>()
-  const voices: ChatModelOption[] = []
-  for (const raw of rows) {
-    const row = asRecord(raw)
-    const id = typeof row.id === 'string' ? row.id.trim() : ''
-    if (!id || id.length > 200 || seen.has(id)) continue
-    seen.add(id)
-    const micros = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value / 1_000_000 : null)
-    const priceIn = micros(row.inputMicrosPerMTok)
-    const priceOut = micros(row.outputMicrosPerMTok)
-    const label = typeof row.label === 'string' && row.label.trim() ? row.label.trim() : modelIdTail(id)
-    const refused = row.allowed === false || row.available === false
-    const unpriced = priceIn === null || priceOut === null
-    voices.push({
-      id,
-      label,
-      ...(row.houseDefault === true || row.default === true ? { house: true } : {}),
-      priceInPerMTok: priceIn,
-      priceOutPerMTok: priceOut,
-      contextLength: typeof row.contextTokens === 'number' && Number.isFinite(row.contextTokens) ? row.contextTokens : null,
-      supportsTools: null,
-      ...(refused || unpriced
-        ? {
-          disabled: true,
-          disabledReason: refused
-            ? 'This voice is not part of your plan.'
-            : 'No price is listed for this voice, so it cannot be offered.',
-        }
-        : {}),
-    })
-  }
-  const fee = typeof root.feeBps === 'number' && Number.isFinite(root.feeBps) ? root.feeBps / 100 : null
-  return { voices, feePercent: fee }
+  return parseCatalogue(body)
 }
 
 /**

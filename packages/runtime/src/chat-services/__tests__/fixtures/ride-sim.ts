@@ -68,6 +68,11 @@ export type RunStep =
   | { readonly kind: 'say'; readonly text: string; readonly costUsd?: number }
   | { readonly kind: 'tool'; readonly name: string; readonly args: Record<string, unknown>; readonly result: string; readonly isError?: boolean }
   | { readonly kind: 'hold' }
+  /**
+   * The run is refused before its next model call (the cloud-4 door's MONEY gate): its commands fail with the refusal's code,
+   * then `run.error`, then `run.settled` with `stopReason: 'error'`, in that order (`cloudflare/door/src/chat/conversation.mjs` endRun).
+   */
+  | { readonly kind: 'refuse'; readonly code: string; readonly message: string }
 
 export interface Received {
   readonly method: string
@@ -210,9 +215,14 @@ export class RideSim {
     session.transcript.push({ entryId: `e-${this.counter++}`, timestamp: this.iso(), role: 'user', text: said })
     this.append(session, 'message.completed', { role: 'user', text: said })
     const steps = this.scripts.shift() ?? [{ kind: 'say', text: 'Hello.' }]
+    let refused: { code: string; message: string } | null = null
     for (const step of steps) {
       const running = session.running
       if (running.aborted) break
+      if (step.kind === 'refuse') {
+        refused = { code: step.code, message: step.message }
+        break
+      }
       if (step.kind === 'hold') {
         // The model call is held open; what is steered meanwhile is taken before the next one.
         await new Promise<void>(resolve => {
@@ -248,12 +258,13 @@ export class RideSim {
     const aborted = session.running.aborted
     for (const record of session.commands) {
       if (record.status === 'delivered') {
-        record.status = aborted ? 'aborted' : 'completed'
-        this.append(session, `command.${record.status}`, { commandId: record.commandId, op: record.op })
+        record.status = aborted ? 'aborted' : refused ? 'failed' : 'completed'
+        this.append(session, `command.${record.status}`, { commandId: record.commandId, op: record.op, ...(refused && !aborted ? { error: refused.message, code: refused.code } : {}) })
       }
     }
     session.running = null
-    this.append(session, 'run.settled', { runId, aborted, stopReason: aborted ? 'aborted' : 'stop' })
+    if (refused && !aborted) this.append(session, 'run.error', { message: refused.message, code: refused.code })
+    this.append(session, 'run.settled', { runId, aborted, stopReason: aborted ? 'aborted' : refused ? 'error' : 'stop' })
     // vehicle-host's mirror, a moment after the run: the conversation's document in the workspace.
     if (this.mirror) setTimeout(() => this.append(session, 'mirror.written', { documentId: `sophia-conversation-${session.sessionId}`, created: false }), 10)
   }

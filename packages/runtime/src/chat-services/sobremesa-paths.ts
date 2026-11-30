@@ -23,6 +23,12 @@ export const VOICE_CATALOGUE_PATH = '/chat/models?view=chat&limit=1000'
 export const VOICE_CATALOGUE_SCHEMA = 'choreograph.chat-models.v1'
 
 /**
+ * The same catalogue as the cloud-4 front door serves it (`cloudflare/door/src/money/http.mjs` modelsRoute: the shape of
+ * {@link VOICE_CATALOGUE_SCHEMA}, plus `tier` and `allowed` per row and `pricing.markupBps`). Read the same way.
+ */
+export const HOSTED_VOICE_CATALOGUE_SCHEMA = 'sophia.chat-model-catalogue.v1'
+
+/**
  * `POST /g/{graph}/chat-seeds` (Editor, as starting a chat is; the body forwarded verbatim; the gateway's
  * 1 MiB cap applies), live on the gateway since `voices-r1`. `C-choreograph-return.md` 1.1, 1.6 and R12.
  *
