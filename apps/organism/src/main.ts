@@ -706,8 +706,13 @@ import {
 import {
   createHostedGatewayContract,
   type HostedGatewayContract,
+  type HostedGatewayContractOptions,
 } from './cell/hosted-gateway-contract.js'
 import { createDevServiceProxyAuthStorage } from './cell/dev-service-proxy-auth.js'
+import { createSessionAuth, SessionAuth } from './cell/session-auth.js'
+import { rideBaseFromGraphBase } from './cell/hosted-ride.js'
+import { pageActivity } from './cell/page-activity.js'
+import { wakeLine } from './cell/wake-line.js'
 import {
   confirmHostedWorkspaceCreation,
   mergeHostedWorkspaceCreations,
@@ -832,7 +837,8 @@ const deploymentConfig = resolveOrganismDeploymentConfig(SELF_HOST ? {} : {
 })
 let deploymentContract: OrganismCellContract | null = null
 let hostedGatewayContract: HostedGatewayContract | null = null
-let hostedAuthSession: CognitoAuthSession | null = null
+/** The hosted sign-in: the cloud-4 session (emailed link or code) or Cognito (the Sirin deployment). */
+let hostedAuthSession: CognitoAuthSession | SessionAuth | null = null
 let hostedStarterStartup: HostedStarterStartup | null = null
 let hostedStarterRunId = 0
 let hostedEvidenceService: ReturnType<typeof createHostedEvidenceService> | null = null
@@ -881,6 +887,36 @@ function currentHostedGraph(): HostedWorkspaceInfo | undefined {
   return hostedGraphs.find(graph => hostedGraphKey(graph) === key)
 }
 
+/**
+ * What the cloud-4 session adds to a hosted contract: `bearer.<token>` on sockets, sockets that sleep with the page,
+ * and the quiet wake line. Empty for Cognito, so the Sirin deployment is exactly as it was.
+ */
+function hostedSessionContractOptions(): Pick<HostedGatewayContractOptions, 'socketAuth' | 'activity' | 'onWake'> {
+  if (deploymentConfig.mode !== 'hosted' || !deploymentConfig.session) return {}
+  return {
+    socketAuth: 'subprotocol',
+    activity: pageActivity,
+    onWake: (reason, waiting) => wakeLine().set(reason, waiting),
+  }
+}
+
+/**
+ * What names "the same sign-in" for work that must be dropped when the person changes: the session id on the cloud-4
+ * session (its bearer is renewed every ten minutes and is not a sign-in change), the token itself on Cognito.
+ */
+function authEpoch(auth: { token(): string | undefined; epoch?(): string }): string | undefined {
+  return auth.epoch ? auth.epoch() : auth.token()
+}
+
+/**
+ * How often the live config is re-read. Sophia.app and the Sirin deployment: every 3 s, as ever. The cloud-4 hosted
+ * app: every 60 s, only while the page is awake, because each read holds the graph's container awake and the
+ * workspace socket already carries the changes that matter (edge.md B2).
+ */
+function liveConfigPollMs(): number {
+  return deploymentConfig.mode === 'hosted' && deploymentConfig.session ? 60_000 : 3000
+}
+
 /** The account's own contract for null, else the one contract for that owner's graphs. */
 function hostedContractForOwner(owner: string | null): HostedGatewayContract | null {
   const own = hostedGatewayContract
@@ -893,6 +929,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
       gatewayBaseUrl: deploymentConfig.gatewayBaseUrl,
       auth: own.auth,
       routeOwner: scoped,
+      ...hostedSessionContractOptions(),
     })
     hostedOwnerContracts.set(scoped, contract)
   }
@@ -1930,7 +1967,8 @@ function workflowPlanReader(): { query(graphId: string, sparql: string): Promise
 }
 
 async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
-  if (state.inFlight || currentWorkflowPlan !== state || !store) return
+  // An asleep page (hosted cloud-4 only) polls nothing: the plan pane's 1.5 s read would hold the graph awake.
+  if (state.inFlight || currentWorkflowPlan !== state || !store || pageActivity.isAsleep()) return
   state.inFlight = true
   try {
     const reader = workflowPlanReader()
@@ -7930,7 +7968,8 @@ function roomPoolFor(backend: CellContract['crdt']): EditorRoomPool {
   teardownEditorClaim()
   flushOpenWhiteboards()
   editorRoomPool?.destroyAll()
-  editorRoomPool = new EditorRoomPool(backend)
+  // Hosted on the cloud-4 session: a closed pane's unsynced room lets go after 60 s, not 15 min (edge.md B3).
+  editorRoomPool = new EditorRoomPool(backend, deploymentConfig.mode === 'hosted' && deploymentConfig.session ? { unsyncedLingerMs: 60_000 } : {})
   editorRoomPoolBackend = backend
   return editorRoomPool
 }
@@ -11245,6 +11284,25 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       },
     })
   }
+  // cloud-4: the same ride protocol the local app speaks, at the owner-scoped front door. Voices, balance and the
+  // out-of-credit banner come from the gateway root with the person's own bearer.
+  if (deploymentConfig.mode === 'hosted' && deploymentConfig.session) {
+    const gatewayBaseUrl = deploymentConfig.gatewayBaseUrl
+    return makeRideChatService({
+      baseUrl: () => {
+        const graphId = currentGraphId
+        const gateway = (hostedContractForOwner(currentGraphOwner) ?? hostedGatewayContract)?.gateway
+        if (!gateway || !graphId) throw new Error('Open a workspace to chat in it.')
+        return rideBaseFromGraphBase(gateway.graphBaseUrl(graphId), graphId)
+      },
+      graphId: () => currentGraphId,
+      token: () => hostedAuthSession?.token(),
+      role: () => workspaceRoleOf(hostedGraphs.filter(graph => hostedGraphKey(graph) === currentGraphKey()), currentGraphId),
+      contextRefs: () => currentChatContextRefs(),
+      storage: browserLocalStorage(),
+      account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
+    })
+  }
   if (deploymentConfig.mode === 'hosted') {
     return assembleChatServices(contract, getScope, 'hosted', {
       // The conversation belongs to the workspace, not to the open document:
@@ -11541,7 +11599,7 @@ function startCellMode(): void {
   if (hostedViewerGraph(graphId)) void announceViewerRooms(graphId)
   void nextStore.refresh().then(() => {
     if (store === nextStore) {
-      if (cellPoll.checked) stopPoll = nextStore.startPoll(3000)
+      if (cellPoll.checked) stopPoll = nextStore.startPoll(liveConfigPollMs())
       void refreshSidebarSections()
       // master §3 Slice 8, WS3 §5.4 — "on activation", the second of the
       // two triggers named alongside `applySourceMirrorState`'s own
@@ -12266,7 +12324,7 @@ cellOpenDocBtn.addEventListener('click', () => {
 cellPoll.addEventListener('change', () => {
   if (!store) return
   if (cellPoll.checked) {
-    stopPoll = store.startPoll(3000)
+    stopPoll = store.startPoll(liveConfigPollMs())
   } else {
     store.stopPoll()
     stopPoll = null
@@ -12790,6 +12848,14 @@ function hostedAuthActions(auth: CognitoAuthSession): OrganismAuthActions {
   }
 }
 
+/** The cloud-4 sign-in page's two effects: ask for the mail, prove the code. */
+function emailLoginFor(session: SessionAuth): NonNullable<MountOrganismAppRouteOptions['emailLogin']> {
+  return {
+    onRequest: email => session.requestLink(email),
+    onCode: async (email, code) => { await session.verifyCode(email, code) },
+  }
+}
+
 function signInLocation(returnTo: string): URL {
   const url = new URL('/signin', window.location.origin)
   if (returnTo && returnTo !== '/') url.searchParams.set('returnTo', returnTo)
@@ -12961,9 +13027,9 @@ async function startHostedGardenTour(): Promise<void> {
   if (deploymentConfig.mode !== 'hosted' || !contract) throw new Error('The hosted Garden tour is unavailable in this session.')
   await contract.auth.whenReady?.()
   const subject = contract.auth.userId()
-  const token = contract.auth.token()
+  const token = authEpoch(contract.auth)
   const isCurrent = (): boolean => Boolean(subject && token)
-    && subject === contract.auth.userId() && token === contract.auth.token()
+    && subject === contract.auth.userId() && token === authEpoch(contract.auth)
     && hostedGatewayContract === contract
   const ensureCurrent = (): void => {
     if (!isCurrent()) throw new Error('The account or session changed. Return to Garden Home before starting a tour; any already saved workspace is retained.')
@@ -13005,11 +13071,11 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
     ...(deploymentConfig.mode === 'hosted' && hostedGatewayContract ? { startOnboarding: startHostedGardenTour } : {}),
     async load(): Promise<OrganismGardenHomeSnapshot> {
       const subject = contract.auth.userId()
-      const token = contract.auth.token()
+      const token = authEpoch(contract.auth)
       const gateway = hostedGatewayContract
       const ensureCurrent = (): void => {
         if (deploymentConfig.mode === 'hosted' && (gateway !== hostedGatewayContract
-          || subject !== contract.auth.userId() || token !== contract.auth.token() || !contract.auth.isAuthenticated())) {
+          || subject !== contract.auth.userId() || token !== authEpoch(contract.auth) || !contract.auth.isAuthenticated())) {
           throw new Error('The account or session changed while loading Workspaces.')
         }
       }
@@ -13152,7 +13218,9 @@ function organismAppRouteOptions(
     } : {}),
     ...(hostedAuthSession ? {
       gardenAppHref: hostedSignUpLocation(location).href,
-      authActions: hostedAuthActions(hostedAuthSession),
+      ...(hostedAuthSession instanceof SessionAuth
+        ? { emailLogin: emailLoginFor(hostedAuthSession) }
+        : { authActions: hostedAuthActions(hostedAuthSession) }),
       onAuthSuccess: () => {
         window.location.replace(safeAuthReturnUrl(location))
       },
@@ -13202,16 +13270,25 @@ function bootOrganismAppRoute(location: OrganismRouteLocation = window.location)
 }
 
 async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<void> {
-  const auth = createCognitoAuthSession({
-    config: config.cognito,
-    ...(config.devServiceProxySubject
-      ? { storage: createDevServiceProxyAuthStorage(config.devServiceProxySubject) }
-      : {}),
-  })
+  const auth: CognitoAuthSession | SessionAuth = config.session
+    ? createSessionAuth({ base: config.session.base, apiBase: config.gatewayBaseUrl })
+    : createCognitoAuthSession({
+      config: config.cognito!,
+      ...(config.devServiceProxySubject
+        ? { storage: createDevServiceProxyAuthStorage(config.devServiceProxySubject) }
+        : {}),
+    })
   await auth.whenReady()
+  // The cloud-4 session: hidden or idle pages hold no socket and run no poll (edge.md B1, B2).
+  if (config.session) {
+    pageActivity.enable()
+    const pollLabel = cellPoll.closest('label')
+    if (pollLabel) pollLabel.replaceChildren(cellPoll, document.createTextNode(` live config \u00b7 ${liveConfigPollMs() / 1000}s`))
+  }
   const contract = createHostedGatewayContract({
     gatewayBaseUrl: config.gatewayBaseUrl,
     auth,
+    ...hostedSessionContractOptions(),
   })
   hostedAuthSession = auth
   hostedEvidenceService = createHostedEvidenceService({
@@ -13226,7 +13303,7 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
   stopHostedAuthRefresh = auth.startAutoRefresh({
-    onError: error => err(`Cognito token refresh failed; retrying:\n${error instanceof Error ? error.message : String(error)}`),
+    onError: error => err(`${config.session ? 'Session' : 'Cognito'} token refresh failed; retrying:\n${error instanceof Error ? error.message : String(error)}`),
   })
 }
 
@@ -13299,10 +13376,10 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
   if (!hostedGatewayContract) throw new Error('Hosted gateway contract is unavailable')
   const contract = hostedGatewayContract
   const subject = contract.auth.userId()
-  const token = contract.auth.token()
+  const token = authEpoch(contract.auth)
   const readId = ++hostedDirectoryReadId
   const isCurrent = (): boolean => contract === hostedGatewayContract && contract.auth.isAuthenticated()
-    && subject === contract.auth.userId() && token === contract.auth.token() && readId === hostedDirectoryReadId
+    && subject === contract.auth.userId() && token === authEpoch(contract.auth) && readId === hostedDirectoryReadId
   const ensureCurrent = (): void => {
     if (readId !== hostedDirectoryReadId) throw new Error('Workspace directory refresh was superseded by a newer request.')
     if (!isCurrent()) throw new Error('The account or session changed while loading Workspaces.')
@@ -13840,7 +13917,7 @@ async function bootOrganism(): Promise<void> {
       const runId = hostedStarterRunId
       const contract = hostedGatewayContract
       hostedStarterStartup = startHostedStarter({
-        mode: 'hosted', auth, cognito: deploymentConfig.cognito,
+        mode: 'hosted', auth, ...(deploymentConfig.cognito ? { cognito: deploymentConfig.cognito } : {}),
         gatewayBaseUrl: deploymentConfig.gatewayBaseUrl,
         serviceProxySubject: deploymentConfig.devServiceProxySubject,
         location: () => new URL(window.location.href),
