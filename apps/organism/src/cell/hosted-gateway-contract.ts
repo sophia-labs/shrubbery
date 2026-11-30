@@ -41,6 +41,7 @@ import {
 } from './gateway-transport.js'
 import {
   GatewayCrdtBackend,
+  type GatewayCrdtOptions,
   type GatewayWebSocketCtor,
 } from './gateway-crdt-backend.js'
 import { GatewayProviderSecretStore } from './gateway-provider-secret-store.js'
@@ -260,6 +261,12 @@ export interface HostedGatewayContractOptions {
   readonly fetch?: GatewayTransportOptions['fetch']
   readonly WebSocketPolyfill?: GatewayWebSocketCtor
   readonly crdtResyncInterval?: number
+  /** `subprotocol` on the cloud-4 front door (`bearer.<token>`); `query` (default) on the Sirin gateway. */
+  readonly socketAuth?: GatewayCrdtOptions['socketAuth']
+  /** Sockets close while the page sleeps and reopen when it wakes (cloud-4 edge.md B1, B2). */
+  readonly activity?: GatewayCrdtOptions['activity']
+  /** A graph is waking (an activation poll, a 4503 close, a socket reopening) or has stopped. */
+  readonly onWake?: GatewayCrdtOptions['onWake']
   readonly confirmPresenter?: ConfirmPresenter
   readonly documentActivationStorage?: DocumentActivationStorage
   /**
@@ -303,6 +310,7 @@ export function createHostedGatewayContract(
     auth: options.auth,
     fetch: options.fetch,
     ...(options.routeOwner ? { routeOwner: options.routeOwner } : {}),
+    ...(options.onWake ? { onWaking: (waking: boolean) => options.onWake!('activation', waking) } : {}),
   })
   const routeOwner = gateway.routeOwner
   const graphKey = (graphId: string): string => routeOwner
@@ -368,6 +376,9 @@ export function createHostedGatewayContract(
       auth: options.auth,
       WebSocketPolyfill: options.WebSocketPolyfill,
       resyncInterval: options.crdtResyncInterval,
+      ...(options.socketAuth ? { socketAuth: options.socketAuth } : {}),
+      ...(options.activity ? { activity: options.activity } : {}),
+      ...(options.onWake ? { onWake: options.onWake } : {}),
       documentActivation,
       fetchWorkspaceSnapshot: graphId => gateway.workspaceSnapshot(graphId),
     }),

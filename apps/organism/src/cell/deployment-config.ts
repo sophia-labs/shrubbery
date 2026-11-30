@@ -7,6 +7,13 @@ export interface OrganismDeploymentEnvironment {
   readonly VITE_COGNITO_USER_POOL_ID?: string
   /** Non-secret subject used only with the Vite server-side service proxy. */
   readonly VITE_CLOUD2_SERVICE_PROXY_SUBJECT?: string
+  /**
+   * `session`: the cloud-4 front door's cookie session and emailed sign-in (no Cognito). Anything else, or
+   * unset: Cognito, as before. The cloud-4 SPA build sets this and `VITE_GATEWAY_BASE_URL`.
+   */
+  readonly VITE_AUTH?: string
+  /** Origin of the web host's `/auth/*` routes for `VITE_AUTH=session`. Default: this page's own origin. */
+  readonly VITE_AUTH_BASE_URL?: string
 }
 
 export interface PlaygroundDeploymentConfig {
@@ -16,11 +23,14 @@ export interface PlaygroundDeploymentConfig {
 export interface HostedDeploymentConfig {
   readonly mode: 'hosted'
   readonly gatewayBaseUrl: string
-  readonly cognito: {
+  /** Cognito sign-in (the Sirin deployment). Absent when `session` is. */
+  readonly cognito?: {
     readonly region: string
     readonly clientId: string
     readonly userPoolId?: string
   }
+  /** The cloud-4 front door's session (emailed link or code, a cookie, a ten-minute bearer). Absent when `cognito` is. */
+  readonly session?: { readonly base: string }
   readonly devServiceProxySubject?: string
 }
 
@@ -38,6 +48,12 @@ export function resolveOrganismDeploymentConfig(
   if (!gatewayBaseUrl) return { mode: 'playground' }
   if (!/^https?:\/\//.test(gatewayBaseUrl)) {
     throw new Error('VITE_GATEWAY_BASE_URL must be an absolute http(s) URL')
+  }
+
+  if (trimmed(environment.VITE_AUTH).toLowerCase() === 'session') {
+    const authBase = trimmed(environment.VITE_AUTH_BASE_URL).replace(/\/+$/, '')
+    if (authBase && !/^https?:\/\//.test(authBase)) throw new Error('VITE_AUTH_BASE_URL must be an absolute http(s) URL')
+    return { mode: 'hosted', gatewayBaseUrl, session: { base: authBase } }
   }
 
   const region = trimmed(environment.VITE_COGNITO_REGION) || 'us-west-1'

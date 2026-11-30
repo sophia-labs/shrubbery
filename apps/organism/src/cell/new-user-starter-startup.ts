@@ -17,11 +17,12 @@ export async function readCapturedHostedDirectory(options: {
 }): Promise<readonly GatewayGraphInfo[]> {
   const subject = options.auth.userId()
   const token = options.auth.token()
+  const signIn = signInKey(options.auth)
   const controller = new AbortController()
   const endpoint = `${options.gatewayBaseUrl.replace(/\/+$/, '')}/graphs`
   const fetcher = options.fetch ?? globalThis.fetch
   const isCurrent = () => options.isCurrent() && options.auth.isAuthenticated()
-    && options.auth.userId() === subject && options.auth.token() === token && !controller.signal.aborted
+    && options.auth.userId() === subject && signInKey(options.auth) === signIn && !controller.signal.aborted
   const ensureCurrent = () => { if (!token || !isCurrent()) throw new StarterProtocolError('stale-session') }
   let rejectStopped!: (error: Error) => void
   const stopped = new Promise<never>((_, reject) => { rejectStopped = reject })
@@ -57,10 +58,20 @@ export async function readCapturedHostedDirectory(options: {
   }
 }
 
+/**
+ * What names one sign-in: the session id on the cloud-4 session (its bearer is renewed every ten minutes, which is not
+ * a new sign-in), the token on Cognito.
+ */
+function signInKey(auth: AuthProvider & { epoch?(): string }): string | undefined {
+  return auth.epoch ? auth.epoch() : auth.token()
+}
+
 /** A transport-class check only. The server alone verifies identity and newness. */
-export function isNativeStarterSession(auth: AuthProvider, config: CognitoAuthConfig): boolean {
+export function isNativeStarterSession(auth: AuthProvider, config: CognitoAuthConfig | undefined): boolean {
   const token = auth.token()
-  if (!auth.isAuthenticated() || !token || !config.userPoolId) return false
+  if (!auth.isAuthenticated() || !token) return false
+  if (!config) return isEdgeSessionToken(token, auth.userId())
+  if (!config.userPoolId) return false
   try {
     const part = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/') ?? ''
     const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '='))) as Record<string, unknown>
@@ -68,6 +79,18 @@ export function isNativeStarterSession(auth: AuthProvider, config: CognitoAuthCo
       && claims.iss === `https://cognito-idp.${config.region}.amazonaws.com/${config.userPoolId}`
       && claims.aud === config.clientId && claims.token_use === 'id'
       && claims.identities === undefined
+  } catch { return false }
+}
+
+/**
+ * The cloud-4 front door's own bearer (`iss sophia-edge`, `aud sophia-api`, the account's `sub`): an account
+ * signed in by email, never a service credential. The door verifies it; this only picks the right path.
+ */
+function isEdgeSessionToken(token: string, userId: string): boolean {
+  try {
+    const part = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/') ?? ''
+    const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '='))) as Record<string, unknown>
+    return claims.sub === userId && claims.iss === 'sophia-edge' && claims.aud === 'sophia-api'
   } catch { return false }
 }
 
@@ -205,7 +228,8 @@ export function starterNotice(result: StarterStartupResult): StarterStartupNotic
 export function startHostedStarter(options: {
   readonly mode: 'hosted' | 'local' | 'playground'
   readonly auth: AuthProvider
-  readonly cognito: CognitoAuthConfig
+  /** Absent for the cloud-4 session. */
+  readonly cognito?: CognitoAuthConfig
   readonly gatewayBaseUrl: string
   readonly serviceProxySubject?: string
   readonly location: () => URL
@@ -222,6 +246,7 @@ export function startHostedStarter(options: {
   }
   const subject = options.auth.userId()
   const token = options.auth.token()!
+  const signIn = signInKey(options.auth)
   const entryHref = options.location().href
   const initialUrl = new URL(entryHref)
   const isRoot = initialUrl.pathname === '/' && !initialUrl.search && !initialUrl.hash
@@ -229,7 +254,7 @@ export function startHostedStarter(options: {
   let bound: StarterWorkspace | undefined
   let initialClosed = false
   const isSameSession = () => options.auth.isAuthenticated()
-    && options.auth.userId() === subject && options.auth.token() === token && (options.isHostCurrent?.() ?? true)
+    && options.auth.userId() === subject && signInKey(options.auth) === signIn && (options.isHostCurrent?.() ?? true)
   const isCurrent = () => !controller.signal.aborted && isSameSession()
   const isEntryCurrent = () => isCurrent() && !initialClosed && options.location().href === entryHref
   let resolveStopped!: (result: StarterStartupResult) => void
