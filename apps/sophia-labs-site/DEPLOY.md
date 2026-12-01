@@ -53,6 +53,18 @@ Headers (as in `public/_headers`):
   Cache-Control: public, max-age=300
 ```
 
+## On Cloudflare (how sophia-labs.com is served)
+
+`wrangler.toml` here deploys `dist/` as a Worker with static assets only, on the custom domains `sophia-labs.com` and
+`www.sophia-labs.com`. Build, then from this directory, with an account token that may edit Workers and the zone:
+
+```sh
+wrangler deploy
+```
+
+Static assets read `dist/_headers`, so nothing else needs configuring. A custom domain owns its hostname: an older DNS
+record for the same name has to be removed before the first deploy.
+
 ## Configuration
 
 `site.config.json`, read at build time. The top-level strings can be
