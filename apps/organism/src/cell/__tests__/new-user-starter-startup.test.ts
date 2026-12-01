@@ -379,7 +379,10 @@ describe('starter dispatch and fresh directory confirmation', () => {
     expect(gateway.graphBaseUrl(row.graphId)).toContain(encodeURIComponent(row.owner!))
     gateway.adoptGraphDirectory([{ ...row, owner: 'user:other' }])
     expect(gateway.graphBaseUrl(row.graphId)).toContain('user%3Aother')
+    // The account's own graph of an id wins over another owner's (baddad81); ambiguity is two OTHER owners and none of this account.
     gateway.adoptGraphDirectory([row, { ...row, owner: 'user:other' }])
+    expect(gateway.graphBaseUrl(row.graphId)).toContain(encodeURIComponent(row.owner!))
+    gateway.adoptGraphDirectory([{ ...row, owner: 'user:other' }, { ...row, owner: 'user:third' }])
     expect(() => gateway.graphBaseUrl(row.graphId)).toThrow('ambiguous')
     gateway.bindGraphOwner('trusted', target.owner)
     gateway.adoptGraphDirectory([])
