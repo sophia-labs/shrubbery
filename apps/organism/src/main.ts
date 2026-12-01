@@ -828,6 +828,8 @@ function defaultRightPanel(): PanelId {
 
 const deploymentConfig = resolveOrganismDeploymentConfig(SELF_HOST ? {} : {
   VITE_GATEWAY_BASE_URL: import.meta.env.VITE_GATEWAY_BASE_URL,
+  VITE_AUTH: import.meta.env.VITE_AUTH,
+  VITE_AUTH_BASE_URL: import.meta.env.VITE_AUTH_BASE_URL,
   VITE_COGNITO_REGION: import.meta.env.VITE_COGNITO_REGION,
   VITE_COGNITO_CLIENT_ID: import.meta.env.VITE_COGNITO_CLIENT_ID,
   VITE_COGNITO_USER_POOL_ID: import.meta.env.VITE_COGNITO_USER_POOL_ID,
@@ -891,10 +893,11 @@ function currentHostedGraph(): HostedWorkspaceInfo | undefined {
  * What the cloud-4 session adds to a hosted contract: `bearer.<token>` on sockets, sockets that sleep with the page,
  * and the quiet wake line. Empty for Cognito, so the Sirin deployment is exactly as it was.
  */
-function hostedSessionContractOptions(): Pick<HostedGatewayContractOptions, 'socketAuth' | 'activity' | 'onWake'> {
+function hostedSessionContractOptions(): Pick<HostedGatewayContractOptions, 'socketAuth' | 'activity' | 'onWake' | 'ownerlessRoutesGone'> {
   if (deploymentConfig.mode !== 'hosted' || !deploymentConfig.session) return {}
   return {
     socketAuth: 'subprotocol',
+    ownerlessRoutesGone: true,
     activity: pageActivity,
     onWake: (reason, waiting) => wakeLine().set(reason, waiting),
   }

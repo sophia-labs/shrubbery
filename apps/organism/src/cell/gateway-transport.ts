@@ -128,6 +128,12 @@ export interface GatewayTransportOptions {
    * (see `forOwner`). Unset, a graph id routes through the account's directory, the account's own graph first.
    */
   readonly routeOwner?: string
+  /**
+   * The front door answers every unqualified `/g/{graph}/...` with 404 (`route_not_carried`). When set, a graph the
+   * directory has not yet listed (a fresh reload, before `GET /graphs` answers) routes to the account's own
+   * `/o/user:<sub>/g/{graph}`, which is where an unknown graph of this account lives.
+   */
+  readonly ownerlessRoutesGone?: boolean
 }
 
 function apiKeyInteger(value: unknown): number | null {
@@ -611,6 +617,10 @@ export class GatewayTransport {
     const owner = this.graphOwners.get(graphId)
     if (owner === null) {
       throw new Error(`Gateway graph id '${graphId}' is ambiguous across owners`)
+    }
+    if (owner === undefined && this.options.ownerlessRoutesGone) {
+      const sub = this.options.auth.userId()
+      if (sub) return accessUserPrincipal(ownerPrincipal(sub))
     }
     return owner
   }

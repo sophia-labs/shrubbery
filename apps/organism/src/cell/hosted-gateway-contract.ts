@@ -276,6 +276,8 @@ export interface HostedGatewayContractOptions {
    * never creates or deletes graphs (creates are always the account's own).
    */
   readonly routeOwner?: string
+  /** The cloud-4 front door has no unqualified `/g/{graph}` routes; see `GatewayTransportOptions.ownerlessRoutesGone`. */
+  readonly ownerlessRoutesGone?: boolean
   /** Navigation hint storage; defaults to the browser's localStorage. */
   readonly navigationStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   /** The offline mirror store; defaults to IndexedDB (one store for every owner: keys keep them apart). */
@@ -310,6 +312,7 @@ export function createHostedGatewayContract(
     auth: options.auth,
     fetch: options.fetch,
     ...(options.routeOwner ? { routeOwner: options.routeOwner } : {}),
+    ...(options.ownerlessRoutesGone ? { ownerlessRoutesGone: true } : {}),
     ...(options.onWake ? { onWaking: (waking: boolean) => options.onWake!('activation', waking) } : {}),
   })
   const routeOwner = gateway.routeOwner

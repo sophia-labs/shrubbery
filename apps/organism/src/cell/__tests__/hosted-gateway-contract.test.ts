@@ -165,6 +165,15 @@ describe('GatewayTransport', () => {
     expect(() => transport.graphBaseUrl('notes')).toThrow("ambiguous across owners")
   })
 
+  it('on the front door, a graph the directory has not listed yet routes to the account\'s own owner path, never the gone /g/{graph}', () => {
+    const door = new GatewayTransport({
+      gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth('token', 'sub-9'), ownerlessRoutesGone: true,
+    })
+    expect(door.graphBaseUrl('fresh')).toBe('https://gateway.test/o/user%3Asub-9/g/fresh')
+    const legacy = new GatewayTransport({ gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth('token', 'sub-9') })
+    expect(legacy.graphBaseUrl('fresh')).toBe('https://gateway.test/g/fresh')
+  })
+
   it('waits for a cold owner-scoped cell and replays the identical MCP request', async () => {
     const network = fetchQueue(
       { body: [{
