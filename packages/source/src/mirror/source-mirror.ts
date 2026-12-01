@@ -1606,15 +1606,14 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     return this.serialize(async () => {
       this.publish('pulling')
       try {
-        const bundle = await this.options.transport.pull(
-          this.options.identity.graphId,
-          this.record?.graphIncarnation,
-        )
-        await validateSourceBundle(
-          bundle,
-          this.options.identity.graphId,
-          this.record?.graphIncarnation,
-        )
+        // A provisional bundle holds the incarnation THIS client minted for a graph it just created; the cell
+        // (the door ignores the minted value) holds its own. With nothing queued under the minted one, the first
+        // pull learns the authority's incarnation instead of fencing as a recreation. Every other mirror is
+        // pinned to the incarnation it knows, so a real delete and recreate still fences.
+        const adoptAuthority = this.record?.bundle.provisional === true && this.outbox.length === 0
+        const expected = adoptAuthority ? undefined : this.record?.graphIncarnation
+        const bundle = await this.options.transport.pull(this.options.identity.graphId, expected)
+        await validateSourceBundle(bundle, this.options.identity.graphId, expected)
         this.validateProgression(bundle)
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
         const committed: CommittedSourceMirror = {
