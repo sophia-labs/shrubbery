@@ -11,6 +11,7 @@ export interface SiteLinks {
   readonly cli: string | null
   readonly engine: string | null
   readonly app: string | null
+  readonly desktop: string | null
   readonly vehicle: string | null
   readonly compute: string | null
   readonly grapevine: string | null
@@ -90,7 +91,7 @@ export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): Site
     releaseVersion: optional(pick('releaseVersion'), 'releaseVersion'),
     licenseLine: optional(pick('licenseLine'), 'licenseLine'),
     contactEmail,
-    links: { cli: link('cli'), engine: link('engine'), app: link('app'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
+    links: { cli: link('cli'), engine: link('engine'), app: link('app'), desktop: link('desktop'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
     states: lines(raw.states, 'states'),
     requirements: lines(raw.requirements, 'requirements'),
   }

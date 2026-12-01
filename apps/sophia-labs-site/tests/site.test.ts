@@ -87,6 +87,15 @@ describe('the brochures', () => {
     expect(html).toContain('Not yet in the engine bundle.')
   })
 
+  it('offers the desktop app as a download, unsigned and said so', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    expect(html).toContain('Sophia, the desktop app')
+    expect(html).toContain(`href="${rawConfig.links.desktop}"`)
+    expect(html).toContain('Download Sophia 0.1.0')
+    expect(html).toContain('unsigned')
+    expect(html).not.toContain('it is not published')
+  })
+
   it('names the published release when the shipped config says one exists', () => {
     const html = bodyHtml(resolveConfig(rawConfig), script)
     if (rawConfig.releaseVersion) {

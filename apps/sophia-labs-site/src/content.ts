@@ -65,7 +65,7 @@ export const NEXT_STEPS: readonly Step[] = [
 export const MEASURED = 'Measured on a machine with nothing installed: 2.3 seconds from install to a first graph with an engine already present, about 9 seconds when the engine is fetched.'
 
 /** Which config link a brochure points at (see SiteLinks in config.ts). */
-export type LinkKey = 'cli' | 'engine' | 'app' | 'vehicle' | 'compute' | 'grapevine'
+export type LinkKey = 'cli' | 'engine' | 'app' | 'desktop' | 'vehicle' | 'compute' | 'grapevine'
 
 export interface Brochure {
   /** The section's anchor. */
@@ -120,6 +120,18 @@ export const BROCHURES: readonly Brochure[] = [
     linkLabel: 'sophia-labs/sophia-mcp',
   },
   {
+    id: 'desktop',
+    group: 'core',
+    name: 'Sophia, the desktop app',
+    navLabel: 'Desktop',
+    what: 'Everything in one app of its own: the engine, the editor, chat and Sophia Compute, in a window on your desktop, with your data in ~/sophia on your machine.',
+    use: 'Download it for macOS, Windows or Linux and open it. It is not signed yet, so the first time you open it: on macOS, right-click it and choose Open; on Windows, choose More info, then Run anyway; on Linux, make the AppImage executable, or install the .deb.',
+    commandNote: 'macOS for Apple silicon and Intel, Windows on x86_64, Linux on x86_64 and arm64; each download is listed with its SHA-256.',
+    state: 'Preview: Sophia 0.1.0, unsigned, for macOS, Windows and Linux.',
+    link: 'desktop',
+    linkLabel: 'Download Sophia 0.1.0',
+  },
+  {
     id: 'engine',
     group: 'core',
     name: 'Garden, the engine',
@@ -141,7 +153,7 @@ export const BROCHURES: readonly Brochure[] = [
     use: 'sophia up prints a link; open it and your graphs are there. The link carries your home’s key, so the page answers only to you; sophia up shows the key only on a terminal, unless you ask for it.',
     command: 'sophia open',
     commandNote: 'Brings the engine up and opens the link in your browser.',
-    state: 'Served by the engine from version 0.1.2. A desktop app builds from source on macOS; it is not published.',
+    state: 'Served by the engine from version 0.1.2, and inside the desktop app.',
     link: 'app',
     linkLabel: 'sophia-labs/shrubbery',
   },
