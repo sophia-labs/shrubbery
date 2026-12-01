@@ -1,0 +1,17 @@
+# The Sophia Labs homepage on Cloudflare: a Worker with static assets only (no script). Cloudflare's static assets read dist/_headers,
+# so the CSP, the cache rules and install.sh's text/plain apply as written. Build first (DEPLOY.md), then: wrangler deploy.
+name = "sophia-labs-site"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# The apex and www, as Workers custom domains (each needs its old DNS record removed first: a custom domain owns its hostname).
+routes = [
+  { pattern = "sophia-labs.com", custom_domain = true },
+  { pattern = "www.sophia-labs.com", custom_domain = true },
+]
+
+[assets]
+directory = "./dist"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"

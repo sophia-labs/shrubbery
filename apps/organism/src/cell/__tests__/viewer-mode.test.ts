@@ -2,7 +2,7 @@
  * Viewer mode (NO MOCKS): the shell's read-only projection for a hosted graph shared as a Viewer, and the
  * Viewer-rooms probe through the real GatewayTransport against a gateway twin that speaks the cell's `/health`.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AuthProvider } from '@shrubbery/nucleus'
 import { GatewayHttpError, GatewayTransport } from '../gateway-transport.js'
 import { resolveHostedEntry } from '../hosted-entry-route.js'
@@ -27,7 +27,7 @@ class TestAuth implements AuthProvider {
 /** A gateway twin: GET /graphs lists one Viewer graph; the graph route answers the cell's /health. */
 function gatewayTwin(health: unknown, status = 200) {
   const urls: string[] = []
-  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+  const fetch = async (input: RequestInfo | URL): Promise<Response> => {
     const url = new URL(String(input))
     urls.push(url.pathname)
     if (url.pathname === '/graphs') {
@@ -35,7 +35,7 @@ function gatewayTwin(health: unknown, status = 200) {
     }
     if (url.pathname === '/o/user%3Avera/g/shared/health') return Response.json(health, { status })
     return Response.json({ error: 'unhandled' }, { status: 404 })
-  })
+  }
   const gateway = new GatewayTransport({ gatewayBaseUrl: 'https://gateway.test', auth: new TestAuth(), fetch: fetch as typeof globalThis.fetch })
   return { gateway, urls }
 }

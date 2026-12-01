@@ -81,9 +81,20 @@ describe('the brochures', () => {
   })
 
   it('says by default that the CLI is unreleased and Grapevine is not bundled', () => {
-    const html = bodyHtml(resolveConfig(rawConfig), script)
+    // "By default" is the code's default: no release named. The shipped config names one once it exists (below).
+    const html = bodyHtml(resolveConfig({ ...rawConfig, releaseVersion: null }), script)
     expect(html).toContain('sophia is not yet in a published release')
     expect(html).toContain('Not yet in the engine bundle.')
+  })
+
+  it('names the published release when the shipped config says one exists', () => {
+    const html = bodyHtml(resolveConfig(rawConfig), script)
+    if (rawConfig.releaseVersion) {
+      expect(html).toContain(`Released: sophia ${rawConfig.releaseVersion}`)
+      expect(html).not.toContain('not yet in a published release')
+    } else {
+      expect(html).toContain('sophia is not yet in a published release')
+    }
   })
 
   it('flips a state line with one config value', () => {
