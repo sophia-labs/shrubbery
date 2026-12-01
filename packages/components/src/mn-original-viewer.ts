@@ -533,7 +533,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
       -webkit-line-clamp: 3;
       margin: 0;
       padding-left: 8px;
-      border-left: 3px solid var(--mn-color-comment-border-active, #d97706);
+      border-left: 3px solid var(--mn-color-border-accent);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-prose, Georgia, serif);
       font-size: var(--mn-text-xs, 12px);
@@ -542,7 +542,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
     }
 
     .annotation-item[data-kind='highlight'] .annotation-passage {
-      border-left-color: var(--mn-color-highlight, #facc15);
+      border-left-color: var(--mn-color-warning-border);
     }
 
     .annotation-body {
