@@ -9,6 +9,7 @@
     "cli": "https://github.com/sophia-labs/sophia-mcp",
     "engine": "https://github.com/sophia-labs/gardend",
     "app": "https://github.com/sophia-labs/shrubbery",
+    "desktop": "https://github.com/sophia-labs/gardend/releases/tag/app-v0.1.0",
     "vehicle": "https://github.com/sophia-labs/vehicle",
     "compute": "https://github.com/sophia-labs/choreograph",
     "grapevine": "https://github.com/sophia-labs/grapevine"
@@ -20,7 +21,8 @@
     "mcp": null,
     "vehicle": null,
     "compute": null,
-    "grapevine": null
+    "grapevine": null,
+    "desktop": null
   },
   "requirements": {
     "grapevine": null
