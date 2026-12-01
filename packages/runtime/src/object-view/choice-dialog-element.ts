@@ -64,7 +64,7 @@ export class ShChoiceDialog extends LitElement {
   static override styles = css`
     :host {
       position: fixed; inset: 0; z-index: var(--mn-z-modal, 1400); display: flex; align-items: flex-start; justify-content: center;
-      padding: 12vh 16px 16px; box-sizing: border-box; background: var(--mn-color-overlay, rgba(15, 23, 42, 0.45));
+      padding: 12vh 16px 16px; box-sizing: border-box; background: var(--mn-color-backdrop);
       font: var(--mn-text-sm, 13px)/1.45 var(--mn-font-chrome, system-ui, sans-serif); color: var(--mn-color-text-primary);
     }
     * { box-sizing: border-box; }

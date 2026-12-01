@@ -12,6 +12,8 @@
  * protocol over the same port; `createWasmRpc` gives request/response by `id` for modules that answer that way.
  */
 
+import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
+
 export class WasmLoadError extends Error {
   constructor(message: string, readonly url?: string) {
     super(message)
@@ -30,7 +32,7 @@ export interface FetchWasmOptions {
 const MAGIC = [0x00, 0x61, 0x73, 0x6d]
 
 async function hex(buffer: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', buffer)
+  const digest = await sha256Digest(buffer)
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
