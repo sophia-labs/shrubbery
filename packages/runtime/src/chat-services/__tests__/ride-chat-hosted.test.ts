@@ -317,6 +317,18 @@ describe('the first message', () => {
   })
 })
 
+describe('the door on OpenCode Zen', () => {
+  it('reads the voice of a conversation the door names `opencode/<id>`', async () => {
+    door.models = { ...DOOR_MODELS, provider: 'opencode', models: [doorRow('deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', 0.144, 0.576, { provider: 'opencode', houseDefault: true })] }
+    sim.summaryModel = 'opencode/deepseek-v4.1-flash'
+    const svc = service()
+    await svc.probeCapabilities?.()
+    const { id } = await svc.createSession({ title: null })
+    expect(svc.sessionModelId?.(id)).toBe('deepseek-v4.1-flash')
+    expect(svc.models().map(v => v.id)).toEqual(['deepseek-v4.1-flash'])
+  })
+})
+
 describe('out of credit', () => {
   it('is a billing refusal with the balance and what the call needed, never a raw error', async () => {
     const svc = service()

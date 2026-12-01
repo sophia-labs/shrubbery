@@ -913,7 +913,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
 
   /** The id a ride session knows a model by: `provider/model`, here always OpenRouter's. */
   const rideModelOf = (id: string): string => (id.startsWith('openrouter/') ? id : `openrouter/${id}`)
-  const voiceIdOf = (model: string | undefined): string | null => (model ? model.replace(/^openrouter\//, '') : null)
+  // a session names its model `<provider>/<id>`: `openrouter/` (vehicle-host, the door on OpenRouter) or `opencode/` (the door on Zen)
+  const voiceIdOf = (model: string | undefined): string | null => (model ? model.replace(/^(openrouter|opencode)\//, '') : null)
 
   /**
    * The account's voices, read at the gateway root with the person's own bearer (never below a graph, never with

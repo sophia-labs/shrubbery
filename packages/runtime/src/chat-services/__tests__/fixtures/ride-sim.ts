@@ -84,6 +84,8 @@ export interface Received {
 export class RideSim {
   server!: Server
   base = ''
+  /** The model every session names (`provider/model`): vehicle-host's OpenRouter default, or the cloud-4 door's `opencode/<id>` on Zen. */
+  summaryModel = 'openrouter/google/gemini-2.5-flash'
   readonly sessions = new Map<string, SimSession>()
   /** Deleted sessions, moved whole (vehicle-host's `trash/`). */
   readonly trash = new Map<string, SimSession>()
@@ -156,7 +158,7 @@ export class RideSim {
       graphId: session.graphId,
       profile: 'chat',
       access: session.access,
-      model: 'openrouter/google/gemini-2.5-flash',
+      model: this.summaryModel,
       createdAt: session.createdAt,
       updatedAt: last?.ts ?? session.createdAt,
       ...(session.title ? { title: session.title } : {}),
