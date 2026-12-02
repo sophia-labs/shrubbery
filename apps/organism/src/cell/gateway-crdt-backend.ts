@@ -43,6 +43,14 @@ import type { WakeReason } from './wake-line.js'
 export const CLOSE_IDLE = 4408
 /** The graph's cell closed this socket because its journal lags: the cell is busy or waking, not broken. */
 export const CLOSE_JOURNAL_LAG = 4503
+/**
+ * The hosted cell closes relayed sockets with 1001 when it puts the graph to sleep, and with 1012 when the graph's
+ * engine stops (door src/graphcell/cell.mjs). Reconnecting on its own would wake the graph again for a page nobody is
+ * using (the upgrade is activity to the engine; runaway-hazards.md C2), so these wait for the person, like 4408.
+ */
+export const CLOSE_GRAPH_SLEEP = 1001
+export const CLOSE_ENGINE_STOPPED = 1012
+const CLOSES_THAT_WAIT_FOR_THE_PERSON = new Set<number>([CLOSE_IDLE, CLOSE_GRAPH_SLEEP, CLOSE_ENGINE_STOPPED])
 
 export type GatewayWebSocketCtor = new (
   url: string | URL,
@@ -204,7 +212,7 @@ export class GatewayCrdtBackend implements CrdtBackend {
     }
     const onConnectionClose = (event?: { readonly code?: number } | null): void => {
       const code = event?.code
-      if (code === CLOSE_IDLE && activity) {
+      if (code !== undefined && CLOSES_THAT_WAIT_FOR_THE_PERSON.has(code) && activity) {
         // Quiet: not an error and not a retry. The socket reopens when the person next does something.
         idleClosed = true
         shouldConnect = false

@@ -100,6 +100,26 @@ describe('sockets over the door', () => {
     } finally { handle.destroy(); h.activity.disable() }
   })
 
+  // runaway-hazards.md C2: the cell closes relayed sockets with 1001 when the graph goes to sleep and 1012 when its engine stops.
+  // y-websocket reconnected within seconds, and the upgrade is activity to the engine: the graph woke again (with a fresh hydrate)
+  // for a page nobody was using. Like 4408, these wait for the person.
+  for (const code of [1001, 1012]) {
+    it(`does not retry a ${code} close (the cell put the graph to sleep) until the person does something`, async () => {
+      door.closeNextWith = [code]
+      const h = await harness()
+      const handle = h.backend.open({ kind: 'workspace', graphId: 'notes' }, new Y.Doc())
+      try {
+        await until(() => door.sockets.length === 1 && door.sockets[0]!.closeCode === code, `the ${code} close`)
+        await new Promise(r => setTimeout(r, 3_000)) // y-websocket's own backoff would have reconnected by now
+        expect(door.sockets.length).toBe(1)
+        expect(h.wakes).not.toContain('journal:true')
+        page.dispatchEvent(new page.Event('keydown')) // the person types: the room opens again
+        await until(() => door.openSockets().length === 1, 'the socket to reopen on input')
+        expect(door.sockets.length).toBe(2)
+      } finally { handle.destroy(); h.activity.disable() }
+    }, 15_000)
+  }
+
   it('reconnects after a 4503 and says "waking" while it does', async () => {
     door.closeNextWith = [4503]
     const h = await harness()
