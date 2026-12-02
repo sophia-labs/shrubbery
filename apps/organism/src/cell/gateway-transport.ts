@@ -35,6 +35,9 @@ import {
   type ControlSharingState,
 } from '@shrubbery/source/access-control'
 import { ownerPrincipal } from '@shrubbery/source/graph-ref'
+// the mark the cloud-4 door reads (runtime's poll-gate.ts ACTIVITY_HEADER / BACKGROUND_ACTIVITY; spelled here to keep this module light)
+const ACTIVITY_HEADER = 'x-sophia-activity'
+const BACKGROUND_ACTIVITY = 'background'
 import type { MnWorkspaceLifetimeState } from '@shrubbery/components'
 
 export type GatewayGraphRole = 'viewer' | 'editor' | 'owner'
@@ -785,12 +788,14 @@ export class GatewayTransport {
     )
   }
 
+  /** `background`: no person waits on this call (a poll); the hosted cell answers 503 graph_asleep rather than wake a sleeping graph. */
   async toolsCall(
     graphId: string,
     name: string,
     args: Readonly<Record<string, unknown>>,
+    options: { readonly background?: boolean } = {},
   ): Promise<GatewayMcpResult> {
-    return this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name)
+    return this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name, options.background ? { [ACTIVITY_HEADER]: BACKGROUND_ACTIVITY } : undefined)
   }
 
   /** The cell's advertised MCP tool surface (`tools/list`) for one graph. */
@@ -809,6 +814,7 @@ export class GatewayTransport {
     method: 'tools/call' | 'tools/list',
     params: Readonly<Record<string, unknown>>,
     name: string,
+    extraHeaders?: Readonly<Record<string, string>>,
   ): Promise<GatewayMcpResult> {
     const url = `${this.graphBaseUrl(graphId)}/mcp`
     const request = {
@@ -817,7 +823,7 @@ export class GatewayTransport {
       method,
       params,
     }
-    let rawResponse = await this.requestJson('POST', url, request)
+    let rawResponse = await this.requestJson('POST', url, request, extraHeaders)
     for (let activationRound = 0; ; activationRound += 1) {
       const activation = activationEnvelope(rawResponse)
       if (!activation) break
@@ -827,7 +833,7 @@ export class GatewayTransport {
         )
       }
       await this.waitForActivation(activation)
-      rawResponse = await this.requestJson('POST', url, request)
+      rawResponse = await this.requestJson('POST', url, request, extraHeaders)
     }
     if (!rawResponse || typeof rawResponse !== 'object' || Array.isArray(rawResponse)) {
       throw new Error(`Gateway MCP response for ${name} is not a JSON-RPC object`)
@@ -1095,12 +1101,13 @@ export class GatewayTransport {
     }
   }
 
-  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<unknown> {
+  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>): Promise<unknown> {
     await this.options.auth.whenReady()
     const token = this.options.auth.token()
     if (!token) throw new Error(`Gateway ${method} ${url}: authentication token is unavailable`)
 
     const headers: Record<string, string> = {
+      ...extraHeaders,
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     }

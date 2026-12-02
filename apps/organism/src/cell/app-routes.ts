@@ -8,6 +8,7 @@
  */
 
 import { pageActivity } from './page-activity.js'
+import { pollAllowed } from '@shrubbery/runtime'
 import { t } from '@shrubbery/nucleus'
 import { html, noChange, nothing, render as litRender } from 'lit'
 import type {
@@ -638,7 +639,7 @@ async function renderOpsHealthRoute(
       : options.opsHealthPollIntervalMs
     if (pollIntervalMs !== null && pollIntervalMs > 0 && isActive()) {
       // An asleep page (hosted cloud-4 only; false elsewhere) holds no graph awake for a health card nobody sees.
-      timer = setInterval(() => { if (!pageActivity.isAsleep()) void refresh() }, pollIntervalMs)
+      timer = setInterval(() => { if (!pageActivity.isAsleep() && pollAllowed()) void refresh() }, pollIntervalMs)
     }
   }
 

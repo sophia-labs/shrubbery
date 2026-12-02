@@ -712,6 +712,8 @@ import { createDevServiceProxyAuthStorage } from './cell/dev-service-proxy-auth.
 import { createSessionAuth, SessionAuth } from './cell/session-auth.js'
 import { rideBaseFromGraphBase } from './cell/hosted-ride.js'
 import { pageActivity } from './cell/page-activity.js'
+import { hostedPollGate } from './cell/hosted-poll-gate.js'
+import { installPollGate } from '@shrubbery/runtime'
 import { wakeLine } from './cell/wake-line.js'
 import {
   confirmHostedWorkspaceCreation,
@@ -13285,6 +13287,8 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   // The cloud-4 session: hidden or idle pages hold no socket and run no poll (edge.md B1, B2).
   if (config.session) {
     pageActivity.enable()
+    // every poll that reaches a graph asks this gate: visible, active, and not faster than its floor (runaway-hazards.md R1)
+    installPollGate(hostedPollGate(pageActivity))
     const pollLabel = cellPoll.closest('label')
     if (pollLabel) pollLabel.replaceChildren(cellPoll, document.createTextNode(` live config \u00b7 ${liveConfigPollMs() / 1000}s`))
   }

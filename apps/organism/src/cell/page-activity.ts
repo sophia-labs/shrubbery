@@ -67,6 +67,11 @@ export class PageActivity {
     return this.on ? this.current : 'awake'
   }
 
+  /** How long since the person last did something on this page (0 until {@link enable}). */
+  idleForMs(): number {
+    return this.on ? Math.max(0, this.now() - this.lastInputAt) : 0
+  }
+
   isEnabled(): boolean {
     return this.on
   }

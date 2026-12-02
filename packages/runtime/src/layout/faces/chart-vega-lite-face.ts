@@ -17,6 +17,7 @@
  * `mount()` observes any warm snapshot, requests a refresh through the
  * Surface activation queue, then owns its own poll cadence.
  */
+import { setPollInterval } from '../../activity/poll-gate.js'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import type { StoreState } from '@shrubbery/nucleus'
 import {
@@ -311,7 +312,8 @@ export function createChartVegaLiteFace(options: ChartVegaLiteFaceOptions = {}):
 
       const refreshSeconds = params.refreshSeconds
       if (typeof refreshSeconds === 'number' && refreshSeconds > 0) {
-        timer = setInterval(() => void runOnce(), Math.max(1, refreshSeconds) * 1000)
+        // `refreshSeconds` comes from graph data: floored by the page's poll gate, and skipped while no one is looking
+        timer = setPollInterval(() => void runOnce(), refreshSeconds * 1000, { graphAuthored: true })
       }
 
       const faceView: FaceView = {

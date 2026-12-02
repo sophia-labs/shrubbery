@@ -15,6 +15,7 @@ import type {
   QueryBlockService,
   QueryBlockTerm,
 } from '../../../editor-services/query-block-service.js'
+import { installPollGate } from '../../../activity/poll-gate.js'
 import { FaceRegistry } from '../../face-registry.js'
 import { createFragmentFaceRegistry } from '../../fragment-face-set.js'
 import { LayoutInterpreter } from '../../layout-interpreter.js'
@@ -727,5 +728,27 @@ describe('agent.session-family — read-only rendering and retained-store pollin
     await vi.advanceTimersByTimeAsync(AGENT_SESSION_FAMILY_REFRESH_MS * 3)
     expect(calls).toHaveLength(4)
     expect(view.family).toBe(frozen)
+  })
+
+  // cloud-4 runaway-hazards.md C5: the 1 s poll was a keep-alive for the graph from any tab that showed the face, hidden or not
+  it('under the page\'s poll gate (the hosted app): no poll while the gate is closed, and none faster than its floor', async () => {
+    let open = true
+    const restore = installPollGate({ allowed: () => open, minIntervalMs: 5_000 })
+    try {
+      const { interpreter, calls } = interpreterFor([parentOnly('open')])
+      await interpreter.reconcile(familyDocument(), { width: 900, height: 500 })
+      expect(calls).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(calls).toHaveLength(1) // asked for 1 s; the gate's floor is 5 s
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(calls).toHaveLength(2)
+      open = false // the tab is hidden, or the person has been away a few minutes
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls).toHaveLength(2)
+      open = true
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(calls).toHaveLength(3)
+      await interpreter.dispose()
+    } finally { restore() }
   })
 })

@@ -23,6 +23,7 @@
  * identity changed), or the leaf's outright removal triggers
  * dispose+reacquire+remount.
  */
+import { setPollInterval } from '../activity/poll-gate.js'
 import {
   DEFAULT_DIVIDER_THICKNESS,
   solveLayout,
@@ -1351,9 +1352,10 @@ export class LayoutInterpreter {
 
     const refreshSeconds = children.refreshSeconds
     if (typeof refreshSeconds === 'number' && refreshSeconds > 0) {
-      collectionState.intervalHandle = setInterval(() => {
+      // `refreshSeconds` comes from graph data: floored by the page's poll gate, and skipped while no one is looking
+      collectionState.intervalHandle = setPollInterval(() => {
         void this.runGridCollectionRefresh(gridId, state, children)
-      }, refreshSeconds * 1000)
+      }, refreshSeconds * 1000, { graphAuthored: true })
     }
   }
 

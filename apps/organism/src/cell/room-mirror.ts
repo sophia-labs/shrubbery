@@ -40,7 +40,7 @@
 import * as Oxigraph from 'oxigraph'
 import type { Quad, Term } from 'oxigraph'
 import type { RestClient } from '@shrubbery/nucleus'
-import { inferQueryBlockQueryKind, makeQueryBlockService, type QueryBlockService } from '@shrubbery/runtime'
+import { inferQueryBlockQueryKind, makeQueryBlockService, pollAllowed, type QueryBlockService } from '@shrubbery/runtime'
 import type { CuentaVerbPort } from '@shrubbery/runtime'
 
 /**
@@ -77,14 +77,15 @@ export function roomGraphIris(graphId: string): readonly string[] {
 
 /** The `rdf_dump` seam: the organism's UNWRAPPED MCP caller satisfies it (`callTool('rdf_dump', …)` → the envelope). */
 export interface RoomMirrorDumper {
-  dump(graphId: string, sourceGraphIri: string): Promise<{ readonly data?: string } | undefined>
+  /** `background`: the periodic re-read, which no person waits on; the hosted cell never wakes a sleeping graph for it. */
+  dump(graphId: string, sourceGraphIri: string, options?: { readonly background?: boolean }): Promise<{ readonly data?: string } | undefined>
 }
 
 /** Build a dumper over an MCP caller of the `rawMcp` shape (both cell contracts expose one). */
-export function mcpRoomMirrorDumper(caller: { callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> }): RoomMirrorDumper {
+export function mcpRoomMirrorDumper(caller: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }): RoomMirrorDumper {
   return {
-    async dump(graphId, sourceGraphIri) {
-      const result = await caller.callTool('rdf_dump', { graphId, format: 'application/n-triples', sourceGraphIri })
+    async dump(graphId, sourceGraphIri, options) {
+      const result = await caller.callTool('rdf_dump', { graphId, format: 'application/n-triples', sourceGraphIri }, options?.background ? { background: true } : undefined)
       if (result && typeof result === 'object') return result as { readonly data?: string }
       if (typeof result === 'string') return JSON.parse(result) as { readonly data?: string }
       return undefined
@@ -455,8 +456,10 @@ export class RoomMirror {
         // It is quiet (no `syncing` flip), skips while the page is hidden, and an unchanged
         // answer rebuilds nothing, writes nothing and renders nothing.
         if (pollMs > 0) {
+          // also skipped while the page's poll gate says no one is looking (hosted: hidden, or no input for a few
+          // minutes), and marked background, so it never wakes a graph that went to sleep (runaway-hazards.md C4)
           entry.timer = setInterval(() => {
-            if (!pageHidden()) void this.sync(graphId, undefined, { quiet: true })
+            if (!pageHidden() && pollAllowed()) void this.sync(graphId, undefined, { quiet: true, background: true })
           }, pollMs)
           this.watchVisibility(pollMs)
         }
@@ -466,7 +469,7 @@ export class RoomMirror {
   }
 
   /** Dump every room graph (or just `graphIris`) from the cell and swap the store. Concurrent calls coalesce. */
-  sync(graphId: string, graphIris?: readonly string[], options: { readonly quiet?: boolean } = {}): Promise<void> {
+  sync(graphId: string, graphIris?: readonly string[], options: { readonly quiet?: boolean; readonly background?: boolean } = {}): Promise<void> {
     const entry = this.entry(graphId)
     if (entry.syncing) return entry.syncing
     // A quiet sync (the background resync) of a mirror that already has a store does not announce
@@ -485,7 +488,7 @@ export class RoomMirror {
         const targets = graphIris ?? this.graphIrisFor(graphId)
         let changed = false
         const dumped = await Promise.all(targets.map(async (graphIri) => {
-          const envelope = await this.options.dumper.dump(graphId, graphIri)
+          const envelope = await this.options.dumper.dump(graphId, graphIri, options.background ? { background: true } : undefined)
           const nt = typeof envelope?.data === 'string' ? envelope.data : ''
           const previous = entry.records.get(graphIri)
           // Same text as the record we hold: reuse its count and digest (no split, no hash).

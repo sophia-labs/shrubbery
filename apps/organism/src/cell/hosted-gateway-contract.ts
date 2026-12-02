@@ -231,16 +231,17 @@ export class HostedGatewaySalienceService implements SalienceService {
 export class HostedGatewayMcpClient {
   constructor(private readonly gateway: GatewayTransport) {}
 
-  async toolsCall(name: string, args: Record<string, unknown>): Promise<GatewayMcpResult> {
+  async toolsCall(name: string, args: Record<string, unknown>, options: { readonly background?: boolean } = {}): Promise<GatewayMcpResult> {
     const graphId = typeof args.graphId === 'string' ? args.graphId.trim() : ''
     if (!graphId) {
       throw new Error(`HostedGatewayMcpClient.${name}(): graphId is required`)
     }
-    return this.gateway.toolsCall(graphId, name, args)
+    return this.gateway.toolsCall(graphId, name, args, options)
   }
 
-  async callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> {
-    const result = await this.toolsCall(name, { ...args })
+  /** `background`: a poll no person waits on (the room mirror's re-read); see GatewayTransport.toolsCall. */
+  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: { readonly background?: boolean } = {}): Promise<unknown> {
+    const result = await this.toolsCall(name, { ...args }, options)
     if (result.structuredContent !== undefined) return result.structuredContent
     const text = gatewayMcpText(result)
     return text ? JSON.parse(text) as unknown : undefined
@@ -294,7 +295,7 @@ export interface HostedGatewayContract extends ShrubberyContract {
    * mirror routing (MO object-face integration spec, WS1 §6.2.4), mirroring
    * `GardendContract.rawMcp`'s own doc comment.
    */
-  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> }
+  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }
   readonly providerSecrets: ProviderSecretStore
   readonly documentActivation: DocumentActivationManager
   readonly sourceMirror: SourceMirrorRuntime
