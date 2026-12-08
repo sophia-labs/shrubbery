@@ -1,5 +1,6 @@
 /** Read-only agent dossier: source-backed identity, ontology, and mode exposure. */
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
+import { beingFaceMark, knownBeingFace } from './being-face-mark.js'
 import { customElement, property } from 'lit/decorators.js'
 import { agentMark } from '@shrubbery/nucleus/kinds'
 import { type ChoreoAgent, type ChoreoMode, type ChoreoToolDescriptor, isToolEffective } from './choreo-modes-model.js'
@@ -82,7 +83,9 @@ export class ChoreoAgentProfile extends LitElement {
     const rows = this.objectRows()
     return html`<article class="dossier" aria-label=${`Agent dossier: ${agent.label ?? agent.agentId}`}>
       <header class="hero">
-        <span class="mark" style=${`--agent-color:${mark.color}`} aria-label=${`Botanical mark: ${mark.colorName}`}>${(agent.label ?? agent.agentId).slice(0,1).toLocaleUpperCase()}</span>
+        ${knownBeingFace(agent.face)
+          ? html`<span class="mark" data-face=${agent.face!} style=${`--agent-color:${mark.color}`} aria-label="Its own face">${beingFaceMark(agent.face, 30)}</span>`
+          : html`<span class="mark" style=${`--agent-color:${mark.color}`} aria-label=${`Botanical mark: ${mark.colorName}`}>${(agent.label ?? agent.agentId).slice(0,1).toLocaleUpperCase()}</span>`}
         <div><span class="eyebrow">Agent · ${mark.colorName}</span><h2>${agent.label ?? agent.agentId}</h2>
           ${dossier?.role ? html`<p class="role">${dossier.role}</p>` : nothing}</div>
       </header>

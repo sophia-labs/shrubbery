@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-skin="nidra">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#240e4f" />
+    <!--nidra:meta-->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- No inline script: the page runs under a CSP of own-origin scripts only.
+         Colour and type come from @shrubbery/tokens (the Nidra skin), which
+         main.ts imports and the build links as a stylesheet, so the no-script
+         page below wears the skin too. -->
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body { background: var(--mn-color-surface-canvas, #f4f3f9); color: var(--mn-color-text-primary, #221c34); -webkit-font-smoothing: antialiased; }
+      nidra-site { display: block; min-height: 100dvh; }
+      .static { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; font-family: var(--mn-font-prose, system-ui, sans-serif); line-height: 1.6; }
+      .static nav { padding-bottom: 16px; border-bottom: 1px solid var(--mn-color-border-default, #ddd); }
+      .static h1, .static h2, .static h3 { font-family: var(--mn-font-display, Georgia, serif); color: var(--mn-color-text-title, #240e4f); font-weight: 500; }
+      .static h1 { font-size: 2.5rem; margin: 32px 0 8px; }
+      .static pre { overflow-x: auto; padding: 12px; background: var(--mn-color-surface-sunken, #f4f3f9); border: 1px solid var(--mn-color-border-default, #ddd); border-radius: 6px; }
+      .static code { font-family: var(--mn-font-mono, ui-monospace, monospace); word-break: break-all; }
+      .static .static-kicker { margin: 40px 0 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mn-color-text-accent, #551eae); }
+      .static .static-trap { position: absolute; left: -10000px; }
+      .static footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--mn-color-border-default, #ddd); font-size: 0.875rem; color: var(--mn-color-text-secondary, #4f4a62); }
+    </style>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <nidra-site></nidra-site>
+    <noscript><!--nidra:static--></noscript>
+  </body>
+</html>

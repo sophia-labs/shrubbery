@@ -68,6 +68,8 @@ export interface ChoreoAgent {
   readonly iri: string
   readonly agentId: string
   readonly label: string | null
+  /** The being's own face, when the graph names one (`agt:face`, e.g. Nidra's crescent); else its botanical mark. */
+  readonly face?: string | null
   readonly defaultMode: string | null
   readonly mayUseModes: readonly string[]
   /** Optional authored/runtime profile evidence. Absent on the modes-only RDF read. */
@@ -345,9 +347,10 @@ export function modesQuery(graphId: string, limit: number, offset: number): stri
 
 /** Agents typed anywhere in the graph, with a label if one exists. */
 export function agentsQuery(limit: number, offset: number): string {
-  return `${PREFIXES}SELECT ?agent (SAMPLE(?l) AS ?label) WHERE {
+  return `${PREFIXES}SELECT ?agent (SAMPLE(?l) AS ?label) (SAMPLE(?f) AS ?face) WHERE {
   GRAPH ?g { ?agent a agt:Agent . }
   OPTIONAL { GRAPH ?lg { ?agent rdfs:label ?l . } }
+  OPTIONAL { GRAPH ?fg { ?agent agt:face ?f . } }
 } GROUP BY ?agent ORDER BY ?agent LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}`
 }
 
@@ -509,13 +512,14 @@ export function modesFromRows(rows: readonly SparqlRow[]): ChoreoMode[] {
 }
 
 export function agentsFromRows(agentRows: readonly SparqlRow[], assignmentRows: readonly SparqlRow[]): ChoreoAgent[] {
-  const agents = new Map<string, { label: string | null; defaults: string[]; allowed: string[] }>()
+  const agents = new Map<string, { label: string | null; face: string | null; defaults: string[]; allowed: string[] }>()
   for (const row of agentRows) {
     const iri = termIri(row.agent)
     if (!iri) continue
     const existing = agents.get(iri)
     const label = termValue(row.label)
-    agents.set(iri, { label: existing?.label ?? (label || null), defaults: [], allowed: [] })
+    const face = termIri(row.face)
+    agents.set(iri, { label: existing?.label ?? (label || null), face: existing?.face ?? (face || null), defaults: [], allowed: [] })
   }
   for (const row of assignmentRows) {
     const iri = termIri(row.agent)
@@ -531,6 +535,7 @@ export function agentsFromRows(agentRows: readonly SparqlRow[], assignmentRows: 
       iri,
       agentId: agentIdFromIri(iri),
       label: value.label,
+      ...(value.face ? { face: value.face } : {}),
       defaultMode: value.defaults.sort()[0] ?? null,
       mayUseModes: [...new Set(value.allowed)].sort(),
     }))

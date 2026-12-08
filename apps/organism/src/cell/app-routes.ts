@@ -7,7 +7,7 @@
  * Choreograph (modes).
  */
 
-import { t } from '@shrubbery/nucleus'
+import { t, type ShrubberyContract } from '@shrubbery/nucleus'
 import { html, noChange, nothing, render as litRender } from 'lit'
 import type {
   MnAuthPage,
@@ -37,6 +37,7 @@ import {
   type ChatSurfaceActionIntent,
 } from '@shrubbery/runtime'
 import { bindChoreographModesSurface } from './choreograph-modes-feature.js'
+import { shellExtensionRoute } from './shell-extensions.js'
 import type {
   OrganismSettingsService,
   OrganismSettingsSnapshot,
@@ -75,6 +76,8 @@ const CHOREOGRAPH_ROUTE_TABS: readonly ChromeAppTab[] = Object.freeze([
 ])
 /** No live document here, so no Custom CSS / quick clip / sharing controls. */
 const CHOREOGRAPH_ROUTE_CONTROLS: readonly ChromeControl[] = Object.freeze(['theme', 'skin', 'settings'])
+/** An extension route keeps the same chrome as Choreograph's: its document controls are its own business. */
+const EXTENSION_ROUTE_CONTROLS: readonly ChromeControl[] = CHOREOGRAPH_ROUTE_CONTROLS
 
 export type OrganismAppRouteKind =
   | 'home'
@@ -86,6 +89,7 @@ export type OrganismAppRouteKind =
   | 'chat'
   | 'chat-debug'
   | 'choreograph'
+  | 'extension'
 
 export interface HomeAppRoute {
   readonly kind: 'home'
@@ -136,6 +140,14 @@ export interface ChoreographAppRoute {
   readonly runId: string
 }
 
+/** A route a shell extension registered (shell-extensions.ts): `/<id>`. */
+export interface ExtensionAppRoute {
+  readonly kind: 'extension'
+  readonly id: string
+  /** The route's `?graph=` ('' when it names none). */
+  readonly graphId: string
+}
+
 export type OrganismAppRoute =
   | HomeAppRoute
   | LandingAppRoute
@@ -146,6 +158,7 @@ export type OrganismAppRoute =
   | ChatAppRoute
   | ChatDebugAppRoute
   | ChoreographAppRoute
+  | ExtensionAppRoute
 
 type AsyncChatAppRoute = ChatAppRoute | ChatDebugAppRoute
 
@@ -188,6 +201,12 @@ export interface MountOrganismAppRouteOptions {
    * Absent: the bar still renders, with Garden linking to `/`.
    */
   readonly choreographAppLinks?: (graphId: string) => readonly ChromeAppLink[]
+  /** The cell contract an extension route is handed (shell-extensions.ts). */
+  readonly extensionContract?: ShrubberyContract | null
+  /** Graph an extension route works in when the URL names none (`?graph=`). */
+  readonly extensionGraphId?: string
+  /** The top bar's cross-app links for extension route `id`, for the route's graph. */
+  readonly extensionAppLinks?: (graphId: string, id: string) => readonly ChromeAppLink[]
   /** Shell-owned settings state/effects. Components receive only controlled rows. */
   readonly settingsService?: OrganismSettingsService
   /**
@@ -436,6 +455,13 @@ export function detectOrganismAppRoute(
     return choreographRoute(url)
   }
 
+  // Last, so no extension can take a path the shell's own routes answer.
+  const segment = path.split('/').filter(Boolean)[0]
+  const extension = segment ? shellExtensionRoute(segment) : undefined
+  if (extension) {
+    return { kind: 'extension', id: extension.id, graphId: url.searchParams.get('graph')?.trim() || '' }
+  }
+
   return null
 }
 
@@ -549,6 +575,33 @@ function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrgani
           .apps=${CHOREOGRAPH_ROUTE_TABS}
           .appLinks=${appLinks}
           .controls=${CHOREOGRAPH_ROUTE_CONTROLS}
+        ></mn-top-bar>
+        ${lifetimeBannerTemplate(options.lifetime)}
+        <mn-upgrade-banner></mn-upgrade-banner>
+        <mn-storage-banner></mn-storage-banner>
+        <div class="main route-main">${body}</div>
+        ${reapplyOverlayTemplate(options.reapply)}
+      </div>
+    `
+  }
+
+  if (route.kind === 'extension') {
+    // Choreograph's frame: the Sophia top bar with the extension's app checked
+    // and Garden one click away in the same workspace.
+    const extension = shellExtensionRoute(route.id)
+    const graphId = route.graphId || options.extensionGraphId?.trim() || ''
+    const tabs: readonly ChromeAppTab[] = extension
+      ? [{ id: extension.id, label: extension.label, icon: extension.icon, description: extension.description, stage: extension.stage }]
+      : []
+    const appLinks = options.extensionAppLinks?.(graphId, route.id)
+      ?? [{ id: 'garden', label: 'Garden', icon: 'sprout', href: '/' }]
+    return html`
+      <div class="app-container organism-route-frame" data-organism-route="extension" data-extension-route=${route.id}>
+        <mn-top-bar
+          active-app=${route.id}
+          .apps=${tabs}
+          .appLinks=${appLinks}
+          .controls=${EXTENSION_ROUTE_CONTROLS}
         ></mn-top-bar>
         ${lifetimeBannerTemplate(options.lifetime)}
         <mn-upgrade-banner></mn-upgrade-banner>
@@ -855,6 +908,27 @@ async function renderChoreographRoute(
   return bindChoreographModesSurface(surface, options.choreographContract ?? null, graphId)
 }
 
+async function renderExtensionRoute(
+  host: HTMLElement,
+  route: ExtensionAppRoute,
+  options: MountOrganismAppRouteOptions,
+  url: URL,
+  isActive: () => boolean,
+): Promise<() => void> {
+  const extension = shellExtensionRoute(route.id)
+  if (!extension || !isActive()) return () => {}
+  litRender(routeFrame(route, html`
+    <div class="organism-extension-route" style="width:100%;height:100%;"></div>
+  `, options), host)
+  const mount = host.querySelector<HTMLElement>('.organism-extension-route')
+  if (!mount) throw new Error(`Extension route ${route.id}: its mount was not rendered`)
+  return extension.mount(mount, {
+    url,
+    graphId: route.graphId || options.extensionGraphId?.trim() || '',
+    contract: options.extensionContract ?? null,
+  })
+}
+
 function renderSyncRoute(
   host: HTMLElement,
   route: Exclude<OrganismAppRoute, AsyncChatAppRoute | OpsHealthAppRoute | HomeAppRoute>,
@@ -1139,6 +1213,12 @@ export function mountOrganismAppRoute(
     }
     if (route.kind === 'choreograph') {
       cleanup = await renderChoreographRoute(host, route, options, () => !destroyed)
+      return
+    }
+    if (route.kind === 'extension') {
+      const routeCleanup = await renderExtensionRoute(host, route, options, asUrl(locationLike), () => !destroyed)
+      if (destroyed) routeCleanup()
+      else cleanup = routeCleanup
       return
     }
     renderSyncRoute(host, route, options)

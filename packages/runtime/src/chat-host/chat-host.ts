@@ -56,9 +56,11 @@ import { LitElement, html, css, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type {
   ChangeSubject,
+  ChatAccessNote,
   ChatArtifactPreviewRequest,
   ChatChangeIntent,
   ChatDraftChangeReason,
+  ChatEmptySuggestion,
   ChatMessage,
   ChatPresentation,
   ChatSeamAction,
@@ -73,6 +75,7 @@ import type {
   MessageActionResult,
   ShChatPanel,
   SurfaceActionIntent,
+  ToolCall,
 } from '@shrubbery/chat-kernel'
 import type { ChatService, ContinueIntent, ConversationLineage } from '../chat-services/chat-service.js'
 import type { ArchivedConversation } from '../chat-services/conversation-archive.js'
@@ -174,6 +177,29 @@ export interface ChatHostCredits {
  * Raised (bubbling, composed) beside the shell's `workspace.onChangeAction`; `detail` is the intent.
  */
 export const CHAT_CHANGE_ACTION_EVENT = 'sh-chat-change-action'
+
+/** What a host binding the chat to one being may say about how the panel presents it (`panelFace`). */
+export interface ChatPanelFace {
+  readonly assistantLabel?: string
+  readonly emptyIcon?: string
+  readonly emptyTitle?: string
+  readonly emptyDescription?: string
+  readonly emptySuggestions?: readonly ChatEmptySuggestion[]
+  readonly composerPlaceholder?: string
+  readonly toolsExpandedByDefault?: boolean
+  readonly renderToolFace?: (tool: ToolCall) => unknown
+  /** What this being may do here, said above the composer in the host's words (instead of the workspace chat's). */
+  readonly accessNote?: ChatAccessNote | null
+}
+
+function panelFaceProps(face: ChatPanelFace | undefined): Partial<ChatPanelFace> {
+  if (!face) return {}
+  const out: Record<string, unknown> = {}
+  for (const key of ['assistantLabel', 'emptyIcon', 'emptyTitle', 'emptyDescription', 'emptySuggestions', 'composerPlaceholder', 'toolsExpandedByDefault', 'renderToolFace', 'accessNote'] as const) {
+    if (face[key] !== undefined) out[key] = face[key]
+  }
+  return out as Partial<ChatPanelFace>
+}
 
 /**
  * What the shell lets the workspace chat do with what a turn changed (the empowered-chat release). Every
@@ -573,6 +599,14 @@ export class ShChatHost extends LitElement {
    */
   @property({ attribute: false })
   workspace?: ChatHostWorkspace
+
+  /**
+   * How the panel presents the being it talks to, for a host that binds the chat to one (Nidra): its name over the
+   * replies, the empty state, the composer's hint, whether tool calls start open, and a face for the tool calls the
+   * host knows how to draw. Written to the panel on every render; absent keys keep the panel's own.
+   */
+  @property({ attribute: false })
+  panelFace?: ChatPanelFace
 
   /** The store built over the current service (rebuilt only on service change). */
   private _store: ChatServiceStore | null = null
@@ -1076,6 +1110,7 @@ export class ShChatHost extends LitElement {
       onChangeAction: this.workspace?.onChangeAction ? this._handleChangeAction : undefined,
       changeTitle: this.workspace?.changeTitle,
       renderArtifactPreview: this.workspace?.artifactPreview ? this._renderArtifactPreview : undefined,
+      ...panelFaceProps(this.panelFace),
     })
   }
 

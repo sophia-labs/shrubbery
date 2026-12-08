@@ -1,5 +1,6 @@
 /** Choreograph workspace: configuration, agent profiles, modes, and run history. */
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
+import { beingFaceMark, knownBeingFace } from './being-face-mark.js'
 import { customElement, property, state } from 'lit/decorators.js'
 import { descriptionLength, descriptionWords, estimatedDescriptionTokens, type DescriptionLength } from './choreo-tool-analysis.js'
 import './choreo-agent-profile.js'
@@ -564,7 +565,7 @@ export class ChoreoModesSurface extends LitElement {
     return html`<button class="agent-card" data-agent-card=${agent.agentId}
       aria-pressed=${String(this.screen === 'agents' && this.selectedAgentId === agent.agentId)}
       @click=${() => { this.selectedAgentId = agent.agentId; this.screen = 'agents' }}>
-      <span class="agent-card-mark" aria-hidden="true">${initial}</span>
+      <span class="agent-card-mark" aria-hidden="true" data-face=${knownBeingFace(agent.face) ? agent.face! : 'mark'}>${knownBeingFace(agent.face) ? beingFaceMark(agent.face, 26) : initial}</span>
       <span class="agent-card-body"><strong>${label}</strong><small>${agent.agentId}</small></span>
       <span class="agent-card-meta">${defaultMode?.label ?? 'No default mode'} · ${agent.mayUseModes.length} modes</span>
     </button>`

@@ -4,6 +4,13 @@
  * This preserves the editor-toolbar-critical behavior: variants/sizes, pressed
  * toolbar state, shortcut text, loading/disabled affordance, leading icon, and
  * keep-focus mousedown suppression for ProseMirror-style selections.
+ *
+ * With `href` it is a link that looks like a button (a page's call to action):
+ * it renders an <a> with the same variants, sizes and skin treatment, so a site
+ * never hand-rolls a second button style for links. `target` and `rel` pass
+ * through (an external `target="_blank"` gets `rel="noopener noreferrer"`
+ * unless `rel` says otherwise); a disabled or loading link drops its href and
+ * says `aria-disabled`, so it cannot be followed.
  */
 
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
@@ -31,11 +38,11 @@ export class MnButton extends SkinAware(LitElement) {
       display: block;
     }
 
-    :host([block]) button {
+    :host([block]) .control {
       width: 100%;
     }
 
-    button {
+    .control {
       position: relative;
       display: inline-flex;
       align-items: center;
@@ -54,14 +61,23 @@ export class MnButton extends SkinAware(LitElement) {
       transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
     }
 
-    button:focus-visible {
+    .control-body {
+      display: contents;
+    }
+
+    .control:focus-visible {
       outline: 2px solid var(--mn-focus-ring-color, var(--mn-color-border-focus, #2563eb));
       outline-offset: 2px;
     }
 
-    button:disabled {
+    .control:disabled,
+    .control[aria-disabled='true'] {
       cursor: not-allowed;
       opacity: 0.48;
+    }
+
+    a.control[aria-disabled='true'] {
+      pointer-events: none;
     }
 
     .size-xs {
@@ -201,34 +217,34 @@ export class MnButton extends SkinAware(LitElement) {
       opacity: 0.68;
     }
 
-    :host(${BEVELLED}) button {
+    :host(${BEVELLED}) .control {
       border: 0;
       border-radius: 0;
       background: var(--mn-98-face, #c0c0c0);
       color: var(--mn-color-text-primary, #000);
       box-shadow: var(--mn-98-raised);
     }
-    :host(${BEVELLED}) button:hover:not(:disabled) {
+    :host(${BEVELLED}) .control:hover:not(:disabled) {
       border-color: transparent;
       background: var(--mn-98-face, #c0c0c0);
       color: var(--mn-color-text-primary, #000);
       box-shadow: var(--mn-98-raised);
     }
-    :host(${BEVELLED}) button:active:not(:disabled),
-    :host(${BEVELLED}) button.pressed {
+    :host(${BEVELLED}) .control:active:not(:disabled),
+    :host(${BEVELLED}) .control.pressed {
       background: var(--mn-98-face, #c0c0c0);
       color: var(--mn-color-text-primary, #000);
       box-shadow: var(--mn-98-sunken);
       transform: translate(1px, 1px);
     }
-    :host(${BEVELLED}) button:focus-visible {
+    :host(${BEVELLED}) .control:focus-visible {
       outline: 1px dotted currentColor;
       outline-offset: -4px;
     }
     :host(${BEVELLED}) .variant-danger {
       color: var(--mn-color-danger-strong, #800000);
     }
-    :host([data-skin='glass']) button {
+    :host([data-skin='glass']) .control {
       border: var(--mn-control-border);
       background: var(--mn-control-background);
       color: var(--mn-color-text-primary);
@@ -236,13 +252,13 @@ export class MnButton extends SkinAware(LitElement) {
       text-shadow: 0 1px 0 rgba(255, 255, 255, 0.42);
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
-    :host([data-skin='glass']) button:hover:not(:disabled) {
+    :host([data-skin='glass']) .control:hover:not(:disabled) {
       border: var(--mn-control-border);
       background: var(--mn-control-background-hover);
       box-shadow: var(--mn-control-shadow);
     }
-    :host([data-skin='glass']) button:active:not(:disabled),
-    :host([data-skin='glass']) button.pressed {
+    :host([data-skin='glass']) .control:active:not(:disabled),
+    :host([data-skin='glass']) .control.pressed {
       background: var(--mn-control-background-active);
       box-shadow: var(--mn-control-shadow-active);
       transform: translateY(1px);
@@ -265,6 +281,12 @@ export class MnButton extends SkinAware(LitElement) {
   @property({ type: String }) shortcut: string | null = null
   @property({ type: String }) type: 'button' | 'submit' | 'reset' = 'button'
   @property({ type: Boolean, reflect: true }) block = false
+  /** When set, the control is a link (<a href>) styled as this button. */
+  @property({ type: String }) href: string | null = null
+  /** The link's target (only with `href`). */
+  @property({ type: String }) target: string | null = null
+  /** The link's rel (only with `href`); `_blank` links default to noopener noreferrer. */
+  @property({ type: String }) rel: string | null = null
 
   private handleMouseDown(event: MouseEvent): void {
     if (this.keepFocus) event.preventDefault()
@@ -280,26 +302,10 @@ export class MnButton extends SkinAware(LitElement) {
     return { xs: 12, sm: 14, md: 16, lg: 18 }[this.size] ?? 16
   }
 
-  override render() {
-    const isToolbar = this.variant === 'toolbar'
-    const classes = {
-      [`variant-${this.variant}`]: true,
-      [`size-${this.size}`]: true,
-      pressed: isToolbar && this.pressed,
-      loading: this.loading,
-    }
-
-    return html`
-      <button
-        type=${this.type}
-        class=${classMap(classes)}
-        ?disabled=${this.disabled}
-        aria-pressed=${ifDefined(isToolbar ? String(this.pressed) : undefined)}
-        aria-busy=${this.loading ? 'true' : 'false'}
-        aria-keyshortcuts=${ifDefined(this.shortcut ?? undefined)}
-        @mousedown=${(event: MouseEvent) => this.handleMouseDown(event)}
-        @click=${(event: MouseEvent) => this.handleClick(event)}
-      >
+  /** The control's content, shared by the <button> and the <a>. Wrapped in a display:contents span so the
+   *  template has no root-level binding (happy-dom drops root child markers). */
+  private inner() {
+    return html`<span class="control-body">
         ${this.loading ? html`<span class="spinner" aria-hidden="true"></span>` : nothing}
         <span class="button-inner">
           ${this.icon
@@ -312,6 +318,49 @@ export class MnButton extends SkinAware(LitElement) {
             ? html`<span class="button-shortcut" aria-hidden="true">${this.shortcut}</span>`
             : nothing}
         </span>
+      </span>`
+  }
+
+  override render() {
+    const isToolbar = this.variant === 'toolbar'
+    const classes = {
+      control: true,
+      [`variant-${this.variant}`]: true,
+      [`size-${this.size}`]: true,
+      pressed: isToolbar && this.pressed,
+      loading: this.loading,
+    }
+
+    if (this.href !== null) {
+      const inert = this.disabled || this.loading
+      const rel = this.rel ?? (this.target === '_blank' ? 'noopener noreferrer' : null)
+      return html`
+      <a
+        class=${classMap(classes)}
+        href=${ifDefined(inert ? undefined : this.href)}
+        target=${ifDefined(inert ? undefined : this.target ?? undefined)}
+        rel=${ifDefined(inert ? undefined : rel ?? undefined)}
+        role=${ifDefined(inert ? 'link' : undefined)}
+        aria-disabled=${ifDefined(inert ? 'true' : undefined)}
+        aria-busy=${this.loading ? 'true' : 'false'}
+        aria-keyshortcuts=${ifDefined(this.shortcut ?? undefined)}
+        @click=${(event: MouseEvent) => this.handleClick(event)}
+      >${this.inner()}
+      </a>
+    `
+    }
+
+    return html`
+      <button
+        type=${this.type}
+        class=${classMap(classes)}
+        ?disabled=${this.disabled}
+        aria-pressed=${ifDefined(isToolbar ? String(this.pressed) : undefined)}
+        aria-busy=${this.loading ? 'true' : 'false'}
+        aria-keyshortcuts=${ifDefined(this.shortcut ?? undefined)}
+        @mousedown=${(event: MouseEvent) => this.handleMouseDown(event)}
+        @click=${(event: MouseEvent) => this.handleClick(event)}
+      >${this.inner()}
       </button>
     `
   }

@@ -315,6 +315,8 @@ export { MnEnergyLedgerElement } from './mn-energy-ledger.js'
 export { MnRibbon, type MnRibbonSegment } from './mn-ribbon.js'
 export { MnCard } from './mn-card.js'
 export { MnCodeBlock, codeLines, localizeCodeBlocks, MN_CODE_BLOCK_ENGLISH, type MnCodeBlockLocale, type MnCodeBlockTextKey, type MnCodeCopyDetail, type MnCodeLine } from './mn-code-block.js'
+export { MN_APP_BAR_CONTROLS, type MnAppBarControl } from './mn-app-bar.js'
+export { NIDRA_MARK_NODE, NIDRA_CRESCENT_PATH } from './nidra-mark.js'
 export { MnRelations, type MnRelation } from './mn-relations.js'
 // The general graph substrate. mn-graph is the deterministic SVG layered DAG;
 // mn-graph-three is the controlled Garden paper-craft workspace/document scene.
@@ -613,6 +615,7 @@ export {
 export { ChoreoModesSurface, type ChoreoRunOverviewItem, type ChoreoRunOverviewResult, type ChoreoRunOverviewPort } from './choreo-modes-surface.js'
 export { ChoreoAgentProfile } from './choreo-agent-profile.js'
 export * from './choreo-modes-model.js'
+export { beingFaceMark, beingFaceShapes, knownBeingFace, NIDRA_FACE } from './being-face-mark.js'
 export { WfAgentStatusView, type WfAgentStatusReport, type WfAgentStatusSubject, type WfAgentStatusReadState } from './wf-agent-status-view.js'
 export {
   MnSnapshotDiff,

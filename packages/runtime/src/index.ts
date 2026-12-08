@@ -608,6 +608,7 @@ export {
   mountChatHost,
   createChatServiceStore,
   type ConversationHomePorts,
+  type ChatPanelFace,
   type ChatCodeCopyDetail,
   type ChatHeaderActionDetail,
   type ChatMessageActionDetail,
