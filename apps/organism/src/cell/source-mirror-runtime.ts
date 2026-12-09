@@ -39,6 +39,8 @@ import {
   sourceOperationsForToolMutation,
   sourceMirrorKey,
   retryable,
+  PERMANENT_CODES,
+  type SourceFaultCode,
 } from '@shrubbery/source'
 import {
   type DocumentActivationManager,
@@ -52,6 +54,39 @@ import {
 } from './offline-workspace-overlay.js'
 import { randomUUID } from '@shrubbery/nucleus/web-crypto'
 
+/**
+ * What this page knows about its complete local copy of a graph, against the authority (the cell):
+ *
+ * - `unverified`: read from this browser's storage; no pull has landed in this page's life. It is some earlier
+ *   session's copy, of unknown age.
+ * - `current`: a pull landed, and the authority has announced no change since that pull began.
+ * - `behind`: the authority announced a change (`authorityChanged`, `followAuthority`) and the pull that
+ *   follows it has not landed.
+ * - `refused`: the authority refused the latest complete pull for good (`refusesCompleteCopy`: above all, the
+ *   graph is past `source_pull`'s capacity). The copy is frozen at its last epoch, and stays so until a pull
+ *   succeeds.
+ *
+ * Only a `current` copy answers a read while the cell can (`cellAnswers` has the two short exceptions that keep
+ * a person's own change on screen). Any other is the fallback for when it cannot (a cold network loss), which
+ * is what the copy is for. Until 2026-12-09 any complete copy answered, however old:
+ * a refused graph's tree stayed at its last pull, and every reload showed the cell's tree for a moment (the
+ * first read ran before the copy opened) and then the copy's (`plans/2026-12-09-sidebar-truth`).
+ */
+export type LocalCopyStanding = 'unverified' | 'current' | 'behind' | 'refused'
+
+/** A pull refusal no retry can cure (PERMANENT_CODES; above all `source_bundle_too_large`). */
+export function refusesCompleteCopy(code: SourceFaultCode | null | undefined): boolean {
+  return code != null && PERMANENT_CODES.includes(code)
+}
+
+/** How long this page's own applied intent keeps reads on the copy while the pull that witnesses it is awaited. */
+export const OWN_INTENT_WITNESS_WAIT_MS = 30_000
+/** After the cell failed to answer a read: how long reads go straight to the local copy. */
+export const CELL_UNREACHABLE_HOLD_MS = 5000
+/** Quiet time after an announced change before the copy is pulled again, and the longest a steady stream waits. */
+export const AUTHORITY_FOLLOW_SETTLE_MS = 1500
+export const AUTHORITY_FOLLOW_MAX_WAIT_MS = 15_000
+
 interface MirrorEntry {
   readonly userId: string
   readonly graphId: string
@@ -60,6 +95,17 @@ interface MirrorEntry {
   syncing: Promise<void> | null
   /** A pull that begins after the authority's latest announcement (followAuthority), while one is waiting. */
   followUp: Promise<void> | null
+  /** See LocalCopyStanding. */
+  standing: LocalCopyStanding
+  /** Counts the authority's announced changes; a pull that began before the latest one does not make the copy current. */
+  announced: number
+  /** Counts the pulls the authority refused for good: each one ends a followed burst of changes on a refused graph. */
+  refusals: number
+  /** The cell did not answer a read: until this time (epoch ms) reads use the copy without asking. */
+  cellUnreachableUntil: number
+  /** The pull that follows a burst of announced changes (authorityChanged), while it waits for quiet. */
+  followTimer: ReturnType<typeof setTimeout> | null
+  followFirstAt: number | null
 }
 
 interface SurfaceServiceEntry {
@@ -82,7 +128,8 @@ export interface SourceMirrorRuntimeOptions {
   readonly graphKey?: (graphId: string) => string
 }
 
-class MemorySourceRuntimeStorage implements SourceMirrorStorage, GraphLifecycleStorage {
+/** Local copies kept in memory: the store of a page without IndexedDB, and of tests that need one across two pages. */
+export class MemorySourceRuntimeStorage implements SourceMirrorStorage, GraphLifecycleStorage {
   private readonly mirror = new MemorySourceMirrorStorage()
   private readonly lifecycle = new MemoryGraphLifecycleStorage()
 
@@ -362,13 +409,22 @@ export class SourceMirrorRuntime {
         }
       },
       query: async (graphId, sparql) => {
+        const resident = this.usableBundle(graphId)
+        if (!resident) return options.liveRest.query(graphId, sparql)
+        const entry = this.entry(graphId)
+        if (this.cellAnswers(entry, resident)) {
+          // The copy is not known to be the cell's graph as it is now (LocalCopyStanding): the cell answers.
+          // The copy is kept for when the cell cannot, as graphs() keeps its last listing.
+          try {
+            return await options.liveRest.query(graphId, sparql)
+          } catch {
+            entry.cellUnreachableUntil = Date.now() + CELL_UNREACHABLE_HOLD_MS
+          }
+        }
+        // Read again: the await above may have seen a new epoch land, or the graph fenced.
         const bundle = this.usableBundle(graphId)
-        if (bundle) return this.queryEngine.query(
-          bundle,
-          this.entry(graphId).manager.outboxRecords(),
-          sparql,
-        )
-        return options.liveRest.query(graphId, sparql)
+        if (!bundle) return options.liveRest.query(graphId, sparql)
+        return this.queryEngine.query(bundle, entry.manager.outboxRecords(), sparql)
       },
       // Raw SPARQL UPDATE has no source-kind reconciliation contract. It stays
       // an online-only administrative escape hatch; offline authoring uses
@@ -568,7 +624,21 @@ export class SourceMirrorRuntime {
           if (state.graphIncarnation && state.pending > 0) {
             await entry.manager.flush()
           }
-          const bundle = await entry.manager.pull()
+          const announcedBefore = entry.announced
+          let bundle: SourceBundle
+          try {
+            bundle = await entry.manager.pull()
+          } catch (error) {
+            // `state.errorCode` is only the latest publish's code (the next enqueue or flush clears it):
+            // the refusal is kept here until a pull succeeds.
+            if (refusesCompleteCopy(entry.manager.get().errorCode)) {
+              entry.standing = 'refused'
+              entry.refusals += 1
+            }
+            throw error
+          }
+          // A change announced while this pull was under way may not be in it: the follow-up pull decides.
+          entry.standing = entry.announced === announcedBefore ? 'current' : 'behind'
           await this.options.documentActivation.importCompleteMirror(
             entry.userId,
             entry.graphId,
@@ -595,15 +665,25 @@ export class SourceMirrorRuntime {
    * The authority announced a change this copy has not seen (another writer's, broadcast on the graph's
    * workspace room): pull a copy that begins after now, and resolve once it has landed. A pull already under
    * way may have begun before the change, so the pull waits it out; announcements while it waits share it.
-   * Nothing for a graph this runtime has not opened, a fenced one, or one whose complete copy the authority
-   * refuses as too large (a permanent refusal; its reads go to the cell). Never rejects: a failed pull leaves
-   * its error on the mirror's state, as backgroundSync does.
+   * Nothing for a graph this runtime has not opened, or a fenced one. A graph whose complete copy the
+   * authority refused for good (too large) is still followed: its reads go to the cell meanwhile
+   * (LocalCopyStanding), a refusal costs the authority one walk of the graph's file sizes, and only a pull can
+   * learn that the refusal no longer holds. (Until 2026-12-09 such a graph was never pulled again, and its
+   * frozen copy went on answering reads.) Never rejects: a failed pull leaves its error on the mirror's
+   * state, as backgroundSync does.
    */
   followAuthority(graphId: string): Promise<void> {
     const entry = this.currentEntry(graphId)
     if (!entry) return Promise.resolve()
     const state = entry.manager.get()
-    if (state.fenced || state.errorCode === 'source_bundle_too_large') return Promise.resolve()
+    if (state.fenced) return Promise.resolve()
+    this.noteAuthorityChange(entry)
+    if (entry.followTimer) {
+      // This pull is the one the waiting burst (authorityChanged) was going to ask for.
+      clearTimeout(entry.followTimer)
+      entry.followTimer = null
+      entry.followFirstAt = null
+    }
     if (!entry.followUp) {
       const underWay = entry.syncing
       entry.followUp = (async () => {
@@ -619,6 +699,79 @@ export class SourceMirrorRuntime {
       })()
     }
     return entry.followUp
+  }
+
+  /**
+   * The authority announced a change (the graph's workspace room said so) and nobody needs to wait for the
+   * copy: from now reads ask the cell (the copy is `behind`), and the copy is pulled once the burst is quiet
+   * (an agent filing forty notes is one pull or two, not a chain of whole-graph pulls). Nothing for a graph
+   * this runtime has not opened.
+   */
+  authorityChanged(graphId: string): void {
+    const entry = this.currentEntry(graphId)
+    if (!entry || entry.manager.get().fenced) return
+    this.noteAuthorityChange(entry)
+    const now = Date.now()
+    entry.followFirstAt ??= now
+    if (entry.followTimer) clearTimeout(entry.followTimer)
+    const delayMs = Math.min(AUTHORITY_FOLLOW_SETTLE_MS, Math.max(0, entry.followFirstAt + AUTHORITY_FOLLOW_MAX_WAIT_MS - now))
+    const timer = setTimeout(() => {
+      entry.followTimer = null
+      entry.followFirstAt = null
+      if (this.currentEntry(graphId) === entry) void this.followAuthority(graphId)
+    }, delayMs)
+    ;(timer as unknown as { unref?: () => void }).unref?.()
+    entry.followTimer = timer
+  }
+
+  /** What this page knows about its local copy of the graph (LocalCopyStanding); null without a usable copy. */
+  copyStanding(graphId: string): LocalCopyStanding | null {
+    return this.usableBundle(graphId) ? this.currentEntry(graphId)?.standing ?? null : null
+  }
+
+  private noteAuthorityChange(entry: MirrorEntry): void {
+    entry.announced += 1
+    if (entry.standing !== 'current') return
+    entry.standing = 'behind'
+    // Readers that drew from the copy read again, from the cell.
+    this.publish(entry)
+  }
+
+  /**
+   * Does the cell answer this graph's reads now, rather than the local copy? Yes when the copy is not current
+   * (LocalCopyStanding), unless:
+   *
+   * - the browser says it is offline, or the cell has just failed to answer (the copy is for exactly that);
+   * - this page has intents the cell has not applied yet: only the copy shows them (replayed on top), and a
+   *   sync is delivering them;
+   * - this page's intents were applied in the last moments and a pull that will witness them is on its way
+   *   (a copy that is being refreshed; not a refused one, which no pull will reach).
+   *
+   * The last two keep a person's own change on screen through its delivery; each ends by itself.
+   */
+  private cellAnswers(entry: MirrorEntry, bundle: SourceBundle): boolean {
+    if (entry.standing === 'current') return false
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+    const now = Date.now()
+    if (now < entry.cellUnreachableUntil) return false
+    if (entry.manager.get().pending > 0) return false
+    if (entry.standing === 'refused') return true
+    const witnessed = new Set(bundle.receipts.map(receipt => receipt.operationId))
+    return !entry.manager.outboxRecords().some(record => (
+      record.status === 'applied'
+      && now - record.updatedAt < OWN_INTENT_WITNESS_WAIT_MS
+      && !witnessed.has(record.operation.operationId)
+    ))
+  }
+
+  /**
+   * Whether the local copy is what answers this graph's reads now (false: the cell does, or there is no usable
+   * copy). A shell that drew from the copy reads again when this turns false.
+   */
+  copyAnswers(graphId: string): boolean {
+    const bundle = this.usableBundle(graphId)
+    const entry = this.currentEntry(graphId)
+    return Boolean(bundle && entry && !this.cellAnswers(entry, bundle))
   }
 
   /** Start sync without making the caller's visible activation wait for it. */
@@ -824,6 +977,16 @@ export class SourceMirrorRuntime {
     if (name === 'semantic_search' && graphId) {
       const query = typeof args.query === 'string' ? args.query : ''
       const requestedLimit = typeof args.limit === 'number' ? args.limit : 20
+      // The copy's own index answers when the copy is current; otherwise the cell's does, while it can.
+      const entry = this.currentEntry(graphId)
+      const resident = this.usableBundle(graphId)
+      if (entry && resident && this.cellAnswers(entry, resident)) {
+        try {
+          return await live.toolsCall(name, args)
+        } catch {
+          entry.cellUnreachableUntil = Date.now() + CELL_UNREACHABLE_HOLD_MS
+        }
+      }
       const hits = this.semanticSearch(graphId, query, requestedLimit)
       if (hits) {
         return this.mcpEnvelope({
@@ -859,6 +1022,13 @@ export class SourceMirrorRuntime {
       })
     }
     if (!manager.get().complete || manager.get().fenced) {
+      return live.toolsCall(name, args)
+    }
+    // A graph the authority no longer gives a complete copy of is an online graph, as one that never had a
+    // copy is ("Larger graphs remain online": gardend `source_pull_budget.rs`). Its frozen copy is a read
+    // fallback only: an intent queued against it would be shown replayed over a tree that is days old, and
+    // every read of the cell would lack it until delivery.
+    if (name !== 'source_push' && this.entry(graphId).standing === 'refused') {
       return live.toolsCall(name, args)
     }
     if (name === 'source_push') {
@@ -1036,6 +1206,9 @@ export class SourceMirrorRuntime {
       state.graphIncarnation,
       state.epoch,
       state.fenced ? 'fenced' : state.complete ? 'complete' : 'live',
+      // A refused copy never gets a new epoch: its reads are the cell's, and what they return changes when the
+      // cell says so. Each followed burst of changes ends in one more refusal, and is one new identity.
+      bundle && entry.standing === 'refused' ? `cell:${entry.refusals}` : null,
       deleted,
       bundle?.manifest.sourceManifestHash ?? null,
       bundle ? offlineWorkspaceOverlayKey(bundle, entry.manager.outboxRecords()) : null,
@@ -1099,7 +1272,20 @@ export class SourceMirrorRuntime {
         storage: this.storage,
         transport: this.transport,
       })
-      entry = { userId, graphId: normalizedGraph, manager, opened: null, syncing: null, followUp: null }
+      entry = {
+        userId,
+        graphId: normalizedGraph,
+        manager,
+        opened: null,
+        syncing: null,
+        followUp: null,
+        standing: 'unverified',
+        announced: 0,
+        refusals: 0,
+        cellUnreachableUntil: 0,
+        followTimer: null,
+        followFirstAt: null,
+      }
       manager.subscribe(() => this.publish(entry!))
       this.entries.set(key, entry)
     }

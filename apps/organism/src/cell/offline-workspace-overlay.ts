@@ -58,7 +58,9 @@ function number(value: unknown, fallback: number): number {
 function entities(doc: Y.Doc, name: EntityKind): Map<string, Entity> {
   const json = doc.getMap(name).toJSON()
   // A trashed document (the cell's `trashed` flag) is not part of the live tree: it is neither listed nor projected.
-  return new Map(Object.entries(json).filter(([, value]) => !(name === 'documents' && record(value).trashed === true)).map(([id, value]) => [
+  // An entry that is not a map of fields is no entity (the cell reads only those: `root_map_entries`).
+  const isEntity = (value: unknown): boolean => value != null && typeof value === 'object' && !Array.isArray(value)
+  return new Map(Object.entries(json).filter(([, value]) => isEntity(value) && !(name === 'documents' && record(value).trashed === true)).map(([id, value]) => [
     id,
     { id, ...record(value) },
   ]))
@@ -97,6 +99,27 @@ function removeEntity(map: Map<string, Entity>, touched: Set<string>, id: string
   touched.add(id)
 }
 
+/** The workspace's entities by kind, as plain records keyed by id. */
+export interface WorkspaceEntityState {
+  readonly documents: Map<string, Entity>
+  readonly folders: Map<string, Entity>
+  readonly artifacts: Map<string, Entity>
+  readonly wires: Map<string, Entity>
+}
+
+/** The ids a replay touched, by kind. */
+export type WorkspaceTouched = Readonly<Record<EntityKind, Set<string>>>
+
+/** A workspace Y.Doc's entities (the cell's `documents`, `folders`, `artifacts` and `wires` maps), trashed documents left out. */
+export function workspaceEntitiesOf(ydoc: Y.Doc): WorkspaceEntityState {
+  return {
+    documents: entities(ydoc, 'documents'),
+    folders: entities(ydoc, 'folders'),
+    artifacts: entities(ydoc, 'artifacts'),
+    wires: entities(ydoc, 'wires'),
+  }
+}
+
 export function offlineWorkspaceOverlay(
   bundle: SourceBundle,
   outbox: readonly SourceOutboxRecord[],
@@ -107,17 +130,28 @@ export function offlineWorkspaceOverlay(
   // applying them throws lib0's "Unexpected end of array" (Files then failed on a new graph).
   const workspaceUpdate = decodeBase64(bundle.workspace.updateBase64)
   if (workspaceUpdate.byteLength > 0) Y.applyUpdate(ydoc, workspaceUpdate)
-  const documents = entities(ydoc, 'documents')
-  const folders = entities(ydoc, 'folders')
-  const artifacts = entities(ydoc, 'artifacts')
-  const wires = entities(ydoc, 'wires')
+  const state = workspaceEntitiesOf(ydoc)
+  const replay = visibleOutbox(bundle, outbox)
+  const touched = replayWorkspaceIntents(state, replay)
+  return { ...state, touched, key: replayKey(replay) }
+}
+
+/**
+ * Replay mediated workspace intents (in the order given) over `state`, in place: what the workspace will be once
+ * the cell has applied them. Answers the ids touched. The one replay for every reader of not-yet-applied intents:
+ * the local copy's projection above, and the tree read from the workspace room (workspace-tree.ts).
+ */
+export function replayWorkspaceIntents(
+  state: WorkspaceEntityState,
+  replay: readonly SourceOutboxRecord[],
+): WorkspaceTouched {
+  const { documents, folders, artifacts, wires } = state
   const touched = {
     documents: new Set<string>(),
     folders: new Set<string>(),
     artifacts: new Set<string>(),
     wires: new Set<string>(),
   }
-  const replay = visibleOutbox(bundle, outbox)
 
   for (const item of replay) {
     const operation = item.operation
@@ -268,14 +302,7 @@ export function offlineWorkspaceOverlay(
     }
   }
 
-  return {
-    documents,
-    folders,
-    artifacts,
-    wires,
-    touched,
-    key: replayKey(replay),
-  }
+  return touched
 }
 
 function documentIri(id: string): string {

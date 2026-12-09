@@ -191,11 +191,17 @@ export function sourceMirrorRefreshDecision(
   previousSignature: string,
   next: Pick<SourceMirrorState, 'epoch' | 'complete'>,
   nextSignature: string,
+  /** Whether the local copy was answering reads before this publish, and whether it is now (`SourceMirrorRuntime.copyAnswers`). */
+  copyAnswered = false,
+  copyAnswers = false,
 ): boolean {
   return (
     previous === null
     || previous.epoch !== next.epoch
     || previous.complete !== next.complete
     || previousSignature !== nextSignature
+    // The copy stopped answering (the cell announced a change, or refused a fresh copy for good) with its
+    // epoch and completeness as they were: what was drawn from the copy is read again, from the cell.
+    || (copyAnswered && !copyAnswers)
   )
 }

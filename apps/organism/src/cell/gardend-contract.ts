@@ -46,7 +46,7 @@ import {
   DocumentActivationManager,
   type DocumentActivationStorage,
 } from './document-activation.js'
-import { SourceMirrorRuntime } from './source-mirror-runtime.js'
+import { SourceMirrorRuntime, type SourceMirrorRuntimeOptions } from './source-mirror-runtime.js'
 
 // ── (1) Auth — the loopback bearer token (per-run, all scopes) ────────────────
 
@@ -535,6 +535,11 @@ export interface GardendContractOptions {
   ) => unknown
   /** Deterministic persistence injection for tests/embedded shells. */
   readonly documentActivationStorage?: DocumentActivationStorage
+  /**
+   * Where the complete local copies of graphs are kept (default: this browser's IndexedDB; memory without
+   * one). Given to two contracts in turn, it is one browser across a reload.
+   */
+  readonly sourceMirrorStorage?: SourceMirrorRuntimeOptions['storage']
 }
 
 /**
@@ -554,6 +559,12 @@ export interface GardendContract extends ShrubberyContract {
    * fallback, which must reach the live cell directly.
    */
   readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> }
+  /**
+   * The cell's workspace Y.Doc as one update, with the graph's incarnation, asked of the cell directly (what
+   * the workspace room is given before it connects). The tree's source (workspace-tree.ts) asks it when the
+   * room is not in step.
+   */
+  readonly workspaceSnapshot: (graphId: string) => Promise<{ readonly update: Uint8Array; readonly incarnation: string }>
   readonly documentActivation: DocumentActivationManager
   readonly sourceMirror: SourceMirrorRuntime
 }
@@ -586,6 +597,7 @@ export function createGardendContract(opts: GardendContractOptions): GardendCont
     caller: rawMcp,
     auth,
     documentActivation,
+    ...(opts.sourceMirrorStorage ? { storage: opts.sourceMirrorStorage } : {}),
   })
   sourceMirror = mirror
   const mcp = mirror.wrapMcpClient(rawMcp)
@@ -611,6 +623,7 @@ export function createGardendContract(opts: GardendContractOptions): GardendCont
     restConcrete: liveRest,
     mcp,
     rawMcp,
+    workspaceSnapshot: graphId => rawMcp.workspaceSnapshot(graphId),
     documentActivation,
     sourceMirror: mirror,
   }
