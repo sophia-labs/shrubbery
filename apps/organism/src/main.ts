@@ -369,7 +369,7 @@ import type { DocumentActivationManager } from './cell/document-activation.js'
 import { EditorRoomPool, type EditorRoomLease } from './cell/editor-room-pool.js'
 import { ArtifactLivePreview, watchArtifactWorkspace } from './cell/artifact-live-preview.js'
 import { CustomCssController, showCustomCssMenu } from './cell/custom-css.js'
-import { followWorkspaceTree, treeShows, type TreeExpectation } from './cell/workspace-follow.js'
+import { openWorkspaceTree, treeRowsSignature, type WorkspaceTree, type WorkspaceTreeRows } from './cell/workspace-tree.js'
 import {
   addGraphPanelDocumentNode,
   addGraphPanelEdge,
@@ -474,6 +474,7 @@ import {
 } from './cell/keyboard-shortcuts.js'
 import {
   loadSidebarRows,
+  loadSidebarTags,
   sidebarFolderMoveExcludeIds,
   sidebarFolderOptionsFromSections,
   sidebarSectionsFromRows,
@@ -760,6 +761,8 @@ interface OrganismRawMcpCaller {
 type OrganismCellContract = CellContract & {
   readonly mcp: OrganismMcpClient
   readonly rawMcp: OrganismRawMcpCaller
+  /** A local cell's workspace, asked directly (GardendContract.workspaceSnapshot); the hosted contract has none here. */
+  readonly workspaceSnapshot?: GardendContract['workspaceSnapshot']
   readonly documentActivation: DocumentActivationManager
   readonly sourceMirror: GardendContract['sourceMirror']
 }
@@ -5366,6 +5369,8 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
   const requestId = ++latestSidebarRequest
   const graphId = currentGraphId
   const endSpan = perfSpan('sidebar.refresh')
+  /** Where this read's rows came from (the span says so: a bench can see which reader drew the tree). */
+  let readFrom: 'workspace' | 'projection' | 'none' = 'none'
   // A refresh of a list already on screen does not blank it or announce itself: the status flips to
   // 'loading' honestly, but the render waits for the answer. Only a first load renders the spinner.
   const hadSections = currentSidebarSections.length > 0
@@ -5373,13 +5378,52 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
   currentSidebarError = ''
   if (sourceSelect.value === 'CELL_LIVE' && !hadSections) rerenderCurrentSource()
   try {
-    const rows = await loadSidebarRows(activeStore.contract.rest, graphId)
-    if (
+    const stale = (): boolean => (
       requestId !== latestSidebarRequest
       || store !== activeStore
       || graphId !== currentGraphId
       || sourceSelect.value !== 'CELL_LIVE'
-    ) return false
+    )
+    const tree = await readyWorkspaceTree(activeStore, graphId)
+    if (stale()) return false
+    let rows: SidebarRows
+    const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+    const treeRows = tree?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
+    if (tree && treeRows) {
+      readFrom = 'workspace'
+      // The tree is the workspace (workspace-tree.ts): a read of what the page holds, drawn at once with the
+      // tags last counted. Only the tags are asked of the projection, and the tree never waits for them.
+      const openAtDraw = openDocId
+      const expandedAtDraw = currentSidebarExpandedFolders
+      drawWorkspaceTree(activeStore, graphId)
+      const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+      if (stale()) return false
+      // The rows as they are now: the workspace may have moved while the tags were counted.
+      const now = tree.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? treeRows
+      rows = { ...now, tags }
+      if (
+        openDocId === openAtDraw
+        && currentSidebarExpandedFolders === expandedAtDraw
+        && JSON.stringify(tags) === JSON.stringify(drawn?.tags ?? [])
+        && treeRowsSignature(now) === treeRowsSignature(treeRows)
+      ) {
+        // Already on screen as drawn above: nothing to draw twice.
+        sidebarRowsCache = { store: activeStore, graphId, rows }
+        void refreshVisitorOwnership(activeStore, graphId)
+        return true
+      }
+    } else {
+      rows = await loadSidebarRows(activeStore.contract.rest, graphId)
+      readFrom = 'projection'
+      // The workspace arrived while the projection was being asked: it is the tree from now on, and this
+      // answer's rows may already be older. Its tags are kept.
+      const arrived = stale() ? null : workspaceTreeOf(activeStore, graphId)?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
+      if (arrived) {
+        rows = { ...arrived, tags: rows.tags }
+        readFrom = 'workspace'
+      }
+    }
+    if (stale()) return false
     sidebarRowsCache = { store: activeStore, graphId, rows }
     // Built AFTER the answer with the document open NOW, not the one open when the queries began.
     commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
@@ -5410,8 +5454,28 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     err(`sidebar document-list read error:\n${e instanceof Error ? e.message : String(e)}`)
     return false
   } finally {
-    endSpan({ rows: sidebarRowsCache?.rows.docs.length ?? 0 })
+    endSpan({ rows: sidebarRowsCache?.rows.docs.length ?? 0, source: readFrom })
   }
+}
+
+/**
+ * Draw the tree as the workspace has it now, with the tags last counted. Nothing is asked of the cell, so a
+ * change in the workspace is on screen without waiting for any answer (a read in flight, a busy cell).
+ * False when the workspace is not this graph's tree yet.
+ */
+function drawWorkspaceTree(activeStore: OrganismSessionStore, graphId: string): boolean {
+  if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return false
+  const treeRows = workspaceTreeOf(activeStore, graphId)?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
+  if (!treeRows) return false
+  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+  const rows: SidebarRows = { ...treeRows, tags: drawn?.tags ?? [] }
+  sidebarRowsCache = { store: activeStore, graphId, rows }
+  commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+  currentSidebarStatus = 'ready'
+  currentSidebarError = ''
+  if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
+  rerenderCurrentSource()
+  return true
 }
 
 /**
@@ -5437,13 +5501,73 @@ function liveSidebarMutationStore(action: string): OrganismSessionStore | null {
   return store
 }
 
+/**
+ * The tree's source for the graph on screen (workspace-tree.ts), with the store and graph it was opened for.
+ * A local cell has one; the hosted gateway does not yet (holding a workspace room open for the whole session
+ * keeps a hosted cell awake, a cost nobody has measured), and reads its tree from the projection.
+ */
+let workspaceTree: {
+  readonly tree: WorkspaceTree
+  readonly store: OrganismSessionStore
+  readonly graphId: string
+  /** A read already waited for the first tree in vain: later reads ask the projection without waiting again. */
+  waitedInVain: boolean
+} | null = null
+/** How long a first tree read waits for the workspace before it asks the projection instead (a cold network loss). */
+const WORKSPACE_TREE_READY_MS = 4000
+/** How long the tree read after this page's own write waits for the cell's workspace. */
+const WORKSPACE_TREE_CATCH_UP_MS = 2000
+
+function workspaceTreeOf(activeStore: OrganismSessionStore, graphId: string): WorkspaceTree | null {
+  return workspaceTree && workspaceTree.store === activeStore && workspaceTree.graphId === graphId ? workspaceTree.tree : null
+}
+
+/** The graph's workspace tree once it has the cell's workspace; null when there is none, or it did not arrive in time. */
+async function readyWorkspaceTree(activeStore: OrganismSessionStore, graphId: string): Promise<WorkspaceTree | null> {
+  const held = workspaceTree
+  const tree = workspaceTreeOf(activeStore, graphId)
+  if (!held || !tree) return null
+  if (tree.authoritative()) return tree
+  if (held.waitedInVain) return null
+  if (await tree.ready(WORKSPACE_TREE_READY_MS)) return tree
+  held.waitedInVain = true
+  return null
+}
+
+function sourceOutboxRecordsOf(activeStore: OrganismSessionStore, graphId: string): readonly SourceOutboxRecord[] {
+  return activeStore.contract.sourceMirror.manager(graphId).outboxRecords()
+}
+
+/**
+ * The rows to draw just after this page wrote to the workspace. A write the local copy mediates is in the
+ * outbox, and is replayed on top of the tree. One that went straight to the cell (a graph with no current copy)
+ * was applied before its answer came, but the room's word of it travels on another connection: the tree asks
+ * the cell for its workspace once, so the read that follows has the write.
+ */
+async function sidebarRowsAfterOwnWrite(activeStore: OrganismSessionStore, graphId: string): Promise<SidebarRows> {
+  const tree = await readyWorkspaceTree(activeStore, graphId)
+  if (!tree) return loadSidebarRows(activeStore.contract.rest, graphId)
+  const undelivered = sourceOutboxRecordsOf(activeStore, graphId)
+    .some(record => record.status === 'pending' || record.status === 'accepted')
+  if (!undelivered) {
+    await Promise.race([
+      tree.catchUp(),
+      new Promise<void>(resolve => setTimeout(resolve, WORKSPACE_TREE_CATCH_UP_MS)),
+    ])
+  }
+  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+  const treeRows: WorkspaceTreeRows | null = tree.rows(sourceOutboxRecordsOf(activeStore, graphId))
+  return treeRows ? { ...treeRows, tags } : loadSidebarRows(activeStore.contract.rest, graphId)
+}
+
 async function refreshAfterSidebarMutation(activeStore: OrganismSessionStore, graphId: string): Promise<boolean> {
   if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return false
   // File-tree operations do not mutate :ux:config. Refresh it opportunistically
   // without making local acceptance wait for an unavailable cell.
   void activeStore.refresh()
   try {
-    const rows = await loadSidebarRows(activeStore.contract.rest, graphId)
+    const rows = await sidebarRowsAfterOwnWrite(activeStore, graphId)
     if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return false
     // This mutation owns a post-acceptance projection commit. Invalidate older
     // reads already queued by source-mirror phase notifications, then publish
@@ -10687,13 +10811,19 @@ function documentOutboxSignature(): string {
     .join('|')
 }
 
+/** Whether the local copy was answering this graph's reads at the last mirror publish (`sourceMirror.copyAnswers`). */
+let currentLocalCopyAnswers = false
+
 /** The ONLY writer of shell source-mirror state (master §4.2's seam). */
 function applySourceMirrorState(state: SourceMirrorState): void {
   const previous = currentSourceMirror
   const previousSignature = currentDocumentOutboxSignature
   const signature = documentOutboxSignature()
+  const copyAnswered = currentLocalCopyAnswers
+  const copyAnswers = store?.contract.sourceMirror.copyAnswers(currentGraphId) === true
   currentSourceMirror = state
   currentDocumentOutboxSignature = signature
+  currentLocalCopyAnswers = copyAnswers
   // A new epoch re-folds every conflict (Garden `fold_current_objects`). A
   // selection whose `conflictId` is gone must not keep the card wearing a
   // stance for a disagreement that no longer exists in this local copy.
@@ -10705,7 +10835,7 @@ function applySourceMirrorState(state: SourceMirrorState): void {
   // `documentOutboxSignature()` above.
   checkForLostResolutionRaces()
   rerenderCurrentSource()
-  if (sourceMirrorRefreshDecision(previous, previousSignature, state, signature)) {
+  if (sourceMirrorRefreshDecision(previous, previousSignature, state, signature, copyAnswered, copyAnswers)) {
     void refreshSidebarSections()
   }
   // master §3 Slice 8, WS3 §5.4 — "whenever state.fenced or state.parked
@@ -11054,24 +11184,23 @@ function currentShellContext(
 }
 
 /**
- * Another writer changed the workspace's tree: bring the local copy up to date (a pull that begins now), read
- * the tree again, and answer whether it shows what the workspace room says about every document and folder the
- * change touched (false: the follower asks again shortly; gardend writes the tree's projection just after it
- * broadcasts a write, so a pull in between brings the new workspace with the old tree). With no usable local
- * copy the tree is read from the cell, and the pull is skipped.
+ * Something outside this page says the workspace changed (Sophia's chat, after a reply wrote its conversation).
+ * With a workspace tree the tree asks the cell for its workspace now, and draws if a row changed; the local copy
+ * is told it is behind, and pulls when the burst is quiet. Without one (the hosted gateway) the copy is pulled
+ * first and the tree read from it.
  */
-async function followWorkspaceChange(
-  activeStore: OrganismSessionStore,
-  graphId: string,
-  expectations?: () => readonly TreeExpectation[],
-): Promise<boolean> {
+async function followWorkspaceChange(activeStore: OrganismSessionStore, graphId: string): Promise<void> {
   const current = () => store === activeStore && graphId === currentGraphId && sourceSelect.value === 'CELL_LIVE'
-  if (!current()) return true
+  if (!current()) return
+  const tree = workspaceTreeOf(activeStore, graphId)
+  if (tree) {
+    activeStore.contract.sourceMirror.authorityChanged(graphId)
+    if (await tree.catchUp()) return
+    if (!current()) return
+  }
   await activeStore.contract.sourceMirror.followAuthority(graphId)
-  if (!current()) return true
+  if (!current()) return
   await refreshSidebarSections()
-  if (!current() || !expectations) return true
-  return treeShows(expectations(), sidebarNodeById)
 }
 
 
@@ -11416,6 +11545,7 @@ function startCellMode(): void {
     currentWireRadialContexts = new Map()
     latestWireBundleRequest++
     currentSourceMirror = null
+    currentLocalCopyAnswers = false
     currentDocumentOutboxSignature = ''
     currentSalienceBundle = null
     latestSalienceBundleRequest++
@@ -11482,22 +11612,37 @@ function startCellMode(): void {
     if (objectIri) openObjectPage(graphId, objectIri, currentWorkflowPlan ? workflowBack(currentWorkflowPlan) : null)
   }
   customCssController = new CustomCssController(nextStore.contract, graphId, roomPoolFor(nextStore.contract.crdt))
-  // The tree follows writes made outside this page (Sophia's chat, the conversation mirror, another tab or
-  // person, an MCP client), heard on the workspace room the custom CSS above already holds. Not on the hosted
-  // gateway yet: its large graphs have no complete local copy, so following there is a live tree read per
-  // change, a load nobody has measured.
+  // The tree is the workspace (workspace-tree.ts): read from the workspace room the custom CSS above already
+  // holds, so it shows every writer's change (Sophia's chat, the conversation mirror, another tab or person,
+  // an MCP client) as the cell applies it, and cannot go back to an older one. Not on the hosted gateway yet:
+  // holding the room open for the whole session keeps a hosted cell awake, a cost nobody has measured.
   if (deploymentConfig.mode !== 'hosted') {
-    stopWorkspaceFollow = followWorkspaceTree({
+    const tree = openWorkspaceTree({
       pool: roomPoolFor(nextStore.contract.crdt),
       auth: nextStore.contract.auth,
       graphId,
-      onChange: change => {
-        // The room is the cell's own "something changed" signal: look at :ux:config once now, quietly.
-        void nextStore.nudge?.()
-        return followWorkspaceChange(nextStore, graphId, () => change.expectations())
+      ...(nextStore.contract.workspaceSnapshot ? { fetchSnapshot: nextStore.contract.workspaceSnapshot } : {}),
+      onChange: ({ first }) => {
+        if (store !== nextStore || graphId !== currentGraphId) return
+        if (!first) {
+          // The room is the cell's own "something changed" signal: look at :ux:config once now, quietly.
+          void nextStore.nudge?.()
+          // The complete local copy no longer feeds the tree. It is behind now, and is pulled when the burst is quiet.
+          nextStore.contract.sourceMirror.authorityChanged(graphId)
+        }
+        // On screen now, from what the page holds; the read that follows only counts the tags again.
+        drawWorkspaceTree(nextStore, graphId)
+        void refreshSidebarSections()
       },
+      // Back in step after a dropped connection: the copy's other readers may have missed changes.
+      onResync: () => nextStore.contract.sourceMirror.authorityChanged(graphId),
       unavailable: error => err(`the tree cannot follow this workspace's changes: ${error instanceof Error ? error.message : String(error)}`),
     })
+    workspaceTree = { tree, store: nextStore, graphId, waitedInVain: false }
+    stopWorkspaceFollow = () => {
+      tree.stop()
+      if (workspaceTree?.tree === tree) workspaceTree = null
+    }
   }
   if (currentArtifactSurface && artifactSurfaceKind(currentArtifactSurface) === 'html') {
     refreshArtifactPreview({ graphId, artifactId: currentArtifactSurface.artifactId })
@@ -12084,6 +12229,7 @@ function stopCellMode(): void {
   stopSourceMirrorSubscription?.()
   stopSourceMirrorSubscription = null
   currentSourceMirror = null
+  currentLocalCopyAnswers = false
   currentDocumentOutboxSignature = ''
   configStore = null
   // Leaving cell mode closes any open document + its live editor claim (the live editor

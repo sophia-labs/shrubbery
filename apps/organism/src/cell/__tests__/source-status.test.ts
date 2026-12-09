@@ -296,4 +296,14 @@ describe('sourceMirrorRefreshDecision — the same-total document swap regressio
     )
     expect(decision).toBe(true)
   })
+
+  it('the local copy stops answering (the cell announced a change, or refused a fresh copy) with everything else unchanged: read again, from the cell', () => {
+    const same = [state({ epoch: 'epoch-1', complete: true }), 'doc-a:pending', state({ epoch: 'epoch-1', complete: true }), 'doc-a:pending'] as const
+    expect(sourceMirrorRefreshDecision(...same, true, false)).toBe(true)
+    // It did not answer before either (a copy of an earlier session, or one already behind): nothing was drawn from it.
+    expect(sourceMirrorRefreshDecision(...same, false, false)).toBe(false)
+    // It answers again after a pull landed: the epoch says so when anything changed.
+    expect(sourceMirrorRefreshDecision(...same, false, true)).toBe(false)
+    expect(sourceMirrorRefreshDecision(...same, true, true)).toBe(false)
+  })
 })

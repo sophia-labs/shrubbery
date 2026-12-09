@@ -790,6 +790,17 @@ export async function loadSidebarRows(rest: SidebarDocumentRest, graphId: string
   return { docs, folders, artifacts, tags }
 }
 
+/** The tags and their counts alone: the one sidebar query left when the tree is read from the workspace itself. */
+export async function loadSidebarTags(rest: SidebarDocumentRest, graphId: string): Promise<SidebarTag[]> {
+  const result = (await rest.query(graphId, tagListSparql(graphId))) as QueryResult
+  const tags: SidebarTag[] = []
+  for (const row of result.rows ?? []) {
+    const tag = sidebarTagFromRow(row)
+    if (tag) tags.push(tag)
+  }
+  return tags
+}
+
 /** Build the sections from rows already read: moves the active highlight with no query. */
 export function sidebarSectionsFromRows(
   rows: SidebarRows,
