@@ -35,12 +35,12 @@ class Cell {
       const current = this.documents.get(coordinate)
       if (!current) throw new Error(`document not found: ${coordinate}`)
       return {
-        graph_id: graphId,
-        document_id: documentId,
+        graphId,
+        documentId,
         content: current.content,
         revision: current.revision,
-        updated_at: current.updatedAt,
-        change_id: `change-${current.revision}`,
+        updatedAt: current.updatedAt,
+        changeId: `change-${current.revision}`,
       }
     }
     if (name === 'write_document') {

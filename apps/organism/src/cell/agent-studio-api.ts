@@ -255,9 +255,9 @@ export class AgentStudioApi {
     const result = asRecord(value, `${label} read result`)
     return {
       content: requiredText(result.content, `${label} content`),
-      revision: optionalRevision(result.revision ?? result.rev, `${label} revision`),
-      changeId: optionalText(result.change_id ?? result.changeId),
-      updatedAt: optionalText(result.updated_at ?? result.updatedAt),
+      revision: optionalRevision(result.revision, `${label} revision`),
+      changeId: optionalText(result.changeId),
+      updatedAt: optionalText(result.updatedAt),
     }
   }
 }

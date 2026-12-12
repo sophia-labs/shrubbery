@@ -6,8 +6,8 @@ describe('Garden graph rooms', () => {
     expect(localRoomCatalog({
       count: 2,
       graphs: [
-        { graph_id: 'night-code', title: 'Night Code', status: 'active', role: 'editor' },
-        { graph_id: 'koch-morse', title: 'Koch Room', status: 'active', role: 'owner' },
+        { graphId: 'night-code', title: 'Night Code', status: 'active', role: 'editor' },
+        { graphId: 'koch-morse', title: 'Koch Room', status: 'active', role: 'owner' },
       ],
     })).toEqual([
       { graphId: 'koch-morse', title: 'Koch Room', role: 'owner', cellState: 'running' },

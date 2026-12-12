@@ -72,11 +72,7 @@ function localRoom(value: unknown, index = 0): KochRoom {
     throw new Error(`Garden graph catalog row ${index} is not an object.`)
   }
   const row = value as Record<string, unknown>
-  const graphId = typeof row.graph_id === 'string'
-    ? row.graph_id
-    : typeof row.graphId === 'string'
-      ? row.graphId
-      : ''
+  const graphId = typeof row.graphId === 'string' ? row.graphId : ''
   if (!graphId || typeof row.title !== 'string') {
     throw new Error(`Garden graph catalog row ${index} has no graph id or title.`)
   }

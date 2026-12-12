@@ -140,7 +140,7 @@ function documentTarget(
 ): Target[] {
   return [{
     subject: 'document',
-    id: first(args, DOC) ?? first(result, [...DOC, 'id']),
+    id: first(args, DOC) ?? first(result, ['documentId', 'id']),
     verb,
     removal: null,
     blockId: first(args, BLOCK),
@@ -176,7 +176,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     }))
   },
   create_folder: (args, result) => [{
-    subject: 'folder', id: first(args, FOLDER) ?? first(result, [...FOLDER, 'id']), verb: 'created', removal: null,
+    subject: 'folder', id: first(args, FOLDER) ?? first(result, ['folderId', 'id']), verb: 'created', removal: null,
     title: titleOf(args, ['name']),
   }],
   move_documents: (args) => {
@@ -208,14 +208,14 @@ const RULES: Readonly<Record<string, Rule>> = {
     })
   },
   create_artifact_text: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'created', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'created', removal: null,
     title: titleOf(args, ['filename']), mediaType: titleOf(args, ['mime_type', 'mimeType', 'media_type']),
   }],
   write_artifact_text: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'edited', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'edited', removal: null,
   }],
   restore_artifact_revision: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'restored', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'restored', removal: null,
   }],
   delete_document: (args) => [{ subject: 'document', id: first(args, DOC), verb: 'deleted', removal: 'document' }],
   delete: (args) => {

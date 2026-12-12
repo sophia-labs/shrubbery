@@ -9,10 +9,10 @@
  * Authorization header on loopback POSTs (verified live in apps/organism's
  * loopback-mcp.ts), so the proven recipe is node:http with the bearer attached.
  *
- * SPARQL SELECT rows come back as N-Triples-style term STRINGS, e.g.
- *   "<urn:…:record:3c37…>"  |  "\"active\""  |  "\"2\"^^<…#integer>".
- * `parseTerm` unwraps them to { type, value } so the data layer reads plain
- * values — the same shape nucleus's Term carries, but tolerant of the wire form.
+ * SPARQL SELECT answers are W3C SPARQL 1.1 JSON (since the 2026-12-11 result envelope):
+ *   { resultType:'solutions', head:{vars}, results:{ bindings:[{ var:{ type:'uri'|'literal'|'bnode', value, datatype? } }] } }.
+ * `termFromBinding` maps a binding to { type, value } so the data layer reads plain
+ * values — the same shape nucleus's Term carries.
  *
  * App/tooling level — the pure @shrubbery/render package never speaks HTTP.
  */
@@ -50,45 +50,12 @@ export interface GardenClientConfig {
   readonly base?: string
 }
 
-/**
- * Unwrap a SPARQL row value (an N-Triples-style string) into a SparqlTerm.
- *   "<iri>"                 → { type:'iri', value:'iri' }
- *   "\"lex\"^^<dt>"         → { type:'literal', value:'lex', datatype:'dt' }
- *   "\"lex\""               → { type:'literal', value:'lex' }
- *   bare "lex"              → { type:'literal', value:'lex' }  (lenient)
- */
-export function parseTerm(raw: string): SparqlTerm {
-  const s = raw.trim()
-  if (s.startsWith('<') && s.endsWith('>')) {
-    return { type: 'iri', value: s.slice(1, -1) }
-  }
-  if (s.startsWith('"')) {
-    // find the closing unescaped quote
-    let close = -1
-    for (let i = 1; i < s.length; i++) {
-      if (s[i] === '\\') {
-        i++
-        continue
-      }
-      if (s[i] === '"') {
-        close = i
-        break
-      }
-    }
-    if (close === -1) return { type: 'literal', value: s }
-    const lex = s
-      .slice(1, close)
-      .replace(/\\"/g, '"')
-      .replace(/\\n/g, '\n')
-      .replace(/\\\\/g, '\\')
-    const rest = s.slice(close + 1).trim()
-    if (rest.startsWith('^^<') && rest.endsWith('>')) {
-      return { type: 'literal', value: lex, datatype: rest.slice(3, -1) }
-    }
-    return { type: 'literal', value: lex }
-  }
-  // bare token (some cells return unquoted literals) — treat as a plain literal.
-  return { type: 'literal', value: s }
+/** One W3C SPARQL JSON binding term → SparqlTerm (`uri` is an IRI; a blank node reads as a plain literal, as before). */
+export function termFromBinding(raw: { type: string; value: string; datatype?: string }): SparqlTerm {
+  if (raw.type === 'uri') return { type: 'iri', value: raw.value }
+  return raw.datatype !== undefined
+    ? { type: 'literal', value: raw.value, datatype: raw.datatype }
+    : { type: 'literal', value: raw.value }
 }
 
 /** The lexical value of a row var, or undefined if the var is absent. */
@@ -167,12 +134,11 @@ export class GardenClient {
   /** Run a SPARQL SELECT; return parsed rows (var → SparqlTerm). */
   async select(graphId: string, query: string): Promise<SparqlRow[]> {
     const out = (await this.mcp('sparql_query', { graphId, query })) as
-      | { rows?: Array<Record<string, string>> }
+      | { results?: { bindings?: Array<Record<string, { type: string; value: string; datatype?: string }>> } }
       | undefined
-    const rows = out?.rows ?? []
-    return rows.map((r) => {
+    return (out?.results?.bindings ?? []).map((binding) => {
       const parsed: SparqlRow = {}
-      for (const [k, v] of Object.entries(r)) parsed[k] = parseTerm(v)
+      for (const [k, v] of Object.entries(binding)) parsed[k] = termFromBinding(v)
       return parsed
     })
   }

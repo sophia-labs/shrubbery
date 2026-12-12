@@ -292,7 +292,7 @@ export class PhanesControlApi {
       bundle,
       revision,
       canonicalContent: canonicalJson(bundle),
-      updatedAt: typeof record.updated_at === 'string' ? record.updated_at : null,
+      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : null,
     }
   }
 
@@ -438,7 +438,7 @@ export class PhanesControlApi {
       value: parsed,
       revision,
       canonicalContent: canonicalJson(parsed),
-      updatedAt: typeof record.updated_at === 'string' ? record.updated_at : null,
+      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : null,
     }
   }
 
