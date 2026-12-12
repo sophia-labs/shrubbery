@@ -438,36 +438,23 @@ DELETE WHERE { GRAPH ${g} { ${a} agt:mayUseMode ?x } }`
 
 // ── SPARQL: row parsing ────────────────────────────────────────────────────
 
-/** A cell row term (N-Triples-ish: `<iri>`, `"lit"`, `"lit"@en`, `"1"^^<dt>`) → IRI or null. */
-export function termIri(term: string | undefined): string | null {
-  return term?.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : null
+/** One W3C SPARQL JSON term, as `sparql_query` answers it since the 2026-12-11 result envelope. */
+export interface SparqlTerm {
+  readonly type: string
+  readonly value: string
+}
+
+/** A cell row term → its IRI, or null when it is not an IRI (`type: 'uri'`). */
+export function termIri(term: SparqlTerm | undefined): string | null {
+  return term?.type === 'uri' ? term.value : null
 }
 
 /** A cell row term → its lexical value (IRIs come back bare). */
-export function termValue(term: string | undefined): string | null {
-  if (term === undefined) return null
-  if (!term.startsWith('"')) return termIri(term) ?? term
-  let out = ''
-  for (let i = 1; i < term.length; i += 1) {
-    const ch = term[i]
-    if (ch === '\\') {
-      const next = term[++i]
-      if (next === 'u' || next === 'U') {
-        const width = next === 'u' ? 4 : 8
-        out += String.fromCodePoint(Number.parseInt(term.slice(i + 1, i + 1 + width), 16))
-        i += width
-        continue
-      }
-      out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next === 'b' ? '\b' : next === 'f' ? '\f' : next ?? ''
-      continue
-    }
-    if (ch === '"') break
-    out += ch
-  }
-  return out
+export function termValue(term: SparqlTerm | undefined): string | null {
+  return term === undefined ? null : term.value
 }
 
-export type SparqlRow = Readonly<Record<string, string>>
+export type SparqlRow = Readonly<Record<string, SparqlTerm>>
 
 export function modesFromRows(rows: readonly SparqlRow[]): ChoreoMode[] {
   interface Acc { label: string | null; access: string[]; tools: string[]; scopes: string[]; approvals: string[]; transform: string | null }

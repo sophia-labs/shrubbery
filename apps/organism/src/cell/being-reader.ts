@@ -7,7 +7,7 @@
 
 import { postOfStepIri } from '@shrubbery/nucleus/object-faces'
 import type { BeingRef } from '@shrubbery/runtime'
-import { assertIri, findRows, parseTerm, WF } from './graph-plan.js'
+import { assertIri, findRows, WF } from './graph-plan.js'
 
 export type BeingQuery = (graphId: string, sparql: string) => Promise<unknown>
 
@@ -16,12 +16,11 @@ export async function readBeingRef(query: BeingQuery, graphId: string, agentIri:
   assertIri(agentIri, 'agent')
   const sparql = `SELECT ?step ?label WHERE { GRAPH ?run { ?sitting <${WF}castAgent> <${agentIri}> ; <${WF}step> ?step } OPTIONAL { GRAPH ?draft { ?step <${WF}label> ?label } } } LIMIT 1`
   for (const row of findRows(await query(graphId, sparql)) ?? []) {
-    if (typeof row !== 'object' || row === null) continue
-    const { step, label } = row as { step?: unknown; label?: unknown }
-    if (typeof step !== 'string') continue
-    const stepIri = parseTerm(step).value
+    const { step, label } = row
+    if (!step) continue
+    const stepIri = step.value
     const post = postOfStepIri(stepIri)
-    const named = typeof label === 'string' ? parseTerm(label).value : ''
+    const named = label?.value ?? ''
     return { iri: agentIri, name: named || post?.stepId || stepIri, documentId: post?.documentId ?? null, stepId: post?.stepId ?? null }
   }
   return null

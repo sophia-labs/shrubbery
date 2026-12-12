@@ -112,8 +112,8 @@ function verifyReceipt(value: unknown, graphId: string, documentId: string): voi
   if (!receipt) throw new Error('Garden sent no acknowledgement for the copy.')
   if (receipt.isError === true || receipt.error !== undefined) throw new Error('Garden reported an error while writing the copy.')
   if (receipt.success !== true) throw new Error('Garden did not confirm that the copy was written.')
-  const graph = receipt.graphId ?? receipt.graph_id
-  const document = receipt.documentId ?? receipt.document_id
+  const graph = receipt.graphId
+  const document = receipt.documentId
   if (graph !== undefined && graph !== graphId) throw new Error('Garden acknowledged a copy in a different workspace.')
   if (document !== undefined && document !== documentId) throw new Error('Garden acknowledged a different document.')
   if (!Number.isSafeInteger(receipt.revision) || (receipt.revision as number) < 1) {

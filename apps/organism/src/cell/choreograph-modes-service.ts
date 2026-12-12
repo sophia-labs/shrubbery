@@ -58,9 +58,9 @@ function object(value: unknown): Record<string, unknown> {
 
 function resultRows(value: unknown): SparqlRow[] {
   const envelope = object(value)
-  const rows = Array.isArray(envelope.rows) ? envelope.rows : object(envelope.result).rows
-  if (!Array.isArray(rows)) {
-    throw new Error('sparql_query returned no rows array')
+  const bindings = object(envelope.results).bindings ?? object(object(envelope.result).results).bindings
+  if (!Array.isArray(bindings)) {
+    throw new Error('sparql_query returned no results.bindings array')
   }
   // The cell announces a clamped answer only in `warnings`; a partial mode
   // list would silently drop tools or agents, so refuse it.
@@ -68,7 +68,7 @@ function resultRows(value: unknown): SparqlRow[] {
   if (Array.isArray(warnings) && warnings.some(w => typeof w === 'string' && /truncated/i.test(w))) {
     throw new Error(`sparql_query result was truncated by the cell: ${warnings.join('; ')}`)
   }
-  return rows.filter((row): row is SparqlRow => Boolean(row) && typeof row === 'object' && !Array.isArray(row))
+  return bindings.filter((row): row is SparqlRow => Boolean(row) && typeof row === 'object' && !Array.isArray(row))
 }
 
 export class ChoreographModesService implements ChoreoModesPort {

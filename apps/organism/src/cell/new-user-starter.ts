@@ -28,7 +28,7 @@ function census(value: unknown): readonly string[] {
   try {
     const raw = starterRecord(value); const page = starterRecord(raw.page)
     if (!Array.isArray(raw.documents) || raw.count !== raw.documents.length || page.complete !== true
-      || page.nextCursor !== null || page.returned !== raw.documents.length) throw new Error()
+      || (raw.nextCursor ?? null) !== null || page.returned !== raw.documents.length) throw new Error()
     const ids = raw.documents.map(value => {
       const id = starterRecord(value).documentId
       if (typeof id !== 'string' || !id.trim() || id !== id.trim()) throw new Error()
@@ -50,9 +50,9 @@ function identity(raw: Record<string, unknown>, keys: readonly string[], expecte
 function inspectPage(value: unknown, workspace: StarterWorkspace, page: (typeof STARTER_PAGES)[number], minimumRevision: number): Observation {
   try {
     const raw = starterRecord(value)
-    if (!identity(raw, ['graphId', 'graph_id'], workspace.graphId) || !identity(raw, ['documentId', 'document_id'], page.documentId)
+    if (!identity(raw, ['graphId'], workspace.graphId) || !identity(raw, ['documentId'], page.documentId)
       || raw.format !== 'json' || raw.complete !== true || raw.fragment !== false || raw.offset !== 0
-      || raw.nextOffset !== null || !Number.isSafeInteger(raw.revision) || (raw.revision as number) < minimumRevision
+      || (raw.nextCursor ?? null) !== null || !Number.isSafeInteger(raw.revision) || (raw.revision as number) < minimumRevision
       || typeof raw.content !== 'string') return { kind: 'unknown', reason: 'incomplete-readback' }
     const projection = starterRecord(JSON.parse(raw.content))
     const actual = { documentId: page.documentId, title: raw.title, tiptapJson: projection.tiptapJson }

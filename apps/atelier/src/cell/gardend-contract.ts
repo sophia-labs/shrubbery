@@ -91,8 +91,11 @@ class LocalRuntimeModeProvider implements RuntimeModeProvider {
 
 /** Shape of the gardend sparql_query envelope (the part the shell consumes). */
 export interface SparqlQueryEnvelope {
-  /** SELECT rows: each cell is a stringified RDF term (e.g. "227"^^xsd:integer). */
-  rows?: Array<Record<string, string>>
+  /** W3C SPARQL 1.1 JSON: 'solutions' (SELECT), 'boolean' (ASK) or the CONSTRUCT body in `graph`. */
+  resultType?: string
+  head?: { vars?: string[] }
+  /** SELECT solutions: each binding is { type: 'uri'|'literal'|'bnode', value, datatype? }. */
+  results?: { bindings?: Array<Record<string, { type: string; value: string; datatype?: string }>> }
   /** CONSTRUCT/DESCRIBE may return a serialized body here. */
   data?: string
   /** MISLEADING — counts response-set machinery, not the graph. Do not trust. */

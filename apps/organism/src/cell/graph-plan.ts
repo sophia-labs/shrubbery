@@ -123,60 +123,59 @@ export function assertIri(value: string, what: string): void {
   }
 }
 
-/** Parse one N-Triples term as gardend's `sparql_query` rows carry it (`<iri>`, `"lit"^^<dt>`, `"lit"@en`, `_:b`). */
-export function parseTerm(raw: string): Term {
-  const text = raw.trim();
-  if (text.startsWith("<") && text.endsWith(">")) return { kind: "iri", value: text.slice(1, -1) };
-  if (text.startsWith("_:")) return { kind: "blank", value: text.slice(2) };
-  if (text.startsWith('"')) {
-    let i = 1;
-    let value = "";
-    while (i < text.length && text[i] !== '"') {
-      if (text[i] === "\\") {
-        const next = text[i + 1];
-        const simple: Record<string, string> = { n: "\n", r: "\r", t: "\t", '"': '"', "\\": "\\", b: "\b", f: "\f", "'": "'" };
-        if (next === "u" || next === "U") {
-          const len = next === "u" ? 4 : 8;
-          value += String.fromCodePoint(Number.parseInt(text.slice(i + 2, i + 2 + len), 16));
-          i += 2 + len;
-          continue;
-        }
-        value += simple[next] ?? next;
-        i += 2;
-        continue;
-      }
-      value += text[i];
-      i += 1;
-    }
-    const rest = text.slice(i + 1);
-    if (rest.startsWith("^^<") && rest.endsWith(">")) return { kind: "literal", value, datatype: rest.slice(3, -1) };
-    if (rest.startsWith("@")) return { kind: "literal", value, lang: rest.slice(1) };
-    return { kind: "literal", value };
-  }
-  // A bare token (some SPARQL faces print plain literals unquoted): keep it as a literal.
-  return { kind: "literal", value: text };
+/** One row of a SELECT answer: variable name to typed term. */
+export type Row = Readonly<Record<string, Term>>;
+
+/**
+ * One W3C SPARQL JSON binding term (`{type:'uri'|'literal'|'bnode', value, datatype?, 'xml:lang'?}`, how `sparql_query`
+ * answers since the 2026-12-11 result envelope) as a Term. Undefined for anything else (a `triple` term, a non-term).
+ */
+export function termFromBinding(raw: unknown): Term | undefined {
+  if (!isRecord(raw) || typeof raw.value !== "string") return undefined;
+  if (raw.type === "uri") return { kind: "iri", value: raw.value };
+  if (raw.type === "bnode") return { kind: "blank", value: raw.value };
+  if (raw.type !== "literal") return undefined;
+  const lang = raw["xml:lang"];
+  return {
+    kind: "literal",
+    value: raw.value,
+    ...(typeof raw.datatype === "string" ? { datatype: raw.datatype } : {}),
+    ...(typeof lang === "string" ? { lang } : {}),
+  };
 }
 
-/** Accept the shapes a `sparql_query` tool result arrives in (structuredContent, a text part, or the rows themselves). */
+/** The lexical value or IRI of a term, or undefined when there is no term (an unbound OPTIONAL variable). */
+export function termValue(term: Term | undefined): string | undefined {
+  return term?.value;
+}
+
+/** Accept the shapes a `sparql_query` tool result arrives in (structuredContent, or a text part holding the W3C JSON). */
 export function triplesFromSparqlResult(result: unknown): Triple[] {
   const rows = findRows(result);
   if (!rows) throw new GraphPlanError(["the graph answered something that is not a SELECT result"]);
   const triples: Triple[] = [];
   for (const row of rows) {
-    if (!isRecord(row)) continue;
-    const s = typeof row.s === "string" ? parseTerm(row.s) : undefined;
-    const p = typeof row.p === "string" ? parseTerm(row.p) : undefined;
-    const o = typeof row.o === "string" ? parseTerm(row.o) : undefined;
+    const { s, p, o } = row;
     if (!s || !p || !o || s.kind === "literal" || p.kind !== "iri") continue;
     triples.push({ s: s.kind === "blank" ? `_:${s.value}` : s.value, p: p.value, o });
   }
   return triples;
 }
 
-export function findRows(value: unknown): unknown[] | undefined {
-  if (Array.isArray(value)) return value;
+export function findRows(value: unknown): Row[] | undefined {
   if (!isRecord(value)) return undefined;
-  if (Array.isArray(value.rows)) return value.rows;
+  if (isRecord(value.results) && Array.isArray(value.results.bindings)) {
+    return value.results.bindings.map((binding) => {
+      const row: Record<string, Term> = {};
+      if (isRecord(binding)) {
+        for (const [name, raw] of Object.entries(binding)) {
+          const term = termFromBinding(raw);
+          if (term) row[name] = term;
+        }
+      }
+      return row;
+    });
+  }
   if (isRecord(value.structuredContent)) return findRows(value.structuredContent);
   if (isRecord(value.result)) return findRows(value.result);
   if (Array.isArray(value.content)) {
@@ -720,7 +719,7 @@ export async function loadGraphPlanResults(rest: GraphPlanReader, graphId: strin
   const rows = findRows(await rest.query(graphId, query)) ?? []
   const items: { collection: string; value: unknown; position: number; iri?: string }[] = []
   const refused: { step: string; item: unknown; verdict: unknown }[] = []
-  const text = (raw: unknown): string | undefined => (typeof raw === 'string' ? parseTerm(raw).value : undefined)
+  const text = termValue
   const json = (raw: unknown): unknown => {
     const value = text(raw)
     if (value === undefined) return null
@@ -731,7 +730,6 @@ export async function loadGraphPlanResults(rest: GraphPlanReader, graphId: strin
     }
   }
   for (const row of rows) {
-    if (!isRecord(row)) continue
     const kind = text(row.kind)
     if (kind === `${WF}Item`) {
       const iri = text(row.x)
@@ -764,10 +762,8 @@ export async function loadGraphPlanRunTyping(rest: GraphPlanReader, graphId: str
   const triples: GraphPlanRunTyping['triples'][number][] = []
   for (const query of [all, labels]) {
     for (const row of findRows(await rest.query(graphId, query)) ?? []) {
-      if (!isRecord(row) || typeof row.s !== 'string' || typeof row.p !== 'string' || typeof row.o !== 'string') continue
-      const s = parseTerm(row.s)
-      const p = parseTerm(row.p)
-      const o = parseTerm(row.o)
+      const { s, p, o } = row
+      if (!s || !p || !o) continue
       if (s.kind === 'literal' || p.kind !== 'iri') continue
       triples.push({
         s: s.kind === 'blank' ? `_:${s.value}` : s.value,
@@ -853,9 +849,9 @@ export async function latestGraphPlanRun(
 ): Promise<{ runId: string; status: string } | null> {
   assertIri(workflow, 'workflow')
   const query = `PREFIX wf: <${WF}> SELECT ?runId ?status WHERE { GRAPH ?g { ?run a wf:GraphPlanRun ; wf:runId ?runId ; wf:status ?status ; wf:workflow <${workflow}> } } ORDER BY DESC(?runId) LIMIT 1`
-  const row = (findRows(await rest.query(graphId, query)) ?? []).find(isRecord)
+  const row = (findRows(await rest.query(graphId, query)) ?? [])[0]
   if (!row) return null
-  const text = (raw: unknown): string | undefined => (typeof raw === 'string' ? parseTerm(raw).value : undefined)
+  const text = termValue
   const runId = text(row.runId)
   return runId ? { runId, status: text(row.status) ?? 'completed' } : null
 }
@@ -1023,12 +1019,12 @@ export async function loadGraphPlanAuthoring(
   assertIri(authoringGraph, 'authoring graph')
   const query = `PREFIX wf: <${WF}> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?kind ?at ?actor ?via ?rationale ?placed ?notFound ?runId ?destination WHERE { GRAPH <${authoringGraph}> { ?e a ?kind ; prov:generatedAtTime ?at . FILTER(?kind IN (wf:CompositionEvent, wf:Publication)) OPTIONAL { ?e wf:actor ?actor } OPTIONAL { ?e wf:actorVia ?via } OPTIONAL { ?e wf:rationale ?rationale } OPTIONAL { ?e wf:placedCount ?placed } OPTIONAL { ?e wf:notFoundCount ?notFound } OPTIONAL { ?e wf:runId ?runId } OPTIONAL { ?e wf:destination ?destination } } } ORDER BY DESC(?at) LIMIT ${Math.max(1, Math.min(50, limit))}`
   const rows = findRows(await rest.query(graphId, query)) ?? []
-  const value = (raw: unknown): string | null => (typeof raw === 'string' ? parseTerm(raw).value : null)
-  const count = (raw: unknown): number | null => {
+  const value = (term: Term | undefined): string | null => term?.value ?? null
+  const count = (raw: Term | undefined): number | null => {
     const n = Number(value(raw))
     return value(raw) !== null && Number.isFinite(n) ? n : null
   }
-  return rows.filter(isRecord).map((row) => ({
+  return rows.map((row) => ({
     kind: value(row.kind) === `${WF}Publication` ? 'publish' : 'compose',
     at: value(row.at) ?? '',
     actor: value(row.actor),

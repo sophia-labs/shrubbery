@@ -62,7 +62,7 @@ function documentCensus(value: unknown): readonly string[] {
   const result = record(value, 'Document census')
   const page = record(result.page, 'Document census page')
   if (!Array.isArray(result.documents) || !Number.isSafeInteger(result.count) || (result.count as number) < 0
-    || page.complete !== true || page.nextCursor !== null || page.returned !== result.documents.length
+    || page.complete !== true || (result.nextCursor ?? null) !== null || page.returned !== result.documents.length
     || result.count !== result.documents.length) throw new Error('Document census is incomplete or malformed')
   const ids = result.documents.map(value => {
     const row = record(value, 'Document census row')
@@ -75,16 +75,14 @@ function documentCensus(value: unknown): readonly string[] {
 
 function verifyWrite(value: unknown, graphId: string, documentId: string): { revision: number; published: boolean } {
   const result = record(value, 'Document write')
-  if (result.success !== true || !matchesIdentity(result, ['graphId', 'graph_id'], graphId)
-    || !matchesIdentity(result, ['documentId', 'document_id'], documentId)
+  if (result.success !== true || !matchesIdentity(result, ['graphId'], graphId)
+    || !matchesIdentity(result, ['documentId'], documentId)
     || !Number.isSafeInteger(result.revision) || (result.revision as number) < 1) {
     throw new Error(`Document ${documentId} has no matching successful write acknowledgement`)
   }
-  const checked = result.durabilityChecked ?? result.durability_checked
+  const checked = result.durabilityChecked
   const durability = result.durability
   if (typeof checked !== 'boolean' || !['published', 'local', 'pending', 'unchecked'].includes(String(durability))
-    || (result.durabilityChecked !== undefined && result.durability_checked !== undefined
-      && result.durabilityChecked !== result.durability_checked)
     || checked !== (durability === 'published' || durability === 'local')) {
     throw new Error(`Document ${documentId} has an unconfirmed or invalid durability acknowledgement`)
   }
@@ -93,10 +91,10 @@ function verifyWrite(value: unknown, graphId: string, documentId: string): { rev
 
 function verifyRead(value: unknown, graphId: string, page: GardenOnboardingPage, revision: number): void {
   const result = record(value, 'Document readback')
-  if (!matchesIdentity(result, ['graphId', 'graph_id'], graphId)
-    || !matchesIdentity(result, ['documentId', 'document_id'], page.documentId)
+  if (!matchesIdentity(result, ['graphId'], graphId)
+    || !matchesIdentity(result, ['documentId'], page.documentId)
     || result.title !== page.title || result.format !== 'json' || result.complete !== true
-    || result.fragment !== false || result.offset !== 0 || result.nextOffset !== null
+    || result.fragment !== false || result.offset !== 0 || (result.nextCursor ?? null) !== null
     || !Number.isSafeInteger(result.revision) || (result.revision as number) < revision
     || typeof result.content !== 'string') throw new Error(`Document ${page.documentId} readback is incomplete or mismatched`)
   const projection = record(JSON.parse(result.content), 'Document JSON projection')

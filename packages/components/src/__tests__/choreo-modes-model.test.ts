@@ -39,6 +39,9 @@ const catalogue = describeTools([
   raw('mystery_tool'),
 ])
 
+const uri = (value: string) => ({ type: 'uri', value })
+const lit = (value: string) => ({ type: 'literal', value })
+
 describe('choreo-modes-model', () => {
   it('classifies effect from required scopes: *.read, rdf.query, rdf.dump are read; none is write', () => {
     expect(toolEffect(['documents.read'])).toBe('read')
@@ -75,8 +78,8 @@ describe('choreo-modes-model', () => {
 
   it('escapes literals and refuses unsafe IRIs', () => {
     expect(sparqlLiteral('a "b" \\ c\nd\te\u0001')).toBe('"a \\"b\\" \\\\ c\\nd\\te\\u0001"')
-    expect(termValue(sparqlLiteral('a "b" \\ c\nd\te\u0001'))).toBe('a "b" \\ c\nd\te\u0001')
-    expect(termValue('"hola"@es')).toBe('hola')
+    expect(termValue({ type: 'literal', value: 'a "b" \\ c\nd\te\u0001' })).toBe('a "b" \\ c\nd\te\u0001')
+    expect(termValue({ type: 'literal', value: 'hola' })).toBe('hola')
     expect(sparqlIri('urn:sophia:agent:scout')).toBe('<urn:sophia:agent:scout>')
     for (const bad of ['urn:x> } ; DROP ALL ; <urn:y', 'not an iri', 'urn:a"b', 'relative/path']) {
       expect(() => sparqlIri(bad)).toThrow(/unsafe IRI/)
@@ -119,9 +122,9 @@ describe('choreo-modes-model', () => {
   it('reads modes fail-closed: anything but exactly one "write" is a read ceiling', () => {
     const agt = 'http://mnemosyne.dev/agent#'
     const rows = [
-      { mode: '<urn:sophia:mode:x>', p: `<${agt}access>`, o: '"write"' },
-      { mode: '<urn:sophia:mode:x>', p: `<${agt}access>`, o: '"read"' },
-      { mode: '<urn:sophia:mode:y>', p: `<${agt}access>`, o: '"write"' },
+      { mode: uri('urn:sophia:mode:x'), p: uri(`${agt}access`), o: lit('write') },
+      { mode: uri('urn:sophia:mode:x'), p: uri(`${agt}access`), o: lit('read') },
+      { mode: uri('urn:sophia:mode:y'), p: uri(`${agt}access`), o: lit('write') },
     ]
     expect(modesFromRows(rows).map(mode => [mode.slug, mode.access, mode.label])).toEqual([
       ['x', 'read', 'x'],

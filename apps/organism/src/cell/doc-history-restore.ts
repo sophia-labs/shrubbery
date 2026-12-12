@@ -66,10 +66,10 @@ export async function restoreSnapshotExactly(
   }
   // An XML write onto a note whose only content is an empty block leaves that empty block above the restored
   // ones (an engine wrinkle the command line works around the same way): clear an empty note's blocks first.
-  const blockCount = typeof now.block_count === 'number' ? now.block_count : 0
+  const blockCount = typeof now.blockCount === 'number' ? now.blockCount : 0
   if (String(now.content ?? '').trim() === '' && blockCount > 0) {
     const ids = toolRecord(await caller.callTool('read_document', { graphId, documentId, format: 'ids_only' }))
-    const blockIds = Array.isArray(ids.block_ids) ? ids.block_ids.filter((id): id is string => typeof id === 'string') : []
+    const blockIds = Array.isArray(ids.blockIds) ? ids.blockIds.filter((id): id is string => typeof id === 'string') : []
     if (blockIds.length > 0) {
       await caller.callTool('delete_blocks', { graphId, documentId, blockIds })
       const after = toolRecord(await caller.callTool('read_document', { graphId, documentId, format: 'markdown' }))
