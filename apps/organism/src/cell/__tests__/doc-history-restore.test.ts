@@ -27,7 +27,7 @@ describe('restoreSnapshotExactly', () => {
   it('restores the stored document through write_document xml, with the revision the history saw', async () => {
     const { caller, calls } = engine({
       read_document_at_snapshot: () => ({ content: 'typed after reload', tiptapXml: XML, title: 'Damage' }),
-      read_document: () => ({ content: 'something else now', revision: 7, block_count: 1 }),
+      read_document: () => ({ content: 'something else now', revision: 7, blockCount: 1 }),
       write_document: () => ({ success: true }),
     })
     await expect(restoreSnapshotExactly(caller, request)).resolves.toBe('xml')
@@ -48,8 +48,8 @@ describe('restoreSnapshotExactly', () => {
     const { caller, calls } = engine({
       read_document_at_snapshot: () => ({ tiptapXml: XML }),
       read_document: args => args.format === 'ids_only'
-        ? { block_ids: ['block-empty'] }
-        : { content: '   ', revision, block_count: 1 },
+        ? { blockIds: ['block-empty'] }
+        : { content: '   ', revision, blockCount: 1 },
       delete_blocks: () => { revision = 8; return { success: true } },
       write_document: () => ({ success: true }),
     })
@@ -64,7 +64,7 @@ describe('restoreSnapshotExactly', () => {
   it('refuses, writing nothing, when the note changed since its history was opened', async () => {
     const { caller, calls } = engine({
       read_document_at_snapshot: () => ({ tiptapXml: XML }),
-      read_document: () => ({ content: 'edited meanwhile', revision: 9, block_count: 1 }),
+      read_document: () => ({ content: 'edited meanwhile', revision: 9, blockCount: 1 }),
     })
     await expect(restoreSnapshotExactly(caller, request)).rejects.toBeInstanceOf(NoteChangedSinceHistoryOpened)
     expect(calls.some(call => call.name === 'write_document')).toBe(false)

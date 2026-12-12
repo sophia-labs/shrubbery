@@ -73,7 +73,7 @@ function fixture() {
       expect(body.graphId ?? body.graph_id).toBe(workspace.graphId)
       if (name === 'list_documents') return {
         documents: [...docs].map(([documentId, doc]) => ({ documentId, title: doc.title })), count: docs.size,
-        page: { complete: true, returned: docs.size, nextCursor: null },
+        nextCursor: null, page: { complete: true, returned: docs.size },
       }
       const id = String(body.documentId ?? body.document_id)
       if (name === 'read_document') {
@@ -82,7 +82,7 @@ function fixture() {
         if (!doc) throw new Error(`Gateway MCP error for read_document: document not found: ${id}`)
         return {
           graphId: workspace.graphId, documentId: id, title: doc.title, revision: doc.revision,
-          format: 'json', complete: true, fragment: false, offset: 0, nextOffset: null,
+          format: 'json', complete: true, fragment: false, offset: 0, nextCursor: null,
           content: JSON.stringify({ tiptapJson: doc.tiptapJson, blocks: [], tree: null }),
         }
       }
@@ -279,7 +279,7 @@ describe('finite one-starter client preparation', () => {
   })
 
   it('does not reinterpret an incomplete census as an empty graph', async () => {
-    const f = fixture(); f.input.mcp.callTool = async () => ({ documents: [], count: 0, page: { complete: false, returned: 0, nextCursor: 'next' } })
+    const f = fixture(); f.input.mcp.callTool = async () => ({ documents: [], count: 0, nextCursor: 'next', page: { complete: false, returned: 0 } })
     expect(await ensureNewUserStarter(f.input)).toMatchObject({ status: 'attention', reason: 'incomplete-census' })
     expect(f.writes()).toHaveLength(0)
   })

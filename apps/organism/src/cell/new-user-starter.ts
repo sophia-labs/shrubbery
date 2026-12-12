@@ -162,8 +162,8 @@ export async function ensureNewUserStarter(input: NewUserStarterInput): Promise<
             tiptapJson: page.tiptapJson, order: (index + 1) * 10, parentId: null, awaitDurable: true,
           }))
           if (created.success !== true || created.outcome !== 'created'
-            || !identity(created, ['graphId', 'graph_id'], bound.workspace.graphId)
-            || !identity(created, ['documentId', 'document_id'], page.documentId)
+            || !identity(created, ['graphId'], bound.workspace.graphId)
+            || !identity(created, ['documentId'], page.documentId)
             || !Number.isSafeInteger(created.revision) || (created.revision as number) < 1) uncertainCreate = true
           else minimumRevision = created.revision as number
         } catch { current(); uncertainCreate = true }

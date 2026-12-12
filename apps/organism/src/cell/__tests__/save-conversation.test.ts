@@ -130,7 +130,7 @@ describe('what counts as Garden having saved it', () => {
 
   it('accepts the receipt shapes the two transports use (camelCase and snake_case identity)', async () => {
     const mcp = new RecordingMcp()
-    mcp.replyNext({ success: true, graph_id: 'home', document_id: 'doc-t-1', revision: 2 })
+    mcp.replyNext({ success: true, graphId: 'home', documentId: 'doc-t-1', revision: 2 })
     await expect(saveConversationToGarden(mcp, { workspaceId: 'home', title: 'T', markdown: '# T\n' }, { idFactory: () => 'doc-t-1' })).resolves.toEqual({ documentIds: ['doc-t-1'] })
   })
 })

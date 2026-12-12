@@ -24,7 +24,7 @@ describe.skipIf(!existsSync(GARDEN_BIN))('REAL INTEGRATION — backlinks read fr
     await mcp.toolsCall('create_graph', { graph_id: GRAPH_ID, title: 'Backlinks' })
     const idOf = (made: unknown): string => {
       const record = made as Record<string, unknown>
-      return String(record.documentId ?? record.document_id ?? record.id)
+      return String(record.documentId ?? record.id)
     }
     source = idOf(await mcp.callTool('create_document', { graphId: GRAPH_ID, title: 'Notes on dreams' }))
     target = idOf(await mcp.callTool('create_document', { graphId: GRAPH_ID, title: 'The Interpretation of Dreams' }))

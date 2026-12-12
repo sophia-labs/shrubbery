@@ -92,13 +92,13 @@ function httpFixture(holdPhase?: 'grant' | 'read' | 'write') {
       const args = body.params.arguments
       const id = args.documentId ?? args.document_id
       let result: unknown
-      if (tool === 'list_documents') result = { documents: [], count: 0, page: { complete: true, returned: 0, nextCursor: null } }
+      if (tool === 'list_documents') result = { documents: [], count: 0, nextCursor: null, page: { complete: true, returned: 0 } }
       else if (tool === 'read_document') {
         phase = 'read'
         const doc = docs.get(id)
         if (!doc) response = json({ jsonrpc: '2.0', id: body.id, error: { code: -32000, message: `document not found: ${id}` } })
         else result = { graphId: target.graphId, documentId: id, title: doc.title, revision: 1,
-          format: 'json', complete: true, fragment: false, offset: 0, nextOffset: null,
+          format: 'json', complete: true, fragment: false, offset: 0, nextCursor: null,
           content: JSON.stringify({ tiptapJson: doc.tiptapJson }) }
       } else {
         phase = 'write'
@@ -108,7 +108,7 @@ function httpFixture(holdPhase?: 'grant' | 'read' | 'write') {
         expect(docs.has(id)).toBe(false)
         expect(journal.get(id)?.state).toBe('attempted')
         docs.set(id, { title: args.title, tiptapJson: args.tiptapJson })
-        result = { success: true, outcome: 'created', graph_id: target.graphId, document_id: id, revision: 1 }
+        result = { success: true, outcome: 'created', graphId: target.graphId, documentId: id, revision: 1 }
       }
       response ??= json({ jsonrpc: '2.0', id: body.id, result: { structuredContent: result } })
     }

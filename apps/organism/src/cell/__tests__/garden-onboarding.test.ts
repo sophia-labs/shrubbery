@@ -31,7 +31,7 @@ function fixture() {
         return {
           documents: [...documents].map(([documentId, document]) => ({ documentId, title: document.title })),
           count: documents.size,
-          page: { complete: true, returned: documents.size, nextCursor: null },
+          total: documents.size, nextCursor: null, page: { complete: true, returned: documents.size },
         }
       }
       const id = String(args.documentId)
@@ -42,7 +42,7 @@ function fixture() {
         if (documents.has(id)) throw new Error('revision conflict: expected 0, actual 1')
         documents.set(id, { title: String(args.title), revision: 1, tiptapJson: args.tiptapJson })
         return {
-          success: true, graph_id: 'tour-new', graphId: 'tour-new', document_id: id, documentId: id,
+          success: true, graphId: 'tour-new', documentId: id,
           revision: 1, durability, durabilityChecked: durability === 'published' || durability === 'local',
         }
       }
@@ -50,8 +50,8 @@ function fixture() {
         const document = documents.get(id)
         if (!document) throw new Error('document not found')
         return {
-          graph_id: 'tour-new', document_id: id, title: document.title, revision: document.revision,
-          format: 'json', complete: true, fragment: false, offset: 0, nextOffset: null,
+          graphId: 'tour-new', documentId: id, title: document.title, revision: document.revision,
+          format: 'json', complete: true, fragment: false, offset: 0, nextCursor: null,
           content: JSON.stringify({ tiptapJson: document.tiptapJson, tree: null, blocks: [] }),
         }
       }
@@ -148,8 +148,8 @@ describe('guarded fresh hosted tour seeding', () => {
   it.each([
     undefined,
     { documents: [], count: 0 },
-    { documents: [], count: 1, page: { complete: false, returned: 0, nextCursor: '0' } },
-    { documents: [], count: '0', page: { complete: true, returned: 0, nextCursor: null } },
+    { documents: [], count: 1, nextCursor: '0', page: { complete: false, returned: 0 } },
+    { documents: [], count: '0', nextCursor: null, page: { complete: true, returned: 0 } },
   ])('never interprets malformed/incomplete census %j as empty', async response => {
     const { input } = fixture()
     const callTool = vi.fn(async () => response)
@@ -159,13 +159,12 @@ describe('guarded fresh hosted tour seeding', () => {
 
   it.each([
     (response: Record<string, unknown>) => ({ ...response, success: false }),
-    (response: Record<string, unknown>) => ({ ...response, graph_id: 'wrong-graph' }),
+    (response: Record<string, unknown>) => ({ ...response, graphId: 'wrong-graph' }),
     (response: Record<string, unknown>) => ({ ...response, documentId: 'wrong-document' }),
     (response: Record<string, unknown>) => ({ ...response, durability: 'revoked', durabilityChecked: false }),
     // Observed in the existing, source-unbound local binary: an echoed check
     // flag alone is not the current engine's real durability classification.
-    (response: Record<string, unknown>) => ({ ...response, durability: undefined, durabilityChecked: true, durability_checked: true }),
-    (response: Record<string, unknown>) => ({ ...response, durabilityChecked: true, durability_checked: false }),
+    (response: Record<string, unknown>) => ({ ...response, durability: undefined, durabilityChecked: true }),
     (response: Record<string, unknown>) => ({ ...response, durability: 'pending', durabilityChecked: true }),
   ])('stops at a refused or mismatched write acknowledgement without retrying', async corrupt => {
     const { input, mcp, requests } = fixture()
@@ -211,7 +210,7 @@ describe('guarded fresh hosted tour seeding', () => {
     const first = seedGardenOnboarding(input)
     await expect(seedGardenOnboarding(input)).rejects.toThrow('already in flight')
     loseAuthority()
-    census.resolve({ documents: [], count: 0, page: { complete: true, nextCursor: null, returned: 0 } })
+    census.resolve({ documents: [], count: 0, nextCursor: null, page: { complete: true, returned: 0 } })
     await expect(first).rejects.toThrow('account or session changed')
     expect(requests).toHaveLength(0)
   })

@@ -11,7 +11,7 @@ import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { URL as NodeUrl } from 'node:url'
 import { strToU8, zipSync } from 'fflate'
-import type { ShrubberyContract } from '@shrubbery/nucleus'
+import { restSparqlEnvelope, type ShrubberyContract } from '@shrubbery/nucleus'
 import { GardendDocumentTransferService } from '../src/cell/document-transfer.js'
 import { LoopbackMcpClient, mcpText } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
@@ -372,7 +372,7 @@ describe('document transfer — real gardend', () => {
     for (const documentId of uploadedIds) {
       const document = documents.find(item => item.id === documentId)
       expect(document).toBeDefined()
-      expect(Number(document?.blockCount ?? document?.block_count)).toBeGreaterThan(0)
+      expect(Number(document?.blockCount)).toBeGreaterThan(0)
       // `sourceFile` is deliberately NOT asserted here any more. gardend's
       // `get_workspace` returns a bounded projection (compact_workspace_entry,
       // garden 491df20 "bound graph result surfaces"), and source-file
@@ -391,7 +391,7 @@ describe('document transfer — real gardend', () => {
     const projectionRest: SidebarDocumentRest = {
       async query(graphId, sparql) {
         const result = await mcp.toolsCall('sparql_query', { graphId, query: sparql })
-        return JSON.parse(mcpText(result)) as Record<string, unknown>
+        return restSparqlEnvelope(JSON.parse(mcpText(result)))
       },
     }
     const projected = await loadSidebarSections(projectionRest, GRAPH_ID, uploadedIds[0]!)
@@ -481,7 +481,7 @@ describe('document transfer — real gardend', () => {
     })
     const reloadedProjection = await loadSidebarSections({
       async query(graphId, sparql) {
-        return JSON.parse(mcpText(await reloadMcp.toolsCall('sparql_query', { graphId, query: sparql }))) as Record<string, unknown>
+        return restSparqlEnvelope(JSON.parse(mcpText(await reloadMcp.toolsCall('sparql_query', { graphId, query: sparql }))))
       },
     }, GRAPH_ID, uploadedIds[0]!)
     expect(documentNode(reloadedProjection, uploadedIds[0]!)).toMatchObject({
