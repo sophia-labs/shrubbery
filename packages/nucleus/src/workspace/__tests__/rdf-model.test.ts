@@ -27,6 +27,7 @@ import {
   compareTriples,
   isIri,
   parseNT,
+  restSparqlEnvelope,
   termToNT,
   triplesToNT,
   type Triple,
@@ -148,5 +149,28 @@ describe('rdf-model — generic substrate has no vocabulary knowledge', () => {
     expect(src.includes('sux')).toBe(false)
     expect(src.includes('sophia.ai/ux')).toBe(false)
     expect(src.includes('Workspace')).toBe(false)
+  })
+})
+
+describe('restSparqlEnvelope: the MCP sparql_query answer (W3C SPARQL JSON) as the REST row envelope', () => {
+  const dt = 'http://www.w3.org/2001/XMLSchema#integer'
+  it('renders each binding as the N-Triples term string the REST routes carry', () => {
+    const env = restSparqlEnvelope({
+      resultType: 'solutions',
+      head: { vars: ['s', 'n', 'l', 'b'] },
+      results: { bindings: [{
+        s: { type: 'uri', value: 'urn:s' },
+        n: { type: 'literal', value: '3', datatype: dt },
+        l: { type: 'literal', value: 'a "q"\n\tb', 'xml:lang': 'es' },
+        b: { type: 'bnode', value: 'b0' },
+      }] },
+    })
+    expect(env.variables).toEqual(['s', 'n', 'l', 'b'])
+    expect(env.rows).toEqual([{ s: '<urn:s>', n: `"3"^^<${dt}>`, l: '"a \\"q\\"\\n\\tb"@es', b: '_:b0' }])
+  })
+  it('carries ASK and CONSTRUCT answers, and treats a non-answer as no rows', () => {
+    expect(restSparqlEnvelope({ resultType: 'boolean', head: {}, boolean: true })).toMatchObject({ rows: [], boolean: true })
+    expect(restSparqlEnvelope({ resultType: 'graph', graph: '<a> <b> <c> .' })).toMatchObject({ rows: [], graph: '<a> <b> <c> .' })
+    expect(restSparqlEnvelope(null)).toMatchObject({ rows: [], variables: [] })
   })
 })
