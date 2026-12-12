@@ -720,7 +720,7 @@ export async function loadGraphPlanResults(rest: GraphPlanReader, graphId: strin
   const items: { collection: string; value: unknown; position: number; iri?: string }[] = []
   const refused: { step: string; item: unknown; verdict: unknown }[] = []
   const text = termValue
-  const json = (raw: unknown): unknown => {
+  const json = (raw: Term | undefined): unknown => {
     const value = text(raw)
     if (value === undefined) return null
     try {

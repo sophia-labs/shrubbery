@@ -3,7 +3,7 @@
  * W3C SPARQL JSON since the 2026-12-11 result envelope (`results.bindings` of `{type, value, datatype?}`): this turns one into
  * the other, so a test can feed the readers the shape the cell now sends.
  */
-export type NtRow = Record<string, string | Record<string, unknown>>
+export type NtRow = Record<string, string | Record<string, unknown> | undefined>
 
 export function ntBinding(term: string | Record<string, unknown>): Record<string, unknown> {
   if (typeof term !== 'string') return term
@@ -20,7 +20,7 @@ export function ntBinding(term: string | Record<string, unknown>): Record<string
 
 /** The rows as binding objects (what the readers take from `results.bindings`). */
 export function ntRows(rows: readonly NtRow[]): Record<string, Record<string, unknown>>[] {
-  return rows.map(row => Object.fromEntries(Object.entries(row).map(([name, term]) => [name, ntBinding(term)])))
+  return rows.map(row => Object.fromEntries(Object.entries(row).filter((entry): entry is [string, string | Record<string, unknown>] => entry[1] !== undefined).map(([name, term]) => [name, ntBinding(term)])))
 }
 
 /** A whole SELECT answer. */
