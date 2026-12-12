@@ -78,7 +78,7 @@ import {
   TripleSourceError,
 } from '@shrubbery/nucleus'
 import { DEFAULT_SUGGESTED_POLL_MS } from '../poll.js'
-import { parseRow } from '../transport/parse-term.js'
+import { parseRow, rowsFromSelectResult } from '../transport/parse-term.js'
 import {
   GatewayHttpError,
   GatewayMcpError,
@@ -408,9 +408,23 @@ export function createHostedGatewaySource(opts: HostedGatewaySourceOptions): Tri
     }
     const readAt = Date.now()
     const payload = mcpPayload(result, 'sparql_query via MCP')
-    const rows = rowsOf(payload, 'sparql_query via MCP').map((raw, i) =>
-      parseRow(rowRecord(raw, 'sparql_query via MCP', i)),
-    )
+    let rows: Array<Record<string, SourceTerm>> | undefined
+    try {
+      rows = rowsFromSelectResult(payload)
+    } catch (e) {
+      throw new TripleSourceError(
+        'protocol',
+        `hosted-gateway sparql_query via MCP: ${e instanceof Error ? e.message : String(e)}`,
+        { cause: e },
+      )
+    }
+    if (rows === undefined) {
+      throw new TripleSourceError(
+        'protocol',
+        `hosted-gateway sparql_query via MCP: response carries no 'results.bindings' array ` +
+          `(got ${JSON.stringify(payload)?.slice(0, 300) ?? typeof payload})`,
+      )
+    }
     return { rows, readAt }
   }
 

@@ -78,3 +78,66 @@ export function parseRow(raw: Readonly<Record<string, string>>): Record<string, 
   for (const [k, v] of Object.entries(raw)) parsed[k] = parseTerm(v)
   return parsed
 }
+
+/**
+ * The MCP result shape (since the 2026-12-11 result envelope): W3C SPARQL 1.1 Query Results JSON.
+ *   SELECT → { resultType:'solutions', head:{vars}, results:{ bindings:[{ var:{ type, value, datatype?, 'xml:lang'? } }] } }
+ * `type` is 'uri' | 'literal' | 'bnode' | 'triple'. This is the ONE helper that turns MCP bindings into SourceTerms
+ * (the REST routes still answer N-Triples term strings: those go through parseTerm/parseRow above).
+ * A language tag has no slot on the nucleus literal: the lexical value is kept, the tag dropped.
+ * Throws a plain Error naming the problem; callers wrap it in their own error type.
+ */
+export function termFromBinding(raw: unknown): SourceTerm {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`not a SPARQL JSON term object: ${JSON.stringify(raw)?.slice(0, 200) ?? typeof raw}`)
+  }
+  const t = raw as { type?: unknown; value?: unknown; datatype?: unknown }
+  if (typeof t.type !== 'string' || typeof t.value !== 'string') {
+    throw new Error(`not a SPARQL JSON term object: ${JSON.stringify(raw).slice(0, 200)}`)
+  }
+  switch (t.type) {
+    case 'uri':
+      return { type: 'iri', value: t.value }
+    case 'literal':
+      return typeof t.datatype === 'string'
+        ? { type: 'literal', value: t.value, datatype: t.datatype }
+        : { type: 'literal', value: t.value }
+    case 'bnode':
+      return { type: 'bnode', value: t.value }
+    default:
+      throw new Error(`unsupported SPARQL JSON term type '${t.type}'`)
+  }
+}
+
+/** One W3C solution (var → term object) into var → SourceTerm. */
+export function rowFromBinding(binding: unknown): Record<string, SourceTerm> {
+  if (binding === null || typeof binding !== 'object' || Array.isArray(binding)) {
+    throw new Error(`solution is not a var→term record: ${JSON.stringify(binding)?.slice(0, 200) ?? typeof binding}`)
+  }
+  const row: Record<string, SourceTerm> = {}
+  for (const [name, term] of Object.entries(binding as Record<string, unknown>)) {
+    try {
+      row[name] = termFromBinding(term)
+    } catch (e) {
+      throw new Error(`var '${name}': ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  return row
+}
+
+/**
+ * The rows of an MCP SELECT answer (`results.bindings`), typed. Returns undefined when the payload is not a
+ * SELECT result (no `results.bindings` array), so the caller can say what it got instead.
+ */
+export function rowsFromSelectResult(payload: unknown): Array<Record<string, SourceTerm>> | undefined {
+  if (payload === null || typeof payload !== 'object') return undefined
+  const bindings = (payload as { results?: { bindings?: unknown } }).results?.bindings
+  if (!Array.isArray(bindings)) return undefined
+  return bindings.map((b, i) => {
+    try {
+      return rowFromBinding(b)
+    } catch (e) {
+      throw new Error(`row ${i}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  })
+}

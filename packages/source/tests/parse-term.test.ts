@@ -4,7 +4,7 @@
  * score) brought back as the two characters `\t` before the one-pass unescape.
  */
 import { describe, expect, it } from 'vitest'
-import { parseTerm, unescapeLexical } from '../src/transport/parse-term.js'
+import { parseTerm, rowsFromSelectResult, termFromBinding, unescapeLexical } from '../src/transport/parse-term.js'
 
 describe('parseTerm unescapes a literal as N-Triples writes it', () => {
   it('every ECHAR', () => {
@@ -31,5 +31,29 @@ describe('parseTerm unescapes a literal as N-Triples writes it', () => {
     })
     expect(unescapeLexical('\\q')).toBe('\\q')
     expect(parseTerm('"-0.000000000005345057729755354"^^<http://www.w3.org/2001/XMLSchema#double>').value).toBe('-0.000000000005345057729755354')
+  })
+})
+
+describe('MCP SELECT answers are W3C SPARQL JSON (typed terms)', () => {
+  const dt = 'http://www.w3.org/2001/XMLSchema#integer'
+  it('termFromBinding maps uri/literal/bnode and drops a language tag', () => {
+    expect(termFromBinding({ type: 'uri', value: 'urn:a' })).toEqual({ type: 'iri', value: 'urn:a' })
+    expect(termFromBinding({ type: 'literal', value: '2', datatype: dt })).toEqual({ type: 'literal', value: '2', datatype: dt })
+    expect(termFromBinding({ type: 'literal', value: 'hola', 'xml:lang': 'es' })).toEqual({ type: 'literal', value: 'hola' })
+    expect(termFromBinding({ type: 'bnode', value: 'b0' })).toEqual({ type: 'bnode', value: 'b0' })
+  })
+  it('refuses a triple term and a non-term', () => {
+    expect(() => termFromBinding({ type: 'triple', value: 'x' })).toThrow(/unsupported/)
+    expect(() => termFromBinding('"x"')).toThrow(/not a SPARQL JSON term/)
+  })
+  it('rowsFromSelectResult reads results.bindings; undefined for a non-SELECT answer', () => {
+    const payload = {
+      resultType: 'solutions',
+      head: { vars: ['s', 'n'] },
+      results: { bindings: [{ s: { type: 'uri', value: 'urn:s' }, n: { type: 'literal', value: '3', datatype: dt } }] },
+    }
+    expect(rowsFromSelectResult(payload)).toEqual([{ s: { type: 'iri', value: 'urn:s' }, n: { type: 'literal', value: '3', datatype: dt } }])
+    expect(rowsFromSelectResult({ resultType: 'boolean', head: {}, boolean: true })).toBeUndefined()
+    expect(() => rowsFromSelectResult({ results: { bindings: [{ x: 'bad' }] } })).toThrow(/row 0: var 'x'/)
   })
 })

@@ -22,7 +22,7 @@
  *                     envelope's quadCount, which counts response-set
  *                     machinery, not the graph (organism's verified finding).
  *   select(sparql)  = tools/call sparql_query { graphId, query } → {rows}
- *                     → parseTerm → typed SourceTerm bindings.
+ *                     → rowsFromSelectResult → typed SourceTerm bindings.
  *
  * liveness 'poll': reads are live; change detection is the host's re-read
  * loop (gardend exposes no RDF named-graph change feed — see the nucleus
@@ -52,7 +52,7 @@ import {
   type TripleSourceDescription,
 } from '@shrubbery/nucleus'
 import { McpClient, McpError, type McpTransportConfig } from '../transport/mcp-client.js'
-import { parseTerm } from '../transport/parse-term.js'
+import { rowsFromSelectResult } from '../transport/parse-term.js'
 import { DEFAULT_SUGGESTED_POLL_MS } from '../poll.js'
 
 /** The loopback coordinates a gardend-local source needs — structurally the
@@ -253,34 +253,22 @@ export function createGardendLocalSource(opts: GardendLocalSourceOptions): Tripl
       throw mapMcpFailure(e, 'sparql_query')
     }
     const readAt = Date.now()
-    const rowsRaw = payload === null || typeof payload !== 'object' ? undefined : (payload as { rows?: unknown }).rows
-    if (!Array.isArray(rowsRaw)) {
+    let rows: Array<Record<string, SourceTerm>> | undefined
+    try {
+      rows = rowsFromSelectResult(payload)
+    } catch (e) {
+      throw new TripleSourceError('protocol', `gardend-local sparql_query: ${e instanceof Error ? e.message : String(e)}`, {
+        cause: e,
+      })
+    }
+    if (rows === undefined) {
       throw new TripleSourceError(
         'protocol',
-        `gardend-local sparql_query: envelope carries no 'rows' array ` +
+        `gardend-local sparql_query: envelope carries no 'results.bindings' array ` +
           `(got ${JSON.stringify(payload)?.slice(0, 300) ?? typeof payload}) — ` +
           'select() is contracted for SELECT queries',
       )
     }
-    const rows: Array<Record<string, SourceTerm>> = rowsRaw.map((raw, i) => {
-      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-        throw new TripleSourceError(
-          'protocol',
-          `gardend-local sparql_query: row ${i} is not a var→term record: ${JSON.stringify(raw)?.slice(0, 200)}`,
-        )
-      }
-      const parsed: Record<string, SourceTerm> = {}
-      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (typeof v !== 'string') {
-          throw new TripleSourceError(
-            'protocol',
-            `gardend-local sparql_query: row ${i} var '${k}' is not a term string: ${JSON.stringify(v)?.slice(0, 200)}`,
-          )
-        }
-        parsed[k] = parseTerm(v)
-      }
-      return parsed
-    })
     return { rows, readAt }
   }
 
