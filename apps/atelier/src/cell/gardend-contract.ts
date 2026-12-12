@@ -35,6 +35,7 @@ import type {
 import type { TemplateResult } from 'lit'
 import {
   createWireModeController,
+  restSparqlEnvelope,
   uxConfigGraphIri,
   uxControlGraphIri,
 } from '@shrubbery/nucleus'
@@ -91,11 +92,8 @@ class LocalRuntimeModeProvider implements RuntimeModeProvider {
 
 /** Shape of the gardend sparql_query envelope (the part the shell consumes). */
 export interface SparqlQueryEnvelope {
-  /** W3C SPARQL 1.1 JSON: 'solutions' (SELECT), 'boolean' (ASK) or the CONSTRUCT body in `graph`. */
-  resultType?: string
-  head?: { vars?: string[] }
-  /** SELECT solutions: each binding is { type: 'uri'|'literal'|'bnode', value, datatype? }. */
-  results?: { bindings?: Array<Record<string, { type: string; value: string; datatype?: string }>> }
+  /** SELECT rows: each cell is a stringified RDF term (e.g. "227"^^xsd:integer). */
+  rows?: Array<Record<string, string>>
   /** CONSTRUCT/DESCRIBE may return a serialized body here. */
   data?: string
   /** MISLEADING — counts response-set machinery, not the graph. Do not trust. */
@@ -126,7 +124,7 @@ class LoopbackRestClient implements RestClient {
   /** POST /graphs/query equivalent → sparql_query tools/call. Returns the parsed envelope. */
   async query(graphId: string, sparql: string): Promise<SparqlQueryEnvelope> {
     const result = await this.mcp.toolsCall('sparql_query', { graphId, query: sparql })
-    return JSON.parse(mcpText(result)) as SparqlQueryEnvelope
+    return restSparqlEnvelope(JSON.parse(mcpText(result))) as SparqlQueryEnvelope
   }
 
   async update(graphId: string, sparql: string): Promise<void> {

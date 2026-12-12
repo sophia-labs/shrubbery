@@ -9,6 +9,7 @@
  * should show) and what it reads for its file (the listing record, the wires, the kind's page queries). The reading itself is the kind's
  * margin, loaded once by `FilesAssertions`; the viewer is `FilesPreviewController`'s. Nothing here writes, except the notes.
  */
+import { selectRows } from './sparql-rows.js'
 import type { FileEvidence } from '@shrubbery/nucleus'
 import type { FilesPageBody, FilesPageFact, FilesPageLink, FilesPageSection, FilesPanePage } from '@shrubbery/runtime'
 import type { FilesClient } from './files-contract.js'
@@ -178,7 +179,7 @@ export class FilesPageController {
         entry = { status: 'loading', rows: [] }
         this.queries.set(key, entry)
         void this.deps.client.tool('sparql_query', { graphId: file.graphId, query: q.query(file.id) }).then(result => {
-          this.queries.set(key, { status: 'ready', rows: Array.isArray(result.rows) ? result.rows as Row[] : [] })
+          this.queries.set(key, { status: 'ready', rows: selectRows(result) })
           this.deps.onChange()
         }, () => { this.queries.set(key, { status: 'error', rows: [] }); this.deps.onChange() })
       }

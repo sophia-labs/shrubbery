@@ -188,3 +188,53 @@ export function parseNT(nt: string): Triple[] {
   }
   return out
 }
+
+// ── sparql_query answers: W3C SPARQL JSON → the REST row envelope ──────────────
+
+/** One term of a W3C SPARQL 1.1 JSON binding (`{type:'uri'|'literal'|'bnode', value, datatype?, 'xml:lang'?}`). */
+export interface SparqlJsonTerm {
+  readonly type: string
+  readonly value: string
+  readonly datatype?: string
+  readonly 'xml:lang'?: string
+}
+
+/** A W3C SPARQL JSON term as the N-Triples term string the REST routes (and the local stores) use for a row value. */
+export function sparqlJsonTermToNT(term: SparqlJsonTerm): string {
+  if (term.type === 'uri') return `<${term.value}>`
+  if (term.type === 'bnode') return `_:${term.value}`
+  const esc = term.value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t')
+  if (term['xml:lang']) return `"${esc}"@${term['xml:lang']}`
+  return term.datatype ? `"${esc}"^^<${term.datatype}>` : `"${esc}"`
+}
+
+/**
+ * The MCP `sparql_query` answer (W3C SPARQL JSON: `{resultType:'solutions', head:{vars}, results:{bindings}}`, or
+ * `{resultType:'boolean', boolean}`, or CONSTRUCT's `{graph}`) as the row envelope `RestClient.query` has always
+ * returned (`{resultType, variables, rows:[{var: "<iri>" | "\"lex\"^^<dt>"}], boolean, graph}`), which the REST route and
+ * the local mirrors also answer. One adapter here keeps the MCP shape out of every `RestClient.query` caller.
+ */
+export function restSparqlEnvelope(payload: unknown): Record<string, unknown> {
+  const body = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>
+  const head = (body.head ?? {}) as { vars?: unknown }
+  const bindings = (body.results as { bindings?: unknown } | undefined)?.bindings
+  const rows = Array.isArray(bindings)
+    ? bindings.map((binding) => {
+        const row: Record<string, string> = {}
+        for (const [name, term] of Object.entries((binding ?? {}) as Record<string, SparqlJsonTerm>)) row[name] = sparqlJsonTermToNT(term)
+        return row
+      })
+    : []
+  return {
+    ...body,
+    variables: Array.isArray(head.vars) ? head.vars : [],
+    rows,
+    boolean: typeof body.boolean === 'boolean' ? body.boolean : null,
+    graph: typeof body.graph === 'string' ? body.graph : null,
+  }
+}

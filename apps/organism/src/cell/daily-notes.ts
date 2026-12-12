@@ -6,13 +6,15 @@
  */
 
 import { workspaceProjectionGraphIri } from '@shrubbery/runtime'
-import type { SourceTerm } from '@shrubbery/nucleus'
-import { selectRows, type SparqlRow } from './sparql-rows.js'
 import {
   createSidebarDocument,
   createSidebarFolder,
   type SidebarMutationMcp,
 } from './sidebar-mutations.js'
+
+interface QueryResult {
+  readonly rows?: ReadonlyArray<Record<string, string>>
+}
 
 export interface DailyNoteRest {
   query(graphId: string, sparql: string): Promise<unknown>
@@ -56,8 +58,8 @@ const ROOT_NAME = 'Daily Notes'
 const ROOT_ORDER = -1_000_000_000
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
 
-function bareWorkspaceId(term: SourceTerm, marker: 'document' | 'folder'): string | null {
-  const iri = term.value
+function bareWorkspaceId(term: string, marker: 'document' | 'folder'): string | null {
+  const iri = term.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : term
   if (marker === 'document') {
     const localDocumentPrefix = 'urn:mnemosyne:local:document:'
     if (iri.startsWith(localDocumentPrefix)) return iri.slice(localDocumentPrefix.length)
@@ -67,6 +69,23 @@ function bareWorkspaceId(term: SourceTerm, marker: 'document' | 'folder'): strin
     if (index >= 0) return iri.slice(index + needle.length)
   }
   return null
+}
+
+function unquoteLiteral(term: string): string {
+  if (term[0] !== '"') return term
+  let out = ''
+  for (let i = 1; i < term.length; i++) {
+    const ch = term[i]
+    if (ch === '\\') {
+      const next = term[i + 1]
+      out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''
+      i++
+      continue
+    }
+    if (ch === '"') break
+    out += ch
+  }
+  return out
 }
 
 function parseDateParts(dateKey: string): { year: number; month: number; day: number } {
@@ -80,9 +99,9 @@ function dateKeyFromDocumentId(documentId: string): string | null {
   return match ? match[1] : null
 }
 
-function parseUpdatedAt(term: SourceTerm | undefined): number | undefined {
+function parseUpdatedAt(term: string | undefined): number | undefined {
   if (!term) return undefined
-  const value = term.value
+  const value = unquoteLiteral(term)
   if (/^-?\d+(?:\.\d+)?$/.test(value)) return Number(value)
   const parsed = Date.parse(value)
   return Number.isFinite(parsed) ? parsed : undefined
@@ -168,28 +187,28 @@ export function dailyNoteListSparql(graphId: string): string {
   ].join('\n')
 }
 
-export function dailyNoteDocumentFromRow(row: SparqlRow): DailyNoteDocument | null {
+export function dailyNoteDocumentFromRow(row: Record<string, string>): DailyNoteDocument | null {
   const id = row.doc ? bareWorkspaceId(row.doc, 'document') : null
   if (!id) return null
-  const kind = row.kind ? row.kind.value : null
-  const explicitDate = row.dailyDate ? row.dailyDate.value : null
+  const kind = row.kind ? unquoteLiteral(row.kind) : null
+  const explicitDate = row.dailyDate ? unquoteLiteral(row.dailyDate) : null
   const inferredDate = dateKeyFromDocumentId(id)
   const dateKey = explicitDate || inferredDate
   if (kind !== 'daily-note' && !explicitDate && !inferredDate) return null
   if (!dateKey || !DATE_KEY_RE.test(dateKey)) return null
   return {
     id,
-    title: row.label ? row.label.value : formatDailyNoteTitle(dateKey),
+    title: row.label ? unquoteLiteral(row.label) : formatDailyNoteTitle(dateKey),
     dateKey,
-    timeZone: row.timeZone ? row.timeZone.value : null,
+    timeZone: row.timeZone ? unquoteLiteral(row.timeZone) : null,
     updatedAt: parseUpdatedAt(row.updatedAt),
   }
 }
 
 export async function loadDailyNotes(rest: DailyNoteRest, graphId: string): Promise<DailyNoteDocument[]> {
-  const result = await rest.query(graphId, dailyNoteListSparql(graphId))
+  const result = (await rest.query(graphId, dailyNoteListSparql(graphId))) as QueryResult
   const docs: DailyNoteDocument[] = []
-  for (const row of selectRows(result)) {
+  for (const row of result.rows ?? []) {
     const doc = dailyNoteDocumentFromRow(row)
     if (doc) docs.push(doc)
   }

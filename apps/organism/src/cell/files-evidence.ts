@@ -7,6 +7,7 @@
  * it says is the kind's.
  */
 import type { FileEvidence, ReadState } from '@shrubbery/nucleus'
+import { selectRows } from './sparql-rows.js'
 import { FILE_KINDS, evidenceQuery, listsQuery, readEvidence, type FileKind } from './files-kinds/index.js'
 
 export { evidenceQuery, readEvidence }
@@ -103,8 +104,7 @@ export class FilesEvidence {
         // The lists are an embellishment (a sheet's family): a cell that cannot answer them still gives the cards.
         lists ? this.deps.tool('sparql_query', { graphId, query: lists }).catch((): Record<string, unknown> => ({})) : Promise.resolve({} as Record<string, unknown>),
       ])
-      const rows = Array.isArray(result.rows) ? result.rows as Record<string, unknown>[] : []
-      next = readEvidence(kinds, rows, Array.isArray(listed.rows) ? listed.rows as Record<string, unknown>[] : [])
+      next = readEvidence(kinds, selectRows(result), selectRows(listed))
     } catch {
       // A cell without the records or the tool: every file renders as it did. Asked again at the idle refresh.
       if (generation === this.generation) {

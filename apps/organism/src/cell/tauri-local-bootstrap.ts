@@ -56,12 +56,12 @@ export function selectTauriGraphId(
 ): string | null {
   const active = graphs.filter(graph => graph.status === 'active')
   const has = (candidate: string | null | undefined): candidate is string =>
-    Boolean(candidate && active.some(graph => graph.graph_id === candidate))
+    Boolean(candidate && active.some(graph => graph.graphId === candidate))
   if (has(requested)) return requested
   if (has(stored)) return stored
   return [...active]
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]
-    ?.graph_id ?? null
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    ?.graphId ?? null
 }
 
 async function ensureUxConfig(

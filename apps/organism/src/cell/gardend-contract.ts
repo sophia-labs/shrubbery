@@ -33,7 +33,7 @@ import type {
   BlockScore,
 } from '@shrubbery/nucleus/contract'
 import type { TemplateResult } from 'lit'
-import { createWireModeController, uxConfigGraphIri } from '@shrubbery/nucleus'
+import { createWireModeController, restSparqlEnvelope, uxConfigGraphIri } from '@shrubbery/nucleus'
 import {
   icon as renderGardenIcon,
   type MnConfirmationDialog,
@@ -120,19 +120,20 @@ export interface RdfDumpEnvelope {
 
 /** One graph in gardend's hosted-compatible graph catalog projection. */
 export interface GraphCatalogEntry {
-  readonly graph_uri: string
-  readonly graph_id: string
+  readonly graphUri: string
+  readonly graphId: string
   readonly title: string
   readonly description: string | null
   readonly status: string
-  readonly created_at: string
-  readonly updated_at: string
-  readonly triple_count: number | null
-  readonly last_query_at: string | null
-  readonly last_update_at: string | null
+  /** ISO 8601 UTC. */
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly tripleCount: number | null
+  readonly lastQueryAt: string | null
+  readonly lastUpdateAt: string | null
   readonly role: string
-  readonly owner_user_id: string
-  readonly granted_at?: string
+  readonly ownerUserId: string
+  readonly grantedAt?: string
   readonly [k: string]: unknown
 }
 
@@ -171,8 +172,7 @@ export class LoopbackRestClient implements RestClient {
   constructor(private readonly mcp: LoopbackMcpClient) {}
 
   async graphs(): Promise<GraphCatalogEnvelope> {
-    // gardend projects its local GraphRecords into the same snake_case catalog
-    // entries as GET /api/graphs/catalog. The MCP form wraps them in
+    // gardend projects its local GraphRecords into catalog entries (camelCase keys, ISO times). The MCP form wraps them in
     // `{ graphs, count }`; preserve that contract rather than inventing a shell
     // shape or reaching around the cell into its profile directory.
     const result = await this.mcp.toolsCall('list_graphs', {})
@@ -182,7 +182,7 @@ export class LoopbackRestClient implements RestClient {
   /** POST /graphs/query equivalent → sparql_query tools/call. Returns the parsed envelope. */
   async query(graphId: string, sparql: string): Promise<SparqlQueryEnvelope> {
     const result = await this.mcp.toolsCall('sparql_query', { graphId, query: sparql })
-    return JSON.parse(mcpText(result)) as SparqlQueryEnvelope
+    return restSparqlEnvelope(JSON.parse(mcpText(result))) as SparqlQueryEnvelope
   }
 
   async update(graphId: string, sparql: string): Promise<void> {

@@ -199,9 +199,8 @@ export class CellStore implements SeedStore {
       for (const entry of Array.isArray(value.folders) ? value.folders : []) {
         if (entry && typeof entry === 'object') folders.push(entry as Record<string, unknown>)
       }
-      const page = value.page && typeof value.page === 'object' ? value.page as Record<string, unknown> : null
-      const next = typeof page?.nextCursor === 'string' ? page.nextCursor : null
-      if (!page || page.complete !== false || !next || next === cursor) break
+      const next = typeof value.nextCursor === 'string' ? value.nextCursor : null
+      if (!next || next === cursor) break
       cursor = next
     }
     return { documents, folders }
@@ -256,17 +255,17 @@ export class CellStore implements SeedStore {
       .filter((raw): raw is Record<string, unknown> => Boolean(raw) && typeof raw === 'object')
     // A hit outside the cached scope may be a leaf written since the last
     // list; look once more before dropping it.
-    const inScope = rows.some(row => !scope.ids.has(stringField(row, ['documentId', 'document_id'])))
+    const inScope = rows.some(row => !scope.ids.has(stringField(row, ['documentId'])))
       ? (await this.loadScope(graph.graphId)).ids
       : scope.ids
     const hits = new Map<string, SeedSearchHit>()
     for (const row of rows) {
-      const id = stringField(row, ['documentId', 'document_id'])
+      const id = stringField(row, ['documentId'])
       if (!id || hits.has(id) || !inScope.has(id)) continue
       const content = stringField(row, ['content']).replace(/\s+/g, ' ').trim()
       hits.set(id, {
         id,
-        title: stringField(row, ['documentTitle', 'document_title']),
+        title: stringField(row, ['documentTitle']),
         snippet: content.length > 96 ? `${content.slice(0, 95)}…` : content,
       })
     }
@@ -289,8 +288,9 @@ export class CellStore implements SeedStore {
       const fragment = stringField(value, ['content'])
       content += fragment
       if (value.complete !== false) return { content, revision }
-      const next = value.nextOffset
-      if (typeof next !== 'number' || next <= offset) throw new Error(`cell read_document ${format} has an invalid page cursor`)
+      // The answer's `nextCursor` is the next offset, as a string.
+      const next = typeof value.nextCursor === 'string' ? Number(value.nextCursor) : Number.NaN
+      if (!Number.isInteger(next) || next <= offset) throw new Error(`cell read_document ${format} has an invalid page cursor`)
       offset = next
     }
   }
@@ -470,16 +470,16 @@ function parseMcpJson(tool: string, result: GatewayMcpResult): unknown {
 
 function seedSummary(value: unknown, index: number, graphReadOnly: boolean): SeedSummary {
   const row = record(value, `list_documents row ${index}`)
-  const id = stringField(row, ['document_id', 'documentId', 'id'])
+  const id = stringField(row, ['documentId', 'id'])
   if (!id) throw new Error(`cell list_documents row ${index} has no document id`)
   const body = stringField(row, ['body', 'markdown', 'content'])
-  const updated = row.updated_at ?? row.updatedAt
+  const updated = row.updatedAt
   return {
     id,
     title: stringField(row, ['title']) || firstLineTitle(body),
     snippet: snippetOf(body),
     modified_ms: timestampMs(updated),
-    readOnly: graphReadOnly || row.read_only === true || row.readOnly === true,
+    readOnly: graphReadOnly || row.readOnly === true,
   }
 }
 
@@ -497,17 +497,10 @@ function stringField(value: Record<string, unknown>, names: readonly string[]): 
   return ''
 }
 
-/** Cells report epoch milliseconds as a digit string; older rows use ISO. */
+/** Cells report times as ISO 8601 UTC strings (`2026-12-11T10:21:18.223Z`); epoch milliseconds out, 0 for none. */
 export function timestampMs(value: unknown): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
   if (typeof value !== 'string') return 0
-  const text = value.trim()
-  if (/^\d+$/.test(text)) {
-    const epoch = Number(text)
-    // Seconds-precision epochs are 10 digits; milliseconds are 13.
-    return text.length <= 10 ? epoch * 1000 : epoch
-  }
-  const parsed = Date.parse(text)
+  const parsed = Date.parse(value.trim())
   return Number.isFinite(parsed) ? parsed : 0
 }
 

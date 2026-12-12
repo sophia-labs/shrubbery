@@ -29,21 +29,11 @@ export const PREFIXES = {
 
 type Row = Readonly<Record<string, unknown>>
 
-/** The decoded literal of an N-Triples term (`<iri>`, `"text"`, `"1.8"^^<xsd:decimal>`), or null. */
+/** The value of a W3C SPARQL JSON term (an IRI bare, a literal's lexical form), or null. */
 export function termText(raw: unknown): string | null {
-  if (typeof raw !== 'string' || !raw) return null
-  if (raw.startsWith('<') && raw.endsWith('>')) return raw.slice(1, -1)
-  if (!raw.startsWith('"')) return raw
-  let escaped = false
-  for (let i = 1; i < raw.length; i++) {
-    const c = raw[i]
-    if (escaped) { escaped = false; continue }
-    if (c === '\\') { escaped = true; continue }
-    if (c === '"') {
-      try { return JSON.parse(raw.slice(0, i + 1)) as string } catch { return raw.slice(1, i) }
-    }
-  }
-  return raw
+  // A W3C SPARQL JSON term (`{type, value}`), as sparql_query answers since the 2026-12-11 result envelope.
+  const value = typeof raw === 'object' && raw !== null ? (raw as { value?: unknown }).value : undefined
+  return typeof value === 'string' && value ? value : null
 }
 
 /** One repeated record of an edition (a datasheet's key parameter), with every row that stated it. */

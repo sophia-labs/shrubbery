@@ -9,8 +9,10 @@
  */
 
 import { workspaceProjectionGraphIri, type SidebarNode, type SidebarSection } from '@shrubbery/runtime'
-import type { SourceTerm } from '@shrubbery/nucleus'
-import { selectRows, type SparqlRow } from './sparql-rows.js'
+
+interface QueryResult {
+  readonly rows?: ReadonlyArray<Record<string, string>>
+}
 
 export interface SidebarDocumentRest {
   query(graphId: string, sparql: string): Promise<unknown>
@@ -77,8 +79,8 @@ export const CORE_SIDEBAR_TAGS: readonly SidebarTag[] = [
 ]
 const CORE_TAG_ORDER = new Map(CORE_SIDEBAR_TAGS.map((tag, index) => [tag.name, index]))
 
-function bareWorkspaceId(term: SourceTerm, marker: 'document' | 'folder' | 'artifact'): string | null {
-  const iri = term.value
+function bareWorkspaceId(term: string, marker: 'document' | 'folder' | 'artifact'): string | null {
+  const iri = term.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : term
   if (marker === 'document') {
     const localDocumentPrefix = 'urn:mnemosyne:local:document:'
     if (iri.startsWith(localDocumentPrefix)) return iri.slice(localDocumentPrefix.length)
@@ -90,45 +92,62 @@ function bareWorkspaceId(term: SourceTerm, marker: 'document' | 'folder' | 'arti
   return null
 }
 
-function parseCount(term: SourceTerm | undefined): number | undefined {
+function unquoteLiteral(term: string): string {
+  if (term[0] !== '"') return term
+  let out = ''
+  for (let i = 1; i < term.length; i++) {
+    const ch = term[i]
+    if (ch === '\\') {
+      const next = term[i + 1]
+      out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''
+      i++
+      continue
+    }
+    if (ch === '"') break
+    out += ch
+  }
+  return out
+}
+
+function parseCount(term: string | undefined): number | undefined {
   if (!term) return undefined
-  const match = /^"?(\d+)"?(?:\^\^<[^>]+>)?$/.exec(term.value.trim())
+  const match = /^"?(\d+)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
   if (!match) return undefined
   const count = Number.parseInt(match[1], 10)
   return Number.isFinite(count) ? count : undefined
 }
 
-function parseOrder(term: SourceTerm | undefined): number {
+function parseOrder(term: string | undefined): number {
   if (!term) return 0
-  const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.value.trim())
+  const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
   if (!match) return 0
   const order = Number.parseFloat(match[1])
   return Number.isFinite(order) ? order : 0
 }
 
-function parseBoolean(term: SourceTerm | undefined): boolean {
+function parseBoolean(term: string | undefined): boolean {
   if (!term) return false
-  const value = term.value.trim().toLowerCase()
+  const value = unquoteLiteral(term).replace(/\^\^<[^>]+>$/, '').trim().toLowerCase()
   return value === 'true' || value === '1'
 }
 
-function optionalText(term: SourceTerm | undefined): string | undefined {
+function optionalText(term: string | undefined): string | undefined {
   if (!term) return undefined
-  const value = term.value.trim()
+  const value = unquoteLiteral(term).trim()
   return value || undefined
 }
 
-function optionalNumber(term: SourceTerm | undefined): number | undefined {
+function optionalNumber(term: string | undefined): number | undefined {
   if (!term) return undefined
-  const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.value.trim())
+  const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
   if (!match) return undefined
   const value = Number.parseFloat(match[1])
   return Number.isFinite(value) ? value : undefined
 }
 
-function parseTimestamp(term: SourceTerm | undefined): number | undefined {
+function parseTimestamp(term: string | undefined): number | undefined {
   if (!term) return undefined
-  const raw = term.value.trim()
+  const raw = unquoteLiteral(term).trim()
   if (!raw) return undefined
   const numeric = Number(raw)
   if (Number.isFinite(numeric) && numeric >= 0) return numeric
@@ -136,7 +155,7 @@ function parseTimestamp(term: SourceTerm | undefined): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
-function sourceFileFromRow(row: SparqlRow): SidebarDocumentSourceFile | null {
+function sourceFileFromRow(row: Record<string, string>): SidebarDocumentSourceFile | null {
   const storageKey = optionalText(row.sourceStorageKey)
   const originalFilename = optionalText(row.sourceOriginalFilename)
   const mimeType = optionalText(row.sourceMimeType)
@@ -152,52 +171,52 @@ function sourceFileFromRow(row: SparqlRow): SidebarDocumentSourceFile | null {
   return Object.keys(sourceFile).length > 0 ? sourceFile : null
 }
 
-function normalizeTagName(term: SourceTerm): string | null {
-  const name = term.value.trim().replace(/^#/, '').toLowerCase()
+function normalizeTagName(term: string): string | null {
+  const name = unquoteLiteral(term).trim().replace(/^#/, '').toLowerCase()
   return /^[a-z0-9_-]+$/.test(name) ? name : null
 }
 
-export function sidebarDocumentFromRow(row: SparqlRow): SidebarDocument | null {
+export function sidebarDocumentFromRow(row: Record<string, string>): SidebarDocument | null {
   const id = row.doc ? bareWorkspaceId(row.doc, 'document') : null
   if (!id) return null
   const order = parseOrder(row.order)
   const createdAt = parseTimestamp(row.createdAt) ?? (order >= 1_000_000_000_000 ? order : undefined)
   return {
     id,
-    label: row.label ? row.label.value : 'Untitled',
+    label: row.label ? unquoteLiteral(row.label) : 'Untitled',
     parentId: row.parent ? bareWorkspaceId(row.parent, 'folder') : null,
     order,
     ...(createdAt === undefined ? {} : { createdAt }),
     readOnly: parseBoolean(row.readOnly),
     sourceFile: sourceFileFromRow(row),
-    ...(row.documentKind ? { documentKind: row.documentKind.value } : {}),
+    ...(row.documentKind ? { documentKind: unquoteLiteral(row.documentKind) } : {}),
   }
 }
 
-export function sidebarFolderFromRow(row: SparqlRow): SidebarFolder | null {
+export function sidebarFolderFromRow(row: Record<string, string>): SidebarFolder | null {
   const id = row.folder ? bareWorkspaceId(row.folder, 'folder') : null
   if (!id) return null
-  const section = row.section ? row.section.value : 'documents'
+  const section = row.section ? unquoteLiteral(row.section) : 'documents'
   return {
     id,
-    label: row.label ? row.label.value : 'Untitled Folder',
+    label: row.label ? unquoteLiteral(row.label) : 'Untitled Folder',
     parentId: row.parent ? bareWorkspaceId(row.parent, 'folder') : null,
     order: parseOrder(row.order),
     section: section === 'artifacts' ? 'artifacts' : 'documents',
   }
 }
 
-export function sidebarArtifactFromRow(row: SparqlRow): SidebarArtifact | null {
+export function sidebarArtifactFromRow(row: Record<string, string>): SidebarArtifact | null {
   const id = row.artifact ? bareWorkspaceId(row.artifact, 'artifact') : null
   if (!id) return null
   return {
     id,
-    label: row.label ? row.label.value : 'Untitled Artifact',
+    label: row.label ? unquoteLiteral(row.label) : 'Untitled Artifact',
     parentId: row.parent ? bareWorkspaceId(row.parent, 'folder') : null,
     order: parseOrder(row.order),
-    mimeType: row.mimeType ? row.mimeType.value : 'application/octet-stream',
-    status: row.status ? row.status.value : 'ready',
-    fileType: row.fileType ? row.fileType.value : null,
+    mimeType: row.mimeType ? unquoteLiteral(row.mimeType) : 'application/octet-stream',
+    status: row.status ? unquoteLiteral(row.status) : 'ready',
+    fileType: row.fileType ? unquoteLiteral(row.fileType) : null,
     ingestedDocumentId: row.ingestedDoc ? bareWorkspaceId(row.ingestedDoc, 'document') : null,
   }
 }
@@ -279,7 +298,7 @@ export function tagListSparql(graphId: string): string {
   ].join('\n')
 }
 
-export function sidebarTagFromRow(row: SparqlRow): SidebarTag | null {
+export function sidebarTagFromRow(row: Record<string, string>): SidebarTag | null {
   const name = row.tag ? normalizeTagName(row.tag) : null
   if (!name) return null
   return {
@@ -747,24 +766,24 @@ export async function loadSidebarRows(rest: SidebarDocumentRest, graphId: string
     rest.query(graphId, sidebarFolderListSparql(graphId)),
     rest.query(graphId, sidebarArtifactListSparql(graphId)),
     rest.query(graphId, tagListSparql(graphId)),
-  ]))
+  ])) as [QueryResult, QueryResult, QueryResult, QueryResult]
   const docs: SidebarDocument[] = []
-  for (const row of selectRows(docResult)) {
+  for (const row of docResult.rows ?? []) {
     const doc = sidebarDocumentFromRow(row)
     if (doc) docs.push(doc)
   }
   const folders: SidebarFolder[] = []
-  for (const row of selectRows(folderResult)) {
+  for (const row of folderResult.rows ?? []) {
     const folder = sidebarFolderFromRow(row)
     if (folder) folders.push(folder)
   }
   const artifacts: SidebarArtifact[] = []
-  for (const row of selectRows(artifactResult)) {
+  for (const row of artifactResult.rows ?? []) {
     const artifact = sidebarArtifactFromRow(row)
     if (artifact) artifacts.push(artifact)
   }
   const tags: SidebarTag[] = []
-  for (const row of selectRows(tagResult)) {
+  for (const row of tagResult.rows ?? []) {
     const tag = sidebarTagFromRow(row)
     if (tag) tags.push(tag)
   }
@@ -773,9 +792,9 @@ export async function loadSidebarRows(rest: SidebarDocumentRest, graphId: string
 
 /** The tags and their counts alone: the one sidebar query left when the tree is read from the workspace itself. */
 export async function loadSidebarTags(rest: SidebarDocumentRest, graphId: string): Promise<SidebarTag[]> {
-  const result = await rest.query(graphId, tagListSparql(graphId))
+  const result = (await rest.query(graphId, tagListSparql(graphId))) as QueryResult
   const tags: SidebarTag[] = []
-  for (const row of selectRows(result)) {
+  for (const row of result.rows ?? []) {
     const tag = sidebarTagFromRow(row)
     if (tag) tags.push(tag)
   }

@@ -61,7 +61,7 @@ beforeEach(async () => {
   server.datasheets.set(OPA, { part: 'OPA134', maker: '', productType: 'unknown', rowCount: 82, fileName: 'ti-opa2134_DS.pdf', families: ['OPA2134', 'OPA134', 'OPA4134'],
     reader: { tool: 'datasheet-parser', commit: 'ee680a6', docling: '2.135.0' }, params: [{ pred: 'gainBandwidth', typ: 8, unit: 'MHz', conf: 'medium' }] })
   server.datasheetFacts.set(OPA, fixture('datasheet-facts/ti-opa2134_DS.pdf.json'))
-  server.pageRows.set('editions', fixture('datasheet-page/datasheet-library-editions.json').rows as Record<string, string>[])
+  server.pageRows.set('editions', (fixture('datasheet-page/datasheet-library-editions.json').results as { bindings: Record<string, unknown>[] }).bindings)
   await refresh()
 })
 afterEach(async () => { shell.dispose(); await server.close() })

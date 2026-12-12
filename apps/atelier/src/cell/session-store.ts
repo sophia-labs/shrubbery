@@ -117,8 +117,8 @@ export async function countUxConfigTriples(
     graphId,
     `SELECT (COUNT(*) AS ?n) WHERE { GRAPH <${iri}> { ?s ?p ?o } }`,
   )
-  const row = env.results?.bindings?.[0]
-  const raw = row?.n?.value ?? ''
+  const row = env.rows?.[0]
+  const raw = row?.n ?? ''
   const m = /(\d+)/.exec(raw)
   if (!m) throw new Error(`countUxConfigTriples: no COUNT binding in SPARQL result: ${JSON.stringify(env).slice(0, 300)}`)
   return Number(m[1])

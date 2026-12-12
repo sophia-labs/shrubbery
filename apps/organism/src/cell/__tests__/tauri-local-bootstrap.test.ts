@@ -8,18 +8,18 @@ import type { GraphCatalogEntry } from '../gardend-contract.js'
 
 function graph(graphId: string, updatedAt: string, status = 'active'): GraphCatalogEntry {
   return {
-    graph_uri: `urn:mnemosyne:local:graph:${graphId}`,
-    graph_id: graphId,
+    graphUri: `urn:mnemosyne:local:graph:${graphId}`,
+    graphId,
     title: graphId,
     description: null,
     status,
-    created_at: updatedAt,
-    updated_at: updatedAt,
-    triple_count: null,
-    last_query_at: null,
-    last_update_at: null,
+    createdAt: updatedAt,
+    updatedAt: updatedAt,
+    tripleCount: null,
+    lastQueryAt: null,
+    lastUpdateAt: null,
     role: 'owner',
-    owner_user_id: 'local',
+    ownerUserId: 'local',
   }
 }
 

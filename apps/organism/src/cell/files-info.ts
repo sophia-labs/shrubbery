@@ -87,7 +87,7 @@ export async function readInfoDetail(client: FilesClient, graphId: string, item:
     const digest = await client.tool('document_digest', { graphId, documentId: item.id }).catch((): Record<string, unknown> => ({}))
     const size = digest.size as Record<string, unknown> | undefined
     const fresh = digest.freshness as Record<string, unknown> | undefined
-    detail = { ...detail, wordCount: num(size?.wordCount ?? size?.word_count),
+    detail = { ...detail, wordCount: num(size?.wordCount),
       createdAt: detail.createdAt ?? text(fresh?.createdAt), updatedAt: detail.updatedAt ?? text(fresh?.updatedAt) }
   }
   return detail

@@ -8,8 +8,10 @@
  */
 
 import { workspaceProjectionGraphIri, type TagLensBlock } from '@shrubbery/runtime'
-import type { SourceTerm } from '@shrubbery/nucleus'
-import { selectRows, type SparqlRow } from './sparql-rows.js'
+
+interface QueryResult {
+  readonly rows?: ReadonlyArray<Record<string, string>>
+}
 
 export interface TagLensRest {
   query(graphId: string, sparql: string): Promise<unknown>
@@ -25,13 +27,36 @@ function escapeSparqlLiteral(value: string): string {
   return `"${escaped}"`
 }
 
-function termText(term: SourceTerm | undefined): string | null {
-  return term?.value.trim() || null
+function iriValue(term: string): string {
+  return term.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : term
 }
 
-function documentIdFromTerm(term: SourceTerm | undefined): string | null {
+function unquoteLiteral(term: string): string {
+  if (term[0] !== '"') return term
+  let out = ''
+  for (let i = 1; i < term.length; i++) {
+    const ch = term[i]
+    if (ch === '\\') {
+      const next = term[i + 1]
+      out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''
+      i++
+      continue
+    }
+    if (ch === '"') break
+    out += ch
+  }
+  return out
+}
+
+function termText(term: string | undefined): string | null {
   if (!term) return null
-  const iri = term.value
+  const value = term[0] === '"' ? unquoteLiteral(term) : iriValue(term)
+  return value.trim() || null
+}
+
+function documentIdFromTerm(term: string | undefined): string | null {
+  if (!term) return null
+  const iri = iriValue(term)
   const localPrefix = 'urn:mnemosyne:local:document:'
   if (iri.startsWith(localPrefix)) return iri.slice(localPrefix.length)
 
@@ -48,15 +73,15 @@ function documentIdFromTerm(term: SourceTerm | undefined): string | null {
   return null
 }
 
-function blockIdFromBlockTerm(term: SourceTerm | undefined): string | null {
+function blockIdFromBlockTerm(term: string | undefined): string | null {
   if (!term) return null
-  const iri = term.value
+  const iri = iriValue(term)
   const marker = '#block-'
   const index = iri.indexOf(marker)
   return index >= 0 ? iri.slice(index + marker.length) : null
 }
 
-function typeName(term: SourceTerm | undefined): string | null {
+function typeName(term: string | undefined): string | null {
   const text = termText(term)
   if (!text) return null
   const hash = text.lastIndexOf('#')
@@ -96,7 +121,7 @@ export function tagLensBlocksSparql(graphId: string, tagName: string): string {
   ].join('\n')
 }
 
-export function tagLensBlockFromRow(row: SparqlRow): TagLensBlock | null {
+export function tagLensBlockFromRow(row: Record<string, string>): TagLensBlock | null {
   const documentId = documentIdFromTerm(row.docUri)
   if (!documentId) return null
   const blockId = termText(row.blockId) ?? blockIdFromBlockTerm(row.block)
@@ -119,10 +144,10 @@ export async function loadTagLensBlocks(
   graphId: string,
   tagName: string,
 ): Promise<TagLensBlock[]> {
-  const result = await rest.query(graphId, tagLensBlocksSparql(graphId, tagName))
+  const result = (await rest.query(graphId, tagLensBlocksSparql(graphId, tagName))) as QueryResult
   const blocks: TagLensBlock[] = []
   const seen = new Set<string>()
-  for (const row of selectRows(result)) {
+  for (const row of result.rows ?? []) {
     const block = tagLensBlockFromRow(row)
     if (!block || seen.has(block.id)) continue
     seen.add(block.id)

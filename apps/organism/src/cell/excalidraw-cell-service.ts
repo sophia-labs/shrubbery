@@ -15,7 +15,6 @@ import {
 } from '@shrubbery/runtime'
 import { createSidebarDocument, type SidebarMutationMcp } from './sidebar-mutations.js'
 import { cellAuthHeaders } from './cell-auth-headers.js'
-import { selectRows, type SparqlRow } from './sparql-rows.js'
 import {
   buildSceneLink,
   buildSceneLinkRecord,
@@ -102,8 +101,10 @@ export function makeOrganismExcalidrawOptions(options: OrganismExcalidrawOptions
 
   const refreshWires = async (force = false): Promise<Record<string, unknown>[]> => {
     if (wiresLoaded && !force) return wires
-    const result = await contract.rest.query(scope.graphId, sceneWireSnapshotSparql(scope.graphId))
-    wires = selectRows(result).map(sceneWireFromRow).filter((wire): wire is Record<string, unknown> => !!wire)
+    const result = await contract.rest.query(scope.graphId, sceneWireSnapshotSparql(scope.graphId)) as {
+      rows?: readonly Record<string, string>[]
+    }
+    wires = (result.rows ?? []).map(sceneWireFromRow).filter((wire): wire is Record<string, unknown> => !!wire)
     wiresLoaded = true
     return wires
   }
@@ -348,7 +349,7 @@ export function sceneWireSnapshotSparql(graphId: string): string {
   ].join('\n')
 }
 
-export function sceneWireFromRow(row: SparqlRow): Record<string, unknown> | null {
+export function sceneWireFromRow(row: Record<string, string>): Record<string, unknown> | null {
   const id = entityId(row.wire, 'wire')
   const sourceDocumentId = entityId(row.sourceDocument, 'document')
   const targetDocumentId = entityId(row.targetDocument, 'document')
@@ -402,14 +403,24 @@ function droppedWorkspaceNode(value: unknown, graphId: string): ExcalidrawWorksp
   if (!id || !kind) return null
   return { kind, id, graphId, title: stringValue(value.title) ?? stringValue(value.label) ?? id, mimeType: stringValue(value.mimeType) }
 }
-function entityId(term: SparqlRow[string] | undefined, kind: string): string | null {
+function entityId(term: string | undefined, kind: string): string | null {
   const value = iri(term)
   if (!value) return null
   const marker = `:${kind}:`
   const index = value.indexOf(marker)
   return index >= 0 ? value.slice(index + marker.length) : value
 }
-function iri(term: SparqlRow[string] | undefined): string | null { return term?.type === 'iri' ? term.value : null }
-function literal(term: SparqlRow[string] | undefined): string | null { return term ? term.value : null }
+function iri(term: string | undefined): string | null { return term?.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : null }
+function literal(term: string | undefined): string | null {
+  if (!term) return null
+  if (!term.startsWith('"')) return iri(term) ?? term
+  let out = ''
+  for (let i = 1; i < term.length; i += 1) {
+    if (term[i] === '\\') { const next = term[++i]; out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''; continue }
+    if (term[i] === '"') break
+    out += term[i]
+  }
+  return out
+}
 function stringValue(value: unknown): string | undefined { return typeof value === 'string' && value.length > 0 ? value : undefined }
 function isRecord(value: unknown): value is Record<string, unknown> { return !!value && typeof value === 'object' && !Array.isArray(value) }

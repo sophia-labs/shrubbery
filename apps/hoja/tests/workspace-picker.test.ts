@@ -61,7 +61,7 @@ async function mountAt(graphId: string, read: string[]): Promise<HojaApp> {
     async graphs() { return [graph('garden-a', 'Garden A'), graph('garden-b', 'Garden B'), graph('garden-c', 'Garden C')] },
     async toolsCall(requested, tool) {
       read.push(requested)
-      if (tool === 'get_workspace') return result({ documents: [], folders: [], page: { complete: true, nextCursor: null } })
+      if (tool === 'get_workspace') return result({ documents: [], folders: [], total: 0, count: 0, nextCursor: null })
       throw new Error(`unexpected tool ${tool}`)
     },
   }

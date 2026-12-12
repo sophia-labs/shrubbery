@@ -58,6 +58,24 @@ const XSD = 'http://www.w3.org/2001/XMLSchema#'
 const DSP = 'https://sophia-labs.ai/ontology/datasheet-parser#'
 const EP = 'https://sophia-labs.ai/ontology/engineering-parameters#'
 const lit = (v: string) => JSON.stringify(v)
+
+/**
+ * A SELECT answer as sparql_query gives it since the 2026-12-11 result envelope: W3C SPARQL JSON. The fixture authors its
+ * rows as N-Triples term strings (terse); a row already in binding form (an object) is passed through.
+ */
+function ntBinding(term: string | Record<string, unknown>): Record<string, unknown> {
+  if (typeof term !== 'string') return term
+  if (term.startsWith('<') && term.endsWith('>')) return { type: 'uri', value: term.slice(1, -1) }
+  if (!term.startsWith('"')) return { type: 'literal', value: term }
+  const close = term.lastIndexOf('"')
+  const rest = term.slice(close + 1)
+  const value = JSON.parse(term.slice(0, close + 1)) as string
+  return rest.startsWith('^^<') ? { type: 'literal', value, datatype: rest.slice(3, -1) } : { type: 'literal', value }
+}
+function solutions(rows: readonly Record<string, string | Record<string, unknown>>[]): Record<string, unknown> {
+  const vars = [...new Set(rows.flatMap(row => Object.keys(row)))]
+  return { resultType: 'solutions', head: { vars }, results: { bindings: rows.map(row => Object.fromEntries(Object.entries(row).map(([name, term]) => [name, ntBinding(term)]))) } }
+}
 const dec = (n: number) => `"${n}"^^<${XSD}decimal>`
 
 export interface FilesContractServerOptions {
@@ -104,7 +122,7 @@ export interface FilesContractServer {
   /** What a document holds (the notes' TipTap JSON) and its revision, as write_document and read_document see it. */
   readonly documentBodies: Map<string, { revision: number; tiptapJson: unknown }>
   /** The rows a page's own queries get: 'editions' (the graph's editions) and 'registers'. */
-  readonly pageRows: Map<string, Record<string, string>[]>
+  readonly pageRows: Map<string, Record<string, string | Record<string, unknown>>[]>
   readonly wires: Map<string, { id: string; sourceDocumentId: string; targetDocumentId: string; targetGraphId: string; predicate: string; bidirectional: boolean }>
   /** Every request the server saw: method, path (with query), and for /mcp the tool name. */
   readonly requests: { method: string; path: string; tool?: string; bytes?: number }[]
@@ -155,7 +173,7 @@ export async function startFilesContractServer(options: FilesContractServerOptio
   const createdBy = new Map<string, string>()
   const evidenceRows = new Map<string, Record<string, string>[]>()
   const documentBodies = new Map<string, { revision: number; tiptapJson: unknown }>()
-  const pageRows = new Map<string, Record<string, string>[]>()
+  const pageRows = new Map<string, Record<string, string | Record<string, unknown>>[]>()
   // The graph's wires, as the cell's tools answer them (get_wires / create_wires / list_wire_predicates / delete type 'wires').
   const wires = new Map<string, { id: string; sourceDocumentId: string; targetDocumentId: string; targetGraphId: string; predicate: string; bidirectional: boolean }>()
   const requests: FilesContractServer['requests'] = []
@@ -181,14 +199,14 @@ export async function startFilesContractServer(options: FilesContractServerOptio
         const ids = wanted ? [...wanted.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string) : []
         // The second query of a place: each sheet's lists (its family), one row per value.
         if (/\?list\b/.test(query)) {
-          return reply({ resultType: 'solutions', variables: ['artifact', 'kind', 'list', 'value'], rows: ids.flatMap(id => (datasheets.get(id)?.families ?? [])
-            .map(f => ({ artifact: lit(id), kind: lit('datasheet'), list: lit('family'), value: lit(f) }))), boolean: null, graph: null, quadCount: 0 })
+          return reply(solutions(ids.flatMap(id => (datasheets.get(id)?.families ?? [])
+            .map(f => ({ artifact: lit(id), kind: lit('datasheet'), list: lit('family'), value: lit(f) })))))
         }
         // A page's own queries (the graph's editions, a file's registers) are answered from `pageRows`, by the query's first SELECT variable.
         if (!wanted) {
           const first = /SELECT\s+(?:DISTINCT\s+)?\?(\w+)/.exec(query)?.[1] ?? ''
           const page = first === 'artifact' ? pageRows.get('editions') ?? [] : first === 'r' ? pageRows.get('registers') ?? [] : []
-          return reply({ resultType: 'solutions', variables: [], rows: page, boolean: null, graph: null, quadCount: page.length })
+          return reply(solutions(page))
         }
         const rows: Record<string, string>[] = []
         for (const id of ids) {
@@ -211,7 +229,7 @@ export async function startFilesContractServer(options: FilesContractServerOptio
             ...(p.conf ? { [k('conf')]: `<${DSP}${p.conf}>` } : {}), ...(p.diag ? { [k('diag')]: lit(p.diag) } : {}), ...(p.checked ? { [k('checked')]: `"true"^^<${XSD}boolean>` } : {}) }))
         }
         for (const id of ids) rows.push(...(evidenceRows.get(id) ?? []))
-        return reply({ resultType: 'solutions', variables: [], rows, boolean: null, graph: null, quadCount: rows.length })
+        return reply(solutions(rows))
       }
       case 'datasheet_facts': {
         const id = String(args.artifact ?? args.artifactId ?? '')
@@ -228,7 +246,7 @@ export async function startFilesContractServer(options: FilesContractServerOptio
         const id = String(args.documentId)
         const facts = documentFacts.get(id)
         if (!documents.has(id)) return error('document not found')
-        return reply({ size: { wordCount: facts?.words ?? 0, word_count: facts?.words ?? 0 }, freshness: { createdAt: facts?.createdAt ?? null, updatedAt: facts?.updatedAt ?? null } })
+        return reply({ size: { wordCount: facts?.words ?? 0 }, freshness: { createdAt: facts?.createdAt ?? null, updatedAt: facts?.updatedAt ?? null } })
       }
       case 'create_document': {
         const id = String(args.documentId ?? '')
@@ -320,14 +338,14 @@ export async function startFilesContractServer(options: FilesContractServerOptio
         const doc = String(args.documentId ?? '')
         const direction = String(args.direction ?? 'both')
         const rows = [...wires.values()].filter(w => (direction !== 'incoming' && w.sourceDocumentId === doc) || (direction !== 'outgoing' && w.targetDocumentId === doc))
-        return reply({ graph_id: graphId, document_id: doc, direction, count: rows.length,
+        return reply({ graphId, documentId: doc, direction, count: rows.length,
           wires: rows.map(w => ({ ...w, sourceGraphId: graphId, predicateUri: `http://mnemosyne.ai/vocab#${w.predicate}`, predicateLabel: humanizePredicate(w.predicate) })) })
       }
       case 'list_wire_predicates': {
         const builtin = BUILTIN_PREDICATES.map(([name, label, category]) => ({ name, label, category: category || null }))
         const custom = [...new Set([...wires.values()].map(w => w.predicate))].filter(p => !BUILTIN_PREDICATES.some(b => b[0] === p))
           .map(name => ({ name, label: humanizePredicate(name), category: 'Custom' }))
-        return reply({ graph_id: graphId, predicates: [...builtin, ...custom], count: builtin.length + custom.length })
+        return reply({ graphId, predicates: [...builtin, ...custom], count: builtin.length + custom.length })
       }
       case 'delete': {
         if (args.type === 'wires') return wires.delete(String(args.wireId)) ? reply({ deleted: String(args.wireId) }) : error('wire not found')

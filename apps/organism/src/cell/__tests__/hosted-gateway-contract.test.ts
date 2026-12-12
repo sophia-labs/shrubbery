@@ -781,7 +781,7 @@ describe('HostedGatewayContract', () => {
     const presenter = vi.fn(() => true)
     const network = fetchQueue(
       { body: [{ owner: 'user:owner-1', graphId: 'g one', title: 'One', lifecycleState: 'active', role: 'editor' }] },
-      { body: mcpResult({ rows: [{ s: '<urn:s>' }] }) },
+      { body: mcpResult({ resultType: 'solutions', head: { vars: ['s'] }, results: { bindings: [{ s: { type: 'uri', value: 'urn:s' } }] } }) },
       { body: mcpResult({ success: true }) },
       { body: mcpResult({ data: '<urn:s> <urn:p> <urn:o> .', format: 'application/n-triples' }) },
       { body: mcpResult({ data: '', format: 'application/n-triples' }) },
@@ -812,7 +812,7 @@ describe('HostedGatewayContract', () => {
     expect(contract.runtime.graphBaseUrl('g one')).toBe(
       'https://gateway.test/o/user%3Aowner-1/g/g%20one',
     )
-    await expect(contract.restConcrete.query('g one', 'SELECT * WHERE {}')).resolves.toEqual({
+    await expect(contract.restConcrete.query('g one', 'SELECT * WHERE {}')).resolves.toMatchObject({
       rows: [{ s: '<urn:s>' }],
     })
     await expect(contract.restConcrete.update('g one', 'INSERT DATA {}')).resolves.toBeUndefined()

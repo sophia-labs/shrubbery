@@ -13045,11 +13045,7 @@ function localGardenHomeWorkspaces(
       throw new Error(`Local Garden graph ${index + 1} is not a catalog record.`)
     }
     const row = value as Record<string, unknown>
-    const graphId = typeof row.graph_id === 'string'
-      ? row.graph_id.trim()
-      : typeof row.graphId === 'string'
-        ? row.graphId.trim()
-        : ''
+    const graphId = typeof row.graphId === 'string' ? row.graphId.trim() : ''
     if (!graphId) throw new Error(`Local Garden graph ${index + 1} has no graph id.`)
     const title = typeof row.title === 'string' && row.title.trim() ? row.title.trim() : graphId
     const role = row.role === 'viewer' || row.role === 'editor' || row.role === 'owner'
@@ -13732,8 +13728,8 @@ async function refreshSelfHostWorkspaces(): Promise<void> {
     selfHostWorkspaces = catalog.graphs
       .filter(graph => graph.status === 'active')
       .map(graph => ({
-        graphId: graph.graph_id,
-        title: graph.title || graph.graph_id,
+        graphId: graph.graphId,
+        title: graph.title || graph.graphId,
         role: 'owner' as const,
         cellState: 'running' as const,
         // Explicit, empty: the picker offers no delete here (that stays a deliberate act).

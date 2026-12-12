@@ -14,7 +14,8 @@ import { resolveInfoSections, STANDARD_INFO_SECTIONS, type KindPageInput } from 
 
 const here = dirname(fileURLToPath(import.meta.url))
 const json = (path: string) => JSON.parse(readFileSync(join(here, 'fixtures', path), 'utf8')) as Record<string, unknown>
-const editionsRows = (json('datasheet-page/datasheet-library-editions.json').rows ?? []) as Record<string, unknown>[]
+const rowsOf = (result: Record<string, unknown>) => ((result.results as { bindings: Record<string, unknown>[] }).bindings)
+const editionsRows = rowsOf(json('datasheet-page/datasheet-library-editions.json'))
 const listing = json('datasheet-page/datasheet-library-listing.json') as unknown as { artifacts: { id: string; label: string; fileType: string }[] }
 const tree = listing.artifacts.map(a => ({ key: `artifact:${a.id}`, id: a.id, label: a.label, kind: 'artifact' as const }))
 const OPA = 'ds-ede0a2dfc224c765'

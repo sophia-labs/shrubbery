@@ -22,6 +22,7 @@ import type {
 } from '@shrubbery/nucleus/contract'
 import {
   createWireModeController,
+  restSparqlEnvelope,
   uxConfigGraphIri,
   uxControlGraphIri,
 } from '@shrubbery/nucleus'
@@ -92,7 +93,7 @@ export class HostedGatewayRestClient implements RestClient {
       graphId,
       query: sparql,
     })
-    return parsedMcpEnvelope<SparqlQueryEnvelope>('query', gatewayMcpText(result))
+    return restSparqlEnvelope(parsedMcpEnvelope<unknown>('query', gatewayMcpText(result))) as SparqlQueryEnvelope
   }
 
   async update(graphId: string, sparql: string): Promise<void> {

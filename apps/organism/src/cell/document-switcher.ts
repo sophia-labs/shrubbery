@@ -16,12 +16,14 @@ import type {
 } from '@shrubbery/components'
 import type { Command, CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 import type { OfflineSemanticSearchHit } from '@shrubbery/source'
-import type { SourceTerm } from '@shrubbery/nucleus'
-import { selectRows, type SparqlRow } from './sparql-rows.js'
 import { graphSubject } from '@shrubbery/runtime'
 import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
 
 const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+
+interface QueryResult {
+  readonly rows?: ReadonlyArray<Record<string, string>>
+}
 
 export interface DocumentSwitcherRest {
   query(graphId: string, sparql: string): Promise<unknown>
@@ -46,13 +48,36 @@ function escapeSparqlLiteral(value: string): string {
   return `"${escaped}"`
 }
 
-function termText(term: SourceTerm | undefined): string | null {
-  return term?.value.trim() || null
+function iriValue(term: string): string {
+  return term.startsWith('<') && term.endsWith('>') ? term.slice(1, -1) : term
 }
 
-function documentIdFromTerm(term: SourceTerm | undefined): string | null {
+function unquoteLiteral(term: string): string {
+  if (term[0] !== '"') return term
+  let out = ''
+  for (let i = 1; i < term.length; i++) {
+    const ch = term[i]
+    if (ch === '\\') {
+      const next = term[i + 1]
+      out += next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''
+      i++
+      continue
+    }
+    if (ch === '"') break
+    out += ch
+  }
+  return out
+}
+
+function termText(term: string | undefined): string | null {
   if (!term) return null
-  const iri = term.value
+  const value = term[0] === '"' ? unquoteLiteral(term) : iriValue(term)
+  return value.trim() || null
+}
+
+function documentIdFromTerm(term: string | undefined): string | null {
+  if (!term) return null
+  const iri = iriValue(term)
   const localPrefix = 'urn:mnemosyne:local:document:'
   if (iri.startsWith(localPrefix)) return iri.slice(localPrefix.length)
   const marker = ':document:'
@@ -65,15 +90,15 @@ function documentIdFromTerm(term: SourceTerm | undefined): string | null {
   return null
 }
 
-function blockIdFromBlockTerm(term: SourceTerm | undefined): string | null {
+function blockIdFromBlockTerm(term: string | undefined): string | null {
   if (!term) return null
-  const iri = term.value
+  const iri = iriValue(term)
   const marker = '#block-'
   const index = iri.indexOf(marker)
   return index >= 0 ? iri.slice(index + marker.length) : null
 }
 
-function localName(term: SourceTerm | undefined): string {
+function localName(term: string | undefined): string {
   const text = termText(term) ?? ''
   const hash = text.lastIndexOf('#')
   if (hash >= 0 && hash < text.length - 1) return text.slice(hash + 1)
@@ -260,7 +285,7 @@ export function documentSwitcherBlocksSparql(graphId: string, query: string): st
 }
 
 export function documentSwitcherBlockFromRow(
-  row: SparqlRow,
+  row: Record<string, string>,
   graphId: string,
   query: string,
   resolveTitle?: (documentId: string) => string | null,
@@ -292,7 +317,7 @@ export function documentSwitcherBlockFromRow(
 }
 
 export function documentSwitcherBlockItemsFromRows(
-  rows: readonly SparqlRow[],
+  rows: readonly Record<string, string>[],
   graphId: string,
   query: string,
   sort: MnDocumentSwitcherSort,
@@ -317,8 +342,8 @@ export async function loadDocumentSwitcherBlocks(
   resolveTitle?: (documentId: string) => string | null,
 ): Promise<MnDocumentSwitcherBlockItem[]> {
   if (normalized(query).length < 2) return []
-  const result = await rest.query(graphId, documentSwitcherBlocksSparql(graphId, query))
-  return documentSwitcherBlockItemsFromRows(selectRows(result), graphId, query, sort, resolveTitle)
+  const result = (await rest.query(graphId, documentSwitcherBlocksSparql(graphId, query))) as QueryResult
+  return documentSwitcherBlockItemsFromRows(result.rows ?? [], graphId, query, sort, resolveTitle)
 }
 
 export function documentSwitcherOfflineSemanticItems(
@@ -439,11 +464,11 @@ export interface BlockSalienceNudge {
 }
 
 export function documentSwitcherSalienceNudgesFromRows(
-  rows: readonly SparqlRow[],
+  rows: readonly Record<string, string>[],
 ): Map<string, BlockSalienceNudge> {
   const nudges = new Map<string, BlockSalienceNudge>()
   for (const row of rows) {
-    const iri = (row.target?.value ?? '')
+    const iri = iriValue(row.target ?? '')
     const docMarker = ':document:'
     const blockMarker = '#block-'
     const docIndex = iri.indexOf(docMarker)
