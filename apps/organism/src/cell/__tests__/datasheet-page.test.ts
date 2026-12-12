@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ntRows } from './support/sparql-bindings.js'
 import { readDatasheetFacts } from '../files-kinds/datasheet-reader.js'
 import { datasheetPageContent, headline, keyValues, partType, readEditions, readRegisters, relatedLinks } from '../files-kinds/datasheet-page.js'
 import { datasheetKind } from '../files-kinds/index.js'
@@ -145,9 +146,9 @@ describe('the pieces', () => {
     expect(values.filter(v => v.disputed)).toHaveLength(1)
   })
   it('registers: the reader\'s "UNKNOWN · ?" rows say nothing and are left out', () => {
-    const regs = readRegisters([
+    const regs = readRegisters(ntRows([
       { r: '<urn:r:0>', name: '"UNKNOWN"', address: '"?"', page: '"23"', fields: '"0"' },
-      { r: '<urn:r:1>', name: '"Config register"', address: '"01h"', reset: '"8583h"', page: '"25"', fields: '"11"' }])
+      { r: '<urn:r:1>', name: '"Config register"', address: '"01h"', reset: '"8583h"', page: '"25"', fields: '"11"' }]))
     expect(regs).toEqual([{ id: 'urn:r:1', name: 'Config register', address: '01h', reset: '8583h', fields: 11, description: '', page: 25 }])
   })
 })

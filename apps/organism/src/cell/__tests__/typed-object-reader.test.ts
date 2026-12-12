@@ -6,6 +6,7 @@
  * is `tests/typed-object-reader.integration.test.ts`.
  */
 
+import { solutions } from './support/sparql-bindings.js'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,10 +32,8 @@ function fixtureStore(extra = ''): Store {
   return store
 }
 
-function rows(store: Store, query: string): { rows: Record<string, string>[] } {
-  return {
-    rows: (store.query(query) as Map<string, Term>[]).map((solution) => Object.fromEntries([...solution].map(([k, v]) => [k, v.toString()]))),
-  }
+function rows(store: Store, query: string): Record<string, unknown> {
+  return solutions((store.query(query) as Map<string, Term>[]).map((solution) => Object.fromEntries([...solution].map(([k, v]) => [k, v.toString()]))))
 }
 
 const VOCAB = JSON.parse(readFileSync(join(FIXTURES, 'freud-dreams-workspace.vocab.json'), 'utf8')) as Record<string, unknown>

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { buildInfoModel, type InfoContext, type InfoItem } from '../files-info.js'
 import { datasheetKind } from '../files-kinds/index.js'
-import { readEvidence } from '../files-kinds/registry.js'
+import { readEvidence as readEvidenceBound } from '../files-kinds/registry.js'
+import { ntRows, type NtRow } from './support/sparql-bindings.js'
+
+/** The readers take what `sparql_query` answers (W3C bindings); these tests author N-Triples term rows. */
+const readEvidence = (kinds: Parameters<typeof readEvidenceBound>[0], rows: readonly NtRow[], listRows: readonly NtRow[] = []) => readEvidenceBound(kinds, ntRows(rows) as never, ntRows(listRows) as never)
 
 const file = (id: string, label: string, caption = 'TXT', sizeBytes: number | null = 40): InfoItem =>
   ({ key: `artifact:${id}`, kind: 'artifact', id, label, mimeType: 'text/plain', caption, sizeBytes })

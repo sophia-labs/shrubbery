@@ -6,8 +6,12 @@
 import { describe, expect, it } from 'vitest'
 import { evidenceBadge, needsLook, readDoneSentence } from '@shrubbery/nucleus'
 import { chooseKeyValues, formatParam, productKind, valueDisputed, type RawParam } from '../files-kinds/datasheet.js'
-import { FILE_KINDS, evidenceQuery, listsQuery, readEvidence } from '../files-kinds/index.js'
+import { FILE_KINDS, evidenceQuery, listsQuery, readEvidence as readEvidenceBound } from '../files-kinds/index.js'
 import { paperKind } from './support/paper-kind.js'
+import { ntRows, type NtRow } from './support/sparql-bindings.js'
+
+/** The readers take what `sparql_query` answers (W3C bindings); these tests author N-Triples term rows. */
+const readEvidence = (kinds: Parameters<typeof readEvidenceBound>[0], rows: readonly NtRow[], listRows: readonly NtRow[] = []) => readEvidenceBound(kinds, ntRows(rows) as never, ntRows(listRows) as never)
 
 const param = (name: string, p: Partial<RawParam> = {}): RawParam => ({
   name, order: 0, lower: null, upper: null, typical: null, nominal: null, text: '', unit: '', corroboration: 'medium', flagged: false, ...p,

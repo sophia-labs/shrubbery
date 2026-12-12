@@ -12,6 +12,7 @@ import { namedNode, Store, type Term } from 'oxigraph'
 import { describe, expect, it } from 'vitest'
 import { readBeingRef } from '../being-reader.js'
 import { agentRuns } from '../graph-plan.js'
+import { solutions } from './support/sparql-bindings.js'
 import appRunEvents from './fixtures/graph-plan-run-events-20261020.json'
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../packages/runtime/src/object-view/__tests__/fixtures')
@@ -84,9 +85,8 @@ describe('a being finds its post in the graph', () => {
   store.load('@prefix wf: <http://mnemosyne.dev/workflow#> . <urn:sophia:wf:doc-sleepers#clerk> a wf:AgentNode ; wf:label "Experiment clerk" .', {
     format: 'text/turtle', to_graph_name: namedNode('urn:sophia:wf:doc-sleepers:draft'),
   })
-  const query = async (_graphId: string, sparql: string) => ({
-    rows: (store.query(sparql) as Map<string, Term>[]).map((solution) => Object.fromEntries([...solution].map(([k, v]) => [k, v.toString()]))),
-  })
+  const query = async (_graphId: string, sparql: string) =>
+    solutions((store.query(sparql) as Map<string, Term>[]).map((solution) => Object.fromEntries([...solution].map(([k, v]) => [k, v.toString()]))))
 
   it('names the being by its post and opens the post in its workflow', async () => {
     expect(await readBeingRef(query, 'freud-dreams', 'urn:sophia:agent:agent-62517a586738e5e9')).toEqual({

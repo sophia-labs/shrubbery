@@ -9,6 +9,7 @@
  * contract, quoted where it matters. Where the real cell and this server could differ, the Playwright witness against
  * a real cell is the judge (apps/organism/scripts/files-rudiments-witness.mts, "verification at integration").
  */
+import { solutions, type NtRow } from './sparql-bindings.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
@@ -59,23 +60,6 @@ const DSP = 'https://sophia-labs.ai/ontology/datasheet-parser#'
 const EP = 'https://sophia-labs.ai/ontology/engineering-parameters#'
 const lit = (v: string) => JSON.stringify(v)
 
-/**
- * A SELECT answer as sparql_query gives it since the 2026-12-11 result envelope: W3C SPARQL JSON. The fixture authors its
- * rows as N-Triples term strings (terse); a row already in binding form (an object) is passed through.
- */
-function ntBinding(term: string | Record<string, unknown>): Record<string, unknown> {
-  if (typeof term !== 'string') return term
-  if (term.startsWith('<') && term.endsWith('>')) return { type: 'uri', value: term.slice(1, -1) }
-  if (!term.startsWith('"')) return { type: 'literal', value: term }
-  const close = term.lastIndexOf('"')
-  const rest = term.slice(close + 1)
-  const value = JSON.parse(term.slice(0, close + 1)) as string
-  return rest.startsWith('^^<') ? { type: 'literal', value, datatype: rest.slice(3, -1) } : { type: 'literal', value }
-}
-function solutions(rows: readonly Record<string, string | Record<string, unknown>>[]): Record<string, unknown> {
-  const vars = [...new Set(rows.flatMap(row => Object.keys(row)))]
-  return { resultType: 'solutions', head: { vars }, results: { bindings: rows.map(row => Object.fromEntries(Object.entries(row).map(([name, term]) => [name, ntBinding(term)]))) } }
-}
 const dec = (n: number) => `"${n}"^^<${XSD}decimal>`
 
 export interface FilesContractServerOptions {
@@ -122,7 +106,7 @@ export interface FilesContractServer {
   /** What a document holds (the notes' TipTap JSON) and its revision, as write_document and read_document see it. */
   readonly documentBodies: Map<string, { revision: number; tiptapJson: unknown }>
   /** The rows a page's own queries get: 'editions' (the graph's editions) and 'registers'. */
-  readonly pageRows: Map<string, Record<string, string | Record<string, unknown>>[]>
+  readonly pageRows: Map<string, NtRow[]>
   readonly wires: Map<string, { id: string; sourceDocumentId: string; targetDocumentId: string; targetGraphId: string; predicate: string; bidirectional: boolean }>
   /** Every request the server saw: method, path (with query), and for /mcp the tool name. */
   readonly requests: { method: string; path: string; tool?: string; bytes?: number }[]
@@ -173,7 +157,7 @@ export async function startFilesContractServer(options: FilesContractServerOptio
   const createdBy = new Map<string, string>()
   const evidenceRows = new Map<string, Record<string, string>[]>()
   const documentBodies = new Map<string, { revision: number; tiptapJson: unknown }>()
-  const pageRows = new Map<string, Record<string, string | Record<string, unknown>>[]>()
+  const pageRows = new Map<string, NtRow[]>()
   // The graph's wires, as the cell's tools answer them (get_wires / create_wires / list_wire_predicates / delete type 'wires').
   const wires = new Map<string, { id: string; sourceDocumentId: string; targetDocumentId: string; targetGraphId: string; predicate: string; bidirectional: boolean }>()
   const requests: FilesContractServer['requests'] = []
