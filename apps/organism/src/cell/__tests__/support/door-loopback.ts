@@ -16,10 +16,15 @@
  *
  * Node's fetch has no cookie jar, and a browser does. {@link cookieJarFetch} is that jar and the same-origin headers
  * a browser adds: a stand-in for the browser, not for the server under test.
+ *
+ * For a real browser, `start({ tls })` serves HTTPS and WSS, as the door does: a browser keeps the `Secure`,
+ * `__Host-` session cookie only from a secure origin (WebKit refuses it on plain-http loopback). `pages` are HTML
+ * documents this server answers on its own origin, as the door serves the app on the host it signs in on.
  */
 
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 
@@ -52,13 +57,17 @@ export class DoorLoopback {
   closeNextWith: number[] = []
   /** What `/auth/token` has issued, newest last. */
   readonly issued: string[] = []
+  /** HTML documents answered on this server's own origin by path (`GET`), for a real browser's page. */
+  readonly pages = new Map<string, string>()
   private readonly sessions = new Map<string, { sub: string; sid: string; revoked: boolean }>()
   private readonly live = new Set<string>()
   private server: Server | undefined
   private wss: WebSocketServer | undefined
 
-  async start(): Promise<void> {
-    const server = createServer((request, response) => { void this.handle(request, response) })
+  /** `tls`: serve HTTPS and WSS with this key and certificate (PEM), for a real browser; plain HTTP without. */
+  async start(options: { readonly tls?: { readonly key: string; readonly cert: string } } = {}): Promise<void> {
+    const handler = (request: IncomingMessage, response: ServerResponse): void => { void this.handle(request, response) }
+    const server: Server = options.tls ? createTlsServer({ key: options.tls.key, cert: options.tls.cert }, handler) : createServer(handler)
     const wss = new WebSocketServer({
       noServer: true,
       handleProtocols: protocols => {
@@ -87,7 +96,7 @@ export class DoorLoopback {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     this.server = server
     this.wss = wss
-    this.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    this.base = `${options.tls ? 'https' : 'http'}://127.0.0.1:${(server.address() as AddressInfo).port}`
   }
 
   async stop(): Promise<void> {
@@ -202,6 +211,13 @@ export class DoorLoopback {
       if (session) session.revoked = true
       response.writeHead(204, { 'set-cookie': clearCookie })
       response.end()
+      return
+    }
+
+    const page = request.method === 'GET' ? this.pages.get(url.pathname) : undefined
+    if (page !== undefined) {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      response.end(page)
       return
     }
 
