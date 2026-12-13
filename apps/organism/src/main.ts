@@ -632,6 +632,7 @@ import { resolveHostedEntry, type HostedEntry } from './cell/hosted-entry-route.
 import {
   confirmedStarterPreference,
   readCapturedHostedDirectory,
+  signInKey,
   startHostedStarter,
   type HostedStarterStartup,
   type StarterStartupPreference,
@@ -906,14 +907,6 @@ function hostedSessionContractOptions(): Pick<HostedGatewayContractOptions, 'soc
     activity: pageActivity,
     onWake: (reason, waiting) => wakeLine().set(reason, waiting),
   }
-}
-
-/**
- * What names "the same sign-in" for work that must be dropped when the person changes: the session id on the cloud-4
- * session (its bearer is renewed every ten minutes and is not a sign-in change), the token itself on Cognito.
- */
-function authEpoch(auth: { token(): string | undefined; epoch?(): string }): string | undefined {
-  return auth.epoch ? auth.epoch() : auth.token()
 }
 
 /**
@@ -13174,9 +13167,9 @@ async function startHostedGardenTour(): Promise<void> {
   if (deploymentConfig.mode !== 'hosted' || !contract) throw new Error('The hosted Garden tour is unavailable in this session.')
   await contract.auth.whenReady?.()
   const subject = contract.auth.userId()
-  const token = authEpoch(contract.auth)
+  const token = signInKey(contract.auth)
   const isCurrent = (): boolean => Boolean(subject && token)
-    && subject === contract.auth.userId() && token === authEpoch(contract.auth)
+    && subject === contract.auth.userId() && token === signInKey(contract.auth)
     && hostedGatewayContract === contract
   const ensureCurrent = (): void => {
     if (!isCurrent()) throw new Error('The account or session changed. Return to Garden Home before starting a tour; any already saved workspace is retained.')
@@ -13218,11 +13211,11 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
     ...(deploymentConfig.mode === 'hosted' && hostedGatewayContract ? { startOnboarding: startHostedGardenTour } : {}),
     async load(): Promise<OrganismGardenHomeSnapshot> {
       const subject = contract.auth.userId()
-      const token = authEpoch(contract.auth)
+      const token = signInKey(contract.auth)
       const gateway = hostedGatewayContract
       const ensureCurrent = (): void => {
         if (deploymentConfig.mode === 'hosted' && (gateway !== hostedGatewayContract
-          || subject !== contract.auth.userId() || token !== authEpoch(contract.auth) || !contract.auth.isAuthenticated())) {
+          || subject !== contract.auth.userId() || token !== signInKey(contract.auth) || !contract.auth.isAuthenticated())) {
           throw new Error('The account or session changed while loading Workspaces.')
         }
       }
@@ -13525,10 +13518,10 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
   if (!hostedGatewayContract) throw new Error('Hosted gateway contract is unavailable')
   const contract = hostedGatewayContract
   const subject = contract.auth.userId()
-  const token = authEpoch(contract.auth)
+  const token = signInKey(contract.auth)
   const readId = ++hostedDirectoryReadId
   const isCurrent = (): boolean => contract === hostedGatewayContract && contract.auth.isAuthenticated()
-    && subject === contract.auth.userId() && token === authEpoch(contract.auth) && readId === hostedDirectoryReadId
+    && subject === contract.auth.userId() && token === signInKey(contract.auth) && readId === hostedDirectoryReadId
   const ensureCurrent = (): void => {
     if (readId !== hostedDirectoryReadId) throw new Error('Workspace directory refresh was superseded by a newer request.')
     if (!isCurrent()) throw new Error('The account or session changed while loading Workspaces.')

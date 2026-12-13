@@ -59,10 +59,11 @@ export async function readCapturedHostedDirectory(options: {
 }
 
 /**
- * What names one sign-in: the session id on the cloud-4 session (its bearer is renewed every ten minutes, which is not
- * a new sign-in), the token on Cognito.
+ * What names one sign-in, for work that must be dropped when the person changes: the session id on the cloud-4 session
+ * (its bearer is renewed every ten minutes, which is not a new sign-in), the token on Cognito. The one definition: the
+ * starter here and main.ts's directory, Home and tour reads all ask it.
  */
-function signInKey(auth: AuthProvider & { epoch?(): string }): string | undefined {
+export function signInKey(auth: Pick<AuthProvider, 'token'> & { epoch?(): string }): string | undefined {
   return auth.epoch ? auth.epoch() : auth.token()
 }
 

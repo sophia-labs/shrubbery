@@ -8,7 +8,7 @@ import { detectOrganismAppRoute } from '../app-routes.js'
 import { gardenGraphLocation } from '../garden-home-route.js'
 import { mountGardenHomeRoute } from '../garden-home-route.js'
 import { resolveHostedEntry } from '../hosted-entry-route.js'
-import { confirmedStarterPreference, type StarterStartupPreference } from '../new-user-starter-startup.js'
+import { confirmedStarterPreference, signInKey, type StarterStartupPreference } from '../new-user-starter-startup.js'
 import type { GatewayGraphInfo } from '../gateway-transport.js'
 import { graphRefOwner, localGraphKey, parseLocalGraphKey } from '@shrubbery/source/graph-ref'
 
@@ -99,20 +99,52 @@ describe('actual hosted starter selection caller', () => {
 })
 
 describe('actual guarded directory publication and completion consumers', () => {
-  function directoryCaller() {
+  // `session`: the cloud-4 session's auth, whose bearer is renewed every ten minutes under one session id (`epoch`).
+  function directoryCaller(options: { session?: boolean } = {}) {
     let token = 'captured'
+    let epoch = 'session-1'
     const gateway = { adoptGraphDirectory: vi.fn(), bindGraphOwner: vi.fn() }
-    const contract = { auth: { userId: () => 'native', token: () => token, isAuthenticated: () => true }, gateway,
+    const auth = { userId: () => 'native', token: () => token, isAuthenticated: () => true,
+      ...(options.session ? { epoch: () => epoch } : {}) }
+    const contract = { auth, gateway,
       sourceMirror: { openGraphLifecycle: vi.fn(async () => ({ records: () => [] })), rest: { graphs: vi.fn(async () => []) } } }
     const context = {
+      // main's own module-scope helper, imported by main.ts from the starter module.
+      signInKey,
       hostedGatewayContract: contract, deploymentConfig: { mode: 'hosted', gatewayBaseUrl: 'https://gateway.test' },
       hostedGraphs: [oldRow], hostedGraphsStatus: 'ready', hostedGraphsError: '', store: null,
       hostedDirectoryReadId: 0,
       readCapturedHostedDirectory: vi.fn(async () => [row]), mergeHostedWorkspaceCreations: (rows: unknown) => rows,
       rerenderCurrentSource: vi.fn(),
     }
-    return { context, contract, invoke: actualFunction('refreshHostedGraphs', context), switchToken: () => { token = 'new-token' } }
+    return { context, contract, invoke: actualFunction('refreshHostedGraphs', context),
+      switchToken: () => { token = 'new-token' }, newSession: () => { epoch = 'session-2'; token = 'session-2-token' } }
   }
+
+  it('on the cloud-4 session, a bearer renewed during the read is the same sign-in: the directory is published', async () => {
+    const test = directoryCaller({ session: true })
+    const read = deferred<GatewayGraphInfo[]>()
+    test.context.readCapturedHostedDirectory.mockImplementation(() => read.promise)
+    const pending = test.invoke(false)
+    test.switchToken()
+    read.resolve([row])
+    await pending
+    expect(test.contract.gateway.adoptGraphDirectory).toHaveBeenCalledExactlyOnceWith([row])
+    expect(test.context.hostedGraphs).toEqual([row])
+  })
+
+  it('on the cloud-4 session, a new session during the read is a new sign-in: nothing is published', async () => {
+    const test = directoryCaller({ session: true })
+    const read = deferred<GatewayGraphInfo[]>()
+    test.context.readCapturedHostedDirectory.mockImplementation(() => read.promise)
+    const pending = test.invoke(false)
+    const refused = expect(pending).rejects.toThrow('changed')
+    test.newSession()
+    read.resolve([row])
+    await refused
+    expect(test.contract.gateway.adoptGraphDirectory).not.toHaveBeenCalled()
+    expect(test.context.hostedGraphs).toEqual([oldRow])
+  })
 
   it('adopts a complete current directory once without making per-row permanent bindings', async () => {
     const test = directoryCaller()
