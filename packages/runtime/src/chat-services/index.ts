@@ -52,6 +52,8 @@ export {
 // The agent core's chat: Vehicle's ride protocol v2 through a self-hosted gardend (`/services/vehicle`).
 export {
   makeRideChatService,
+  purgeRideChatState,
+  parseVoices,
   personText,
   RideFailure,
   transcriptToMessages,

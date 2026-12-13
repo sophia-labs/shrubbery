@@ -19,6 +19,16 @@
  */
 export { installLocale, setLanguage, LocaleController } from './locale.js'
 export {
+  ACTIVITY_HEADER,
+  BACKGROUND_ACTIVITY,
+  installPollGate,
+  pollAllowed,
+  pollIntervalMs,
+  setPollInterval,
+  POLL_FLOOR_MS,
+  type PollGate,
+} from './activity/poll-gate.js'
+export {
   renderWorkspace,
   renderWorkspaceTemplate,
   workspaceSurfaceReady,
@@ -588,6 +598,8 @@ export {
   type SessionAggregates,
   type CreateSessionRow,
   makeRideChatService,
+  purgeRideChatState,
+  parseVoices,
   type RideChatServiceOptions,
 } from './chat-services/index.js'
 

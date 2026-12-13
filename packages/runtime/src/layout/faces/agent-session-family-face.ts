@@ -7,6 +7,7 @@
  * digests, or body identifiers. The face owns a one-second refresh cadence over
  * one retained store, matching `stat.scalar`'s live-Surface discipline.
  */
+import { setPollInterval } from '../../activity/poll-gate.js'
 import type { StoreState } from '@shrubbery/nucleus'
 import type { ResourceLocator, ViewDescriptor } from '@shrubbery/nucleus/layout'
 import {
@@ -585,7 +586,8 @@ export function createAgentSessionFamilyFace(): FaceRegistration {
         if (!disposed) await handle.store.refresh()
       }
       await refresh()
-      if (!disposed) timer = setInterval(() => void refresh(), AGENT_SESSION_FAMILY_REFRESH_MS)
+      // a poll: skipped while the page's gate says no one is looking, and never faster than the gate's floor
+      if (!disposed) timer = setPollInterval(() => void refresh(), AGENT_SESSION_FAMILY_REFRESH_MS)
 
       const faceView: FaceView = {
         focus() {

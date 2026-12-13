@@ -56,6 +56,8 @@ const SUITES = [
   // The tree is the cell's workspace: writes made elsewhere show without a reload, on a graph past source_pull's
   // capacity too, and a reload never draws an older tree after a newer one (Sophia.app, `drama`, 2026-12-09).
   { name: 'sidebar-truth', filter: '@shrubbery/organism', script: 'test:sidebar-truth', engines: ['chromium', 'webkit'] },
+  // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.
+  { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [

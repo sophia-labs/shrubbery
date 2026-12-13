@@ -17,6 +17,7 @@ import {
   routeLocally,
   type RoomMirrorState,
 } from '../room-mirror.js'
+import { installPollGate } from '@shrubbery/runtime'
 
 const GRAPH = 'room-fixture'
 const CUENTAS = roomGraphIri(GRAPH, 'projection:cuentas')
@@ -46,6 +47,8 @@ function chamberNt(): string {
 interface Fixture {
   readonly mirror: RoomMirror
   readonly dumps: string[]
+  /** for each dump, whether it was marked background (no person waits on it) */
+  readonly marks: boolean[]
   readonly remoteQueries: string[]
   readonly states: RoomMirrorState[]
   setStatus(status: string): void
@@ -54,6 +57,7 @@ interface Fixture {
 function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryRoomMirrorStorage } = {}): Fixture {
   let status = 'open'
   const dumps: string[] = []
+  const marks: boolean[] = []
   const remoteQueries: string[] = []
   const states: RoomMirrorState[] = []
   const liveRest = {
@@ -71,15 +75,16 @@ function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryR
     pollMs: options.pollMs ?? 0,
     onChange: (_graphId, state) => { states.push(state) },
     dumper: {
-      async dump(_graphId, sourceGraphIri) {
+      async dump(_graphId, sourceGraphIri, options) {
         dumps.push(sourceGraphIri)
+        marks.push(options?.background === true)
         if (sourceGraphIri === CUENTAS) return { data: cuentasNt(status) }
         if (sourceGraphIri === CHAMBER) return { data: chamberNt() }
         return { data: '' }
       },
     },
   })
-  return { mirror, dumps, remoteQueries, states, setStatus: (next) => { status = next } }
+  return { mirror, dumps, marks, remoteQueries, states, setStatus: (next) => { status = next } }
 }
 
 describe('room mirror: the declared room', () => {
@@ -240,6 +245,30 @@ describe('room mirror: sync, local reads, honest fall-through', () => {
       setVisibility('visible')
       await vi.waitFor(async () => expect(await statusOf(mirror)).toBe('blocked'))
       mirror.closeAll()
+    })
+
+    // cloud-4 runaway-hazards.md C4: a Despacho room left on a screen re-read its graphs every minute for ever, and each re-read
+    // was a request the engine counted as someone using the graph
+    it('marks the periodic re-read background, and stops it while the page\'s poll gate says no one is looking', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      let open = true
+      const restore = installPollGate({ allowed: () => open })
+      try {
+        const { mirror, dumps, marks } = fixture({ pollMs: 1000 })
+        await mirror.ensureOpen(GRAPH)
+        const opened = marks.length
+        expect(opened).toBeGreaterThan(0)
+        expect(marks.every(m => !m), 'opening the room is the person\'s own read').toBe(true)
+        await vi.advanceTimersByTimeAsync(1000)
+        await vi.waitFor(() => expect(marks.length).toBeGreaterThan(opened))
+        expect(marks.slice(opened).every(Boolean), 'the re-read is marked background').toBe(true)
+        open = false // hidden, or no input for a few minutes
+        await vi.waitFor(() => expect(marks.length % opened).toBe(0)) // let the tick's dumps finish
+        const seen = dumps.length
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(dumps.length, 'a gated page must not re-read').toBe(seen)
+        mirror.closeAll()
+      } finally { restore() }
     })
   })
 

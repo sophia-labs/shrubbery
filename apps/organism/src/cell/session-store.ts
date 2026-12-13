@@ -28,6 +28,7 @@
  * config would mask corruption.
  */
 
+import { pageActivity } from './page-activity.js'
 import {
   GARDEN_DEFAULT,
   isNoWorkspaceNodeError,
@@ -583,8 +584,10 @@ export function createSessionStore<C extends CellContract>(opts: SessionStoreOpt
 
   const startPoll = (intervalMs: number): (() => void) => {
     stopPoll()
+    // `pageActivity.isAsleep()` is true only in the hosted cloud-4 app, for a page hidden a while or left idle
+    // (edge.md B1, B2): its config poll would hold the graph awake for nobody. False everywhere else.
     const hidden = (): boolean =>
-      typeof document !== 'undefined' && document.visibilityState === 'hidden'
+      (typeof document !== 'undefined' && document.visibilityState === 'hidden') || pageActivity.isAsleep()
     // A page nobody can see has no use for a config poll (WKWebView keeps
     // timers running in the background). Skip ticks while hidden and make up
     // for it with one read the moment the page is visible again.
@@ -596,7 +599,11 @@ export function createSessionStore<C extends CellContract>(opts: SessionStoreOpt
         if (!hidden()) void refresh('poll')
       }
       document.addEventListener('visibilitychange', onVisibility)
-      stopVisibilityWatch = () => document.removeEventListener('visibilitychange', onVisibility)
+      const stopWake = pageActivity.onChange(state => { if (state === 'awake') void refresh('poll') })
+      stopVisibilityWatch = () => {
+        document.removeEventListener('visibilitychange', onVisibility)
+        stopWake()
+      }
     }
     return stopPoll
   }

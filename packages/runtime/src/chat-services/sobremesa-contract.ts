@@ -27,11 +27,12 @@ import {
   BALANCE_PATH,
   CHAT_SEEDS_PATH,
   CHAT_SESSIONS_PATH,
+  HOSTED_VOICE_CATALOGUE_SCHEMA,
   VOICE_CATALOGUE_PATH,
   VOICE_CATALOGUE_SCHEMA,
 } from './sobremesa-paths.js'
 
-export { BALANCE_PATH, CHAT_SEEDS_PATH, CHAT_SESSIONS_PATH, VOICE_CATALOGUE_PATH, VOICE_CATALOGUE_SCHEMA }
+export { BALANCE_PATH, CHAT_SEEDS_PATH, CHAT_SESSIONS_PATH, HOSTED_VOICE_CATALOGUE_SCHEMA, VOICE_CATALOGUE_PATH, VOICE_CATALOGUE_SCHEMA }
 
 // ── routes ──
 
@@ -117,7 +118,8 @@ function voiceName(name: unknown, id: string): string {
  */
 export function parseCatalogue(body: unknown): ChatCatalogue | null {
   const root = asRecord(body)
-  if (root.schema !== VOICE_CATALOGUE_SCHEMA || root.stale === true || !Array.isArray(root.models)) return null
+  const known = root.schema === VOICE_CATALOGUE_SCHEMA || root.schema === HOSTED_VOICE_CATALOGUE_SCHEMA
+  if (!known || root.stale === true || !Array.isArray(root.models)) return null
   const houseAdmissible = asRecord(root.houseDefault).admissible !== false
   const seen = new Set<string>()
   const voices: ChatModelOption[] = []
@@ -131,6 +133,9 @@ export function parseCatalogue(body: unknown): ChatCatalogue | null {
     const tools = typeof row.tools === 'boolean' ? row.tools : null
     const house = row.houseDefault === true && houseAdmissible
     const unpriced = priceIn === null || priceOut === null
+    // The cloud-4 door says per row whether this account's plan may use the voice (`allowed`); one it may not is listed,
+    // never offered (the conversation would be refused 403 `model_not_allowed`).
+    const refused = row.allowed === false
     const note = [house ? HOUSE_NOTE : '', row.tiered === true ? TIERED_NOTE : ''].filter(Boolean).join(' · ')
     voices.push({
       id,
@@ -141,12 +146,14 @@ export function parseCatalogue(body: unknown): ChatCatalogue | null {
       priceOutPerMTok: priceOut,
       contextLength: finite(row.contextLength),
       supportsTools: tools,
-      ...(unpriced || tools === false
+      ...(unpriced || tools === false || refused
         ? {
           disabled: true,
           disabledReason: unpriced
             ? 'No price is listed for this voice, so it cannot be offered.'
-            : 'This voice cannot use tools.',
+            : refused
+              ? 'This voice is not part of your plan.'
+              : 'This voice cannot use tools.',
         }
         : {}),
     })
@@ -410,10 +417,17 @@ export function parseBalance(body: unknown, userId: string): BalanceRead | null 
   if (typeof balance !== 'number' || !Number.isSafeInteger(balance)) return null
   if (typeof row.initialized !== 'boolean') return null
   const facts = parseCreditsFacts(row)
+  // Sirin's gateway says `can_make_requests`. The cloud-4 door (`cloudflare/door/src/money/http.mjs` balanceRoute) says what is
+  // free of holds instead (`availableMicroUsd`): with nothing available every request is refused; with something, whether a
+  // request is admitted depends on the voice, which the note predicts from its price, so it is not said here.
+  const available = row.availableMicroUsd
+  const canMakeRequests = typeof row.can_make_requests === 'boolean'
+    ? row.can_make_requests
+    : typeof available === 'number' && Number.isSafeInteger(available) && available <= 0 ? false : null
   return {
     initialized: row.initialized,
     balanceMicroUsd: balance,
-    canMakeRequests: typeof row.can_make_requests === 'boolean' ? row.can_make_requests : null,
+    canMakeRequests,
     ...(facts ? { facts } : {}),
   }
 }

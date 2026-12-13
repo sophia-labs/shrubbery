@@ -35,6 +35,9 @@ import {
   type ControlSharingState,
 } from '@shrubbery/source/access-control'
 import { ownerPrincipal } from '@shrubbery/source/graph-ref'
+// the mark the cloud-4 door reads (runtime's poll-gate.ts ACTIVITY_HEADER / BACKGROUND_ACTIVITY; spelled here to keep this module light)
+const ACTIVITY_HEADER = 'x-sophia-activity'
+const BACKGROUND_ACTIVITY = 'background'
 import type { MnWorkspaceLifetimeState } from '@shrubbery/components'
 
 export type GatewayGraphRole = 'viewer' | 'editor' | 'owner'
@@ -119,10 +122,21 @@ export interface GatewayTransportOptions {
   /** Activation polling cadence. Defaults to 500ms; zero is useful in tests. */
   readonly activationPollIntervalMs?: number
   /**
+   * A cold graph is being woken: true when the first `graph_activating` answer arrives, false when the wait ends
+   * (ready, failed or timed out). Drives the quiet "Waking your garden" line; never an error.
+   */
+  readonly onWaking?: (waking: boolean) => void
+  /**
    * Route every graph call to this owner (`user:<sub>`): the transport for another account's graphs, one per owner
    * (see `forOwner`). Unset, a graph id routes through the account's directory, the account's own graph first.
    */
   readonly routeOwner?: string
+  /**
+   * The front door answers every unqualified `/g/{graph}/...` with 404 (`route_not_carried`). When set, a graph the
+   * directory has not yet listed (a fresh reload, before `GET /graphs` answers) routes to the account's own
+   * `/o/user:<sub>/g/{graph}`, which is where an unknown graph of this account lives.
+   */
+  readonly ownerlessRoutesGone?: boolean
 }
 
 function apiKeyInteger(value: unknown): number | null {
@@ -607,6 +621,10 @@ export class GatewayTransport {
     if (owner === null) {
       throw new Error(`Gateway graph id '${graphId}' is ambiguous across owners`)
     }
+    if (owner === undefined && this.options.ownerlessRoutesGone) {
+      const sub = this.options.auth.userId()
+      if (sub) return accessUserPrincipal(ownerPrincipal(sub))
+    }
     return owner
   }
 
@@ -770,12 +788,14 @@ export class GatewayTransport {
     )
   }
 
+  /** `background`: no person waits on this call (a poll); the hosted cell answers 503 graph_asleep rather than wake a sleeping graph. */
   async toolsCall(
     graphId: string,
     name: string,
     args: Readonly<Record<string, unknown>>,
+    options: { readonly background?: boolean } = {},
   ): Promise<GatewayMcpResult> {
-    return this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name)
+    return this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name, options.background ? { [ACTIVITY_HEADER]: BACKGROUND_ACTIVITY } : undefined)
   }
 
   /** The cell's advertised MCP tool surface (`tools/list`) for one graph. */
@@ -794,6 +814,7 @@ export class GatewayTransport {
     method: 'tools/call' | 'tools/list',
     params: Readonly<Record<string, unknown>>,
     name: string,
+    extraHeaders?: Readonly<Record<string, string>>,
   ): Promise<GatewayMcpResult> {
     const url = `${this.graphBaseUrl(graphId)}/mcp`
     const request = {
@@ -802,7 +823,7 @@ export class GatewayTransport {
       method,
       params,
     }
-    let rawResponse = await this.requestJson('POST', url, request)
+    let rawResponse = await this.requestJson('POST', url, request, extraHeaders)
     for (let activationRound = 0; ; activationRound += 1) {
       const activation = activationEnvelope(rawResponse)
       if (!activation) break
@@ -812,7 +833,7 @@ export class GatewayTransport {
         )
       }
       await this.waitForActivation(activation)
-      rawResponse = await this.requestJson('POST', url, request)
+      rawResponse = await this.requestJson('POST', url, request, extraHeaders)
     }
     if (!rawResponse || typeof rawResponse !== 'object' || Array.isArray(rawResponse)) {
       throw new Error(`Gateway MCP response for ${name} is not a JSON-RPC object`)
@@ -951,6 +972,21 @@ export class GatewayTransport {
     const timeoutMs = this.options.activationTimeoutMs ?? 90_000
     const intervalMs = this.options.activationPollIntervalMs ?? 500
     const deadline = Date.now() + timeoutMs
+    this.options.onWaking?.(true)
+    try {
+      await this.pollActivation(activation, poll, deadline, timeoutMs, intervalMs)
+    } finally {
+      this.options.onWaking?.(false)
+    }
+  }
+
+  private async pollActivation(
+    activation: GatewayActivationEnvelope,
+    poll: URL,
+    deadline: number,
+    timeoutMs: number,
+    intervalMs: number,
+  ): Promise<void> {
     while (true) {
       const record = activationRecord(
         await this.requestJson('GET', poll.toString()),
@@ -1065,12 +1101,13 @@ export class GatewayTransport {
     }
   }
 
-  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<unknown> {
+  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>): Promise<unknown> {
     await this.options.auth.whenReady()
     const token = this.options.auth.token()
     if (!token) throw new Error(`Gateway ${method} ${url}: authentication token is unavailable`)
 
     const headers: Record<string, string> = {
+      ...extraHeaders,
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     }

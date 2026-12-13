@@ -42,6 +42,7 @@ import {
 } from './gateway-transport.js'
 import {
   GatewayCrdtBackend,
+  type GatewayCrdtOptions,
   type GatewayWebSocketCtor,
 } from './gateway-crdt-backend.js'
 import { GatewayProviderSecretStore } from './gateway-provider-secret-store.js'
@@ -231,16 +232,17 @@ export class HostedGatewaySalienceService implements SalienceService {
 export class HostedGatewayMcpClient {
   constructor(private readonly gateway: GatewayTransport) {}
 
-  async toolsCall(name: string, args: Record<string, unknown>): Promise<GatewayMcpResult> {
+  async toolsCall(name: string, args: Record<string, unknown>, options: { readonly background?: boolean } = {}): Promise<GatewayMcpResult> {
     const graphId = typeof args.graphId === 'string' ? args.graphId.trim() : ''
     if (!graphId) {
       throw new Error(`HostedGatewayMcpClient.${name}(): graphId is required`)
     }
-    return this.gateway.toolsCall(graphId, name, args)
+    return this.gateway.toolsCall(graphId, name, args, options)
   }
 
-  async callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> {
-    const result = await this.toolsCall(name, { ...args })
+  /** `background`: a poll no person waits on (the room mirror's re-read); see GatewayTransport.toolsCall. */
+  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: { readonly background?: boolean } = {}): Promise<unknown> {
+    const result = await this.toolsCall(name, { ...args }, options)
     if (result.structuredContent !== undefined) return result.structuredContent
     const text = gatewayMcpText(result)
     return text ? JSON.parse(text) as unknown : undefined
@@ -261,6 +263,12 @@ export interface HostedGatewayContractOptions {
   readonly fetch?: GatewayTransportOptions['fetch']
   readonly WebSocketPolyfill?: GatewayWebSocketCtor
   readonly crdtResyncInterval?: number
+  /** `subprotocol` on the cloud-4 front door (`bearer.<token>`); `query` (default) on the Sirin gateway. */
+  readonly socketAuth?: GatewayCrdtOptions['socketAuth']
+  /** Sockets close while the page sleeps and reopen when it wakes (cloud-4 edge.md B1, B2). */
+  readonly activity?: GatewayCrdtOptions['activity']
+  /** A graph is waking (an activation poll, a 4503 close, a socket reopening) or has stopped. */
+  readonly onWake?: GatewayCrdtOptions['onWake']
   readonly confirmPresenter?: ConfirmPresenter
   readonly documentActivationStorage?: DocumentActivationStorage
   /**
@@ -270,6 +278,8 @@ export interface HostedGatewayContractOptions {
    * never creates or deletes graphs (creates are always the account's own).
    */
   readonly routeOwner?: string
+  /** The cloud-4 front door has no unqualified `/g/{graph}` routes; see `GatewayTransportOptions.ownerlessRoutesGone`. */
+  readonly ownerlessRoutesGone?: boolean
   /** Navigation hint storage; defaults to the browser's localStorage. */
   readonly navigationStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   /** The offline mirror store; defaults to IndexedDB (one store for every owner: keys keep them apart). */
@@ -286,7 +296,7 @@ export interface HostedGatewayContract extends ShrubberyContract {
    * mirror routing (MO object-face integration spec, WS1 §6.2.4), mirroring
    * `GardendContract.rawMcp`'s own doc comment.
    */
-  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> }
+  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }
   readonly providerSecrets: ProviderSecretStore
   readonly documentActivation: DocumentActivationManager
   readonly sourceMirror: SourceMirrorRuntime
@@ -304,6 +314,8 @@ export function createHostedGatewayContract(
     auth: options.auth,
     fetch: options.fetch,
     ...(options.routeOwner ? { routeOwner: options.routeOwner } : {}),
+    ...(options.ownerlessRoutesGone ? { ownerlessRoutesGone: true } : {}),
+    ...(options.onWake ? { onWaking: (waking: boolean) => options.onWake!('activation', waking) } : {}),
   })
   const routeOwner = gateway.routeOwner
   const graphKey = (graphId: string): string => routeOwner
@@ -369,6 +381,9 @@ export function createHostedGatewayContract(
       auth: options.auth,
       WebSocketPolyfill: options.WebSocketPolyfill,
       resyncInterval: options.crdtResyncInterval,
+      ...(options.socketAuth ? { socketAuth: options.socketAuth } : {}),
+      ...(options.activity ? { activity: options.activity } : {}),
+      ...(options.onWake ? { onWake: options.onWake } : {}),
       documentActivation,
       fetchWorkspaceSnapshot: graphId => gateway.workspaceSnapshot(graphId),
     }),

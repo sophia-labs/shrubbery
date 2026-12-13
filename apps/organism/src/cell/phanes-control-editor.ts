@@ -17,6 +17,7 @@ import {
 } from './phanes-control-api.js'
 import { icon, iconStyles } from '@shrubbery/components'
 import { registerRenderableComponentTags } from '@shrubbery/nucleus'
+import { setPollInterval } from '@shrubbery/runtime'
 
 type EditorMode = 'operations' | 'copy' | 'flow-json' | 'channels'
 
@@ -408,7 +409,8 @@ export class MnPhanesControlEditor extends LitElement {
     if (this.api && this.loadedFromApi !== this.api) {
       this.scheduleLoad(this.api)
     }
-    this.operationsPoll = setInterval(() => {
+    // a poll: skipped while the page's gate says no one is looking (hosted), never faster than its floor
+    this.operationsPoll = setPollInterval(() => {
       if (this.mode === 'operations' && !this.saving) void this.refreshOperations()
     }, 5_000)
   }

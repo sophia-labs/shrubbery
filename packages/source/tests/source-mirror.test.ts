@@ -184,6 +184,34 @@ describe('SourceMirrorManager', () => {
     expect(cold.bundle()).toMatchObject({ provisional: true, documents: [] })
   })
 
+  it('a graph this client just created adopts the authority\'s incarnation on its first pull, but a known graph still fences on a recreation', async () => {
+    // The authority answers as the cell does: a pull naming another incarnation is refused as stale.
+    class Authority extends Transport {
+      async pull(_graphId?: string, expected?: string): Promise<SourceBundle> {
+        if (expected && expected !== this.nextBundle.graphIncarnation) {
+          throw new Error(`Gateway MCP error for source_pull: stale graph incarnation for graph-a: expected ${expected}, actual ${this.nextBundle.graphIncarnation}`)
+        }
+        return this.nextBundle
+      }
+    }
+    const storage = new MemorySourceMirrorStorage()
+    const authority = new Authority()
+    authority.nextBundle = bundle('epoch-1', 'engine-minted')
+    const created = manager(storage, authority)
+    await created.open()
+    await created.bootstrap(await createProvisionalSourceBundle({
+      graphId: 'graph-a', graphIncarnation: '11111111-1111-4111-8111-111111111111',
+      workspaceUpdateBase64: Buffer.from([0, 0]).toString('base64'), now: 50,
+    }))
+    await created.pull()
+    expect(created.get()).toMatchObject({ phase: 'complete', fenced: false, graphIncarnation: 'engine-minted', epoch: 'epoch-1' })
+
+    // Now known: the graph is deleted and recreated under another incarnation while we were away.
+    authority.nextBundle = bundle('epoch-1', 'recreated')
+    await expect(created.pull()).rejects.toThrow(/stale graph incarnation/)
+    expect(created.get().graphIncarnation).toBe('engine-minted')
+  })
+
   it('commits a verified complete epoch and cold-reopens it without transport', async () => {
     const storage = new MemorySourceMirrorStorage()
     const transport = new Transport()

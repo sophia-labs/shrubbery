@@ -25,6 +25,21 @@ describe('Organism deployment config', () => {
     })
   })
 
+  it('signs in on the page\'s own origin under VITE_AUTH=session, and refuses an auth base anywhere else', () => {
+    expect(resolveOrganismDeploymentConfig({
+      VITE_GATEWAY_BASE_URL: 'https://api.gateway.test/',
+      VITE_AUTH: 'session',
+    })).toEqual({ mode: 'hosted', gatewayBaseUrl: 'https://api.gateway.test', session: { base: '' } })
+    // the sign-in routes are web-host routes of the door: never the API host, never another origin
+    for (const base of ['https://api.gateway.test', 'https://elsewhere.test']) {
+      expect(() => resolveOrganismDeploymentConfig({
+        VITE_GATEWAY_BASE_URL: 'https://api.gateway.test',
+        VITE_AUTH: 'session',
+        VITE_AUTH_BASE_URL: base,
+      })).toThrow('VITE_AUTH_BASE_URL is not supported')
+    }
+  })
+
   it('selects an explicit accessible graph, then a running graph, then any graph', () => {
     const graphs = [
       { graphId: 'stopped', title: 'Stopped', role: 'owner' as const, cellState: 'stopped' as const },

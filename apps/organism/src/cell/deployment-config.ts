@@ -7,6 +7,13 @@ export interface OrganismDeploymentEnvironment {
   readonly VITE_COGNITO_USER_POOL_ID?: string
   /** Non-secret subject used only with the Vite server-side service proxy. */
   readonly VITE_CLOUD2_SERVICE_PROXY_SUBJECT?: string
+  /**
+   * `session`: the cloud-4 front door's cookie session and emailed sign-in (no Cognito). Anything else, or
+   * unset: Cognito, as before. The cloud-4 SPA build sets this and `VITE_GATEWAY_BASE_URL`.
+   */
+  readonly VITE_AUTH?: string
+  /** Refused when set: the `/auth/*` routes of `VITE_AUTH=session` are always on this page's own origin (the web host). */
+  readonly VITE_AUTH_BASE_URL?: string
 }
 
 export interface PlaygroundDeploymentConfig {
@@ -16,11 +23,14 @@ export interface PlaygroundDeploymentConfig {
 export interface HostedDeploymentConfig {
   readonly mode: 'hosted'
   readonly gatewayBaseUrl: string
-  readonly cognito: {
+  /** Cognito sign-in (the Sirin deployment). Absent when `session` is. */
+  readonly cognito?: {
     readonly region: string
     readonly clientId: string
     readonly userPoolId?: string
   }
+  /** The cloud-4 front door's session (emailed link or code, a cookie, a ten-minute bearer). Absent when `cognito` is. */
+  readonly session?: { readonly base: string }
   readonly devServiceProxySubject?: string
 }
 
@@ -38,6 +48,16 @@ export function resolveOrganismDeploymentConfig(
   if (!gatewayBaseUrl) return { mode: 'playground' }
   if (!/^https?:\/\//.test(gatewayBaseUrl)) {
     throw new Error('VITE_GATEWAY_BASE_URL must be an absolute http(s) URL')
+  }
+
+  if (trimmed(environment.VITE_AUTH).toLowerCase() === 'session') {
+    // The sign-in routes (`/auth/email`, `/auth/code`, `/auth/token`, `/auth/logout`) are web-host routes of the front door
+    // (`cloudflare/door/src/routes.mjs`, host 'web'): the API host answers them 404, they carry no CORS, and the session
+    // cookie is `__Host-`, bound to the page's own host. So they are always called on this page's origin, never elsewhere.
+    if (trimmed(environment.VITE_AUTH_BASE_URL)) {
+      throw new Error('VITE_AUTH_BASE_URL is not supported: the sign-in routes are on the page\'s own origin (the web host), never the API host')
+    }
+    return { mode: 'hosted', gatewayBaseUrl, session: { base: '' } }
   }
 
   const region = trimmed(environment.VITE_COGNITO_REGION) || 'us-west-1'

@@ -15,17 +15,22 @@ import { afterEach } from 'vitest'
 // and dereferences its nonexistent .host. Browsers return null for that case.
 // Keep its normal focus implementation and correct only the disjoint-root case;
 // real focus/selection acceptance runs independently in Chromium.
-const activeElement = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement')!
-Object.defineProperty(ShadowRoot.prototype, 'activeElement', {
-  ...activeElement,
-  get(this: ShadowRoot) {
-    const active = this.ownerDocument.activeElement
-    if (active && !this.host.contains(active) && !active.contains(this.host)) return null
-    return activeElement.get!.call(this)
-  },
-})
+// A file that runs under `// @vitest-environment node` (no DOM: ride-chat-hosted.test.ts, for Node's fetch) skips both.
+const hasDom = typeof ShadowRoot !== 'undefined' && typeof document !== 'undefined'
+if (hasDom) {
+  const activeElement = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement')!
+  Object.defineProperty(ShadowRoot.prototype, 'activeElement', {
+    ...activeElement,
+    get(this: ShadowRoot) {
+      const active = this.ownerDocument.activeElement
+      if (active && !this.host.contains(active) && !active.contains(this.host)) return null
+      return activeElement.get!.call(this)
+    },
+  })
+}
 
 afterEach(() => {
+  if (!hasDom) return
   document.body.innerHTML = ''
   document.head.innerHTML = ''
 })
