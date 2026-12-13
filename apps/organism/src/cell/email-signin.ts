@@ -53,11 +53,11 @@ export class SophiaEmailSignin extends LitElement {
     form { display: flex; flex-direction: column; gap: var(--mn-space-3, 12px); margin: 0; }
     label { font-weight: 600; }
     input { box-sizing: border-box; width: 100%; padding: 9px 10px; font: inherit; font-size: 15px; color: inherit;
-      background: var(--mn-color-surface, #fff); border: 1px solid var(--mn-color-border-subtle, #d1d5db); border-radius: var(--mn-radius-lg, 8px); }
+      background: var(--mn-color-surface-base, #fff); border: 1px solid var(--mn-color-border-subtle, #d1d5db); border-radius: var(--mn-radius-lg, 8px); }
     input:focus-visible { outline: 2px solid var(--mn-color-focus, #2563eb); outline-offset: 1px; }
     input[inputmode='numeric'] { letter-spacing: .3em; font-size: 20px; text-align: center; font-variant-numeric: tabular-nums; }
     button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: var(--mn-radius-lg, 8px); cursor: pointer;
-      color: var(--mn-color-accent-text, #fff); background: var(--mn-color-accent, #1f2937); border: 1px solid transparent; }
+      color: var(--mn-color-text-on-accent, #fff); background: var(--mn-color-accent, #1f2937); border: 1px solid transparent; }
     button[disabled] { opacity: .55; cursor: default; }
     button.link { padding: 0; color: var(--mn-color-text-secondary, #4b5563); background: none; border: none; font-weight: 500; text-decoration: underline; }
     .row { display: flex; gap: var(--mn-space-3, 12px); align-items: center; flex-wrap: wrap; }
