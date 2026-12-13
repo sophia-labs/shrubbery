@@ -13,6 +13,7 @@ import type { FilesPageSection, WorkspaceFilesOptions } from '@shrubbery/runtime
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarDocument, type SidebarFolder } from '../sidebar-documents.js'
+import type { NtRow } from './support/sparql-bindings.js'
 import { contractFor, mcpFor, startFilesContractServer, type FilesContractServer } from './support/files-contract-server.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -61,7 +62,7 @@ beforeEach(async () => {
   server.datasheets.set(OPA, { part: 'OPA134', maker: '', productType: 'unknown', rowCount: 82, fileName: 'ti-opa2134_DS.pdf', families: ['OPA2134', 'OPA134', 'OPA4134'],
     reader: { tool: 'datasheet-parser', commit: 'ee680a6', docling: '2.135.0' }, params: [{ pred: 'gainBandwidth', typ: 8, unit: 'MHz', conf: 'medium' }] })
   server.datasheetFacts.set(OPA, fixture('datasheet-facts/ti-opa2134_DS.pdf.json'))
-  server.pageRows.set('editions', (fixture('datasheet-page/datasheet-library-editions.json').results as { bindings: Record<string, unknown>[] }).bindings)
+  server.pageRows.set('editions', (fixture('datasheet-page/datasheet-library-editions.json').results as { bindings: NtRow[] }).bindings)
   await refresh()
 })
 afterEach(async () => { shell.dispose(); await server.close() })
