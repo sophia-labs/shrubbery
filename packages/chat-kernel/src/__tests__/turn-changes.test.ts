@@ -69,6 +69,24 @@ describe('turnChangesOf', () => {
     expect(changes.changes[0]).toMatchObject({ subject: 'document', id: 'fresh-1', title: 'Fresh', verbs: ['created'] })
   })
 
+  it('reads a result recorded before the camelCase envelope (2026-12-11): stored turns keep snake_case ids', () => {
+    const changes = turnChangesOf([
+      call('create_document', { title: 'Old' }, { output: JSON.stringify({ document_id: 'old-1', title: 'Old' }) }),
+      call('create_folder', { name: 'Shelf' }, { output: JSON.stringify({ folder_id: 'shelf-1' }) }),
+      call('create_artifact_text', { filename: 'a.md', text: 'x' }, { output: JSON.stringify({ artifact_id: 'art-1' }) }),
+    ])
+    expect(changes.changes.map(change => [change.subject, change.id])).toEqual([
+      ['document', 'old-1'], ['folder', 'shelf-1'], ['artifact', 'art-1'],
+    ])
+  })
+
+  it('prefers the camelCase id when a result carries both spellings', () => {
+    const changes = turnChangesOf([
+      call('create_document', { title: 'Both' }, { output: JSON.stringify({ documentId: 'new', document_id: 'old' }) }),
+    ])
+    expect(changes.changes[0]).toMatchObject({ subject: 'document', id: 'new' })
+  })
+
   it('shows a whole-document delete as gone for good, distinct from text removed (which History keeps)', () => {
     const changes = turnChangesOf([
       call('delete_blocks', { documentId: 'kept', blockIds: ['b1', 'b2'] }),

@@ -128,8 +128,10 @@ function titleOf(source: Record<string, unknown>, keys: readonly string[]): stri
 
 const DOC = ['documentId', 'document_id']
 const BLOCK = ['blockId', 'block_id']
-const ARTIFACT = ['artifact_id', 'artifactId']
+const ARTIFACT = ['artifactId', 'artifact_id']
 const FOLDER = ['folderId', 'folder_id']
+// Results take both spellings, camelCase first: engines answer camelCase since the 2026-12-11 result envelope, and
+// turns recorded before it (stored in graphs, replayed through here) carry snake_case.
 
 /** One document target; the id from the arguments, else from the result. */
 function documentTarget(
@@ -140,7 +142,7 @@ function documentTarget(
 ): Target[] {
   return [{
     subject: 'document',
-    id: first(args, DOC) ?? first(result, ['documentId', 'id']),
+    id: first(args, DOC) ?? first(result, [...DOC, 'id']),
     verb,
     removal: null,
     blockId: first(args, BLOCK),
@@ -176,7 +178,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     }))
   },
   create_folder: (args, result) => [{
-    subject: 'folder', id: first(args, FOLDER) ?? first(result, ['folderId', 'id']), verb: 'created', removal: null,
+    subject: 'folder', id: first(args, FOLDER) ?? first(result, [...FOLDER, 'id']), verb: 'created', removal: null,
     title: titleOf(args, ['name']),
   }],
   move_documents: (args) => {
@@ -208,14 +210,14 @@ const RULES: Readonly<Record<string, Rule>> = {
     })
   },
   create_artifact_text: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'created', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'created', removal: null,
     title: titleOf(args, ['filename']), mediaType: titleOf(args, ['mime_type', 'mimeType', 'media_type']),
   }],
   write_artifact_text: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'edited', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'edited', removal: null,
   }],
   restore_artifact_revision: (args, result) => [{
-    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ['artifactId']), verb: 'restored', removal: null,
+    subject: 'artifact', id: first(args, ARTIFACT) ?? first(result, ARTIFACT), verb: 'restored', removal: null,
   }],
   delete_document: (args) => [{ subject: 'document', id: first(args, DOC), verb: 'deleted', removal: 'document' }],
   delete: (args) => {
