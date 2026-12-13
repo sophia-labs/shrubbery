@@ -125,11 +125,27 @@ describe('notebook mirror → WorkspaceSurface resource identity', () => {
     expect(runtime.surfaceQueryService(graphId)).not.toBe(original)
   })
 
-  it('an incarnation mismatch fences the old snapshot and rotates the service instead of hiding the fault', async () => {
+  // Vera 2026-12-13: accept remote on mirror. A provisional record with nothing queued takes the authority's
+  // incarnation on its next pull (source-mirror.ts pull, from e3b413a6: the cloud-4 door ignores the client-minted one).
+  it('a provisional record adopts the authority\'s incarnation and rotates the service, instead of fencing', async () => {
     const { runtime, manager, bundle, next } = await fixture()
     await manager.pull()
     const original = runtime.surfaceQueryService(graphId)
-    const otherLife = await createProvisionalSourceBundle({ graphId, graphIncarnation: '22222222-2222-4222-8222-222222222222', workspaceUpdateBase64: bundle.workspace.updateBase64 })
+    const remote = await createProvisionalSourceBundle({ graphId, graphIncarnation: '22222222-2222-4222-8222-222222222222', workspaceUpdateBase64: bundle.workspace.updateBase64 })
+    next(remote)
+    await manager.pull()
+    expect(manager.get()).toMatchObject({ phase: 'complete', fenced: false, graphIncarnation: remote.graphIncarnation })
+    expect(runtime.bundleFor(graphId)?.graphIncarnation).toBe(remote.graphIncarnation)
+    expect(runtime.surfaceQueryService(graphId)).not.toBe(original)
+  })
+
+  it('a known (no longer provisional) record still fences on an incarnation mismatch and rotates the service', async () => {
+    const { runtime, manager, bundle, next } = await fixture()
+    const { provisional: _provisional, ...known } = bundle
+    next(known)
+    await manager.pull()
+    const original = runtime.surfaceQueryService(graphId)
+    const { provisional: _otherProvisional, ...otherLife } = await createProvisionalSourceBundle({ graphId, graphIncarnation: '22222222-2222-4222-8222-222222222222', workspaceUpdateBase64: bundle.workspace.updateBase64 })
     next(otherLife)
     await expect(manager.pull()).rejects.toThrow(/incarnation/i)
     expect(manager.get().fenced).toBe(true)
