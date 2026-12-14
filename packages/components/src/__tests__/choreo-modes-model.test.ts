@@ -25,6 +25,7 @@ import {
   toolEffect,
   validateAgentModes,
   validateModeDraft,
+  type SparqlRow,
 } from '../choreo-modes-model.js'
 
 const raw = (name: string, scopes?: string[]) => ({
@@ -138,12 +139,13 @@ describe('choreo-modes-model', () => {
 })
 
 describe('a being with a face of its own', () => {
-  // The row gardend's sparql_query gave for Nidra in Vera's graph `nidra`, 2026-11-03 (N-Triples terms).
-  const rows: Record<string, string>[] = [{
-    agent: '<urn:sophia:agent:agent-1bf361d63710b699>',
-    label: '"Nidra"',
-    face: `<${NIDRA_FACE}>`,
-  }, { agent: '<urn:sophia:agent:agent-0123456789abcdef>', label: '"Clerk"' }]
+  // The row gardend's sparql_query gave for Nidra in Vera's graph `nidra`, 2026-11-03, as the W3C bindings
+  // sparql_query answers since the 12-11 result envelope.
+  const rows: SparqlRow[] = [{
+    agent: { type: 'uri', value: 'urn:sophia:agent:agent-1bf361d63710b699' },
+    label: { type: 'literal', value: 'Nidra' },
+    face: { type: 'uri', value: NIDRA_FACE },
+  }, { agent: { type: 'uri', value: 'urn:sophia:agent:agent-0123456789abcdef' }, label: { type: 'literal', value: 'Clerk' } }]
   it('reads agt:face beside the label, and leaves every other being its botanical mark', () => {
     expect(agentsQuery(10, 0)).toContain('agt:face ?f')
     const [clerk, nidra] = agentsFromRows(rows, [])

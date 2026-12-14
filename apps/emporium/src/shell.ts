@@ -151,7 +151,8 @@ export function bootShell(els: ShellElements, opts: ShellOptions = {}): Emporium
     bar.searchPlaceholder = 'Search vocabularies…'
     bar.crumbs = crumbsFor(route)
     bar.isDark = theme === 'dark'
-    bar.activeSkin = skin
+    // The Nidra skin is app-owned (tokens' [data-skin=nidra]), not a chrome skin: its top bar wears the garden chrome.
+    bar.activeSkin = skin === 'nidra' ? 'garden' : skin
 
     bar.addEventListener('mn-navigate-home', () => router.navigate({ kind: 'catalogue' }))
     bar.addEventListener('mn-search', (e) => {
