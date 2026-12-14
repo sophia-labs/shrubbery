@@ -404,7 +404,9 @@ export class SobremesaRoutes {
         ? { status: 404, body: { error: 'no route' } }
         : { status: 200, body: chatModelsBody(this.catalogue.models, this.catalogueOptions) }
     }
-    if (request.graph === null) return undefined
+    // Straight to a local Choreograph (a self-host's gardend proxy) the seed store is Choreograph's own `/api/chat-seeds`,
+    // which names no graph; through the gateway it is the graph's.
+    if (request.graph === null && !(request.direct && request.route === CHAT_SEEDS_PATH)) return undefined
     if (request.route === CHAT_SEEDS_PATH && request.method === 'POST') {
       if (!this.seedRoute) return { status: 404, body: { error: 'no route' } }
       if (this.seedRefusal) return { status: this.seedRefusal.status, body: this.seedRefusal.body }

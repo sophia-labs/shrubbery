@@ -21,7 +21,9 @@
     "./icons": "./src/icons.ts",
     "./avatar": "./src/mn-avatar.ts",
     "./choreo-agent-profile": "./src/choreo-agent-profile.ts",
-    "./choreo-modes-model": "./src/choreo-modes-model.ts"
+    "./choreo-modes-model": "./src/choreo-modes-model.ts",
+    "./site": "./src/site.ts",
+    "./nidra-mark": "./src/nidra-mark.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

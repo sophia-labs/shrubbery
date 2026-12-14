@@ -6,8 +6,9 @@
  * ramps Shrubbery's chrome + skins actually need: fern (Garden identity),
  * cobalt (the sophia STRUCTURE source — kept for provenance/comparison),
  * the Sophia skin's own palette (sophia-blue, sophia-mist, sophia-night and
- * its three status hues), parchment + ink (neutrals), carmine / moss / ochre
- * (status), and purple (the launcher's default app tile).
+ * its three status hues), the Nidra skin's (nidra-royal, nidra-mist,
+ * nidra-night), parchment + ink (neutrals), carmine / moss / ochre (status),
+ * and purple (the launcher's default app tile).
  *
  * Naming law (greppable forever):
  *   Reference (Tier 0) tokens ALWAYS end in a numeric ramp step.
@@ -151,6 +152,62 @@
   --mn-ref-sophia-green-600:  #257b51;   /* oklch(0.521 0.105 158) */
   --mn-ref-sophia-green-700:  #0e653f;   /* oklch(0.449 0.100 158) */
   --mn-ref-sophia-green-800:  #045030;   /* oklch(0.381 0.087 158) */
+
+  /* ── Nidra (the Nidra skin, [data-skin=nidra]) ────────────────────────────
+     Built like the Sophia palette: OKLCH, one hue per ramp, the same
+     lightness grid, so two ramps at the same step sit at the same lightness.
+     skin-nidra.css writes out which step plays which role.
+
+     nidra-royal: the primary ramp, deep royal purple on H 291-293. Step 800
+     IS Nidra Royal, #3D1484 (the colour nidra.computer launched with); step
+     950 its deepest shade. Chroma peaks at 600, where royal purple is most
+     itself, and falls off towards both ends to stay in gamut. */
+  --mn-ref-nidra-royal-50:    #f7f6ff;   /* oklch(0.976 0.012 291) */
+  --mn-ref-nidra-royal-100:   #eeebfe;   /* oklch(0.948 0.026 293) */
+  --mn-ref-nidra-royal-200:   #ded8fe;   /* oklch(0.899 0.052 293) */
+  --mn-ref-nidra-royal-300:   #c5bafb;   /* oklch(0.821 0.091 292) */
+  --mn-ref-nidra-royal-400:   #a793f4;   /* oklch(0.720 0.139 292) */
+  --mn-ref-nidra-royal-500:   #8765e8;   /* oklch(0.606 0.190 292) */
+  --mn-ref-nidra-royal-600:   #6e3cd2;   /* oklch(0.506 0.215 292) */
+  --mn-ref-nidra-royal-700:   #551eae;   /* oklch(0.415 0.205 292) */
+  --mn-ref-nidra-royal-800:   #3d1484;   /* oklch(0.337 0.167 291) */
+  --mn-ref-nidra-royal-900:   #311069;   /* oklch(0.290 0.140 292) */
+  --mn-ref-nidra-royal-950:   #240e4f;   /* oklch(0.245 0.110 292) */
+
+  /* nidra-mist: the light neutrals, H 294-298 at chroma 0.003-0.045: paper
+     with a faint lavender cast, and ink that is near-black violet. */
+  --mn-ref-nidra-mist-0:      #ffffff;   /* oklch(1.000 0.000 0) */
+  --mn-ref-nidra-mist-25:     #fcfcfe;   /* oklch(0.992 0.003 286) */
+  --mn-ref-nidra-mist-50:     #f9f8fc;   /* oklch(0.981 0.005 298) */
+  --mn-ref-nidra-mist-100:    #f4f3f9;   /* oklch(0.967 0.008 294) */
+  --mn-ref-nidra-mist-150:    #efeef5;   /* oklch(0.952 0.009 293) */
+  --mn-ref-nidra-mist-200:    #e7e5ef;   /* oklch(0.926 0.014 295) */
+  --mn-ref-nidra-mist-300:    #d5d2df;   /* oklch(0.870 0.018 297) */
+  --mn-ref-nidra-mist-400:    #b2afbf;   /* oklch(0.761 0.023 294) */
+  --mn-ref-nidra-mist-500:    #878397;   /* oklch(0.620 0.030 295) */
+  --mn-ref-nidra-mist-600:    #635e75;   /* oklch(0.495 0.037 295) */
+  --mn-ref-nidra-mist-700:    #4f4a62;   /* oklch(0.424 0.040 294) */
+  --mn-ref-nidra-mist-800:    #3a344c;   /* oklch(0.342 0.042 296) */
+  --mn-ref-nidra-mist-900:    #221c34;   /* oklch(0.246 0.045 294) */
+  --mn-ref-nidra-mist-950:    #161027;   /* oklch(0.194 0.045 294) */
+
+  /* nidra-night: the dark neutrals on H 289-291, chroma 0.05-0.07 so dark
+     reads as a royal night sky, not black. 0-700 are surfaces and rules;
+     800-950 are its light inks. */
+  --mn-ref-nidra-night-0:     #100a23;   /* oklch(0.170 0.050 291) */
+  --mn-ref-nidra-night-50:    #140e29;   /* oklch(0.189 0.053 291) */
+  --mn-ref-nidra-night-100:   #17112f;   /* oklch(0.204 0.058 289) */
+  --mn-ref-nidra-night-150:   #1a1434;   /* oklch(0.218 0.061 289) */
+  --mn-ref-nidra-night-200:   #1f183a;   /* oklch(0.238 0.063 290) */
+  --mn-ref-nidra-night-300:   #261f43;   /* oklch(0.267 0.065 290) */
+  --mn-ref-nidra-night-400:   #2c254b;   /* oklch(0.293 0.068 290) */
+  --mn-ref-nidra-night-500:   #352e55;   /* oklch(0.328 0.068 290) */
+  --mn-ref-nidra-night-600:   #413b63;   /* oklch(0.377 0.067 290) */
+  --mn-ref-nidra-night-700:   #5a557d;   /* oklch(0.471 0.064 289) */
+  --mn-ref-nidra-night-800:   #b0adc9;   /* oklch(0.759 0.040 290) */
+  --mn-ref-nidra-night-850:   #c7c5dc;   /* oklch(0.832 0.032 290) */
+  --mn-ref-nidra-night-900:   #eae9f5;   /* oklch(0.938 0.016 290) */
+  --mn-ref-nidra-night-950:   #f4f3fb;   /* oklch(0.967 0.011 292) */
 
   /* ── parchment (neutral — the page) ──────────────────────────────────── */
   --mn-ref-parchment-0:    #fbfaf6;

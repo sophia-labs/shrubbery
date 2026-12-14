@@ -641,6 +641,12 @@ export interface ChatKernelOptions {
    * the artifact is listed in the strip, and nothing is framed.
    */
   renderArtifactPreview?: (request: ChatArtifactPreviewRequest) => unknown
+  /**
+   * A face for one tool call, drawn instead of the generic chip: a host that knows what a tool returns (Nidra's
+   * `nidra_ask`: the steps, the answer, the SQL and the rows) draws it the way its own pages do. Return null (or
+   * nothing) to keep the chip. The kernel calls it on every render with the call as it stands (running, then done).
+   */
+  renderToolFace?: (tool: ToolCall) => unknown
   /** A name for a changed thing the turn did not name (the host knows its documents' titles). */
   changeTitle?: (subject: ChangeSubject, id: string) => string | null
 }
@@ -721,6 +727,7 @@ export class ShChatPanel extends LitElement {
   @property({ attribute: false }) accessNote: ChatAccessNote | null = null
   @property({ attribute: false }) onChangeAction?: (intent: ChatChangeIntent) => void
   @property({ attribute: false }) renderArtifactPreview?: (request: ChatArtifactPreviewRequest) => unknown
+  @property({ attribute: false }) renderToolFace?: (tool: ToolCall) => unknown
   @property({ attribute: false }) changeTitle?: (subject: ChangeSubject, id: string) => string | null
 
   /** What each reply changed, read once per tool-call list (a new list is a new reading). */
@@ -1402,6 +1409,10 @@ export class ShChatPanel extends LitElement {
   }
 
   private renderToolCall(tool: ToolCall): TemplateResult | typeof nothing {
+    const face = this.transcriptOnly ? null : this.renderToolFace?.(tool)
+    if (face !== null && face !== undefined && face !== nothing) {
+      return html`<div class="tool-call tool-call-face" data-tool=${tool.tool} data-status=${tool.status}>${face}</div>`
+    }
     if (
       !this.transcriptOnly &&
       (tool.tool === 'surface' || tool.tool === 'mnemosyne_surface') &&

@@ -1,0 +1,282 @@
+[
+ {
+  "sessionId": "ags_b49264aa28d53eb12ce6",
+  "seq": 4,
+  "ts": 1793776609835,
+  "type": "turn.started",
+  "payload": {
+   "schema": "sophia.agent-session-semantic-event.v1",
+   "sourceType": "turn_start",
+   "value": {
+    "turn": 1,
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek"
+   },
+   "runtimeBindingDigest": "sha256:9527a6f005398ffdbd773b3eed87204ef72a0cef9caff0545e8bb174b972a5c6",
+   "ontologyBindingDigest": "sha256:c296b622ee3ca53359d85b2757da7646a21a302cc0ddf933988efb63e06e2a59",
+   "meaningfulObjects": {
+    "agent": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:sophia:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:2b523eca3c2d62266911773f4dbff31c6c6ce55c1292a7a9171eae930cc9e05c"
+    },
+    "geist": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "geist",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:mnemosyne:local:graph:nidra:projection:memory:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:a452f0e6a7e15d4cf309703c3a3b7169392642768fcc027cda97872ef4075bf8"
+    },
+    "runtimeProfile": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent-runtime-profile",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:runtime-profile",
+     "version": "1",
+     "digest": "sha256:0298e821197ca2ff7009683ca5b5528e0cbe6003dbe285ba08ccff0982933573"
+    },
+    "toolGrant": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "tool-grant",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:grant",
+     "version": "1",
+     "digest": "sha256:55b1290c11f4a7582ebba29b1572ac49a9ea09500b97873cc259fc87b7757489"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "ags_b49264aa28d53eb12ce6",
+  "seq": 39,
+  "ts": 1793776612512,
+  "type": "tool.started",
+  "payload": {
+   "schema": "sophia.agent-session-semantic-event.v1",
+   "sourceType": "tool_call",
+   "value": {
+    "tool": "nidra_ask"
+   },
+   "runtimeBindingDigest": "sha256:9527a6f005398ffdbd773b3eed87204ef72a0cef9caff0545e8bb174b972a5c6",
+   "ontologyBindingDigest": "sha256:c296b622ee3ca53359d85b2757da7646a21a302cc0ddf933988efb63e06e2a59",
+   "meaningfulObjects": {
+    "agent": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:sophia:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:2b523eca3c2d62266911773f4dbff31c6c6ce55c1292a7a9171eae930cc9e05c"
+    },
+    "geist": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "geist",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:mnemosyne:local:graph:nidra:projection:memory:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:a452f0e6a7e15d4cf309703c3a3b7169392642768fcc027cda97872ef4075bf8"
+    },
+    "runtimeProfile": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent-runtime-profile",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:runtime-profile",
+     "version": "1",
+     "digest": "sha256:0298e821197ca2ff7009683ca5b5528e0cbe6003dbe285ba08ccff0982933573"
+    },
+    "toolGrant": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "tool-grant",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:grant",
+     "version": "1",
+     "digest": "sha256:55b1290c11f4a7582ebba29b1572ac49a9ea09500b97873cc259fc87b7757489"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "ags_b49264aa28d53eb12ce6",
+  "seq": 41,
+  "ts": 1793776635673,
+  "type": "tool.completed",
+  "payload": {
+   "schema": "sophia.agent-session-semantic-event.v1",
+   "sourceType": "tool_result",
+   "value": {
+    "tool": "nidra_ask",
+    "isError": false,
+    "targets": [
+     {
+      "kind": "object",
+      "id": "cae4ad82-c945-4c86-b247-fc5256e1dc99",
+      "iri": "urn:nidra:question/cae4ad82-c945-4c86-b247-fc5256e1dc99",
+      "change": "created"
+     }
+    ]
+   },
+   "runtimeBindingDigest": "sha256:9527a6f005398ffdbd773b3eed87204ef72a0cef9caff0545e8bb174b972a5c6",
+   "ontologyBindingDigest": "sha256:c296b622ee3ca53359d85b2757da7646a21a302cc0ddf933988efb63e06e2a59",
+   "meaningfulObjects": {
+    "agent": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:sophia:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:2b523eca3c2d62266911773f4dbff31c6c6ce55c1292a7a9171eae930cc9e05c"
+    },
+    "geist": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "geist",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:mnemosyne:local:graph:nidra:projection:memory:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:a452f0e6a7e15d4cf309703c3a3b7169392642768fcc027cda97872ef4075bf8"
+    },
+    "runtimeProfile": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent-runtime-profile",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:runtime-profile",
+     "version": "1",
+     "digest": "sha256:0298e821197ca2ff7009683ca5b5528e0cbe6003dbe285ba08ccff0982933573"
+    },
+    "toolGrant": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "tool-grant",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:grant",
+     "version": "1",
+     "digest": "sha256:55b1290c11f4a7582ebba29b1572ac49a9ea09500b97873cc259fc87b7757489"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "ags_b49264aa28d53eb12ce6",
+  "seq": 44,
+  "ts": 1793776635682,
+  "type": "turn.started",
+  "payload": {
+   "schema": "sophia.agent-session-semantic-event.v1",
+   "sourceType": "turn_start",
+   "value": {
+    "turn": 2,
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek"
+   },
+   "runtimeBindingDigest": "sha256:9527a6f005398ffdbd773b3eed87204ef72a0cef9caff0545e8bb174b972a5c6",
+   "ontologyBindingDigest": "sha256:c296b622ee3ca53359d85b2757da7646a21a302cc0ddf933988efb63e06e2a59",
+   "meaningfulObjects": {
+    "agent": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:sophia:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:2b523eca3c2d62266911773f4dbff31c6c6ce55c1292a7a9171eae930cc9e05c"
+    },
+    "geist": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "geist",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:mnemosyne:local:graph:nidra:projection:memory:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:a452f0e6a7e15d4cf309703c3a3b7169392642768fcc027cda97872ef4075bf8"
+    },
+    "runtimeProfile": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent-runtime-profile",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:runtime-profile",
+     "version": "1",
+     "digest": "sha256:0298e821197ca2ff7009683ca5b5528e0cbe6003dbe285ba08ccff0982933573"
+    },
+    "toolGrant": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "tool-grant",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:grant",
+     "version": "1",
+     "digest": "sha256:55b1290c11f4a7582ebba29b1572ac49a9ea09500b97873cc259fc87b7757489"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "ags_b49264aa28d53eb12ce6",
+  "seq": 103,
+  "ts": 1793776638692,
+  "type": "message.completed",
+  "payload": {
+   "schema": "sophia.agent-session-semantic-event.v1",
+   "sourceType": "done",
+   "value": {
+    "output": "The five genres with the most tracks are:\n\n1. Rock\n2. Latin\n3. Metal\n4. Alternative & Punk\n5. Jazz\n\nNote: ties were broken by the database with no secondary ordering, and only the genre names were returned, not the counts.",
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek"
+   },
+   "runtimeBindingDigest": "sha256:9527a6f005398ffdbd773b3eed87204ef72a0cef9caff0545e8bb174b972a5c6",
+   "ontologyBindingDigest": "sha256:c296b622ee3ca53359d85b2757da7646a21a302cc0ddf933988efb63e06e2a59",
+   "meaningfulObjects": {
+    "agent": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:sophia:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:2b523eca3c2d62266911773f4dbff31c6c6ce55c1292a7a9171eae930cc9e05c"
+    },
+    "geist": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "geist",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "urn:mnemosyne:local:graph:nidra:projection:memory:agent:agent-1bf361d63710b699",
+     "version": "1",
+     "digest": "sha256:a452f0e6a7e15d4cf309703c3a3b7169392642768fcc027cda97872ef4075bf8"
+    },
+    "runtimeProfile": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "agent-runtime-profile",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:runtime-profile",
+     "version": "1",
+     "digest": "sha256:0298e821197ca2ff7009683ca5b5528e0cbe6003dbe285ba08ccff0982933573"
+    },
+    "toolGrant": {
+     "schema": "sophia.meaningful-object-ref.v1",
+     "kind": "tool-grant",
+     "ownerPrincipal": "user:owner",
+     "graphId": "nidra",
+     "objectId": "builtin:nidra-chat-v1:grant",
+     "version": "1",
+     "digest": "sha256:55b1290c11f4a7582ebba29b1572ac49a9ea09500b97873cc259fc87b7757489"
+    }
+   }
+  }
+ }
+]

@@ -35,6 +35,13 @@
  * Sophia Blue Swiss bar. NO per-skin color code lives here — only the structural skin bits a
  * token alone cannot express.
  *
+ * A PUBLIC SITE'S BAR TOO (2026-11-03, the Nidra site): with `home-href` the
+ * masthead is a real link (keyboard, middle-click, a URL to copy) instead of a
+ * clickable div; `controls` chooses which built-in actions show (a public page
+ * wants the theme toggle and neither the skin picker nor settings); and on a
+ * narrow bar the badge folds away, the gaps tighten and the slotted nav may
+ * scroll sideways instead of pushing the actions off the edge.
+ *
  * Dependencies: lit ONLY (+ the SkinAware mixin, which is DOM-only). NO stores,
  * NO auth, NO tauri, NO @shrubbery/runtime, NO @shrubbery/render.
  */
@@ -60,6 +67,12 @@ export interface MnCrumb {
   readonly id?: string
 }
 
+/** A built-in action the bar can show (`controls`): the theme toggle, the skin picker, settings. */
+export type MnAppBarControl = 'theme' | 'skin' | 'settings'
+
+/** The default `controls`: every built-in action, in the bar's order. */
+export const MN_APP_BAR_CONTROLS: readonly MnAppBarControl[] = Object.freeze(['theme', 'skin', 'settings'])
+
 @customElement('mn-app-bar')
 export class MnAppBar extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -73,6 +86,8 @@ export class MnAppBar extends SkinAware(LitElement) {
     :host {
       display: flex;
       align-items: center;
+      container-type: inline-size;
+      container-name: mn-app-bar;
       height: var(--mn-app-bar-height, var(--mn-top-bar-height, 52px));
       padding: 0 var(--mn-space-5, 16px);
       background: var(--mn-top-bar-bg, #fff);
@@ -96,6 +111,15 @@ export class MnAppBar extends SkinAware(LitElement) {
     }
     .masthead:hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
+    }
+    a.masthead {
+      color: inherit;
+      text-decoration: none;
+    }
+    .masthead:focus-visible,
+    .action-btn:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, var(--mn-color-border-focus, #2563eb));
+      outline-offset: 2px;
     }
     .masthead-glyph {
       display: flex;
@@ -130,7 +154,8 @@ export class MnAppBar extends SkinAware(LitElement) {
     }
 
     /* ── Search / filter (controlled input) ── */
-    .search-slot {
+    .search-slot,
+    .masthead-slot {
       /* Keep the conditional binding inside an element; happy-dom drops root child markers. */
       display: contents;
     }
@@ -237,6 +262,22 @@ export class MnAppBar extends SkinAware(LitElement) {
       align-items: center;
       gap: var(--mn-space-2, 8px);
       flex-shrink: 0;
+    }
+    /* ── Narrow bars: fold the badge, tighten, let the nav scroll sideways ── */
+    @container mn-app-bar (max-width: 560px) {
+      .masthead-badge {
+        display: none;
+      }
+      .actions {
+        flex-shrink: 1;
+        min-width: 0;
+        gap: var(--mn-space-1, 4px);
+      }
+      ::slotted([slot='nav']) {
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
     }
 
     /* ── Right actions (theme / skin / settings + slot) ── */
@@ -407,6 +448,19 @@ export class MnAppBar extends SkinAware(LitElement) {
   /** When false, the built-in theme/skin/settings actions are omitted (slot only). */
   @property({ type: Boolean, attribute: 'show-actions' }) showActions = true
 
+  /**
+   * Which built-in actions show, in the bar's order (theme, skin, settings);
+   * default all three. `show-actions=false` still hides them all.
+   */
+  @property({ attribute: false }) controls: readonly MnAppBarControl[] = MN_APP_BAR_CONTROLS
+
+  /**
+   * When set, the masthead is a link to this URL (the site's home). Activating
+   * it still emits `mn-navigate-home`, so a shell can route in place
+   * (`preventDefault()` on the event's original click is the shell's choice).
+   */
+  @property({ type: String, attribute: 'home-href' }) homeHref = ''
+
   private _emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
   }
@@ -441,17 +495,28 @@ export class MnAppBar extends SkinAware(LitElement) {
     return html`<button class="crumb" @click=${() => this._onCrumb(c)}>${localizeLabel(c.label)}</button>`
   }
 
+  /** Activating a linked masthead: emit, and let a shell that routes in place cancel the navigation. */
+  private _onHomeLink(e: MouseEvent): void {
+    const routed = !this.dispatchEvent(new CustomEvent('mn-navigate-home', { bubbles: true, composed: true, cancelable: true }))
+    // A plain click the shell handled stays in place; modified clicks (new tab) always follow the link.
+    if (routed && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) e.preventDefault()
+  }
+
   render() {
     const last = this.crumbs.length - 1
-    return html`
-      <div class="masthead" part="masthead" @click=${() => this._emit('mn-navigate-home')}>
-        <span class="masthead-glyph" aria-hidden="true"
+    const shows = (control: MnAppBarControl) => this.showActions && this.controls.includes(control)
+    const mastheadBody = html`<span class="masthead-glyph" aria-hidden="true"
           >${hasIcon(this.glyph) ? icon(this.glyph, { size: 20 }) : this.glyph}</span
         >
-        <div class="masthead-text">
+        <span class="masthead-text">
           <span class="masthead-name">${this.brand}</span>
           ${this.badge ? html`<span class="masthead-badge">${this.badge}</span>` : nothing}
-        </div>
+        </span>`
+    return html`
+      <div class="masthead-slot">
+        ${this.homeHref
+          ? html`<a class="masthead" part="masthead" href=${this.homeHref} @click=${this._onHomeLink}>${mastheadBody}</a>`
+          : html`<div class="masthead" part="masthead" @click=${() => this._emit('mn-navigate-home')}>${mastheadBody}</div>`}
       </div>
 
       <div class="search-slot">
@@ -495,23 +560,29 @@ export class MnAppBar extends SkinAware(LitElement) {
 
       <div class="actions" part="actions">
         <slot name="nav"></slot>
-        ${this.showActions
+        ${shows('theme')
           ? html`<button
                 class="action-btn ${this.isDark ? 'active' : ''}"
+                data-action="theme"
                 aria-label=${t('Toggle theme')}
                 aria-pressed=${this.isDark ? 'true' : 'false'}
                 @click=${() => this._emit('mn-theme-toggle')}
               >
                 ${icon(this.isDark ? 'moon' : 'sun')}
-              </button>
-              <mn-skin-picker
+              </button>`
+          : nothing}
+        ${shows('skin')
+          ? html`<mn-skin-picker
                 class="skin-action"
                 data-action="skin"
                 .value=${this.activeSkin}
                 .skins=${this.skins}
-              ></mn-skin-picker>
-              <button
+              ></mn-skin-picker>`
+          : nothing}
+        ${shows('settings')
+          ? html`<button
                 class="action-btn"
+                data-action="settings"
                 aria-label=${t('Settings')}
                 @click=${() => this._emit('mn-settings-toggle')}
               >

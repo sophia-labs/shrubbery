@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import { dynamicCellProxy } from '../../scripts/vite-cell-proxy.js'
 import { cloud2ServiceProxy } from '../../scripts/vite-cloud2-service-proxy.js'
 import { seeleCompileRoute } from './scripts/seele-compile-route.js'
+import { shellExtensions } from './scripts/vite-shell-extensions.js'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
 
@@ -65,6 +66,9 @@ const CELL_PROXY_TIMEOUT_MS = Number(process.env.SHRUBBERY_CELL_PROXY_TIMEOUT_MS
 export default defineConfig({
   root: '.',
   plugins: [
+    // Code from outside this repository, compiled into this one build when
+    // SHRUBBERY_EXTENSIONS names it (src/cell/shell-extensions.ts); none by default.
+    shellExtensions(),
     dynamicCellProxy({
       manifestPath: LOOPBACK_FILE,
       websocket: true,

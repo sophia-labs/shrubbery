@@ -1,6 +1,6 @@
 /* ═══ COMPONENT TIER (Tier 2) ════════════════════════════════════════════════
  * Registered Tier-2 families consumed by the Shrubbery chrome components
- * (mn-top-bar / mn-bottom-bar). Defaults reference Tier-1 roles or the Garden
+ * (mn-top-bar / mn-bottom-bar) and the site faces (the brand band). Defaults reference Tier-1 roles or the Garden
  * fern ramp. A skin remaps these (see skin-emporium.css) without the components
  * changing. Component A must never consume Component B's tokens.
  *
@@ -28,6 +28,22 @@
   --mn-app-tile-choreograph: linear-gradient(155deg, var(--mn-ref-cobalt-400) 0 58%, var(--mn-ref-cobalt-500) 58%);
   --mn-app-tile-ovillo:      linear-gradient(155deg, var(--mn-ref-carmine-600) 0 58%, var(--mn-ref-carmine-700) 58%);
   --mn-app-tile-default:     linear-gradient(155deg, var(--mn-ref-purple-400) 0 58%, var(--mn-ref-purple-500) 58%);
+
+  /* ── Brand band (the opening stripe of a public page) ────────────────────
+   * A full-bleed band a public page opens with (a site's hero, a product's
+   * masthead section). Read by the site faces, never by the bars: a band is
+   * not a masthead, even where a skin paints both alike. Defaults are the
+   * semantic roles, so every skin has a band that agrees with it (the strong
+   * accent wash, title ink, the skin's own atmosphere as its glow); a skin
+   * that wants a brand stripe (Nidra's royal night) sets all six.
+   *   --mn-band-bg    a solid colour (ink is measured against it)
+   *   --mn-band-glow  background-image layers drawn over it (or none) */
+  --mn-band-bg:         var(--mn-color-surface-accent-strong);
+  --mn-band-glow:       var(--mn-atmosphere);
+  --mn-band-text:       var(--mn-color-text-title);
+  --mn-band-text-muted: var(--mn-color-text-secondary);
+  --mn-band-accent:     var(--mn-color-text-accent);
+  --mn-band-border:     var(--mn-color-border-subtle);
 
   /* ── Bottom bar ───────────────────────────────────────────────────────── */
   --mn-bottom-bar-height:     30px;

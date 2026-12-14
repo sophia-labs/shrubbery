@@ -817,6 +817,7 @@ describe('@shrubbery/tokens — editor material axis', () => {
     ['research', 'skin-research.css', '[data-skin="research"]', '[data-theme="dark"][data-skin="research"]', '#586f93'],
     ['greenhouse', 'skin-greenhouse.css', '[data-skin="greenhouse"]', '[data-theme="dark"][data-skin="greenhouse"]', '#2f7d5f'],
     ['observatory', 'skin-observatory.css', '[data-skin="observatory"]', '[data-theme="dark"][data-skin="observatory"]', '#028fad'],
+    ['nidra', 'skin-nidra.css', '[data-skin="nidra"]', '[data-theme="dark"][data-skin="nidra"]', '#3d1484'],
   ])('%s maps the complete material hierarchy and its own physical-page accent', (
     _skin,
     file,
@@ -904,6 +905,7 @@ describe('@shrubbery/tokens — z-layer contract (Tier 1, theme-invariant)', () 
       'skin-research.css',
       'skin-greenhouse.css',
       'skin-observatory.css',
+      'skin-nidra.css',
     ]
     for (const file of skinAndThemeFiles) {
       const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '')

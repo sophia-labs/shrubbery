@@ -23,9 +23,10 @@
  * Hotdog Stand form the global visual-identity set, in that order: it is the
  * list the shared skin picker offers. Research and Greenhouse remain
  * first-class, app-owned skins on the same token axis, but are not part of
- * that global shared chrome control.
+ * that global shared chrome control. Nidra (the product site's deep royal
+ * purple) is app-owned the same way.
  */
-export type Skin = 'garden' | 'emporium' | '98' | 'glass' | 'mithras' | 'hotdog-stand' | 'research' | 'greenhouse' | 'observatory'
+export type Skin = 'garden' | 'emporium' | '98' | 'glass' | 'mithras' | 'hotdog-stand' | 'research' | 'greenhouse' | 'observatory' | 'nidra'
 
 export const VISUAL_IDENTITY_SKINS = ['garden', 'emporium', '98', 'glass', 'mithras', 'hotdog-stand'] as const
 export type VisualIdentitySkin = (typeof VISUAL_IDENTITY_SKINS)[number]
@@ -40,6 +41,7 @@ export const SKIN_LABELS: Readonly<Record<Skin, string>> = {
   research: 'Research',
   greenhouse: 'Greenhouse',
   observatory: 'Observatory',
+  nidra: 'Nidra',
 }
 
 export function isSkin(value: unknown): value is Skin {
@@ -172,6 +174,13 @@ export const SKIN_APPLICATIONS: Readonly<Record<Skin, ConfigValueApplication>> =
     appliesAttribute: '[data-skin=observatory]',
     attr: 'data-skin',
     value: 'observatory',
+  },
+  // Nidra stamps [data-skin=nidra] - Nidra's deep royal purple (light and dark).
+  nidra: {
+    literalValue: 'nidra',
+    appliesAttribute: '[data-skin=nidra]',
+    attr: 'data-skin',
+    value: 'nidra',
   },
 }
 
@@ -490,6 +499,53 @@ export const EMPORIUM_ACCENT = {
 /** The deterministic Diatype-like sans family the Sophia skin sets for chrome + display. */
 export const EMPORIUM_FONT_SANS =
   "'Public Sans Variable', 'Public Sans', 'ABC Diatype', -apple-system, 'Helvetica Neue', sans-serif"
+
+// ── Nidra Royal and the Nidra skin's ramps ────────────────────────────────────
+
+/** Nidra Royal, the primary colour of the Nidra skin: deep royal purple. */
+export const NIDRA_ROYAL = '#3D1484'
+
+/**
+ * The Nidra skin's primary ramp, exactly as css/reference.css carries it
+ * (--mn-ref-nidra-royal-*). Built in OKLCH on one hue (H 291-293); step 800 is
+ * Nidra Royal. Change a hex here AND in reference.css together (the skin test
+ * asserts they agree).
+ */
+export const NIDRA_ROYAL_RAMP = {
+  50: '#f7f6ff',
+  100: '#eeebfe',
+  200: '#ded8fe',
+  300: '#c5bafb',
+  400: '#a793f4',
+  500: '#8765e8',
+  600: '#6e3cd2',
+  700: '#551eae',
+  800: NIDRA_ROYAL,
+  900: '#311069',
+  950: '#240e4f',
+} as const
+
+/** The Nidra skin's ([data-skin=nidra]) accent and brand roles, for swatches and assertions. */
+export const NIDRA_ACCENT = {
+  /** accent (buttons, markers, links) = royal-700, vivid enough to read as royal on paper */
+  accent: NIDRA_ROYAL_RAMP[700],
+  /** accent-strong (titles, the pressed fill) = royal-950 */
+  accentStrong: NIDRA_ROYAL_RAMP[950],
+  /** the masthead and the brand band, in both themes = royal-950 */
+  band: NIDRA_ROYAL_RAMP[950],
+  /** dark accent: a light tint of the same hue, royal-300 */
+  accentDark: NIDRA_ROYAL_RAMP[300],
+  /** the wash channel, royal-600 #6E3CD2 */
+  accentChannel: '110 60 210',
+  /** the dark wash channel, royal-400 #A793F4 */
+  accentChannelDark: '167 147 244',
+} as const
+
+/** Nidra's display face (the wordmark, headings): Literata, bundled. */
+export const NIDRA_FONT_DISPLAY = "'Literata Variable', 'Literata', Georgia, 'Iowan Old Style', serif"
+
+/** Nidra's chrome and prose face: Public Sans, bundled. */
+export const NIDRA_FONT_SANS = "'Public Sans Variable', 'Public Sans', -apple-system, 'Helvetica Neue', sans-serif"
 
 /** Canonical 98 system colors used by the classic desktop skin. */
 export const NINETY_EIGHT_PALETTE = {
