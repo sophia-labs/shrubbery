@@ -135,7 +135,7 @@ export const NIDRA_CSS = `
 .nidra-note { font-size: var(--mn-text-sm, 13px); color: var(--mn-color-text-secondary); border-left: 3px solid var(--mn-color-border-accent, var(--mn-color-border-subtle)); padding: 4px 10px; margin: 0 0 var(--mn-space-3, 12px); background: var(--mn-color-surface-subtle, transparent); border-radius: 0 6px 6px 0; }
 .nidra-cert-toggle { display: inline-flex; align-items: center; gap: 5px; appearance: none; font: inherit; font-size: var(--mn-text-xs, 12px); font-weight: var(--mn-font-weight-medium, 500); padding: 2px 10px; border-radius: var(--mn-radius-full, 999px); border: 1px solid var(--mn-color-border-default, var(--mn-color-border-subtle)); background: var(--mn-color-surface-raised, transparent); color: var(--mn-color-text-accent, var(--mn-color-text-primary)); cursor: pointer; white-space: nowrap; }
 .nidra-cert-toggle:hover { border-color: var(--mn-color-border-accent); }
-.nidra-cert-toggle:focus-visible { outline: 2px solid var(--mn-color-focus-ring, var(--mn-color-border-accent)); outline-offset: 2px; }
+.nidra-cert-toggle:focus-visible { outline: 2px solid var(--mn-color-border-accent); outline-offset: 2px; }
 .nidra-cert-toggle[aria-pressed='true'] { color: var(--mn-color-text-success); border-color: var(--mn-color-success-border); background: var(--mn-color-success-surface); }
 .nidra-cert-toggle:disabled { opacity: 0.6; cursor: progress; }
 .nidra-attr-table td, .nidra-attr-table th { vertical-align: top; }
@@ -214,7 +214,7 @@ nidra-answer .nidra-table-wrap { max-height: 420px; }
 .nidra-provenance .nidra-chip { margin: 0; padding: 1px 10px; }
 .nidra-answer-actions { display: flex; flex-wrap: wrap; gap: var(--mn-space-2, 8px); }
 .nidra-correction { display: grid; gap: var(--mn-space-2, 8px); width: 100%; border-top: 1px solid var(--mn-color-border-subtle); padding-top: var(--mn-space-2, 8px); }
-.nidra-correction textarea { font: inherit; width: 100%; padding: 6px 10px; border-radius: var(--mn-radius-md, 8px); border: 1px solid var(--mn-color-border-default, var(--mn-color-border)); background: var(--mn-color-surface-input, var(--mn-color-surface-canvas)); color: var(--mn-color-text-primary); }
+.nidra-correction textarea { font: inherit; width: 100%; padding: 6px 10px; border-radius: var(--mn-radius-md, 8px); border: 1px solid var(--mn-color-border-default, var(--mn-color-border)); background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); }
 .nidra-ok { color: var(--mn-color-text-success); }
 
 .nidra-questions { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--mn-space-4, 16px); align-items: start; }

@@ -560,7 +560,7 @@ function renderApp(): void {
       leftPanelMode,
       rightPanel,
       isDark: theme === 'dark',
-      activeSkin: skin,
+      activeSkin: skin === 'nidra' ? 'garden' : skin, // the Nidra skin is app-owned, not a chrome skin
       breadcrumbs: [
         { id: graphId, label: workspace.seed.title, kind: 'graph' },
         ...(activeDocumentId

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { envelopeRows, parseTerm, safeIri, termValue } from '../terms.js'
+import { agentsFromRows } from '@shrubbery/components/choreo-modes-model'
+import { envelopeRows, envelopeTermRows, parseTerm, safeIri, termValue } from '../terms.js'
 
 const XSD = 'http://www.w3.org/2001/XMLSchema#'
 
@@ -40,5 +41,34 @@ describe('N-Triples terms', () => {
     expect(safeIri('urn:ao:catalog_table/id=1')).toBe(true)
     expect(safeIri('urn:x> } DROP ALL ; <urn:y')).toBe(false)
     expect(safeIri('')).toBe(false)
+  })
+})
+
+describe('envelope rows as W3C terms (what the components read since the 12-11 result envelope)', () => {
+  it('types each N-Triples term, leaves unbound out, and gives the cast to agentsFromRows', () => {
+    const envelope = {
+      rows: [
+        { agent: '<urn:sophia:agent:agent-1bf361d63710b699>', label: '"Nidra"', face: '<urn:sophia:face:nidra-crescent>' },
+        { agent: '<urn:sophia:agent:agent-0123456789abcdef>', label: '"Clerk"@en', note: '_:b0', count: 3 },
+      ],
+    }
+    const rows = envelopeTermRows(envelope)
+    expect(rows[0]).toEqual({
+      agent: { type: 'uri', value: 'urn:sophia:agent:agent-1bf361d63710b699' },
+      label: { type: 'literal', value: 'Nidra' },
+      face: { type: 'uri', value: 'urn:sophia:face:nidra-crescent' },
+    })
+    expect(rows[1]).toEqual({
+      agent: { type: 'uri', value: 'urn:sophia:agent:agent-0123456789abcdef' },
+      label: { type: 'literal', value: 'Clerk' },
+      note: { type: 'bnode', value: 'b0' },
+    })
+    const cast = agentsFromRows(rows, [])
+    expect(cast.map(a => [a.agentId, a.label, a.face ?? null])).toEqual([
+      ['agent-0123456789abcdef', 'Clerk', null],
+      ['agent-1bf361d63710b699', 'Nidra', 'urn:sophia:face:nidra-crescent'],
+    ])
+    expect(envelopeTermRows(null)).toEqual([])
+    expect(envelopeTermRows({ rows: 'no' })).toEqual([])
   })
 })

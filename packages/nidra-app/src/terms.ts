@@ -106,6 +106,26 @@ export function envelopeRows(envelope: unknown): ValueRow[] {
   })
 }
 
+/**
+ * The rows of a `sparql_query` envelope as W3C SPARQL JSON terms (`{ type, value }`), the shape the components'
+ * readers take since the 2026-12-11 result envelope; unbound is absent.
+ */
+export function envelopeTermRows(envelope: unknown): Record<string, { type: 'uri' | 'bnode' | 'literal'; value: string }>[] {
+  const rows = envelope && typeof envelope === 'object' ? (envelope as { rows?: unknown }).rows : undefined
+  if (!Array.isArray(rows)) return []
+  return rows.map(row => {
+    const out: Record<string, { type: 'uri' | 'bnode' | 'literal'; value: string }> = {}
+    if (row && typeof row === 'object') {
+      for (const [key, value] of Object.entries(row as Record<string, unknown>)) {
+        if (typeof value !== 'string') continue
+        const term = parseTerm(value)
+        out[key] = { type: term.kind === 'iri' ? 'uri' : term.kind, value: term.value }
+      }
+    }
+    return out
+  })
+}
+
 /** An IRI safe to write between `<` and `>` in a query (it came from the graph; still, never trust it). */
 export function safeIri(iri: string): boolean {
   return iri.length > 0 && !/[<>"{}|^`\\\s]/.test(iri)

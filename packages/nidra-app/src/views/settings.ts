@@ -11,6 +11,7 @@ import type { ComputeNidra, NidraClient, SettingsView } from '../api.js'
 import type { NidraContract } from '../shell.js'
 import { nidraMark } from '../mark.js'
 import { engineWords, routingWords } from '../settings.js'
+import { envelopeTermRows } from '../terms.js'
 import { loading, problem, when } from '../ui.js'
 
 export class NidraSettings extends LitElement {
@@ -47,8 +48,7 @@ export class NidraSettings extends LitElement {
     const rest = this.contract?.rest
     if (!rest) return
     try {
-      const envelope = (await rest.query(this.graphId, agentsQuery(50, 0))) as { rows?: Record<string, string>[] }
-      this.cast = agentsFromRows(envelope.rows ?? [], [])
+      this.cast = agentsFromRows(envelopeTermRows(await rest.query(this.graphId, agentsQuery(50, 0))), [])
     } catch {
       this.cast = []
     }
