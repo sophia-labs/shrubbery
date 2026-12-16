@@ -80,7 +80,7 @@ describe('whether a self-host has chat: what its gardend says', () => {
       baseUrl: `${proxy.base}/services/choreograph/api`,
       token: proxy.key,
       userId: 'default',
-      graphOwner: 'user:default',
+      graphOwner: 'user:owner',
       state: 'running',
     })
     expect(proxy.received.map(item => [item.path, item.authorization])).toEqual([
@@ -147,7 +147,7 @@ describe('whether a self-host has chat: what its gardend says', () => {
     expect(await handle.done).toEqual({ state: 'completed' })
     expect(words.join('')).toBe('Hello from your own Sophia.')
     expect(sim.invocations()[0].body.actorRef).toBe('user:default')
-    expect(sim.invocations()[0].body.graph).toEqual({ graphId: 'kitchen-notes', ownerPrincipal: 'user:default' })
+    expect(sim.invocations()[0].body.graph).toEqual({ graphId: 'kitchen-notes', ownerPrincipal: 'user:owner' })
     expect(proxy.received.filter(item => item.status === 501)).toHaveLength(1)
   })
 })
