@@ -618,6 +618,114 @@ export async function readGraphPlanRun(service: GraphPlanService, runId: string)
   return { status: body.header?.status ?? 'unknown', byLabel: stepTallies(events), agents: agentRuns(events) }
 }
 
+/**
+ * A run as Sophia Compute's run view draws it (`sophia.run-view.v1`, 2026-12-16): per step its state, sittings, what it
+ * is doing now in one line, and the items it has handed back so far. Only what the pane reads is typed here.
+ */
+export interface GraphPlanRunView {
+  readonly run: { readonly id: string; readonly status: string; readonly approvedBy: string | null }
+  readonly totals: { readonly produced: number; readonly tokens: number; readonly toolCalls: number; readonly wallMs: number }
+  readonly steps: readonly GraphPlanRunViewStep[]
+  readonly seq: number
+}
+
+export interface GraphPlanRunViewStep {
+  readonly key: string
+  readonly iri: string | null
+  readonly label: string
+  readonly state: string
+  readonly model: { readonly provider: string | null; readonly model: string } | null
+  readonly sittings: { readonly queued: number; readonly running: number; readonly done: number; readonly failed: number }
+  readonly produced: number
+  readonly activity: { readonly kind: string; readonly summary: string } | null
+}
+
+const RUN_ENDED = new Set(['completed', 'failed', 'stopped', 'cancelled', 'error', 'timeout'])
+
+/** Whether a run status is final. */
+export function graphPlanRunEnded(status: string | null | undefined): boolean {
+  return !!status && RUN_ENDED.has(status)
+}
+
+/** The run view's tallies by step label, in the shape the pane has drawn from events (started counts every sitting
+ * that has begun). */
+export function tallyFromRunView(view: GraphPlanRunView): Map<string, { done: number; failed: number; started: number }> {
+  const byLabel = new Map<string, { done: number; failed: number; started: number }>()
+  for (const step of view.steps) {
+    const s = step.sittings
+    byLabel.set(step.label, { done: s.done, failed: s.failed, started: s.running + s.done + s.failed })
+  }
+  return byLabel
+}
+
+/**
+ * Follow a run's view as it moves (`GET …/runs/:runId/view`, `text/event-stream`): `view` (the whole of it) at once,
+ * then `steps` (only the steps that changed), then `end`. Read through fetch, not EventSource, so the token travels
+ * in a header and not in the URL. Calls `onView` with the whole view each time; resolves when the run ends or the
+ * signal aborts, and rejects when the stream cannot be read (the caller falls back to polling).
+ */
+export async function followGraphPlanRun(
+  service: GraphPlanService,
+  runId: string,
+  onView: (view: GraphPlanRunView) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const headers = serviceHeaders(service)
+  headers.Accept = 'text/event-stream'
+  const response = await fetch(`${service.origin}${service.mount}/api/workflows/runs/${encodeURIComponent(runId)}/view`, { headers, signal })
+  if (!response.ok || !response.body) throw new Error(`the run's view could not be followed: HTTP ${response.status}`)
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let view: GraphPlanRunView | null = null
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return
+    buffer += value
+    let cut: number
+    while ((cut = buffer.indexOf('\n\n')) >= 0) {
+      const frame = buffer.slice(0, cut)
+      buffer = buffer.slice(cut + 2)
+      const event = /^event: (.*)$/m.exec(frame)?.[1]
+      const data = /^data: (.*)$/m.exec(frame)?.[1]
+      if (!event || data === undefined) continue
+      if (event === 'end') return
+      const body = JSON.parse(data) as Record<string, unknown>
+      if (event === 'view') view = body as unknown as GraphPlanRunView
+      else if (event === 'steps' && view) view = mergeRunViewSteps(view, body)
+      if (view) onView(view)
+    }
+  }
+}
+
+/** A `steps` frame onto the view it updates: the run, totals and seq replaced, the changed steps put in their place. */
+export function mergeRunViewSteps(view: GraphPlanRunView, frame: Record<string, unknown>): GraphPlanRunView {
+  const changed = new Map(((frame.steps as GraphPlanRunViewStep[] | undefined) ?? []).map((step) => [step.key, step]))
+  const steps = view.steps.map((step) => changed.get(step.key) ?? step)
+  for (const [key, step] of changed) if (!view.steps.some((s) => s.key === key)) steps.push(step)
+  return {
+    ...view,
+    run: (frame.run as GraphPlanRunView['run'] | undefined) ?? view.run,
+    totals: (frame.totals as GraphPlanRunView['totals'] | undefined) ?? view.totals,
+    seq: typeof frame.seq === 'number' ? frame.seq : view.seq,
+    steps,
+  }
+}
+
+/** The items a run has handed back so far, by the collection each step produces (`GET …/runs/:runId/results`). */
+export async function readGraphPlanRunItems(service: GraphPlanService, runId: string): Promise<Map<string, unknown[]>> {
+  const response = await fetch(`${service.origin}${service.mount}/api/workflows/runs/${encodeURIComponent(runId)}/results`, {
+    headers: serviceHeaders(service),
+  })
+  if (!response.ok) throw new Error(`the run's results could not be read: HTTP ${response.status}`)
+  const body = (await response.json()) as { steps?: readonly { produces?: string | null; items?: readonly { item: unknown }[] }[] }
+  const byCollection = new Map<string, unknown[]>()
+  for (const step of body.steps ?? []) {
+    if (!step.produces) continue
+    byCollection.set(step.produces, [...(byCollection.get(step.produces) ?? []), ...(step.items ?? []).map((i) => i.item)])
+  }
+  return byCollection
+}
+
 export interface RunEvent {
   readonly type?: string
   readonly label?: string | null

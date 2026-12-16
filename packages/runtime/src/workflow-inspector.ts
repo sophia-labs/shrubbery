@@ -381,12 +381,12 @@ export class ShWorkflowInspector extends LitElement {
     return html`<div class="part">
       ${this.eyebrow(step.checks ? 'Check' : 'Person', nodeKey.step(step.id))}
       <h1>${step.label}</h1>
-      <div class="sub">${[step.job, stepModeWords(step), step.model ?? ''].filter(Boolean).join(' · ')}</div>
+      <div class="sub">${[step.job, stepModeWords(step), step.model ?? (step.ranOn ? `${step.ranOn} (this run)` : '')].filter(Boolean).join(' · ')}</div>
       ${plan.cast?.find((f) => f.stepId === step.id) ? html`<section><sh-being-face .face=${plan.cast!.find((f) => f.stepId === step.id)}></sh-being-face></section>` : nothing}
       ${this.problemList(step.problems ?? [])}
       ${p ? html`<section><h2>${t('This run')}</h2><p class="tally">${step.mode === 'perItem'
-        ? `${p.started} item${p.started === 1 ? '' : 's'}: ${p.done} done${p.failed ? `, ${p.failed} failed` : ''}${p.started > p.done + p.failed ? `, ${p.started - p.done - p.failed} in hand` : ''}.`
-        : run === 'running' ? 'Working on it now.' : run === 'failed' ? t('It failed.') : 'Done.'}
+        ? `${p.started} item${p.started === 1 ? '' : 's'}: ${p.done} done${p.failed ? `, ${p.failed} failed` : ''}${p.started > p.done + p.failed ? `, ${p.started - p.done - p.failed} in hand` : ''}.${step.activity ? ` Latest: ${step.activity}.` : ''}`
+        : run === 'running' ? (step.activity ? `Working on it now: ${step.activity}.` : 'Working on it now.') : run === 'failed' ? t('It failed.') : 'Done.'}
         ${step.verdicts ? html` Passed ${step.verdicts.passed}, refused ${step.verdicts.refused}.` : nothing}</p></section>` : nothing}
       ${sources.length + takes.length > 0 ? html`<section><h2>${step.checks ? 'Checks' : t('Reads')}</h2><div class="chips">
         ${sources.map((s) => this.chip(nodeKey.source(s.id), s.label, 'source'))}

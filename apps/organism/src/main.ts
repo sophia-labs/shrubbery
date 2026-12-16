@@ -547,6 +547,11 @@ import {
   type PublishableFinding,
   publishableFindings,
   readGraphPlanRun,
+  followGraphPlanRun,
+  readGraphPlanRunItems,
+  tallyFromRunView,
+  graphPlanRunEnded,
+  type GraphPlanRunView,
   startGraphPlanRun,
   stopGraphPlanRun,
 } from './cell/graph-plan.js'
@@ -1587,6 +1592,16 @@ type CurrentWorkflowPlan = {
   /** The pane looked for this workflow's last run (once per opening), so a reload keeps it in view. */
   lastRunLooked: boolean
   progress: ReadonlyMap<string, { readonly started: number; readonly done: number; readonly failed: number }>
+  /** The live run as Compute's run view draws it (2026-12-16): followed over its stream while the run goes. */
+  runView: GraphPlanRunView | null
+  /** The items handed back so far, by collection IRI, while the run goes (the run graph has them only at its end). */
+  liveItems: ReadonlyMap<string, readonly unknown[]> | null
+  liveProduced: number
+  /** When the sittings (the cast's faces) were last read during a run. */
+  agentsAt: number
+  /** The run view's stream while it is open; `streamFailed` sends the pane back to polling the run. */
+  stream: AbortController | null
+  streamFailed: boolean
   timer: ReturnType<typeof setInterval> | null
   inFlight: boolean
 }
@@ -1600,6 +1615,7 @@ let workflowRestorePanel: RightPanelMode | null = null
 
 function closeWorkflowPlan(): void {
   if (currentWorkflowPlan?.timer) clearInterval(currentWorkflowPlan.timer)
+  currentWorkflowPlan?.stream?.abort()
   currentWorkflowPlan = null
   if (workflowRestorePanel !== null) {
     const back = workflowRestorePanel
@@ -1947,6 +1963,12 @@ function openWorkflowPlan(graphId: string, definition: string, inputs: Record<st
     authoringAt: 0,
     lastRunLooked: false,
     progress: new Map(),
+    runView: null,
+    liveItems: null,
+    liveProduced: 0,
+    agentsAt: 0,
+    stream: null,
+    streamFailed: false,
     timer: null,
     inFlight: false,
   }
@@ -2015,7 +2037,10 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
         await loadWorkflowPlanResults(state)
       }
     }
-    if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
+    if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping') && !state.streamFailed) {
+      // A live run is followed over its view's stream, not re-read whole on every tick.
+      followWorkflowRun(state)
+    } else if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
       const run = await readGraphPlanRun(workflowPlanService(), state.runId)
       state.progress = run.byLabel
       state.agents = run.agents
@@ -2033,6 +2058,74 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.inFlight = false
   }
   if (currentWorkflowPlan === state) rerenderCurrentSource()
+}
+
+const WORKFLOW_SITTINGS_REFRESH_MS = 3000
+
+/**
+ * Follow the live run over its view's stream (Compute's run view, 2026-12-16): each step's tally and what it is doing
+ * now as it changes, its items as they land, and the sittings (the cast's faces, which carry their tool calls) at most
+ * every few seconds. When the run ends, its results are read from its graph as before. A stream that cannot be read
+ * sends the pane back to re-reading the run on its tick.
+ */
+function followWorkflowRun(state: CurrentWorkflowPlan): void {
+  if (state.stream || !state.runId) return
+  const runId = state.runId
+  const service = workflowPlanService()
+  const controller = new AbortController()
+  state.stream = controller
+  const mine = (): boolean => currentWorkflowPlan === state && state.runId === runId && state.stream === controller
+  const redraw = (): void => {
+    if (currentWorkflowPlan !== state) return
+    state.view = workflowPlanView(state, Date.now())
+    rerenderCurrentSource()
+  }
+  let reading = false
+  const onView = (view: GraphPlanRunView): void => {
+    if (!mine()) return
+    state.runView = view
+    state.progress = tallyFromRunView(view)
+    // The pane says Stopping from the moment the person asks; the view catches up when Compute has stopped it.
+    if (!(state.runStatus === 'stopping' && view.run.status === 'running')) state.runStatus = view.run.status
+    const produced = view.totals.produced
+    if (!reading && (produced !== state.liveProduced || Date.now() - state.agentsAt > WORKFLOW_SITTINGS_REFRESH_MS)) {
+      reading = true
+      void Promise.all([
+        produced !== state.liveProduced
+          ? readGraphPlanRunItems(service, runId).then((items) => {
+              state.liveItems = items
+              state.liveProduced = produced
+            })
+          : null,
+        readGraphPlanRun(service, runId).then((run) => {
+          state.agents = run.agents
+          state.agentsAt = Date.now()
+        }),
+      ])
+        .catch((error) => console.warn('[wf-plan] the live run\'s items or sittings are unread', error))
+        .finally(() => {
+          reading = false
+          if (mine()) redraw()
+        })
+    }
+    redraw()
+  }
+  followGraphPlanRun(service, runId, onView, controller.signal)
+    .then(async () => {
+      if (!mine()) return
+      state.stream = null
+      const run = await readGraphPlanRun(service, runId)
+      state.runStatus = run.status
+      state.agents = run.agents
+      if (graphPlanRunEnded(run.status)) await loadWorkflowPlanResults(state)
+      redraw()
+    })
+    .catch((error) => {
+      if (controller.signal.aborted || !mine()) return
+      console.warn('[wf-plan] the run view stream failed; polling the run instead', error)
+      state.stream = null
+      state.streamFailed = true
+    })
 }
 
 /** What each node said at this read, by node key: a change between reads is an agent at work, and rings the node. */
@@ -2283,8 +2376,10 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
   const documentTitle = state.documentId ? (sidebarNodeById(state.documentId)?.label ?? null) : null
   const titleOf = (documentId: string | null): string | null => (documentId ? (sidebarNodeById(documentId)?.label ?? null) : null)
   const phases = (sketch?.phases ?? []).map((phase, index) => ({ iri: phase.iri, title: phase.title, order: index + 1 }))
+  const live = (iri: string) => state.runView?.steps.find((s) => s.iri === iri) ?? null
   const steps = (sketch?.steps ?? []).map((step) => {
     const phase = phases.find((p) => p.iri === step.phase)
+    const ran = live(step.iri)
     const refused = step.checks && results ? results.refused.filter((r) => r.step === step.iri).length : 0
     return {
       id: step.id,
@@ -2301,6 +2396,8 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
       phase: phase ? { title: phase.title, order: phase.order } : null,
       changed: changed(`step:${step.id}`),
       progress: state.progress.get(step.label) ?? null,
+      activity: ran?.state === 'running' && ran.activity ? ran.activity.summary : null,
+      ranOn: !step.model && ran?.model ? [ran.model.provider, ran.model.model].filter(Boolean).join('/') : null,
       verdicts: step.checks && results ? { passed: step.produces ? (itemsOf(step.produces)?.length ?? 0) : 0, refused } : null,
       problems: claim(step.id),
     }
@@ -2338,7 +2435,8 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
       id: local(collection),
       producer: producer ? producer.id : null,
       fields: schemaFields(maker?.itemSchema),
-      items: entries ? entries.map((item) => item.value) : null,
+      // During a run, the items handed back so far (from the run view); after it, what its graph testifies.
+      items: entries ? entries.map((item) => item.value) : ((state.liveItems?.get(collection) as unknown[] | undefined) ?? null),
       problems: claim(local(collection)),
       ...workflowStackTyping(state, maker?.itemClass ?? null, entries, schemaFields(maker?.itemSchema)),
     }
@@ -2486,7 +2584,14 @@ async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.agents = []
     state.findings = []
     state.publish = { status: 'ready', message: null }
+    state.stream?.abort()
+    state.stream = null
+    state.streamFailed = false
+    state.runView = null
+    state.liveItems = null
+    state.liveProduced = 0
     state.view = workflowPlanView(state, Date.now())
+    followWorkflowRun(state)
   } catch (error) {
     state.runRefusal = error instanceof Error ? error.message : String(error)
     state.view = workflowPlanView(state, Date.now())

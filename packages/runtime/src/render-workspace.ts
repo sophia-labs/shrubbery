@@ -294,6 +294,10 @@ export interface WorkflowPlanStepView {
   /** Changed since the pane last read the definition (an agent is working on it). */
   readonly changed?: boolean
   readonly progress?: { readonly started: number; readonly done: number; readonly failed: number } | null
+  /** While it runs: what it is doing now, in one line ("read document: note-1"), from the run's view. */
+  readonly activity?: string | null
+  /** The model this run gave it, when the plan names none (`provider/model`). */
+  readonly ranOn?: string | null
   /** After a run, for a check: how many items it passed and how many it refused. */
   readonly verdicts?: { readonly passed: number; readonly refused: number } | null
   /** What keeps this step from running, in the compiler's words. */
@@ -2245,7 +2249,7 @@ function workflowPillWords(plan: WorkflowPlanOptions): { words: string; tone: st
     const working = plan.steps.filter((step) => step.progress && step.progress.started > step.progress.done + step.progress.failed)
     const at = working.map((step) => {
       const p = step.progress!
-      return step.mode === 'perItem' ? `${step.label} ${p.done + p.failed}/${p.started}` : step.label
+      return step.mode === 'perItem' ? `${step.label} ${p.done + p.failed}/${p.started}` : step.activity ? `${step.label}: ${step.activity}` : step.label
     })
     return { words: at.length ? `Running · ${at.join(', ')}` : 'Running…', tone: 'running', running }
   }
