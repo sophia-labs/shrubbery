@@ -279,6 +279,8 @@ export interface WorkflowPlanStepView {
   readonly label: string
   readonly job: string
   readonly mode: 'once' | 'perItem'
+  /** The model it runs on as the plan names it (`provider/model`); absent or null: the run's default. */
+  readonly model?: string | null
   /** Local names of the collections the step reads, runs over, checks and produces. */
   readonly over?: string | null
   readonly consumes?: readonly string[]

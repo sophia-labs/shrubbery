@@ -57,7 +57,23 @@ export interface GraphPlanStepV1 {
   readonly itemClass?: string;
   /** The class's vocabulary at the version composing pinned, `<vocab>@<version>` (`wf:itemVocab`). */
   readonly itemVocab?: string;
+  /** The model this step runs on (`wf:inferenceProvider` + `wf:inferenceModel`); absent: the workflow's. */
+  readonly inference?: GraphPlanInferenceV1;
 }
+
+/** A model, named by the provider Choreograph's egress routes it through and that provider's model id. */
+export interface GraphPlanInferenceV1 {
+  readonly provider: InferenceProvider;
+  readonly model: string;
+}
+
+/**
+ * The providers Choreograph's egress registry knows (`KNOWN_PROVIDERS` in choreograph's provider-default.ts). A plan
+ * naming another is refused here exactly as Choreograph refuses it, so the pane never approves a plan that cannot run.
+ */
+export const INFERENCE_PROVIDERS = ["openrouter", "deepseek", "lmstudio", "llamacpp", "anthropic"] as const;
+export type InferenceProvider = (typeof INFERENCE_PROVIDERS)[number];
+const isInferenceProvider = (p: string): p is InferenceProvider => (INFERENCE_PROVIDERS as readonly string[]).includes(p);
 
 /** What a workflow reads: a document of this workspace, or a run of its blocks. */
 export interface GraphPlanSourceV1 {
@@ -98,11 +114,15 @@ export interface GraphPlanV1 {
   readonly sources?: readonly GraphPlanSourceV1[];
   /** Sorted by IRI; absent when there are none. */
   readonly destinations?: readonly GraphPlanDestinationV1[];
+  /** The model every step without its own runs on; absent: the run's, then the host's default. */
+  readonly inference?: GraphPlanInferenceV1;
 }
 
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const BLOCK_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const ITEM_VOCAB = /^[^\s@]{1,128}@[^\s@]{1,64}$/;
+/** A model id as a provider spells it: `qwen3.8-27b`, `claude-opus-5-5`, `google/gemini-2.5-flash`. */
+const INFERENCE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 
 export class GraphPlanError extends Error {
   constructor(readonly problems: readonly string[]) {
@@ -247,6 +267,26 @@ export function compileGraphPlan(triples: readonly Triple[]): GraphPlanV1 {
   const iris = (s: string, p: string): string[] =>
     (bySubject.get(s) ?? []).filter((t) => t.p === p && t.o.kind === "iri").map((t) => t.o.value).sort();
 
+
+  // A model, named on a workflow or a step: both halves or neither, a provider the egress knows, a plain model id.
+  const inferenceOf = (s: string): GraphPlanInferenceV1 | undefined => {
+    const provider = literal(s, `${WF}inferenceProvider`, "wf:inferenceProvider", false);
+    const model = literal(s, `${WF}inferenceModel`, "wf:inferenceModel", false);
+    if (provider === undefined && model === undefined) return undefined;
+    if (provider === undefined || model === undefined) {
+      problems.push(`${short(s)} names ${provider === undefined ? "a model but no provider" : "a provider but no model"}; give wf:inferenceProvider and wf:inferenceModel together`);
+      return undefined;
+    }
+    if (!isInferenceProvider(provider)) {
+      problems.push(`${short(s)}'s wf:inferenceProvider is "${provider}"; use one of ${INFERENCE_PROVIDERS.join(", ")}`);
+      return undefined;
+    }
+    if (!INFERENCE_MODEL.test(model)) {
+      problems.push(`${short(s)}'s wf:inferenceModel "${model}" is not a model id`);
+      return undefined;
+    }
+    return { provider, model };
+  };
   const workflows = typed("Workflow");
   if (workflows.length !== 1) {
     problems.push(`a definition holds exactly one wf:Workflow; this one holds ${workflows.length}`);
@@ -254,6 +294,7 @@ export function compileGraphPlan(triples: readonly Triple[]): GraphPlanV1 {
   }
   const workflow = workflows[0];
   const name = literal(workflow, `${WF}name`, "wf:name", true) ?? "";
+  const workflowInference = inferenceOf(workflow);
   const title = literal(workflow, DCT_TITLE, "dcterms:title", false) ?? name;
 
   const phaseIris = typed("Phase").filter((p) => iris(p, `${WF}partOfWorkflow`).includes(workflow));
@@ -316,6 +357,7 @@ export function compileGraphPlan(triples: readonly Triple[]): GraphPlanV1 {
     const itemVocab = literal(s, `${WF}itemVocab`, "wf:itemVocab", false);
     if (itemVocab !== undefined && !ITEM_VOCAB.test(itemVocab)) problems.push(`${short(s)}'s wf:itemVocab is "${itemVocab}"; write it as <vocab>@<version>`);
     const has = (p: string) => (bySubject.get(s) ?? []).some((t) => t.p === p);
+    const inference = inferenceOf(s);
     if (has(`${WF}itemClass`) && !has(`${WF}itemVocab`)) problems.push(`${short(s)} names a class (wf:itemClass) but not the vocabulary version that pins it (wf:itemVocab)`);
     if (has(`${WF}itemVocab`) && !has(`${WF}itemClass`)) problems.push(`${short(s)} names a vocabulary version (wf:itemVocab) but no class (wf:itemClass)`);
     if (produces) {
@@ -338,6 +380,7 @@ export function compileGraphPlan(triples: readonly Triple[]): GraphPlanV1 {
       ...(reads.length > 0 ? { reads } : {}),
       ...(itemClass ? { itemClass } : {}),
       ...(itemVocab ? { itemVocab } : {}),
+      ...(inference ? { inference } : {}),
       phase: phase ?? "",
     };
   });
@@ -403,6 +446,7 @@ export function compileGraphPlan(triples: readonly Triple[]): GraphPlanV1 {
     })),
     ...(sources.length > 0 ? { sources } : {}),
     ...(destinations.length > 0 ? { destinations } : {}),
+    ...(workflowInference ? { inference: workflowInference } : {}),
   };
 }
 
@@ -884,6 +928,8 @@ export interface GraphPlanSketch {
     /** The class its items are (`wf:itemClass`) and the vocabulary version that pins it (`wf:itemVocab`). */
     readonly itemClass: string | null
     readonly itemVocab: string | null
+    /** The model it runs on as the plan names it (`provider/model`): its own, else its workflow's; null: the run's. */
+    readonly model: string | null
   }[]
   readonly sources: readonly {
     readonly iri: string
@@ -932,6 +978,13 @@ export function sketchGraphPlan(triples: readonly Triple[]): GraphPlanSketch {
       return { iri: p, id: localId(p), title: text(p, DCT_TITLE) ?? localId(p), order: Number.isInteger(order) ? order : null }
     })
     .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.iri.localeCompare(b.iri))
+  const modelOf = (s: string | null): string | null => {
+    if (!s) return null
+    const provider = text(s, `${WF}inferenceProvider`)
+    const model = text(s, `${WF}inferenceModel`)
+    return provider && model ? `${provider}/${model}` : null
+  }
+  const workflowModel = modelOf(workflow)
   const steps = typed('AgentNode').map((s) => {
     const checks = iri(s, `${WF}checks`)
     let itemSchema: Record<string, unknown> | null = null
@@ -957,6 +1010,7 @@ export function sketchGraphPlan(triples: readonly Triple[]): GraphPlanSketch {
       itemSchema,
       itemClass: iri(s, `${WF}itemClass`),
       itemVocab: text(s, `${WF}itemVocab`),
+      model: modelOf(s) ?? workflowModel,
     }
   })
   const sources = typed('Source').map((s) => ({

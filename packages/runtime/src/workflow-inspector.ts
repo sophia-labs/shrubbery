@@ -381,7 +381,7 @@ export class ShWorkflowInspector extends LitElement {
     return html`<div class="part">
       ${this.eyebrow(step.checks ? 'Check' : 'Person', nodeKey.step(step.id))}
       <h1>${step.label}</h1>
-      <div class="sub">${step.job} · ${stepModeWords(step)}</div>
+      <div class="sub">${[step.job, stepModeWords(step), step.model ?? ''].filter(Boolean).join(' · ')}</div>
       ${plan.cast?.find((f) => f.stepId === step.id) ? html`<section><sh-being-face .face=${plan.cast!.find((f) => f.stepId === step.id)}></sh-being-face></section>` : nothing}
       ${this.problemList(step.problems ?? [])}
       ${p ? html`<section><h2>${t('This run')}</h2><p class="tally">${step.mode === 'perItem'
