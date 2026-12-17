@@ -438,7 +438,7 @@ export class ShWorkflowFocus extends LitElement {
     const kind = step.checks ? 'check' : 'step'
     const being = this.faceOf(step)
     return html`<div class="part">
-      ${this.hero(kind, step.label, [step.job, stepModeWords(step), step.phase ? `stage ${step.phase.order}, ${step.phase.title}` : ''].filter(Boolean).join(' · '), this.wiring(step), being)}
+      ${this.hero(kind, step.label, [step.job, stepModeWords(step), step.model ?? '', step.phase ? `stage ${step.phase.order}, ${step.phase.title}` : ''].filter(Boolean).join(' · '), this.wiring(step), being)}
       <div class="cols">
         <div>
           ${being ? html`<section><h2>${step.checks ? t('Who checks') : t('Who is cast')}</h2><sh-being-face .face=${being}></sh-being-face></section>` : nothing}
