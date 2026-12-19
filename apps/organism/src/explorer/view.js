@@ -1,16 +1,19 @@
+import { linkedTexts, excerpt } from './passages.ts'
+import { grouped, relationship, trace, sharedLinks } from './research.ts'
 import cytoscape from 'cytoscape'
 import { isProjection } from './source.ts'
 
 // This view owns its DOM, renderer and listeners only for the lifetime of the route.
 export function showWorkspace(app, data, options) {
   let dispose
+  const book = options.book
   const $ = (id) => app.querySelector('#' + id)
   function boot({ terms: T, rows: R, graphs: G, partial }, localTitle) {
     const local = localTitle != null
     app.innerHTML = `
 <header>
-<button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><div class="project"></div><div class="spacer"></div>
-<button data-act="openRdf" class="plain">Open local RDF</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button>
+<button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project"></div><div class="spacer"></div>
+<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain">Open local RDF</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button>
 <input hidden type="file" id="file" accept=".nq,.nt,.ttl,.trig">
 <input hidden type="file" id="board" accept=".json">
 </header>
@@ -29,35 +32,36 @@ export function showWorkspace(app, data, options) {
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 `
+    if (book.length) $('notebook').textContent = 'Notebook (' + book.length + ')'
     const P = {
       title: local ? 'Local file · ' + localTitle : options.title + ' · Read only',
-      custom: local,
-      names: {},
     }
-    const ranking = new Map()
-    for (const [s, p, o, g] of R) {
-      if (T[o][0] !== 'l' && !T[p][1].endsWith('#type')) {
-        const a = ranking.get(s) ?? { count: 0, projection: isProjection(G[g][1]) }
-        a.count++
-        ranking.set(s, a)
-      }
+    if (!local && options.more) {
+      $('search').placeholder = 'Search neighborhood'
+      $('search').setAttribute('aria-label', 'Search loaded neighborhood')
     }
-    const choices = [...ranking].sort(
-      (a, b) =>
-        Number(a[1].projection) - Number(b[1].projection) || Math.abs(a[1].count - 5) - Math.abs(b[1].count - 5),
-    )
-    P.tour = [...new Set([...choices.slice(0, 5).map((a) => a[0]), ...R.slice(0, 8).map((r) => r[0])])].slice(0, 5)
     const notice = app.querySelector('.partial')
     if (partial) {
       notice.hidden = false
       notice.textContent = partial
+      if (!local && options.more) {
+        const more = document.createElement('button')
+        more.className = 'link'
+        more.textContent = 'Load selected graphs →'
+        more.onclick = options.more
+        notice.append(' ', more)
+      }
     }
     const visits = []
+    const ahead = []
+    const backButton = app.querySelector('[data-act=back]')
+    const forwardButton = app.querySelector('[data-act=forward]')
     const history = {
       replaceState(s) {
         visits[visits.length - 1] = s
       },
       pushState(s) {
+        ahead.length = 0
         visits.push(s)
       },
     }
@@ -158,6 +162,17 @@ export function showWorkspace(app, data, options) {
     const list = (m, s) => m.get(s) || []
     function computeLabel(i) {
       if (lit(i)) return v(i)
+      const page = list(outgoing, i).find(
+        (j) =>
+          ['page', 'pageStart', 'pageNumber', 'pagination', 'pageLabel', 'sequenceIdentifier'].includes(
+            localName(R[j][1]),
+          ) && lit(R[j][2]),
+      )
+      if (
+        page != null &&
+        list(outgoing, i).some((j) => R[j][1] === rdfType && ['Page', 'ImageObject'].includes(localName(R[j][2])))
+      )
+        return 'Page ' + v(R[page][2])
 
       let rank = names.length,
         label
@@ -202,10 +217,11 @@ export function showWorkspace(app, data, options) {
         : T[i][0] === 'b'
           ? 'Blank node'
           : 'IRI'
+    const focus = local ? undefined : idByIRI.get(options.focus)
     let state = {
       stamp,
-      view: R.length ? 'canvas' : 'query',
-      subject: P.tour[0],
+      view: focus != null ? 'resource' : R.length ? 'explore' : 'query',
+      subject: focus ?? null,
       scope: -1,
       tab: 'all',
       q: '',
@@ -244,14 +260,20 @@ export function showWorkspace(app, data, options) {
     const navNames = !R.length
       ? { query: 'SPARQL' }
       : {
+          explore: 'Explore',
           canvas: 'Canvas',
-          resource: 'Inspect',
-          catalog: 'Index',
           table: 'Statements',
           compare: 'Compare',
           query: 'SPARQL',
         }
+    const trail = new Set()
     function sidebar() {
+      backButton.disabled = visits.length <= 1 && (local || !options.results)
+      forwardButton.disabled = !ahead.length
+      if (state.subject != null && state.view === 'resource') {
+        trail.delete(state.subject)
+        trail.add(state.subject)
+      }
       const sum = (act, i, title, n, sel, icon = '') =>
         btn(
           act,
@@ -263,9 +285,37 @@ export function showWorkspace(app, data, options) {
       $('scope').innerHTML =
         mark(state.scope) + h(scopeTitle()) + ' &nbsp; / &nbsp; ' + num(active.length) + ' statements'
       $('nav').innerHTML = Object.entries(navNames)
-        .map(([id, title]) => btn('view', id, title, state.view === id ? 'chosen' : ''))
+        .map(([id, title]) =>
+          btn(
+            'view',
+            id,
+            title,
+            (['catalog', 'resource', 'connections', 'sideBySide', 'compareTexts'].includes(state.view)
+              ? 'explore'
+              : state.view) === id
+              ? 'chosen'
+              : '',
+          ),
+        )
         .join('')
       $('index').innerHTML =
+        (trail.size
+          ? meta('Recent resources') +
+            [...trail]
+              .reverse()
+              .slice(0, 6)
+              .map((i) =>
+                btn(
+                  'go',
+                  i,
+                  '<span>' + h(label(i)) + '</span>',
+                  i === state.subject && state.view === 'resource' ? 'line active' : 'line',
+                  v(i),
+                ),
+              )
+              .join('') +
+            '<hr>'
+          : '') +
         meta('Named graphs') +
         sum('scope', -1, 'Loaded graphs', R.length, state.scope === -1, '<i class="dot d-1"></i>') +
         G.map(([name, , n], i) => sum('scope', i, name, n, state.scope === i, mark(i))).join('') +
@@ -279,19 +329,6 @@ export function showWorkspace(app, data, options) {
           ['objects', 'Referenced only', onlyO.length],
         ]
           .map(([id, name, n]) => sum('browse', id, name, n, state.filter?.[0] === id && state.view === 'catalog'))
-          .join('') +
-        '<hr>' +
-        meta('Starting points') +
-        P.tour
-          .map((i) =>
-            btn(
-              'start',
-              i,
-              '<span>' + h(cut(label(i), 60)) + '</span><b>↗</b>',
-              state.subject === i && ['resource', 'canvas'].includes(state.view) ? 'active line' : 'line',
-              termSet.has(i) ? v(i) : 'Look across loaded graphs',
-            ),
-          )
           .join('') +
         '<hr><p class="asideNote">Read only<br>' +
         G.length +
@@ -364,7 +401,9 @@ export function showWorkspace(app, data, options) {
           '<pre>' +
           h(nq(R[j])) +
           '</pre>' +
-          btn('copyQuad', j, 'Copy statement', 'primary') +
+          btn('keep', j, 'Keep', 'primary') +
+          ' ' +
+          btn('copyQuad', j, 'Copy statement', 'plain') +
           ' ' +
           btn('predicate', p, 'All uses of this predicate', 'plain'),
       )
@@ -441,6 +480,459 @@ export function showWorkspace(app, data, options) {
               : '')
         : empty('No matches in this selection.')
     }
+    // Every pivot uses the same in-scope rows as the statement inspector.
+    const verb = (p) =>
+      cut(
+        readable(p).replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase()),
+        80,
+      )
+    const sourceButton = (j) =>
+      btn('inspect', j, mark(R[j][3]) + h(cut(G[R[j][3]][0], 35)) + ' ↗', 'stamp', 'Inspect exact statement')
+    const overview = (p) => btn('connect', p, h(verb(p)), 'link', v(p))
+    function explore() {
+      const pairs = [...byP]
+        .map(([p, rows]) => {
+          const objects = new Set(),
+            subjects = new Set()
+          for (const j of rows) {
+            const [s, , o] = R[j]
+            if (!lit(o)) {
+              subjects.add(s)
+              objects.add(o)
+            }
+          }
+          return { p, n: subjects.size, m: objects.size }
+        })
+        .filter((x) => x.n)
+      pairs.sort((a, b) => verb(a.p).localeCompare(verb(b.p)))
+      return (
+        meta(scopeTitle()) +
+        '<h1>Explore connections</h1><p>Choose a relationship to see who shares a source or follow a chain. Counts show distinct resources on each side.</p>' +
+        '<div class="wrap row">' +
+        btn('browse', 'subjects', 'Browse resources', 'plain') +
+        btn('browse', 'classes', 'Browse classes', 'plain') +
+        btn('browse', 'properties', 'All predicates', 'plain') +
+        '</div>' +
+        (pairs.length
+          ? '<label class="narrow">Filter relationships<input id="relfilter" type="search" autocomplete="off" placeholder="Words or IRI"></label><div id="relrows">' +
+            pairs
+              .map(({ p, n, m }) =>
+                btn(
+                  'connect',
+                  p,
+                  '<span><strong>' +
+                    h(verb(p)) +
+                    '</strong><small>' +
+                    h(cut(key(p), 115)) +
+                    '</small></span><span>' +
+                    num(n) +
+                    ' → ' +
+                    num(m) +
+                    '</span>',
+                  'relrow',
+                  v(p),
+                ),
+              )
+              .join('') +
+            '</div><p id="nomatch" hidden>No matching relationships.</p>'
+          : empty('This selection contains literal values only. Browse resources to read them.'))
+      )
+    }
+    function chain(js) {
+      return (
+        '<div class="pathline">' +
+        go(R[js[0]][0]) +
+        js
+          .map((j) => '<span class="hop">' + overview(R[j][1]) + ' → ' + sourceButton(j) + '</span>' + go(R[j][2]))
+          .join('') +
+        '</div>'
+      )
+    }
+    function evidence(js, board = true) {
+      return (
+        '<div class="row wrap evidence">' +
+        btn('keep', js.join(','), 'Keep', 'plain', 'Attach these statements to your notebook') +
+        (board
+          ? btn('drawRows', js.slice(0, 15).join(','), 'Show on canvas', 'plain', 'Add up to 15 resources')
+          : '') +
+        btn(
+          'copyRows',
+          js.join(','),
+          'Copy evidence · ' + num(js.length),
+          'plain',
+          'Copy these statements as N-Quads',
+        ) +
+        '</div>'
+      )
+    }
+    function connections() {
+      const [, p, reverse, root, depth] = state.filter
+      const rel = relationship(R, list(byP, p), lit)
+      const intro =
+        btn('view', 'explore', '← Relationships', 'link') +
+        '<h1 class="humanVerb">' +
+        h(verb(p)) +
+        '</h1><div class="caption">' +
+        h(key(p)) +
+        ' · ' +
+        num(rel.links) +
+        ' distinct links · ' +
+        h(scopeTitle()) +
+        '</div>'
+      if (root != null) {
+        const routes = trace(R, rel, root, reverse, depth)
+        const routesList = [...routes.values()]
+        const choices = [
+          [1, 'Direct'],
+          [2, 'Up to 2 steps'],
+          [5, 'Up to 5 steps'],
+        ]
+        return (
+          intro +
+          '<div class="highlight">' +
+          meta(reverse ? 'Following incoming links to' : 'Following outgoing links from') +
+          go(root) +
+          '<div class="row wrap">' +
+          btn('reverse', 0, '⇄ Reverse direction', 'plain') +
+          choices.map(([k, l]) => btn('depth', k, l, depth === k ? 'primary' : 'plain')).join('') +
+          '</div></div>' +
+          '<h2>' +
+          num(routes.size) +
+          ' reachable ' +
+          (routes.size === 1 ? 'resource' : 'resources') +
+          '</h2>' +
+          '<p class="caption">One shortest route per resource along this relationship. Each arrow follows a recorded statement.' +
+          (state.scope === -1 && G.length > 1
+            ? ' Routes can cross graphs. Select one graph to restrict them.'
+            : '') +
+          '</p>' +
+          paged(routesList, (js) => '<article class="linkcard">' + chain(js) + evidence(js) + '</article>', 12)
+        )
+      }
+      const allGroups = grouped(R, rel, reverse)
+      const shared = allGroups.filter((group) => group.members.size > 1)
+      const shown = state.tab === 'shared' ? shared : allGroups
+      return (
+        intro +
+        '<div class="row wrap choices">' +
+        btn('connect', p, 'Group by target · ' + num(rel.to.size), reverse ? 'primary' : 'plain') +
+        btn('byOrigin', p, 'Group by source · ' + num(rel.from.size), reverse ? 'plain' : 'primary') +
+        btn(
+          'tab',
+          state.tab === 'shared' ? 'all' : 'shared',
+          state.tab === 'shared' ? 'Show all' : 'Shared only · ' + num(shared.length),
+          'plain',
+        ) +
+        btn('predicate', p, 'See statements', 'link') +
+        '</div>' +
+        paged(
+          shown,
+          ({ id, js, members }) => {
+            const distinct = new Map()
+            for (const j of js) {
+              const n = R[j][reverse ? 0 : 2]
+              if (!distinct.has(n)) distinct.set(n, [])
+              distinct.get(n).push(j)
+            }
+            const firstFour = [...distinct].slice(0, 4)
+            const shown = firstFour.flatMap(([, ids]) => ids)
+            return (
+              '<article class="linkcard"><div class="row wrap">' +
+              meta(
+                (reverse ? 'Target' : 'Source') +
+                  ' · ' +
+                  num(members.size) +
+                  (reverse ? ' incoming' : ' outgoing'),
+              ) +
+              '<span class="spacer"></span>' +
+              btn('follow', [p, Number(reverse), id].join(','), 'Trace further →', 'plain') +
+              '</div><h3>' +
+              go(id) +
+              '</h3>' +
+              firstFour
+                .map(
+                  ([n, js]) =>
+                    '<div class="evidenceLine">' +
+                    go(n) +
+                    '<span>' +
+                    js.map(sourceButton).join(' ') +
+                    '</span></div>',
+                )
+                .join('') +
+              (distinct.size > 4
+                ? btn('follow', [p, Number(reverse), id].join(','), 'All direct connections →', 'link')
+                : '') +
+              evidence(shown) +
+              '</article>'
+            )
+          },
+          12,
+        )
+      )
+    }
+    function related(i) {
+      const links = [...out(i), ...inc(i)].filter((j) => R[j][1] !== rdfType && !lit(R[j][2]))
+      if (!links.length) return ''
+      const groupsByRelation = groups(links, (j) => R[j][1] + ',' + Number(R[j][2] === i))
+      const rows = [...groupsByRelation.values()].sort((a, b) => b.length - a.length)
+      return (
+        '<div class="relationLinks">' +
+        meta('Follow a relationship') +
+        rows
+          .map((js) => {
+            const [, p, o] = R[js[0]],
+              rev = o === i
+            return btn(
+              'follow',
+              [p, Number(rev), i].join(','),
+              '<span>' +
+                (rev ? '← ' : '→ ') +
+                h(verb(p)) +
+                '</span>' +
+                count(unique(js.map((j) => R[j][rev ? 0 : 2])).length),
+              'line',
+              v(p),
+            )
+          })
+          .join('') +
+        '</div>'
+      )
+    }
+    function otherUses(i) {
+      const candidates = []
+      const skip = new Set(['rdf:type', 'prov:wasAttributedTo', 'oa:motivatedBy', 'oa:hasSource'])
+      for (const j of out(i)) {
+        const [, p, o] = R[j]
+        if (lit(o) || skip.has(key(p))) continue
+        const ids = inc(o)
+        if (ids.length > 300) continue
+        const peers = ids.filter((k) => R[k][0] !== i && R[k][1] === p)
+        const size = new Set(peers.map((k) => R[k][0])).size
+        if (size) candidates.push({ j, peer: peers[0], size })
+      }
+      if (!candidates.length) return ''
+      function score(c) {
+        const p = R[c.j][1],
+          peer = R[c.peer][0]
+        return (
+          (key(p) === 'oa:hasTarget' ? -1000 : 0) +
+          (label(peer) === v(peer) || v(peer).endsWith(label(peer).split(' · ').pop()) ? 300 : 0) +
+          c.size
+        )
+      }
+      candidates.sort((a, b) => score(a) - score(b))
+      const { j, peer } = candidates[0]
+      const [, p, o] = R[j],
+        other = R[peer][0]
+      return (
+        '<section class="highlight">' +
+        meta('Where else?') +
+        '<p>' +
+        go(other) +
+        ' also links to ' +
+        go(o) +
+        '.</p><p class="caption">Shared relationship · ' +
+        overview(p) +
+        '</p>' +
+        '<div class="row wrap">' +
+        btn('beside', other, 'Compare the two', 'primary') +
+        btn('follow', p + ',1,' + o, 'Trace this relationship →', 'plain') +
+        '</div></section>'
+      )
+    }
+    let passages = []
+    function compareTexts() {
+      passages = linkedTexts(R, out(state.subject), out, key, lit)
+      return (
+        meta('Linked texts · ' + scopeTitle()) +
+        '<h1>' +
+        go(state.subject) +
+        '</h1>' +
+        '<p>Each excerpt is connected to this resource. Enter a word or phrase to compare its first occurrence across texts.</p>' +
+        '<label class="narrow">Find in these texts<input type="search" id="intext" autocomplete="off" maxlength="200" value="' +
+        h(state.word || '') +
+        '" placeholder="Word or phrase"></label>' +
+        '<div id="excerpts">' +
+        excerpts(state.word || '') +
+        '</div>'
+      )
+    }
+    function excerpts(q) {
+      const terms = q.trim()
+      const pieces = passages.map(({ links, texts }) => {
+        const [s, , o] = R[texts[0]]
+        const snip = excerpt(v(o), q, 100)
+        const sample =
+          terms && !snip.match
+            ? empty('No exact match in this text.')
+            : '<p class="sample">' +
+              h(snip.before) +
+              (snip.match ? '<mark>' + h(snip.match) + '</mark>' : '') +
+              h(snip.after) +
+              '</p>'
+        const why = unique(links.map((j) => verb(R[j][1])))
+          .map((x) => tag(x))
+          .join(' ')
+        const sources = (js) => js.map((j) => sourceButton(j)).join(' ')
+        const html =
+          '<section class="excerpt"><div class="row wrap">' +
+          why +
+          '</div><h3>' +
+          go(s) +
+          '</h3>' +
+          sample +
+          '<details><summary>Read full text</summary><p class="prose">' +
+          h(v(o)) +
+          '</p></details>' +
+          '<div class="caption">Text ' +
+          h(attrs(o)) +
+          ' · ' +
+          sources(texts) +
+          '<br>Link · ' +
+          sources(links) +
+          '</div>' +
+          evidence([...links, ...texts], false) +
+          '</section>'
+        return { html, match: !!snip.match }
+      })
+      const body = pieces
+        .sort((a, b) => Number(b.match) - Number(a.match))
+        .map((x) => x.html)
+        .join('')
+      return (
+        '<p class="caption">' +
+        (terms ? pieces.filter((x) => x.match).length + ' of ' : '') +
+        passages.length +
+        ' distinct linked passages' +
+        (passages.length === 32 ? ' · first 32 shown' : '') +
+        '</p><div class="passages">' +
+        body +
+        '</div>'
+      )
+    }
+    function keep(js) {
+      const lookup = js.map((j) => nq(R[j]))
+      const title = js
+        .map((j) => {
+          const [s, p, o] = R[j]
+          return cut(label(s), 56) + ' → ' + verb(p) + ' → ' + cut(label(o), 68)
+        })
+        .join('\n')
+      if (book.some((entry) => entry.quads.join('\n') === lookup.join('\n') && entry.dataset === P.title)) {
+        show('Already in your notebook')
+        return
+      }
+      book.push({ dataset: P.title, title, scope: scopeTitle(), partial: partial || '', quads: lookup, note: '' })
+      $('notebook').textContent = 'Notebook (' + book.length + ')'
+      show('Kept in this tab · open Notebook to annotate or export')
+    }
+    function notebook() {
+      modal(
+        'Notebook',
+        '<p>Private to this Explorer tab until you leave or reload. Export to keep a copy. Notes are separate from the recorded statements.</p>' +
+          (book.length ? btn('exportNotes', 0, 'Download notebook', 'primary') : '') +
+          (book.length
+            ? book
+                .map(
+                  (item, k) =>
+                    '<article class="linkcard">' +
+                    meta(h(item.dataset + ' · ' + item.scope)) +
+                    '<p class="kept">' +
+                    h(item.title) +
+                    '</p>' +
+                    '<textarea class="memo" aria-label="Note ' +
+                    (k + 1) +
+                    '" placeholder="Observation, doubt or next question…" data-note="' +
+                    k +
+                    '">' +
+                    h(item.note) +
+                    '</textarea>' +
+                    '<details><summary>Evidence · ' +
+                    item.quads.length +
+                    '</summary><pre>' +
+                    h(item.quads.join('\n')) +
+                    '</pre></details>' +
+                    '<div class="row wrap evidence">' +
+                    btn('copyKept', k, 'Copy N-Quads', 'plain') +
+                    btn('removeKept', k, 'Remove', 'plain') +
+                    '</div></article>',
+                )
+                .join('')
+            : empty('Choose Keep below a route or within a statement to attach evidence.')),
+      )
+    }
+    function exportNotes() {
+      const text = book
+        .map((e, i) =>
+          [
+            'Finding ' + (i + 1) + ' · ' + e.dataset + ' · ' + e.scope,
+            e.partial,
+            e.title,
+            'Notes',
+            e.note,
+            'Evidence (N-Quads)',
+            e.quads.join('\n'),
+          ].join('\n'),
+        )
+        .join('\n\n')
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'Explorer notebook.txt'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+    function sideBySide() {
+      const a = state.pin,
+        b = state.subject
+      const common = sharedLinks(R, out(a), out(b), lit)
+      const priority = ([id, js]) => {
+        const rank = Math.min(
+          ...js.slice(0, 20).map((j) => {
+            const p = key(R[j][1])
+            if (p === 'oa:hasTarget') return 0
+            if (['rdf:type', 'oa:motivatedBy', 'prov:wasAttributedTo'].includes(p)) return 3
+            return p === 'prov:wasDerivedFrom' ? 2 : 1
+          }),
+        )
+        return rank * 1000000 + inc(id).length
+      }
+      const both = [...common].sort((x, y) => priority(x) - priority(y))
+      return (
+        meta('Side by side · ' + scopeTitle()) +
+        '<h1>What do they share?</h1>' +
+        (both.length ? '<p class="contextPair">Both link to ' + go(both[0][0]) + '.</p>' : '') +
+        '<div class="duo">' +
+        [a, b].map((i) => '<article><h3>' + go(i) + '</h3>' + prose(i) + '</article>').join('') +
+        '</div>' +
+        title('Common targets', both.length) +
+        '<p class="caption">Same RDF term, including links through different predicates. The arrows show each assertion.</p>' +
+        paged(
+          both,
+          ([end, js]) =>
+            '<article class="linkcard"><h3>' +
+            go(end) +
+            '</h3>' +
+            js
+              .slice(0, 8)
+              .map(
+                (j) =>
+                  '<div class="evidenceLine">' +
+                  go(R[j][0]) +
+                  ' → ' +
+                  overview(R[j][1]) +
+                  ' ' +
+                  sourceButton(j) +
+                  '</div>',
+              )
+              .join('') +
+            (js.length > 8 ? empty('Showing eight of ' + num(js.length) + ' statements.') : '') +
+            evidence(js.slice(0, 8)) +
+            '</article>',
+          10,
+        )
+      )
+    }
     function resource() {
       const i = state.subject,
         from = out(i),
@@ -480,6 +972,7 @@ export function showWorkspace(app, data, options) {
         return n < 0 ? (p === rdfType ? 42 : lit(o) ? 30 : 24) : n
       }
       const rs = tabs[state.tab].slice().sort((a, b) => score(a) - score(b))
+      const linked = linkedTexts(R, from, out, key, lit)
       const external = /^https?:\/\//i.test(v(i))
         ? '<a class="plain" href="' + h(v(i)) + '" target="_blank" rel="noopener noreferrer">Visit source ↗</a>'
         : ''
@@ -488,15 +981,23 @@ export function showWorkspace(app, data, options) {
         summary +
         '<span class="spacer"></span>' +
         btn('plotOne', i, positions.has(i) ? 'On canvas ↗' : 'Add to canvas', 'primary') +
-        btn('pin', i, state.pin === i ? 'Unpin' : 'Pin for path', 'plain') +
+        btn('pin', i, state.pin === i ? 'Unpin' : 'Pin to compare', 'plain') +
         '</div><h1>' +
         h(label(i)) +
         '</h1>' +
-        '<div class="identifier">' +
-        btn('iri', i, h(nt(i)) + ' &nbsp; ⧉', 'mono', 'Copy full RDF term') +
-        external +
-        '</div>' +
         prose(i) +
+        (linked.length ? btn('reviewTexts', i, 'Read linked texts · ' + linked.length, 'primary') : '') +
+        otherUses(i) +
+        '<div class="row wrap identifier">' +
+        btn('iri', i, 'Copy identifier', 'plain', nt(i)) +
+        external +
+        btn('queryHere', i, 'See in SPARQL', 'plain') +
+        (state.pin != null && state.pin !== i && termSet.has(state.pin)
+          ? btn('beside', i, 'Compare with pinned resource', 'primary')
+          : '') +
+        '</div><details class="raw"><summary>Full RDF term</summary><code>' +
+        h(nt(i)) +
+        '</code></details>' +
         '<div id="relations">' +
         Object.entries(tabs)
           .map(([k, rows]) =>
@@ -542,7 +1043,7 @@ export function showWorkspace(app, data, options) {
     function rail() {
       const i = state.subject
       let html = ''
-      if (state.pin != null) {
+      if (state.pin != null && i != null && state.view === 'resource') {
         const a = state.pin
         const trail = path(a, i)
         html =
@@ -561,26 +1062,10 @@ export function showWorkspace(app, data, options) {
           '<p class="asideNote">Follows resource links in either direction, up to five steps. Omits rdf:type and oa:motivatedBy. Arrows preserve the original direction.</p><hr>'
       }
       if (state.view === 'resource') {
-        const connected = unique([...out(i), ...inc(i)]).filter((j) => R[j][1] !== rdfType && !lit(R[j][2]))
-        const candidate = (j) => (R[j][0] === i ? R[j][2] : R[j][0])
-        const scored = (j) =>
-          (label(candidate(j)) !== v(candidate(j)) ? 0 : 5) +
-          (byS.has(candidate(j)) ? 0 : 1) +
-          (key(R[j][1]) === 'prov:wasDerivedFrom' ? -1 : 0)
-        const shown = connected.sort((a, b) => scored(a) - scored(b)).slice(0, 7)
-        html +=
-          meta('One step away') +
-          '<div class="root">' +
-          h(cut(label(i), 65)) +
-          '</div><div class="branch">' +
-          shown.map((j) => step(j, candidate(j))).join('') +
-          '</div>' +
-          '<p class="asideNote">' +
-          shown.length +
-          ' of ' +
-          connected.length +
-          ' resource links · types excluded</p><hr>' +
-          btn('queryHere', i, 'See in SPARQL ↗', 'plain')
+        html += related(i)
+        if (state.pin == null)
+          html +=
+            '<hr><p class="asideNote">Pin this resource, then open another to compare them or see a path between them.</p>'
       } else {
         html +=
           meta('Current selection') +
@@ -1099,17 +1584,6 @@ export function showWorkspace(app, data, options) {
       if (truncated)
         show('Added ' + add.length + ' of ' + wanted.length + ' new nodes. Limit 15 per step, 80 on canvas.')
     }
-    function prime() {
-      index()
-      selected = [P.tour[0]]
-      if (R.length)
-        addNodes([
-          state.subject,
-          ...linksAt(state.subject)
-            .slice(0, 7)
-            .map((j) => neighbor(j, state.subject)),
-        ])
-    }
     function stage(ids, replace = false, scope = state.scope) {
       checkpoint()
       destroy()
@@ -1610,17 +2084,44 @@ export function showWorkspace(app, data, options) {
       if (board) inspector()
       else rail()
       if ($('search').value !== state.q) $('search').value = state.q
-      $('main').innerHTML = { resource, catalog, table, query, canvas, compare }[state.view]()
+      $('main').innerHTML = {
+        explore,
+        connections,
+        sideBySide,
+        compareTexts,
+        resource,
+        catalog,
+        table,
+        query,
+        canvas,
+        compare,
+      }[state.view]()
+      if (state.view === 'explore' && state.relationText && $('relfilter')) {
+        $('relfilter').value = state.relationText
+        $('relfilter').dispatchEvent(new Event('input', { bubbles: true }))
+      }
       if (board) paint()
       $('main').scrollTop = 0
       $('rail').scrollTop = 0
       $('layout').scrollTop = 0
     }
+    const scrolls = new WeakMap()
+    function recordScroll() {
+      const at = visits.at(-1)
+      if (at) scrolls.set(at, [$('main').scrollTop, $('rail').scrollTop, $('layout').scrollTop])
+    }
+    function restoreScroll() {
+      const at = scrolls.get(state)
+      if (at) [$('main').scrollTop, $('rail').scrollTop, $('layout').scrollTop] = at
+    }
     function visit(update, replace = false) {
-      state = { ...state, page: 0, q: '', tab: 'all', filter: null, ...update }
+      recordScroll()
+      state = { ...state, page: 0, q: '', tab: 'all', filter: null, relationText: '', ...update }
       history[replace ? 'replaceState' : 'pushState'](state, '')
       $('index').classList.remove('show')
+      const fromSearch = app.getRootNode().activeElement === $('search')
       render()
+      if (!fromSearch && !$('dialog').open) $('main').focus({ preventScroll: true })
     }
     async function copy(s) {
       try {
@@ -1638,19 +2139,99 @@ export function showWorkspace(app, data, options) {
         i = Number(id)
       if (!act.startsWith('copy')) $('dialog').close()
       switch (act) {
+        case 'reviewTexts':
+          visit({ view: 'compareTexts', subject: i, word: '' })
+          break
+        case 'notebook':
+          notebook()
+          break
+        case 'keep':
+          keep(id.split(',').map(Number))
+          break
+        case 'removeKept':
+          if (!book[i].note || window.confirm('Remove this note and its evidence from the notebook?')) {
+            book.splice(i, 1)
+            $('notebook').textContent = 'Notebook (' + book.length + ')'
+          }
+          notebook()
+          break
+        case 'copyKept':
+          copy(book[i].quads.join('\n'))
+          break
+        case 'exportNotes':
+          notebook()
+          exportNotes()
+          break
+        case 'drawRows':
+          stage(unique(id.split(',').flatMap((j) => [R[j][0], R[j][2]])))
+          break
+        case 'copyRows':
+          copy(
+            id
+              .split(',')
+              .map((j) => nq(R[j]))
+              .join('\n'),
+          )
+          break
+        case 'beside':
+          visit({ view: 'sideBySide', pin: i === state.subject ? state.pin : state.subject, subject: i })
+          break
+        case 'connect':
+        case 'byOrigin':
+          visit({ view: 'connections', filter: ['links', i, act === 'connect'] })
+          break
+        case 'follow': {
+          const [p, rev, root] = id.split(',').map(Number)
+          visit({ view: 'connections', subject: root, filter: ['links', p, !!rev, root, 1] })
+          break
+        }
+        case 'reverse':
+        case 'depth': {
+          const [k, p, rev, root, d] = state.filter
+          visit({
+            view: 'connections',
+            filter: [k, p, act === 'reverse' ? !rev : rev, root, act === 'depth' ? i : d],
+          })
+          break
+        }
         case 'choose':
           options.choose()
           break
         case 'back':
           if (visits.length > 1) {
-            visits.pop()
+            recordScroll()
+            ahead.push(visits.pop())
             state = visits.at(-1)
             render()
-          } else options.choose()
+            restoreScroll()
+          } else if (!local) options.results?.()
+          break
+        case 'forward':
+          if (ahead.length) {
+            recordScroll()
+            state = ahead.pop()
+            visits.push(state)
+            render()
+            restoreScroll()
+          }
           break
         case 'view':
           if (id === 'table' && state.view === 'canvas') {
             visit({ view: 'table', filter: ['canvas'] })
+            break
+          }
+          if (
+            id === 'canvas' &&
+            state.view === 'resource' &&
+            !positions.has(state.subject) &&
+            termSet.has(state.subject)
+          ) {
+            stage([
+              state.subject,
+              ...linksAt(state.subject)
+                .slice(0, 6)
+                .map((j) => neighbor(j, state.subject)),
+            ])
             break
           }
           visit({ view: id })
@@ -1658,6 +2239,10 @@ export function showWorkspace(app, data, options) {
         case 'scope':
         case 'graph':
           if (!R.length) break
+          if (state.view === 'connections' || state.view === 'sideBySide') {
+            visit({ ...state, scope: i, page: 0 })
+            break
+          }
           if (state.view === 'canvas') {
             destroy()
             camera = null
@@ -1666,35 +2251,11 @@ export function showWorkspace(app, data, options) {
           }
           visit({
             scope: i,
-            view: state.view === 'resource' ? 'resource' : 'catalog',
-            filter: state.view === 'resource' ? null : ['subjects'],
+            view: state.view === 'resource' ? 'resource' : 'explore',
           })
           break
-        case 'start':
         case 'go':
-          if (act === 'start' || (state.view === 'catalog' && state.filter?.[0] === 'search')) {
-            const scope = termSet.has(i) ? state.scope : -1
-            if (act === 'start') {
-              state = { ...state, scope }
-              index()
-              stage(
-                [
-                  i,
-                  ...linksAt(i)
-                    .slice(0, 7)
-                    .map((j) => neighbor(j, i)),
-                ],
-                true,
-                scope,
-              )
-            } else stage([i], false, scope)
-            break
-          }
-          visit({
-            view: 'resource',
-            subject: i,
-            scope: !termSet.has(i) && ['start', 'compare', 'query'].includes(state.view) ? -1 : state.scope,
-          })
+          visit({ view: 'resource', subject: i, scope: termSet.has(i) ? state.scope : -1 })
           break
         case 'type':
           visit({ view: 'catalog', filter: ['type', i] })
@@ -1710,7 +2271,7 @@ export function showWorkspace(app, data, options) {
           visit({ view: 'table', filter: ['predicate', i] })
           break
         case 'tab':
-          visit({ tab: id })
+          visit({ ...state, page: 0, tab: id })
           break
         case 'page':
           visit({ ...state, page: i })
@@ -1758,10 +2319,23 @@ export function showWorkspace(app, data, options) {
         options.choose()
         return
       }
-      visit({ view: 'catalog', q, filter: [q ? 'search' : 'subjects'] }, state.filter?.[0] === 'search')
+      visit(q ? { view: 'catalog', q, filter: ['search'] } : { view: 'explore' }, state.filter?.[0] === 'search')
     }
     listen('input', (e) => {
+      if (e.target.dataset.note != null) book[Number(e.target.dataset.note)].note = e.target.value
+      if (e.target.id === 'intext') {
+        state.word = e.target.value
+        $('excerpts').innerHTML = excerpts(state.word)
+      }
       if (e.target.id === 'query') draft = e.target.value
+      if (e.target.id === 'relfilter') {
+        const q = fold(e.target.value.trim())
+        state.relationText = e.target.value
+        for (const item of $('relrows').children) {
+          item.hidden = !fold(item.textContent + ' ' + item.title).includes(q)
+        }
+        $('nomatch').hidden = !!$('relrows').querySelector('button:not([hidden])')
+      }
     })
     listen('keydown', (e) => {
       if ($('dialog').open) return
@@ -1770,7 +2344,7 @@ export function showWorkspace(app, data, options) {
         $('search').focus()
       }
       if (e.key === 'Escape') $('index').classList.remove('show')
-      if (e.key === 'Enter' && e.target === $('search')) $('main').querySelector('.hit')?.click()
+      if (e.key === 'Enter' && !e.isComposing && e.target === $('search')) $('main').querySelector('.hit')?.click()
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target === $('query')) run()
     })
 
@@ -1785,10 +2359,11 @@ export function showWorkspace(app, data, options) {
       clearTimeout(toastTimer)
       $('dialog')?.close()
     }
-    prime()
+    index()
     history.pushState(state)
     render()
   }
   boot(data)
+  if (options.openFile) $('file').click()
   return () => dispose?.()
 }

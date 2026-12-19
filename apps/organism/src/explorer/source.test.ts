@@ -8,6 +8,8 @@ import {
   layerQuery,
   loadLayers,
   readSource,
+  neighborhood,
+  searchQuery,
   results,
 } from './source.js'
 import { register } from './register.js'
@@ -110,5 +112,56 @@ describe('Explorer', () => {
       return results({ rows: [] })
     }
     await expect(loadLayers(read, ['urn:a'], task.signal, () => {})).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('lookup and preview', () => {
+  const store = new Store()
+  store.load(
+    `
+  <urn:work> <urn:label> "Name [one]"@en <urn:a> .
+  <urn:work> <urn:label> "Name [one]"@en <urn:b> .
+  <urn:work> <urn:cites> <urn:ref> <urn:a> .
+  <urn:work> <urn:cites> <urn:ref> <urn:b> .
+  <urn:other> <urn:cites> <urn:ref> <urn:a> .
+  <urn:ref> <urn:text> "Example" <urn:a> .
+  <urn:hidden> <urn:label> "Name [one]"@en <urn:c> .
+  <urn:hidden> <urn:cites> <urn:ref> <urn:c> .
+ `,
+    { format: 'application/n-quads' },
+  )
+  const read = async (q: string) =>
+    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string))
+  it('restricts names and IRIs to selected graphs and escapes search syntax', async () => {
+    for (const q of ['nAME [one]', '<urn:work>']) {
+      const page = await read(searchQuery(['urn:a'], q))
+      expect([...new Set(page.results.bindings.map((b) => b.s.value))]).toEqual(['urn:work'])
+      expect(page.results.bindings.every((b) => b.g.value === 'urn:a')).toBe(true)
+    }
+    expect((await read(searchQuery(['urn:a'], '") } UNION { ?s ?p ?o } #'))).results.bindings).toEqual([])
+    expect(() => searchQuery([], 'a')).toThrow()
+    expect(() => searchQuery(['urn:a'], '   ')).toThrow()
+  })
+  it('follows nearby citations without crossing scope or double-counting repeated reads', async () => {
+    const data = await neighborhood(read, ['urn:a', 'urn:b'], 'urn:work', new AbortController().signal)
+    expect(data.partial).toMatch(/neighborhood/)
+    expect(data.rows).toHaveLength(6)
+    expect(data.graphs.map((g) => g[2])).toEqual([4, 2])
+    expect(data.terms.map((t) => t[1])).toContain('urn:other')
+    expect(data.terms.map((t) => t[1])).not.toContain('urn:hidden')
+  })
+  it('keeps blank nodes in separate query responses apart', async () => {
+    let n = 0
+    const lookup = async () =>
+      results({
+        rows: n++
+          ? [{ g: '<urn:a>', s: '<urn:ref>', p: '<urn:p>', o: '_:x' }]
+          : [
+              { g: '<urn:a>', s: '<urn:work>', p: '<urn:p>', o: '_:x' },
+              { g: '<urn:a>', s: '<urn:work>', p: '<urn:p>', o: '<urn:ref>' },
+            ],
+      })
+    const data = await neighborhood(lookup, ['urn:a'], 'urn:work', new AbortController().signal)
+    expect(data.terms.filter((t) => t[0] === 'b')).toHaveLength(2)
   })
 })

@@ -89,17 +89,16 @@ export function readSource(caller: Caller, graphId: string) {
   }
 }
 type Read = ReturnType<typeof readSource>
-export function layerQuery(iris: string[]): string {
+function iriSet(iris: string[]): string {
   if (
     !iris.length ||
     iris.some((iri) => !iri || !/^([a-z][a-z\d+.-]*):/i.test(iri) || /[\s<>"{}|^\\\x60\x00-\x1f]/.test(iri))
   )
     throw Error('Select valid named graph IRIs.')
-  return (
-    'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' +
-    iris.map((g) => '<' + g + '>').join(' ') +
-    ' } GRAPH ?g { ?s ?p ?o } }'
-  )
+  return iris.map((g) => '<' + g + '>').join(' ')
+}
+export function layerQuery(iris: string[]): string {
+  return 'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' + iriSet(iris) + ' } GRAPH ?g { ?s ?p ?o } }'
 }
 export async function catalog(read: Read, signal: AbortSignal) {
   const seen = new Set<string>()
@@ -133,6 +132,33 @@ export async function loadLayers(
   limit = 100000,
 ): Promise<Dataset> {
   const query = layerQuery(iris)
+  const { append, data, size } = collector(iris)
+  const { terms, rows, graphs } = data
+  let cursor: string | undefined
+  do {
+    signal.throwIfAborted()
+    const page = await read(query, Math.min(2500, limit - rows.length), cursor)
+    signal.throwIfAborted()
+    append(page.results.bindings)
+    progress(rows.length)
+    if (page.cursor && (page.cursor === cursor || !page.results.bindings.length))
+      throw Error('The result stopped advancing. Try a smaller selection.')
+    cursor = page.cursor
+    if (
+      (cursor && (rows.length >= limit || size() > 24000000)) ||
+      (!cursor && page.warnings.some((w) => /truncat/i.test(w)))
+    ) {
+      return {
+        terms,
+        rows,
+        graphs,
+        partial: 'Partial snapshot. Select fewer graphs for complete results or query the live workspace.',
+      }
+    }
+  } while (cursor)
+  return { terms, rows, graphs }
+}
+function collector(iris: string[]) {
   const terms: Value[] = [],
     rows: Quad[] = [],
     graphs: Layer[] = iris.map((g) => [layerName(g), g, 0])
@@ -154,33 +180,107 @@ export async function loadLayers(
     }
     return id
   }
-  let cursor: string | undefined
-  do {
-    signal.throwIfAborted()
-    const page = await read(query, Math.min(2500, limit - rows.length), cursor)
-    signal.throwIfAborted()
-    for (const { g, s, p, o } of page.results.bindings) {
+
+  function append(bindings: Binding[]) {
+    for (const { g, s, p, o } of bindings) {
       const gi = graphIndex.get(g?.value)
       if (gi === undefined || !s || !p || !o || p.type !== 'uri' || s.type === 'literal')
         throw Error('The graph returned an invalid statement.')
       rows.push([intern(s), intern(p), intern(o), gi])
       graphs[gi][2]++
     }
-    progress(rows.length)
-    if (page.cursor && (page.cursor === cursor || !page.results.bindings.length))
-      throw Error('The result stopped advancing. Try a smaller selection.')
-    cursor = page.cursor
-    if (
-      (cursor && (rows.length >= limit || characters > 24000000)) ||
-      (!cursor && page.warnings.some((w) => /truncat/i.test(w)))
-    ) {
-      return {
-        terms,
-        rows,
-        graphs,
-        partial: 'Partial snapshot. Select fewer graphs for complete results or query the live workspace.',
-      }
+  }
+  return { append, data: { terms, rows, graphs }, size: () => characters }
+}
+
+export function searchQuery(iris: string[], phrase: string) {
+  const needle = phrase
+    .trim()
+    .replace(/^<(.+)>$/, '$1')
+    .toLowerCase()
+  if (!needle || needle.length > 320) throw Error('Enter up to 320 characters to search.')
+  const value = JSON.stringify(needle)
+  return (
+    'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' +
+    iriSet(iris) +
+    ' } GRAPH ?g { ?s ?p ?o . ' +
+    'FILTER(isIRI(?s) && ((isLiteral(?o) && CONTAINS(LCASE(STR(?o)), ' +
+    value +
+    ')) || CONTAINS(LCASE(STR(?s)), ' +
+    value +
+    '))) } } LIMIT 40'
+  )
+}
+
+// The preview is intentionally bounded. Never derive whole-dataset counts from the preview.
+export async function neighborhood(
+  read: Read,
+  iris: string[],
+  focus: string,
+  signal: AbortSignal,
+): Promise<Dataset> {
+  const scope = iriSet(iris)
+  const { append, data } = collector(iris)
+  const seen = new Set<string>()
+  const expanded = new Set<string>()
+  let request = 0
+  const skip = new Set([
+    'http://www.w3.org/1999/02/22-rdf-syntax-ns#type',
+    'http://www.w3.org/ns/oa#motivatedBy',
+    'http://www.w3.org/ns/prov#wasAttributedTo',
+    'http://www.w3.org/ns/oa#hasSource',
+  ])
+  async function fetchTerms(nodes: string[], both: boolean, limit: number) {
+    signal.throwIfAborted()
+    const values = iriSet(nodes)
+    for (const id of nodes) expanded.add(id)
+    const query =
+      'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' +
+      scope +
+      ' } GRAPH ?g { { VALUES ?s { ' +
+      values +
+      ' } ?s ?p ?o }' +
+      (both ? ' UNION { VALUES ?o { ' + values + ' } ?s ?p ?o }' : '') +
+      ' } } LIMIT ' +
+      limit
+    const page = await read(query, limit)
+    signal.throwIfAborted()
+    const next = new Set<string>()
+    // Separate SPARQL queries can reuse a blank-node label for unrelated subjects.
+    const prefix = 'q' + ++request + '_'
+    function scoped(term: Term) {
+      return term.type === 'bnode' ? { ...term, value: prefix + term.value } : term
     }
-  } while (cursor)
-  return { terms, rows, graphs }
+    const fresh = page.results.bindings
+      .map((b) => ({ ...b, s: scoped(b.s), o: scoped(b.o) }) as Binding)
+      .filter((binding) => {
+        const { s, p, o, g } = binding
+        const k = JSON.stringify([g.value, s.type, s.value, p.value, o.type, o.value, o.datatype, o['xml:lang']])
+        if (seen.has(k)) return false
+        seen.add(k)
+        if (!skip.has(p.value)) {
+          for (const term of [s, o]) if (term.type === 'uri' && !expanded.has(term.value)) next.add(term.value)
+        }
+        return true
+      })
+    append(fresh)
+    return [...next]
+  }
+  const near = await fetchTerms([focus], true, 350)
+  if (!data.rows.length) throw Error('This resource is no longer in the selection. Try a fresh search.')
+  if (near.length) {
+    const around = await fetchTerms(near.slice(0, 32), true, 800)
+    if (around.length) {
+      const further = await fetchTerms(around.slice(0, 64), false, 800)
+      // Resolve bodies of nearby Web Annotations without recursively crawling the graph.
+      const bodies = new Set(
+        data.rows
+          .filter((r) => data.terms[r[1]][1] === 'http://www.w3.org/ns/oa#hasBody')
+          .map((r) => data.terms[r[2]][1]),
+      )
+      const wanted = further.filter((id) => bodies.has(id))
+      if (wanted.length) await fetchTerms(wanted.slice(0, 24), false, 128)
+    }
+  }
+  return { ...data, partial: 'Local neighborhood only. Counts, routes and comparisons cover this sample.' }
 }

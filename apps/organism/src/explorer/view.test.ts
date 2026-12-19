@@ -1,0 +1,115 @@
+import { Store } from 'oxigraph'
+import { describe, it, expect, vi } from 'vitest'
+import { loadLayers, results } from './source.js'
+import { showWorkspace } from './view.js'
+
+async function openStudy() {
+  const store = new Store()
+  store.load(
+    `
+    @prefix ex: <urn:example:> .
+    @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    ex:one {
+      ex:note rdfs:label "Line seven" .
+      ex:note ex:references ex:first, ex:second .
+      ex:first rdf:value "the light in the window"@en .
+      ex:second rdf:value "the light at the window"@en .
+    }
+    ex:two {
+      ex:note ex:references ex:first .
+      ex:first rdf:value "the light in the window"@en .
+    }`,
+    { format: 'application/trig' },
+  )
+  const read = async (q: string) =>
+    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string))
+  const data = await loadLayers(
+    read,
+    ['urn:example:one', 'urn:example:two'],
+    new AbortController().signal,
+    () => {},
+  )
+  const host = document.body.appendChild(document.createElement('div'))
+  const app = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('section'))
+  const book: unknown[] = []
+  const back = vi.fn()
+  const dispose = showWorkspace(
+    app,
+    { ...data, partial: 'Preview only' },
+    {
+      title: 'study',
+      book,
+      focus: 'urn:example:note',
+      results: back,
+      read,
+      choose: vi.fn(),
+    },
+  )
+  const click = (act: string, id?: string) =>
+    app
+      .querySelector<HTMLButtonElement>(
+        '[data-act="' + act + '"]' + (id === undefined ? '' : '[data-id="' + id + '"]'),
+      )!
+      .click()
+  return {
+    app,
+    book,
+    click,
+    back,
+    close() {
+      dispose()
+      host.remove()
+    },
+  }
+}
+
+describe('reading in Explorer', () => {
+  it('compares two readings, records the sources of each statement, and restores the search', async () => {
+    const { app, click, book, back, close } = await openStudy()
+    try {
+      expect(app.querySelector('#main h1')?.textContent).toContain('Line seven')
+      click('reviewTexts')
+      const input = app.querySelector<HTMLInputElement>('#intext')!
+      input.value = 'LIGHT'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      const cards = Array.from(app.querySelectorAll<HTMLElement>('#excerpts .excerpt'))
+      expect(cards).toHaveLength(2)
+      expect(cards.map((c) => c.querySelector('mark')?.textContent)).toEqual(['light', 'light'])
+      const first = cards.find((c) => c.textContent?.includes('light in'))!
+      expect(first.querySelectorAll('[data-act=inspect]')).toHaveLength(4)
+      const keep = first.querySelector<HTMLButtonElement>('[data-act=keep]')!
+      keep.click()
+      keep.click()
+      expect(book).toHaveLength(1)
+      expect(book[0]).toMatchObject({
+        partial: 'Preview only',
+        quads: expect.arrayContaining([
+          expect.stringContaining('"the light in the window"@en <urn:example:one>'),
+          expect.stringContaining('"the light in the window"@en <urn:example:two>'),
+          expect.stringContaining('<urn:example:references> <urn:example:first>'),
+        ]),
+      })
+      click('back')
+      click('forward')
+      expect(app.querySelector<HTMLInputElement>('#intext')?.value).toBe('LIGHT')
+      click('back')
+      click('back')
+      expect(back).toHaveBeenCalledTimes(1)
+    } finally {
+      close()
+    }
+  })
+  it('limits both excerpts and evidence to the chosen graph', async () => {
+    const { app, click, close } = await openStudy()
+    try {
+      click('scope', '1')
+      click('reviewTexts')
+      expect(app.querySelectorAll('#excerpts .excerpt')).toHaveLength(1)
+      expect(app.querySelectorAll('#excerpts [data-act=inspect]')).toHaveLength(2)
+      expect(app.querySelector('#excerpts')?.textContent).not.toContain('light at')
+    } finally {
+      close()
+    }
+  })
+})
