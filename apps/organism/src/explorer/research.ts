@@ -66,3 +66,32 @@ export function sharedLinks(rows: Quad[], a: number[], b: number[], literal: (id
   }
   return both
 }
+
+/** A comparison is independent of the active sidebar graph. Cache a single
+ * pair, so paging and changing tabs never scan all the statements again. */
+export function compareGraphs(rows: Quad[]) {
+  let previous:
+    | { left: number; right: number; diff: { removed: number[][]; shared: number[][]; added: number[][] } }
+    | undefined
+  return (left: number, right: number) => {
+    if (previous?.left === left && previous.right === right) return previous.diff
+    const a = new Map<string, number>(),
+      b = new Map<string, number>()
+    for (let i = 0; i < rows.length; i++) {
+      const [s, p, o, g] = rows[i]
+      if (g !== left && g !== right) continue
+      const k = s + '/' + p + '/' + o
+      if (g === left) a.set(k, i)
+      if (g === right) b.set(k, i)
+    }
+    const diff = { removed: [] as number[][], shared: [] as number[][], added: [] as number[][] }
+    for (const [k, j] of a) {
+      const other = b.get(k)
+      if (other === undefined) diff.removed.push([j])
+      else diff.shared.push([j, other])
+    }
+    for (const [k, j] of b) if (!a.has(k)) diff.added.push([j])
+    previous = { left, right, diff }
+    return diff
+  }
+}

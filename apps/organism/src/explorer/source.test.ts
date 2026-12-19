@@ -8,6 +8,10 @@ import {
   layerQuery,
   loadLayers,
   readSource,
+  titleQuery,
+  overviewQuery,
+  membersQuery,
+  describeQuery,
   neighborhood,
   searchQuery,
   results,
@@ -163,5 +167,55 @@ describe('lookup and preview', () => {
       })
     const data = await neighborhood(lookup, ['urn:a'], 'urn:work', new AbortController().signal)
     expect(data.terms.filter((t) => t[0] === 'b')).toHaveLength(2)
+  })
+})
+describe('independent ways into a collection', () => {
+  const store = new Store()
+  store.load(
+    `
+    @prefix ex: <urn:fixture:> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    ex:left {ex:note a ex:Note ; rdfs:label "Paper [A]" ; ex:ref ex:work .}
+    ex:right {ex:note a ex:Note ; rdfs:label "Paper [A]" ; ex:ref ex:work .
+      ex:another a ex:Note ; ex:ref ex:other .}
+    ex:elsewhere {ex:other a ex:Note ; rdfs:label "Paper [A]" ; ex:secret ex:note .}
+  `,
+    { format: 'application/trig' },
+  )
+  const run = (q: string) =>
+    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string)).results
+      .bindings
+  const graphs = ['urn:fixture:left', 'urn:fixture:right']
+  it('looks up titles once per subject and offers a separate full-text search', () => {
+    expect(run(titleQuery(graphs, 'pAPER [A]')).map((r) => r.s.value)).toEqual(['urn:fixture:note'])
+    expect(run(titleQuery(graphs, '") } UNION { ?s ?p ?o } #'))).toHaveLength(0)
+    expect(run(titleQuery(graphs, 'urn:fixture:note'))).toHaveLength(0)
+    expect(run(searchQuery(graphs, 'urn:fixture:note')).length).toBeGreaterThan(0)
+  })
+  it('counts named subjects once per type and relationship, and loads only the requested entities', () => {
+    for (const kind of ['types', 'links'] as const) {
+      const rows = run(overviewQuery(graphs, kind))
+      expect(rows).toHaveLength(1)
+      expect(rows[0].n.value).toBe('2')
+      const value = kind === 'types' ? 'urn:fixture:Note' : 'urn:fixture:ref'
+      expect(rows[0].item.value).toBe(value)
+      const ids = run(membersQuery(graphs, kind, value)).map((r) => r.s.value)
+      expect(ids.sort()).toEqual(['urn:fixture:another', 'urn:fixture:note'])
+      const described = run(describeQuery(graphs, ids))
+      expect(described).toHaveLength(8)
+      expect(described.every((r) => graphs.includes(r.g.value))).toBe(true)
+      expect(() => membersQuery(graphs, kind, 'urn:bad> ?a ?b ?c')).toThrow()
+    }
+  })
+  it('retries a size-limited read at the same cursor without dropping or duplicating a page', async () => {
+    const row = { g: '<urn:fixture:left>', s: '<urn:work>', p: '<urn:p>', o: '"a"' }
+    const read = async (_: string, size?: number, cursor?: string) => {
+      if (!cursor) return results({ rows: [row], next: 'second' })
+      if ((size || 0) > 2500) throw Error('Response too large')
+      return results({ rows: [{ ...row, o: '"b"' }] })
+    }
+    const data = await loadLayers(read, graphs, new AbortController().signal, () => {})
+    expect(data.rows.length).toBe(2)
+    expect(data.terms.map((t) => t[1])).toContain('b')
   })
 })

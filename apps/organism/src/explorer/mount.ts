@@ -1,6 +1,7 @@
 import type { ShellExtensionRouteContext } from '../cell/shell-extensions.js'
 import {
   searchQuery,
+  titleQuery,
   neighborhood,
   catalog,
   isProjection,
@@ -181,7 +182,7 @@ export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
       status.textContent = lastStatus
     }
     let lastStatus = ''
-    async function start(query: string, focus?: string, full = false) {
+    async function start(query: string, focus?: string, full = false, allText = false) {
       if (task.signal.aborted || actions.inert || !selected.size) return
       matches.inert = actions.inert = tools.inert = settings.inert = true
       chosen = [...selected]
@@ -209,7 +210,10 @@ export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
         if (query && !full) {
           matches.replaceChildren()
           status.textContent = 'Looking in the selected graphs…'
-          const page = await read(searchQuery(prev, query), 40)
+          const head = allText ? null : await read(titleQuery(prev, query), 40)
+          task.signal.throwIfAborted()
+          const named = !!head?.results.bindings.length
+          const page = named && head ? head : await read(searchQuery(prev, query), 40)
           if (task.signal.aborted || signal.aborted) return
           const seen = new Set<string>()
           for (const { s, o } of page.results.bindings) {
@@ -232,6 +236,8 @@ export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
               seen.size +
               ' distinct subjects from up to 40 matches.'
             : 'No matching named subjects. Try fewer words or browse all resources.'
+          if (named)
+            matches.prepend(button('Search all text and IRIs', () => void start(query, undefined, false, true)))
           status.textContent = lastStatus
           return
         }

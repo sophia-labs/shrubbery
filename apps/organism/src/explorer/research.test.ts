@@ -1,6 +1,6 @@
 import { linkedTexts, excerpt } from './passages.js'
 import { describe, expect, it } from 'vitest'
-import { grouped, relationship, sharedLinks, trace } from './research.js'
+import { compareGraphs, grouped, relationship, sharedLinks, trace } from './research.js'
 import type { Quad } from './source.js'
 
 describe('research workspace', () => {
@@ -70,4 +70,16 @@ describe('reading linked records', () => {
     expect(excerpt('Aa [B]. C [b]', '[b].')).toEqual({ before: 'Aa ', match: '[B].', after: ' C [b]' })
     expect(excerpt('Aa [B]', '.*').match).toBe('')
   })
+})
+it('caches only the current ordered graph pair and distinguishes the direction of the change', () => {
+  const compare = compareGraphs([
+    [1, 2, 3, 0],
+    [1, 2, 3, 1],
+    [1, 2, 4, 1],
+    [4, 2, 1, 2],
+  ])
+  expect(compare(0, 1)).toEqual({ added: [[2]], shared: [[0, 1]], removed: [] })
+  expect(compare(0, 1)).toBe(compare(0, 1))
+  expect(compare(1, 0)).toEqual({ added: [], shared: [[1, 0]], removed: [[2]] })
+  expect(compare(1, 2)).toEqual({ added: [[3]], shared: [], removed: [[1], [2]] })
 })

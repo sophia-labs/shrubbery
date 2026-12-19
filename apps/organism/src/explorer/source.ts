@@ -88,8 +88,8 @@ export function readSource(caller: Caller, graphId: string) {
     return results(raw)
   }
 }
-type Read = ReturnType<typeof readSource>
-function iriSet(iris: string[]): string {
+export type Read = ReturnType<typeof readSource>
+export function iriSet(iris: string[]): string {
   if (
     !iris.length ||
     iris.some((iri) => !iri || !/^([a-z][a-z\d+.-]*):/i.test(iri) || /[\s<>"{}|^\\\x60\x00-\x1f]/.test(iri))
@@ -134,10 +134,25 @@ export async function loadLayers(
   const query = layerQuery(iris)
   const { append, data, size } = collector(iris)
   const { terms, rows, graphs } = data
+  let pageSize = 10000
   let cursor: string | undefined
   do {
     signal.throwIfAborted()
-    const page = await read(query, Math.min(2500, limit - rows.length), cursor)
+    // Every cursor page replays a prefix in some cells. Larger pages save that work
+    // and reduce round trips. Fall back to smaller pages on transports with tighter size limits.
+    let page: Results
+    try {
+      page = await read(query, Math.min(pageSize, limit - rows.length), cursor)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (
+        pageSize <= 2500 ||
+        !/too (large|big)|exceeds?.*(bytes|size)|413|payload|row limit|maxRows/i.test(String(error))
+      )
+        throw error
+      pageSize = 2500
+      continue
+    }
     signal.throwIfAborted()
     append(page.results.bindings)
     progress(rows.length)
@@ -193,13 +208,16 @@ function collector(iris: string[]) {
   return { append, data: { terms, rows, graphs }, size: () => characters }
 }
 
-export function searchQuery(iris: string[], phrase: string) {
+function searchValue(phrase: string) {
   const needle = phrase
     .trim()
     .replace(/^<(.+)>$/, '$1')
     .toLowerCase()
   if (!needle || needle.length > 320) throw Error('Enter up to 320 characters to search.')
-  const value = JSON.stringify(needle)
+  return JSON.stringify(needle)
+}
+export function searchQuery(iris: string[], phrase: string) {
+  const value = searchValue(phrase)
   return (
     'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' +
     iriSet(iris) +
@@ -232,17 +250,8 @@ export async function neighborhood(
   ])
   async function fetchTerms(nodes: string[], both: boolean, limit: number) {
     signal.throwIfAborted()
-    const values = iriSet(nodes)
     for (const id of nodes) expanded.add(id)
-    const query =
-      'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' +
-      scope +
-      ' } GRAPH ?g { { VALUES ?s { ' +
-      values +
-      ' } ?s ?p ?o }' +
-      (both ? ' UNION { VALUES ?o { ' + values + ' } ?s ?p ?o }' : '') +
-      ' } } LIMIT ' +
-      limit
+    const query = neighborQuery(scope, nodes, both, limit)
     const page = await read(query, limit)
     signal.throwIfAborted()
     const next = new Set<string>()
@@ -283,4 +292,80 @@ export async function neighborhood(
     }
   }
   return { ...data, partial: 'Local neighborhood only. Counts, routes and comparisons cover this sample.' }
+}
+
+// Constants here are important. The store can start at the predicate, subject
+// or object index. Joining VALUES against a fully variable triple scans all rows.
+const labelFields = [
+  'http://purl.org/dc/terms/title',
+  'http://www.w3.org/2000/01/rdf-schema#label',
+  'http://www.w3.org/2004/02/skos/core#prefLabel',
+  'http://xmlns.com/foaf/0.1/name',
+  'https://schema.org/name',
+  'http://schema.org/name',
+  'http://purl.org/dc/elements/1.1/title',
+  'http://www.w3.org/2004/02/skos/core#altLabel',
+  'https://schema.org/headline',
+  'http://purl.org/dc/terms/identifier',
+  'http://purl.org/dc/terms/bibliographicCitation',
+]
+const titleBranches = labelFields.map((p) => '{ ?s <' + p + '> ?o }').join(' UNION ')
+
+export function titleQuery(graphs: string[], phrase: string) {
+  return (
+    'SELECT DISTINCT ?s ?o WHERE { VALUES ?g { ' +
+    iriSet(graphs) +
+    ' } GRAPH ?g { ' +
+    titleBranches +
+    ' FILTER(isIRI(?s) && isLiteral(?o) && CONTAINS(LCASE(STR(?o)), ' +
+    searchValue(phrase) +
+    ')) } } LIMIT 40'
+  )
+}
+
+function neighborQuery(scope: string, nodes: string[], both: boolean, limit: number) {
+  const ids = iriSet(nodes)
+  const parts = nodes.map((n) => '{ <' + n + '> ?p ?o BIND(<' + n + '> AS ?s) }')
+  if (both) parts.push(...nodes.map((n) => '{ ?s ?p <' + n + '> BIND(<' + n + '> AS ?o) }'))
+  const fast = parts.join(' UNION ')
+  const branches =
+    fast.length < 24000
+      ? fast
+      : '{ VALUES ?s { ' + ids + ' } ?s ?p ?o }' + (both ? ' UNION { VALUES ?o { ' + ids + ' } ?s ?p ?o }' : '')
+  return 'SELECT ?g ?s ?p ?o WHERE { VALUES ?g { ' + scope + ' } GRAPH ?g { ' + branches + ' } } LIMIT ' + limit
+}
+
+export type Facet = 'types' | 'links'
+export function overviewQuery(graphs: string[], kind: Facet) {
+  // A hard cap keeps the catalogue useful even on very large workspaces.
+  // Restrict graphs inside the subquery so excluded graphs never consume the budget.
+  const pattern =
+    kind === 'types'
+      ? '?s a ?item . FILTER(isIRI(?item))'
+      : '?s ?item ?o . FILTER(!isLiteral(?o) && ?item != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)'
+  return (
+    'SELECT ?item (COUNT(DISTINCT ?s) AS ?n) WHERE { { SELECT ?item ?s WHERE { VALUES ?g { ' +
+    iriSet(graphs) +
+    ' } GRAPH ?g { ' +
+    pattern +
+    ' FILTER(isIRI(?s)) } } LIMIT 25000 } } GROUP BY ?item ORDER BY DESC(?n) ?item LIMIT 60'
+  )
+}
+
+// A short, named list is enough for an entry point. For exhaustive work the
+// regular statement browser and the query editor remain available.
+export function membersQuery(graphs: string[], kind: Facet, value: string) {
+  const iri = iriSet([value])
+  const pattern = kind === 'types' ? '?s a ' + iri : '?s ' + iri + ' ?item . FILTER(!isLiteral(?item))'
+  return (
+    'SELECT DISTINCT ?s WHERE { VALUES ?g { ' +
+    iriSet(graphs) +
+    ' } GRAPH ?g { ' +
+    pattern +
+    ' FILTER(isIRI(?s)) } } LIMIT 24'
+  )
+}
+
+export function describeQuery(graphs: string[], ids: string[]) {
+  return neighborQuery(iriSet(graphs), ids, false, 900)
 }

@@ -1,6 +1,6 @@
 import { linkedTexts, excerpt } from './passages.ts'
-import { grouped, relationship, trace, sharedLinks } from './research.ts'
-import cytoscape from 'cytoscape'
+import { grouped, relationship, trace, sharedLinks, compareGraphs } from './research.ts'
+let cytoscape
 import { isProjection } from './source.ts'
 
 // This view owns its DOM, renderer and listeners only for the lifetime of the route.
@@ -85,7 +85,8 @@ export function showWorkspace(app, data, options) {
         .replace(/[\u0300-\u036f]/g, '')
     const v = (i) => T[i][1],
       lit = (i) => T[i][0] === 'l'
-    const idByIRI = new Map(T.flatMap((t, i) => (t[0] === 'i' ? [[t[1], i]] : [])))
+    const idByIRI = new Map()
+    for (let i = 0; i < T.length; i++) if (T[i][0] === 'i') idByIRI.set(T[i][1], i)
     const ns = {
       rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
       rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
@@ -102,13 +103,15 @@ export function showWorkspace(app, data, options) {
       skos: 'http://www.w3.org/2004/02/skos/core#',
       z: 'http://www.zotero.org/namespaces/export#',
     }
+    const prefixes = Object.entries(ns)
     function short(s) {
-      for (const [k, b] of Object.entries(ns)) if (s.startsWith(b)) return k + ':' + s.slice(b.length)
+      for (const [k, b] of prefixes) if (s.startsWith(b)) return k + ':' + s.slice(b.length)
       return s
     }
     const compact = T.map((t) => (t[0] === 'i' ? short(t[1]) : t[1]))
     const key = (i) => compact[i]
-    const localName = (i) => key(i).split(/[#:/]/).filter(Boolean).pop() || v(i)
+    const locals = []
+    const localName = (i) => (locals[i] ??= key(i).split(/[#:/]/).filter(Boolean).pop() || v(i))
     const readable = (i) =>
       localName(i)
         .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -198,9 +201,13 @@ export function showWorkspace(app, data, options) {
       if (v(i).startsWith('urn:')) return v(i).split(':').slice(-2).join(' · ')
       return v(i)
     }
-    const labels = T.map((_, i) => computeLabel(i))
-    const label = (i) => labels[i]
-    const text = T.map((t, i) => fold(t[1] + ' ' + (lit(i) ? '' : labels[i] + ' ' + key(i))))
+    const labels = [],
+      valuesFolded = [],
+      labelsFolded = [],
+      text = []
+    const label = (i) => (labels[i] ??= computeLabel(i))
+    const valueFolded = (i) => (valuesFolded[i] ??= fold(v(i)))
+    const labelFolded = (i) => (labelsFolded[i] ??= fold(label(i)))
     const go = (i, display, cls = 'link') => btn('go', i, h(display ?? cut(label(i), 98)), cls, v(i))
     const unique = (a) => Array.from(new Set(a))
     const count = (n) => '<span class="num">' + num(n) + '</span>'
@@ -246,12 +253,14 @@ export function showWorkspace(app, data, options) {
     function index() {
       if (loadedScope === state.scope) return
       loadedScope = state.scope
-      active = all.filter(inScope)
-      byS = groups(active, (i) => R[i][0])
-      byO = groups(active, (i) => R[i][2])
-      byP = groups(active, (i) => R[i][1])
+      const combined = state.scope === -1
+      active = combined ? all : all.filter(inScope)
+      byS = combined ? outgoing : groups(active, (i) => R[i][0])
+      byO = combined ? incoming : groups(active, (i) => R[i][2])
+      byP = combined ? asProp : groups(active, (i) => R[i][1])
       byT = groups(list(byP, rdfType), (i) => R[i][2])
-      untyped = [...byS.keys()].filter((i) => !types(i).length)
+      const typed = new Set(list(byP, rdfType).map((j) => R[j][0]))
+      untyped = [...byS.keys()].filter((i) => !typed.has(i))
       onlyO = [...byO.keys()].filter((i) => !lit(i) && !byS.has(i))
       items = [...byS.keys(), ...onlyO]
       termSet = new Set([...items, ...byP.keys()])
@@ -1089,13 +1098,18 @@ export function showWorkspace(app, data, options) {
       }
       $('rail').innerHTML = html
     }
+    const rankings = new WeakMap()
     function ranked(m) {
-      return [...m]
+      if (rankings.has(m)) return rankings.get(m)
+      const ranking = [...m]
         .map(([k, rows]) => [k, m === byT ? new Set(rows.map((j) => R[j][0])).size : rows.length])
         .sort((a, b) => b[1] - a[1])
+      rankings.set(m, ranking)
+      return ranking
     }
     function matches(i, q) {
-      return text[i].includes(q)
+      if (lit(i)) return valueFolded(i).includes(q)
+      return (text[i] ??= valueFolded(i) + ' ' + labelFolded(i) + ' ' + fold(key(i))).includes(q)
     }
     function hit(i, q) {
       const m = q && out(i).find((j) => lit(R[j][2]) && matches(R[j][2], q))
@@ -1178,9 +1192,9 @@ export function showWorkspace(app, data, options) {
       if (q)
         entries = entries.filter((i) => {
           const score =
-            fold(label(i)) === q || fold(v(i)) === q
+            labelFolded(i) === q || valueFolded(i) === q
               ? 0
-              : fold(label(i)).startsWith(q)
+              : labelFolded(i).startsWith(q)
                 ? 1
                 : matches(i, q)
                   ? 2
@@ -1657,7 +1671,7 @@ export function showWorkspace(app, data, options) {
         btn('expand', '*', 'Expand', 'primary') +
         btn('trace', 0, 'Path', 'plain', 'Shift-select two nodes') +
         btn('hide', 0, 'Hide', 'plain') +
-        btn('keep', 0, 'Isolate', 'plain') +
+        btn('isolate', 0, 'Isolate', 'plain') +
         '<span class="spacer"></span>' +
         btn('layout', 0, 'Arrange', 'plain') +
         btn('fit', 0, 'Fit', 'plain') +
@@ -1784,7 +1798,21 @@ export function showWorkspace(app, data, options) {
       }
       sync()
     }
-    function paint() {
+    async function paint() {
+      const container = $('cy')
+      if (!cytoscape) {
+        container.setAttribute('aria-busy', 'true')
+        try {
+          cytoscape = (await import('cytoscape')).default
+        } catch {
+          if (!listeners.signal.aborted && container === $('cy'))
+            container.textContent = 'Could not load the graph renderer. Reopen Canvas to try again.'
+          return
+        } finally {
+          container.removeAttribute('aria-busy')
+        }
+        if (listeners.signal.aborted || container !== $('cy')) return
+      }
       const edges = onBoard(),
         bundles = [...groups(edges, (j) => R[j].slice(0, 3).join()).values()],
         shown = bundles.slice(0, 400)
@@ -1907,6 +1935,7 @@ export function showWorkspace(app, data, options) {
       cy.on('free', 'node', sync)
     }
     function canvasAction(act, id, i) {
+      if (!cy && ['focus', 'zoom', 'layout'].includes(act)) return
       switch (act) {
         case 'openRdf':
           $('file').click()
@@ -1940,8 +1969,8 @@ export function showWorkspace(app, data, options) {
           expand(id)
           break
         case 'hide':
-        case 'keep':
-          if (selected.length) hide(act === 'keep')
+        case 'isolate':
+          if (selected.length) hide(act === 'isolate')
           else show('Select at least one node.')
           break
         case 'blank':
@@ -2006,7 +2035,8 @@ export function showWorkspace(app, data, options) {
       }
     }
 
-    let pairG = [0, 1]
+    const pairG = [0, 1]
+    const comparePair = compareGraphs(R)
     function compare() {
       if (G.length < 2)
         return (
@@ -2033,15 +2063,7 @@ export function showWorkspace(app, data, options) {
         ).join('') +
         '</select></label>'
       const [left, right] = pairG
-      const sets = pairG.map(
-        (g) => new Map(all.filter((j) => R[j][3] === g).map((j) => [R[j].slice(0, 3).join(), j])),
-      )
-      const diff = { removed: [], shared: [], added: [] }
-      for (const [k, j] of sets[0]) {
-        if (sets[1].has(k)) diff.shared.push([j, sets[1].get(k)])
-        else diff.removed.push([j])
-      }
-      for (const [k, j] of sets[1]) if (!sets[0].has(k)) diff.added.push([j])
+      const diff = comparePair(left, right)
       const tab = state.tab in diff ? state.tab : 'added'
       return (
         '<h1>Compare graphs</h1><p>Compare exact subjects, predicates and objects. Choose which graph to treat as the baseline. The comparison is independent of the sidebar scope.</p><div class="row compare">' +
