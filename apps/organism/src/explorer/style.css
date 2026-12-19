@@ -634,7 +634,7 @@ dd {
 }
 .under button {
   margin-right: 4px;
-  font: 18px / 1 Arial;
+  font: 18px / 1 Arial, sans-serif;
 }
 .boardBar,
 .boardFoot {
