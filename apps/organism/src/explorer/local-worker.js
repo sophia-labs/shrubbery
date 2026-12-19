@@ -14,7 +14,7 @@ self.onmessage = async ({ data }) => {
           seen = new Set()
         function internTerm(t) {
           if (!['NamedNode', 'BlankNode', 'Literal'].includes(t.termType))
-            throw Error('This sketch supports RDF 1.1 terms.')
+            throw Error('Explorer supports RDF 1.1 terms.')
           const k = t.toString()
           if (!ids.has(k)) {
             ids.set(k, terms.length)

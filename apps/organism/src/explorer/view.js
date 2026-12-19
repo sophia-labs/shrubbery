@@ -972,8 +972,9 @@ export function showWorkspace(app, data, options) {
     }
     async function readView(file) {
       try {
-        const b = JSON.parse(await file.text()),
-          lookup = new Map(T.map((t, i) => [nt(i), i]))
+        const b = JSON.parse(await file.text())
+        if (listeners.signal.aborted) return
+        const lookup = new Map(T.map((t, i) => [nt(i), i]))
         if (b.format !== 'sophia-explorer/1' || b.nodes.length > MAX)
           throw Error('Unsupported view or too many resources.')
         const index = (s) => {
@@ -1001,7 +1002,7 @@ export function showWorkspace(app, data, options) {
         state.pin = null
         restore(board)
       } catch (e) {
-        show(e.message)
+        if (!listeners.signal.aborted) show(e.message)
       }
     }
     function loadRdf(file) {
@@ -1018,38 +1019,44 @@ export function showWorkspace(app, data, options) {
       }
       if (reader) return
       reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
-      const timer = setTimeout(() => {
-        activeReader.terminate()
-        show('File import timed out.')
-      }, 12000)
       const activeReader = reader
-      const end = () => {
+      const timer = setTimeout(() => {
+        end()
+        show('File import timed out. Try a smaller file.')
+      }, 12000)
+      function end() {
         clearTimeout(timer)
         activeReader.terminate()
+        listeners.signal.removeEventListener('abort', end)
         if (reader === activeReader) reader = null
       }
+      listeners.signal.addEventListener('abort', end, { once: true })
       reader.onmessage = ({ data }) => {
+        if (reader !== activeReader) return
         end()
         if (data.error) {
           modal('Could not open RDF', empty(data.error))
           return
         }
         if (data.dataset.rows.length > 120000) {
-          show('The prototype limit is 120,000 statements.')
+          show('Choose a file with at most 120,000 statements.')
           return
         }
         dispose()
         boot(data.dataset, file.name)
       }
       reader.onerror = () => {
+        if (reader !== activeReader) return
         end()
         show('The RDF reader could not start.')
       }
-      const currentReader = reader
       file
         .text()
-        .then((text) => currentReader.postMessage({ file: text, format }))
+        .then((text) => {
+          if (reader === activeReader) activeReader.postMessage({ file: text, format })
+        })
         .catch((e) => {
+          if (reader !== activeReader) return
           end()
           show(e.message)
         })
@@ -1775,7 +1782,6 @@ export function showWorkspace(app, data, options) {
       destroy()
       finish()
       listeners.abort()
-      reader?.terminate()
       clearTimeout(toastTimer)
       $('dialog')?.close()
     }
