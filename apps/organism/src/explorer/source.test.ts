@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { Store } from 'oxigraph'
-import { bindingTerm, catalogQuery, isProjection, layerQuery, results } from './source.js'
+import {
+  bindingTerm,
+  catalog,
+  catalogQuery,
+  isProjection,
+  layerQuery,
+  loadLayers,
+  readSource,
+  results,
+} from './source.js'
 import { register } from './register.js'
 import { extensionRouteAppLinks, suiteAppLinks } from '../cell/hoja-suite.js'
 import { registerShellExtensions, resetShellExtensions } from '../cell/shell-extensions.js'
@@ -55,5 +64,51 @@ describe('Explorer', () => {
     } finally {
       resetShellExtensions()
     }
+  })
+  it('pages through the catalogue and assertions without changing the workspace or merging graphs', async () => {
+    const cursors: unknown[] = []
+    const read = readSource(
+      {
+        async callTool(name, args) {
+          expect(name).toBe('sparql_query')
+          expect(args.graphId).toBe('demo')
+          cursors.push(args.cursor)
+          const g = args.cursor ? '<urn:b>' : '<urn:a>'
+          if (args.query === catalogQuery) return { rows: [{ g }], next: args.cursor ? undefined : 'names' }
+          expect(args.query).toBe(layerQuery(['urn:a', 'urn:b']))
+          const row = { g, s: '<urn:s>', p: '<urn:p>', o: '"dos"@es' }
+          return { rows: [row], next: args.cursor ? undefined : 'data' }
+        },
+      },
+      'demo',
+    )
+    const { signal } = new AbortController()
+    const names = await catalog(read, signal)
+    const data = await loadLayers(read, names, signal, () => {})
+    expect(cursors).toEqual([undefined, 'names', undefined, 'data'])
+    expect(data.rows).toEqual([
+      [0, 1, 2, 0],
+      [0, 1, 2, 1],
+    ])
+    expect(data.terms[2]).toEqual(['l', 'dos', 'es', ''])
+    expect(data.partial).toBeUndefined()
+  })
+  it('marks incomplete results and refuses repeated cursors', async () => {
+    const { signal } = new AbortController()
+    const row = { g: '<urn:a>', s: '<urn:s>', p: '<urn:p>', o: '_:object' }
+    const next = async () => results({ rows: [row], next: 'same' })
+    const stopped = async () => results({ rows: [row], warnings: ['truncated'] })
+    expect((await loadLayers(next, ['urn:a'], signal, () => {}, 1)).partial).toBeTruthy()
+    expect((await loadLayers(stopped, ['urn:a'], signal, () => {})).partial).toBeTruthy()
+    await expect(loadLayers(next, ['urn:a'], signal, () => {})).rejects.toThrow('stopped advancing')
+    await expect(catalog(next, signal)).rejects.toThrow('stopped advancing')
+  })
+  it('discards a pending read when the user leaves the workspace', async () => {
+    const task = new AbortController()
+    const read = async () => {
+      task.abort()
+      return results({ rows: [] })
+    }
+    await expect(loadLayers(read, ['urn:a'], task.signal, () => {})).rejects.toMatchObject({ name: 'AbortError' })
   })
 })

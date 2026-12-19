@@ -1,0 +1,26 @@
+# Synthetic fixture. A team wants to compare two releases before upgrading a library.
+@prefix ex: <urn:example:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+ex:catalog {
+  ex:portal a ex:Service ; rdfs:label "Customer portal"@en ; ex:ownedBy ex:platform .
+  ex:mobile a ex:Service ; rdfs:label "Mobile app"@en ; ex:ownedBy ex:client .
+  ex:api a ex:Service ; rdfs:label "Orders API" ; ex:ownedBy ex:platform .
+  ex:client a ex:Team ; rdfs:label "Client team" .
+  ex:platform a ex:Team ; rdfs:label "Platform team" .
+  ex:lib-v1 a ex:Library ; rdfs:label "Date library 1.0" .
+  ex:lib-v2 a ex:Library ; rdfs:label "Date library 2.0" .
+}
+ex:release-1 {
+  ex:portal ex:dependsOn ex:api, ex:lib-v1 .
+  ex:api ex:dependsOn ex:lib-v1 .
+  ex:mobile ex:dependsOn ex:api .
+  ex:lib-v1 ex:retireOn "2026-12-31"^^xsd:date .
+}
+ex:release-2 {
+  ex:portal ex:dependsOn ex:api, ex:lib-v2 .
+  ex:mobile ex:dependsOn ex:api .
+  ex:api ex:dependsOn ex:lib-v1 .
+  ex:lib-v2 ex:replaces ex:lib-v1 .
+  ex:api ex:flag "Unreviewed"@en, "Sin revisar"@es .
+}
