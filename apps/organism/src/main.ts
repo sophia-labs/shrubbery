@@ -10133,6 +10133,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       // only) and pointed at this workspace; none for everyone else, whose
       // picker then lists the config's own apps (Garden alone by default).
       appLinks: suiteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
@@ -13354,6 +13355,7 @@ function organismAppRouteOptions(
       choreographContract: contract,
       choreographGraphId: currentGraphId,
       choreographAppLinks: (graphId: string) => choreographRouteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
@@ -13363,6 +13365,7 @@ function organismAppRouteOptions(
       extensionContract: contract,
       extensionGraphId: currentGraphId,
       extensionAppLinks: (graphId: string, id: string) => extensionRouteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,

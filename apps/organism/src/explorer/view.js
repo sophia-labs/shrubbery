@@ -1,0 +1,1788 @@
+import cytoscape from 'cytoscape'
+import { isProjection } from './source.ts'
+
+// This view owns its DOM, renderer and listeners only for the lifetime of the route.
+export function showWorkspace(app, data, options) {
+  let dispose
+  const $ = (id) => app.querySelector('#' + id)
+  function boot({ terms: T, rows: R, graphs: G, partial }, localTitle) {
+    const local = localTitle != null
+    app.innerHTML = `
+<header>
+<button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><div class="project"></div><div class="spacer"></div>
+<button data-act="openRdf" class="plain">Open local RDF</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button>
+<input hidden type="file" id="file" accept=".nq,.nt,.ttl,.trig">
+<input hidden type="file" id="board" accept=".json">
+</header>
+<div class="partial" role="status" hidden></div><div class="tools">
+<button id="toggle" aria-label="Open index">☰</button>
+<div class="search"><svg viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle r="6" cx="8" cy="8"/><path d="m13 13 5 5"/></svg>
+<input id="search" type="search" aria-label="Search the selected graphs" placeholder="Search text or IRI" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
+<nav id="nav" aria-label="Views"></nav>
+<div class="spacer"></div><div id="scope"></div>
+</div>
+<div id="layout">
+<aside id="index" aria-label="Index"></aside>
+<main id="main" tabindex="-1"></main>
+<aside id="rail" aria-label="Connections"></aside>
+</div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+`
+    const P = {
+      title: local ? 'Local file · ' + localTitle : options.title + ' · Read only',
+      custom: local,
+      names: {},
+    }
+    const ranking = new Map()
+    for (const [s, p, o, g] of R) {
+      if (T[o][0] !== 'l' && !T[p][1].endsWith('#type')) {
+        const a = ranking.get(s) ?? { count: 0, projection: isProjection(G[g][1]) }
+        a.count++
+        ranking.set(s, a)
+      }
+    }
+    const choices = [...ranking].sort(
+      (a, b) =>
+        Number(a[1].projection) - Number(b[1].projection) || Math.abs(a[1].count - 5) - Math.abs(b[1].count - 5),
+    )
+    P.tour = [...new Set([...choices.slice(0, 5).map((a) => a[0]), ...R.slice(0, 8).map((r) => r[0])])].slice(0, 5)
+    const notice = app.querySelector('.partial')
+    if (partial) {
+      notice.hidden = false
+      notice.textContent = partial
+    }
+    const visits = []
+    const history = {
+      replaceState(s) {
+        visits[visits.length - 1] = s
+      },
+      pushState(s) {
+        visits.push(s)
+      },
+    }
+    const listeners = new AbortController()
+    const listen = (name, fn) => app.addEventListener(name, fn, { signal: listeners.signal })
+    const stamp = Date.now()
+    app.querySelector('.project').textContent = P.title
+    const graphTerm = (g) => (!G[g][1] ? '' : G[g][1].startsWith('_:') ? G[g][1] : '<' + G[g][1] + '>')
+
+    const h = (s) =>
+      String(s ?? '').replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      )
+    const num = (n) => n.toLocaleString('en-US')
+    const cut = (x, n) => (x.length <= n ? x : x.slice(0, n).trim() + '…')
+    const fold = (s) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+    const v = (i) => T[i][1],
+      lit = (i) => T[i][0] === 'l'
+    const idByIRI = new Map(T.flatMap((t, i) => (t[0] === 'i' ? [[t[1], i]] : [])))
+    const ns = {
+      rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
+      rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
+      oa: 'http://www.w3.org/ns/oa#',
+      prov: 'http://www.w3.org/ns/prov#',
+      dct: 'http://purl.org/dc/terms/',
+      schema: 'https://schema.org/',
+      bibo: 'http://purl.org/ontology/bibo/',
+      foaf: 'http://xmlns.com/foaf/0.1/',
+      cito: 'http://purl.org/spar/cito/',
+      crm: 'http://www.cidoc-crm.org/cidoc-crm/',
+      xsd: 'http://www.w3.org/2001/XMLSchema#',
+      owl: 'http://www.w3.org/2002/07/owl#',
+      skos: 'http://www.w3.org/2004/02/skos/core#',
+      z: 'http://www.zotero.org/namespaces/export#',
+    }
+    function short(s) {
+      for (const [k, b] of Object.entries(ns)) if (s.startsWith(b)) return k + ':' + s.slice(b.length)
+      return s
+    }
+    const compact = T.map((t) => (t[0] === 'i' ? short(t[1]) : t[1]))
+    const key = (i) => compact[i]
+    const localName = (i) => key(i).split(/[#:/]/).filter(Boolean).pop() || v(i)
+    const readable = (i) =>
+      localName(i)
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/[-_]+/g, ' ')
+    const rdfType = idByIRI.get(ns.rdf + 'type')
+    function nt(i) {
+      const [type, s, lang, dt] = T[i]
+      return type === 'i'
+        ? '<' + s + '>'
+        : type === 'b'
+          ? '_:' + s
+          : JSON.stringify(s) + (lang ? '@' + lang : dt && dt !== ns.xsd + 'string' ? '^^<' + dt + '>' : '')
+    }
+    const nq = ([s, p, o, g]) => [nt(s), nt(p), nt(o), graphTerm(g) + ' .'].join(' ')
+    const btn = (act, id, text, cls = '', title = '') =>
+      '<button data-act="' +
+      act +
+      '" data-id="' +
+      id +
+      '" class="' +
+      cls +
+      '" title="' +
+      h(title) +
+      '">' +
+      text +
+      '</button>'
+    const empty = (text) => '<p class="empty">' + h(text) + '</p>'
+    const meta = (text) => '<div class="meta">' + h(text) + '</div>'
+    const groups = (arr, f) => {
+      const m = new Map()
+      for (const x of arr) {
+        const k = f(x)
+        if (!m.has(k)) m.set(k, [])
+        m.get(k).push(x)
+      }
+      return m
+    }
+    const names = [
+      'skos:prefLabel',
+      'rdfs:label',
+      'foaf:name',
+      'schema:name',
+      'dct:title',
+      'dct:bibliographicCitation',
+      'dct:identifier',
+    ]
+    const all = R.map((_, i) => i)
+    const outgoing = groups(all, (i) => R[i][0]),
+      incoming = groups(all, (i) => R[i][2]),
+      asProp = groups(all, (i) => R[i][1])
+    const list = (m, s) => m.get(s) || []
+    function computeLabel(i) {
+      if (lit(i)) return v(i)
+
+      let rank = names.length,
+        label
+      for (const j of list(outgoing, i)) {
+        const [, p, o] = R[j],
+          r =
+            names.indexOf(key(p)) >= 0
+              ? names.indexOf(key(p))
+              : ['name', 'label', 'title', 'siglum'].includes(localName(p))
+                ? 7
+                : -1
+        if (lit(o) && r >= 0 && r < rank) {
+          rank = r
+          label = v(o)
+        }
+      }
+      if (label) return label
+      const value = list(outgoing, i)
+        .map((j) => R[j])
+        .find(([, p, o]) => lit(o) && ['rdf:value', 'dct:description', 'oa:hasBody'].includes(key(p)))
+      if (value) return cut(v(value[2]), 100)
+      if (key(i) !== v(i)) return key(i)
+      if (v(i).startsWith('urn:')) return v(i).split(':').slice(-2).join(' · ')
+      return v(i)
+    }
+    const labels = T.map((_, i) => computeLabel(i))
+    const label = (i) => labels[i]
+    const text = T.map((t, i) => fold(t[1] + ' ' + (lit(i) ? '' : labels[i] + ' ' + key(i))))
+    const go = (i, display, cls = 'link') => btn('go', i, h(display ?? cut(label(i), 98)), cls, v(i))
+    const unique = (a) => Array.from(new Set(a))
+    const count = (n) => '<span class="num">' + num(n) + '</span>'
+    const tag = (s, cls = '') => '<span class="tag ' + cls + '">' + h(s) + '</span>'
+    const mark = (g) => '<i class="dot d' + g + '"></i>'
+    const graph = (g) => btn('graph', g, mark(g) + h(G[g][0]), 'stamp', G[g][1])
+    const attrs = (i) =>
+      lit(i)
+        ? T[i][2]
+          ? '@' + T[i][2]
+          : T[i][3]
+            ? short(T[i][3])
+            : 'xsd:string'
+        : T[i][0] === 'b'
+          ? 'Blank node'
+          : 'IRI'
+    let state = {
+      stamp,
+      view: R.length ? 'canvas' : 'query',
+      subject: P.tour[0],
+      scope: -1,
+      tab: 'all',
+      q: '',
+      filter: null,
+      page: 0,
+      pin: null,
+    }
+    let active, byS, byO, byP, byT, untyped, onlyO, items, termSet, draft, loadedScope, job, runTimer, toastTimer
+    const inScope = (j) => state.scope === -1 || R[j][3] === state.scope
+    const out = (i) => list(byS, i),
+      inc = (i) => list(byO, i)
+    const types = (i) =>
+      unique(
+        out(i)
+          .filter((j) => R[j][1] === rdfType)
+          .map((j) => R[j][2]),
+      )
+    const first = (i, p) => {
+      const j = out(i).find((j) => key(R[j][1]) === p)
+      return j == null ? null : R[j][2]
+    }
+    function index() {
+      if (loadedScope === state.scope) return
+      loadedScope = state.scope
+      active = all.filter(inScope)
+      byS = groups(active, (i) => R[i][0])
+      byO = groups(active, (i) => R[i][2])
+      byP = groups(active, (i) => R[i][1])
+      byT = groups(list(byP, rdfType), (i) => R[i][2])
+      untyped = [...byS.keys()].filter((i) => !types(i).length)
+      onlyO = [...byO.keys()].filter((i) => !lit(i) && !byS.has(i))
+      items = [...byS.keys(), ...onlyO]
+      termSet = new Set([...items, ...byP.keys()])
+    }
+    const scopeTitle = () => (state.scope < 0 ? 'Loaded graphs' : G[state.scope][0])
+    const navNames = !R.length
+      ? { query: 'SPARQL' }
+      : {
+          canvas: 'Canvas',
+          resource: 'Inspect',
+          catalog: 'Index',
+          table: 'Statements',
+          compare: 'Compare',
+          query: 'SPARQL',
+        }
+    function sidebar() {
+      const sum = (act, i, title, n, sel, icon = '') =>
+        btn(
+          act,
+          i,
+          icon + '<span>' + h(title) + '</span>' + count(n),
+          sel ? 'line active' : 'line',
+          act === 'scope' && i >= 0 ? G[i][1] : title,
+        )
+      $('scope').innerHTML =
+        mark(state.scope) + h(scopeTitle()) + ' &nbsp; / &nbsp; ' + num(active.length) + ' statements'
+      $('nav').innerHTML = Object.entries(navNames)
+        .map(([id, title]) => btn('view', id, title, state.view === id ? 'chosen' : ''))
+        .join('')
+      $('index').innerHTML =
+        meta('Named graphs') +
+        sum('scope', -1, 'Loaded graphs', R.length, state.scope === -1, '<i class="dot d-1"></i>') +
+        G.map(([name, , n], i) => sum('scope', i, name, n, state.scope === i, mark(i))).join('') +
+        '<hr>' +
+        meta('Browse') +
+        [
+          ['subjects', 'Subjects', byS.size],
+          ['classes', 'Classes', byT.size],
+          ['properties', 'Predicates', byP.size],
+          ['untyped', 'Without a type', untyped.length],
+          ['objects', 'Referenced only', onlyO.length],
+        ]
+          .map(([id, name, n]) => sum('browse', id, name, n, state.filter?.[0] === id && state.view === 'catalog'))
+          .join('') +
+        '<hr>' +
+        meta('Starting points') +
+        P.tour
+          .map((i) =>
+            btn(
+              'start',
+              i,
+              '<span>' + h(cut(label(i), 60)) + '</span><b>↗</b>',
+              state.subject === i && ['resource', 'canvas'].includes(state.view) ? 'active line' : 'line',
+              termSet.has(i) ? v(i) : 'Look across loaded graphs',
+            ),
+          )
+          .join('') +
+        '<hr><p class="asideNote">Read only<br>' +
+        G.length +
+        ' graphs loaded<br>' +
+        btn('help', 0, 'Scope and exclusions', 'link') +
+        '</p>'
+    }
+    function show(msg) {
+      $('toast').textContent = msg
+      $('toast').classList.add('on')
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2400)
+    }
+    function modal(title, html) {
+      $('dialog').innerHTML =
+        '<div class="row"><h2>' +
+        h(title) +
+        '</h2><span class="spacer"></span>' +
+        btn('close', 0, 'Close ×', 'plain') +
+        '</div>' +
+        html
+      if (!$('dialog').open) $('dialog').showModal()
+    }
+    function about() {
+      modal(
+        'Explorer · preview',
+        empty(
+          local
+            ? 'This file stays in this tab. The SPARQL console runs locally. Choose Graphs to return to your workspace.'
+            : 'The canvas, index and comparisons use a read-only snapshot of the selected named graphs. Choose Graphs to refresh. SPARQL runs live against all accessible data in this workspace.',
+        ) +
+          empty(
+            'Select a node to inspect its links. Shift-select a second node to trace up to five steps in either direction. Labels can come from other loaded graphs. Counts describe the current selection. Saved views contain identifiers and positions. They confer no access.',
+          ) +
+          G.map(
+            ([name, iri, n], g) =>
+              '<p>' + mark(g) + h(name) + ' · ' + num(n) + '<br><code>' + h(iri) + '</code></p>',
+          ).join(''),
+      )
+    }
+    function inspect(j) {
+      const [s, p, o, g] = R[j]
+      modal(
+        'Statement',
+        '<dl>' +
+          [
+            ['Subject', s],
+            ['Predicate', p],
+            ['Object', o],
+          ]
+            .map(
+              ([name, i]) =>
+                '<dt>' +
+                name +
+                ' · ' +
+                h(attrs(i)) +
+                '</dt><dd>' +
+                (lit(i) ? h(v(i)) : go(i)) +
+                '<br><code>' +
+                h(nt(i)) +
+                '</code></dd>',
+            )
+            .join('') +
+          '<dt>Named graph</dt><dd>' +
+          graph(g) +
+          '<br><code>' +
+          h(G[g][1]) +
+          '</code></dd></dl>' +
+          meta('N-Quads') +
+          '<pre>' +
+          h(nq(R[j])) +
+          '</pre>' +
+          btn('copyQuad', j, 'Copy statement', 'primary') +
+          ' ' +
+          btn('predicate', p, 'All uses of this predicate', 'plain'),
+      )
+    }
+    function prose(i) {
+      const body = first(i, 'oa:hasBody')
+      const value =
+        first(i, 'rdf:value') ??
+        (body != null ? (lit(body) ? body : first(body, 'rdf:value')) : null) ??
+        first(i, 'dct:description')
+      if (value == null || !lit(value)) return ''
+      const paragraph = h(v(value))
+      return (
+        '<div class="prose">' +
+        (paragraph.length > 525
+          ? '<details><summary>' +
+            h(cut(v(value), 320)) +
+            ' <em>Read more</em></summary><p>' +
+            paragraph +
+            '</p></details>'
+          : paragraph) +
+        '</div>'
+      )
+    }
+    function literalCell(i) {
+      const value = h(v(i))
+      return (
+        (v(i).length > 215
+          ? '<details><summary>' + h(cut(v(i), 160)) + '</summary>' + value + '</details>'
+          : value) +
+        ' ' +
+        tag(attrs(i))
+      )
+    }
+    function triple(j, relative = false) {
+      const [s, p, o, g] = R[j],
+        back = relative && o === state.subject && s !== state.subject
+      const prop = btn('predicate', p, h(key(p)), 'property', v(p))
+      const object = lit(o) ? literalCell(o) : go(o)
+      return (
+        '<div class="triple ' +
+        (relative ? 'relative' : '') +
+        '">' +
+        (relative ? '' : '<div>' + go(s) + '</div>') +
+        '<div>' +
+        (relative ? '<span class="arrow">' + (back ? '←' : '→') + '</span>' : '') +
+        prop +
+        '</div><div class="val">' +
+        (back ? go(s) : object) +
+        '</div><div>' +
+        graph(g) +
+        '</div>' +
+        btn('inspect', j, '⌗', 'inspect', 'Inspect statement ' + (j + 1)) +
+        '</div>'
+      )
+    }
+    function paged(a, fn, size = 40) {
+      const start = state.page * size,
+        to = Math.min(a.length, start + size)
+      return a.length
+        ? a.slice(start, to).map(fn).join('') +
+            (a.length > size
+              ? '<div class="row pager">' +
+                (start ? btn('page', state.page - 1, '← Previous', 'plain') : '') +
+                '<span>' +
+                num(start + 1) +
+                '–' +
+                num(to) +
+                ' of ' +
+                num(a.length) +
+                '</span>' +
+                (a.length > to ? btn('page', state.page + 1, 'Next →', 'plain') : '') +
+                '</div>'
+              : '')
+        : empty('No matches in this selection.')
+    }
+    function resource() {
+      const i = state.subject,
+        from = out(i),
+        to = inc(i),
+        uses = list(byP, i)
+      if (i == null) return empty('Choose a resource from the index.')
+      if (!termSet.has(i))
+        return (
+          '<h1>' +
+          h(label(i)) +
+          '</h1>' +
+          empty('No statements for this resource in the selected graph.') +
+          btn('scope', -1, 'Look across loaded graphs', 'primary')
+        )
+      const tabs = { all: unique([...from, ...to]), out: from, in: to }
+      if (uses.length) tabs.uses = uses
+      if (!tabs[state.tab]) state.tab = 'all'
+      const captions = { all: 'All links', out: 'Outgoing', in: 'Incoming', uses: 'As predicate' }
+      const summary =
+        types(i)
+          .map((t) => btn('type', t, h(key(t)), 'tag clickable', v(t)))
+          .join(' ') || tag(uses.length ? 'Predicate' : from.length ? 'No declared type' : 'Referenced only')
+      const ranked = [
+        'prov:wasDerivedFrom',
+        'oa:hasTarget',
+        'dct:references',
+        'oa:hasBody',
+        'dct:source',
+        'cito:hasCitedEntity',
+        'schema:translationOfWork',
+        'dct:creator',
+        'dct:isPartOf',
+      ]
+      const score = (j) => {
+        const [, p, o] = R[j],
+          n = ranked.indexOf(key(p))
+        return n < 0 ? (p === rdfType ? 42 : lit(o) ? 30 : 24) : n
+      }
+      const rs = tabs[state.tab].slice().sort((a, b) => score(a) - score(b))
+      const external = /^https?:\/\//i.test(v(i))
+        ? '<a class="plain" href="' + h(v(i)) + '" target="_blank" rel="noopener noreferrer">Visit source ↗</a>'
+        : ''
+      return (
+        '<div class="row wrap">' +
+        summary +
+        '<span class="spacer"></span>' +
+        btn('plotOne', i, positions.has(i) ? 'On canvas ↗' : 'Add to canvas', 'primary') +
+        btn('pin', i, state.pin === i ? 'Unpin' : 'Pin for path', 'plain') +
+        '</div><h1>' +
+        h(label(i)) +
+        '</h1>' +
+        '<div class="identifier">' +
+        btn('iri', i, h(nt(i)) + ' &nbsp; ⧉', 'mono', 'Copy full RDF term') +
+        external +
+        '</div>' +
+        prose(i) +
+        '<div id="relations">' +
+        Object.entries(tabs)
+          .map(([k, rows]) =>
+            btn('tab', k, captions[k] + ' ' + count(rows.length), k === state.tab ? 'chosen' : ''),
+          )
+          .join('') +
+        '</div>' +
+        '<div class="caption">Select a predicate to browse its uses. Choose ⌗ for the exact statement.</div>' +
+        paged(rs, (j) => triple(j, state.tab !== 'uses'))
+      )
+    }
+    function path(a, b) {
+      const queue = [a],
+        prev = new Map([[a, []]])
+      for (const here of queue) {
+        const steps = prev.get(here)
+        if (steps.length >= 5) continue
+        for (const j of [...out(here), ...inc(here)]) {
+          const [s, p, o] = R[j],
+            next = here === s ? o : s
+          if (lit(next) || p === rdfType || key(p) === 'oa:motivatedBy' || prev.has(next)) continue
+          const trail = [...steps, [j, next]]
+          if (next === b) return trail
+          prev.set(next, trail)
+          queue.push(next)
+        }
+      }
+      return []
+    }
+    function step(j, next) {
+      const [s, p, , g] = R[j]
+      return (
+        '<div class="step"><div class="verb">' +
+        (next === s ? '← ' : '→ ') +
+        h(key(p)) +
+        '</div>' +
+        go(next, cut(label(next), 57)) +
+        ' ' +
+        btn('inspect', j, mark(g) + '⌗', 'mini', 'Inspect statement in ' + h(G[g][0])) +
+        '</div>'
+      )
+    }
+    function rail() {
+      const i = state.subject
+      let html = ''
+      if (state.pin != null) {
+        const a = state.pin
+        const trail = path(a, i)
+        html =
+          '<div class="row">' +
+          meta('Pinned path') +
+          '<div class="spacer"></div>' +
+          btn('pin', a, 'Unpin', 'plain') +
+          '</div><div class="root">' +
+          go(a) +
+          '</div>' +
+          (a === i
+            ? empty('Visit a second resource to trace a path.')
+            : trail.length
+              ? '<div class="branch">' + trail.map(([j, n]) => step(j, n)).join('') + '</div>'
+              : empty('No path found within five steps in this scope.')) +
+          '<p class="asideNote">Follows resource links in either direction, up to five steps. Omits rdf:type and oa:motivatedBy. Arrows preserve the original direction.</p><hr>'
+      }
+      if (state.view === 'resource') {
+        const connected = unique([...out(i), ...inc(i)]).filter((j) => R[j][1] !== rdfType && !lit(R[j][2]))
+        const candidate = (j) => (R[j][0] === i ? R[j][2] : R[j][0])
+        const scored = (j) =>
+          (label(candidate(j)) !== v(candidate(j)) ? 0 : 5) +
+          (byS.has(candidate(j)) ? 0 : 1) +
+          (key(R[j][1]) === 'prov:wasDerivedFrom' ? -1 : 0)
+        const shown = connected.sort((a, b) => scored(a) - scored(b)).slice(0, 7)
+        html +=
+          meta('One step away') +
+          '<div class="root">' +
+          h(cut(label(i), 65)) +
+          '</div><div class="branch">' +
+          shown.map((j) => step(j, candidate(j))).join('') +
+          '</div>' +
+          '<p class="asideNote">' +
+          shown.length +
+          ' of ' +
+          connected.length +
+          ' resource links · types excluded</p><hr>' +
+          btn('queryHere', i, 'See in SPARQL ↗', 'plain')
+      } else {
+        html +=
+          meta('Current selection') +
+          '<h3>' +
+          h(scopeTitle()) +
+          '</h3>' +
+          [
+            ['Statements', active.length],
+            ['Subjects', byS.size],
+            ['Classes', byT.size],
+            ['Predicates', byP.size],
+          ]
+            .map(([x, n]) => '<div class="row metric">' + x + count(n) + '</div>')
+            .join('') +
+          '<hr>' +
+          meta('Frequent classes') +
+          ranked(byT)
+            .slice(0, 8)
+            .map(([i, n]) => btn('type', i, '<span>' + h(key(i)) + '</span>' + count(n), 'line', v(i)))
+            .join('')
+      }
+      $('rail').innerHTML = html
+    }
+    function ranked(m) {
+      return [...m]
+        .map(([k, rows]) => [k, m === byT ? new Set(rows.map((j) => R[j][0])).size : rows.length])
+        .sort((a, b) => b[1] - a[1])
+    }
+    function matches(i, q) {
+      return text[i].includes(q)
+    }
+    function hit(i, q) {
+      const m = q && out(i).find((j) => lit(R[j][2]) && matches(R[j][2], q))
+      const o = typeof m === 'number' ? R[m][2] : null
+      const ctx = o != null ? v(o) : ''
+      const index = fold(ctx).indexOf(q),
+        start = Math.max(0, index - 34)
+      return btn(
+        'go',
+        i,
+        '<div><strong>' +
+          h(cut(label(i), 112)) +
+          '</strong> ' +
+          h(
+            types(i)
+              .map(key)
+              .map((x) => cut(x, 40))
+              .slice(0, 2)
+              .join(' · '),
+          ) +
+          '<small>' +
+          h(ctx ? (start ? '…' : '') + cut(ctx.slice(start), 158) : v(i)) +
+          '</small></div>' +
+          count(unique([...out(i), ...inc(i)]).length),
+        'hit',
+        v(i),
+      )
+    }
+    function title(title, n) {
+      return '<h1>' + h(title) + ' ' + count(n) + '</h1>'
+    }
+    function catalog() {
+      const [k, value] = state.filter || ['subjects'],
+        q = fold(state.q.trim().replace(/^<(.+)>$/, '$1'))
+      if (k === 'classes' || k === 'properties') {
+        const cls = k === 'classes',
+          list = ranked(cls ? byT : byP).filter(([i]) => matches(i, q))
+        return (
+          title(cls ? 'Classes' : 'Predicates', list.length) +
+          empty(
+            cls
+              ? 'Distinct subjects per class. A subject may have several types.'
+              : 'Statements using each predicate.',
+          ) +
+          paged(list, ([i, n]) =>
+            btn(
+              cls ? 'type' : 'predicate',
+              i,
+              '<div><strong>' +
+                h(readable(i)) +
+                '</strong> ' +
+                h(key(i)) +
+                '<small>' +
+                h(v(i)) +
+                '</small></div>' +
+                count(n),
+              'hit',
+            ),
+          )
+        )
+      }
+      let entries =
+        k === 'type'
+          ? unique(list(byT, value).map((j) => R[j][0]))
+          : k === 'untyped'
+            ? untyped
+            : k === 'objects'
+              ? onlyO
+              : k === 'search'
+                ? [...termSet]
+                : [...byS.keys()]
+      const heading = {
+        subjects: 'Subjects',
+        type: key(value),
+        untyped: 'Without a type',
+        objects: 'Referenced only',
+        search: 'Search results',
+      }[k]
+      const ranks = new Map()
+      if (q)
+        entries = entries.filter((i) => {
+          const score =
+            fold(label(i)) === q || fold(v(i)) === q
+              ? 0
+              : fold(label(i)).startsWith(q)
+                ? 1
+                : matches(i, q)
+                  ? 2
+                  : out(i).some((j) => lit(R[j][2]) && matches(R[j][2], q))
+                    ? 3
+                    : 4
+          ranks.set(i, score)
+          return score < 4
+        })
+      entries.sort((a, b) => (q ? ranks.get(a) - ranks.get(b) : 0) || label(a).localeCompare(label(b)))
+      latestHits = entries.slice(state.page * 40, state.page * 40 + 15)
+      return (
+        title(heading, entries.length) +
+        (entries.length
+          ? btn('plotHits', 0, 'Graph first ' + latestHits.length + ' on this page', 'primary') + ' '
+          : '') +
+        (k === 'type' ? go(value, 'Inspect class ↗', 'plain') : '') +
+        '<div class="caption">' +
+        (k === 'objects'
+          ? 'Named resources used as objects with no description in scope.'
+          : k === 'search'
+            ? 'Matches labels, identifiers, predicates and literal values.'
+            : 'Choose a resource to inspect its links.') +
+        '</div>' +
+        paged(entries, (i) => hit(i, q))
+      )
+    }
+    function table() {
+      const pred = state.filter?.[0] === 'predicate' ? state.filter[1] : null
+      const board = state.filter?.[0] === 'canvas'
+      const rows = board ? onBoard() : pred == null ? active : list(byP, pred)
+      latestHits = unique(
+        rows
+          .slice(state.page * 40, state.page * 40 + 40)
+          .flatMap((j) => [R[j][0], R[j][2]])
+          .filter((i) => !lit(i)),
+      ).slice(0, 15)
+      return (
+        title(board ? 'On canvas' : pred === null ? 'Statements' : key(pred), rows.length) +
+        (board
+          ? btn('view', 'table', 'All statements in scope', 'primary')
+          : btn('canvasTable', 0, 'On canvas', 'plain') +
+            ' ' +
+            btn('plotHits', 0, 'Graph first ' + latestHits.length + ' resources', 'primary')) +
+        ' ' +
+        (pred == null
+          ? ''
+          : go(pred, 'Inspect predicate ↗', 'plain') + ' ' + btn('view', 'table', 'Clear predicate', 'plain')) +
+        '<div class="triple heading"><div>Subject</div><div>Predicate</div><div>Object</div><div>Graph</div></div>' +
+        paged(rows, (j) => triple(j))
+      )
+    }
+    function termQuery(i) {
+      if (T[i][0] === 'b')
+        return 'SELECT ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } FILTER(isBlank(?s) || isBlank(?o)) } LIMIT 50'
+      if (state.scope === -1 && G.some((g) => !g[1]))
+        return (
+          'SELECT ?g ?s ?p ?o WHERE { { GRAPH ?g { ?s ?p ?o } } UNION { ?s ?p ?o } FILTER(?s = ' +
+          nt(i) +
+          ' || ?o = ' +
+          nt(i) +
+          ') } LIMIT 50'
+        )
+      if (state.scope >= 0 && !G[state.scope][1])
+        return 'SELECT ?s ?p ?o WHERE { ?s ?p ?o FILTER(?s = ' + nt(i) + ' || ?o = ' + nt(i) + ') } LIMIT 50'
+      const graph = state.scope < 0 ? '?g' : graphTerm(state.scope)
+      return (
+        'SELECT ' +
+        (state.scope < 0 ? '?g ' : '') +
+        '?s ?p ?o WHERE {\n  GRAPH ' +
+        graph +
+        ' {\n    { BIND(' +
+        nt(i) +
+        ' AS ?s) ?s ?p ?o }\n    UNION { BIND(' +
+        nt(i) +
+        ' AS ?o) ?s ?p ?o }\n  }\n}\nLIMIT 50'
+      )
+    }
+    const templates = {
+      graphs:
+        'SELECT ?g (COUNT(*) AS ?statements) WHERE {\n  GRAPH ?g { ?s ?p ?o }\n} GROUP BY ?g ORDER BY DESC(?statements)',
+      classes:
+        'SELECT ?class (COUNT(DISTINCT ?s) AS ?subjects) WHERE {\n  GRAPH ?g { ?s a ?class }\n} GROUP BY ?class ORDER BY DESC(?subjects)\nLIMIT 100',
+      repeated:
+        'SELECT ?s ?p ?o (COUNT(DISTINCT ?g) AS ?graphs) WHERE {\n  GRAPH ?g { ?s ?p ?o }\n} GROUP BY ?s ?p ?o HAVING(COUNT(DISTINCT ?g)>1)\nLIMIT 50',
+      untyped:
+        'SELECT DISTINCT ?s WHERE {\n  GRAPH ?g { ?s ?p ?o }\n  FILTER NOT EXISTS { GRAPH ?h { ?s a ?class } }\n} LIMIT 100',
+    }
+    function query() {
+      if (draft == null) draft = templates.graphs
+      return (
+        '<h1>SPARQL</h1><p>Read-only SELECT or ASK. ' +
+        (local
+          ? 'Runs on this file only.'
+          : 'Runs live against this workspace, independently of the selected graphs. Only the first 100 rows are shown.') +
+        ' GRAPH ?g selects named graphs only.</p><div class="row wrap">' +
+        Object.entries({
+          ...(templates.default ? { default: 'Default graph' } : {}),
+          graphs: 'Named graphs',
+          classes: 'Classes',
+          repeated: 'Repeated statements',
+          untyped: 'Untyped subjects',
+        })
+          .map(([k, name]) => btn('example', k, name, 'plain'))
+          .join('') +
+        '</div><textarea id="query" spellcheck="false" aria-label="SPARQL query">' +
+        h(draft) +
+        '</textarea><div class="row">' +
+        btn('run', 0, 'Run query', 'primary') +
+        btn('copy', 0, 'Copy', 'plain') +
+        '<span class="asideNote">⌘ / Ctrl + Enter</span></div><div id="results" aria-live="polite"></div>'
+      )
+    }
+    function answerCell(t) {
+      if (!t) return '—'
+      if (t.type === 'uri') {
+        const i = idByIRI.get(t.value),
+          g = G.findIndex((row) => row[1] === t.value)
+        return g !== -1 ? graph(g) : i != null ? go(i) : h(t.value)
+      }
+      return h(t.value) + ' ' + tag(t['xml:lang'] ? '@' + t['xml:lang'] : short(t.datatype || t.type))
+    }
+    function finish() {
+      clearTimeout(runTimer)
+      if (job) job.terminate()
+      job = null
+    }
+    function run() {
+      if (job) {
+        finish()
+        $('results').textContent = 'Stopped displaying results.'
+        return
+      }
+      const results = $('results')
+      results.innerHTML =
+        '<p>Querying ' + (local ? 'local file' : 'workspace') + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
+      const current = local
+        ? new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
+        : { terminate() {} }
+      job = current
+      job.onmessage = ({ data }) => {
+        if (job !== current || listeners.signal.aborted) return
+        finish()
+        if (data.error) {
+          results.textContent = data.error
+          return
+        }
+        const { answer, total } = data
+        if ('boolean' in answer) {
+          results.textContent = String(answer.boolean)
+          return
+        }
+        const cols = answer.head.vars,
+          rows = answer.results.bindings
+        latestQuery = unique(
+          rows
+            .flatMap((row) =>
+              (row.s && row.p && row.o ? [row.s, row.o] : Object.values(row))
+                .filter((t) => t.type === 'uri')
+                .map((t) => idByIRI.get(t.value)),
+            )
+            .filter((i) => i != null),
+        ).slice(0, 15)
+        results.innerHTML =
+          (data.truncated ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
+          (latestQuery.length
+            ? btn('plotQuery', 0, 'Graph first ' + latestQuery.length + ' resources', 'primary')
+            : '') +
+          '<p>' +
+          rows.length +
+          (data.truncated ? ' displayed' : ' of ' + num(total)) +
+          ' rows · ' +
+          (local ? 'local file' : 'live workspace') +
+          '</p><div class="scroll"><table><thead><tr>' +
+          cols.map((c) => '<th>' + h(c) + '</th>').join('') +
+          '</tr></thead><tbody>' +
+          rows
+            .map((row) => '<tr>' + cols.map((c) => '<td>' + answerCell(row[c]) + '</td>').join('') + '</tr>')
+            .join('') +
+          '</tbody></table></div>'
+      }
+      job.onerror = (e) => {
+        finish()
+        results.textContent = e.message || 'The local query worker could not start.'
+      }
+      if (!local) {
+        options
+          .read($('query').value, 100)
+          .then((answer) =>
+            current.onmessage({
+              data: {
+                answer,
+                total: answer.results.bindings.length,
+                truncated: !!answer.cursor || answer.warnings.some((x) => /truncat/i.test(x)),
+              },
+            }),
+          )
+          .catch((e) => current.onmessage({ data: { error: String(e) } }))
+      } else job.postMessage({ text: $('query').value, nquads: R.map(nq).join('\n') + '\n', size: R.length })
+      runTimer = setTimeout(() => {
+        finish()
+        results.textContent = 'Query stopped after 16 seconds. Try a narrower pattern.'
+      }, 16000)
+    }
+    let reader,
+      cy = null,
+      positions = new Map(),
+      selected = [],
+      camera = null,
+      undo = [],
+      forward = [],
+      muted = new Set()
+    let ordering = 'spread',
+      latestHits = [],
+      latestQuery = [],
+      truncated = false
+    const MAX = 80
+    const color = ['#387963', '#ac6640', '#606da4', '#a35f74', '#90732f', '#457994', '#626969']
+    function kind(i) {
+      const a = types(i)
+      return a.find((t) => !['prov:Entity', 'owl:Thing', 'rdfs:Resource'].includes(key(t))) ?? a[0]
+    }
+    function hue(i) {
+      const k = kind(i)
+      return k === undefined ? color[6] : color[([...byT.keys()].indexOf(k) + 1) % 6]
+    }
+    function sync() {
+      if (!cy) return
+      cy.nodes().forEach((n) => positions.set(+n.id(), { ...n.position() }))
+      camera = { zoom: cy.zoom(), pan: { ...cy.pan() } }
+    }
+    function destroy() {
+      if (cy) {
+        sync()
+        cy.destroy()
+        cy = null
+      }
+    }
+    function snapshot() {
+      sync()
+      return { nodes: [...positions], selected: [...selected], camera, muted: [...muted] }
+    }
+    function checkpoint() {
+      undo.push(snapshot())
+      if (undo.length > 40) undo.shift()
+      forward = []
+    }
+    function restore(board) {
+      destroy()
+      positions = new Map(board.nodes)
+      selected = [...board.selected]
+      camera = board.camera
+      muted = new Set(board.muted)
+      if (selected.length) state.subject = selected[0]
+      visit({ view: 'canvas' }, true)
+    }
+    function writeView() {
+      const b = snapshot()
+      const obj = {
+        format: 'sophia-explorer/1',
+        dataset: P.title,
+        scope: state.scope < 0 ? null : G[state.scope][1],
+        nodes: b.nodes.map(([i, { x, y }]) => [nt(i), x, y]),
+        selected: selected.map(nt),
+        muted: [...muted].map(nt),
+        camera: b.camera,
+      }
+      const url = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'Explorer view.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+    async function readView(file) {
+      try {
+        const b = JSON.parse(await file.text()),
+          lookup = new Map(T.map((t, i) => [nt(i), i]))
+        if (b.format !== 'sophia-explorer/1' || b.nodes.length > MAX)
+          throw Error('Unsupported view or too many resources.')
+        const index = (s) => {
+          const i = lookup.get(s)
+          if (i == null || lit(i))
+            throw Error('This view refers to resources outside the loaded dataset. Open the matching RDF first.')
+          return i
+        }
+        const val = (n) => {
+          if (!Number.isFinite(n) || Math.abs(n) > 1e6) throw Error('Invalid view position.')
+          return n
+        }
+        const scope = b.scope === null ? -1 : G.findIndex((x) => x[1] === b.scope)
+        if (scope === -1 && b.scope !== null) throw Error('The named graph is unavailable.')
+        const nodes = b.nodes.map(([s, x, y]) => [index(s), { x: val(x), y: val(y) }])
+        const selected = b.selected.map(index).filter((i) => nodes.some((n) => n[0] === i))
+        const camera = b.camera
+          ? { zoom: val(b.camera.zoom), pan: { x: val(b.camera.pan.x), y: val(b.camera.pan.y) } }
+          : null
+        const board = { nodes, selected, camera, muted: b.muted.map(index) }
+        destroy()
+        undo = []
+        forward = []
+        state.scope = scope
+        state.pin = null
+        restore(board)
+      } catch (e) {
+        show(e.message)
+      }
+    }
+    function loadRdf(file) {
+      const ext = file.name.split('.').pop().toLowerCase()
+      const format = {
+        nt: 'application/n-triples',
+        nq: 'application/n-quads',
+        ttl: 'text/turtle',
+        trig: 'application/trig',
+      }[ext]
+      if (!format || file.size > 16000000) {
+        show('Choose a Turtle, TriG, N-Quads or N-Triples file up to 16 MB.')
+        return
+      }
+      if (reader) return
+      reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
+      const timer = setTimeout(() => {
+        activeReader.terminate()
+        show('File import timed out.')
+      }, 12000)
+      const activeReader = reader
+      const end = () => {
+        clearTimeout(timer)
+        activeReader.terminate()
+        if (reader === activeReader) reader = null
+      }
+      reader.onmessage = ({ data }) => {
+        end()
+        if (data.error) {
+          modal('Could not open RDF', empty(data.error))
+          return
+        }
+        if (data.dataset.rows.length > 120000) {
+          show('The prototype limit is 120,000 statements.')
+          return
+        }
+        dispose()
+        boot(data.dataset, file.name)
+      }
+      reader.onerror = () => {
+        end()
+        show('The RDF reader could not start.')
+      }
+      const currentReader = reader
+      file
+        .text()
+        .then((text) => currentReader.postMessage({ file: text, format }))
+        .catch((e) => {
+          end()
+          show(e.message)
+        })
+    }
+    $('file').onchange = (e) => {
+      const file = e.target.files[0]
+      if (file) loadRdf(file)
+      e.target.value = ''
+    }
+    $('board').onchange = (e) => {
+      const file = e.target.files[0]
+      if (file) readView(file)
+      e.target.value = ''
+    }
+    const neighbor = (j, i) => (R[j][0] === i ? R[j][2] : R[j][0])
+    const edgesAt = (i) => unique([...out(i), ...inc(i)]).filter((j) => !lit(R[j][2]))
+    const linksAt = (i) => edgesAt(i).filter((j) => R[j][1] !== rdfType && !muted.has(R[j][1]))
+    const drawn = () => [...positions.keys()].filter((i) => termSet.has(i))
+    function onBoard() {
+      const pool = new Set(drawn())
+      return [...pool].flatMap((i) => out(i).filter((j) => pool.has(R[j][2]) && !muted.has(R[j][1])))
+    }
+    function addNodes(ids, center = state.subject) {
+      sync()
+      const wanted = unique(ids.filter((i) => i != null && !lit(i) && !positions.has(i)))
+      const add = wanted.slice(0, Math.max(0, Math.min(15, MAX - positions.size)))
+      truncated = add.length < wanted.length
+      const origin = positions.get(center) || { x: 0, y: 0 }
+      let a = 0
+      for (const i of add) {
+        let pos = { x: origin.x, y: origin.y }
+        while ([...positions.values()].some((p) => Math.abs(p.x - pos.x) < 162 && Math.abs(p.y - pos.y) < 104)) {
+          const angle = a * 2.4 + 0.16,
+            r = Math.sqrt(++a) * 108
+          pos = { x: origin.x + Math.cos(angle) * 1.29 * r, y: origin.y + Math.sin(angle) * r }
+        }
+        positions.set(i, pos)
+      }
+      if (add.length) camera = null
+      if (truncated)
+        show('Added ' + add.length + ' of ' + wanted.length + ' new nodes. Limit 15 per step, 80 on canvas.')
+    }
+    function prime() {
+      index()
+      selected = [P.tour[0]]
+      if (R.length)
+        addNodes([
+          state.subject,
+          ...linksAt(state.subject)
+            .slice(0, 7)
+            .map((j) => neighbor(j, state.subject)),
+        ])
+    }
+    function stage(ids, replace = false, scope = state.scope) {
+      checkpoint()
+      destroy()
+      if (replace) {
+        positions.clear()
+        muted.clear()
+        camera = null
+      }
+      state.scope = scope
+      index()
+      addNodes(ids)
+      selected = ids.filter((i) => positions.has(i) && termSet.has(i)).slice(0, 1)
+      if (selected.length) state.subject = selected[0]
+      visit({ view: 'canvas' })
+    }
+    function expand(mode = '*') {
+      if (!selected.length) {
+        show('Select a node to expand.')
+        return
+      }
+      checkpoint()
+      destroy()
+      const more = selected.flatMap((i) =>
+        edgesAt(i)
+          .filter((j) => {
+            const [s, p] = R[j]
+            return mode === '*' ? p !== rdfType && !muted.has(p) : (s === i ? 'o' : 'i') + p === mode
+          })
+          .map((j) => neighbor(j, i)),
+      )
+      if (mode !== '*') muted.delete(+mode.slice(1))
+      if (more.every((i) => positions.has(i))) show('All matching neighbors are already on the canvas.')
+      addNodes(more, selected[0])
+      render()
+    }
+    function hide(keep) {
+      checkpoint()
+      destroy()
+      for (const i of positions.keys()) if (keep !== selected.includes(i)) positions.delete(i)
+      if (!keep) selected = []
+      camera = null
+      render()
+    }
+    function pathView() {
+      const ids = state.pin != null && selected.length === 1 ? [state.pin, selected[0]] : selected
+      if (ids.length !== 2 || ids[0] === ids[1]) {
+        show('Shift-select two nodes, or pin one and select a second.')
+        return
+      }
+      const edges = path(...ids)
+      if (!edges.length) {
+        show('No path found within five steps in this scope.')
+        return
+      }
+      checkpoint()
+      destroy()
+      const chain = [ids[0], ...edges.map((t) => t[1])]
+      positions = new Map(chain.map((i, k) => [i, { x: k * 205, y: k % 2 ? 120 : 0 }]))
+      for (const [j] of edges) muted.delete(R[j][1])
+      selected = ids.slice()
+      camera = null
+      render()
+      show(edges.length + ' steps · all links among these nodes are visible')
+    }
+    function canvas() {
+      return (
+        '<div class="boardBar row">' +
+        btn('undo', 0, '↶', 'plain', 'Undo canvas changes') +
+        btn('redo', 0, '↷', 'plain', 'Redo canvas changes') +
+        '<span class="sep"></span>' +
+        btn('expand', '*', 'Expand', 'primary') +
+        btn('trace', 0, 'Path', 'plain', 'Shift-select two nodes') +
+        btn('hide', 0, 'Hide', 'plain') +
+        btn('keep', 0, 'Isolate', 'plain') +
+        '<span class="spacer"></span>' +
+        btn('layout', 0, 'Arrange', 'plain') +
+        btn('fit', 0, 'Fit', 'plain') +
+        btn('blank', 0, 'Clear', 'plain') +
+        '</div>' +
+        '<div class="plot"><div id="cy" role="region" aria-label="Interactive graph. Use the index and table for keyboard navigation."></div>' +
+        (!drawn().length
+          ? '<div class="emptyCanvas"><h2>Start with a resource</h2><p>Find one by name or paste its IRI. Select a result to bring it here.</p>' +
+            btn('browse', 'subjects', 'Browse subjects', 'primary') +
+            '</div>'
+          : '') +
+        '<div class="under">' +
+        btn('zoom', -1, '−', 'plain', 'Zoom out') +
+        btn('zoom', 1, '+', 'plain', 'Zoom in') +
+        '</div></div>' +
+        '<div class="boardFoot row">' +
+        btn('canvasTable', 0, drawn().length + ' nodes · ' + onBoard().length + ' statements ↗', 'link') +
+        '<div class="spacer"></div><span>Drag to move · Shift to select · Double-click to expand</span></div>'
+      )
+    }
+    function inspector() {
+      selected = selected.filter((i) => termSet.has(i) && positions.has(i))
+      const i = selected[0]
+      let html = ''
+      if (state.pin != null)
+        html +=
+          '<div class="row">' +
+          meta('Pinned') +
+          '<span class="spacer"></span>' +
+          btn('pin', state.pin, 'Unpin', 'plain') +
+          '</div>' +
+          go(state.pin) +
+          '<hr>'
+      if (selected.length > 1) {
+        html +=
+          meta(selected.length + ' selected') +
+          '<h2>Selection</h2>' +
+          selected.map((n) => btn('focus', n, h(cut(label(n), 46)), 'line')).join('') +
+          (selected.length === 2
+            ? '<p>' +
+              btn('trace', 0, 'Trace shortest path', 'primary') +
+              '</p>' +
+              empty('Search up to five steps in either direction. Excludes type and motivation links.')
+            : '') +
+          '<hr>'
+      } else if (i != null) {
+        const links = groups(edgesAt(i), (j) => (R[j][0] === i ? 'o' : 'i') + R[j][1])
+        html +=
+          meta('Inspector') +
+          '<h2>' +
+          h(cut(label(i), 100)) +
+          '</h2>' +
+          types(i)
+            .slice(0, 4)
+            .map((t) => btn('type', t, h(key(t)), 'tag clickable', v(t)))
+            .join(' ') +
+          '<div class="iri">' +
+          btn('iri', i, h(nt(i)), 'mono', 'Copy identifier') +
+          '</div>' +
+          '<div class="row wrap">' +
+          btn('detail', i, 'Inspect ' + unique([...out(i), ...inc(i)]).length + ' links ↗', 'primary') +
+          btn('pin', i, state.pin === i ? 'Unpin' : 'Pin', 'plain') +
+          '</div>' +
+          prose(i) +
+          '<hr>' +
+          meta('Expand by predicate') +
+          [...links]
+            .sort((a, b) => b[1].length - a[1].length)
+            .map(([k, js]) =>
+              btn(
+                'expand',
+                k,
+                '<span>' +
+                  (k[0] === 'o' ? '→ ' : '← ') +
+                  h(key(+k.slice(1))) +
+                  '</span>' +
+                  count(unique(js.map((j) => neighbor(j, i))).length),
+                'line',
+                v(+k.slice(1)),
+              ),
+            )
+            .join('') +
+          (!links.size ? empty('No resource links here.') : '') +
+          '<hr>'
+      }
+      const on = new Set(drawn()),
+        available = groups(
+          [...on].flatMap((i) => out(i).filter((j) => on.has(R[j][2]))),
+          (j) => R[j][1],
+        )
+      html +=
+        meta('Visible relationships') +
+        [...available]
+          .map(([p, js]) =>
+            btn(
+              'mute',
+              p,
+              '<span>' + (muted.has(p) ? '○ ' : '● ') + h(key(p)) + '</span>' + count(js.length),
+              muted.has(p) ? 'line dim' : 'line',
+              v(p),
+            ),
+          )
+          .join('') +
+        '<hr>' +
+        meta('Canvas nodes') +
+        drawn()
+          .map((n) =>
+            btn(
+              'focus',
+              n,
+              '<span><i class="dot" style="background:' + hue(n) + '"></i>' + h(cut(label(n), 40)) + '</span>',
+              selected.includes(n) ? 'active line' : 'line',
+            ),
+          )
+          .join('')
+      $('rail').innerHTML = html
+    }
+    function fitBoard() {
+      if (!cy || !cy.nodes().length) return
+      cy.fit(cy.elements(), 44)
+      if (cy.zoom() > 1.35) {
+        cy.zoom(1.35)
+        cy.center()
+      }
+      sync()
+    }
+    function paint() {
+      const edges = onBoard(),
+        bundles = [...groups(edges, (j) => R[j].slice(0, 3).join()).values()],
+        shown = bundles.slice(0, 400)
+      const data = drawn().map((i) => ({
+        data: { id: String(i), label: cut(label(i), 33), hue: hue(i) },
+        position: positions.get(i),
+      }))
+      cy = cytoscape({
+        container: $('cy'),
+        layout: { name: 'preset', fit: false },
+        minZoom: 0.09,
+        maxZoom: 3.5,
+        boxSelectionEnabled: true,
+        elements: [
+          ...data,
+          ...shown.map(([j, ...rest]) => ({
+            data: {
+              id: 'e' + j,
+              source: String(R[j][0]),
+              target: String(R[j][2]),
+              label: cut(readable(R[j][1]).toLowerCase(), 25) + (rest.length ? ' ×' + (1 + rest.length) : ''),
+            },
+          })),
+        ],
+        style: [
+          {
+            selector: 'node',
+            style: {
+              'background-color': 'data(hue)',
+              width: 38,
+              height: 38,
+              label: 'data(label)',
+              'text-valign': 'bottom',
+              'text-margin-y': 8,
+              color: '#28392e',
+              'font-size': 14,
+              'font-weight': 600,
+              'font-family': 'Arial',
+              'text-wrap': 'wrap',
+              'text-max-width': 156,
+              'border-width': 3,
+              'border-color': '#fffefa',
+              'text-background-color': '#fcfbf6',
+              'text-background-opacity': 0.94,
+              'text-background-padding': 2,
+            },
+          },
+          {
+            selector: 'edge',
+            style: {
+              'curve-style': 'bezier',
+              'control-point-step-size': 75,
+              width: 1.6,
+              'line-color': '#a1b1a7',
+              'target-arrow-color': '#81998a',
+              'target-arrow-shape': 'triangle',
+              'arrow-scale': 1.1,
+              label: 'data(label)',
+              'text-rotation': 'autorotate',
+              color: '#415749',
+              'font-size': 12,
+              'font-family': 'Arial',
+              'text-background-color': '#fcfbf6',
+              'text-background-opacity': 1,
+              'text-background-padding': 3,
+            },
+          },
+          {
+            selector: 'node:selected',
+            style: {
+              'border-color': '#1f694e',
+              'border-width': 3,
+              'background-color': '#fffdf7',
+              'outline-width': 7,
+              'outline-color': '#d4e8d9',
+              'outline-opacity': 0.92,
+              width: 44,
+              height: 44,
+              'font-size': 16,
+              color: '#135c3e',
+            },
+          },
+          {
+            selector: 'edge:selected',
+            style: { 'line-color': '#1d7655', 'target-arrow-color': '#1d7655', width: 3 },
+          },
+        ],
+      })
+      selected.forEach((i) => cy.getElementById(String(i)).select())
+      if (camera) {
+        cy.zoom(camera.zoom)
+        cy.pan(camera.pan)
+      } else fitBoard()
+      if (shown.length < bundles.length)
+        show('Drawing the first 400 edges. Use the table for all ' + edges.length + '.')
+      const instance = cy
+      cy.on('select unselect', 'node', () => {
+        queueMicrotask(() => {
+          if (cy !== instance) return
+          selected = cy.$('node:selected').map((n) => +n.id())
+          if (selected.length) {
+            state.subject = selected[0]
+            history.replaceState(state, '')
+            sidebar()
+          }
+          inspector()
+        })
+      })
+      cy.on('tap', 'edge', (e) => {
+        const j = +e.target.id().slice(1),
+          js = shown.find((set) => set[0] === j)
+        if (js.length === 1) inspect(j)
+        else modal('One relationship · ' + js.length + ' graphs', js.map((row) => triple(row)).join(''))
+      })
+      cy.on('dbltap', 'node', (e) => {
+        selected = [+e.target.id()]
+        expand()
+      })
+      cy.on('grab', 'node', checkpoint)
+      cy.on('free', 'node', sync)
+    }
+    function canvasAction(act, id, i) {
+      switch (act) {
+        case 'openRdf':
+          $('file').click()
+          break
+        case 'loadBoard':
+          if (!R.length) {
+            show('Load named graphs first.')
+            break
+          }
+          $('board').click()
+          break
+        case 'saveBoard':
+          if (!R.length) {
+            show('Load named graphs first.')
+            break
+          }
+          writeView()
+          break
+        case 'canvasTable':
+          visit({ view: 'table', filter: ['canvas'] })
+          break
+        case 'detail':
+          visit({ view: 'resource', subject: i })
+          break
+        case 'focus':
+          cy.nodes().unselect()
+          cy.getElementById(String(i)).select()
+          cy.center(cy.getElementById(String(i)))
+          break
+        case 'expand':
+          expand(id)
+          break
+        case 'hide':
+        case 'keep':
+          if (selected.length) hide(act === 'keep')
+          else show('Select at least one node.')
+          break
+        case 'blank':
+          checkpoint()
+          destroy()
+          positions.clear()
+          camera = null
+          muted.clear()
+          selected = []
+          render()
+          break
+        case 'undo':
+        case 'redo': {
+          const a = act === 'undo' ? undo : forward,
+            b = a === undo ? forward : undo
+          if (a.length) {
+            b.push(snapshot())
+            restore(a.pop())
+          } else show('Nothing to ' + act)
+          break
+        }
+        case 'zoom':
+          cy.zoom({
+            level: cy.zoom() * (i < 0 ? 0.8 : 1.25),
+            renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+          })
+          break
+        case 'fit':
+          fitBoard()
+          break
+        case 'layout':
+          checkpoint()
+          cy.layout({
+            name: ordering === 'spread' ? 'cose' : 'circle',
+            padding: 36,
+            animate: false,
+            nodeRepulsion: () => 150000,
+            idealEdgeLength: () => 175,
+            nodeDimensionsIncludeLabels: true,
+          }).run()
+          ordering = ordering === 'spread' ? 'circle' : 'spread'
+          fitBoard()
+          break
+        case 'trace':
+          pathView()
+          break
+        case 'mute':
+          checkpoint()
+          if (muted.has(i)) muted.delete(i)
+          else muted.add(i)
+          render()
+          break
+        case 'plotQuery':
+          stage(latestQuery, true, -1)
+          break
+        case 'plotHits':
+          stage(latestHits, true)
+          break
+        case 'plotOne':
+          stage([i])
+          break
+      }
+    }
+
+    let pairG = [0, 1]
+    function compare() {
+      if (G.length < 2)
+        return (
+          '<h1>Compare graphs</h1>' +
+          empty('Open TriG or N-Quads with at least two graphs to compare their statements.')
+        )
+      const select = (k, word) =>
+        '<label>' +
+        word +
+        '<select id="g' +
+        k +
+        '">' +
+        G.map(
+          ([name, s], g) =>
+            '<option title="' +
+            h(s) +
+            '" value="' +
+            g +
+            '" ' +
+            (pairG[k] === g ? 'selected' : '') +
+            '>' +
+            h(cut(name, 55)) +
+            '</option>',
+        ).join('') +
+        '</select></label>'
+      const [left, right] = pairG
+      const sets = pairG.map(
+        (g) => new Map(all.filter((j) => R[j][3] === g).map((j) => [R[j].slice(0, 3).join(), j])),
+      )
+      const diff = { removed: [], shared: [], added: [] }
+      for (const [k, j] of sets[0]) {
+        if (sets[1].has(k)) diff.shared.push([j, sets[1].get(k)])
+        else diff.removed.push([j])
+      }
+      for (const [k, j] of sets[1]) if (!sets[0].has(k)) diff.added.push([j])
+      const tab = state.tab in diff ? state.tab : 'added'
+      return (
+        '<h1>Compare graphs</h1><p>Compare exact subjects, predicates and objects. Choose which graph to treat as the baseline. The comparison is independent of the sidebar scope.</p><div class="row compare">' +
+        select(0, 'Baseline') +
+        '<span>→</span>' +
+        select(1, 'Comparison') +
+        '</div>' +
+        (left === right
+          ? empty('Choose two different graphs.')
+          : '<div id="relations">' +
+            Object.entries({ removed: 'Removed', shared: 'Shared', added: 'Added' })
+              .map(([k, name]) => btn('tab', k, name + ' ' + count(diff[k].length), k === tab ? 'chosen' : ''))
+              .join('') +
+            '</div>' +
+            '<div class="caption">' +
+            (tab === 'shared'
+              ? 'Each match appears twice below so you can inspect both sources.'
+              : 'Only in ' + h(G[tab === 'removed' ? left : right][0]) + '.') +
+            '</div>' +
+            paged(
+              diff[tab],
+              (js) => '<div class="diff ' + tab + '">' + js.map((j) => triple(j)).join('') + '</div>',
+              20,
+            ))
+      )
+    }
+    listen('change', (e) => {
+      if (!['g0', 'g1'].includes(e.target.id)) return
+      pairG[Number(e.target.id[1])] = Number(e.target.value)
+      visit({ view: 'compare', tab: state.tab }, true)
+    })
+
+    function render() {
+      finish()
+      destroy()
+      index()
+      sidebar()
+      const board = state.view === 'canvas'
+      $('layout').classList.toggle('canvas', board)
+      if (board) inspector()
+      else rail()
+      if ($('search').value !== state.q) $('search').value = state.q
+      $('main').innerHTML = { resource, catalog, table, query, canvas, compare }[state.view]()
+      if (board) paint()
+      $('main').scrollTop = 0
+      $('rail').scrollTop = 0
+      $('layout').scrollTop = 0
+    }
+    function visit(update, replace = false) {
+      state = { ...state, page: 0, q: '', tab: 'all', filter: null, ...update }
+      history[replace ? 'replaceState' : 'pushState'](state, '')
+      $('index').classList.remove('show')
+      render()
+    }
+    async function copy(s) {
+      try {
+        await navigator.clipboard.writeText(s)
+        show('Copied')
+      } catch {
+        modal('Copy text', '<textarea readonly>' + h(s) + '</textarea>')
+        $('dialog').querySelector('textarea').select()
+      }
+    }
+    listen('click', (e) => {
+      const b = e.target.closest('button[data-act]')
+      if (!b) return
+      const { act, id } = b.dataset,
+        i = Number(id)
+      if (!act.startsWith('copy')) $('dialog').close()
+      switch (act) {
+        case 'choose':
+          options.choose()
+          break
+        case 'back':
+          if (visits.length > 1) {
+            visits.pop()
+            state = visits.at(-1)
+            render()
+          } else options.choose()
+          break
+        case 'view':
+          if (id === 'table' && state.view === 'canvas') {
+            visit({ view: 'table', filter: ['canvas'] })
+            break
+          }
+          visit({ view: id })
+          break
+        case 'scope':
+        case 'graph':
+          if (!R.length) break
+          if (state.view === 'canvas') {
+            destroy()
+            camera = null
+            visit({ scope: i })
+            break
+          }
+          visit({
+            scope: i,
+            view: state.view === 'resource' ? 'resource' : 'catalog',
+            filter: state.view === 'resource' ? null : ['subjects'],
+          })
+          break
+        case 'start':
+        case 'go':
+          if (act === 'start' || (state.view === 'catalog' && state.filter?.[0] === 'search')) {
+            const scope = termSet.has(i) ? state.scope : -1
+            if (act === 'start') {
+              state = { ...state, scope }
+              index()
+              stage(
+                [
+                  i,
+                  ...linksAt(i)
+                    .slice(0, 7)
+                    .map((j) => neighbor(j, i)),
+                ],
+                true,
+                scope,
+              )
+            } else stage([i], false, scope)
+            break
+          }
+          visit({
+            view: 'resource',
+            subject: i,
+            scope: !termSet.has(i) && ['start', 'compare', 'query'].includes(state.view) ? -1 : state.scope,
+          })
+          break
+        case 'type':
+          visit({ view: 'catalog', filter: ['type', i] })
+          break
+        case 'browse':
+          if (!R.length) {
+            options.choose()
+            break
+          }
+          visit({ view: 'catalog', filter: [id] })
+          break
+        case 'predicate':
+          visit({ view: 'table', filter: ['predicate', i] })
+          break
+        case 'tab':
+          visit({ tab: id })
+          break
+        case 'page':
+          visit({ ...state, page: i })
+          break
+        case 'pin':
+          visit({ ...state, pin: state.pin === i ? null : i })
+          show(state.pin == null ? 'Unpinned' : 'Pinned · open a second resource')
+          break
+        case 'inspect':
+          inspect(i)
+          break
+        case 'help':
+          about()
+          break
+        case 'iri':
+          copy(nt(i))
+          break
+        case 'copyQuad':
+          copy(nq(R[i]))
+          break
+        case 'queryHere':
+          draft = termQuery(i)
+          visit({ view: 'query' })
+          break
+        case 'example':
+          draft = templates[id]
+          render()
+          break
+        case 'run':
+        case 'stop':
+          run()
+          break
+        case 'copy':
+          copy($('query').value)
+          break
+        default:
+          canvasAction(act, id, i)
+      }
+    })
+    $('toggle').onclick = () => $('index').classList.toggle('show')
+    $('about').onclick = about
+    $('search').oninput = (e) => {
+      const q = e.target.value
+      if (!R.length) {
+        options.choose()
+        return
+      }
+      visit({ view: 'catalog', q, filter: [q ? 'search' : 'subjects'] }, state.filter?.[0] === 'search')
+    }
+    listen('input', (e) => {
+      if (e.target.id === 'query') draft = e.target.value
+    })
+    listen('keydown', (e) => {
+      if ($('dialog').open) return
+      if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+        e.preventDefault()
+        $('search').focus()
+      }
+      if (e.key === 'Escape') $('index').classList.remove('show')
+      if (e.key === 'Enter' && e.target === $('search')) $('main').querySelector('.hit')?.click()
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target === $('query')) run()
+    })
+
+    if (G.some((g) => !g[1])) {
+      templates.default = 'SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 50'
+      if (G.length === 1) draft = templates.default
+    }
+    dispose = () => {
+      destroy()
+      finish()
+      listeners.abort()
+      reader?.terminate()
+      clearTimeout(toastTimer)
+      $('dialog')?.close()
+    }
+    prime()
+    history.pushState(state)
+    render()
+  }
+  boot(data)
+  return () => dispose?.()
+}

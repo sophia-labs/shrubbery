@@ -38,10 +38,20 @@ export interface SuiteAppLink {
 }
 
 export interface SuiteAppLinksInput extends HojaSuiteHrefInput {
+  /** Preserve the workspace identity when a member opens another owner's graph. */
+  readonly owner?: string | null
   /** The workspace the user is in; every link lands in the same one (`?graph=`). */
   readonly graphId: string | null | undefined
   /** Apps this shell already renders as in-shell tabs (they need no link). */
   readonly shellApps?: readonly string[]
+}
+
+function workspaceHref(path: string, input: SuiteAppLinksInput): string {
+  const base = sophiaAppHref(path, input.graphId)
+  if (!input.owner || !input.graphId) return base
+  const url = new URL(base, 'https://sophia.invalid')
+  url.searchParams.set('owner', input.owner)
+  return url.pathname + url.search + url.hash
 }
 
 function featureSession(input: HojaSuiteHrefInput) {
@@ -81,7 +91,7 @@ export function suiteAppLinks(input: SuiteAppLinksInput): SuiteAppLink[] {
       id: extension.id,
       label: extension.label,
       icon: extension.icon,
-      href: sophiaAppHref(`/${extension.id}`, input.graphId),
+      href: workspaceHref(`/${extension.id}`, input),
       ...(extension.description ? { description: extension.description } : {}),
       ...(extension.stage ? { stage: extension.stage } : {}),
     })
@@ -92,7 +102,7 @@ export function suiteAppLinks(input: SuiteAppLinksInput): SuiteAppLink[] {
 /** An extension route's links: Garden (back into the same workspace) and the suite's other apps. */
 export function extensionRouteAppLinks(input: SuiteAppLinksInput, id: string): SuiteAppLink[] {
   return [
-    { id: 'garden', label: 'Garden', icon: 'sprout', href: sophiaAppHref('/', input.graphId) },
+    { id: 'garden', label: 'Garden', icon: 'sprout', href: workspaceHref('/', input) },
     ...suiteAppLinks({ ...input, shellApps: ['garden', id] }),
   ]
 }
@@ -103,7 +113,7 @@ export function extensionRouteAppLinks(input: SuiteAppLinksInput, id: string): S
  */
 export function choreographRouteAppLinks(input: SuiteAppLinksInput): SuiteAppLink[] {
   return [
-    { id: 'garden', label: 'Garden', icon: 'sprout', href: sophiaAppHref('/', input.graphId) },
+    { id: 'garden', label: 'Garden', icon: 'sprout', href: workspaceHref('/', input) },
     ...suiteAppLinks({ ...input, shellApps: ['garden', 'choreograph'] }),
   ]
 }

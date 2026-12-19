@@ -418,6 +418,9 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.10.0
         version: 2.11.1
+      cytoscape:
+        specifier: 3.34.0
+        version: 3.34.0
       fflate:
         specifier: ^0.8.2
         version: 0.8.3

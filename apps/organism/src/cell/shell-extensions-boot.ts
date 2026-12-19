@@ -7,4 +7,7 @@
 import extensions from 'virtual:shrubbery-shell-extensions'
 import { registerShellExtensions } from './shell-extensions.js'
 
-registerShellExtensions(extensions)
+// Explorer is built into Garden. Neither the renderer nor its graph reads run until this route opens.
+import { register as registerExplorer } from '../explorer/register.js'
+
+registerShellExtensions([{ register: registerExplorer }, ...extensions])

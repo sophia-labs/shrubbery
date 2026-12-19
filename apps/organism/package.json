@@ -117,6 +117,7 @@
     "@shrubbery/source": "workspace:*",
     "@shrubbery/tokens": "workspace:*",
     "@tauri-apps/api": "^2.10.0",
+    "cytoscape": "3.34.0",
     "fflate": "^0.8.2",
     "highlight.js": "11.11.2",
     "lit": "^3.1.4",
