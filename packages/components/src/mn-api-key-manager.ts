@@ -130,6 +130,8 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
     :host { display:block; color:var(--mn-color-text-primary,#111827); font-family:var(--mn-font-chrome,system-ui,sans-serif); }
     .panel { display:grid; gap:18px; padding:20px; border:1px solid var(--mn-color-border-subtle,#e5e7eb); border-radius:10px; background:var(--mn-color-surface-raised,#fffefa); }
     h3 { margin:0; font-family:var(--mn-font-display,Georgia,serif); font-size:20px; color:var(--mn-color-text-title,var(--mn-color-text-primary,#25231f)); }
+    .workspace-owner { display:block; overflow-wrap:anywhere; }
+    .ack > span, .key .field label { min-width:0; overflow-wrap:anywhere; }
     h4 { margin:0; font-size:15px; } p { margin:0; } .intro,.hint,.meta,.status { color:var(--mn-color-text-secondary,#4b5563); font-size:13px; line-height:1.45; }
     .form,.fields,.graphs,.key-list { display:grid; gap:12px; } .field { display:grid; gap:5px; } .row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; align-items:end; }
     label,legend { font-size:13px; font-weight:600; } input,button { font:inherit; } input[type=text],input[type=datetime-local],input[readonly] { box-sizing:border-box; width:100%; padding:9px 10px; border:1px solid var(--mn-color-border-default,#d1d5db); border-radius:6px; background:var(--mn-color-surface-sunken,#fff); color:inherit; }
@@ -144,6 +146,7 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
   `
 
   @property({ attribute: false }) gatewayUrl = ''
+  @property({ attribute: false }) sparqlUrl?: (gateway: string, owner: string, graphId: string) => string | undefined
   @state() private copiedUrl = ''
   @property({ attribute: false }) store: MnApiKeyStoreLike | null = null
   @property({ attribute: false }) listGraphs: (() => Promise<readonly (MnApiKeyGraphKey & { title?: string })[]>) | null = null
@@ -171,6 +174,7 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
     if (changed.has('listGraphs') && this.listGraphs) {
       const version = ++this.graphLoadVersion
       this.graphs = []
+      this.graphChoices = []
       this.graphsLoading = true
       this.graphsError = ''
       void this.listGraphs().then(rows => {
@@ -432,6 +436,34 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
       </div></details>`
   }
 
+  private renderSparql(key: MnApiKeyMetadata): unknown {
+    const endpoint = this.sparqlUrl
+    if (!endpoint || key.status !== 'active' || !key.scopes.includes('graphs.read') || !this.gatewayUrl) return nothing
+    // Settings receives the current graph's base, which can include an
+    // owner and graph path. Each address below uses the key's exact pair.
+    let origin: string
+    try {
+      const base = new URL(this.gatewayUrl)
+      if (base.protocol !== 'https:' || base.username || base.password) return nothing
+      origin = base.origin
+    } catch { return nothing }
+    const choices = key.graphAccess === 'all_accessible' ? this.graphChoices : key.graphAllowlist
+    const addresses = choices.flatMap(graph => {
+      const url = endpoint(origin, graph.owner, graph.graphId)
+      return url ? [{ graph, url }] : []
+    })
+    if (!addresses.length) return nothing
+    return html`<details><summary>${t('Connect an RDF client')}</summary>
+      <div class="fields">
+        <p class="hint">${t('For read-only SPARQL queries, use an Authorization bearer header. Keep the secret out of the URL and your notebook.')}</p>
+        ${addresses.map(({ graph, url }) => html`<div class="field">
+          <label>${graph.graphId} · ${graph.owner}</label>
+          <input readonly dir="ltr" aria-label=${`SPARQL URL for ${graph.owner}/${graph.graphId}`} .value=${url} />
+          <button type="button" @click=${() => { void this.copyUrl(url) }}>${this.copiedUrl === url ? t('Copied URL') : t('Copy SPARQL URL')}</button>
+        </div>`)}
+      </div></details>`
+  }
+
   private renderKey(key: MnApiKeyMetadata): unknown {
     const confirming = this.confirmationKeyId === key.keyId
     return html`
@@ -441,6 +473,7 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
         <div class="meta">Scopes: ${key.scopes.join(', ')} · Workspaces: ${key.graphAccess === 'all_accessible' ? 'All my workspaces (including future and shared)' : key.graphAllowlist.map(graph => `${graph.owner}/${graph.graphId}`).join(', ')}</div>
         ${key.status === 'active' && !confirming ? html`<div class="actions"><button type="button" class="danger" data-revoke-key-id=${key.keyId} @click=${(event: Event) => this.openConfirmation(key.keyId, event.currentTarget as HTMLElement)}>${t('Revoke key…')}</button></div>` : nothing}
         ${this.renderConnection(key)}
+        ${this.renderSparql(key)}
         ${confirming ? html`<div class="confirm" role="alertdialog" aria-modal="true" aria-label=${`Confirm revocation of ${key.displayLabel}`} data-confirm-key-id=${key.keyId} @keydown=${(event: KeyboardEvent) => this.confirmationKeydown(event, key.keyId)}><strong>${t('Revoke this API key?')}</strong><p class="hint">${t('This cannot be undone. The next request using this key will be denied.')}</p><div class="actions"><button type="button" data-confirm-cancel @click=${() => this.closeConfirmation(key.keyId)}>${t('Cancel')}</button><button type="button" class="danger" @click=${() => { void this.revoke(key.keyId) }}>${t('Revoke key')}</button></div></div>` : nothing}
       </article>
     `
@@ -475,7 +508,7 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
                 this.graphs = this.graphs.filter(row => row.owner !== graph.owner || row.graphId !== graph.graphId)
                 if ((event.target as HTMLInputElement).checked) this.graphs = [...this.graphs, { owner: graph.owner, graphId: graph.graphId }]
                 this.validation = ''
-              }} /> <span>${graph.title || graph.graphId}<small class="meta"> · ${graph.graphId}</small></span></label>`)}
+              }} /> <span><bdi>${graph.title || graph.graphId}</bdi><small class="meta workspace-owner" dir="ltr">${graph.owner} / ${graph.graphId}</small></span></label>`)}
           </fieldset>` : html`<fieldset .disabled=${disabled}><legend>${t('Exact graph allowlist')}</legend><p class="hint">${t('Each entry is an exact GraphKey. Collaborator graphs may be listed only by their exact owner and graph ID.')}</p><div class="graphs">${this.graphs.map((graph, index) => html`<div class="row"><div class="field"><label for=${`api-key-owner-${index}`}>${t('Owner')}</label><input id=${`api-key-owner-${index}`} type="text" placeholder="user:alice" .value=${graph.owner} @input=${(event: Event) => this.setGraph(index, 'owner', (event.target as HTMLInputElement).value)} /></div><div class="field"><label for=${`api-key-graph-${index}`}>${t('Graph ID')}</label><input id=${`api-key-graph-${index}`} type="text" placeholder="research" .value=${graph.graphId} @input=${(event: Event) => this.setGraph(index, 'graphId', (event.target as HTMLInputElement).value)} /></div><button type="button" ?disabled=${disabled} @click=${() => this.removeGraph(index)}>${t('Remove')}</button></div>`)}</div><div class="actions"><button type="button" ?disabled=${disabled || this.graphs.length >= 128} @click=${() => this.addGraph()}>${t('Add graph')}</button></div></fieldset>`}
 
           ${this.validation ? html`<div class="status" data-tone="danger" role="alert">${this.validation}</div>` : nothing}

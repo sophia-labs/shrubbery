@@ -18,6 +18,31 @@ let server: ViteDevServer | undefined
 let browser: Browser | undefined
 const errors: string[] = []
 const action = (page: Page, act: string) => page.locator(`button[data-act="${act}"]:visible`).first().click()
+async function turnPages(page: Page, local: boolean) {
+  const values = Array.from({ length: 201 }, (_, i) => i).join(' ')
+  const projection = local ? '?n (UUID() AS ?id)' : '?n'
+  await page.locator('#query').fill('SELECT ' + projection + ' WHERE { VALUES ?n { ' + values + ' } } ORDER BY ?n')
+  await action(page, 'run')
+  const rows = page.locator('#results tbody tr')
+  const range = page.locator('#pageRange')
+  await range.filter({ hasText: 'Rows 1–100' }).waitFor()
+  assert.equal(await rows.count(), 100)
+  const first = await rows.first().innerText()
+  const next = page.locator('button[data-act=answerPage][data-id="1"]')
+  const previous = page.locator('button[data-act=answerPage][data-id="-1"]')
+  await next.click()
+  await range.filter({ hasText: 'Rows 101–200' }).waitFor()
+  await next.click()
+  await range.filter({ hasText: 'Rows 201–201 of 201' }).waitFor()
+  assert.equal(await rows.count(), 1)
+  assert.equal(await next.count(), 0)
+  await previous.click()
+  await range.filter({ hasText: 'Rows 101–200' }).waitFor()
+  await previous.click()
+  await range.filter({ hasText: 'Rows 1–100' }).waitFor()
+  assert.equal(await rows.first().innerText(), first)
+  assert.equal(await page.locator('[data-act=jupyter]').count(), 0)
+}
 const ensurePage = (p: Page) => {
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(45_000)
@@ -47,6 +72,12 @@ try {
       ].join('\n') + '\n'
     await invoke('rdf_load', { graphId, format: 'ntriples', data, targetGraphIri: 'urn:example:register:' + id })
   }
+  await invoke('sparql_update', {
+    graphId,
+    // A graph-less INSERT DATA alone is a convenience for Garden's
+    // named user graph. A mixed dataset retains both source scopes.
+    update: 'INSERT DATA { <urn:unnamed> <urn:mark> "Only in the default graph" . GRAPH <urn:example:register:one> { <urn:check> <urn:mark> "Named only" } }',
+  })
   // This harness never writes or replaces a running developer's loopback file.
   process.env.GARDEND_LOOPBACK_MANIFEST = resolve(cell.profileDir, 'explorer-test.json')
   writeFileSync(process.env.GARDEND_LOOPBACK_MANIFEST, JSON.stringify({ ...cell.manifest, graphId }), {
@@ -68,6 +99,17 @@ try {
   await live.goto(base + '/explorer?graph=' + graphId, { waitUntil: 'domcontentloaded' })
   await live.locator('#documents:visible').waitFor()
   await live.locator('#buckets .bucket').first().waitFor()
+  await live.locator('button[data-kind=graphs]').click()
+  await live.locator('#countGraphs').click()
+  await live.locator('#graphCounts .caption').filter({ hasText: 'statements in selection' }).waitFor()
+  const counts = await live.locator('#buckets .bucket b').allTextContents()
+  assert(counts.length > 0)
+  assert(counts.every((n, j) => j === 0 || Number(counts[j - 1].replaceAll(',', '')) >= Number(n.replaceAll(',', ''))))
+  await live.locator('#scopes summary').click()
+  await live.locator('#defaultGraph').click()
+  await live.locator('#main').filter({ hasText: 'Only in the default graph' }).waitFor()
+  assert(!(await live.locator('#main').innerText()).includes('Archive register'))
+  await action(live, 'home')
   await live.locator('#documents').click()
   const docs = live.locator('.documentShelf')
   await docs.locator('input').fill('watermark')
@@ -112,6 +154,16 @@ try {
   assert.match(await live.locator('#query').inputValue(), /GRAPH <urn:example:register:one>/)
   await action(live, 'run')
   await live.locator('#results strong').filter({ hasText: 'false' }).waitFor()
+  await live.locator('.report-templates summary').click()
+  await live.locator('[data-act=example][data-id=tripleSources]').click()
+  assert.equal(await live.locator('#results tbody tr').count(), 0)
+  await action(live, 'run')
+  const record = live.locator('#results tbody tr').filter({ has: live.locator('[title="urn:example:record"]') })
+  await record.waitFor()
+  assert.equal(await record.count(), 1)
+  assert.deepEqual(await record.locator('[data-act=graph]').evaluateAll((items) => items.map((i) => i.getAttribute('title'))),
+    ['urn:example:register:one', 'urn:example:register:two'])
+  await turnPages(live, false)
   await live.close()
   console.log(engine, 'live documents, name lookup, path, receipts and graph-local ASK passed')
 
@@ -241,6 +293,7 @@ try {
   await dialog.locator('button[data-act=close]').first().click()
   await action(guest, 'run')
   await guest.locator('#results strong').filter({ hasText: 'true' }).waitFor()
+  await turnPages(guest, true)
   await guest.goto(base + '/try/?example=claims', { waitUntil: 'domcontentloaded' })
   await guest.locator('.claimList').waitFor()
   assert.equal(await guest.locator('.claimItem').count(), 3)
@@ -249,6 +302,41 @@ try {
     readFileSync((await nquads.path())!, 'utf8'),
     readFileSync(resolve(root, 'src/explorer/examples/letter.nq'), 'utf8'),
   )
+  await action(guest, 'compareReport')
+  const comparison = guest.locator('.valueSources')
+  await comparison.waitFor()
+  assert.equal(await comparison.locator('.readingLine').count(), 2)
+  assert.equal(await comparison.locator('.described .readingSource').count(), 3)
+  assert.equal(await comparison.locator('.asserted .readingSource').count(), 1)
+  assert.equal(await comparison.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
+  const proofs = process.env.SHRUBBERY_EXPLORER_SCREENSHOTS
+  if (proofs) {
+    await guest.screenshot({ path: resolve(proofs, engine + '-values-phone.png') })
+    await guest.setViewportSize({ width: 1260, height: 880 })
+    await guest.screenshot({ path: resolve(proofs, engine + '-values.png') })
+    await guest.setViewportSize({ width: 390, height: 844 })
+  }
+  await comparison.locator('.asserted .readingSource').click()
+  const statementDialog = guest.locator('#dialog')
+  await statementDialog.locator('pre').filter({ hasText: '5 September 1857' }).waitFor()
+  await statementDialog.locator('[data-act=compareStatement]').click()
+  await comparison.waitFor()
+  await action(guest, 'queryDescriptions')
+  assert.match(await guest.locator('#query').inputValue(), /OPTIONAL/)
+  await action(guest, 'run')
+  await guest.locator('#results tbody tr').filter({ hasText: 'October 1857' }).waitFor()
+  assert.equal(await guest.locator('#results tbody tr').count(), 3)
+  await action(guest, 'back')
+  await comparison.waitFor()
+  await action(guest, 'queryComparison')
+  assert.match(await guest.locator('#query').inputValue(), /GRAPH \?assertedIn/)
+  await action(guest, 'run')
+  await guest.locator('#results tbody tr').filter({ hasText: '5 September 1857' }).waitFor()
+  assert.equal(await guest.locator('#results tbody tr').count(), 1)
+  await action(guest, 'back')
+  await comparison.waitFor()
+  await comparison.locator('.described .readingSource').first().click()
+  await action(guest, 'reports')
   for (const [status, answer] of [
     ['Only elsewhere', 'false'],
     ['Asserted here', 'true'],
@@ -266,6 +354,31 @@ try {
   await action(guest, 'home')
   await guest.locator('#file').setInputFiles(resolve(root, 'src/explorer/examples/letter.nq'))
   await guest.locator('.claimIntro').filter({ hasText: '1 of 3' }).waitFor()
+  const number = (s: string, n: string) =>
+    '<urn:' + s + '> <urn:leaf> "' + n + '"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:register> .\n'
+  const openNumbers = async (source: string) => {
+    await action(guest, 'home')
+    await guest.locator('#file').setInputFiles({
+      name: 'leaves.nq', mimeType: 'application/n-quads', buffer: Buffer.from(source),
+    })
+    await guest.locator('#scope').filter({ hasText: source.trim().split('\n').length + ' statements' }).waitFor({ state: 'attached' })
+    await guest.locator('[data-act=view][data-id=query]:visible').first().click()
+    await guest.locator('#query').fill('SELECT ?leaf { GRAPH ?g { <urn:a> <urn:leaf> ?leaf } }')
+  }
+  await openNumbers(number('a', '001') + number('a', '1'))
+  await guest.locator('#formCheck').filter({ hasText: '"001"^^xsd:integer' }).waitFor()
+  await action(guest, 'run')
+  await guest.locator('#results').filter({ hasText: 'Query stopped' }).waitFor()
+  await action(guest, 'indexForms')
+  const [affected] = await Promise.all([guest.waitForEvent('download'), action(guest, 'saveForms')])
+  assert.equal(readFileSync((await affected.path())!, 'utf8'), number('a', '001'))
+  await openNumbers(number('a', '001') + Array.from({ length: 520 }, (_, i) => number('s' + i, String(i))).join(''))
+  await action(guest, 'checkForms')
+  await guest.locator('#formCheck [data-act=indexForms]').waitFor()
+  await action(guest, 'run')
+  assert.match(await guest.locator('#results tbody tr td').first().innerText(), /^1\s/)
+  await action(guest, 'keepAnswer')
+  await guest.locator('.notebook').getByText(/changed literal spellings in 1 statement/).first().waitFor()
   assert.deepEqual(unexpected, [])
   assert.deepEqual(errors, [])
   console.log(

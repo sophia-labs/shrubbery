@@ -1,5 +1,6 @@
 import { assertionQuery, citations, type Claim, type Index, type Status } from './claims.js'
 import { nt, type Value } from './rdf-terms.js'
+import type { Comparison } from './value-sources.js'
 import type { Dataset } from './source.js'
 
 const titles: Record<Status, string> = {
@@ -87,7 +88,10 @@ export function claimPanel(data: Dataset, ui: Display) {
       ) +
       '</p>' +
       (data.partial ? '<p class="caption">These matches cover only the loaded sample.</p>' : '') +
-      (data.claimStudy ? btn('saveData', 0, 'Download all three graphs · N-Quads', 'link') : '') +
+      (data.claimStudy && items.length && index.claims[items[0]].statement
+        ? '<div class="row wrap">' + btn('compareReport', items[0], 'Compare dates', 'primary') +
+          btn('saveData', 0, 'Download all three graphs · N-Quads', 'link') + '</div>'
+        : data.claimStudy ? btn('saveData', 0, 'Download all three graphs · N-Quads', 'link') : '') +
       '<div class="row wrap claimFilters switch" role="group" aria-label="Filter reports by assertion">' +
       options
         .map(([k, title]) => {
@@ -173,6 +177,7 @@ export function claimPanel(data: Dataset, ui: Display) {
         : '') +
       '<div class="row wrap">' +
       btn('saveReport', id, 'Keep evidence · ' + evidence.toLocaleString(), 'primary') +
+      (r.statement ? btn('compareReport', id, 'Compare sources', 'plain') : '') +
       (ask ? btn('testReport', id, 'See ASK query', 'plain') : '') +
       btn('go', r.subject, 'Open record', 'plain') +
       '</div>' +
@@ -202,5 +207,61 @@ export function claimPanel(data: Dataset, ui: Display) {
       '</article>'
     )
   }
-  return { banner, list, show, headline, method: (r: Claim) => r.issue || detail[r.status] }
+  const summary = (c: Comparison) => {
+    const n = c.readings.length
+    return n.toLocaleString() + (n === 1 ? ' value' : ' values') + ' across ' +
+      c.graphCount.toLocaleString() + (c.graphCount === 1 ? ' graph' : ' graphs')
+  }
+  const question = (c: Comparison) => cut(words(c.subject), 88) + ' · ' + cut(words(c.predicate), 65)
+  const method = (c: Comparison) =>
+    summary(c) + '. Compared exact RDF objects for the same subject and property. ' +
+    'Descriptions and assertions are recorded separately. Several values can coexist.'
+  function comparison(c: Comparison | undefined, scope: string, index?: Index) {
+    if (!c) return '<p>No statement in this selection.</p>'
+    const roles = (reading: number, descriptions: boolean) => {
+      const list = descriptions ? c.readings[reading].reports : c.readings[reading].assertions
+      const group = descriptions ? 'valueReports' : 'valueAssertions'
+      const items = list.slice(0, 4).map((id) => {
+        const report = descriptions ? index?.claims[id] : undefined
+        const g = report?.graph ?? data.rows[id][3]
+        const [name, iri] = data.graphs[g]
+        const graphName = cut(name || iri || 'Default graph', 80)
+        return btn(report ? 'report' : 'inspect', id,
+          '<span>' + h(graphName) + '</span>' +
+          (report ? '<small>' + h(cut(label(report.subject), 66)) + '</small>' : ''),
+          'readingSource', (report ? kinds[report.kind] : 'Statement') + ' · ' + (iri || 'Default graph'))
+      }).join('')
+      const link = list.length > 4
+        ? btn(group, reading, 'All ' + list.length.toLocaleString() + (descriptions ? ' reports' : ' assertions'), 'link')
+        : ''
+      const title = descriptions ? 'Described in' : 'Asserted in'
+      return '<div class="readingRole ' + (descriptions ? 'described' : 'asserted') + '">' +
+        '<span class="readingCaption">' + title + '</span>' +
+        (items || '<span class="readingAbsent">None in view</span>') + link + '</div>'
+    }
+    const term = (v: Value) => {
+      const exact = nt(v)
+      return (v[0] === 'i' ? '<strong>' + h(cut(words(v), 104)) + '</strong>' : '') +
+        (exact.length > 180
+          ? '<details><summary>' + h(cut(exact, 100)) + '</summary><code>' + h(exact) + '</code></details>'
+          : '<code dir="auto">' + h(exact) + '</code>')
+    }
+    return '<article class="valueSources"><div class="meta">' + h(scope) + '</div><h1>' + h(question(c)) + '</h1>' +
+      '<p><strong>' + summary(c) + '.</strong> A description can quote a value without asserting it. ' +
+      'Open a source to inspect the evidence. Several values can coexist.</p>' +
+      (data.partial ? '<p class="caption">Only the loaded sample is included.</p>' : '') +
+      '<div class="row wrap">' +
+      btn('keepComparison', 0, 'Keep comparison · ' + c.evidence.length.toLocaleString(), 'primary',
+        'Save the reports, their source links and the assertions shown across all pages') +
+      (c.reportQuery ? btn('queryDescriptions', 0, 'Query reports', 'plain', 'List reports and their source links') : '') +
+      (c.query ? btn('queryComparison', 0, 'Query assertions', 'plain', 'List direct assertions') : '') +
+      '</div>' +
+      (c.query ? '<p class="caption">Both queries search all named graphs.</p>' : '') +
+      '<details class="raw"><summary>Subject and property</summary><code>' + h(nt(c.subject)) + ' ' + h(nt(c.predicate)) + '</code></details>' +
+      '<div class="readingHead" aria-hidden="true"><span>Value</span><span>Described in</span><span>Asserted in</span></div>' +
+      paged(c.readings.map((_, i) => i), (i) =>
+        '<section class="readingLine"><div class="readingObject">' + term(c.readings[i].value) +
+        '</div>' + roles(i, true) + roles(i, false) + '</section>', 16) + '</article>'
+  }
+  return { banner, list, show, headline, comparison, question, comparisonMethod: method, method: (r: Claim) => r.issue || detail[r.status] }
 }

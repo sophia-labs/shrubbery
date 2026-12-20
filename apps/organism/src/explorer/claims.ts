@@ -2,7 +2,7 @@ import type { Dataset } from './source.js'
 import { hasBlank, identity, nt, parts, type Parts } from './rdf-terms.js'
 
 export const rdf = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
-const from = new Set([
+export const sourceLinks: ReadonlySet<string> = new Set([
   'http://www.w3.org/ns/prov#wasDerivedFrom',
   'http://www.w3.org/ns/prov#hadPrimarySource',
   'http://purl.org/dc/terms/source',
@@ -90,7 +90,7 @@ export function indexClaims(data: Dataset, visible: number[]): Index {
   if (!groups.size) return { claims, bySubject, byRow, byAssertion, counts }
   for (const i of visible) {
     const [s, p, , g] = rows[i]
-    if (from.has(t[p][1])) groups.get(s + ':' + g)?.sources.push(i)
+    if (sourceLinks.has(t[p][1])) groups.get(s + ':' + g)?.sources.push(i)
   }
   // Match only terms that a description actually names. Avoid rebuilding
   // a large literal or a nested term each time it is encountered in the graph.

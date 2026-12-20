@@ -172,6 +172,24 @@ Its labels and graph boundaries are ours.
    graphs, open the [N-Quads](examples/letter.nq) as a file and check the
    notebook against them.
 
+**Compare dates** puts the two readings on separate lines. Follow the
+printed heading under **Described in** and the sample catalogue under
+**Asserted in**. **Keep comparison** records both values, including the
+one without a matching assertion. Reopen the notebook to check the
+three source references.
+
+From any report with a complete statement or from the statement
+inspector, **Compare sources** asks the same question of any subject
+and property. A row can have only assertions, only descriptions or both.
+Several values may be legitimate. Each graph keeps its own identity.
+The rows take their scope from the current view. For an IRI subject,
+**Query reports** lists descriptions, including reports without a source
+link or a matching assertion. It returns Dublin Core and PROV links from
+the same record and graph. **Query assertions** retrieves direct statements,
+including ones no record describes. Both queries cover all named graphs.
+On the letter example the first gives three reports of two dates. The
+second gives just one assertion.
+
 On your own data, **Check claims** appears for RDF statement records,
 [`rdf:reifies` and triple terms](https://www.w3.org/TR/rdf12-concepts/#section-triple-terms).
 Explorer groups the subject, predicate and object fields of a record by
@@ -210,6 +228,16 @@ SELECT ?g ?r ?s ?p ?o WHERE {
 }
 ```
 
+Open **Which sources assert a reported statement?** in the query editor.
+**Cited sources** asks which records have a
+[`prov:wasDerivedFrom`](https://www.w3.org/TR/prov-o/#wasDerivedFrom)
+link in the reporting graph. It keeps cited records even if no graph
+asserts their content. Replace the predicate to follow a different link.
+**Find assertions** pairs each description with every asserting named graph.
+**Count by source** groups those matches by both names. A single record
+with several subjects or objects may give more than one solution in a
+pair of graphs. Keep the query with the answer when citing these counts.
+
 The second example uses SPARQL 1.2 triple terms. Results containing
 them can be saved as [structured SPARQL Results JSON](https://www.w3.org/TR/sparql12-results-json/).
 An older RDF 1.1 reader may reject such a file.
@@ -231,6 +259,68 @@ use `sophia.notebook/1`, and the current reader opens both. When refining
 a query on local data, Explorer reuses the index until you leave the view,
 cancel or encounter an error.
 
+### Read past the first 100 rows
+
+**Next page** in a live workspace asks for the next bindings of this
+query. Explorer keeps up to six earlier pages in the tab. Previous and
+Forward within that window cost no reads. The window ends at a page too
+large to keep. Run again if the graph has changed or its cursor expired.
+Changing the query pauses page navigation until you restore it or run the
+new draft. **Keep query and answer** records only the displayed page and
+labels the range. Its files contain no continuation tokens.
+
+**Why does SPARQL say 1 when the file says 001?** These can denote
+the same integer while remaining [distinct RDF literals](https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal).
+The file reader retains their parsed spellings. The index used for
+queries can normalize them. On small local RDF inputs Explorer tests
+typed values against the installed index in this tab. Larger checks wait
+for **Check spellings**. This also checks a typed object inside a triple
+term. **Inspect affected statements** identifies the original graph and
+compares both terms. A download preserves the affected source terms.
+A paired view uses its assigned graph names. If indexing would merge
+two statements, the query stops. Kept answers record known spelling
+changes or a pending check. Live queries only see the terms the server
+still has. Keep the original files.
+
+For local files, the worker can retain one serialized result up to
+4,194,304 UTF-16 units and show another page without evaluating the
+query twice. This matters for queries that create fresh IDs. For larger
+results, narrow the query. Switching views releases the worker.
+
+Add `FROM NAMED` clauses before WHERE to restrict both the reporting
+and the asserting graphs in a query.
+
+### Rerun a question in Jupyter
+
+In a signed-in, private hosted workspace, open **SPARQL**, run a SELECT
+or ASK query and choose **Download for Jupyter**. The file uses the
+successful query, even if you've since changed the editor. If the query
+quotes a passage, that passage travels with the file. The notebook also
+identifies the owner, workspace, generation and time of the run. It
+contains no session, key or result rows.
+
+1. Review the first code cell before running it in a trusted Python 3
+   kernel. It prints the endpoint and the query without contacting Sophia.
+2. In **Settings → API & MCP**, create an expiring key. Choose only
+   `graphs.read` and check the exact owner and graph beside the title.
+3. Run the final cell. Enter your key at the hidden prompt. The response
+   is available as `result`. For SELECT, `rows` retains RDF term types,
+   datatypes and language tags. Only the first five bindings are printed.
+
+Give collaborators access to the workspace so they can use their own
+keys. Clear the output and review the query before sharing the file.
+A generation identifies a workspace across edits. Rerunning a query
+after an edit can give a different answer. To keep the answer you saw,
+also use **Keep query and answer**. A recreated workspace needs a fresh
+download. An oversized response fails in full. Narrow the query or use a
+LIMIT and keep the ordering explicit when selecting a sample.
+
+For a different client, expand **Connect an RDF client** in the query
+view or under your read key. Copy the endpoint and use the Authorization
+bearer header. POST keeps the question out of the URL. These controls
+appear on live workspaces only. Local examples and imported files are
+processed in the browser.
+
 ## Scope and limits
 
 - **Choose graphs** sets the named graphs for lookup and browsing. **Data and
@@ -242,6 +332,15 @@ cancel or encounter an error.
   for up to 45 seconds. Use Refresh to read again. Its result page samples nearby resources
   in a few bounded queries. Blank node identifiers are scoped to each response
   in this preview. Use a single query to verify paths through blank nodes.
+- **Graphs** shows the selected names. **Count statements** requests exact
+  counts with one paged query, then sorts the graphs by size. Zero means
+  this read returned no statements for a name. Refresh the catalogue to
+  check whether the graph still exists. Counts from a partial response
+  are discarded. **Recount** repeats the read. **Choose graphs → Open the
+  default graph separately** reaches the unnamed graph even in a workspace
+  with no named graphs. No count or default-graph request runs on arrival.
+  Garden directs a plain graph-less INSERT DATA into its named user graph.
+  A mixed dataset can also have triples in the unnamed default graph.
 - **Browse records** offers shortcuts when class names in the type sample
   match a known category. Expand the list to see its exact IRIs. Class
   names are navigation hints only. Namesakes remain separate and one IRI
@@ -270,7 +369,7 @@ cancel or encounter an error.
   either way for up to five steps, skipping `rdf:type` and `oa:motivatedBy`.
   Use a directed SPARQL pattern for a claim about direction or a specific predicate.
 - Workspace **SPARQL** reads live data across the accessible workspace, independently
-  of the picker. SELECT displays up to 100 rows. ASK returns a Boolean. For
+  of the picker. SELECT displays up to 100 rows per page. ASK returns a Boolean. For
   named graphs, use `GRAPH ?g { … }`.
 - **Open local RDF** switches to a local dataset and local queries in this tab.
   Turtle, TriG, N-Triples and N-Quads are supported up to 16 MB and 120,000
@@ -293,6 +392,14 @@ describes archaeologists switching representations to investigate an apparent
 relationship that turned out to be a data error. Here, compare a count, inspect
 a route and check its exact statements. The [Jigsaw retrospective](https://zcliu.cs.umd.edu/jigsaw/iv14-reflections.pdf)
 informed the separation between kept evidence and free-form notes.
+
+The [RIDE review of collation tools](https://ride.i-d-e.de/issues/issue-11/web-based-collation-tools/)
+considers the relation between differences, witnesses and their display.
+[UpSet](https://pmc.ncbi.nlm.nih.gov/articles/PMC4720993/) links a summary
+of set membership with the actual records. Here a reader can compare the
+two roles of a source on a common row and follow the links back to the
+report or the assertion. Whether this helps historians reach a defensible
+reading faster is a question for user testing.
 
 The [DHQ study of digital research practices](https://dhq-static.digitalhumanities.org/pdf/000399.pdf#page=11)
 motivated a workflow across bibliographies, tables, source text and drafts.
@@ -319,3 +426,9 @@ gardend binary. The browser checks use a temporary profile and test the
 workspace, standalone entry, notebook round trip and query engine in
 Chromium and WebKit. The public homepage builds its examples from the same
 source modules. Run its build and tests when changing the examples.
+
+Run `uv run scripts/check-explorer-notebook.py` in `apps/organism` to
+check [nbformat](https://nbformat.readthedocs.io/en/latest/format_description.html)
+and execute the template in Python and through IPython input transforms.
+The check substitutes a local transport and a test prompt. It needs
+neither a Sophia account nor a running server.

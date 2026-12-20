@@ -53,3 +53,32 @@ export async function readFiles(files: File[], signal: AbortSignal, first?: Loca
   }
   return result!
 }
+
+/** Explicit work only. This separate worker never receives a query,
+ * workspace address, or credentials. */
+export function checkForms(terms: Dataset['terms'], signal: AbortSignal) {
+  return new Promise<NonNullable<Dataset['indexForms']>>((resolve, reject) => {
+    signal.throwIfAborted()
+    const reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
+    const timer = setTimeout(() => finish('The full spelling check timed out.'), 60000)
+    const cancel = () => finish('Check cancelled.')
+    function finish(error?: string) {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+      reader.terminate()
+      if (error) reject(Error(error))
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    reader.onmessage = ({ data }) => {
+      if (!(data.forms instanceof Map)) return finish('Could not verify the spellings in this file.')
+      finish()
+      resolve(data.forms)
+    }
+    reader.onerror = () => finish('Could not start the local spelling check.')
+    try {
+      reader.postMessage({ checkForms: terms })
+    } catch {
+      finish('The spelling check could not load these terms.')
+    }
+  })
+}

@@ -4,6 +4,14 @@ export interface NotebookWorkspace {
   readonly writable: boolean
   readonly graphId: string
   readonly label: string
+  /** A read-only external client gets a canonical address. It never receives
+   * the active session's credentials or the ability to write a document. */
+  readonly rdf?: {
+    readonly gateway: string
+    readonly owner: string
+    readonly generation: number
+    readonly isCurrent: () => boolean
+  }
   readonly documentHref: (id: string) => string
   readonly isCurrent: () => boolean
 }

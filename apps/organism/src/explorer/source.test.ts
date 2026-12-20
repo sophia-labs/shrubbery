@@ -4,6 +4,8 @@ import {
   bindingTerm,
   catalog,
   catalogQuery,
+  countGraphs,
+  defaultTriples,
   isProjection,
   layerQuery,
   loadLayers,
@@ -239,5 +241,53 @@ describe('independent ways into a collection', () => {
     const data = await loadLayers(read, graphs, new AbortController().signal, () => {})
     expect(data.rows.length).toBe(2)
     expect(data.terms.map((t) => t[1])).toContain('b')
+  })
+})
+
+describe('The default graph and the named graph inventory', () => {
+  const signal = () => new AbortController().signal
+  const graph = (name: string, n: string) => ({
+    g: { type: 'uri', value: name }, n: { type: 'literal', value: n, datatype: 'http://www.w3.org/2001/XMLSchema#integer' },
+  })
+  const counted = (rows: unknown[], meta = {}) => results({ variables: ['g', 'n'], rows, ...meta })
+
+  it('separates the default graph, including when the same triple is also in a named graph', async () => {
+    const db = new Store()
+    db.load('<urn:s> <urn:p> "one" . <urn:a> { <urn:s> <urn:p> "one","two" }', { format: 'application/trig' })
+    const read = async (q: string) => results(JSON.parse(db.query(q, { results_format: 'application/sparql-results+json' }) as string))
+    const d = await loadLayers(read, 'default', signal(), () => {})
+    expect(d.graphs).toEqual([['Default graph', '', 1]])
+    expect(d.rows).toEqual([[0, 1, 2, 0]])
+    expect(d.terms[2][1]).toBe('one')
+    expect(defaultTriples).not.toContain('GRAPH')
+    expect(await countGraphs(read, ['urn:z', 'urn:a', 'urn:a'], signal())).toEqual([
+      { iri: 'urn:a', count: 2 }, { iri: 'urn:z', count: 0 },
+    ])
+    await expect(loadLayers(async () => results({
+      rows: [{ g: '<urn:a>', s: '<urn:a>', p: '<urn:p>', o: '"one"' }]
+    }), 'default', signal(), () => {})).rejects.toThrow(/invalid statement/)
+  })
+
+  it('publishes counts only after the last page and checks every key and number', async () => {
+    const names = ['urn:x', 'urn:a', 'urn:b']
+    const read = async (_q: string, _n?: number, cursor?: string) => cursor === '2'
+      ? counted([graph('urn:a', '7')]) : counted([graph('urn:b', '10')], { next: '2' })
+    expect(await countGraphs(read, names, signal())).toEqual([
+      { iri: 'urn:b', count: 10 }, { iri: 'urn:a', count: 7 }, { iri: 'urn:x', count: 0 },
+    ])
+    for (const bad of [
+      counted([], { warnings: ['truncated'] }),
+      counted([], { next: '2' }),
+      counted([graph('urn:wrong', '7')]),
+      counted([graph('urn:x', '-1')]),
+      counted([graph('urn:x', '9007199254740993')]),
+      counted([graph('urn:x', '7'), graph('urn:x', '7')]),
+      results({ boolean: false }),
+    ]) await expect(countGraphs(async () => bad, names, signal())).rejects.toThrow()
+    const abort = new AbortController()
+    await expect(countGraphs(async () => {
+      abort.abort()
+      return counted([graph('urn:x', '7')])
+    }, names, abort.signal)).rejects.toThrow()
   })
 })

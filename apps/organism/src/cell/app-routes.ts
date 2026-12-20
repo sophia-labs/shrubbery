@@ -7,6 +7,7 @@
  * Choreograph (modes).
  */
 
+import { rdfEndpoint } from './rdf-endpoint.js'
 import { pageActivity } from './page-activity.js'
 import { pollAllowed } from '@shrubbery/runtime'
 import { t, type ShrubberyContract } from '@shrubbery/nucleus'
@@ -760,7 +761,7 @@ async function renderSettingsRoute(
         @mn-settings-refresh=${() => { void refresh() }}
         @mn-settings-close=${() => routeBack(route, options)}
       >
-        ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs}></mn-api-key-manager>` : nothing}
+        ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs} .sparqlUrl=${rdfEndpoint}></mn-api-key-manager>` : nothing}
         ${activeSection === 'usage' && service?.usageExplorer ? html`<mn-usage-explorer slot="usage-explorer" .reader=${service.usageExplorer} .feePercent=${credits?.feePercent() ?? null}></mn-usage-explorer>` : nothing}
         ${activeSection === 'billing' && credits ? html`
           <div slot="billing-credits" style="display:grid;gap:var(--mn-space-4,16px)">

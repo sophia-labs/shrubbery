@@ -1,4 +1,4 @@
-import { startExplorer } from './mount.js'
+import { startExplorer } from './workspace.js'
 
 // Keep this entry independent of the authenticated application. Guest files
 // never acquire a transport, even when the browser is signed in to Garden.

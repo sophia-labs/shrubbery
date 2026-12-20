@@ -7,6 +7,7 @@ export type ViewOptions = {
   localTitle?: string
   includeMentions?: boolean
   destination?: Destination
+  client?: import('./client.js').ClientAddress
   focus?: string
   initial?: 'compare' | 'reports' | 'routes' | 'explore' | 'table' | 'query'
   more?: () => void

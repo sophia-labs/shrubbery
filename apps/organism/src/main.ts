@@ -13364,8 +13364,23 @@ function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWor
   const session = signInKey(contract.auth)
   if (!graph || graph.localCreation || !account || !session || !graph.owner) return undefined
   const owner = graph.owner
+  const generation = graph.generation
+  const rdf = deploymentConfig.mode === 'hosted' && deploymentConfig.session && generation != null
+    ? {
+        owner,
+        generation,
+        gateway: deploymentConfig.gatewayBaseUrl,
+        isCurrent: () => {
+          const current = currentHostedGraph()
+          return deploymentContract === contract && currentGraphId === graphId && hostedSelf() === account
+            && signInKey(contract.auth) === session && current?.owner === owner && current.generation === generation
+            && !current.localCreation
+        },
+      }
+    : undefined
   return {
     graphId,
+    ...(rdf ? { rdf } : {}),
     writable: Boolean(writable(graph)),
     label: [graph.title || graphId, graphId === graph.title ? '' : graphId, graph.role === 'owner' ? 'your workspace' : 'shared by ' + owner].filter(Boolean).join(' · '),
     documentHref: id => gardenGraphHref({ graphId, owner }, { explorerDocument: id }),

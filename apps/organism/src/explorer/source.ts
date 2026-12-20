@@ -22,6 +22,8 @@ export interface Dataset {
   partial?: string
   /** Stable file identity for generated IRIs. Computed in the local worker. */
   localKey?: string
+  /** null defers the check to an explicit action. A partial check is never presented as complete. */
+  indexForms?: import('./index-forms.js').IndexForms | null
   comparison?: import('./files.js').FilePair
   claimStudy?: { title: string; text: string; references: import('./notebook.js').Reference[] }
   study?: { title: string; references: import('./notebook.js').Reference[] }
@@ -113,16 +115,57 @@ export function layerName(iri: string) {
   const name = iri.split(/[:/#]/).filter(Boolean).slice(-2).join(' · ')
   return name || iri
 }
+/** One explicit read for the selected names. A missed row is zero
+ * matches only after the final successful page. Use neither a sampling
+ * LIMIT nor a union default graph. An empty name can disappear between
+ * the catalogue and this read, so zero never proves graph existence. */
+export async function countGraphs(read: Read, names: string[], signal: AbortSignal) {
+  const selected = new Set(names)
+  if (!selected.size) return []
+  const query = 'SELECT ?g (COUNT(*) AS ?n) WHERE { VALUES ?g { ' +
+    iriSet([...selected]) + ' } GRAPH ?g { ?s ?p ?o } } GROUP BY ?g ORDER BY DESC(?n) ?g'
+  const counts = new Map<string, number>()
+  const seen = new Set<string>()
+  let cursor: string | undefined
+  do {
+    signal.throwIfAborted()
+    const page = await read(query, 1000, cursor)
+    signal.throwIfAborted()
+    if (page.boolean != null || !page.head.vars.includes('g') || !page.head.vars.includes('n'))
+      throw Error('Expected statement counts by graph.')
+    for (const { g, n } of page.results.bindings) {
+      if (g?.type !== 'uri' || !selected.has(g.value) || counts.has(g.value) ||
+          n?.type !== 'literal' || !/^\d+$/.test(n.value) || !Number.isSafeInteger(Number(n.value)))
+        throw Error('The counts do not match this selection. Refresh the graph list.')
+      counts.set(g.value, Number(n.value))
+    }
+    cursor = page.cursor
+    if (cursor) {
+      if (seen.has(cursor) || !page.results.bindings.length)
+        throw Error('The graph counts stopped advancing. Try a smaller selection.')
+      seen.add(cursor)
+    } else if (page.warnings.some((v) => /truncat/i.test(v))) {
+      throw Error('The server returned incomplete counts. Try a smaller selection.')
+    }
+  } while (cursor)
+  return [...selected]
+    .map((iri) => ({ iri, count: counts.get(iri) ?? 0 }))
+    .sort((a, b) => b.count - a.count || (a.iri < b.iri ? -1 : a.iri > b.iri ? 1 : 0))
+}
+
+// GRAPH ?g never enumerates the default graph. Ask for it separately.
+// Keep the unnamed graph unnamed, including through a notebook export.
+export const defaultTriples = 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
 export const blankGraphs = 'SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } FILTER(isBlank(?g)) }'
 export async function loadLayers(
   read: Read,
-  iris: string[] | 'blank',
+  iris: string[] | 'blank' | 'default',
   signal: AbortSignal,
   progress: (n: number) => void,
   limit = 100000,
 ): Promise<Dataset> {
-  const query = iris === 'blank' ? blankGraphs : layerQuery(iris)
-  const { append, data, size } = collector(iris === 'blank' ? [] : iris, iris === 'blank')
+  const query = iris === 'default' ? defaultTriples : iris === 'blank' ? blankGraphs : layerQuery(iris)
+  const { append, data, size } = collector(Array.isArray(iris) ? iris : [], iris === 'blank', iris === 'default')
   const { terms, rows, graphs } = data
   let pageSize = 10000
   let cursor: string | undefined
@@ -157,16 +200,18 @@ export async function loadLayers(
         terms,
         rows,
         graphs,
-        partial: 'Partial snapshot. Select fewer graphs for complete results or query the live workspace.',
+        partial: iris === 'default' ? 'Partial default graph. Query the live workspace to narrow the result.'
+          : 'Partial snapshot. Select fewer graphs for complete results or query the live workspace.',
       }
     }
   } while (cursor)
   return { terms, rows, graphs }
 }
-function collector(iris: string[], blank = false) {
+function collector(iris: string[], blank = false, unnamed = false) {
   const terms: Value[] = [],
     rows: Quad[] = [],
     graphs: Layer[] = iris.map((g) => [layerName(g), g, 0])
+  if (unnamed) graphs.push(['Default graph', '', 0])
   const ids = new Map<string, number>()
   const graphIndex = new Map(iris.map((g, i) => [g, i]))
   let characters = 0
@@ -190,7 +235,7 @@ function collector(iris: string[], blank = false) {
         graphIndex.set(g.value, graphs.length)
         graphs.push(['Blank graph name · ' + (graphs.length + 1), '_:' + g.value, 0])
       }
-      const gi = g?.type === (blank ? 'bnode' : 'uri') ? graphIndex.get(g.value) : undefined
+      const gi = unnamed && !g ? 0 : g?.type === (blank ? 'bnode' : 'uri') ? graphIndex.get(g.value) : undefined
       if (gi === undefined || !s || !p || !o || p.type !== 'uri' || (s.type !== 'uri' && s.type !== 'bnode'))
         throw Error('The graph returned an invalid statement.')
       rows.push([intern(s), intern(p), intern(o), gi])

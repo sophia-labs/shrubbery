@@ -1163,3 +1163,49 @@ details .prose {
   max-height: 35vh;
   overflow: auto;
 }
+
+.query-help {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--ink);
+}
+.query-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.query-help p {
+  max-width: 66ch;
+  margin: 10px 0 2px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.query-help .row {
+  margin-top: 8px;
+}
+.query-help code {
+  font: 12px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.query-help .row code {
+  flex: 1 1 26em;
+  min-width: 0;
+}
+.query-help a {
+  color: var(--green);
+  text-underline-offset: 2px;
+}
+.answer-pages {
+  margin: 12px 0 8px;
+}
+.answer-pages span {
+  flex: 1 1 16em;
+  font-variant-numeric: tabular-nums;
+}
+.answer-pages button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

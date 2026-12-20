@@ -1,5 +1,6 @@
 import { nt as lexical } from './rdf-terms.ts'
 import { assertionQuery, citations, indexClaims, rdf } from './claims.ts'
+import { compareSources } from './value-sources.ts'
 import { claimPanel } from './claim-panel.ts'
 import { sections, showDirectory } from './directory.ts'
 import { labelFields } from './source.ts'
@@ -11,9 +12,10 @@ import { grouped, relationship, trace, sharedLinks, compareGraphs, changedValues
 import { isProjection } from './source.ts'
 import { initialShelf, library } from './library.ts'
 import { originsNote } from './files.ts'
-import { accept, readFiles } from './inputs.ts'
+import { accept, checkForms, readFiles } from './inputs.ts'
 import { citation, sourceURL } from './collection.ts'
 import { odyssey, odysseyFile } from './odyssey.ts'
+import { RecentAnswers, sourceQuery } from './answer-pages.ts'
 import { notebookChanged, openNotebook, saveFile, readNotebook, mergeFindings } from './notebook.ts'
 let cytoscape
 
@@ -30,6 +32,19 @@ export function showWorkspace(app, data, options) {
         ? 'Edition details, language and credits appear in citations only. Open fewer sources to include them in the RDF graph.'
         : '')
     const local = localTitle != null
+    const client = local ? undefined : options.client
+    let forms = local ? dataset.indexForms : undefined
+    let checking = null, formError = ''
+    const affected = []
+    let formCount
+    function indexChanges() {
+      affected.length = 0
+      if (forms?.size) {
+        for (let j = 0; j < R.length; j++) if (forms.has(R[j][2])) affected.push(j)
+      }
+      formCount = affected.length.toLocaleString() + (affected.length === 1 ? ' statement' : ' statements')
+    }
+    indexChanges()
     const canAdd =
       local &&
       !dataset.claimStudy &&
@@ -389,6 +404,7 @@ export function showWorkspace(app, data, options) {
               'routes',
               'reports',
               'report',
+              'valueSources',
             ].includes(state.view)
               ? 'explore'
               : state.view) === id
@@ -503,7 +519,8 @@ export function showWorkspace(app, data, options) {
           '</pre>' +
           btn('keep', j, 'Keep', 'primary') +
           ' ' +
-          btn('copyQuad', j, 'Copy statement', 'plain') +
+          btn('copyQuad', j, 'Copy statement', 'plain') + ' ' +
+          btn('compareStatement', j, 'Compare sources', 'plain') +
           ' ' +
           btn('predicate', p, 'All uses of this predicate', 'plain') +
           reportLink('row', j),
@@ -621,8 +638,19 @@ export function showWorkspace(app, data, options) {
         visit({ view: 'resource', subject: idByIRI.get(id) })
       })
     }
+    let openComparison
+    function compared() {
+      const origin = state.valueOrigin
+      if (!origin) return
+      const key = [loadedScope, ...origin].join('/')
+      if (openComparison?.key !== key) {
+        openComparison = { key, value: compareSources(dataset, active, reports, origin) }
+      }
+      return openComparison.value
+    }
     function relatedReports(kind, i) {
       if (!reports) return []
+      if (kind === 'value') return compared()?.readings[i]?.reports ?? []
       if (kind === 'row') return unique([...(reports.byRow.get(i) || []), ...(reports.byAssertion.get(i) || [])])
       if (kind === 'record') return reports.bySubject.get(i) || []
       return reports.claims.map((_, k) => k)
@@ -1500,14 +1528,36 @@ export function showWorkspace(app, data, options) {
         paged(entries, (i) => hit(i, q))
       )
     }
+    function spellings(j, exact = false) {
+      const [parsed, indexed] = forms.get(R[j][2])
+      const code = s => '<code dir="auto">' + h(exact ? s : cut(s.replace('^^<http://www.w3.org/2001/XMLSchema#', '^^xsd:').replace(/>$/, ''), 96)) + '</code>'
+      return 'File ' + code(parsed) + ' &nbsp; · &nbsp; SPARQL ' + code(indexed)
+    }
+    function formNotice() {
+      if (forms === null)
+        return '<div class="query-help"><strong>The local index can change how typed values are written.</strong>' +
+          '<p>' + h(formError || (checking ? 'Checking all typed values in this tab…' : 'Check this file against the local query index.')) + '</p>' +
+          '<div class="row">' + (checking ? btn('cancelForms', 0, 'Stop checking') : btn('checkForms', 0, 'Check spellings')) + '</div></div>'
+      if (!affected.length) return forms ? '<p class="caption">Checked the typed values. The local index retained their spellings.</p>' : ''
+      return '<aside class="query-help forms" aria-label="Literal spellings"><strong>The local query index changes a spelling in ' + formCount +
+        '.</strong><p>' + spellings(affected[0]) +
+        '</p><p>The local index can merge different spellings of a typed value. Statements retain the file’s terms.</p>' +
+        '<div class="row wrap">' + btn('indexForms', 0, 'Inspect affected statements', 'plain') + '</div></aside>'
+    }
     function table() {
+      const changed = state.filter?.[0] === 'indexForms' && affected.length > 0
       const pred = state.filter?.[0] === 'predicate' ? state.filter[1] : null
       const board = state.filter?.[0] === 'canvas'
       const evidence = state.filter?.[0] === 'evidence'
       const other = evidence && state.filter[1] === 'alternatives'
       const report = state.filter?.[0] === 'report' ? reports?.claims[state.filter[1]] : null
       const matches = report && state.filter[2] === 'matches'
-      const rows = report
+      const byValue = state.filter?.[0] === 'value'
+      const rows = changed
+        ? affected
+        : byValue
+        ? compared()?.readings[state.filter[1]]?.assertions ?? []
+        : report
         ? matches
           ? report.matches
           : unique([...report.description, ...report.sources])
@@ -1526,7 +1576,7 @@ export function showWorkspace(app, data, options) {
       ).slice(0, 15)
       return (
         title(
-          report
+          changed ? 'Changed spellings' : byValue ? 'Assertions of this value' : report
             ? matches
               ? 'Matching assertions'
               : 'Report and sources'
@@ -1541,6 +1591,11 @@ export function showWorkspace(app, data, options) {
                   : key(pred),
           rows.length,
         ) +
+        (changed
+          ? '<p>Across all loaded graphs. Each statement shows the spelling in the file and in the local query index.</p>' +
+            btn('saveForms', 0, 'Download affected N-Quads', 'plain', 'The file’s original terms with their loaded graph names') + ' ' +
+            btn('view', 'query', 'SPARQL', 'plain') + ' '
+          : '') +
         (evidence
           ? '<p>' +
             (other
@@ -1550,7 +1605,7 @@ export function showWorkspace(app, data, options) {
             btn('view', 'table', 'All statements', 'plain') +
             ' '
           : '') +
-        (board
+        (changed ? '' : board
           ? btn('view', 'table', 'All statements in scope', 'primary')
           : (evidence ? '' : btn('canvasTable', 0, 'On canvas', 'plain') + ' ') +
             btn(
@@ -1564,7 +1619,7 @@ export function showWorkspace(app, data, options) {
           ? ''
           : go(pred, 'Inspect predicate ↗', 'plain') + ' ' + btn('view', 'table', 'Clear predicate', 'plain')) +
         '<div class="triple heading"><div>Subject</div><div>Predicate</div><div>Object</div><div>Graph</div></div>' +
-        paged(rows, (j) => triple(j))
+        paged(rows, (j) => triple(j) + (changed ? '<div class="query-help forms">' + spellings(j, true) + '</div>' : ''))
       )
     }
     function termQuery(i) {
@@ -1602,6 +1657,14 @@ export function showWorkspace(app, data, options) {
       )
     }
     const templates = {
+      fields: sourceQuery('fields', false),
+      fieldCited: sourceQuery('fields', 'cited'),
+      fieldSources: sourceQuery('fields', true),
+      fieldCounts: sourceQuery('fields', 'count'),
+      triple: sourceQuery('triple', false),
+      tripleCited: sourceQuery('triple', 'cited'),
+      tripleSources: sourceQuery('triple', true),
+      tripleCounts: sourceQuery('triple', 'count'),
       graphs:
         'SELECT ?g (COUNT(*) AS ?statements) WHERE {\n  GRAPH ?g { ?s ?p ?o }\n} GROUP BY ?g ORDER BY DESC(?statements)',
       classes:
@@ -1611,6 +1674,19 @@ export function showWorkspace(app, data, options) {
       untyped:
         'SELECT DISTINCT ?s WHERE {\n  GRAPH ?g { ?s ?p ?o }\n  FILTER NOT EXISTS { GRAPH ?h { ?s a ?class } }\n} LIMIT 100',
     }
+    function connect() {
+      if (!client?.isCurrent()) return ''
+      return (
+        '<details class="query-help rdf-client"><summary>Connect an RDF client</summary>' +
+        '<p>Use this private SPARQL endpoint in a notebook or query tool. Access follows your workspace permissions.</p>' +
+        '<div class="row wrap"><code dir="ltr">' + h(client.endpoint) + '</code>' +
+        btn('copyEndpoint', 0, 'Copy endpoint', 'plain') + '</div>' +
+        '<p>In <a href="/settings?section=api-mcp" target="_blank" rel="noopener noreferrer">Settings → API &amp; MCP</a>, create a key limited to this workspace with <code>graphs.read</code>. Send it in the Authorization bearer header.</p>' +
+        '<p>Run a query here to download a Jupyter notebook. It includes the query and address. ' +
+        'Keep the notebook private if your query or address is sensitive. ' +
+        'Enter the key in Python when you rerun it. Results may change.</p></details>'
+      )
+    }
     function query() {
       if (draft == null) draft = templates.graphs
       return (
@@ -1618,7 +1694,8 @@ export function showWorkspace(app, data, options) {
         (local
           ? 'Runs on all the loaded data in this tab.'
           : 'Runs live against this workspace, independently of the selected graphs.') +
-        ' GRAPH ?g selects named graphs. Up to 100 rows are shown.</p><div class="row wrap">' +
+        ' GRAPH ?g selects named graphs. Up to 100 rows per page.</p><div id="formCheck" aria-live="polite">' + formNotice() +
+        '</div><div class="row wrap">' +
         Object.entries({
           ...(templates.default ? { default: 'Default graph' } : {}),
           graphs: 'Named graphs',
@@ -1628,12 +1705,25 @@ export function showWorkspace(app, data, options) {
         })
           .map(([k, name]) => btn('example', k, name, 'plain'))
           .join('') +
-        '</div><textarea id="query" spellcheck="false" aria-label="SPARQL query">' +
+        '</div><details class="query-help report-templates"><summary>Which sources assert a reported statement?</summary>' +
+        '<p>Choose a record format. Use Cited sources to follow <code>prov:wasDerivedFrom</code> in the reporting graph. Find assertions checks every named graph, including that one. Counts include each matching combination of fields.</p>' +
+        '<div class="row wrap"><code>rdf:subject · rdf:predicate · rdf:object</code>' +
+        btn('example', 'fields', 'See reports', 'plain') +
+        btn('example', 'fieldCited', 'Cited sources', 'plain') +
+        btn('example', 'fieldSources', 'Find assertions', 'plain') +
+        btn('example', 'fieldCounts', 'Count by source', 'plain') + '</div>' +
+        '<div class="row wrap"><code>rdf:reifies · triple terms</code>' +
+        btn('example', 'triple', 'See reports', 'plain') +
+        btn('example', 'tripleCited', 'Cited sources', 'plain') +
+        btn('example', 'tripleSources', 'Find assertions', 'plain') +
+        btn('example', 'tripleCounts', 'Count by source', 'plain') + '</div></details>' +
+        '<textarea id="query" spellcheck="false" aria-label="SPARQL query">' +
         h(draft) +
         '</textarea><div class="row">' +
         btn('run', 0, 'Run query', 'primary') +
         btn('copy', 0, 'Copy', 'plain') +
-        '<span class="asideNote">⌘ / Ctrl + Enter</span></div><div id="results" aria-live="polite"></div>'
+        '<span class="asideNote">⌘ / Ctrl + Enter</span></div>' +
+        connect() + '<div id="results" aria-live="polite"></div>'
       )
     }
     function answerCell(t) {
@@ -1657,17 +1747,24 @@ export function showWorkspace(app, data, options) {
     // Navigation, timeout, failure and Stop discard it. Never cache live answers across visits.
     let localIndex = null
     let observed = null
-    function finish(release = true) {
+    const recent = new RecentAnswers()
+    function finish(release = true, reset = true) {
       clearTimeout(runTimer)
       if (release) {
         localIndex?.terminate()
         localIndex = null
       }
       job = null
-      observed = null
+      if (reset) {
+        observed = null
+        recent.clear()
+      }
     }
     function noticeEdit() {
-      if (observed && $('queryEdited')) $('queryEdited').hidden = observed.text === $('query').value
+      if (!observed || !$('queryEdited')) return
+      const edited = observed.text !== $('query').value
+      $('queryEdited').hidden = !edited
+      for (const button of $('results').querySelectorAll('[data-act=answerPage]')) button.disabled = edited
     }
     function keepAnswer() {
       if (!observed) return
@@ -1677,7 +1774,9 @@ export function showWorkspace(app, data, options) {
         data: { answer, total, truncated },
       } = observed
       try {
-        const entry = recordQuery(text, P.title, local, answer, total, !!truncated, at)
+        const entry = recordQuery(text, P.title, local, answer, total, !!truncated, at, observed.start)
+        if (forms === null) entry.scope += ' · Local index may change typed values. Spellings unchecked.'
+        else if (affected.length) entry.scope += ' · Local index changed literal spellings in ' + formCount
         if (
           !book.some(
             (f) =>
@@ -1696,15 +1795,92 @@ export function showWorkspace(app, data, options) {
         show(e.message)
       }
     }
-    function run() {
-      if (job) {
-        finish()
-        $('results').textContent = 'Stopped displaying results.'
+    function showAnswer(page, message = '') {
+      observed = page
+      const { data, start } = page
+      const { answer, total } = data
+      const results = $('results')
+      const kept =
+        '<p class="caption" id="queryEdited" hidden>The editor has changed. ' +
+        (client ? 'Both exports use the query that produced this answer.' : 'Keep saves the previous query with the answer below.') +
+        ' ' + btn('restoreRun', 0, 'Restore query', 'plain') + '</p>' + btn('keepAnswer', 0, 'Keep query and answer', 'plain') +
+        (client?.isCurrent() ? btn('jupyter', 0, 'Download for Jupyter', 'plain', 'Save the query and workspace address in a Python notebook. No credentials or results are included.') : '')
+      if ('boolean' in answer) {
+        results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong></p>'
+        noticeEdit()
         return
       }
+      const cols = answer.head.vars,
+        rows = answer.results.bindings
+      latestQuery = unique(
+        rows
+          .flatMap((row) =>
+            (row.s && row.p && row.o ? [row.s, row.o] : Object.values(row))
+              .filter((t) => t.type === 'uri')
+              .map((t) => idByIRI.get(t.value)),
+          )
+          .filter((i) => i != null),
+      ).slice(0, 15)
+      const previous = local ? start > 0 && !!localIndex : recent.previous
+      const next = local ? !!data.more && !!localIndex : recent.next || !!data.cursor
+      const count = start || previous || next
+        ? 'Rows ' + num(start + 1) + '–' + num(start + rows.length) + (total != null ? ' of ' + num(total) : '')
+        : rows.length + (data.truncated ? ' displayed' : ' of ' + num(total)) + ' rows'
+      results.innerHTML =
+        kept +
+        (data.truncated && !next ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
+        (local && !next && start + rows.length < total ? empty('This result is too large to keep for paging. Narrow the query.') : '') +
+        (latestQuery.length
+          ? btn(
+              'plotQuery',
+              0,
+              latestQuery.length === 1
+                ? 'Graph this resource'
+                : 'Graph first ' + latestQuery.length + ' resources',
+              'primary',
+            )
+          : '') +
+        '<div class="row wrap answer-pages"><span id="pageRange" tabindex="-1">' + count +
+        ' · ' + (local ? 'local file' : 'live workspace') + '</span>' +
+        (previous ? btn('answerPage', -1, 'Previous page', 'plain') : '') +
+        (next ? btn('answerPage', 1, 'Next page', 'plain') : '') +
+        '</div><div class="scroll"><table><thead><tr>' +
+        cols.map((c) => '<th>' + h(c) + '</th>').join('') +
+        '</tr></thead><tbody>' +
+        rows
+          .map((row) => '<tr>' + cols.map((c) => '<td>' + answerCell(row[c]) + '</td>').join('') + '</tr>')
+          .join('') +
+        '</tbody></table></div>'
+      noticeEdit()
+      if (message) {
+        const warning = document.createElement('p')
+        warning.textContent = message
+        results.prepend(warning)
+      }
+      if (start || message || recent.next) $('pageRange')?.focus({ preventScroll: true })
+    }
+    function run(direction = 0) {
       const results = $('results')
+      if (job) {
+        if (direction) return
+        const previous = observed
+        finish(true, !previous)
+        if (previous) showAnswer(previous, 'Stopped. The previous page is still here.')
+        else results.textContent = 'Stopped displaying results.'
+        return
+      }
       const text = $('query').value
-      observed = null
+      if (direction && (!observed || observed.text !== text)) return
+      if (direction && !local && recent.move(direction < 0)) {
+        showAnswer(recent.current)
+        return
+      }
+      const prior = direction ? observed : null
+      const cursor = prior?.data.cursor
+      if (prior && (local ? !localIndex : !cursor || direction < 0)) return
+      const start = !prior ? 0 : direction > 0
+        ? prior.start + prior.data.answer.results.bindings.length : Math.max(0, prior.start - 100)
+      if (!prior) finish(false)
       results.innerHTML =
         '<p>Querying ' + (local ? 'local file' : 'workspace') + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
       const warm = !!localIndex
@@ -1712,84 +1888,47 @@ export function showWorkspace(app, data, options) {
         ? (localIndex ??= new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' }))
         : {}
       job = current
+      const active = () => job === current && !listeners.signal.aborted
+      function failed(message) {
+        if (!active()) return
+        finish(true, !prior)
+        if (prior) showAnswer(prior, message + ' The previous page is still here. Run again for a fresh result.')
+        else results.textContent = message
+      }
       job.onmessage = ({ data }) => {
-        if (job !== current || listeners.signal.aborted) return
-        finish(!!data.error)
-        if (data.error) {
-          results.textContent = data.error
-          return
+        if (!active()) return
+        if (data.error) return failed(data.error)
+        const page = { text, start, at: local && prior ? prior.at : new Date().toISOString(), data }
+        if (!local) {
+          try {
+            recent.show(page)
+          } catch (e) {
+            return failed(e.message)
+          }
         }
-        const { answer, total } = data
-        observed = { text, at: new Date().toISOString(), data }
-        const kept =
-          '<p class="caption" id="queryEdited" hidden>The editor has changed. Keep saves the previous query with the answer below.</p>' +
-          btn('keepAnswer', 0, 'Keep query and answer', 'plain')
-        if ('boolean' in answer) {
-          results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong></p>'
-          noticeEdit()
-          return
-        }
-        const cols = answer.head.vars,
-          rows = answer.results.bindings
-        latestQuery = unique(
-          rows
-            .flatMap((row) =>
-              (row.s && row.p && row.o ? [row.s, row.o] : Object.values(row))
-                .filter((t) => t.type === 'uri')
-                .map((t) => idByIRI.get(t.value)),
-            )
-            .filter((i) => i != null),
-        ).slice(0, 15)
-        results.innerHTML =
-          kept +
-          (data.truncated ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
-          (latestQuery.length
-            ? btn(
-                'plotQuery',
-                0,
-                latestQuery.length === 1
-                  ? 'Graph this resource'
-                  : 'Graph first ' + latestQuery.length + ' resources',
-                'primary',
-              )
-            : '') +
-          '<p>' +
-          rows.length +
-          (data.truncated ? ' displayed' : ' of ' + num(total)) +
-          ' rows · ' +
-          (local ? 'local file' : 'live workspace') +
-          '</p><div class="scroll"><table><thead><tr>' +
-          cols.map((c) => '<th>' + h(c) + '</th>').join('') +
-          '</tr></thead><tbody>' +
-          rows
-            .map((row) => '<tr>' + cols.map((c) => '<td>' + answerCell(row[c]) + '</td>').join('') + '</tr>')
-            .join('') +
-          '</tbody></table></div>'
-        noticeEdit()
+        finish(false, false)
+        showAnswer(page)
       }
-      job.onerror = (e) => {
-        if (job !== current || listeners.signal.aborted) return
-        finish()
-        results.textContent = e.message || 'The local query worker could not start.'
-      }
+      job.onerror = (e) => failed(e.message || 'The local query worker could not start.')
+      runTimer = setTimeout(() => failed('Query stopped after 16 seconds. Try a narrower pattern.'), 16000)
       if (!local) {
         options
-          .read(text, 100)
-          .then((answer) =>
+          .read(text, 100, cursor)
+          .then((answer) => {
+            if (!active()) return
+            const truncated = !!answer.cursor || answer.warnings.some((x) => /truncat/i.test(x))
             current.onmessage({
               data: {
                 answer,
-                total: answer.results.bindings.length,
-                truncated: !!answer.cursor || answer.warnings.some((x) => /truncat/i.test(x)),
+                cursor: answer.cursor,
+                total: truncated ? undefined : start + answer.results.bindings.length,
+                truncated,
               },
-            }),
-          )
-          .catch((e) => current.onmessage({ data: { error: String(e) } }))
-      } else job.postMessage(warm ? { text } : { text, nquads: R.map(nq).join('\n') + '\n', size: R.length })
-      runTimer = setTimeout(() => {
-        finish()
-        results.textContent = 'Query stopped after 16 seconds. Try a narrower pattern.'
-      }, 16000)
+            })
+          })
+          .catch((e) => failed(String(e)))
+      } else if (prior) current.postMessage({ page: start })
+      else current.postMessage(warm ? { text } : { text, nquads: R.map(nq).join('\n') + '\n', size: R.length })
     }
     let reader = false,
       cy = null,
@@ -2629,6 +2768,7 @@ export function showWorkspace(app, data, options) {
         sources: () => collectionView(state.shelf, state.q, state.page),
         explore,
         reports: reportList,
+        valueSources: () => panel.comparison(compared(), scopeTitle(), reports),
         report: () => panel.show(reports, state.report),
         routes,
         connections,
@@ -2753,6 +2893,28 @@ export function showWorkspace(app, data, options) {
         case 'reportRows':
           visit({ view: 'table', filter: ['report', i, act === 'reportRows' ? 'matches' : 'description'] })
           break
+        case 'compareReport':
+        case 'compareStatement':
+          visit({ view: 'valueSources', valueOrigin: [act === 'compareReport' ? 'report' : 'statement', i] })
+          break
+        case 'valueReports':
+          visit({ view: 'reports', filter: ['value', i] })
+          break
+        case 'valueAssertions':
+          visit({ view: 'table', filter: ['value', i] })
+          break
+        case 'keepComparison': {
+          const c = compared()
+          if (!c) break
+          keep(c.evidence, undefined, panel.question(c), scopeTitle(), panel.comparisonMethod(c))
+          notebook()
+          break
+        }
+        case 'queryDescriptions':
+        case 'queryComparison':
+          draft = act === 'queryDescriptions' ? compared()?.reportQuery : compared()?.query
+          if (draft) visit({ view: 'query' })
+          break
         case 'saveReport': {
           const r = reports.claims[i]
           keep(citations(r), undefined, panel.headline(r), scopeTitle(), panel.method(r))
@@ -2800,6 +2962,36 @@ export function showWorkspace(app, data, options) {
         }
         case 'downloadEditions':
           saveFile(odyssey, odysseyFile, 'application/json')
+          break
+        case 'checkForms': {
+          if (checking || forms !== null) break
+          formError = ''
+          checking = new AbortController()
+          $('formCheck').innerHTML = formNotice()
+          $('formCheck').querySelector('button')?.focus()
+          checkForms(T, checking.signal)
+            .then(changes => {
+              forms = changes
+              indexChanges()
+            })
+            .catch(e => { formError = e.message })
+            .finally(() => {
+              checking = null
+              if (listeners.signal.aborted || !$('formCheck')) return
+              const restoreFocus = $('formCheck').contains(document.activeElement)
+              $('formCheck').innerHTML = formNotice()
+              if (restoreFocus) ($('formCheck').querySelector('button') ?? $('query'))?.focus()
+            })
+          break
+        }
+        case 'cancelForms':
+          checking?.abort()
+          break
+        case 'indexForms':
+          if (affected.length) visit({ view: 'table', filter: ['indexForms'], scope: -1 })
+          break
+        case 'saveForms':
+          if (affected.length) saveFile(affected.map(j => nq(R[j])).join('\n') + '\n', 'Literal spellings.nq', 'application/n-quads')
           break
         case 'saveData':
           saveFile(R.map(nq).join('\n') + '\n', 'Sources.nq', 'application/n-quads')
@@ -2983,6 +3175,28 @@ export function showWorkspace(app, data, options) {
         case 'copyQuad':
           copy(nq(R[i]))
           break
+        case 'copyEndpoint':
+          if (client?.isCurrent()) copy(client.endpoint)
+          else show('The workspace changed. Reopen Explorer to connect.')
+          break
+        case 'jupyter':
+          if (!observed || !client) break
+          try {
+            saveFile(client.notebook(observed.text, observed.at), 'Sophia query.ipynb', 'application/x-ipynb+json')
+          } catch (error) {
+            show(error.message)
+          }
+          break
+        case 'restoreRun':
+          if (observed) {
+            $('query').value = draft = observed.text
+            noticeEdit()
+            $('query').focus()
+          }
+          break
+        case 'answerPage':
+          run(i)
+          break
         case 'keepAnswer':
           keepAnswer()
           break
@@ -3071,6 +3285,7 @@ export function showWorkspace(app, data, options) {
       if (G.length === 1) draft = templates.default
     }
     dispose = () => {
+      checking?.abort()
       destroy()
       finish()
       listeners.abort()

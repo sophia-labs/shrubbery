@@ -70,16 +70,23 @@ export function recordQuery(
   total: number | undefined,
   truncated: boolean,
   at: string,
+  start = 0,
 ): Finding {
   const ask = typeof answer.boolean === 'boolean'
   const size = ask ? 0 : answer.results.bindings.length
-  const count = truncated || total == null ? size + ' shown' : size + ' of ' + total
+  const count = start > 0
+    ? (start + 1) + '–' + (start + size) + (total == null ? '' : ' of ' + total)
+    : truncated || total == null ? size + ' shown' : size + ' of ' + total
   return {
-    title: ask ? 'ASK · ' + answer.boolean : 'SELECT · ' + count + (total === 1 && !truncated ? ' row' : ' rows'),
+    title: ask
+      ? 'ASK · ' + answer.boolean
+      : start > 0
+        ? 'SELECT · rows ' + count
+        : 'SELECT · ' + count + (total === 1 && !truncated ? ' row' : ' rows'),
     dataset,
     scope: (local ? 'Loaded data · all graphs' : 'Live workspace · independent of graph selection') + ' · ' + at,
     partial:
-      truncated || (!ask && total != null && size < total)
+      start > 0 || truncated || (!ask && total != null && size < total)
         ? 'Partial result. Only the displayed answer is saved.'
         : '',
     quads: [],

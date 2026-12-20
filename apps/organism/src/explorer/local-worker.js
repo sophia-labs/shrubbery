@@ -1,7 +1,8 @@
 import { bindingTerm, nt, workerValue } from './rdf-terms.ts'
+import { indexForms } from './index-forms.ts'
 import { combine, localGraphName } from './files.ts'
 import { importCollection } from './collection.ts'
-let sourceStore
+let sourceStore, retained
 self.onmessage = async ({ data }) => {
   try {
     // Generate repeatable IRIs for tabular records, default graphs and colliding
@@ -14,11 +15,20 @@ self.onmessage = async ({ data }) => {
       )
       localKey = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
     }
-    const ready = (dataset) => {
-      dataset.localKey = localKey
-      self.postMessage({
-        dataset: data.alongside ? combine(data.alongside, { dataset, name: data.name }) : dataset,
-      })
+    const ready = (input, Index) => {
+      input.localKey = localKey
+      const dataset = data.alongside ? combine(data.alongside, { dataset: input, name: data.name }) : input
+      // Comparison remaps term IDs. Check only the final dictionary.
+      if (Index && dataset.rows.length <= 120000) {
+        try {
+          const changes = indexForms(dataset.terms, Index, true)
+          if (!changes || changes.size) dataset.indexForms = changes
+        } catch {
+          // An optional index check cannot make a valid source unreadable.
+          dataset.indexForms = null
+        }
+      }
+      self.postMessage({ dataset })
     }
     if (['json', 'csv', 'tsv'].includes(data.format)) {
       // Even two byte-identical copies must retain separate records in a pair.
@@ -29,6 +39,10 @@ self.onmessage = async ({ data }) => {
     const { default: init, Store, parse } = await import('oxigraph')
     if (!sourceStore) {
       await init()
+      if (data.checkForms) {
+        self.postMessage({ forms: indexForms(data.checkForms, Store) })
+        return
+      }
       if (data.format) {
         const triples = parse(data.file, { format: data.format })
         const terms = [],
@@ -66,22 +80,33 @@ self.onmessage = async ({ data }) => {
           }
         }
         if (!rows.length) throw Error('The file contains no statements.')
-        ready({ terms, rows, graphs })
+        ready({ terms, rows, graphs }, Store)
         return
       }
       sourceStore = new Store()
       sourceStore.load(data.nquads, { format: 'application/n-quads' })
-      if (sourceStore.size !== data.size) throw Error('The query index has a different statement count.')
+      if (sourceStore.size !== data.size) {
+        throw Error('Query stopped. The local index has ' + sourceStore.size.toLocaleString() +
+          ' statements, the files have ' + data.size.toLocaleString() +
+          '. Two spellings can become one value. Inspect the original statements before querying.')
+      }
     }
-    const result = sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
+    // A local query can contain RAND(), UUID() or NOW(). Page the same
+    // result in the same worker. Never re-evaluate it behind the reader.
+    const paging = data.page != null
+    if (paging && !retained) throw Error('The previous result has expired. Run the query again.')
+    if (!paging) retained = undefined
+    const result = paging ? retained : sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
     const answer = JSON.parse(result)
     const total = answer.results?.bindings.length
+    const start = data.page ?? 0
     if (total) {
-      answer.results.bindings = answer.results.bindings.slice(0, 100)
+      if (total > 100 && result.length <= 4 * 1024 * 1024) retained = result
+      answer.results.bindings = answer.results.bindings.slice(start, start + 100)
       for (const row of answer.results.bindings)
         for (const key of Object.keys(row)) if (row[key].type === 'triple') row[key] = bindingTerm(row[key])
     }
-    self.postMessage({ answer, total })
+    self.postMessage({ answer, total, more: !!retained && start + 100 < total })
   } catch (e) {
     self.postMessage({ error: String(e) })
   }

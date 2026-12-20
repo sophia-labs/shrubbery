@@ -2101,3 +2101,118 @@ button.claimItem:hover {
     gap: 10px;
   }
 }
+
+/* Align values once, then link each role back to its own evidence. */
+.valueSources {
+  container: value-sources / inline-size;
+  overflow-wrap: anywhere;
+}
+.valueSources .raw {
+  margin-block: 12px 22px;
+}
+.readingLine,
+.readingHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 13px 16px;
+}
+.readingHead,
+.readingCaption {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.readingHead {
+  padding-block: 0 6px;
+}
+.readingLine {
+  margin-block: 6px 12px;
+  background: linear-gradient(116deg, var(--glass), transparent 120%), var(--reflection);
+  box-shadow: var(--shade);
+  border: 1px solid var(--etch);
+  border-radius: 15px;
+}
+.readingObject {
+  align-self: start;
+  padding-top: 5px;
+  font: 600 19px / 1.35 var(--serif);
+}
+.readingObject code {
+  display: block;
+  padding: 0;
+  font: inherit;
+  background: none;
+  white-space: pre-wrap;
+}
+.readingObject strong + code,
+.valueSources .raw code {
+  font: 12px / 1.55 ui-monospace, monospace;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.readingCaption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.readingRole {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+.readingRole button.readingSource {
+  display: grid;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 42px;
+  gap: 2px;
+  padding: 9px 11px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--iris);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.readingRole.asserted button.readingSource {
+  background: var(--aqua);
+}
+.readingRole button.readingSource:hover,
+.readingRole.asserted button.readingSource:hover {
+  border-color: var(--green);
+}
+.readingSource small {
+  font-size: 12px;
+}
+.readingAbsent {
+  color: var(--muted);
+  padding: 10px 0;
+  font-size: 14px;
+}
+@container value-sources (max-width: 540px) {
+  .readingHead {
+    display: none;
+  }
+  .readingLine {
+    padding: 13px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .readingObject {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .readingCaption {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .readingRole button.readingSource {
+    padding: 8px;
+    line-height: 1.35;
+  }
+}

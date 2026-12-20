@@ -40,7 +40,7 @@ const way = (id: string, name: keyof typeof paths, label: string, help: string) 
   icon('arrow') +
   '</button>'
 
-export function homeLayout(title: string, live: boolean, guest: boolean) {
+export function homeLayout(title: string, live: boolean, guest: boolean, client = false) {
   const local = !live
   return (
     folio() +
@@ -69,7 +69,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
         '<details id="scopes"><summary>Choose graphs</summary><div class="scope-controls"><div class="row wrap">' +
         '<button class="plain" id="preferred">Data and types</button><button class="plain" id="docLayers" hidden>Documents</button><button class="plain" id="all">All</button><button class="plain" id="none">None</button>' +
         '<input type="search" id="filter" placeholder="Filter graph names" aria-label="Filter named graphs"></div>' +
-        '<div class="layers"></div></div></details><button class="link" id="blankGraphs" hidden></button><button class="link" id="documents" hidden>' +
+        '<div class="layers"></div><button class="link" id="defaultGraph">Open the default graph separately</button></div></details><button class="link" id="blankGraphs" hidden></button><button class="link" id="documents" hidden>' +
         icon('book') +
         '<span>Garden documents</span></button></section>'
       : '') +
@@ -80,13 +80,13 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
       ? '<div id="directories" class="dirShortcuts" hidden></div><div class="widgets">' +
         '<section class="glass inventory"><div class="row wrap"><h2>In this collection</h2><div class="spacer"></div><div class="switch" role="group" aria-label="Browse by">' +
         '<button data-kind="types" aria-pressed="true">Types</button><button data-kind="links" aria-pressed="false">Relationships</button><button data-kind="graphs" aria-pressed="false">Graphs</button>' +
-        '</div></div><div id="buckets" aria-live="polite"></div><div class="inventory-foot"><span class="caption"></span><div class="spacer"></div><button id="fresh" title="Refresh graph names and summary" aria-label="Refresh graph names and summary" disabled>↻</button><button id="prevBucket" aria-label="Previous group">←</button><button id="nextBucket" aria-label="Next group">→</button></div></section>' +
+        '</div></div><div id="buckets" aria-live="polite"></div><div id="graphCounts" class="row wrap" hidden><button class="plain" id="countGraphs">Count statements</button><span class="caption" aria-live="polite"></span></div><div class="inventory-foot"><span class="caption"></span><div class="spacer"></div><button id="fresh" title="Refresh graph names and summary" aria-label="Refresh graph names and summary" disabled>↻</button><button id="prevBucket" aria-label="Previous group">←</button><button id="nextBucket" aria-label="Next group">→</button></div></section>' +
         '<section class="glass paths"><h2>Investigate</h2>' +
         way('browse', 'trail', 'Browse connections', 'Group records by what they share.') +
         way('trace', 'route', 'Find a path', 'See how two people or records connect.') +
         way('compare', 'compare', 'Compare graphs', 'Find added, shared, and missing statements.') +
         '<div id="pickPair" hidden><label>Baseline<select id="from"></select></label><label>Comparison<select id="to"></select></label><button class="primary" id="compareNow">Compare these two</button></div>' +
-        way('query', 'query', 'SPARQL', 'Run a query in the live workspace.') +
+        way('query', 'query', 'SPARQL', client ? 'Run a query and take it to Jupyter.' : 'Run a query in the live workspace.') +
         '</section></div>'
       : '') +
     '<div class="supplements">' +
