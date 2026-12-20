@@ -197,3 +197,23 @@ export function assertionQuery(report: Claim, data: Dataset): string | undefined
 export function citations(report: Claim) {
   return Array.from(new Set([...report.description, ...report.sources, ...report.matches]))
 }
+
+/** Only a source term that is itself a matching graph name qualifies.
+ * The statement index already enforces the reader's current selection.
+ * Do this for one open report, never for every report in the dataset. */
+export function citedGraphs(data: Dataset, report: Claim) {
+  const names = new Set<string>()
+  for (const j of report.sources) {
+    const value = data.terms[data.rows[j][2]]
+    if (value[0] === 'i') names.add(value[1])
+    else if (value[0] === 'b') names.add('_:' + value[1])
+  }
+  const hits = new Set<number>()
+  if (names.size) {
+    for (const j of report.matches) {
+      const g = data.rows[j][3]
+      if (names.has(data.graphs[g][1])) hits.add(g)
+    }
+  }
+  return Array.from(hits)
+}

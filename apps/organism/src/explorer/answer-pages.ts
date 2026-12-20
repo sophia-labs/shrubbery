@@ -75,19 +75,21 @@ export class RecentAnswers {
 
 /** Keep the question about provenance visible in either representation.
  * An assertion in the reporting graph and one elsewhere are separate rows. */
-export function sourceQuery(form: 'fields' | 'triple', match: boolean | 'count' | 'cited') {
+export function sourceQuery(form: 'fields' | 'triple', match: boolean | 'count' | 'cited' | 'verify') {
   const assertion = match === true || match === 'count'
+  const cited = match === 'cited' || match === 'verify'
   const report = form === 'fields'
     ? '?record rdf:subject ?s ; rdf:predicate ?p ; rdf:object ?o .'
     : '?record rdf:reifies <<( ?s ?p ?o )>> .'
   const select = match === 'count'
     ? 'SELECT ?reportedIn ?assertedIn (COUNT(?record) AS ?matches)'
-    : 'SELECT ?record ?reportedIn' + (assertion ? ' ?assertedIn' : match === 'cited' ? ' ?source' : '') + ' ?s ?p ?o'
+    : 'SELECT ?record ?reportedIn' + (assertion ? ' ?assertedIn' : cited ? ' ?source' : '') + ' ?s ?p ?o'
   return 'PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n' +
-    (match === 'cited' ? 'PREFIX prov: <http://www.w3.org/ns/prov#>\n' : '') +
+    (cited ? 'PREFIX prov: <http://www.w3.org/ns/prov#>\n' : '') +
     select + ' WHERE {\n' +
     '  GRAPH ?reportedIn {\n    ' + report +
-    (match === 'cited' ? '\n    ?record prov:wasDerivedFrom ?source .' : '') + '\n  }\n' +
-    (assertion ? '  GRAPH ?assertedIn { ?s ?p ?o }\n' : '') + '}' +
+    (cited ? '\n    ?record prov:wasDerivedFrom ?source .' : '') + '\n  }\n' +
+    (assertion ? '  GRAPH ?assertedIn { ?s ?p ?o }\n' : '') +
+    (match === 'verify' ? '  GRAPH ?source { ?s ?p ?o }\n' : '') + '}' +
     (match === 'count' ? '\nGROUP BY ?reportedIn ?assertedIn\nORDER BY DESC(?matches) ?reportedIn ?assertedIn' : '')
 }

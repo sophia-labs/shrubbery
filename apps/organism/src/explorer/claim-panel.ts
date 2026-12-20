@@ -1,4 +1,4 @@
-import { assertionQuery, citations, type Claim, type Index, type Status } from './claims.js'
+import { assertionQuery, citations, citedGraphs, type Claim, type Index, type Status } from './claims.js'
 import { nt, type Value } from './rdf-terms.js'
 import type { Comparison } from './value-sources.js'
 import type { Dataset } from './source.js'
@@ -75,6 +75,8 @@ export function claimPanel(data: Dataset, ui: Display) {
         })
       : items
     const options = [['all', 'All'], ...Object.entries(labels)]
+    const total = data.graphs.length === 3 ? 'three' : data.graphs.length.toLocaleString()
+    const download = data.claimStudy ? btn('saveData', 0, 'Download all ' + total + ' graphs · N-Quads', 'link') : ''
     return (
       '<div class="claimList"><div class="meta">' +
       h(scope) +
@@ -89,9 +91,8 @@ export function claimPanel(data: Dataset, ui: Display) {
       '</p>' +
       (data.partial ? '<p class="caption">These matches cover only the loaded sample.</p>' : '') +
       (data.claimStudy && items.length && index.claims[items[0]].statement
-        ? '<div class="row wrap">' + btn('compareReport', items[0], 'Compare dates', 'primary') +
-          btn('saveData', 0, 'Download all three graphs · N-Quads', 'link') + '</div>'
-        : data.claimStudy ? btn('saveData', 0, 'Download all three graphs · N-Quads', 'link') : '') +
+        ? '<div class="row wrap">' + btn('compareReport', items[0], h(data.claimStudy.compare), 'primary') + download + '</div>'
+        : download) +
       '<div class="row wrap claimFilters switch" role="group" aria-label="Filter reports by assertion">' +
       options
         .map(([k, title]) => {
@@ -132,6 +133,7 @@ export function claimPanel(data: Dataset, ui: Display) {
     const ask = assertionQuery(r, data)
     const records = Array.from(new Set([...r.description, ...r.sources]))
     const evidence = citations(r).length
+    const named = citedGraphs(data, r)
     const source = data.claimStudy?.references[r.graph]
     return (
       '<article class="claimReport"><div class="row wrap">' +
@@ -190,6 +192,14 @@ export function claimPanel(data: Dataset, ui: Display) {
         ? '<h2>Matching assertions · ' +
           r.matches.length.toLocaleString() +
           '</h2>' +
+          (named.length
+            ? '<div class="row wrap"><span class="caption">Matching graphs cited by this report</span>' +
+              named.slice(0, 5).map(graph).join('') +
+              (named.length > 5 ? '<span class="caption">and ' + (named.length - 5).toLocaleString() + ' more</span>' : '') +
+              '</div>'
+            : r.sources.length
+              ? '<p class="caption">The source links name none of these graphs. A source may be outside this collection.</p>'
+              : '') +
           r.matches
             .slice(0, 5)
             .map((j) => triple(j))

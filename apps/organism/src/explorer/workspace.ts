@@ -21,6 +21,7 @@ import { homeLayout, icon } from './home.js'
 import { correspondence } from './correspondence.js'
 import { letters } from './darwin.js'
 import { claimStudy } from './claim-study.js'
+import { titleStudy } from './title-study.js'
 import { rdf } from './claims.js'
 import { sample, type Transcription } from './collection.js'
 import { enterPassages } from './transcriptions.js'
@@ -157,6 +158,9 @@ export function startExplorer(host: HTMLElement, session: Session) {
   }
   function claims() {
     display(claimStudy(), { localTitle: 'Two dates for one letter' })
+  }
+  function titles() {
+    display(titleStudy(), { localTitle: 'Nietzsche · Two titles' })
   }
   function dates() {
     display(letters(), { localTitle: 'Darwin to Gray' })
@@ -326,6 +330,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
     btn('example').onclick = example
     btn('dates').onclick = dates
     btn('claims').onclick = claims
+    btn('titles').onclick = titles
     btn('letters').onclick = () => network()
     btn('sampleCSV').onclick = csvSample
     const books = () =>
@@ -963,6 +968,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   if (session.example === 'hamlet') example()
   else if (session.example === 'darwin') dates()
   else if (session.example === 'claims') claims()
+  else if (session.example === 'nietzsche') titles()
   else if (session.example === 'letters') network(session.mentions)
   else {
     picker(false, session.example === 'odyssey')

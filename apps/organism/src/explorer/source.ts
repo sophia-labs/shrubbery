@@ -25,7 +25,7 @@ export interface Dataset {
   /** null defers the check to an explicit action. A partial check is never presented as complete. */
   indexForms?: import('./index-forms.js').IndexForms | null
   comparison?: import('./files.js').FilePair
-  claimStudy?: { title: string; text: string; references: import('./notebook.js').Reference[] }
+  claimStudy?: { title: string; text: string; compare: string; references: import('./notebook.js').Reference[] }
   study?: { title: string; references: import('./notebook.js').Reference[] }
   correspondence?: { start: number; end: number; references: import('./notebook.js').Reference[] }
   collection?: import('./collection.js').Collection

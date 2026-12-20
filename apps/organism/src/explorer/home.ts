@@ -115,12 +115,14 @@ export function homeLayout(title: string, live: boolean, guest: boolean, client 
     icon('arrow') +
     '</button><h2>' +
     dateQuestion +
-    '</h2><p>One journal, two dates. Check each page against the letter.</p>' +
-    '<button id="dates" class="link">Compare the records ' +
+    '</h2><p>One journal, two dates. Which goes in the catalogue?</p>' +
+    '<div class="row wrap"><button id="dates" class="link">Compare the records ' +
     icon('arrow') +
-    '</button><h2>' +
-    'Which date goes in the catalogue?</h2><p>Follow the two reports into a sample catalogue. See which date it adopts.</p>' +
-    '<button id="claims" class="link">Check the claims ' +
+    '</button><button id="claims" class="link">Check the claims ' +
+    icon('arrow') +
+    '</button></div><h2>How many titles does one book have?</h2>' +
+    '<p>Nietzsche’s title changes twice within a single copy.</p>' +
+    '<button id="titles" class="link">Check the title pages ' +
     icon('arrow') +
     '</button><h2>' +
     correspondenceQuestion +

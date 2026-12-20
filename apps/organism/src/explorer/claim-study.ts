@@ -59,6 +59,7 @@ export function claimStudy(): Dataset {
     graphs,
     claimStudy: {
       title: 'Which date goes in the catalogue?',
+      compare: 'Compare dates',
       text: 'In 1858 Lyell and Hooker placed Darwin’s letter in October. Five pages later the heading says September. This sample catalogue records both dates and adopts one. Open a report to see where the date is asserted.',
       references: sources,
     },

@@ -1659,10 +1659,12 @@ export function showWorkspace(app, data, options) {
     const templates = {
       fields: sourceQuery('fields', false),
       fieldCited: sourceQuery('fields', 'cited'),
+      fieldVerify: sourceQuery('fields', 'verify'),
       fieldSources: sourceQuery('fields', true),
       fieldCounts: sourceQuery('fields', 'count'),
       triple: sourceQuery('triple', false),
       tripleCited: sourceQuery('triple', 'cited'),
+      tripleVerify: sourceQuery('triple', 'verify'),
       tripleSources: sourceQuery('triple', true),
       tripleCounts: sourceQuery('triple', 'count'),
       graphs:
@@ -1706,15 +1708,17 @@ export function showWorkspace(app, data, options) {
           .map(([k, name]) => btn('example', k, name, 'plain'))
           .join('') +
         '</div><details class="query-help report-templates"><summary>Which sources assert a reported statement?</summary>' +
-        '<p>Choose a record format. Use Cited sources to follow <code>prov:wasDerivedFrom</code> in the reporting graph. Find assertions checks every named graph, including that one. Counts include each matching combination of fields.</p>' +
+        '<p>Choose Cited sources to follow <code>prov:wasDerivedFrom</code> on a record. Check cited graphs for a match in that specific graph. A link may point outside this collection. Find assertions searches all named graphs. Counts include each matching combination.</p>' +
         '<div class="row wrap"><code>rdf:subject · rdf:predicate · rdf:object</code>' +
         btn('example', 'fields', 'See reports', 'plain') +
         btn('example', 'fieldCited', 'Cited sources', 'plain') +
+        btn('example', 'fieldVerify', 'Check cited graphs', 'plain') +
         btn('example', 'fieldSources', 'Find assertions', 'plain') +
         btn('example', 'fieldCounts', 'Count by source', 'plain') + '</div>' +
         '<div class="row wrap"><code>rdf:reifies · triple terms</code>' +
         btn('example', 'triple', 'See reports', 'plain') +
         btn('example', 'tripleCited', 'Cited sources', 'plain') +
+        btn('example', 'tripleVerify', 'Check cited graphs', 'plain') +
         btn('example', 'tripleSources', 'Find assertions', 'plain') +
         btn('example', 'tripleCounts', 'Count by source', 'plain') + '</div></details>' +
         '<textarea id="query" spellcheck="false" aria-label="SPARQL query">' +
