@@ -14,10 +14,14 @@ export interface Finding {
   references?: Reference[]
   run?: RecordedQuery
 }
+export type StorageConfirmation = 'published' | 'journaled' | 'unconfirmed'
 export interface Destination {
   label: string
   preview: (entries: Finding[]) => string
-  create: (entries: Finding[], title: string) => Promise<{ href: string; title: string; published: boolean }>
+  create: (
+    entries: Finding[],
+    title: string,
+  ) => Promise<{ href: string; title: string; storage: StorageConfirmation }>
 }
 const VERSION = 'sophia.notebook/1'
 const WITH_RUNS = 'sophia.notebook/2'
@@ -203,6 +207,7 @@ type Options = {
 export function openNotebook(host: HTMLElement, book: Finding[], options: Options) {
   const dialog = document.createElement('dialog')
   dialog.className = 'notebook'
+  dialog.setAttribute('aria-label', 'Research notebook')
   host.append(dialog)
   const button = (act: string, text: string, primary = false) =>
     '<button data-act="' + act + '" class="' + (primary ? 'primary' : 'plain') + '">' + h(text) + '</button>'
@@ -432,6 +437,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           break
         case 'return':
           render()
+          dialog.querySelector<HTMLButtonElement>('[data-act=sendNote]')?.focus()
           break
         case 'sendNote':
           if (!options.destination) return
@@ -454,6 +460,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
             button('confirmCreate', 'Create document', true) +
             button('return', 'Back') +
             '</div>'
+          dialog.querySelector<HTMLInputElement>('#noteTitle')?.select()
           break
         case 'confirmCreate': {
           const title = dialog.querySelector<HTMLInputElement>('#noteTitle')?.value.trim()
@@ -472,9 +479,11 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
             '<h2>Document created</h2><p>Checked the text in ' +
             h(options.destination.label) +
             '. ' +
-            (result.published
-              ? 'Cloud storage confirmed.'
-              : 'Cloud storage has not been confirmed yet. Keep a notebook file as a backup.') +
+            (result.storage === 'journaled'
+              ? 'Garden confirmed the save in its cloud journal.'
+              : result.storage === 'published'
+                ? 'Cloud storage confirmed.'
+                : 'Cloud storage has not been confirmed yet. Keep a notebook file as a backup.') +
             '</p><div class="row wrap"><a class="primary" href="' +
             h(result.href) +
             '" target="_blank" rel="noopener noreferrer">Open ' +
@@ -484,6 +493,8 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
             ' ' +
             close +
             '</div>'
+          dialog.scrollTop = 0
+          dialog.querySelector<HTMLAnchorElement>('a.primary')?.focus()
           break
         }
       }

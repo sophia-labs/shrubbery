@@ -145,7 +145,13 @@ export function gardenDestination(caller: Caller, workspace: NotebookWorkspace):
         return {
           href: workspace.documentHref(documentId),
           title,
-          published: receipt.durabilityChecked === true && receipt.durability === 'published',
+          // A checked journal acknowledgement has reached durable storage.
+          // Snapshot publication is a separate path through the engine.
+          storage:
+            receipt.durabilityChecked === true &&
+            (receipt.durability === 'published' || receipt.durability === 'journaled')
+              ? receipt.durability
+              : 'unconfirmed',
         }
       } catch (error) {
         if (error instanceof Error && /forbidden|permission denied|cannot write|read.only/i.test(error.message))

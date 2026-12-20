@@ -80,7 +80,7 @@ describe('Explicit Garden document creation', () => {
       expect(preview).toContain(entry.quads.join('\n'))
       expect(callTool).not.toHaveBeenCalled()
       const result = await destination.create([entry], 'Finding')
-      expect(result.published).toBe(true)
+      expect(result.storage).toBe('published')
       expect(callTool.mock.calls.map(([k]) => k)).toEqual([
         'create_document_once',
         'read_document',
@@ -119,12 +119,19 @@ describe('Explicit Garden document creation', () => {
     })
     await expect(destination.create([entry], 'Finding')).rejects.toThrow(/verify/)
   })
-  it('never equates checking contents with storage confirmation', async () => {
-    const { destination } = fixture('current', (value) => {
-      value.durability = 'pending'
-      value.durabilityChecked = false
+  it.each([
+    ['journaled', true, 'journaled'],
+    ['journaled', false, 'unconfirmed'],
+    ['published', false, 'unconfirmed'],
+    ['pending', false, 'unconfirmed'],
+    ['unknown', true, 'unconfirmed'],
+  ] as const)('reports storage separately from the text check (%s, %s)', async (state, checked, expected) => {
+    const { destination } = fixture('current', (value, name) => {
+      if (name !== 'create_document_once') return
+      value.durability = state
+      value.durabilityChecked = checked
     })
-    expect((await destination.create([entry], 'Finding')).published).toBe(false)
+    expect((await destination.create([entry], 'Finding')).storage).toBe(expected)
   })
   it('fails closed on a changed account, a duplicate request or an ambiguous receipt', async () => {
     const { destination, callTool, end } = fixture('current', (value) => {
