@@ -47,6 +47,14 @@ Headers (as in `public/_headers`):
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 /install.sh
@@ -63,7 +71,12 @@ Headers (as in `public/_headers`):
 wrangler deploy
 ```
 
-Static assets read `dist/_headers`, so nothing else needs configuring. A custom domain owns its hostname: an older DNS
+Run `pnpm check:links --published` from this directory after deployment.
+This compares the HTML and installer on both public domains with the build.
+The check explicitly requests HTML because a plain download may miss
+[Cloudflare's automatic script insertion](https://developers.cloudflare.com/web-analytics/get-started/).
+The HTML responses use `no-transform` to keep the reader's copy identical to the build.
+Static assets read `dist/_headers`. A custom domain owns its hostname: an older DNS
 record for the same name has to be removed before the first deploy.
 
 ## Configuration

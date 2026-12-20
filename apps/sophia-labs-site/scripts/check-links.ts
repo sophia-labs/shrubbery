@@ -3,6 +3,7 @@
  *
  *   pnpm check:links            # offline: same-page anchors and files in dist/
  *   pnpm check:links --online   # also fetch each external link (HEAD, then GET)
+ *   pnpm check:links --published  # compare deployed HTML and installer on both public domains
  *
  * An external link must be a value in site.config.json (so it is configuration,
  * changeable at deploy time); anything else fails. Exit 1 on any failure.
@@ -44,6 +45,29 @@ for (const { url } of refs) {
     }
     report(status < 400, 'configuration', url, `HTTP ${status}`)
   } else report(false, 'unknown', url)
+}
+// A default fetch advertises */*. The edge can serve that request the
+// original bytes while appending a script to an HTML navigation.
+if (process.argv.includes('--published')) {
+  const installer = readFileSync(join(DIST, 'install.sh'))
+  for (const host of ['sophia-labs.com', 'www.sophia-labs.com']) {
+    for (const path of ['/', '/?view=reader', '/index.html', '/install.sh']) {
+      const url = new URL(path, 'https://' + host)
+      const page = path !== '/install.sh'
+      const response = await fetch(url, {
+        headers: { Accept: page ? 'text/html,application/xhtml+xml,*/*;q=0.8' : '*/*' },
+        signal: AbortSignal.timeout(30000),
+      })
+      const bytes = Buffer.from(await response.arrayBuffer())
+      const expected = page ? Buffer.from(html) : installer
+      const unmodified = /\bno-transform\b/i.test(response.headers.get('cache-control') ?? '')
+      const correct = response.status === 200 && new URL(response.url).origin === url.origin &&
+        bytes.equals(expected) && (!page || unmodified)
+      report(correct, 'published', url.toString(),
+        'HTTP ' + response.status + ', identical bytes ' + bytes.equals(expected) +
+        (page ? ', no-transform ' + unmodified : ''))
+    }
+  }
 }
 // The install command's URL is text, not a link: report it as configuration too.
 report(true, 'configuration', config.installScriptUrl, '(the install command; served from dist/install.sh at deploy)')

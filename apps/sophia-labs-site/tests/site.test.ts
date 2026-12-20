@@ -8,6 +8,15 @@ import { APP_DIR, SCRIPT_FILE, checkInstallScript, readPin, sha256 } from '../sc
 
 const rawConfig = JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8'))
 
+it('keeps the public page intact on HTML navigations without changing asset caching', () => {
+  const rules = readFileSync(join(APP_DIR, 'public', '_headers'), 'utf8').trim().split(/\n\n+/)
+  for (const path of ['/', '/index.html']) {
+    const block = rules.find(rule => rule.startsWith(path + '\n'))
+    expect(block).toContain('Cache-Control: public, max-age=0, must-revalidate, no-transform')
+  }
+  expect(rules.find(rule => rule.startsWith('/assets/*\n'))).toContain('max-age=31536000, immutable')
+})
+
 describe('the install script', () => {
   it('is the pinned sophia-mcp script, byte for byte', () => {
     const script = checkInstallScript()
