@@ -1196,6 +1196,7 @@ export const en = {
   'Parts this document covers': 'Parts this document covers',
   'Passes on': 'Passes on',
   'Password': 'Password',
+  'Paste two passages': 'Paste two passages',
   'Paste an image URL to insert it into the document.': 'Paste an image URL to insert it into the document.',
   'Pending': 'Pending',
   'People': 'People',

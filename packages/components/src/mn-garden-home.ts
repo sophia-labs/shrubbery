@@ -194,16 +194,17 @@ export class MnGardenHome extends SkinAware(LitElement) {
     main {
       width: min(100%, 1120px);
       margin: 0 auto;
-      padding: clamp(2rem, 6vw, 4.5rem) var(--mn-space-6, 1.5rem) var(--mn-space-16, 4rem);
+      padding: clamp(1.65rem, 4vw, 3.2rem) var(--mn-space-6, 1.5rem) var(--mn-space-16, 4rem);
     }
 
-    .intro { max-width: 700px; margin-bottom: clamp(2rem, 5vw, 3.5rem); }
+    .intro { max-width: 700px; margin-bottom: clamp(1.7rem, 3.6vw, 2.4rem); }
 
     h1 {
       margin: 0;
       color: var(--mn-color-text-title, var(--mn-color-text-primary, #18211b));
       font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
-      font-size: clamp(2.2rem, 6vw, 4.25rem);
+      font-size: clamp(2.15rem, 5vw, 3.6rem);
+      overflow-wrap: anywhere;
       font-weight: 500;
       letter-spacing: -0.055em;
       line-height: 0.98;
@@ -261,7 +262,14 @@ export class MnGardenHome extends SkinAware(LitElement) {
       list-style: none;
     }
 
+    .recent-entry {
+      display: flex;
+      gap: var(--mn-space-2, 0.5rem);
+      align-items: center;
+    }
+    .recent-entry .explore { flex: none; min-height: 40px; }
     .recent-card {
+      min-width: 0;
       display: grid;
       width: 100%;
       grid-template-columns: auto minmax(0, 1fr) auto;
@@ -395,7 +403,8 @@ export class MnGardenHome extends SkinAware(LitElement) {
     .explore:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
     .explore:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .reader {
+    .side-card.reader {
+      box-shadow: inset 0 1px 0 #fff3, 0 8px 24px #18344008;
       background: linear-gradient(135deg, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 8%, transparent), transparent),
         var(--mn-color-surface-raised, #fffef9);
     }
@@ -493,6 +502,10 @@ export class MnGardenHome extends SkinAware(LitElement) {
       .graph-card { grid-template-columns: minmax(0, 1fr); }
       .graph-actions { justify-content: flex-start; }
       .recent-card { grid-template-columns: auto minmax(0, 1fr); }
+      .recent-entry:has(.explore) .recent-card { grid-template-columns: minmax(0, 1fr); padding-inline: 12px; }
+      .recent-entry:has(.explore) .recent-glyph { display: none; }
+      .recent-entry .recent-title { white-space: normal; overflow-wrap: anywhere; }
+      .explore { min-height: 40px; }
       .recent-card > .arrow { display: none; }
       .access { min-height: 40px; }
     }
@@ -567,6 +580,15 @@ export class MnGardenHome extends SkinAware(LitElement) {
     `
   }
 
+  private explorerLink(workspace: MnWorkspaceSummary, title: string, disabled: boolean) {
+    if (disabled || workspace.disabled || workspace.localCreation) return nothing
+    const href = this.exploreHref?.(workspace)
+    if (!href) return nothing
+    return html`<a class="explore" href=${href} aria-label=${t('Explore') + ' ' + title}>
+      ${icon('network', { size: 14 })}<span>${t('Explore')}</span>
+    </a>`
+  }
+
   private renderRecent(workspaces: readonly MnWorkspaceSummary[]) {
     if (workspaces.length === 0) return nothing
     return html`
@@ -581,7 +603,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
             const busy = this.busyGraphId === workspaceKey(workspace)
             const title = workspaceTitle(workspace, this.workspaces)
             return html`
-              <li>
+              <li class="recent-entry">
                 <button
                   class="recent-card"
                   type="button"
@@ -597,6 +619,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
                   </span>
                   <span class="arrow" aria-hidden="true">${icon('arrow-right', { size: 16 })}</span>
                 </button>
+                ${this.explorerLink(workspace, title, busy)}
               </li>
             `
           })}
@@ -612,7 +635,6 @@ export class MnGardenHome extends SkinAware(LitElement) {
     const time = relativeTime(workspace.lastOpenedAt)
     const busy = this.busyGraphId === workspaceKey(workspace)
     const disabled = Boolean(workspace.disabled) || Boolean(workspace.localCreation) || busy
-    const explorer = !disabled && this.exploreHref?.(workspace)
     const shared = workspace.role !== 'owner' ? workspace.ownerName?.trim() || '' : ''
     return html`
       <li>
@@ -645,9 +667,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
             ` : nothing}
           </div>
           <div class="graph-actions">
-            ${explorer ? html`<a class="explore" href=${explorer} aria-label=${t('Explore') + ' ' + title}>
-              ${icon('network', { size: 14 })}<span>${t('Explore')}</span>
-            </a>` : nothing}
+            ${this.explorerLink(workspace, title, disabled)}
             ${workspace.role === 'owner' ? html`<button
               class="access"
               type="button"
@@ -781,6 +801,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
           <p>${t('Compare sources from Zotero, a spreadsheet or RDF in your browser. This leaves your workspaces untouched.')}</p>
           <div class="reader-actions">
             <a class="explore" href=${this.readerHref}>${icon('book-open', { size: 14 })}${t('Open a file')}</a>
+            <a class="explore" href=${this.readerHref + '?example=passages'}>${t('Paste two passages')}</a>
             <a class="explore" href=${this.readerHref + '?example=hamlet'}>${t('Try an example')}</a>
           </div>
         </div>
@@ -867,9 +888,10 @@ export class MnGardenHome extends SkinAware(LitElement) {
                     ${this.renderShared()}
                   </div>
                   <aside class="column" aria-label=${t('Garden account actions')}>
+                    ${recent.length ? this.renderReader() : nothing}
                     ${this.renderOnboarding()}
                     ${this.renderCreate()}
-                    ${this.renderReader()}
+                    ${recent.length ? nothing : this.renderReader()}
                   </aside>
                 </div>
               `}

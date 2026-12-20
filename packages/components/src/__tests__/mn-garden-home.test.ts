@@ -78,6 +78,12 @@ describe('mn-garden-home', () => {
     await home.updateComplete
     expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
     expect(root.querySelector('a[href="/try/?example=hamlet"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/?example=passages"]')).toBeTruthy()
+    const recent = root.querySelectorAll('.recent-entry a.explore')
+    expect([...recent].map(a => a.getAttribute('href'))).toEqual([
+      '/explorer?graph=koch-practice&owner=workspace-owner',
+      '/explorer?graph=shared-reading&owner=workspace-owner',
+    ])
     const link = root.querySelector('[data-graph-id="shared-reading"] a.explore')
     expect(link?.getAttribute('href')).toBe('/explorer?graph=shared-reading&owner=workspace-owner')
     expect(link?.getAttribute('aria-label')).toContain('Shared Reading')

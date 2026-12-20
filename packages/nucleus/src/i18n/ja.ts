@@ -1198,6 +1198,7 @@ export const ja = {
   'Parts this document covers': 'このドキュメントが扱う部分',
   'Passes on': '引き継ぐもの',
   'Password': 'パスワード',
+  'Paste two passages': '二つの文章を貼り付ける',
   'Paste an image URL to insert it into the document.': '画像のURLを貼り付けると、ドキュメントに挿入できます。',
   'Pending': '待機中',
   'People': '共同作業',
