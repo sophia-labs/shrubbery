@@ -36,6 +36,7 @@ import {
   type Destination,
 } from './notebook.js'
 import { quartos } from './quartos.js'
+import { odyssey, odysseyFile } from './odyssey.js'
 import styles from './style.css?inline'
 import glass from './glass.css?inline'
 import { showWorkspace, type ViewOptions } from './view.js'
@@ -171,7 +172,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   function dates() {
     display(letters(), { localTitle: 'Darwin to Gray' })
   }
-  function picker(customize = false) {
+  function picker(customize = false, startWithBooks = false) {
     if (!alive) return
     const returning = !!close
     close?.()
@@ -337,6 +338,15 @@ export function startExplorer(host: HTMLElement, session: Session) {
     btn('dates').onclick = dates
     btn('letters').onclick = () => network()
     btn('sampleCSV').onclick = csvSample
+    const books = () =>
+      run('Opening the two editions…', async (s) => {
+        const { dataset } = await readFiles([new File([odyssey], odysseyFile)], s)
+        s.throwIfAborted()
+        if (!dataset.collection) throw Error('Could not read the edition records.')
+        dataset.collection.example = 'odyssey'
+        display(dataset, { localTitle: 'Two Odysseys' })
+      })
+    btn('odyssey').onclick = books
     panel.ondragover = (e) => {
       if (!e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
@@ -352,6 +362,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       if (files?.length) local(Array.from(files))
       else feedback('Choose one or two files.')
     }
+    if (startWithBooks) books()
     if (!read) return
     const query = read
     btn('quickFile').onclick = () => {
@@ -873,7 +884,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   else if (session.example === 'darwin') dates()
   else if (session.example === 'letters') network(session.mentions)
   else {
-    picker()
+    picker(false, session.example === 'odyssey')
     if (session.example === 'passages') passages()
   }
   return () => {

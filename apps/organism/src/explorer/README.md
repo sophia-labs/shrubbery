@@ -67,6 +67,12 @@ the same order generates the same local record identifiers.
   relationship changed the answer. Select **Keep path** for the source
   links and exact statements.
 
+[Who is R. F.?](https://garden.sophia-labs.com/try/?example=odyssey) Compare two
+English editions of *The Odyssey*. Check the links to the publisher’s records.
+**Download both records** saves the same CSL JSON the example opens. Keep
+the comparison and reopen that file to check the statements. A year identifies
+the edition in this exercise. It need not date the translation.
+
 Open one or two Zotero CSL JSON exports or CSV/TSV tables. In Zotero choose
 **Export Collection** and select **CSL JSON**. A table needs a title column.
 Use the CSV template for the other fields. **Check citations** surfaces

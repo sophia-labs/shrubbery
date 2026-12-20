@@ -92,7 +92,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zm6 0h6v20h-6zM18 8l5-1.5 5 18-5 1.5zM7 11h5m0 10h5"/></svg></div>
             <h3>Zotero library</h3>
-            <p>Open one or two CSL JSON exports. Find a repeated title. Compare translators, editors, languages and editions, or read the abstracts side by side.</p>
+            <p>${links.odyssey ? '<a href="' + e(links.odyssey) + '">Which R. F. translated this <i>Odyssey</i>?</a> ' : ''}Compare translators, editors and editions in one or two CSL JSON exports. Find repeated titles and read abstracts side by side.</p>
           </article>
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h24v20H4zm0 6h24M4 19h24M13 6v20M7 16h3m6 6h9"/></svg></div>
@@ -102,7 +102,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
             <h3>Linked data</h3>
-            <p>Compare two RDF files or named graphs. Find a path between records, inspect its statements, or run a SPARQL query.</p>
+            <p>${links.letters ? '<a href="' + e(links.letters) + '">Follow a path through five letters.</a> ' : ''}Inspect each statement, compare RDF files or named graphs, or run a SPARQL query.</p>
           </article>
         </div>
         <p class="small">Up to 16 MB per file and 120,000 statements in total. Zotero imports use selected metadata and abstracts. Attachments stay in Zotero.</p>

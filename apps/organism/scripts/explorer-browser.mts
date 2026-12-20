@@ -110,6 +110,26 @@ try {
     if (r.method() !== 'GET' || u.origin !== base || /^\/(cell|mcp|auth|me)(\/|$)/.test(u.pathname))
       unexpected.push(r.method() + ' ' + u.pathname)
   })
+  await guest.goto(base + '/try/?example=odyssey', { waitUntil: 'domcontentloaded' })
+  const credits = guest.locator('.edition-fields')
+  await credits.waitFor()
+  assert.match(await credits.innerText(), /Robert Fitzgerald/)
+  assert.match(await credits.innerText(), /Robert Fagles/)
+  const [records] = await Promise.all([guest.waitForEvent('download'), action(guest, 'downloadEditions')])
+  await action(guest, 'keepPair')
+  await guest.locator('.notebook button[data-act=close]').first().click()
+  await action(guest, 'home')
+  await guest.locator('#file').setInputFiles({
+    name: records.suggestedFilename(),
+    mimeType: 'application/json',
+    buffer: readFileSync((await records.path())!),
+  })
+  await guest.locator('.shelf').waitFor()
+  await action(guest, 'notebook')
+  await action(guest, 'checkEvidence')
+  await guest.locator('[data-inspect=matches]').waitFor()
+  assert.match(await guest.locator('.evidence-report strong').innerText(), /^([1-9]\d*) of \1 statements found/)
+
   await guest.goto(base + '/try/?example=hamlet&graph=' + graphId, { waitUntil: 'domcontentloaded' })
   await guest.locator('.reading mark').first().waitFor()
   assert.equal(await guest.locator('.reading').count(), 2)

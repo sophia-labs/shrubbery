@@ -16,6 +16,7 @@
     "garden": "https://garden.sophia-labs.com/home",
     "reader": "https://garden.sophia-labs.com/try/",
     "hamlet": "https://garden.sophia-labs.com/try/?example=hamlet",
+    "odyssey": "https://garden.sophia-labs.com/try/?example=odyssey",
     "passages": "https://garden.sophia-labs.com/try/?example=passages",
     "mentions": "https://garden.sophia-labs.com/try/?example=letters&mentions=1",
     "letters": "https://garden.sophia-labs.com/try/?example=letters",

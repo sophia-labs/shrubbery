@@ -4,9 +4,29 @@ import { initialShelf, library, parallel } from './library.js'
 import { markdownNotes, mergeFindings, pack, unpack, type Finding } from './notebook.js'
 import { changedValues, compareGraphs } from './research.js'
 import { letters } from './darwin.js'
+import { odyssey } from './odyssey.js'
 import type { Quad } from './source.js'
 
 describe('Local source collections', () => {
+  it('keeps the two R. F. credits distinct and keeps the exercise out of imported collections', () => {
+    const c = importCollection(odyssey, 'json', 'two-books').collection!
+    const entries = c.records
+    expect(entries.map((r) => r.title)).toEqual(['The Odyssey', 'The Odyssey'])
+    expect(entries.map((r) => r.translators)).toEqual([['Robert Fitzgerald'], ['Robert Fagles']])
+    expect(entries.map((r) => r.isbn)).toEqual(['9780679410478', '9780143039952'])
+    expect(entries[0].subject).not.toBe(entries[1].subject)
+    const demo = { ...c, example: 'odyssey' as const }
+    const html = library(demo)(initialShelf(demo), '', 0)
+    expect(html).toContain('Who is R. F.?')
+    expect(html).toContain('Translated by Robert Fitzgerald')
+    expect(html).toContain('Translated by Robert Fagles')
+    expect(html).toContain('Download both records')
+    expect(html).not.toContain('Hamlet')
+    for (const record of entries) expect(html).toContain(record.url)
+    const imported = library(c)({ ...initialShelf(demo) }, '', 0)
+    expect(imported).not.toContain('Who is R. F.?')
+    expect(imported).not.toContain('Download both records')
+  })
   it('reads Zotero CSL JSON as bibliographic records, preserving distinct identities for the same name', () => {
     const row = {
       id: 'A',

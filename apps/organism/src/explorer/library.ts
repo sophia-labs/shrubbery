@@ -190,7 +190,15 @@ export function library(collection: Collection) {
     const pair = s.selected.map((i) => records[i])
     const body = pair.map((r) => r.text || r.abstract)
     const diff = parallel(body[0], body[1])
-    const template = example ? question : collection.pasted ? 'Compare passages' : 'Compare sources'
+    const hamlet = example === 'hamlet'
+    const editions = example === 'odyssey'
+    const template = hamlet
+      ? question
+      : editions
+        ? 'Who is R. F.?'
+        : collection.pasted
+          ? 'Compare passages'
+          : 'Compare sources'
     const isReading = body.every(Boolean)
     const details = editionTable(pair)
     return (
@@ -198,11 +206,14 @@ export function library(collection: Collection) {
       button('allSources', 0, '← All sources', 'link') +
       (collection.pasted ? button('passages', 0, 'Edit passages', 'plain') : '') +
       '<div class="spacer"></div><span class="caption">' +
-      (example ? 'Worked example · Hamlet' : 'Two records · ' + h(collection.format)) +
+      (hamlet ? 'Worked example · Hamlet' : 'Two records · ' + h(collection.format)) +
       '</span></div>' +
       '<h1>' +
       h(template) +
       '</h1>' +
+      (editions
+        ? '<p>A footnote reads “Homer, <i>The Odyssey</i>, trans. R. F.” Which of these editions could it mean?</p>'
+        : '') +
       '<div class="row wrap toolbar">' +
       (isReading
         ? button('plainReading', 0, s.plain ? 'Show differences' : 'Hide differences', 'plain', !s.plain)
@@ -230,9 +241,13 @@ export function library(collection: Collection) {
             '</div><h2>' +
             h(r.title) +
             '</h2>' +
-            (example ? '<p class="byline">' : '<p class="byline custom">') +
+            (hamlet ? '<p class="byline">' : '<p class="byline custom">') +
             h([r.authors.join(', '), r.publication].filter(Boolean).join(' · ')) +
             '</p>' +
+            (r.translators?.length
+              ? '<p class="byline custom">Translated by ' + h(r.translators.join(', ')) + '</p>'
+              : '') +
+            (r.editors?.length ? '<p class="byline custom">Edited by ' + h(r.editors.join(', ')) + '</p>' : '') +
             (body[j]
               ? '<div class="caption">' +
                 (r.text ? 'Passage' : 'Abstract') +
@@ -254,13 +269,15 @@ export function library(collection: Collection) {
         .join('') +
       '</div>' +
       details +
-      (example
+      (hamlet
         ? '<div class="reading-note"><h3>What the evidence supports</h3><p>' +
           h(exampleDescription) +
           ' <a href="' +
           exampleContext +
           '" target="_blank" rel="noopener noreferrer">Textual history ↗</a></p><p class="caption">TLN is the edition’s through line number. Follow either source to check its transcription in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources →</button></div></div>'
-        : shared(s)) +
+        : editions
+          ? '<div class="reading-note"><h3>What would settle it?</h3><p>Both translators fit. The publisher or ISBN would distinguish these editions. The years above date these copies. A later printing can carry an older translation.</p><p>Open each publisher’s record to check the credit. Then try a collection of your own. Choose <b>Check citations</b> to find repeated titles.</p><div class="row wrap"><button class="plain" data-act="downloadEditions">Download both records · CSL JSON</button><button class="link" data-act="home">Open your own collection →</button></div></div>'
+          : shared(s)) +
       '</section>'
     )
   }

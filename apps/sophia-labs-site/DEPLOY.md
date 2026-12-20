@@ -15,7 +15,7 @@ The build writes `apps/sophia-labs-site/dist/`. Run it from a full Shrubbery che
 It reads the public example data, engraving and path search from `apps/organism/src/explorer/`
 at build time. It requires the packages above, with no extra app install or live garden.
 The build checks the pinned `install.sh` and prints the install command and SHA-256.
-Verify the three `/try/` examples on the destination Garden host before switching on their
+Verify the `/try/` examples and the passage form on the destination Garden host before switching on their
 links. A link can be set to null in `site.config.json` if a host lacks that entry point.
 
 After a build, run the following checks.

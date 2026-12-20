@@ -10,6 +10,7 @@ import { initialShelf, library } from './library.ts'
 import { originsNote } from './files.ts'
 import { accept, readFiles } from './inputs.ts'
 import { citation, sourceURL } from './collection.ts'
+import { odyssey, odysseyFile } from './odyssey.ts'
 import { notebookChanged, openNotebook, saveFile, readNotebook, mergeFindings } from './notebook.ts'
 let cytoscape
 
@@ -2659,6 +2660,9 @@ export function showWorkspace(app, data, options) {
           notebook()
           break
         }
+        case 'downloadEditions':
+          saveFile(odyssey, odysseyFile, 'application/json')
+          break
         case 'saveData':
           saveFile(R.map(nq).join('\n') + '\n', 'Sources.nq', 'application/n-quads')
           break

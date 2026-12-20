@@ -27,7 +27,7 @@ export type SourceRecord = Citation & { subject: number; rows: number[] }
 export type Collection = {
   records: SourceRecord[]
   format: string
-  example?: boolean
+  example?: 'hamlet' | 'odyssey'
   pasted?: boolean
   core?: { rows: number; terms: number }
   citationOnly?: boolean
@@ -193,7 +193,7 @@ const schema = 'https://schema.org/'
 
 /** Each record keeps its own identity. A shared author string supports
  * discovery, but is never promoted to an assertion of person identity. */
-function project(entries: Citation[], format: string, base: string, example = false): Dataset {
+function project(entries: Citation[], format: string, base: string, example?: Collection['example']): Dataset {
   if (!entries.length) throw Error('This export contains no sources.')
   const terms: Value[] = [],
     ids = new Map<string, number>(),
@@ -370,7 +370,7 @@ export function sample() {
     })),
     'Quarto readings',
     'urn:sophia:example:hamlet',
-    true,
+    'hamlet',
   )
 }
 export function editionDetails(r: Citation) {
