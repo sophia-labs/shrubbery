@@ -102,7 +102,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
             <h3>Linked data</h3>
-            <p>${links.letters ? '<a href="' + e(links.letters) + '">Follow a path through five letters.</a> ' : ''}Inspect each statement, compare RDF files or named graphs, or run a SPARQL query.</p>
+            <p>${links.claims ? '<a href="' + e(links.claims) + '">Which date does the catalogue use?</a> ' : ''}Trace a claim to its source, compare RDF files or named graphs, and check the evidence with SPARQL.</p>
           </article>
         </div>
         <p class="small">Up to 16 MB per file and 120,000 statements in total. Zotero imports use selected metadata and abstracts. Attachments stay in Zotero.</p>

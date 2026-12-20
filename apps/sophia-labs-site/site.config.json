@@ -19,6 +19,7 @@
     "odyssey": "https://garden.sophia-labs.com/try/?example=odyssey",
     "passages": "https://garden.sophia-labs.com/try/?example=passages",
     "mentions": "https://garden.sophia-labs.com/try/?example=letters&mentions=1",
+    "claims": "https://garden.sophia-labs.com/try/?example=claims",
     "letters": "https://garden.sophia-labs.com/try/?example=letters",
     "darwin": "https://garden.sophia-labs.com/try/?example=darwin",
     "repair": "https://github.com/sophia-labs/gardend/commit/e2679258fcabff559fbd150c3a48f90e971b6185"
