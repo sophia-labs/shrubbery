@@ -33,6 +33,7 @@ import { localeSource, t as msg } from '@shrubbery/nucleus'
 import '@shrubbery/tokens/tokens.css'
 // The build's shell extensions register before any route is detected (cell/shell-extensions.ts).
 import './cell/shell-extensions-boot.js'
+import { notebookLink, type NotebookWorkspace } from './cell/notebook-links.js'
 import {
   applySkinTheme,
   effectiveTheme,
@@ -5367,6 +5368,8 @@ function sidebarSectionsWithParkedWork(sections: readonly SidebarSection[], grap
  */
 let sidebarRowsCache: { readonly store: OrganismSessionStore; readonly graphId: string; readonly rows: SidebarRows } | null = null
 
+// A notebook document link is a one-shot navigation after catalog confirmation.
+let requestedNotebook: ReturnType<typeof notebookLink> | undefined
 function commitSidebarSections(sections: readonly SidebarSection[], graphId: string): void {
   // Document-plane pending/parked decoration (master §3 Slice 4). A pure
   // overlay — folders/artifacts/tags pass through unchanged. Every commit site
@@ -5375,6 +5378,16 @@ function commitSidebarSections(sections: readonly SidebarSection[], graphId: str
     decorateSidebarSectionsWithSourceState(sections, currentSourceOutboxRecords()),
     graphId,
   )
+  if (requestedNotebook && store && sidebarRowsCache?.store === store && sidebarRowsCache.graphId === graphId) {
+    const id = requestedNotebook(graphId, sidebarRowsCache.rows.docs)
+    if (id) {
+      requestedNotebook = null
+      const current = store
+      queueMicrotask(() => {
+        if (store === current && currentGraphId === graphId && openDocId !== id) void openCellDocument(id)
+      })
+    }
+  }
 }
 
 /**
@@ -11656,6 +11669,7 @@ function startCellMode(): void {
   // storage stays for the next visit. The next session builds its own.
   roomMirrorFor?.mirror.closeAll()
   roomMirrorFor = null
+  if (requestedNotebook === undefined) requestedNotebook = notebookLink(new URL(window.location.href), graphId)
   const nextStore = buildCellStore(graphId)
   const nextConfigStore = workspaceConfigStore(nextStore)
   store = nextStore
@@ -13260,6 +13274,14 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
         workspaces,
       }
     },
+    ...(deploymentConfig.mode === 'hosted' ? { readerHref: '/try/' } : {}),
+    exploreHref(workspace) {
+      const { graphId, owner } = workspaceRef(workspace)
+      const params = new URLSearchParams({ graph: graphId })
+      if (owner) params.set('owner', owner)
+      if (new URL(window.location.href).searchParams.get('source') === 'cell') params.set('source', 'cell')
+      return '/explorer?' + params
+    },
     openGraph(workspace) {
       const ref = workspaceRef(workspace)
       navigateToGardenGraph(ref.graphId, false, ref.owner)
@@ -13330,6 +13352,31 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
 
 type OrganismRouteLocation = Pick<Location, 'href' | 'pathname' | 'search' | 'hash'> | URL
 
+/** Attribute a new document to the active directory entry, including its
+ * owner. A shared graph can have the same slug as one of the reader's own. */
+function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWorkspace | undefined {
+  const graphId = currentGraphId
+  const hosted = deploymentConfig.mode === 'hosted'
+  if (!graphId || !hosted) return undefined
+  const graph = currentHostedGraph()
+  const writable = (item?: HostedWorkspaceInfo) => item && !item.localCreation && (item.role === 'owner' || item.role === 'editor')
+  const account = hostedSelf()
+  const session = signInKey(contract.auth)
+  if (!graph || graph.localCreation || !account || !session || !graph.owner) return undefined
+  const owner = graph.owner
+  return {
+    graphId,
+    writable: Boolean(writable(graph)),
+    label: [graph.title || graphId, graphId === graph.title ? '' : graphId, graph.role === 'owner' ? 'your workspace' : 'shared by ' + owner].filter(Boolean).join(' · '),
+    documentHref: id => gardenGraphHref({ graphId, owner }, { explorerDocument: id }),
+    isCurrent: () => {
+      const current = currentHostedGraph()
+      return deploymentContract === contract && currentGraphId === graphId && hostedSelf() === account
+        && signInKey(contract.auth) === session && current?.owner === owner && Boolean(writable(current))
+    },
+  }
+}
+
 function organismAppRouteOptions(
   location: OrganismRouteLocation,
   onClose?: (route: OrganismAppRoute) => void,
@@ -13364,6 +13411,7 @@ function organismAppRouteOptions(
       }),
       extensionContract: contract,
       extensionGraphId: currentGraphId,
+      ...(detectedRoute?.kind === 'extension' ? { notebookWorkspace: extensionNotebookWorkspace(contract) } : {}),
       extensionAppLinks: (graphId: string, id: string) => extensionRouteAppLinks({
         owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,

@@ -1,0 +1,277 @@
+import type { Dataset, Value } from './source.js'
+import { quartos } from './quartos.js'
+
+export const limit = 120000
+export type Citation = {
+  title: string
+  origin?: string
+  authors: string[]
+  year: string
+  publication: string
+  source: string
+  locator: string
+  url: string
+  text: string
+  abstract: string
+  subjects: string[]
+  kind: string
+  id: string
+  doi: string
+}
+export type SourceRecord = Citation & { subject: number; rows: number[] }
+export type Collection = { records: SourceRecord[]; format: string; example?: boolean }
+
+const clean = (x: unknown) => (typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : '')
+const list = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))]
+const names = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? v
+        .map((author) => {
+          if (!author || typeof author !== 'object') return clean(author)
+          return (
+            clean(author.literal) ||
+            [
+              author.given,
+              author['dropping-particle'],
+              author['non-dropping-particle'],
+              author.family,
+              author.suffix,
+            ]
+              .map(clean)
+              .filter(Boolean)
+              .join(' ')
+          )
+        })
+        .filter(Boolean)
+    : []
+const split = (v: string) => list(v.split(/\s*[;|]\s*/))
+function date(v: unknown) {
+  if (!v || typeof v !== 'object') return clean(v)
+  const fields = v as Record<string, unknown>
+  const parts = fields['date-parts']
+  return clean(Array.isArray(parts) ? parts[0]?.[0] : null) || clean(fields.literal) || clean(fields.raw)
+}
+/** External navigation always requires a click. Never dereference a URL from an import. */
+export function sourceURL(value: string) {
+  if (!/^https?:\/\//i.test(value)) return ''
+  try {
+    const url = new URL(value)
+    return url.username || url.password ? '' : url.href
+  } catch {
+    return ''
+  }
+}
+const urlFor = (url: string, doi: string) =>
+  sourceURL(url) || (doi.match(/^10\.\d{4,9}\//) ? sourceURL('https://doi.org/' + doi) : '')
+const doiOf = (id: string) => id.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '')
+function fromCsl(v: unknown, i: number): Citation {
+  if (!v || typeof v !== 'object' || Array.isArray(v))
+    throw Error('Expected a bibliographic record at item ' + (i + 1) + '.')
+  const r = v as Record<string, unknown>
+  const title = clean(r.title)
+  if (!title && !clean(r.type))
+    throw Error('Item ' + (i + 1) + ' has neither a title nor a type. Choose a CSL JSON export.')
+  const doi = doiOf(clean(r.DOI))
+  return {
+    title: title || '[Untitled item ' + (i + 1) + ']',
+    authors: names(r.author),
+    publication: clean(r['container-title']) || clean(r['collection-title']),
+    year: date(r.issued),
+    locator: clean(r.page),
+    source: clean(r.publisher) || clean(r.archive),
+    kind: clean(r.type) || 'document',
+    url: urlFor(clean(r.URL), doi),
+    text: '',
+    abstract: clean(r.abstract),
+    id: clean(r.id),
+    doi,
+    subjects: Array.isArray(r.keyword) ? list(r.keyword.map(clean)) : list(clean(r.keyword).split(/\s*[,;]\s*/)),
+  }
+}
+
+/** Quoted newlines, double quotes, CRLF and a final row without a line ending.
+ * Treat all cells as text. Formulas never execute and we never write the input. */
+export function delimited(input: string, delimiter: string) {
+  const rows: string[][] = []
+  let row: string[] = [],
+    cell = '',
+    quoted = false,
+    closed = false
+  function next() {
+    row.push(cell.trim())
+    if (row.length > 512) throw Error('Choose a table with at most 512 columns.')
+    cell = ''
+    closed = false
+  }
+  for (let i = 0; i <= input.length; i++) {
+    const c = input[i] ?? '\n'
+    if (quoted) {
+      if (i === input.length)
+        throw Error('A quoted field has no closing quote in record ' + (rows.length + 1) + '.')
+      if (c === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"'
+          i++
+        } else {
+          quoted = false
+          closed = true
+        }
+      } else cell += c
+    } else if (c === '\r' || c === '\n') {
+      next()
+      if (row.some(Boolean)) rows.push(row)
+      if (rows.length > 40001) throw Error('Choose a smaller collection of at most 40,000 records.')
+      row = []
+      if (c === '\r' && input[i + 1] === '\n') i++
+    } else if (c === delimiter) next()
+    else if (c === '"' && !cell && !closed) quoted = true
+    else if (closed && !/\s/.test(c))
+      throw Error('Unexpected text after a closing quote in record ' + (rows.length + 1) + '.')
+    else cell += c
+  }
+  return rows
+}
+function fromTable(input: string, separator: string) {
+  const [header, ...items] = delimited(input, separator)
+  if (!header || !items.length) throw Error('Supply a header row and at least one source.')
+  const keys = header.map((k) => k.toLowerCase().replace(/[ _-]/g, ''))
+  if (new Set(keys.filter(Boolean)).size !== keys.filter(Boolean).length)
+    throw Error('Column names must be distinct.')
+  if (!['title', 'name', 'work', 'edition', 'label'].some((c) => keys.includes(c)))
+    throw Error('Include a title column. Optional columns include author, year, passage, locator, source and url.')
+  return items.map((row, i): Citation => {
+    if (row.length > header.length)
+      throw Error('More fields than headings in record ' + (i + 1) + '. Quote fields containing commas.')
+    const get = (...cols: string[]) => cols.map((name) => row[keys.indexOf(name)]).find(Boolean) || ''
+    const doi = doiOf(get('doi'))
+    return {
+      title: get('title', 'name', 'work', 'edition', 'label') || '[Untitled item ' + (i + 1) + ']',
+      authors: split(get('author', 'authors', 'creator')),
+      year: get('year', 'publicationyear', 'date', 'issued'),
+      publication: get('publication', 'publicationtitle', 'containertitle', 'collection', 'journal'),
+      source: get('source', 'archive', 'publisher'),
+      locator: get('locator', 'pages', 'page', 'line', 'location'),
+      url: urlFor(get('url', 'link', 'uri'), doi),
+      text: get('passage', 'text', 'quotation', 'quote', 'excerpt', 'transcription'),
+      abstract: get('abstract', 'abstractnote', 'description'),
+      id: get('id', 'key', 'identifier'),
+      doi,
+      subjects: split(get('subjects', 'keywords', 'keyword', 'tags', 'manualtags', 'subject')),
+      kind: get('type', 'itemtype') || 'document',
+    }
+  })
+}
+
+const rdf = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+const dct = 'http://purl.org/dc/terms/'
+const bibo = 'http://purl.org/ontology/bibo/'
+const label = 'http://www.w3.org/2000/01/rdf-schema#label'
+const schema = 'https://schema.org/'
+
+/** Each record keeps its own identity. A shared author string supports
+ * discovery, but is never promoted to an assertion of person identity. */
+function project(entries: Citation[], format: string, base: string, example = false): Dataset {
+  if (!entries.length) throw Error('This export contains no sources.')
+  const terms: Value[] = [],
+    ids = new Map<string, number>(),
+    records: SourceRecord[] = []
+  const dataset: Dataset = {
+    terms,
+    rows: [],
+    graphs: [[format, base, 0]],
+    collection: { records, format, example },
+  }
+  const id = (value: string, literal = false) => {
+    const key = (literal ? 'l' : 'i') + value
+    let index = ids.get(key)
+    if (index === undefined) {
+      index = terms.length
+      ids.set(key, index)
+      terms.push(literal ? ['l', value, '', ''] : ['i', value])
+    }
+    return index
+  }
+  const collections = new Map<string, number>()
+  const headings = new Map<string, number>()
+  const defined = new Map<number, number>()
+  function group(mapping: Map<string, number>, text: string, type: string) {
+    if (!mapping.has(text)) mapping.set(text, id(base + ':' + type + ':' + (mapping.size + 1)))
+    return mapping.get(text)!
+  }
+  for (const [i, entry] of entries.entries()) {
+    const subject = id(base + ':record:' + (i + 1))
+    const rows: number[] = []
+    function add(p: string, o: string | number, s = subject) {
+      if (o === '') return
+      if (dataset.rows.length >= limit)
+        throw Error('The import would exceed 120,000 statements. Export a smaller selection.')
+      rows.push(dataset.rows.length)
+      dataset.rows.push([s, id(p), typeof o === 'string' ? id(o, true) : o, 0])
+    }
+    function shared(predicate: string, map: Map<string, number>, text: string, type: string) {
+      const k = group(map, text, type)
+      add(predicate, k)
+      if (!defined.has(k)) {
+        defined.set(k, dataset.rows.length)
+        add(label, text, k)
+      } else rows.push(defined.get(k)!)
+    }
+    add(rdf + 'type', id(bibo + 'Document'))
+    add(dct + 'title', entry.title)
+    add(dct + 'type', entry.kind)
+    add(dct + 'issued', entry.year)
+    add(dct + 'identifier', entry.id)
+    if (entry.doi) add(bibo + 'doi', entry.doi)
+    add(dct + 'abstract', entry.abstract)
+    add(rdf + 'value', entry.text)
+    add(dct + 'source', entry.source)
+    add(bibo + 'locator', entry.locator)
+    if (entry.url) add(schema + 'url', id(entry.url))
+    for (const name of list(entry.authors)) add('http://purl.org/dc/elements/1.1/creator', name)
+    if (entry.publication) shared(dct + 'isPartOf', collections, entry.publication, 'collection')
+    for (const text of entry.subjects) shared(dct + 'subject', headings, text, 'topic')
+    records.push({ ...entry, subject, rows })
+  }
+  dataset.graphs[0][2] = dataset.rows.length
+  return dataset
+}
+export function importCollection(input: string, format: 'json' | 'tsv' | 'csv'): Dataset {
+  const text = input.replace(/^\uFEFF/, '')
+  const base = 'urn:sophia:collection:' + crypto.randomUUID()
+  if (format === 'json') {
+    const data = JSON.parse(text)
+    if (!Array.isArray(data))
+      throw Error('Expected an array of sources. Choose CSL JSON when exporting from Zotero.')
+    if (data.length > 40000) throw Error('Choose at most 40,000 sources.')
+    return project(data.map(fromCsl), 'CSL JSON', base)
+  }
+  return project(fromTable(text, format === 'tsv' ? '\t' : ','), format.toUpperCase(), base)
+}
+export function sample() {
+  return project(
+    quartos.map((q) => ({
+      ...q,
+      authors: [q.author],
+      subjects: ['Soliloquy'],
+      id: q.code,
+      kind: 'quarto',
+      doi: '',
+      abstract: '',
+    })),
+    'Quarto readings',
+    'urn:sophia:example:hamlet',
+    true,
+  )
+}
+export function citation(r: Citation) {
+  return [
+    [r.authors.join(', '), r.title].filter(Boolean).join('. '),
+    r.publication,
+    r.year,
+    r.source,
+    r.locator,
+    r.origin,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

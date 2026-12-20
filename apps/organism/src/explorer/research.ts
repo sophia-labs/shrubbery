@@ -95,3 +95,33 @@ export function compareGraphs(rows: Quad[]) {
     return diff
   }
 }
+
+/** Find properties present on both sides whose *sets* of RDF objects
+ * differ. A shared value plus an addition is a difference, a property absent
+ * altogether is already covered by the Added / Removed tabs. Never pair two
+ * arbitrarily chosen values or infer that either source is in error. */
+export function changedValues(rows: Quad[], diff: ReturnType<ReturnType<typeof compareGraphs>>) {
+  type Sets = { left: number[]; right: number[] }
+  const changed = new Map<string, Sets>()
+  const key = (j: number) => rows[j][0] + '/' + rows[j][1]
+  const add = (side: keyof Sets, j: number) => {
+    const k = key(j)
+    let pair = changed.get(k)
+    if (!pair) {
+      pair = { left: [], right: [] }
+      changed.set(k, pair)
+    }
+    pair[side].push(j)
+  }
+  for (const [j] of diff.removed) add('left', j)
+  for (const [j] of diff.added) add('right', j)
+  if (changed.size)
+    for (const [a, b] of diff.shared) {
+      const pair = changed.get(key(a))
+      if (pair) {
+        pair.left.push(a)
+        pair.right.push(b)
+      }
+    }
+  return [...changed.values()].filter(({ left, right }) => left.length && right.length)
+}

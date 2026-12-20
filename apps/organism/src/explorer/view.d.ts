@@ -1,15 +1,17 @@
 import type { Dataset, readSource } from './source.js'
-export function showWorkspace(
-  app: HTMLElement,
-  data: Dataset,
-  options: {
-    title: string
-    book: unknown[]
-    openFile?: boolean
-    focus?: string
-    more?: () => void
-    results?: () => void
-    read: ReturnType<typeof readSource>
-    choose: () => void
-  },
-): () => void
+import type { Destination } from './notebook.js'
+export type ViewOptions = {
+  title: string
+  book: unknown[]
+  openFile?: boolean
+  localTitle?: string
+  destination?: Destination
+  focus?: string
+  initial?: 'compare' | 'explore' | 'table' | 'query'
+  more?: () => void
+  results?: () => void
+  read: ReturnType<typeof readSource>
+  choose: (customize?: boolean) => void
+  record?: (id: string, label: string) => void
+}
+export function showWorkspace(app: HTMLElement, data: Dataset, options: ViewOptions): () => void

@@ -215,6 +215,7 @@ export interface MountOrganismAppRouteOptions {
   readonly extensionContract?: ShrubberyContract | null
   /** Graph an extension route works in when the URL names none (`?graph=`). */
   readonly extensionGraphId?: string
+  readonly notebookWorkspace?: import('./notebook-links.js').NotebookWorkspace
   /** The top bar's cross-app links for extension route `id`, for the route's graph. */
   readonly extensionAppLinks?: (graphId: string, id: string) => readonly ChromeAppLink[]
   /** Shell-owned settings state/effects. Components receive only controlled rows. */
@@ -937,6 +938,7 @@ async function renderExtensionRoute(
     url,
     graphId: route.graphId || options.extensionGraphId?.trim() || '',
     contract: options.extensionContract ?? null,
+    ...(options.notebookWorkspace ? { notebookWorkspace: options.notebookWorkspace } : {}),
   })
 }
 

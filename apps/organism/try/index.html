@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Compare passages and inspect sources in your browser. Try an example or open a bibliographic export. No account required." />
+    <title>Sophia · Source explorer</title>
+    <style>
+      *{box-sizing:border-box}
+      html{color-scheme:light;--ink:#173a35;--paper:#f2f7f1;--edge:#1d594921}
+      @media(prefers-color-scheme:dark){html{color-scheme:dark;--ink:#d5f8ee;--paper:#17282a;--edge:#c5efd838}}
+      body{background:var(--paper);color:var(--ink);margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:14px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+      header{display:flex;align-items:center;gap:16px;padding:10px clamp(15px,3vw,52px);border-bottom:1px solid var(--edge);flex:none}
+      a{color:inherit;text-decoration:none}
+      a:hover{text-decoration:underline;text-underline-offset:4px}
+      header a:first-child{font:600 22px Georgia,serif;display:flex;align-items:center;gap:9px;margin-right:auto}
+      header a:last-child{font-weight:550}
+      header span{font-size:13px}
+      #reader{flex:1;min-height:0;display:block}
+      #reader p{padding:25px}
+      #reader a{text-decoration:underline}
+      @media(max-width:660px){header span{display:none}header a:first-child{font-size:19px}}
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="https://sophia-labs.com/"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.6"><ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(42 16 16)"/><ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(-42 16 16)"/><circle fill="currentColor" cx="16" cy="16" r="2"/></svg>Sophia</a>
+      <span>Guest session · Files stay in this tab</span>
+      <a href="/home" target="_blank" rel="noopener">Open Garden ↗</a>
+    </header>
+    <div id="reader"><p>Opening Explorer… <noscript>Enable JavaScript to work with files, or <a href="https://sophia-labs.com/">read about Sophia</a>.</noscript></p></div>
+    <script type="module" src="/src/explorer/guest.ts"></script>
+  </body>
+</html>

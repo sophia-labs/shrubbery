@@ -1,7 +1,17 @@
-import init, { Store, parse } from 'oxigraph'
+import { combine } from './files.ts'
+import { importCollection } from './collection.ts'
 let sourceStore
 self.onmessage = async ({ data }) => {
   try {
+    const ready = (dataset) =>
+      self.postMessage({
+        dataset: data.alongside ? combine(data.alongside, { dataset, name: data.name }) : dataset,
+      })
+    if (['json', 'csv', 'tsv'].includes(data.format)) {
+      ready(importCollection(data.file, data.format))
+      return
+    }
+    const { default: init, Store, parse } = await import('oxigraph')
     if (!sourceStore) {
       await init()
       if (data.format) {
@@ -46,7 +56,7 @@ self.onmessage = async ({ data }) => {
           }
         }
         if (!rows.length) throw Error('The file contains no statements.')
-        self.postMessage({ dataset: { terms, rows, graphs } })
+        ready({ terms, rows, graphs })
         return
       }
       sourceStore = new Store()

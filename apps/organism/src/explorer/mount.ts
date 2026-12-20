@@ -1,290 +1,756 @@
 import type { ShellExtensionRouteContext } from '../cell/shell-extensions.js'
 import {
+  catalog,
+  describeQuery,
+  isProjection,
+  layerName,
+  loadLayers,
+  membersQuery,
+  neighborhood,
+  overviewQuery,
+  readSource,
   searchQuery,
   titleQuery,
-  neighborhood,
-  catalog,
-  isProjection,
-  loadLayers,
-  readSource,
   type Caller,
   type Dataset,
+  type Facet,
+  type Results,
+  type Read,
 } from './source.js'
+import { documentBrowser, pageGraph } from './documents.js'
+import { homeLayout, icon } from './home.js'
+import { letters } from './darwin.js'
+import { sample } from './collection.js'
+import { gardenDestination } from './destination.js'
+import { accept, readFiles } from './inputs.js'
+import {
+  trackNotebook,
+  openNotebook,
+  saveFile,
+  readNotebook,
+  mergeFindings,
+  type Finding,
+  type Destination,
+} from './notebook.js'
+import { quartos } from './quartos.js'
 import styles from './style.css?inline'
-import { showWorkspace } from './view.js'
+import glass from './glass.css?inline'
+import { showWorkspace, type ViewOptions } from './view.js'
+
+const preferred = (g: string) => !isProjection(g) || g.endsWith(':projection:types')
+const clean = (iri: string) => iri.split(/[/#:]/).filter(Boolean).pop() || iri
+const readable = (iri: string) =>
+  clean(iri)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replaceAll(/[-_]+/g, ' ')
+function text(el: HTMLElement, value: string) {
+  el.textContent = value
+  return el
+}
+function button(label: string, click: () => void, classes = 'plain') {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = classes
+  el.onclick = click
+  return text(el, label)
+}
+function csvSample() {
+  const headings = ['title', 'author', 'year', 'publication', 'source', 'locator', 'url', 'passage']
+  const body = quartos.map((q) => [q.title, q.author, q.year, q.publication, q.source, q.locator, q.url, q.text])
+  saveFile(
+    [headings, ...body]
+      .map((row) => row.map((cell) => '"' + cell.replaceAll('"', '""') + '"').join(','))
+      .join('\r\n') + '\r\n',
+    'Quarto readings.csv',
+    'text/csv',
+  )
+}
+interface Session {
+  title: string
+  read?: Read
+  guest?: boolean
+  example?: string | null
+  destination?: Destination
+  documentHref?: (id: string) => string
+}
+type Recent = { id: string; label: string; graphs: string[] }
+type Bucket = { iri: string; name: string; count?: number }
+type Kind = Facet | 'graphs'
 
 export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
-  const shell = host.attachShadow({ mode: 'open' })
+  const caller = (context.contract as { rawMcp?: Caller } | null)?.rawMcp
+  const title = context.graphId
+  const read = caller && title ? readSource(caller, title) : undefined
+  const workspace = context.notebookWorkspace
+  const bound = workspace?.graphId === title ? workspace : undefined
+  const destination = caller && bound?.writable ? gardenDestination(caller, bound) : undefined
+  return startExplorer(host, {
+    title,
+    read,
+    destination,
+    documentHref: bound?.documentHref,
+    example: context.url?.searchParams.get('example'),
+  })
+}
+
+/** Also used by the standalone reader. A guest has no graph contract, identity,
+ * credentials or remote query fallback, even if a URL supplies a graph name. */
+export function startExplorer(host: HTMLElement, session: Session) {
+  const { title, read, destination } = session
+  const prefers = window.matchMedia?.('(prefers-color-scheme: dark)')
+  const syncTheme = () => {
+    const theme = document.documentElement.dataset.theme
+    host.toggleAttribute('data-dark', theme === 'dark' || (!theme && !!prefers?.matches))
+  }
+  const themeObserver = new MutationObserver(syncTheme)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  prefers?.addEventListener('change', syncTheme)
+  syncTheme()
+  const shell = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
   const css = document.createElement('style')
-  css.textContent = styles
+  css.textContent = styles + '\n' + glass
   const app = document.createElement('section')
   app.className = 'graph-workspace'
-  shell.append(css, app)
-  const caller = (context.contract as { rawMcp?: Caller } | null)?.rawMcp
-  const controller = new AbortController()
-  const signal = controller.signal
-  const title = context.graphId
-  let close: (() => void) | undefined
-  let pending: AbortController | undefined
+  shell.replaceChildren(css, app)
+  let alive = true,
+    close: (() => void) | undefined,
+    home: AbortController | undefined
   let chosen: string[] | undefined
-  const header = document.createElement('h1')
-  header.textContent = 'Explorer'
-  const help = document.createElement('p')
-  const status = document.createElement('p')
-  status.setAttribute('role', 'status')
-  function error(e: unknown) {
-    status.textContent = e instanceof Error ? e.message : String(e)
+  const recent: Recent[] = []
+  const book: Finding[] = []
+  const untrack = trackNotebook(book)
+  const noRead = async (): Promise<Results> => {
+    throw Error('Open a Garden workspace for live queries.')
   }
-  if (!caller || !title) {
-    app.append(header, help)
-    help.textContent = 'Open a workspace in Garden to explore its RDF.'
-    return () => controller.abort()
-  }
-  const read = readSource(caller, title)
-  const book: unknown[] = []
-  function button(label: string, fn: () => void, primary = false) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = primary ? 'primary' : 'plain'
-    b.textContent = label
-    b.onclick = fn
-    return b
-  }
-  function display(
-    data: Dataset,
-    openFile = false,
-    options: { focus?: string; more?: () => void; results?: () => void } = {},
-  ) {
-    if (signal.aborted) return
+  function display(data: Dataset, options: Partial<ViewOptions> = {}) {
+    if (!alive) return
     close?.()
-    close = showWorkspace(app, data, { title, read, book, openFile, ...options, choose: () => void picker(true) })
+    close = showWorkspace(app, data, {
+      title,
+      book,
+      read: read ?? noRead,
+      destination,
+      ...options,
+      choose: (customize = false) => picker(customize),
+    })
   }
-  async function picker(customize = false) {
+  function example() {
+    display(sample(), { localTitle: 'Hamlet' })
+  }
+  function dates() {
+    display(letters(), { localTitle: 'Darwin to Gray' })
+  }
+  function picker(customize = false) {
+    if (!alive) return
     close?.()
     close = undefined
-    pending?.abort()
-    pending = new AbortController()
-    const task = pending
+    home?.abort()
+    home = new AbortController()
+    const signal = home.signal
     const panel = document.createElement('div')
-    panel.className = 'picker'
+    panel.className = 'picker' + (read ? ' live' : ' local')
+    panel.innerHTML = homeLayout(title, !!read, !!session.guest)
     app.replaceChildren(panel)
-    const kicker = document.createElement('div')
-    kicker.className = 'meta'
-    kicker.textContent = title + '  /  Read only'
-    header.textContent = 'What are you looking for?'
-    help.textContent = 'Search by name, identifier or words from the text. Follow links back to their sources.'
-    const actions = document.createElement('div')
-    actions.className = 'row wrap entry-actions'
-    const search = document.createElement('input')
-    search.type = 'search'
-    search.autocomplete = 'off'
-    search.maxLength = 320
-    search.placeholder = 'Find a resource or passage'
-    search.setAttribute('aria-label', search.placeholder)
-    const tools = document.createElement('div')
-    tools.className = 'row wrap'
-    const bypass = (file: boolean) => {
-      task.abort()
-      display({ terms: [], rows: [], graphs: [] }, file)
+    const el = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!
+    const input = (id: string) => el<HTMLInputElement>('#' + id)
+    const btn = (id: string) => el<HTMLButtonElement>('#' + id)
+    const status = el('[role=status]')
+    let current: AbortController | undefined
+    let scheduleOverview = () => {}
+    signal.addEventListener('abort', () => current?.abort(), { once: true })
+    const desk = el('.desk')
+    const cancel = btn('cancel')
+    const feedback = (message: string) => {
+      text(status, message)
+      if (panel.isConnected && message && status.getBoundingClientRect().top < 0)
+        status.scrollIntoView({ block: 'nearest' })
     }
-    tools.append(
-      button('Open local RDF', () => bypass(true)),
-      button('SPARQL', () => bypass(false)),
-    )
-    panel.append(kicker, header, help, actions, status, tools)
-    actions.append(search)
-    status.textContent = 'Reading the graph catalogue…'
-    let names: string[]
-    try {
-      names = await catalog(read, task.signal)
-    } catch (e) {
-      if (signal.aborted || task.signal.aborted) return
-      error(e)
-      panel.append(button('Retry', () => void picker()))
-      return
-    }
-    if (task.signal.aborted || signal.aborted) return
-    const preferred = (g: string) => !isProjection(g) || g.endsWith(':projection:types')
-    const selected = new Set(chosen?.filter((g) => names.includes(g)) ?? names.filter(preferred))
-    if (!chosen && !selected.size && names.length)
-      selected.add(names.find((g) => g.endsWith(':projection:workspace')) ?? names[0]!)
-    const bar = document.createElement('div')
-    bar.className = 'row wrap'
-    const list = document.createElement('div')
-    list.className = 'layers'
-    const find = document.createElement('input')
-    find.type = 'search'
-    find.placeholder = 'Filter graph names'
-    find.setAttribute('aria-label', 'Filter named graphs')
-    const settings = document.createElement('details')
-    settings.open = customize
-    const summary = document.createElement('summary')
-    const matches = document.createElement('div')
-    matches.className = 'matches'
-    panel.insertBefore(matches, tools)
-    const lookup = () => {
-      if (!search.value.trim()) {
-        status.textContent = 'Enter a name, identifier or phrase, or choose Browse connections.'
-        search.focus()
-        return
-      }
-      void start(search.value.trim())
-    }
-    const launch = button('Search', lookup, true)
-    const browse = button('Browse connections', () => void start(''))
-    search.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing && !launch.disabled) launch.click()
-    })
-    actions.append(launch, browse)
-    const stop = button('Cancel', () => {
-      task.abort()
-      void picker(settings.open)
-    })
-    function update() {
-      matches.replaceChildren()
-      if (lastStatus) status.textContent = 'Sources changed. Run the search again.'
-      launch.disabled = browse.disabled = !selected.size
-      summary.textContent = 'Choose graphs · ' + selected.size + ' of ' + names.length + ' selected'
-    }
-    function redraw() {
-      list.replaceChildren()
-      const frag = document.createDocumentFragment()
-      for (const iri of names.filter((g) => g.toLowerCase().includes(find.value.trim().toLowerCase()))) {
-        const label = document.createElement('label')
-        const input = document.createElement('input')
-        input.type = 'checkbox'
-        input.checked = selected.has(iri)
-        input.onchange = () => {
-          if (input.checked) selected.add(iri)
-          else selected.delete(iri)
-          update()
-        }
-        const caption = document.createElement('span')
-        caption.textContent = iri
-        label.append(input, caption)
-        if (isProjection(iri)) {
-          const badge = document.createElement('small')
-          badge.textContent = 'System'
-          label.append(badge)
-        }
-        frag.append(label)
-      }
-      list.append(frag)
-      update()
-    }
-    function restore() {
+    const restore = () => {
+      if (signal.aborted) return
       close?.()
       close = undefined
       app.replaceChildren(panel)
-      actions.inert = matches.inert = tools.inert = settings.inert = false
-      list.inert = bar.inert = find.disabled = false
-      stop.remove()
-      status.textContent = lastStatus
-    }
-    let lastStatus = ''
-    async function start(query: string, focus?: string, full = false, allText = false) {
-      if (task.signal.aborted || actions.inert || !selected.size) return
-      matches.inert = actions.inert = tools.inert = settings.inert = true
-      chosen = [...selected]
-      const prev = chosen
-      list.inert = true
-      bar.inert = true
-      find.disabled = true
-      panel.insertBefore(stop, tools)
-      status.textContent = 'Reading statements…'
-      try {
-        if (focus && !full) {
-          status.textContent = 'Reading nearby resources…'
-          const data = await neighborhood(read, prev, focus, task.signal)
-          if (task.signal.aborted || signal.aborted) return
-          display(data, false, {
-            focus,
-            results: restore,
-            more: () => {
-              restore()
-              void start(query, focus, true)
-            },
-          })
-          return
-        }
-        if (query && !full) {
-          matches.replaceChildren()
-          status.textContent = 'Looking in the selected graphs…'
-          const head = allText ? null : await read(titleQuery(prev, query), 40)
-          task.signal.throwIfAborted()
-          const named = !!head?.results.bindings.length
-          const page = named && head ? head : await read(searchQuery(prev, query), 40)
-          if (task.signal.aborted || signal.aborted) return
-          const seen = new Set<string>()
-          for (const { s, o } of page.results.bindings) {
-            if (!s || s.type !== 'uri' || seen.has(s.value)) continue
-            seen.add(s.value)
-            const text = o.type === 'literal' ? o.value : s.value
-            const begin = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()) - 48)
-            const row = button('', () => void start(query, s.value))
-            row.className = 'hit'
-            const name = document.createElement('strong')
-            name.textContent =
-              (begin ? '…' : '') + text.slice(begin, begin + 165) + (text.length > begin + 165 ? '…' : '')
-            const id = document.createElement('small')
-            id.textContent = s.value
-            row.append(name, id)
-            matches.append(row)
-          }
-          lastStatus = seen.size
-            ? 'Open a result to see its neighborhood. Showing ' +
-              seen.size +
-              ' distinct subjects from up to 40 matches.'
-            : 'No matching named subjects. Try fewer words or browse all resources.'
-          if (named)
-            matches.prepend(button('Search all text and IRIs', () => void start(query, undefined, false, true)))
-          status.textContent = lastStatus
-          return
-        }
-        const data = await loadLayers(read, prev, task.signal, (n) => {
-          status.textContent = 'Read ' + n.toLocaleString() + ' statements…'
-        })
-        if (task.signal.aborted || signal.aborted) return
-        display(data, false, { focus, results: restore })
-      } catch (e) {
-        if (!signal.aborted && !task.signal.aborted) error(e)
-      } finally {
-        if (!signal.aborted && panel.isConnected) {
-          matches.inert = actions.inert = tools.inert = settings.inert = false
-          list.inert = false
-          bar.inert = false
-          find.disabled = false
-          stop.remove()
-        }
+      busy(false)
+      feedback(resultLabel)
+      if (read) {
+        showRecent()
+        scheduleOverview()
+      }
+      if (lastTrigger?.isConnected) {
+        lastTrigger.focus({ preventScroll: true })
+        panel.scrollTop = offset
       }
     }
-    function select(which: (name: string) => boolean) {
+    let offset = 0,
+      lastTrigger: HTMLElement | null = null,
+      resultLabel = ''
+    function busy(value: boolean) {
+      panel.setAttribute('aria-busy', String(value))
+      for (const element of Array.from(desk.children))
+        if (element instanceof HTMLElement && element.id !== 'notice') element.inert = value
+      cancel.hidden = !value
+    }
+    function run(message: string, work: (s: AbortSignal) => Promise<void>) {
+      if (signal.aborted || current) return
+      offset = panel.scrollTop
+      lastTrigger = shell.activeElement as HTMLElement | null
+      const waiting = new AbortController()
+      current = waiting
+      busy(true)
+      feedback(message)
+      cancel.onclick = () => {
+        waiting.abort()
+        current = undefined
+        busy(false)
+        feedback('Cancelled. Your selection is unchanged.')
+        scheduleOverview()
+      }
+      void work(waiting.signal)
+        .catch((err) => {
+          if (!waiting.signal.aborted)
+            feedback(err instanceof Error ? err.message : 'Could not open this selection.')
+        })
+        .finally(() => {
+          if (current !== waiting) return
+          current = undefined
+          busy(false)
+          scheduleOverview()
+        })
+    }
+    function updateBook() {
+      text(el('#homeNotebook span'), book.length ? 'Notebook (' + book.length + ')' : 'Notebook')
+    }
+    updateBook()
+    btn('homeNotebook').onclick = () => openNotebook(app, book, { destination, changed: updateBook })
+    const file = input('file')
+    const local = (files: File[]) =>
+      run('Reading in this tab…', async (s) => {
+        if (files.length === 1 && files[0].name.toLowerCase().endsWith('.sophia.json')) {
+          const findings = await readNotebook(files[0])
+          s.throwIfAborted()
+          const added = mergeFindings(book, findings)
+          feedback(added ? 'Reopened notebook.' : 'These findings are already in your notebook.')
+          openNotebook(app, book, { destination, changed: updateBook })
+          return
+        }
+        const { dataset, name } = await readFiles(files, s)
+        s.throwIfAborted()
+        display(dataset, { localTitle: name })
+      })
+    file.onchange = () => {
+      const files = Array.from(file.files ?? [])
+      file.value = ''
+      if (files.length) local(files)
+    }
+    btn('filePick').onclick = () => {
+      file.accept = '.json,.tsv,.csv'
+      file.click()
+    }
+    btn('rdfPick').onclick = () => {
+      file.accept = '.nq,.nt,.ttl,.trig'
+      file.click()
+    }
+    btn('example').onclick = example
+    btn('dates').onclick = dates
+    btn('sampleCSV').onclick = csvSample
+    panel.ondragover = (e) => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      e.preventDefault()
+      panel.classList.add('dropping')
+    }
+    panel.ondragleave = (e) => {
+      if (!panel.contains(e.relatedTarget as Node | null)) panel.classList.remove('dropping')
+    }
+    panel.ondrop = (e) => {
+      e.preventDefault()
+      panel.classList.remove('dropping')
+      const files = e.dataTransfer?.files
+      if (files?.length) local(Array.from(files))
+      else feedback('Choose one or two files.')
+    }
+    if (!read) return
+    const query = read
+    btn('quickFile').onclick = () => {
+      file.accept = accept
+      file.click()
+    }
+    btn('query').onclick = () =>
+      display({ terms: [], rows: [], graphs: [] }, { initial: 'query', results: restore })
+    const scopes = el<HTMLDetailsElement>('#scopes')
+    const search = el<HTMLInputElement>('.entry-actions input')
+    const result = el('#result')
+    const hits = el('.matches')
+    const filter = input('filter')
+    const buckets = el('#buckets')
+    const selected = new Set<string>()
+    const previews = new Map<string, Dataset>()
+    const overview = new Map<string, Bucket[]>()
+    let serial = 0,
+      page = 0,
+      kind: Kind = 'types',
+      names: string[] = [],
+      timer: number | undefined
+    let needsOverview = false
+    const limit = 5
+    const scopeKey = () => JSON.stringify([...selected])
+    const resetResults = () => {
+      result.hidden = true
+      hits.replaceChildren()
+      resultLabel = ''
+      feedback('')
+    }
+    btn('dismiss').onclick = () => {
+      resetResults()
+      search.focus()
+      scheduleOverview()
+    }
+    function showRecent() {
+      const bar = el('.recent')
+      bar.replaceChildren(text(document.createElement('span'), 'Recent'))
+      bar.hidden = !recent.length
+      for (const r of recent.slice(0, 4)) {
+        const b = button(
+          r.label,
+          () => {
+            const ok = r.graphs.every((g) => names.includes(g))
+            if (!ok) {
+              feedback('A graph for this result has moved. Search for the title again.')
+              return
+            }
+            selected.clear()
+            for (const g of r.graphs) selected.add(g)
+            refreshSelection()
+            open(r.id)
+          },
+          'soft',
+        )
+        b.title = r.id
+        bar.append(b)
+      }
+    }
+    function remember(graphs: string[]) {
+      return (id: string, label: string) => {
+        const at = recent.findIndex((r) => r.id === id)
+        if (at >= 0) recent.splice(at, 1)
+        recent.unshift({ id, label, graphs })
+        recent.length = Math.min(6, recent.length)
+      }
+    }
+    function load(graphs: string[], focus?: string, initial?: ViewOptions['initial']) {
+      if (!graphs.length) return
+      chosen = [...selected]
+      run('Reading statements…', async (s) => {
+        const data = await loadLayers(query, graphs, s, (n) =>
+          feedback('Read ' + n.toLocaleString() + ' statements…'),
+        )
+        s.throwIfAborted()
+        display(data, { focus, initial, results: restore, record: remember(graphs) })
+      })
+    }
+    function open(id: string, graphs = [...selected], reopen?: () => void) {
+      if (!graphs.length) return
+      chosen = [...selected]
+      run('Reading nearby resources…', async (s) => {
+        const key = JSON.stringify([graphs, id])
+        const data = previews.get(key) ?? (await neighborhood(query, graphs, id, s))
+        s.throwIfAborted()
+        if (previews.size >= 4) previews.delete(previews.keys().next().value!)
+        previews.set(key, data)
+        display(data, {
+          focus: id,
+          record: remember(graphs),
+          results: reopen
+            ? () => {
+                restore()
+                reopen()
+              }
+            : restore,
+          more: () => {
+            restore()
+            load(graphs, id)
+          },
+        })
+      })
+    }
+    function showHits(heading: string, items: Map<string, string>, message: string, q = '') {
+      text(el('#result h2'), heading)
+      result.hidden = false
+      hits.replaceChildren()
+      resultLabel = message
+      feedback(message)
+      btn('fullText').hidden = !q
+      if (q) btn('fullText').onclick = () => lookup(q, true)
+      for (const [id, label] of items) {
+        const row = button('', () => open(id), 'hit')
+        const pos = Math.max(0, label.toLowerCase().indexOf(search.value.toLowerCase()) - 48)
+        const summary = (pos ? '…' : '') + label.slice(pos, pos + 162) + (label.length > pos + 162 ? '…' : '')
+        row.append(text(document.createElement('strong'), summary), text(document.createElement('small'), id))
+        hits.append(row)
+      }
+      panel.scrollTop = 0
+    }
+    function lookup(phrase: string, allText = false) {
+      if (!phrase) {
+        feedback('Enter a name, identifier or phrase.')
+        search.focus()
+        return
+      }
+      const graphs = [...selected]
+      if (!graphs.length) return
+      chosen = graphs
+      const iri = /^<([a-z][a-z0-9+.-]*:[^\s<>]+)>$/i.exec(phrase)
+      if (iri && !allText) {
+        open(iri[1])
+        return
+      }
+      run(allText ? 'Searching all text and identifiers…' : 'Looking for names and titles…', async (s) => {
+        const head = allText ? null : await query(titleQuery(graphs, phrase), 40)
+        s.throwIfAborted()
+        const named = !!head?.results.bindings.length
+        if (!named) feedback('Searching all text and identifiers…')
+        const result = named && head ? head : await query(searchQuery(graphs, phrase), 40)
+        s.throwIfAborted()
+        const items = new Map<string, string>()
+        for (const { s: subject, o } of result.results.bindings) {
+          if (subject?.type !== 'uri' || items.has(subject.value)) continue
+          items.set(subject.value, o?.type === 'literal' ? o.value : subject.value)
+        }
+        showHits(
+          named ? 'Names and titles' : 'Text and identifiers',
+          items,
+          items.size
+            ? items.size +
+                ' distinct ' +
+                (items.size === 1 ? 'subject' : 'subjects') +
+                ' from up to 40 matches. Open one to inspect its links.'
+            : 'No matching named subjects. Try fewer words or choose more graphs.',
+          named ? phrase : '',
+        )
+      })
+    }
+    function members(bucket: Bucket, facet: Facet) {
+      const graphs = [...selected]
+      run('Finding resources…', async (s) => {
+        const ids = (await query(membersQuery(graphs, facet, bucket.iri), 24)).results.bindings.map(
+          (r) => r.s.value,
+        )
+        s.throwIfAborted()
+        const items = new Map(ids.map((id) => [id, readable(id)]))
+        if (ids.length) {
+          const rows = (await query(describeQuery(graphs, ids), 900)).results.bindings
+          s.throwIfAborted()
+          const priorities = [
+            'prefLabel',
+            'label',
+            'name',
+            'title',
+            'identifier',
+            'value',
+            'description',
+            'abstract',
+          ]
+          const seen = new Map<string, number>()
+          for (const r of rows) {
+            if (r.o.type !== 'literal' || !r.o.value.trim()) continue
+            const rank = priorities.indexOf(clean(r.p.value))
+            if (rank < 0 || rank >= (seen.get(r.s.value) ?? Infinity)) continue
+            seen.set(r.s.value, rank)
+            items.set(r.s.value, r.o.value)
+          }
+        }
+        showHits(
+          bucket.name,
+          items,
+          items.size ? 'Up to 24 named subjects · ' + bucket.iri : 'No named subjects remain for this selection.',
+        )
+      })
+    }
+    function drawBuckets(rows: Bucket[]) {
+      buckets.replaceChildren()
+      const last = Math.max(0, Math.ceil(rows.length / limit) - 1)
+      page = Math.max(0, Math.min(last, page))
+      btn('prevBucket').hidden = btn('nextBucket').hidden = last === 0
+      btn('prevBucket').disabled = page === 0
+      btn('nextBucket').disabled = page === last
+      btn('prevBucket').onclick = () => {
+        page--
+        drawBuckets(rows)
+      }
+      btn('nextBucket').onclick = () => {
+        page++
+        drawBuckets(rows)
+      }
+      const max = rows[0]?.count || 1
+      const activeKind = kind
+      for (const item of rows.slice(page * limit, page * limit + limit)) {
+        const b = button(
+          '',
+          () => (activeKind === 'graphs' ? load([item.iri]) : members(item, activeKind)),
+          'bucket',
+        )
+        b.title = item.iri
+        const label = text(document.createElement('span'), item.name)
+        b.append(label)
+        if (item.count != null) {
+          const meter = document.createElement('span')
+          meter.className = 'bar'
+          const fill = document.createElement('i')
+          fill.style.width = Math.max(1, (item.count / max) * 100) + '%'
+          meter.append(fill)
+          b.append(meter, text(document.createElement('b'), item.count.toLocaleString()))
+        }
+        b.insertAdjacentHTML('beforeend', icon('arrow'))
+        buckets.append(b)
+      }
+      if (!rows.length) {
+        const p = text(
+          document.createElement('p'),
+          !selected.size
+            ? 'Choose at least one graph.'
+            : activeKind === 'types'
+              ? 'No named subjects with types found. Try relationships or inspect the statements directly.'
+              : 'No links between resources found in this selection.',
+        )
+        buckets.append(p)
+        if (selected.size)
+          buckets.append(button('Browse statements', () => load([...selected], undefined, 'table')))
+      }
+      text(
+        el('.inventory-foot .caption'),
+        activeKind === 'graphs'
+          ? 'Open a single selected graph.'
+          : 'Distinct subjects · up to 25,000 statements sampled',
+      )
+    }
+    // One summary per visited selection, never while the picker is open,
+    // a user-initiated read is running, or the home screen has gone away.
+    scheduleOverview = () => {
+      window.clearTimeout(timer)
+      if (needsOverview && !signal.aborted && panel.isConnected && !current && !scopes.open && result.hidden) {
+        timer = window.setTimeout(() => {
+          if (!signal.aborted && panel.isConnected && !current && !scopes.open && result.hidden)
+            void refreshBuckets()
+        }, 240)
+      }
+    }
+    scopes.ontoggle = () => {
+      if (scopes.open && !el('.layers').childElementCount) redraw()
+      scheduleOverview()
+    }
+    async function refreshBuckets() {
+      needsOverview = false
+      const token = ++serial
+      const graphs = [...selected]
+      if (kind === 'graphs' || !graphs.length) {
+        drawBuckets(graphs.map((iri) => ({ iri, name: layerName(iri) })))
+        return
+      }
+      const key = kind + scopeKey()
+      const cached = overview.get(key)
+      if (cached) {
+        drawBuckets(cached)
+        return
+      }
+      text(buckets, 'Reading a sample…')
+      btn('prevBucket').hidden = btn('nextBucket').hidden = true
+      try {
+        const page = await query(overviewQuery(graphs, kind), 60)
+        if (signal.aborted || serial !== token) return
+        const rows = page.results.bindings
+          .filter((r) => r.item?.type === 'uri' && r.n)
+          .map((r) => ({ iri: r.item.value, name: readable(r.item.value), count: Number(r.n.value) }))
+        if (overview.size >= 8) overview.delete(overview.keys().next().value!)
+        overview.set(key, rows)
+        drawBuckets(rows)
+      } catch {
+        if (signal.aborted || serial !== token) return
+        text(buckets, 'The summary is unavailable. You can still search and browse.')
+        buckets.append(button('Retry summary', () => void refreshBuckets()))
+      }
+    }
+    for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-kind]')) {
+      b.onclick = () => {
+        for (const other of panel.querySelectorAll('[data-kind]'))
+          other.setAttribute('aria-pressed', String(other === b))
+        kind = b.dataset.kind as Kind
+        page = 0
+        window.clearTimeout(timer)
+        void refreshBuckets()
+      }
+    }
+    function refreshSelection() {
+      resetResults()
+      page = 0
+      serial++
+      const graphs = [...selected]
+      btn('find').disabled = btn('browse').disabled = !graphs.length
+      btn('compare').disabled = graphs.length < 2
+      el('#pickPair').hidden = true
+      btn('compare').setAttribute('aria-expanded', 'false')
+      text(el('summary'), 'Choose graphs · ' + graphs.length + ' of ' + names.length + ' selected')
+      for (const node of panel.querySelectorAll<HTMLInputElement>('.layers input'))
+        node.checked = selected.has(node.value)
+      window.clearTimeout(timer)
+      if (!names.length) {
+        feedback('No named graphs yet. Try a file or the worked example below.')
+        drawBuckets([])
+      } else {
+        text(buckets, scopes.open ? 'Close the graph list to refresh the summary.' : 'Reading a sample…')
+        needsOverview = true
+        scheduleOverview()
+      }
+    }
+    function redraw(limit = 120) {
+      const list = el('.layers')
+      const keyword = filter.value.trim().toLowerCase()
+      const frag = document.createDocumentFragment()
+      const matches = keyword ? names.filter((name) => name.toLowerCase().includes(keyword)) : names
+      for (const iri of matches.slice(0, limit)) {
+        const label = document.createElement('label')
+        const check = document.createElement('input')
+        check.type = 'checkbox'
+        check.value = iri
+        check.checked = selected.has(iri)
+        check.onchange = () => {
+          if (check.checked) selected.add(iri)
+          else selected.delete(iri)
+          refreshSelection()
+        }
+        label.append(check, text(document.createElement('span'), iri))
+        if (isProjection(iri))
+          label.append(text(document.createElement('small'), pageGraph(iri) ? 'Page' : 'System'))
+        frag.append(label)
+      }
+      if (!matches.length) frag.append(text(document.createElement('p'), 'No matching graph names.'))
+      if (matches.length > limit) {
+        const more = button('Show more graphs · ' + limit + ' of ' + matches.length, () => {
+          redraw(limit + 120)
+          const next = list.querySelectorAll<HTMLInputElement>('input')[limit]
+          next?.focus()
+        })
+        frag.append(more)
+      }
+      list.replaceChildren(frag)
+    }
+    function select(test: (g: string) => boolean) {
       selected.clear()
-      for (const name of names) if (which(name)) selected.add(name)
-      redraw()
+      for (const iri of names) if (test(iri)) selected.add(iri)
+      refreshSelection()
     }
+    filter.oninput = () => redraw()
+    btn('all').onclick = () => select(() => true)
+    btn('none').onclick = () => select(() => false)
+    btn('preferred').onclick = () => select(preferred)
+    btn('browse').onclick = () => load([...selected])
+    btn('compare').onclick = () => {
+      const pair = el('#pickPair')
+      pair.hidden = !pair.hidden
+      btn('compare').setAttribute('aria-expanded', String(!pair.hidden))
+      if (pair.hidden) return
+      const a = el<HTMLSelectElement>('#from'),
+        b = el<HTMLSelectElement>('#to')
+      const graphs = [...selected]
+      const data = graphs.filter((g) => !isProjection(g))
+      const labels = new Map<string, number>()
+      for (const graph of graphs) {
+        const name = layerName(graph)
+        labels.set(name, (labels.get(name) ?? 0) + 1)
+      }
+      for (const field of [a, b]) {
+        field.replaceChildren()
+        for (const value of graphs) {
+          const name = layerName(value)
+          const opt = new Option(labels.get(name) === 1 ? name : value, value)
+          opt.title = value
+          field.add(opt)
+        }
+      }
+      a.value = data[0] ?? graphs[0]
+      b.value = data[1] ?? graphs.find((g) => g !== a.value)!
+      btn('compareNow').onclick = () => {
+        if (a.value === b.value) {
+          feedback('Choose two different graphs.')
+          return
+        }
+        load([a.value, b.value], undefined, 'compare')
+      }
+    }
+    btn('find').onclick = () => lookup(search.value.trim())
     search.oninput = () => {
-      lastStatus = ''
-      matches.replaceChildren()
-      status.textContent = 'Search the selected graphs or browse a working copy.'
+      resetResults()
+      scheduleOverview()
     }
-    find.oninput = redraw
-    status.textContent = names.length
-      ? 'Search looks up named subjects. Browse loads up to 100,000 statements. SPARQL queries the live workspace.'
-      : 'No named graphs found. You can still query the workspace.'
-    bar.append(
-      button('Data and types', () => select(preferred)),
-      button('All', () => select(() => true)),
-      button('None', () => select(() => false)),
-    )
-    settings.append(summary, bar, find, list)
-    panel.insertBefore(settings, status)
-    redraw()
+    search.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing && !btn('find').disabled) btn('find').click()
+    }
+    panel.onkeydown = (e) => {
+      if (e.key === '/' && !['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
+        e.preventDefault()
+        search.focus()
+      }
+      if (e.key === 'Escape') {
+        resetResults()
+        scopes.open = false
+        scheduleOverview()
+      }
+    }
+    btn('retry').onclick = () => picker(customize)
+    signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
+    text(status, 'Reading the graph catalogue…')
+    btn('browse').disabled = btn('compare').disabled = true
+    scopes.open = customize
+    void catalog(query, signal)
+      .then((list) => {
+        if (signal.aborted) return
+        names = list
+        const workspace = names.find((g) => g.endsWith(':projection:workspace'))
+        const pages = names.filter(pageGraph)
+        if (workspace && pages.length) {
+          const documents = btn('documents')
+          documents.hidden = btn('docLayers').hidden = false
+          text(documents.querySelector('span')!, 'Garden documents · ' + pages.length.toLocaleString())
+          btn('docLayers').onclick = () => select((g) => g === workspace || pageGraph(g))
+          documents.onclick = () =>
+            documentBrowser(app, query, workspace, {
+              initial: search.value.trim(),
+              href: session.documentHref,
+              inspect(iri, layer, reopen) {
+                const graphs = [
+                  ...new Set([
+                    workspace,
+                    ...(names.includes(layer) ? [layer] : []),
+                    ...[...selected].filter((g) => !pageGraph(g)),
+                  ]),
+                ]
+                open(iri, graphs, reopen)
+              },
+            })
+        }
+        const currentNames = new Set(names)
+        const initial = chosen?.filter((g) => currentNames.has(g)) ?? names.filter(preferred)
+        if (!chosen && !initial.length && names.length)
+          initial.push(names.find((g) => g.endsWith(':projection:workspace')) ?? names[0])
+        for (const g of initial) selected.add(g)
+        if (scopes.open) redraw()
+        else el('.layers').replaceChildren()
+        refreshSelection()
+        showRecent()
+      })
+      .catch((e) => {
+        if (signal.aborted) return
+        feedback(e instanceof Error ? e.message : 'Could not read the catalogue.')
+        btn('retry').hidden = false
+      })
   }
-  void picker()
+  if (session.example === 'hamlet') example()
+  else if (session.example === 'darwin') dates()
+  else picker()
   return () => {
-    controller.abort()
-    pending?.abort()
+    alive = false
+    untrack()
+    themeObserver.disconnect()
+    prefers?.removeEventListener('change', syncTheme)
+    home?.abort()
     close?.()
     shell.replaceChildren()
   }

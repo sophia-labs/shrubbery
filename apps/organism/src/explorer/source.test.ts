@@ -207,6 +207,27 @@ describe('independent ways into a collection', () => {
       expect(() => membersQuery(graphs, kind, 'urn:bad> ?a ?b ?c')).toThrow()
     }
   })
+  it('retries an oversized first page and propagates the error if the fallback also fails', async () => {
+    const sizes: Array<number | undefined> = []
+    const read = async (_: string, size?: number) => {
+      sizes.push(size)
+      if (size !== 2500) throw Error('Response too large')
+      return results({ rows: [{ g: '<urn:fixture:left>', s: '<urn:work>', p: '<urn:p>', o: '"a"' }] })
+    }
+    const data = await loadLayers(read, graphs, new AbortController().signal, () => {})
+    expect(data.rows.length).toBe(1)
+    expect(sizes).toEqual([10000, 2500])
+    await expect(
+      loadLayers(
+        async () => {
+          throw Error('Response too large')
+        },
+        graphs,
+        new AbortController().signal,
+        () => {},
+      ),
+    ).rejects.toThrow('Response too large')
+  })
   it('retries a size-limited read at the same cursor without dropping or duplicating a page', async () => {
     const row = { g: '<urn:fixture:left>', s: '<urn:work>', p: '<urn:p>', o: '"a"' }
     const read = async (_: string, size?: number, cursor?: string) => {

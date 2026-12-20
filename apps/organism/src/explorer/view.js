@@ -1,20 +1,27 @@
 import { linkedTexts, excerpt } from './passages.ts'
-import { grouped, relationship, trace, sharedLinks, compareGraphs } from './research.ts'
-let cytoscape
+import { grouped, relationship, trace, sharedLinks, compareGraphs, changedValues } from './research.ts'
 import { isProjection } from './source.ts'
+import { initialShelf, library } from './library.ts'
+import { originsNote } from './files.ts'
+import { accept, readFiles } from './inputs.ts'
+import { citation, sourceURL } from './collection.ts'
+import { notebookChanged, openNotebook, saveFile, readNotebook, mergeFindings } from './notebook.ts'
+let cytoscape
 
 // This view owns its DOM, renderer and listeners only for the lifetime of the route.
 export function showWorkspace(app, data, options) {
   let dispose
   const book = options.book
   const $ = (id) => app.querySelector('#' + id)
-  function boot({ terms: T, rows: R, graphs: G, partial }, localTitle) {
+  function boot(dataset, localTitle) {
+    const { terms: T, rows: R, graphs: G, partial, collection, study, comparison } = dataset
     const local = localTitle != null
+    const canAdd = local && !comparison && !study && !collection?.example
     app.innerHTML = `
 <header>
-<button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project"></div><div class="spacer"></div>
-<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain">Open local RDF</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button>
-<input hidden type="file" id="file" accept=".nq,.nt,.ttl,.trig">
+<button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project"></div><div class="spacer"></div>
+<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
+<input hidden type="file" id="second"><input hidden multiple type="file" id="file" accept="${accept}">
 <input hidden type="file" id="board" accept=".json">
 </header>
 <div class="partial" role="status" hidden></div><div class="tools">
@@ -32,9 +39,13 @@ export function showWorkspace(app, data, options) {
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 `
+    if (local) app.querySelector('[data-act=choose]').hidden = true
     if (book.length) $('notebook').textContent = 'Notebook (' + book.length + ')'
     const P = {
-      title: local ? 'Local file · ' + localTitle : options.title + ' · Read only',
+      title: local
+        ? (collection?.example || study ? 'Example · ' : comparison ? 'Two files · ' : 'Local file · ') +
+          localTitle
+        : options.title + ' · Read only',
     }
     if (!local && options.more) {
       $('search').placeholder = 'Search neighborhood'
@@ -225,12 +236,22 @@ export function showWorkspace(app, data, options) {
           ? 'Blank node'
           : 'IRI'
     const focus = local ? undefined : idByIRI.get(options.focus)
+    const collectionView = collection ? library(collection) : null
+    const records = collection?.records || []
+    const recordIndex = new Map(records.map((r, k) => [r.subject, k]))
     let state = {
       stamp,
-      view: focus != null ? 'resource' : R.length ? 'explore' : 'query',
+      view: collection
+        ? 'sources'
+        : focus != null
+          ? 'resource'
+          : study || comparison
+            ? 'compare'
+            : (!local && options.initial) || (R.length ? 'explore' : 'query'),
+      shelf: initialShelf(collection),
       subject: focus ?? null,
       scope: -1,
-      tab: 'all',
+      tab: study || comparison ? 'values' : 'all',
       q: '',
       filter: null,
       page: 0,
@@ -269,19 +290,22 @@ export function showWorkspace(app, data, options) {
     const navNames = !R.length
       ? { query: 'SPARQL' }
       : {
+          ...(collection ? { sources: 'Sources' } : {}),
           explore: 'Explore',
           canvas: 'Canvas',
           table: 'Statements',
-          compare: 'Compare',
+          ...(!collection || G.length > 1 ? { compare: 'Compare' } : {}),
           query: 'SPARQL',
         }
     const trail = new Set()
-    function sidebar() {
-      backButton.disabled = visits.length <= 1 && (local || !options.results)
+    function sidebar(onShelf) {
+      backButton.disabled = visits.length <= 1 && !local && !options.results
       forwardButton.disabled = !ahead.length
       if (state.subject != null && state.view === 'resource') {
         trail.delete(state.subject)
         trail.add(state.subject)
+        if (!local && T[state.subject][0] === 'i')
+          options.record?.(v(state.subject), cut(label(state.subject), 92))
       }
       const sum = (act, i, title, n, sel, icon = '') =>
         btn(
@@ -307,6 +331,7 @@ export function showWorkspace(app, data, options) {
           ),
         )
         .join('')
+      if (onShelf) return
       $('index').innerHTML =
         (trail.size
           ? meta('Recent resources') +
@@ -366,7 +391,7 @@ export function showWorkspace(app, data, options) {
         'Explorer · preview',
         empty(
           local
-            ? 'This file stays in this tab. The SPARQL console runs locally. Choose Graphs to return to your workspace.'
+            ? 'The SPARQL console runs in this tab. Use Home to open other files. Only findings you explicitly save to Garden can be shared from here.'
             : 'The canvas, index and comparisons use a read-only snapshot of the selected named graphs. Choose Graphs to refresh. SPARQL runs live against all accessible data in this workspace.',
         ) +
           empty(
@@ -750,6 +775,27 @@ export function showWorkspace(app, data, options) {
       )
     }
     let passages = []
+    function keepReadings() {
+      const matches = passages.filter(
+        ({ texts }) => !state.word?.trim() || excerpt(v(R[texts[0]][2]), state.word).match,
+      )
+      if (!matches.length) return
+      const refs = matches.map(({ texts }) => {
+        const [s, , o] = R[texts[0]]
+        const snip = excerpt(v(o), state.word || '', 240)
+        return {
+          citation: label(s) + ' · ' + v(s),
+          url: sourceURL(v(s)),
+          text: snip.before + snip.match + snip.after,
+        }
+      })
+      keep(
+        unique(matches.flatMap((p) => [...p.links, ...p.texts])),
+        refs,
+        label(state.subject) + (state.word ? ' · ' + state.word : ''),
+      )
+      notebook()
+    }
     function compareTexts() {
       passages = linkedTexts(R, out(state.subject), out, key, lit)
       return (
@@ -804,92 +850,72 @@ export function showWorkspace(app, data, options) {
           '</section>'
         return { html, match: !!snip.match }
       })
+      const matching = terms ? pieces.filter((x) => x.match).length : pieces.length
       const body = pieces
         .sort((a, b) => Number(b.match) - Number(a.match))
         .map((x) => x.html)
         .join('')
       return (
-        '<p class="caption">' +
-        (terms ? pieces.filter((x) => x.match).length + ' of ' : '') +
+        '<div class="row wrap"><p class="caption">' +
+        (terms ? matching + ' of ' : '') +
         passages.length +
         ' distinct linked passages' +
         (passages.length === 32 ? ' · first 32 shown' : '') +
-        '</p><div class="passages">' +
+        '</p><div class="spacer"></div>' +
+        (matching > 1 ? btn('keepReadings', 0, 'Keep ' + matching + ' readings', 'primary') : '') +
+        '</div><div class="passages">' +
         body +
         '</div>'
       )
     }
-    function keep(js) {
+    function keep(js, references, headline, scope = scopeTitle()) {
+      if (!references && study) references = unique(js.map((j) => R[j][3])).map((g) => study.references[g])
       const lookup = js.map((j) => nq(R[j]))
-      const title = js
-        .map((j) => {
-          const [s, p, o] = R[j]
-          return cut(label(s), 56) + ' → ' + verb(p) + ' → ' + cut(label(o), 68)
-        })
-        .join('\n')
+      const title =
+        headline ||
+        js
+          .map((j) => {
+            const [s, p, o] = R[j]
+            return cut(label(s), 56) + ' → ' + verb(p) + ' → ' + cut(label(o), 68)
+          })
+          .join('\n')
       if (book.some((entry) => entry.quads.join('\n') === lookup.join('\n') && entry.dataset === P.title)) {
         show('Already in your notebook')
         return
       }
-      book.push({ dataset: P.title, title, scope: scopeTitle(), partial: partial || '', quads: lookup, note: '' })
+      book.push({
+        dataset: P.title,
+        title,
+        scope: originsNote(dataset, js) || scope,
+        partial: partial || '',
+        quads: lookup,
+        note: '',
+        ...(references ? { references } : {}),
+      })
       $('notebook').textContent = 'Notebook (' + book.length + ')'
+      notebookChanged(book)
       show('Kept in this tab · open Notebook to annotate or export')
     }
     function notebook() {
-      modal(
-        'Notebook',
-        '<p>Private to this Explorer tab until you leave or reload. Export to keep a copy. Notes are separate from the recorded statements.</p>' +
-          (book.length ? btn('exportNotes', 0, 'Download notebook', 'primary') : '') +
-          (book.length
-            ? book
-                .map(
-                  (item, k) =>
-                    '<article class="linkcard">' +
-                    meta(h(item.dataset + ' · ' + item.scope)) +
-                    '<p class="kept">' +
-                    h(item.title) +
-                    '</p>' +
-                    '<textarea class="memo" aria-label="Note ' +
-                    (k + 1) +
-                    '" placeholder="Observation, doubt or next question…" data-note="' +
-                    k +
-                    '">' +
-                    h(item.note) +
-                    '</textarea>' +
-                    '<details><summary>Evidence · ' +
-                    item.quads.length +
-                    '</summary><pre>' +
-                    h(item.quads.join('\n')) +
-                    '</pre></details>' +
-                    '<div class="row wrap evidence">' +
-                    btn('copyKept', k, 'Copy N-Quads', 'plain') +
-                    btn('removeKept', k, 'Remove', 'plain') +
-                    '</div></article>',
-                )
-                .join('')
-            : empty('Choose Keep below a route or within a statement to attach evidence.')),
+      $('toast').classList.remove('on')
+      $('dialog').replaceChildren()
+      openNotebook(app, book, {
+        destination: options.destination,
+        changed() {
+          $('notebook').textContent = book.length ? 'Notebook (' + book.length + ')' : 'Notebook'
+        },
+      })
+    }
+    function keepRecords(ids) {
+      const chosen = ids.map((k) => records[k])
+      keep(
+        unique(chosen.flatMap((r) => r.rows)),
+        chosen.map((r) => ({ citation: citation(r), url: r.url, text: r.text || r.abstract })),
+        chosen.map((r) => r.title).join(' / '),
       )
     }
-    function exportNotes() {
-      const text = book
-        .map((e, i) =>
-          [
-            'Finding ' + (i + 1) + ' · ' + e.dataset + ' · ' + e.scope,
-            e.partial,
-            e.title,
-            'Notes',
-            e.note,
-            'Evidence (N-Quads)',
-            e.quads.join('\n'),
-          ].join('\n'),
-        )
-        .join('\n\n')
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'Explorer notebook.txt'
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    function shelf(update, page = state.page, replace = false) {
+      visit({ view: 'sources', shelf: { ...state.shelf, ...update }, q: state.q, page }, replace)
     }
     function sideBySide() {
       const a = state.pin,
@@ -982,7 +1008,7 @@ export function showWorkspace(app, data, options) {
       }
       const rs = tabs[state.tab].slice().sort((a, b) => score(a) - score(b))
       const linked = linkedTexts(R, from, out, key, lit)
-      const external = /^https?:\/\//i.test(v(i))
+      const external = sourceURL(v(i))
         ? '<a class="plain" href="' + h(v(i)) + '" target="_blank" rel="noopener noreferrer">Visit source ↗</a>'
         : ''
       return (
@@ -994,6 +1020,7 @@ export function showWorkspace(app, data, options) {
         '</div><h1>' +
         h(label(i)) +
         '</h1>' +
+        (recordIndex.has(i) ? btn('keepSource', recordIndex.get(i), 'Keep source', 'plain') : '') +
         prose(i) +
         (linked.length ? btn('reviewTexts', i, 'Read linked texts · ' + linked.length, 'primary') : '') +
         otherUses(i) +
@@ -1399,7 +1426,7 @@ export function showWorkspace(app, data, options) {
         results.textContent = 'Query stopped after 16 seconds. Try a narrower pattern.'
       }, 16000)
     }
-    let reader,
+    let reader = false,
       cy = null,
       positions = new Map(),
       selected = [],
@@ -1504,67 +1531,36 @@ export function showWorkspace(app, data, options) {
         if (!listeners.signal.aborted) show(e.message)
       }
     }
-    function loadRdf(file) {
-      const ext = file.name.split('.').pop().toLowerCase()
-      const format = {
-        nt: 'application/n-triples',
-        nq: 'application/n-quads',
-        ttl: 'text/turtle',
-        trig: 'application/trig',
-      }[ext]
-      if (!format || file.size > 16000000) {
-        show('Choose a Turtle, TriG, N-Quads or N-Triples file up to 16 MB.')
-        return
-      }
-      if (reader) return
-      reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
-      const activeReader = reader
-      const timer = setTimeout(() => {
-        end()
-        show('File import timed out. Try a smaller file.')
-      }, 12000)
-      function end() {
-        clearTimeout(timer)
-        activeReader.terminate()
-        listeners.signal.removeEventListener('abort', end)
-        if (reader === activeReader) reader = null
-      }
-      listeners.signal.addEventListener('abort', end, { once: true })
-      reader.onmessage = ({ data }) => {
-        if (reader !== activeReader) return
-        end()
-        if (data.error) {
-          modal('Could not open RDF', empty(data.error))
+    async function loadRdf(files, add = false) {
+      if (reader || !files.length) return
+      reader = true
+      show('Opening in this tab…')
+      try {
+        if (!add && files.length === 1 && files[0].name.toLowerCase().endsWith('.sophia.json')) {
+          const entries = await readNotebook(files[0])
+          if (!listeners.signal.aborted) {
+            mergeFindings(book, entries)
+            notebook()
+          }
           return
         }
-        if (data.dataset.rows.length > 120000) {
-          show('Choose a file with at most 120,000 statements.')
-          return
-        }
+        const input = await readFiles(files, listeners.signal, add ? { name: localTitle, dataset } : undefined)
+        if (listeners.signal.aborted) return
         dispose()
-        boot(data.dataset, file.name)
+        boot(input.dataset, input.name)
+      } catch (err) {
+        if (!listeners.signal.aborted) show(err.message)
+      } finally {
+        reader = false
       }
-      reader.onerror = () => {
-        if (reader !== activeReader) return
-        end()
-        show('The RDF reader could not start.')
+    }
+    $('second').accept = collection ? '.json,.csv,.tsv' : '.ttl,.nt,.nq,.trig'
+    for (const field of ['file', 'second'])
+      $(field).onchange = (e) => {
+        const files = Array.from(e.target.files)
+        e.target.value = ''
+        void loadRdf(files, field === 'second')
       }
-      file
-        .text()
-        .then((text) => {
-          if (reader === activeReader) activeReader.postMessage({ file: text, format })
-        })
-        .catch((e) => {
-          if (reader !== activeReader) return
-          end()
-          show(e.message)
-        })
-    }
-    $('file').onchange = (e) => {
-      const file = e.target.files[0]
-      if (file) loadRdf(file)
-      e.target.value = ''
-    }
     $('board').onchange = (e) => {
       const file = e.target.files[0]
       if (file) readView(file)
@@ -2035,13 +2031,106 @@ export function showWorkspace(app, data, options) {
       }
     }
 
-    const pairG = [0, 1]
+    const pairG = [0, comparison?.rightStart ?? 1]
     const comparePair = compareGraphs(R)
+    let valuePairs = [],
+      previousValues
+    function values(diff) {
+      if (previousValues !== diff) {
+        valuePairs = changedValues(R, diff)
+        previousValues = diff
+      }
+      if (!valuePairs.length)
+        return (
+          empty(
+            diff.added.length || diff.removed.length
+              ? 'No different values on a common property. Check Added and Removed for properties missing on one side.'
+              : 'The two graphs have the same statements.',
+          ) +
+          (study
+            ? '<div class="valueSides">' +
+              diff.shared
+                .filter(([j]) => key(R[j][1]) === 'dct:date')
+                .flatMap((js) => js.map((j) => side([j])))
+                .join('') +
+              '</div>'
+            : '')
+        )
+      function side(js) {
+        const g = R[js[0]][3]
+        const ref = study?.references[g]
+        return (
+          '<div class="valueSide"><div class="meta">' +
+          mark(g) +
+          h(G[g][0]) +
+          '</div>' +
+          js
+            .slice(0, 12)
+            .map((j) => {
+              const o = R[j][2]
+              return (
+                '<div class="value">' +
+                (lit(o) ? '<span>' + h(cut(v(o), 430)) + '</span>' : go(o)) +
+                ' ' +
+                btn(
+                  'inspect',
+                  j,
+                  study ? 'Inspect' : h(attrs(o)) + ' ↗',
+                  'link',
+                  'Inspect the statement and its exact RDF terms',
+                ) +
+                '</div>'
+              )
+            })
+            .join('') +
+          (js.length > 12
+            ? '<p class="caption">' +
+              num(js.length - 12) +
+              ' more values · all are included when you keep the sets.</p>'
+            : '') +
+          (ref
+            ? '<p>' +
+              h(ref.text) +
+              '</p><a target="_blank" rel="noopener noreferrer" href="' +
+              h(sourceURL(ref.url)) +
+              '">Open source ↗</a>'
+            : '') +
+          '</div>'
+        )
+      }
+      return paged(
+        valuePairs,
+        ({ left, right }, i) => {
+          const [s, p] = R[left[0]]
+          return (
+            '<article class="valuePair glass"><div class="row wrap">' +
+            go(s) +
+            '<span aria-hidden="true"> → </span>' +
+            go(p, verb(p)) +
+            '<div class="spacer"></div>' +
+            btn(
+              'keepValues',
+              state.page * 10 + i,
+              left.length + right.length === 2 ? 'Keep both values' : 'Keep both sets',
+              'primary',
+            ) +
+            '</div><div class="valueSides">' +
+            side(left) +
+            side(right) +
+            '</div></article>'
+          )
+        },
+        10,
+      )
+    }
     function compare() {
       if (G.length < 2)
         return (
           '<h1>Compare graphs</h1>' +
-          empty('Open TriG or N-Quads with at least two graphs to compare their statements.')
+          (canAdd
+            ? '<p>Compare this graph with a second RDF file. Your original files stay on your device.</p>' +
+              btn('addFile', 0, 'Open a second RDF file', 'primary')
+            : empty('Choose two named graphs or open two local RDF files to compare statements.'))
         )
       const select = (k, word) =>
         '<label>' +
@@ -2064,9 +2153,32 @@ export function showWorkspace(app, data, options) {
         '</select></label>'
       const [left, right] = pairG
       const diff = comparePair(left, right)
-      const tab = state.tab in diff ? state.tab : 'added'
+      const tab = state.tab === 'values' || Object.hasOwn(diff, state.tab) ? state.tab : 'added'
       return (
-        '<h1>Compare graphs</h1><p>Compare exact subjects, predicates and objects. Choose which graph to treat as the baseline. The comparison is independent of the sidebar scope.</p><div class="row compare">' +
+        (study
+          ? '<div class="reading-room date-study">' +
+            meta('A letter · three records') +
+            '<h1>' +
+            h(study.title) +
+            '</h1><p>Two pages of the same 1858 paper date one letter differently. Choose <b>Letter 2136</b> to check the editors’ reading.</p>'
+          : '<h1>Compare graphs</h1><p>Compare exact RDF statements in two loaded graphs, independent of the sidebar selection.</p>') +
+        (canAdd ? btn('addFile', 0, 'Add a second file', 'plain') : '') +
+        (comparison && !collection
+          ? '<details class="fileOrigins"><summary>File and graph names</summary><p>Default graphs and repeated graph names get separate local identifiers. Blank nodes stay distinct between files. Export uses these local names.</p>' +
+            G.map(
+              ([name, iri], g) =>
+                '<p><strong>' +
+                h(name) +
+                '</strong> · ' +
+                h(comparison.origins[g].graph || 'default graph') +
+                '<br><code>' +
+                h(iri) +
+                '</code></p>',
+            ).join('') +
+            '</details>'
+          : '') +
+        (comparison ? btn('saveData', 0, 'Export N-Quads', 'plain') : '') +
+        '<div class="row compare">' +
         select(0, 'Baseline') +
         '<span>→</span>' +
         select(1, 'Comparison') +
@@ -2074,20 +2186,32 @@ export function showWorkspace(app, data, options) {
         (left === right
           ? empty('Choose two different graphs.')
           : '<div id="relations">' +
+            btn('tab', 'values', 'Different values', tab === 'values' ? 'chosen' : '') +
             Object.entries({ removed: 'Removed', shared: 'Shared', added: 'Added' })
               .map(([k, name]) => btn('tab', k, name + ' ' + count(diff[k].length), k === tab ? 'chosen' : ''))
               .join('') +
             '</div>' +
             '<div class="caption">' +
-            (tab === 'shared'
-              ? 'Each match appears twice below so you can inspect both sources.'
-              : 'Only in ' + h(G[tab === 'removed' ? left : right][0]) + '.') +
+            (tab === 'values'
+              ? study
+                ? 'Dates and names are normalized. Open the sources to check the wording.'
+                : 'Same subject and property, different sets of values. Either record may have several valid values.'
+              : tab === 'shared'
+                ? 'Each match appears twice below so you can inspect both sources.'
+                : 'Only in ' + h(G[tab === 'removed' ? left : right][0]) + '.') +
             '</div>' +
-            paged(
-              diff[tab],
-              (js) => '<div class="diff ' + tab + '">' + js.map((j) => triple(j)).join('') + '</div>',
-              20,
-            ))
+            (tab === 'values'
+              ? values(diff)
+              : paged(
+                  diff[tab],
+                  (js) => '<div class="diff ' + tab + '">' + js.map((j) => triple(j)).join('') + '</div>',
+                  20,
+                ))) +
+        (study
+          ? '<div class="row wrap studyFoot">' +
+            btn('saveData', 0, 'Download N-Quads', 'plain') +
+            '<span class="caption">Source links and page references travel with each kept value.</span></div></div>'
+          : '')
       )
     }
     listen('change', (e) => {
@@ -2100,13 +2224,17 @@ export function showWorkspace(app, data, options) {
       finish()
       destroy()
       index()
-      sidebar()
+      const onShelf = state.view === 'sources' || (!!study && state.view === 'compare')
+      sidebar(onShelf)
+      $('layout').classList.toggle('library', onShelf)
+      if (collection) $('search').placeholder = onShelf ? 'Filter sources' : 'Search text or IRI'
       const board = state.view === 'canvas'
       $('layout').classList.toggle('canvas', board)
       if (board) inspector()
-      else rail()
+      else if (!onShelf) rail()
       if ($('search').value !== state.q) $('search').value = state.q
       $('main').innerHTML = {
+        sources: () => collectionView(state.shelf, state.q, state.page),
         explore,
         connections,
         sideBySide,
@@ -2161,6 +2289,25 @@ export function showWorkspace(app, data, options) {
         i = Number(id)
       if (!act.startsWith('copy')) $('dialog').close()
       switch (act) {
+        case 'addFile':
+          if (canAdd) $('second').click()
+          break
+        case 'tools':
+          modal(
+            'Explorer tools',
+            '<div class="row wrap">' +
+              (local ? '' : btn('choose', 0, 'Choose graphs', 'plain')) +
+              btn('openRdf', 0, 'Open file', 'plain') +
+              (canAdd ? btn('addFile', 0, 'Add a second file', 'plain') : '') +
+              btn('loadBoard', 0, 'Open view', 'plain') +
+              btn('saveBoard', 0, 'Save view ↓', 'plain') +
+              btn('help', 0, 'About', 'plain') +
+              '</div>',
+          )
+          break
+        case 'keepReadings':
+          keepReadings()
+          break
         case 'reviewTexts':
           visit({ view: 'compareTexts', subject: i, word: '' })
           break
@@ -2170,19 +2317,73 @@ export function showWorkspace(app, data, options) {
         case 'keep':
           keep(id.split(',').map(Number))
           break
-        case 'removeKept':
-          if (!book[i].note || window.confirm('Remove this note and its evidence from the notebook?')) {
-            book.splice(i, 1)
-            $('notebook').textContent = 'Notebook (' + book.length + ')'
+        case 'keepSource':
+          keepRecords([i])
+          break
+        case 'keepPair':
+          keepRecords(state.shelf.selected)
+          notebook()
+          break
+        case 'copyCitation':
+          copy([citation(records[i]), records[i].url].filter(Boolean).join(' '))
+          break
+        case 'keepValues': {
+          const pair = valuePairs[i]
+          if (!pair) break
+          const [s, p] = R[pair.left[0]]
+          const values = (js) =>
+            cut(
+              js
+                .slice(0, 4)
+                .map((j) => cut(label(R[j][2]), 95))
+                .join(', '),
+              220,
+            ) + (js.length > 4 ? '…' : '')
+          const title = label(s) + ' · ' + verb(p) + ' · ' + values(pair.left) + ' ↔ ' + values(pair.right)
+          const js = [...pair.left, ...pair.right]
+          const graphs = pairG.map((g) => G[g][0]).join(' ↔ ')
+          keep(js, undefined, title, graphs)
+          notebook()
+          break
+        }
+        case 'saveData':
+          saveFile(R.map(nq).join('\n') + '\n', 'Sources.nq', 'application/n-quads')
+          break
+        case 'selectSource': {
+          const selected = state.shelf.selected
+          if (!selected.includes(i) && selected.length === 2) {
+            show('Remove a selected title before choosing another.')
+            break
           }
-          notebook()
+          const pos = $('main').scrollTop
+          shelf(
+            { selected: selected.includes(i) ? selected.filter((k) => k !== i) : [...selected, i] },
+            state.page,
+            true,
+          )
+          $('main').scrollTop = pos
           break
-        case 'copyKept':
-          copy(book[i].quads.join('\n'))
+        }
+        case 'allSources':
+          shelf({ comparing: false })
           break
-        case 'exportNotes':
-          notebook()
-          exportNotes()
+        case 'readCandidate':
+          shelf({ selected: id.split(',').map(Number), comparing: true })
+          break
+        case 'readPair':
+          shelf({ comparing: true })
+          break
+        case 'plainReading':
+          shelf({ plain: !state.shelf.plain }, state.page, true)
+          break
+        case 'facet':
+          shelf({ facet: id, item: undefined, listPage: 0 }, 0)
+          break
+        case 'facetItem':
+          shelf({ item: state.shelf.item === i ? undefined : i }, 0)
+          break
+        case 'facetPage':
+          shelf({ listPage: i }, state.page, true)
           break
         case 'drawRows':
           stage(unique(id.split(',').flatMap((j) => [R[j][0], R[j][2]])))
@@ -2216,8 +2417,11 @@ export function showWorkspace(app, data, options) {
           })
           break
         }
+        case 'home':
+          options.choose(false)
+          break
         case 'choose':
-          options.choose()
+          options.choose(true)
           break
         case 'back':
           if (visits.length > 1) {
@@ -2226,7 +2430,8 @@ export function showWorkspace(app, data, options) {
             state = visits.at(-1)
             render()
             restoreScroll()
-          } else if (!local) options.results?.()
+          } else if (local) options.choose(false)
+          else options.results?.()
           break
         case 'forward':
           if (ahead.length) {
@@ -2238,6 +2443,10 @@ export function showWorkspace(app, data, options) {
           }
           break
         case 'view':
+          if (id === 'sources') {
+            visit({ view: 'sources', shelf: { ...state.shelf, comparing: false } })
+            break
+          }
           if (id === 'table' && state.view === 'canvas') {
             visit({ view: 'table', filter: ['canvas'] })
             break
@@ -2337,6 +2546,10 @@ export function showWorkspace(app, data, options) {
     $('about').onclick = about
     $('search').oninput = (e) => {
       const q = e.target.value
+      if (state.view === 'sources') {
+        visit({ view: 'sources', q, shelf: { ...state.shelf, comparing: false } }, !!state.q)
+        return
+      }
       if (!R.length) {
         options.choose()
         return
@@ -2344,7 +2557,6 @@ export function showWorkspace(app, data, options) {
       visit(q ? { view: 'catalog', q, filter: ['search'] } : { view: 'explore' }, state.filter?.[0] === 'search')
     }
     listen('input', (e) => {
-      if (e.target.dataset.note != null) book[Number(e.target.dataset.note)].note = e.target.value
       if (e.target.id === 'intext') {
         state.word = e.target.value
         $('excerpts').innerHTML = excerpts(state.word)
@@ -2360,7 +2572,7 @@ export function showWorkspace(app, data, options) {
       }
     })
     listen('keydown', (e) => {
-      if ($('dialog').open) return
+      if (app.querySelector('dialog[open]')) return
       if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
         e.preventDefault()
         $('search').focus()
@@ -2385,7 +2597,7 @@ export function showWorkspace(app, data, options) {
     history.pushState(state)
     render()
   }
-  boot(data)
+  boot(data, options.localTitle)
   if (options.openFile) $('file').click()
   return () => dispose?.()
 }

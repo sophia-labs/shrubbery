@@ -1,0 +1,55 @@
+import type { LocalInput } from './files.js'
+import type { Dataset } from './source.js'
+
+export const accept = '.nt,.nq,.ttl,.trig,.json,.csv,.tsv'
+const formats = new Map([
+  ['nt', 'application/n-triples'],
+  ['nq', 'application/n-quads'],
+  ['ttl', 'text/turtle'],
+  ['trig', 'application/trig'],
+  ['csv', 'csv'],
+  ['tsv', 'tsv'],
+  ['json', 'json'],
+])
+async function readFile(file: File, signal: AbortSignal, alongside?: LocalInput): Promise<Dataset> {
+  const format = formats.get(file.name.split('.').pop()?.toLowerCase() || '')
+  if (!format || file.size > 16000000)
+    throw Error('Choose a Turtle, TriG, N-Quads, N-Triples, CSL JSON, CSV or TSV file up to 16 MB.')
+  const text = await file.text()
+  signal.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
+    const timer = setTimeout(() => end('File import timed out. Try a smaller file.'), 12000)
+    const cancel = () => end('Cancelled')
+    function end(message?: string) {
+      clearTimeout(timer)
+      reader.terminate()
+      signal.removeEventListener('abort', cancel)
+      if (message) reject(Error(message))
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    reader.onmessage = ({ data }) => {
+      if (data.error) return end(data.error)
+      if (!data.dataset?.rows?.length) return end('The file has no statements.')
+      if (data.dataset.rows.length > 120000) return end('Choose a file with at most 120,000 statements.')
+      end()
+      resolve(data.dataset)
+    }
+    reader.onerror = () => end('The file reader could not start.')
+    try {
+      reader.postMessage({ file: text, format, alongside, name: file.name })
+    } catch {
+      end('Could not send the files to the local reader. Try a smaller selection.')
+    }
+  })
+}
+export async function readFiles(files: File[], signal: AbortSignal, first?: LocalInput): Promise<LocalInput> {
+  if (!files.length || files.length + (first ? 1 : 0) > 2) throw Error('Choose one or two files.')
+  let result = first
+  for (const file of files) {
+    const dataset = await readFile(file, signal, result)
+    signal.throwIfAborted()
+    result = { dataset, name: result ? result.name + ' ↔ ' + file.name : file.name }
+  }
+  return result!
+}

@@ -19,6 +19,7 @@ import type { ShrubberyContract } from '@shrubbery/nucleus'
 /** What the shell hands a mounted extension route. */
 export interface ShellExtensionRouteContext {
   readonly url: URL
+  readonly notebookWorkspace?: import('./notebook-links.js').NotebookWorkspace
   /** The route's `?graph=`, else the shell's current workspace ('' when there is none). */
   readonly graphId: string
   /** The cell contract the shell booted with; null where the shell has none (a signed-out hosted page). */

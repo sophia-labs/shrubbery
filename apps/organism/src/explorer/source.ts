@@ -24,6 +24,9 @@ export interface Dataset {
   rows: Quad[]
   graphs: Layer[]
   partial?: string
+  comparison?: import('./files.js').FilePair
+  study?: { title: string; references: import('./notebook.js').Reference[] }
+  collection?: import('./collection.js').Collection
 }
 
 // Old loopback cells return serialized RDF terms. New cells use W3C results JSON.
@@ -151,7 +154,7 @@ export async function loadLayers(
       )
         throw error
       pageSize = 2500
-      continue
+      page = await read(query, Math.min(pageSize, limit - rows.length), cursor)
     }
     signal.throwIfAborted()
     append(page.results.bindings)

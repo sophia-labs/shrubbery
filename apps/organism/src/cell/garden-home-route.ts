@@ -21,6 +21,8 @@ export interface OrganismGardenHomeSnapshot {
 
 export interface OrganismGardenHomeService {
   load(): Promise<OrganismGardenHomeSnapshot>
+  exploreHref?(workspace: MnWorkspaceSummary): string
+  readonly readerHref?: string
   openGraph(workspace: MnWorkspaceSummary): void | Promise<void>
   manageAccess?(workspace: MnWorkspaceSummary): void | Promise<void>
   create?(): void | Promise<void>
@@ -117,6 +119,8 @@ export function mountGardenHomeRoute(
         style="width:100%;min-height:100%;"
         .account=${snapshot.account}
         .workspaces=${snapshot.workspaces}
+        .exploreHref=${service.exploreHref}
+        .readerHref=${service.readerHref}
         .status=${status}
         .error=${error}
         .busyGraphId=${busyGraphId || null}

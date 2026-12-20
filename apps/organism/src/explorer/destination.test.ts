@@ -1,0 +1,158 @@
+import { describe, expect, it, vi } from 'vitest'
+import { gardenDestination, previewDocument } from './destination.js'
+import { notebookLink } from '../cell/notebook-links.js'
+import { type Finding } from './notebook.js'
+
+const entry: Finding = {
+  title: 'Witnesses',
+  dataset: 'edition',
+  scope: 'Two copies',
+  partial: 'Excerpt',
+  quads: ['<urn:s> <urn:p> "𐎀" <urn:a> .', '<urn:s> <urn:p> "other" <urn:b> .'],
+  references: [{ citation: 'A · p. 2', url: 'https://example.org/?source=1', text: '𐎀\nΔ · <img src=x>' }],
+  note: 'Second impression?',
+}
+function fixture(
+  api: 'legacy' | 'current' = 'current',
+  mutate: (reply: Record<string, unknown>, name: string) => void = () => {},
+  fragment = false,
+) {
+  let json = ''
+  let current = true
+  const callTool = vi.fn(async (name: string, args: Readonly<Record<string, unknown>>) => {
+    let reply: Record<string, unknown>
+    if (name === 'create_document_once') {
+      json = JSON.stringify({ tiptapJson: args.tiptapJson })
+      reply = {
+        success: true,
+        outcome: 'created',
+        graphId: args.graph_id,
+        documentId: args.document_id,
+        revision: 1,
+        durabilityChecked: true,
+        durability: 'published',
+      }
+    } else {
+      if (name !== 'read_document') throw Error('Unexpected tool')
+      const chars = Array.from(json)
+      const offset = Number(args.offset)
+      const end = fragment && !offset ? chars.indexOf('𐎀') + 1 : chars.length
+      const complete = end === chars.length
+      reply = {
+        title: 'Finding',
+        format: 'json',
+        revision: 1,
+        fragment: !!offset || !complete,
+        offset,
+        complete,
+        content: chars.slice(offset, end).join(''),
+        ...(api === 'legacy'
+          ? { graph_id: args.graphId, document_id: args.documentId, nextOffset: complete ? null : end }
+          : { graphId: args.graphId, documentId: args.documentId, nextCursor: complete ? null : String(end) }),
+      }
+    }
+    mutate(reply, name)
+    return reply
+  })
+  const workspace = {
+    writable: true,
+    graphId: 'notes',
+    label: 'My notes',
+    documentHref: (id: string) => '/g/notes?owner=user%3Aexample&explorerDocument=' + id,
+    isCurrent: () => current,
+  }
+  const destination = gardenDestination({ callTool }, workspace)
+  return {
+    destination,
+    callTool,
+    end: () => {
+      current = false
+    },
+  }
+}
+describe('Explicit Garden document creation', () => {
+  it.each(['legacy', 'current'] as const)(
+    'preserves the preview in %s readbacks, even across a non-BMP page boundary',
+    async (api) => {
+      const { destination, callTool } = fixture(api, undefined, true)
+      const preview = destination.preview([entry])
+      expect(preview).toContain('Second impression?')
+      expect(preview).toContain(entry.quads.join('\n'))
+      expect(callTool).not.toHaveBeenCalled()
+      const result = await destination.create([entry], 'Finding')
+      expect(result.published).toBe(true)
+      expect(callTool.mock.calls.map(([k]) => k)).toEqual([
+        'create_document_once',
+        'read_document',
+        'read_document',
+      ])
+      const write = callTool.mock.calls[0][1]
+      expect(write.graph_id).toBe('notes')
+      expect(result.href).toBe('/g/notes?owner=user%3Aexample&explorerDocument=' + write.document_id)
+      const blocks = (write.tiptapJson as { content: { type: string; content: { text: string }[] }[] }).content
+      expect(blocks.map((b) => b.content[0].text).join('\n\n')).toBe(preview)
+      expect(blocks.at(-1)?.type).toBe('codeBlock')
+    },
+  )
+  it.each([
+    'title',
+    'graphId',
+    'documentId',
+    'offset',
+    'revision',
+    'format',
+    'nextCursor',
+    'content',
+    'complete',
+    'graph_id',
+    'document_id',
+  ])('rejects a mismatched %s without retrying the write', async (key) => {
+    const { destination, callTool } = fixture('current', (value, name) => {
+      if (name === 'read_document') value[key] = 'wrong'
+    })
+    await expect(destination.create([entry], 'Finding')).rejects.toThrow(/verify/)
+    expect(callTool.mock.calls.map(([name]) => name)).toEqual(['create_document_once', 'read_document'])
+  })
+  it('refuses a saved reply whose text was changed', async () => {
+    const { destination } = fixture('current', (value, name) => {
+      if (name === 'read_document') value.content = String(value.content).replace('Second', 'Third')
+    })
+    await expect(destination.create([entry], 'Finding')).rejects.toThrow(/verify/)
+  })
+  it('never equates checking contents with storage confirmation', async () => {
+    const { destination } = fixture('current', (value) => {
+      value.durability = 'pending'
+      value.durabilityChecked = false
+    })
+    expect((await destination.create([entry], 'Finding')).published).toBe(false)
+  })
+  it('fails closed on a changed account, a duplicate request or an ambiguous receipt', async () => {
+    const { destination, callTool, end } = fixture('current', (value) => {
+      value.outcome = 'exists'
+    })
+    const first = destination.create([entry], 'Finding')
+    await expect(destination.create([entry], 'Finding')).rejects.toThrow(/already/)
+    await expect(first).rejects.toThrow(/verify/)
+    end()
+    await expect(destination.create([entry], 'Finding')).rejects.toThrow(/changed/)
+    expect(callTool).toHaveBeenCalledTimes(1)
+  })
+  it('bounds a preview before sending a request', async () => {
+    const { destination, callTool } = fixture()
+    await expect(destination.create([{ ...entry, note: 'x'.repeat(90001) }], 'Finding')).rejects.toThrow(/large/)
+    expect(previewDocument([entry])).toContain('A · p. 2')
+    expect(callTool).not.toHaveBeenCalled()
+  })
+  it('opens known notes once in the selected workspace', () => {
+    const id = 'note-' + crypto.randomUUID()
+    const url = new URL('https://example.org/g/research?explorerDocument=' + id)
+    const once = notebookLink(url, 'research')!
+    expect(once('other', [{ id }])).toBeNull()
+    expect(once('research', [])).toBeNull()
+    expect(once('research', [{ id }])).toBe(id)
+    expect(once('research', [{ id }])).toBeNull()
+    expect(notebookLink(url, 'other')).toBeNull()
+    url.searchParams.set('explorerDocument', '../../elsewhere')
+    expect(notebookLink(url, 'research')).toBeNull()
+  })
+})

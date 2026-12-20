@@ -377,7 +377,28 @@ export class MnGardenHome extends SkinAware(LitElement) {
 
     .access:hover:not(:disabled) { border-color: var(--mn-color-border-accent, #89a996); background: var(--mn-color-surface-accent, #edf6ef); color: var(--mn-color-text-accent-strong, #2d6a4f); }
 
-    .graph-actions { display: flex; align-items: flex-start; }
+    .graph-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--mn-space-2, 0.5rem); }
+    .explore {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 32px;
+      padding: 5px 9px;
+      font-size: var(--mn-text-sm, 0.8125rem);
+      font-weight: 600;
+      color: var(--mn-color-text-accent-strong, #2d6a4f);
+      text-decoration: none;
+      background: color-mix(in srgb, currentColor 6%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+      border-radius: var(--mn-radius-control, 7px);
+    }
+    .explore:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+    .explore:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .reader {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 8%, transparent), transparent),
+        var(--mn-color-surface-raised, #fffef9);
+    }
     .access { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; }
 
     /* A workspace saved here that the cloud refused or has not confirmed: why, then Retry and Discard. */
@@ -483,6 +504,8 @@ export class MnGardenHome extends SkinAware(LitElement) {
   `
 
   @property({ attribute: false }) account: MnGardenHomeAccount | null = null
+  @property({ attribute: false }) exploreHref?: (workspace: MnWorkspaceSummary) => string
+  @property({ attribute: false }) readerHref?: string
   @property({ attribute: false }) workspaces: readonly MnWorkspaceSummary[] = []
   @property({ type: String }) status: MnGardenHomeStatus = 'idle'
   @property({ type: String }) error: string | null = null
@@ -589,6 +612,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
     const time = relativeTime(workspace.lastOpenedAt)
     const busy = this.busyGraphId === workspaceKey(workspace)
     const disabled = Boolean(workspace.disabled) || Boolean(workspace.localCreation) || busy
+    const explorer = !disabled && this.exploreHref?.(workspace)
     const shared = workspace.role !== 'owner' ? workspace.ownerName?.trim() || '' : ''
     return html`
       <li>
@@ -621,6 +645,9 @@ export class MnGardenHome extends SkinAware(LitElement) {
             ` : nothing}
           </div>
           <div class="graph-actions">
+            ${explorer ? html`<a class="explore" href=${explorer} aria-label=${t('Explore') + ' ' + title}>
+              ${icon('network', { size: 14 })}<span>${t('Explore')}</span>
+            </a>` : nothing}
             ${workspace.role === 'owner' ? html`<button
               class="access"
               type="button"
@@ -745,6 +772,22 @@ export class MnGardenHome extends SkinAware(LitElement) {
     `
   }
 
+  private renderReader() {
+    if (!this.readerHref) return nothing
+    return html`
+      <section aria-labelledby="garden-reader-heading">
+        <div class="section-heading"><h2 id="garden-reader-heading">${t('Explore a file')}</h2></div>
+        <div class="side-card reader">
+          <p>${t('Compare sources from Zotero, a spreadsheet or RDF in your browser. This leaves your workspaces untouched.')}</p>
+          <div class="reader-actions">
+            <a class="explore" href=${this.readerHref}>${icon('book-open', { size: 14 })}${t('Open a file')}</a>
+            <a class="explore" href=${this.readerHref + '?example=hamlet'}>${t('Try an example')}</a>
+          </div>
+        </div>
+      </section>
+    `
+  }
+
   private renderOnboarding() {
     if (!this.onboardingAvailable) return nothing
     const starting = this.onboardingStatus === 'creating'
@@ -826,6 +869,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
                   <aside class="column" aria-label=${t('Garden account actions')}>
                     ${this.renderOnboarding()}
                     ${this.renderCreate()}
+                    ${this.renderReader()}
                   </aside>
                 </div>
               `}
