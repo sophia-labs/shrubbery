@@ -113,3 +113,26 @@ describe('reading in Explorer', () => {
     }
   })
 })
+
+it('keeps the command as run when the editor changes before Keep', async () => {
+  const { app, book, click, close } = await openStudy()
+  try {
+    click('view', 'query')
+    const area = app.querySelector<HTMLTextAreaElement>('#query')!
+    const original = 'ASK { GRAPH ?g { ?s ?p ?o } }'
+    area.value = original
+    click('run')
+    await vi.waitFor(() => expect(app.querySelector('#results')?.textContent).toContain('true'))
+    area.value = 'ASK { GRAPH ?g { ?s <urn:new> ?o } }'
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(app.querySelector<HTMLElement>('#queryEdited')?.hidden).toBe(false)
+    click('keepAnswer')
+    expect(book).toHaveLength(1)
+    expect(book[0]).toMatchObject({ run: { text: original }, quads: [] })
+    expect(app.querySelector('.notebook')?.textContent).toContain(original)
+    expect(app.querySelector('.notebook [data-act=checkEvidence]')).toBeNull()
+    expect(app.querySelector('.notebook [data-act=saveAnswer]')).toBeTruthy()
+  } finally {
+    close()
+  }
+})

@@ -112,7 +112,7 @@ export default defineConfig({
       // deliberately NOT part of the production build.
       input: {
         main: resolve(__dir, 'index.html'),
-        try: resolve(__dir,'try/index.html'),
+        try: resolve(__dir, 'try/index.html'),
         observatory: resolve(__dir, 'observatory.html'),
       },
     },

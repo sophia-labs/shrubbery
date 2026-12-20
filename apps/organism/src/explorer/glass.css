@@ -902,7 +902,8 @@ dialog .primary {
   }
 }
 @media (max-width: 420px) {
-  .home-top .eyebrow .glyph {
+  .home-top .eyebrow .glyph,
+  .homeWide {
     display: none;
   }
   .home-top .eyebrow {
@@ -920,6 +921,26 @@ dialog .primary {
   }
   .bucket {
     gap: 5px;
+  }
+  .bucket > span:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    line-height: 1.25;
+    padding: 5px 0;
+  }
+  .dirShortcuts:has(.soft:nth-of-type(5)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dirShortcuts:has(.soft:nth-of-type(5)) > span {
+    grid-column: 1 / -1;
+  }
+  .dirShortcuts:has(.soft:nth-of-type(5)) .soft {
+    justify-content: center;
+    padding-inline: 3px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .tools nav {
     overflow: auto;
@@ -1569,4 +1590,110 @@ dialog .primary {
 .evidence-report small {
   display: block;
   font-weight: 600;
+}
+.dirShortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 0;
+}
+.dirShortcuts > span {
+  font-weight: 550;
+  font-size: 13px;
+  color: var(--muted);
+  margin-right: 6px;
+}
+.dirShortcuts .soft {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 32px;
+}
+.directory {
+  width: min(740px, 94vw);
+}
+.directory summary,
+.directory li {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.directory details {
+  margin-bottom: 14px;
+}
+.dirFilter {
+  margin: 12px 0;
+}
+.dirFilter input {
+  width: 100%;
+  min-width: min(215px, 100%);
+  font-size: 16px;
+}
+.dirFilter select {
+  background: var(--solid);
+  border: 1px solid var(--line);
+  padding: 10px 8px;
+  color: var(--ink);
+  border-radius: 10px;
+  min-width: 0;
+  max-width: 44%;
+}
+.records {
+  margin-top: 10px;
+}
+.directoryItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 13px 9px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.42;
+}
+.directoryItem:hover {
+  background: var(--aqua);
+}
+.directoryItem > :not([aria-hidden]) {
+  grid-column: 1;
+}
+.directoryItem strong {
+  font-weight: 580;
+}
+.directoryItem small,
+.directoryItem span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.directoryItem span[aria-hidden] {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  color: var(--green);
+  font-size: 17px;
+}
+@media (max-width: 560px) {
+  .dirFilter select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .dirFilter input {
+    flex-basis: 100%;
+  }
+  .dirShortcuts > span {
+    width: 100%;
+    padding-left: 3px;
+  }
+  .dirShortcuts .soft {
+    min-height: 37px;
+  }
+  .directory {
+    padding: 16px;
+  }
 }

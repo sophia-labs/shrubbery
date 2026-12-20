@@ -1,3 +1,6 @@
+import { sections, showDirectory } from './directory.ts'
+import { labelFields } from './source.ts'
+import { recordQuery } from './query-record.ts'
 import { shortest } from './routes.ts'
 import { routeOptions, routePanel } from './route-panel.ts'
 import { linkedTexts, excerpt } from './passages.ts'
@@ -539,7 +542,31 @@ export function showWorkspace(app, data, options) {
     const sourceButton = (j) =>
       btn('inspect', j, mark(R[j][3]) + h(cut(G[R[j][3]][0], 35)) + ' ↗', 'stamp', 'Inspect exact statement')
     const overview = (p) => btn('connect', p, h(verb(p)), 'link', v(p))
+    const directoryReturns = new WeakMap()
+    let directories = []
+    function showRecords(section) {
+      const names = new Set(labelFields.map((p) => idByIRI.get(p)).filter((p) => p != null))
+      const subjects = new Set()
+      for (const kind of section.types) {
+        for (const j of list(byT, idByIRI.get(kind))) if (T[R[j][0]][0] === 'i') subjects.add(R[j][0])
+      }
+      const items = [...subjects].map((s) => ({
+        id: v(s),
+        title: label(s),
+        types: types(s)
+          .map(v)
+          .filter((type) => section.types.includes(type)),
+        aliases: out(s)
+          .filter((j) => names.has(R[j][1]) && lit(R[j][2]))
+          .map((j) => v(R[j][2])),
+      }))
+      showDirectory(app, section, { items, partial: !!partial }, (id, reopen) => {
+        directoryReturns.set(state, reopen)
+        visit({ view: 'resource', subject: idByIRI.get(id) })
+      })
+    }
     function explore() {
+      directories = sections([...byT.keys()].filter((i) => T[i][0] === 'i').map(v))
       const pairs = [...byP]
         .map(([p, rows]) => {
           const objects = new Set(),
@@ -564,6 +591,13 @@ export function showWorkspace(app, data, options) {
         btn('browse', 'classes', 'Browse classes', 'plain') +
         btn('browse', 'properties', 'All predicates', 'plain') +
         '</div>' +
+        (directories.length
+          ? '<div class="dirShortcuts"><span>Browse records</span>' +
+            directories
+              .map((section, index) => btn('directory', index, h(section.name), 'soft', section.types.join('\n')))
+              .join('') +
+            '</div>'
+          : '') +
         (pairs.length
           ? '<label class="narrow">Filter relationships<input id="relfilter" type="search" autocomplete="off" placeholder="Words or IRI"></label><div id="relrows">' +
             pairs
@@ -885,7 +919,7 @@ export function showWorkspace(app, data, options) {
         '</div>'
       )
     }
-    function keep(js, references, headline, scope = scopeTitle()) {
+    function keep(js, references, headline, scope = scopeTitle(), method = '') {
       const cited = study ?? correspondence
       if (!references && cited) references = unique(js.map((j) => R[j][3])).map((g) => cited.references[g])
       const lookup = js.map((j) => nq(R[j]))
@@ -897,14 +931,20 @@ export function showWorkspace(app, data, options) {
             return cut(label(s), 56) + ' → ' + verb(p) + ' → ' + cut(label(o), 68)
           })
           .join('\n')
-      if (book.some((entry) => entry.quads.join('\n') === lookup.join('\n') && entry.dataset === P.title)) {
+      const context = (originsNote(dataset, js) || scope) + (method ? ' · ' + method : '')
+      const key = lookup.join('\n')
+      if (
+        book.some(
+          (entry) => entry.quads.join('\n') === key && entry.dataset === P.title && entry.scope === context,
+        )
+      ) {
         show('Already in your notebook')
         return
       }
       book.push({
         dataset: P.title,
         title,
-        scope: originsNote(dataset, js) || scope,
+        scope: context,
         partial: partial || '',
         quads: lookup,
         note: '',
@@ -1128,7 +1168,22 @@ export function showWorkspace(app, data, options) {
         parts.push(arrow + verb(p) + arrow + cut(label(next), 80))
       }
       if (!draw) {
-        keep(js, undefined, parts.join(''))
+        const { via, forward } = state.journey
+        const links =
+          via === 'any'
+            ? 'all links except types and annotation motivations'
+            : via === 'mail'
+              ? 'senders and recipients only'
+              : nt(Number(via))
+        const method =
+          'Shortest path · ' +
+          (forward ? 'follow arrows' : 'either direction') +
+          ' · ' +
+          links +
+          ' · up to five steps in ' +
+          num(active.length) +
+          ' statements'
+        keep(js, undefined, parts.join(''), scopeTitle(), method)
         notebook()
         return
       }
@@ -1402,9 +1457,9 @@ export function showWorkspace(app, data, options) {
       return (
         '<h1>SPARQL</h1><p>Read-only SELECT or ASK. ' +
         (local
-          ? 'Runs on this file only.'
-          : 'Runs live against this workspace, independently of the selected graphs. Only the first 100 rows are shown.') +
-        ' GRAPH ?g selects named graphs only.</p><div class="row wrap">' +
+          ? 'Runs on all the loaded data in this tab.'
+          : 'Runs live against this workspace, independently of the selected graphs.') +
+        ' GRAPH ?g selects named graphs. Up to 100 rows are shown.</p><div class="row wrap">' +
         Object.entries({
           ...(templates.default ? { default: 'Default graph' } : {}),
           graphs: 'Named graphs',
@@ -1431,10 +1486,48 @@ export function showWorkspace(app, data, options) {
       }
       return h(t.value) + ' ' + tag(t['xml:lang'] ? '@' + t['xml:lang'] : short(t.datatype || t.type))
     }
-    function finish() {
+    // Reuse the parsed index while editing a query on the same local data.
+    // Navigation, timeout, failure and Stop discard it. Never cache live answers across visits.
+    let localIndex = null
+    let observed = null
+    function finish(release = true) {
       clearTimeout(runTimer)
-      if (job) job.terminate()
+      if (release) {
+        localIndex?.terminate()
+        localIndex = null
+      }
       job = null
+      observed = null
+    }
+    function noticeEdit() {
+      if (observed && $('queryEdited')) $('queryEdited').hidden = observed.text === $('query').value
+    }
+    function keepAnswer() {
+      if (!observed) return
+      const {
+        text,
+        at,
+        data: { answer, total, truncated },
+      } = observed
+      try {
+        const entry = recordQuery(text, P.title, local, answer, total, !!truncated, at)
+        if (
+          !book.some(
+            (f) =>
+              f.run &&
+              f.scope === entry.scope &&
+              f.run.text === text &&
+              f.run.result === entry.run.result &&
+              f.dataset === P.title,
+          )
+        ) {
+          book.push(entry)
+          notebookChanged(book)
+        }
+        notebook()
+      } catch (e) {
+        show(e.message)
+      }
     }
     function run() {
       if (job) {
@@ -1443,22 +1536,30 @@ export function showWorkspace(app, data, options) {
         return
       }
       const results = $('results')
+      const text = $('query').value
+      observed = null
       results.innerHTML =
         '<p>Querying ' + (local ? 'local file' : 'workspace') + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
+      const warm = !!localIndex
       const current = local
-        ? new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
-        : { terminate() {} }
+        ? (localIndex ??= new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' }))
+        : {}
       job = current
       job.onmessage = ({ data }) => {
         if (job !== current || listeners.signal.aborted) return
-        finish()
+        finish(!!data.error)
         if (data.error) {
           results.textContent = data.error
           return
         }
         const { answer, total } = data
+        observed = { text, at: new Date().toISOString(), data }
+        const kept =
+          '<p class="caption" id="queryEdited" hidden>The editor has changed. Keep saves the previous query with the answer below.</p>' +
+          btn('keepAnswer', 0, 'Keep query and answer', 'plain')
         if ('boolean' in answer) {
-          results.textContent = String(answer.boolean)
+          results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong></p>'
+          noticeEdit()
           return
         }
         const cols = answer.head.vars,
@@ -1473,6 +1574,7 @@ export function showWorkspace(app, data, options) {
             .filter((i) => i != null),
         ).slice(0, 15)
         results.innerHTML =
+          kept +
           (data.truncated ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
           (latestQuery.length
             ? btn('plotQuery', 0, 'Graph first ' + latestQuery.length + ' resources', 'primary')
@@ -1489,14 +1591,16 @@ export function showWorkspace(app, data, options) {
             .map((row) => '<tr>' + cols.map((c) => '<td>' + answerCell(row[c]) + '</td>').join('') + '</tr>')
             .join('') +
           '</tbody></table></div>'
+        noticeEdit()
       }
       job.onerror = (e) => {
+        if (job !== current || listeners.signal.aborted) return
         finish()
         results.textContent = e.message || 'The local query worker could not start.'
       }
       if (!local) {
         options
-          .read($('query').value, 100)
+          .read(text, 100)
           .then((answer) =>
             current.onmessage({
               data: {
@@ -1507,7 +1611,7 @@ export function showWorkspace(app, data, options) {
             }),
           )
           .catch((e) => current.onmessage({ data: { error: String(e) } }))
-      } else job.postMessage({ text: $('query').value, nquads: R.map(nq).join('\n') + '\n', size: R.length })
+      } else job.postMessage(warm ? { text } : { text, nquads: R.map(nq).join('\n') + '\n', size: R.length })
       runTimer = setTimeout(() => {
         finish()
         results.textContent = 'Query stopped after 16 seconds. Try a narrower pattern.'
@@ -2568,6 +2672,8 @@ export function showWorkspace(app, data, options) {
             state = visits.at(-1)
             render()
             restoreScroll()
+            directoryReturns.get(state)?.()
+            directoryReturns.delete(state)
           } else if (local) options.choose(false)
           else options.results?.()
           break
@@ -2623,6 +2729,9 @@ export function showWorkspace(app, data, options) {
             view: state.view === 'resource' ? 'resource' : 'explore',
           })
           break
+        case 'directory':
+          showRecords(directories[i])
+          break
         case 'go':
           visit({ view: 'resource', subject: i, scope: termSet.has(i) ? state.scope : -1 })
           break
@@ -2660,6 +2769,9 @@ export function showWorkspace(app, data, options) {
           break
         case 'copyQuad':
           copy(nq(R[i]))
+          break
+        case 'keepAnswer':
+          keepAnswer()
           break
         case 'queryHere':
           draft = termQuery(i)
@@ -2707,7 +2819,10 @@ export function showWorkspace(app, data, options) {
         state.word = e.target.value
         $('excerpts').innerHTML = excerpts(state.word)
       }
-      if (e.target.id === 'query') draft = e.target.value
+      if (e.target.id === 'query') {
+        draft = e.target.value
+        noticeEdit()
+      }
       if (e.target.id === 'relfilter') {
         const q = fold(e.target.value.trim())
         state.relationText = e.target.value

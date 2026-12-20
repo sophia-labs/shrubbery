@@ -47,7 +47,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     '<div class="desk">' +
     '<div class="home-top"><span class="eyebrow">' +
     icon(live ? 'layers' : 'eye') +
-    (live ? 'Workspace · Read-only browsing' : 'Local to this tab') +
+    (live ? '<span>Read-only<span class="homeWide"> browsing</span></span>' : 'Local to this tab') +
     '</span>' +
     '<div class="spacer"></div><button class="soft" id="homeNotebook">' +
     icon('book') +
@@ -65,7 +65,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
       ? '<section class="lookup">' +
         '<div class="entry-actions">' +
         icon('search') +
-        '<input type="search" autocomplete="off" maxlength="320" aria-label="Find a resource or passage" placeholder="Search for a name, title, or passage"><kbd>/</kbd><button class="primary" id="find" disabled>Search</button></div>' +
+        '<input type="search" autocomplete="off" maxlength="320" aria-label="Find a resource or passage" placeholder="Name, title or text"><kbd>/</kbd><button class="primary" id="find" disabled>Search</button></div>' +
         '<details id="scopes"><summary>Choose graphs</summary><div class="scope-controls"><div class="row wrap">' +
         '<button class="plain" id="preferred">Data and types</button><button class="plain" id="docLayers" hidden>Documents</button><button class="plain" id="all">All</button><button class="plain" id="none">None</button>' +
         '<input type="search" id="filter" placeholder="Filter graph names" aria-label="Filter named graphs"></div>' +
@@ -77,7 +77,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     '<div id="result" class="glass" hidden><div class="row wrap"><h2></h2><div class="spacer"></div><button class="plain" id="fullText" hidden>Search all text and IRIs</button><button class="plain" id="dismiss">Close ×</button></div><div class="matches"></div></div>' +
     '<div class="recent" hidden></div>' +
     (live
-      ? '<div class="widgets">' +
+      ? '<div id="directories" class="dirShortcuts" hidden></div><div class="widgets">' +
         '<section class="glass inventory"><div class="row wrap"><h2>In this collection</h2><div class="spacer"></div><div class="switch" role="group" aria-label="Browse by">' +
         '<button data-kind="types" aria-pressed="true">Types</button><button data-kind="links" aria-pressed="false">Relationships</button><button data-kind="graphs" aria-pressed="false">Graphs</button>' +
         '</div></div><div id="buckets" aria-live="polite"></div><div class="inventory-foot"><span class="caption"></span><div class="spacer"></div><button id="fresh" title="Refresh graph names and summary" aria-label="Refresh graph names and summary" disabled>↻</button><button id="prevBucket" aria-label="Previous group">←</button><button id="nextBucket" aria-label="Next group">→</button></div></section>' +

@@ -1,3 +1,4 @@
+import { evidenceBlocks, parseRun, type RecordedQuery } from './query-record.js'
 import { report } from './evidence.js'
 import { readFiles } from './inputs.js'
 import type { Dataset } from './source.js'
@@ -11,6 +12,7 @@ export interface Finding {
   quads: string[]
   note: string
   references?: Reference[]
+  run?: RecordedQuery
 }
 export interface Destination {
   label: string
@@ -18,6 +20,7 @@ export interface Destination {
   create: (entries: Finding[], title: string) => Promise<{ href: string; title: string; published: boolean }>
 }
 const VERSION = 'sophia.notebook/1'
+const WITH_RUNS = 'sophia.notebook/2'
 const maxSize = 16_000_000
 const pageSize = 12
 const maxReferences = 128
@@ -71,7 +74,8 @@ function checkReferences(value: Finding) {
 }
 export function pack(entries: Finding[]) {
   entries.forEach(checkReferences)
-  const s = JSON.stringify({ format: VERSION, entries }, null, 2)
+  const format = entries.some((entry) => !!entry.run) ? WITH_RUNS : VERSION
+  const s = JSON.stringify({ format, entries }, null, 2)
   if (new Blob([s]).size > maxSize)
     throw Error('This notebook exceeds 16 MB. Download the text or keep fewer findings.')
   return s
@@ -83,10 +87,15 @@ export async function readNotebook(file: File) {
 export function unpack(s: string): Finding[] {
   if (new Blob([s]).size > maxSize) throw Error('Choose a notebook under 16 MB.')
   const data = JSON.parse(s)
-  if (data?.format !== VERSION || !Array.isArray(data.entries) || !data.entries.length)
+  if (
+    (data?.format !== VERSION && data?.format !== WITH_RUNS) ||
+    !Array.isArray(data.entries) ||
+    !data.entries.length
+  )
     throw Error('Choose a notebook saved by Sophia Explorer.')
   return data.entries.map((value: Finding) => {
-    if (!value || !Array.isArray(value.quads) || !value.quads.length)
+    const run = data.format === WITH_RUNS && value?.run ? parseRun(value.run) : undefined
+    if (!value || !Array.isArray(value.quads) || (run ? value.quads.length !== 0 : !value.quads.length))
       throw Error('A finding has no recorded evidence.')
     checkReferences(value)
     const references = value.references?.map((r) => ({
@@ -102,13 +111,14 @@ export function unpack(s: string): Finding[] {
       quads: value.quads.map(field),
       note: field(value.note),
       ...(references ? { references } : {}),
+      ...(run ? { run } : {}),
     }
   })
 }
 export function mergeFindings(book: Finding[], incoming: Finding[]) {
   // Reopening a file must not silently replace a local annotation.
   const key = (f: Finding) =>
-    JSON.stringify([f.dataset, f.title, f.scope, f.partial, f.quads, f.note, f.references])
+    JSON.stringify([f.dataset, f.title, f.scope, f.partial, f.quads, f.note, f.references, f.run])
   const existing = new Set(book.map(key))
   let added = 0
   for (const entry of incoming) {
@@ -130,8 +140,7 @@ export function plainNotes(entries: Finding[]) {
         ...(e.references || []).map((r) => [r.citation, r.url, r.text].filter(Boolean).join('\n')),
         'Notes',
         e.note,
-        'Evidence (N-Quads)',
-        e.quads.join('\n'),
+        ...evidenceBlocks(e).flat(),
       ].join('\n'),
     )
     .join('\n\n')
@@ -167,14 +176,17 @@ export function markdownNotes(entries: Finding[]) {
         }
         if (f.note) parts.push('**Note**\n\n' + prose(f.note))
         // Indentation keeps arbitrary quotes and fence sequences inside a literal block.
-        parts.push(
-          '**Evidence (N-Quads)**\n\n' +
-            f.quads
-              .join('\n')
-              .split(/\r\n?|\n/)
-              .map((line) => '    ' + line)
-              .join('\n'),
-        )
+        for (const [heading, body] of evidenceBlocks(f)) {
+          parts.push(
+            '**' +
+              heading +
+              '**\n\n' +
+              body
+                .split(/\r\n?|\n/)
+                .map((line) => '    ' + line)
+                .join('\n'),
+          )
+        }
         return parts.join('\n\n')
       })
       .join('\n\n') +
@@ -277,16 +289,26 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
                 '">' +
                 h(entry.note) +
                 '</textarea>' +
-                '<details><summary>Evidence · ' +
-                entry.quads.length +
-                '</summary><pre>' +
-                h(entry.quads.join('\n')) +
-                '</pre></details>' +
-                '<div class="row wrap evidence">' +
-                (options.loaded ? button('checkEvidence', 'Check against loaded data') : '') +
-                (options.openEvidence ? button('openEvidence', 'Explore these statements') : '') +
-                button('saveKept', 'N-Quads ↓') +
-                button('copyKept', 'Copy N-Quads') +
+                (entry.run
+                  ? '<details><summary>Query and displayed result</summary><pre>' +
+                    h(entry.run.text) +
+                    '</pre><pre>' +
+                    h(entry.run.result) +
+                    '</pre></details>' +
+                    '<div class="row wrap evidence">' +
+                    button('copyRequest', 'Copy query') +
+                    button('saveRequest', 'Query .rq ↓') +
+                    button('saveAnswer', 'Results .srj ↓')
+                  : '<details><summary>Evidence · ' +
+                    entry.quads.length +
+                    '</summary><pre>' +
+                    h(entry.quads.join('\n')) +
+                    '</pre></details>' +
+                    '<div class="row wrap evidence">' +
+                    (options.loaded ? button('checkEvidence', 'Check against loaded data') : '') +
+                    (options.openEvidence ? button('openEvidence', 'Explore these statements') : '') +
+                    button('saveKept', 'N-Quads ↓') +
+                    button('copyKept', 'Copy N-Quads')) +
                 button('removeKept', 'Remove') +
                 '</div><div class="proof-status" role="status"></div></article>'
               )
@@ -356,6 +378,16 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           break
         case 'openNotes':
           dialog.querySelector<HTMLInputElement>('#notesFile')?.click()
+          break
+        case 'saveRequest':
+          saveFile(book[i].run!.text, 'Query ' + (i + 1) + '.rq', 'application/sparql-query')
+          break
+        case 'saveAnswer':
+          saveFile(book[i].run!.result, 'Displayed results ' + (i + 1) + '.srj', 'application/sparql-results+json')
+          break
+        case 'copyRequest':
+          await navigator.clipboard.writeText(book[i].run!.text)
+          target.textContent = 'Copied'
           break
         case 'saveKept':
           saveFile(book[i].quads.join('\n') + '\n', 'Evidence ' + (i + 1) + '.nq', 'application/n-quads')

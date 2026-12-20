@@ -1,3 +1,4 @@
+import { sections, readDirectory, showDirectory } from './directory.js'
 import type { ShellExtensionRouteContext } from '../cell/shell-extensions.js'
 import {
   catalog,
@@ -536,7 +537,33 @@ export function startExplorer(host: HTMLElement, session: Session) {
         )
       })
     }
+    const directories = el('#directories')
+    function drawDirectories(rows: Bucket[]) {
+      directories.replaceChildren()
+      const found = sections(rows.map((row) => row.iri))
+      directories.hidden = !found.length
+      if (!found.length) return
+      directories.append(text(document.createElement('span'), 'Browse records'))
+      for (const section of found) {
+        const control = button(
+          section.name,
+          () => {
+            const scope = [...selected]
+            run('Reading ' + section.name.toLowerCase() + '…', async (s) => {
+              const data = await readDirectory(query, scope, section.types)
+              s.throwIfAborted()
+              feedback('')
+              showDirectory(app, section, data, (id, reopen) => open(id, scope, reopen))
+            })
+          },
+          'soft',
+        )
+        control.title = section.types.join('\n')
+        directories.append(control)
+      }
+    }
     function drawBuckets(rows: Bucket[]) {
+      if (kind === 'types') drawDirectories(rows)
       buckets.replaceChildren()
       const last = Math.max(0, Math.ceil(rows.length / limit) - 1)
       page = Math.max(0, Math.min(last, page))
@@ -658,6 +685,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
     }
     function refreshSelection() {
       resetResults()
+      drawDirectories(overview.get('types' + scopeKey()) ?? [])
       page = 0
       serial++
       const graphs = [...selected]

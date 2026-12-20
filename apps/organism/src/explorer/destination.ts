@@ -1,3 +1,4 @@
+import { evidenceBlocks } from './query-record.js'
 import type { NotebookWorkspace } from '../cell/notebook-links.js'
 import type { Caller } from './source.js'
 import type { Destination, Finding } from './notebook.js'
@@ -13,8 +14,7 @@ function documentBlocks(entries: Finding[]) {
       block([entry.dataset, entry.scope, entry.partial].filter(Boolean).join(' · ')),
       ...(entry.references ?? []).flatMap((ref) => [block(ref.citation), block(ref.url), block(ref.text)]),
       ...(entry.note ? [block('Notes', true), block(entry.note)] : []),
-      block('Evidence (N-Quads)', true),
-      block(entry.quads.join('\n'), false, true),
+      ...evidenceBlocks(entry).flatMap(([heading, body]) => [block(heading, true), block(body, false, true)]),
     ])
     .filter((b) => b.text)
 }

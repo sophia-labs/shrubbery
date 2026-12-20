@@ -13,6 +13,11 @@ owner. A viewer and an owner can each have a workspace with the same name.
   loaded data. Choose **Graphs** for a fresh lookup. If document projections
   are present, **Garden documents** lets you find a phrase in a document and
   follow the document into the graph.
+- **Who appears in the collection?** Choose **People** if it appears under
+  **Browse records**. Type a name or alias and open the matching record.
+  Filter by a particular class IRI to check which vocabulary asserted it.
+  Back restores your place. The same shortcuts appear in **Explore** for
+  loaded data.
 - **What connects these two?** Choose **Find a path**, type a name or IRI at
   each end, and select a match. Compare **Either way** and **Follow arrows**.
   Narrow the relationship, then inspect the statements under a path. A
@@ -38,12 +43,12 @@ The hosted `/try/` entry runs the same Explorer with no workspace client.
 It reads local files in this tab. Following a citation opens the cited site.
 Notes and exports can include private text and identifiers.
 
-- [Which Hamlet are you quoting?](/try/?example=hamlet) Compare the first
+- [Which Hamlet are you quoting?](https://garden.sophia-labs.com/try/?example=hamlet) Compare the first
   and second quartos. Keep both readings and open the two transcriptions.
-- [When did Darwin write to Asa Gray?](/try/?example=darwin) Check two
+- [When did Darwin write to Asa Gray?](https://garden.sophia-labs.com/try/?example=darwin) Check two
   dates in the same printed paper against the letter. Keep both values
   and explain which date you would cite.
-- [Who connects Darwin to the Linnean Society?](/try/?example=letters)
+- [Who connects Darwin to the Linnean Society?](https://garden.sophia-labs.com/try/?example=letters)
   Inspect the three shortest paths. Include mentions and check which
   relationship changed the answer. Select **Keep path** for the source
   links and exact statements.
@@ -108,6 +113,23 @@ SELECT ?service ?via WHERE {
 }
 ```
 
+## Keep the question with the answer
+
+After running a SELECT or ASK, **Keep query and answer** saves the command as
+run, the time, the dataset and the displayed answer. Editing the command
+does not change that record. The notebook distinguishes result bindings
+from RDF statements. Download the command as a [SPARQL query](https://www.w3.org/TR/sparql11-query/#mediaType)
+(`.rq`) and the answer as [SPARQL Results JSON](https://www.w3.org/TR/sparql11-results-json/)
+(`.srj`). Review the query before pasting it into a new session. Opening a
+notebook never executes its contents.
+
+The result includes up to 100 displayed rows. The saved query and results
+can contain private identifiers and literal text. If a query is present,
+the saved file uses `sophia.notebook/2`. Statement-only notebooks still
+use `sophia.notebook/1`, and the current reader opens both. When refining
+a query on local data, Explorer reuses the index until you leave the view,
+cancel or encounter an error.
+
 ## Scope and limits
 
 - **Choose graphs** sets the named graphs for lookup and browsing. **Data and
@@ -119,6 +141,13 @@ SELECT ?service ?via WHERE {
   for up to 45 seconds. Use Refresh to read again. Its result page samples nearby resources
   in a few bounded queries. Blank node identifiers are scoped to each response
   in this preview. Use a single query to verify paths through blank nodes.
+- **Browse records** offers shortcuts when class names in the type sample
+  match a known category. Expand the list to see its exact IRIs. Class
+  names are navigation hints only. Namesakes remain separate and one IRI
+  with several types appears once. A workspace directory uses one bounded
+  read on request. Beyond 1,500 class memberships or 3,000 bindings the
+  directory reports a sample. Filtering works within the returned list.
+  The **Types** and **Browse classes** controls still expose other vocabularies.
 - **Browse connections** or **Load selected graphs** reads a larger copy
   through the shell's `sparql_query` contract. Relationship lists count
   distinct resources. **Trace further** shows one shortest route per endpoint
@@ -168,6 +197,11 @@ The [DHQ study of digital research practices](https://dhq-static.digitalhumaniti
 motivated a workflow across bibliographies, tables, source text and drafts.
 See [Zotero export instructions](https://www.zotero.org/support/kb/exporting)
 for the differences between an interchange file and a backup.
+
+[The Transformation of Historical Research in the Digital Age](https://www.cambridge.org/core/elements/transformation-of-historical-research-in-the-digital-age/30DFBEAA3B753370946B7A98045CFEF4)
+discusses how search context can be lost in citation. Kept paths record
+their direction, allowed relationships and search limit. Query notes keep
+the displayed answer and original command together.
 
 These are design hypotheses. For a usability session, give someone the
 retirement question above without the steps. Ask which services still depend

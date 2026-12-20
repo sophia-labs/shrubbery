@@ -302,7 +302,7 @@ export async function neighborhood(
 
 // Constants here are important. The store can start at the predicate, subject
 // or object index. Joining VALUES against a fully variable triple scans all rows.
-const labelFields = [
+export const labelFields = [
   'http://purl.org/dc/terms/title',
   'http://www.w3.org/2000/01/rdf-schema#label',
   'http://www.w3.org/2004/02/skos/core#prefLabel',
