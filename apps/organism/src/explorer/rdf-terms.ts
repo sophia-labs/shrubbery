@@ -156,22 +156,20 @@ interface RdfJsTerm {
 }
 
 export function workerValue(term: RdfJsTerm, depth = 0): Value {
-  if (term.termType === 'NamedNode') return ['i', term.value]
-  if (term.termType === 'BlankNode') return ['b', term.value]
-  if (term.termType === 'Literal') {
-    const lang = (term.language || '') + (term.direction ? '--' + term.direction : '')
+  const kind = term.termType
+  if (kind === 'NamedNode') return ['i', term.value]
+  if (kind === 'BlankNode') return ['b', term.value]
+  if (kind === 'Literal') {
+    const dir = term.direction
+    const lang = (term.language || '') + (dir ? '--' + dir : '')
     return ['l', term.value, lang, term.datatype?.value || '']
   }
-  if (
-    term.termType === 'Quad' &&
-    term.graph?.termType === 'DefaultGraph' &&
-    term.subject &&
-    term.predicate &&
-    term.object
-  ) {
+  if (kind === 'Quad' && term.graph?.termType === 'DefaultGraph') {
     checkDepth(depth + 1)
+    const { subject, predicate, object } = term
+    if (!subject || !predicate || !object) throw invalid()
     const read = (t: RdfJsTerm) => workerValue(t, depth + 1)
-    return triple([read(term.subject), read(term.predicate), read(term.object)])
+    return triple([read(subject), read(predicate), read(object)])
   }
   throw invalid()
 }

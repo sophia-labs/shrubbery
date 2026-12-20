@@ -1,6 +1,6 @@
-import { bindingTerm, nt, workerValue } from './rdf-terms.ts'
+import { bindingTerm } from './rdf-terms.ts'
 import { indexForms } from './index-forms.ts'
-import { combine, localGraphName } from './files.ts'
+import { combine } from './files.ts'
 import { importCollection } from './collection.ts'
 let sourceStore, retained
 self.onmessage = async ({ data }) => {
@@ -36,55 +36,18 @@ self.onmessage = async ({ data }) => {
       ready(importCollection(data.file, data.format, localKey + copy))
       return
     }
-    const { default: init, Store, parse } = await import('oxigraph')
+    const { init, probes, parseDataset, openIndex } = await import('./worker-oxigraph.js')
     if (!sourceStore) {
       await init()
       if (data.checkForms) {
-        self.postMessage({ forms: indexForms(data.checkForms, Store) })
+        self.postMessage({ forms: indexForms(data.checkForms, probes) })
         return
       }
       if (data.format) {
-        const triples = parse(data.file, { format: data.format })
-        const terms = [],
-          graphs = [],
-          rows = [],
-          ids = new Map(),
-          scopes = new Map(),
-          seen = new Set()
-        function internTerm(t) {
-          const value = workerValue(t)
-          const k = nt(value)
-          if (!ids.has(k)) {
-            ids.set(k, terms.length)
-            terms.push(value)
-          }
-          return ids.get(k)
-        }
-        for (const q of triples) {
-          const iri =
-            q.graph.termType === 'DefaultGraph'
-              ? ''
-              : q.graph.termType === 'BlankNode'
-                ? '_:' + q.graph.value
-                : q.graph.value
-          if (!scopes.has(iri)) {
-            scopes.set(iri, graphs.length)
-            graphs.push([localGraphName(iri), iri, 0])
-          }
-          const g = scopes.get(iri),
-            row = [internTerm(q.subject), internTerm(q.predicate), internTerm(q.object), g]
-          if (!seen.has(row.join())) {
-            graphs[g][2]++
-            rows.push(row)
-            seen.add(row.join())
-          }
-        }
-        if (!rows.length) throw Error('The file contains no statements.')
-        ready({ terms, rows, graphs }, Store)
+        ready(parseDataset(data.file, data.format), probes)
         return
       }
-      sourceStore = new Store()
-      sourceStore.load(data.nquads, { format: 'application/n-quads' })
+      sourceStore = openIndex(data.nquads)
       if (sourceStore.size !== data.size) {
         throw Error('Query stopped. The local index has ' + sourceStore.size.toLocaleString() +
           ' statements, the files have ' + data.size.toLocaleString() +

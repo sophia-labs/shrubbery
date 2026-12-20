@@ -1,3 +1,4 @@
+import { startWorker } from './start-worker.ts'
 import type { LocalInput } from './files.js'
 import type { Dataset } from './source.js'
 
@@ -18,8 +19,11 @@ async function readFile(file: File, signal: AbortSignal, alongside?: LocalInput)
   const text = await file.text()
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
-    const reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
-    const timer = setTimeout(() => end('File import timed out. Try a smaller file.'), 12000)
+    const reader = startWorker()
+    // Allow three more seconds per MB for a large import. Still bounded
+    // to a minute and cancellable, including on a thermally limited device.
+    const budgetMs = Math.min(60_000, 12_000 + Math.ceil(file.size * 0.003))
+    const timer = setTimeout(() => end('File import timed out. Try a smaller file.'), budgetMs)
     const cancel = () => end('Cancelled')
     function end(message?: string) {
       clearTimeout(timer)
@@ -59,7 +63,7 @@ export async function readFiles(files: File[], signal: AbortSignal, first?: Loca
 export function checkForms(terms: Dataset['terms'], signal: AbortSignal) {
   return new Promise<NonNullable<Dataset['indexForms']>>((resolve, reject) => {
     signal.throwIfAborted()
-    const reader = new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' })
+    const reader = startWorker()
     const timer = setTimeout(() => finish('The full spelling check timed out.'), 60000)
     const cancel = () => finish('Check cancelled.')
     function finish(error?: string) {
