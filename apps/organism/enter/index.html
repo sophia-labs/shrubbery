@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Sign in to Sophia</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #16332f;
+        --soft: #405e59;
+        --link: #135a51;
+        --paper: #f6f6f0;
+        --glass: #fffffacc;
+        --cool: #d6edeb;
+        --warm: #e9e6ce;
+        --rule: #224c4524;
+        --surface: #fff;
+        --accent: #145d53;
+        --on-accent: white;
+        --ornament: #6d9185;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #f0f7f1;
+          --soft: #bdd1cc;
+          --link: #a7e8d6;
+          --paper: #112120;
+          --glass: #142826df;
+          --cool: #1d413f;
+          --warm: #31372d;
+          --rule: #c6f6e42e;
+          --surface: #102120;
+          --accent: #98dfc9;
+          --on-accent: #0d2926;
+          --ornament: #75aa9f;
+          --mn-color-danger-border: #b96659;
+          --mn-color-danger-surface: #481f20;
+          --mn-color-danger-text: #ffdcd8;
+        }
+      }
+      * { box-sizing: border-box }
+      body {
+        color: var(--ink);
+        background: var(--paper);
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        isolation: isolate;
+      }
+      .wash {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: -1;
+        background: radial-gradient(ellipse 52% 66% at 24% 14%, var(--cool), transparent),
+                    radial-gradient(ellipse 46% 64% at 82% 99%, var(--warm), transparent);
+        overflow: hidden;
+      }
+      .wash svg {
+        width: max(66vw, 680px);
+        position: absolute;
+        top: 42%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        stroke: var(--ornament);
+        opacity: .27;
+        fill: none;
+      }
+      a { color: var(--link); text-underline-offset: .2em; font-weight: 550 }
+      a:focus-visible { outline: 2px solid; outline-offset: 4px; border-radius: 3px }
+      header, footer {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 22px clamp(18px, 4vw, 64px);
+        font-size: 14px;
+      }
+      header { justify-content: space-between }
+      header a { text-decoration: none }
+      header a:hover { text-decoration: underline }
+      .brand { display: flex; align-items: center; gap: 8px; font: 700 24px Georgia, serif; color: var(--ink) }
+      #host {
+        align-self: center;
+        width: min(472px, calc(100% - 30px));
+        margin: 22px auto 8vh;
+        background: var(--glass);
+        border-radius: 24px;
+        border: 1px solid var(--rule);
+        box-shadow: inset 0 1px 0 #ffffff45, 0 20px 55px #0d392e0c, 0 3px 9px #0d392e08;
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+      }
+      sophia-email-signin {
+        --mn-color-text-primary: var(--ink);
+        --mn-color-text-secondary: var(--soft);
+        --mn-color-surface-base: var(--surface);
+        --mn-color-surface-sunken: var(--paper);
+        --mn-color-accent: var(--accent);
+        --mn-color-text-on-accent: var(--on-accent);
+        --mn-color-border-subtle: color-mix(in srgb, var(--ink) 51%, transparent);
+        --mn-color-focus: var(--link);
+        --mn-font-chrome: inherit;
+        --mn-text-sm: 15px;
+        --mn-text-xl: clamp(25px, 4.5vw, 30px);
+        --mn-space-4: clamp(19px, 5vw, 38px);
+        --mn-space-3: 15px;
+        --mn-space-2: 11px;
+        --mn-radius-lg: 10px;
+        overflow-wrap: anywhere;
+      }
+      .example { border-top: 1px solid var(--rule); padding: 21px clamp(19px,5vw,38px) 24px; color: var(--soft) }
+      .example p { margin: 0 0 5px; font-size: 13px }
+      .example a { font: 620 18px/1.4 Georgia, serif }
+      .loading { padding: 55px 30px; text-align: center; color: var(--soft) }
+      footer { justify-content: center; gap: 22px; flex-wrap: wrap; font-size: 13px }
+      footer a { color: var(--soft) }
+      @media (max-width: 480px), (max-height: 620px) {
+        #host { margin: 10px auto; border-radius: 19px }
+        header, footer { padding-block: 16px }
+        header { font-size: 13px }
+        .brand { font-size: 21px }
+      }
+      @media (forced-colors: active) { .wash { display: none } }
+    </style>
+  </head>
+  <body data-organism-mode="auth">
+    <div class="wash" aria-hidden="true">
+      <svg viewBox="0 0 900 670" stroke-width="0.8">
+        <ellipse cx="450" cy="335" rx="420" ry="205" transform="rotate(-27 450 335)"/>
+        <ellipse cx="450" cy="335" rx="420" ry="205" transform="rotate(27 450 335)"/>
+        <g fill="var(--ornament)">
+          <circle cx="75.8" cy="525.7" r="4"/><circle cx="75.8" cy="144.3" r="4"/>
+          <circle cx="824.2" cy="525.7" r="4"/><circle cx="824.2" cy="144.3" r="4"/>
+        </g>
+      </svg>
+    </div>
+    <header>
+      <a class="brand" href="https://sophia-labs.com/"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.6"><ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(42 16 16)"/><ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(-42 16 16)"/><circle fill="currentColor" cx="16" cy="16" r="2"/></svg>Sophia</a>
+      <a href="/try/">Try Explorer ↗</a>
+    </header>
+    <div id="host">
+      <div class="organism-route-auth" data-organism-route="auth">
+        <p class="loading" role="status">Opening sign-in…</p>
+        <noscript>Signing in requires JavaScript.</noscript>
+      </div>
+      <aside class="example">
+        <p>Explore a sample without an account</p>
+        <a href="/try/?example=claims">Two dates for one letter ↗</a>
+      </aside>
+    </div>
+    <footer>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+    </footer>
+    <script type="module" src="/src/enter.ts"></script>
+  </body>
+</html>

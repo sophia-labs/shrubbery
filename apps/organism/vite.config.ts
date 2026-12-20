@@ -113,6 +113,11 @@ export default defineConfig({
       input: {
         main: resolve(__dir, 'index.html'),
         try: resolve(__dir, 'try/index.html'),
+        // A first visit needs only the email form. Keep the additional
+        // entry out of desktop, guest-only and standalone builds.
+        ...(process.env.VITE_AUTH?.trim().toLowerCase() === 'session' && process.env.VITE_GATEWAY_BASE_URL?.trim()
+          ? { enter: resolve(__dir, 'enter/index.html') }
+          : {}),
         observatory: resolve(__dir, 'observatory.html'),
       },
     },

@@ -36,5 +36,7 @@ describe('Settings navigation policy', () => {
     expect(settingsReturnPath(hostile)).toBe('/')
     expect(settingsReturnPath(protocolRelative)).toBe('/')
     expect(settingsReturnPath(backslashRelative)).toBe('/')
+    expect(settingsReturnPath(new URL('https://garden.test/settings?returnTo=/a/..//else.test'))).toBe('/')
+    expect(settingsReturnPath(new URL('https://garden.test/settings?returnTo=/%252e%252e//else.test'))).toBe('/')
   })
 })

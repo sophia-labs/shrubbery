@@ -43,7 +43,9 @@ export function settingsReturnPath(url: URL): string {
   ) return '/'
   try {
     const resolved = new URL(requested, url.origin)
-    return resolved.origin === url.origin && resolved.pathname.replace(/\/+$/, '') !== '/settings'
+    // Dot-segment removal can produce a leading double slash. This
+    // value will be used again as a relative URL after normalization.
+    return resolved.origin === url.origin && !resolved.pathname.startsWith('//') && resolved.pathname.replace(/\/+$/, '') !== '/settings'
       ? `${resolved.pathname}${resolved.search}${resolved.hash}`
       : '/'
   } catch {
