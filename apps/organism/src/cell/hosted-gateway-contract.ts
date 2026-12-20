@@ -33,6 +33,7 @@ import {
   type RdfDumpEnvelope,
   type SparqlQueryEnvelope,
 } from './gardend-contract.js'
+import { graphAsleep } from './gateway-http-error.js'
 import {
   GatewayTransport,
   gatewayMcpText,
@@ -123,17 +124,29 @@ export class HostedGatewayRestClient implements RestClient {
     graphId: string,
     sourceGraphIri: string,
     format = 'application/n-triples',
+    options?: Pick<GatewayCallOptions, 'background'>,
   ): Promise<RdfDumpEnvelope> {
     const result = await this.gateway.toolsCall(graphId, 'rdf_dump', {
       graphId,
       format,
       sourceGraphIri,
-    })
+    }, options)
     return parsedMcpEnvelope<RdfDumpEnvelope>('dump', gatewayMcpText(result))
   }
 
   dumpUxConfig(graphId: string): Promise<RdfDumpEnvelope> {
     return this.dump(graphId, uxConfigGraphIri(graphId))
+  }
+
+  async pollUxConfig(graphId: string): Promise<RdfDumpEnvelope | undefined> {
+    try {
+      return await this.dump(graphId, uxConfigGraphIri(graphId), undefined, { background: true })
+    } catch (error) {
+      // A sleeping graph skipped the poll. This says nothing about the
+      // validity of our current config. Any other failure keeps its normal path.
+      if (graphAsleep(error)) return undefined
+      throw error
+    }
   }
 
   dumpUxControl(graphId: string): Promise<RdfDumpEnvelope> {

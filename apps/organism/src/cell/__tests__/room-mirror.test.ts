@@ -17,6 +17,7 @@ import {
   routeLocally,
   type RoomMirrorState,
 } from '../room-mirror.js'
+import { GatewayHttpError } from '../gateway-transport.js'
 import { installPollGate } from '@shrubbery/runtime'
 
 const GRAPH = 'room-fixture'
@@ -52,10 +53,12 @@ interface Fixture {
   readonly remoteQueries: string[]
   readonly states: RoomMirrorState[]
   setStatus(status: string): void
+  setFailure(fail: (iri: string) => void): void
 }
 
 function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryRoomMirrorStorage; readonly graphKey?: (id: string) => string } = {}): Fixture {
   let status = 'open'
+  let fail: ((iri: string) => void) | undefined
   const dumps: string[] = []
   const marks: boolean[] = []
   const remoteQueries: string[] = []
@@ -79,13 +82,14 @@ function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryR
       async dump(_graphId, sourceGraphIri, options) {
         dumps.push(sourceGraphIri)
         marks.push(options?.background === true)
+        fail?.(sourceGraphIri)
         if (sourceGraphIri === CUENTAS) return { data: cuentasNt(status) }
         if (sourceGraphIri === CHAMBER) return { data: chamberNt() }
         return { data: '' }
       },
     },
   })
-  return { mirror, dumps, marks, remoteQueries, states, setStatus: (next) => { status = next } }
+  return { mirror, dumps, marks, remoteQueries, states, setFailure: f => { fail = f }, setStatus: (next) => { status = next } }
 }
 
 describe('room mirror: the declared room', () => {
@@ -272,6 +276,36 @@ describe('room mirror: sync, local reads, honest fall-through', () => {
         mirror.closeAll()
       } finally { restore() }
     })
+  })
+
+  it('discards a partial poll across sleep, while still surfacing simultaneous access errors', async () => {
+    const { mirror, states, setStatus, setFailure } = fixture()
+    await mirror.ensureOpen(GRAPH)
+    const service = mirror.queryService(GRAPH)
+    const before = states.length
+    const asleep = new GatewayHttpError('POST', '/mcp', 503, '{"code":"graph_asleep"}')
+    setStatus('done')
+    setFailure(iri => { if (iri === CHAMBER) throw asleep })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states).toHaveLength(before)
+    expect(mirror.state(GRAPH).error).toBeNull()
+    expect(mirror.queryService(GRAPH)).toBe(service)
+    setFailure(iri => {
+      if (iri === CUENTAS) throw asleep
+      if (iri === CHAMBER) throw new GatewayHttpError('POST', '/mcp', 403, '')
+    })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(mirror.state(GRAPH).error).toContain('403')
+    setFailure(() => {})
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(mirror.state(GRAPH).error).toBeNull()
+    expect(states.at(-1)!.error).toBeNull()
+    setFailure(() => { throw new Error('temporary') })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states.at(-1)!.error).toContain('temporary')
+    setFailure(() => {})
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states.at(-1)!.error).toBeNull()
   })
 
   it('an explicit (non-quiet) sync still announces syncing then ready', async () => {

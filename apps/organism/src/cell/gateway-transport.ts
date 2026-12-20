@@ -34,6 +34,7 @@ import {
   type ControlShareWithEmailResult,
   type ControlSharingState,
 } from '@shrubbery/source/access-control'
+import { GatewayHttpError } from './gateway-http-error.js'
 import type { SourceAuthority } from '@shrubbery/source'
 import { ownerPrincipal } from '@shrubbery/source/graph-ref'
 // the mark the cloud-4 door reads (runtime's poll-gate.ts ACTIVITY_HEADER / BACKGROUND_ACTIVITY; spelled here to keep this module light)
@@ -383,17 +384,7 @@ interface GatewayActivationRecord {
   readonly error?: string | null
 }
 
-export class GatewayHttpError extends Error {
-  constructor(
-    readonly method: string,
-    readonly url: string,
-    readonly status: number,
-    readonly responseBody: string,
-  ) {
-    super(`Gateway ${method} ${url} failed with HTTP ${status}: ${responseBody.slice(0, 500)}`)
-    this.name = 'GatewayHttpError'
-  }
-}
+export { GatewayHttpError }
 
 export class GatewayMcpError extends Error {
   constructor(

@@ -39,6 +39,7 @@
  */
 import * as Oxigraph from 'oxigraph'
 import { prepareOxigraph } from './prepare-oxigraph.js'
+import { graphAsleep } from './gateway-http-error.js'
 import type { Quad, Term } from 'oxigraph'
 import type { RestClient } from '@shrubbery/nucleus'
 import { inferQueryBlockQueryKind, makeQueryBlockService, pollAllowed, type QueryBlockService } from '@shrubbery/runtime'
@@ -495,8 +496,14 @@ export class RoomMirror {
         if (this.entries.get(graphId) !== entry) return
         const targets = graphIris ?? this.graphIrisFor(graphId)
         let changed = false
-        const dumped = await Promise.all(targets.map(async (graphIri) => {
-          const envelope = await this.options.dumper.dump(graphId, graphIri, options.background ? { background: true } : undefined)
+        const replies = await Promise.all(targets.map(async (graphIri) => {
+          let envelope
+          try {
+            envelope = await this.options.dumper.dump(graphId, graphIri, options.background ? { background: true } : undefined)
+          } catch (error) {
+            if (quiet && options.background && graphAsleep(error)) return null
+            throw error
+          }
           const nt = typeof envelope?.data === 'string' ? envelope.data : ''
           const previous = entry.records.get(graphIri)
           // Same text as the record we hold: reuse its count and digest (no split, no hash).
@@ -506,6 +513,13 @@ export class RoomMirror {
           return record
         }))
         if (this.entries.get(graphId) !== entry || this.options.userId() !== userId) return
+        // The graph can go to sleep between the four reads. Keep all
+        // previous projections together until a complete poll succeeds.
+        const dumped = replies.filter(reply => reply !== null)
+        if (dumped.length !== replies.length) {
+          entry.missedPoll = true
+          return
+        }
         if (!graphIris) entry.missedPoll = false
         const next = new Map(entry.records)
         for (const record of dumped) next.set(record.graphIri, record)
@@ -513,14 +527,15 @@ export class RoomMirror {
           // Nothing moved: keep the store and the stored copies. Only the bookkeeping changes.
           const wasRestored = entry.restored
           const wasStatus = entry.status
+          const recovered = entry.error !== null
           entry.records = next
           entry.status = 'ready'
           entry.error = null
           entry.restored = false
           entry.syncedAt = Math.max(...[...next.values()].map((record) => record.syncedAt), 0) || null
           entry.lastSyncMs = this.now() - started
-          // Say so only if the observable state moved (restored copy confirmed live, or a `syncing` flip to undo).
-          if (wasRestored || wasStatus !== 'ready') this.publish(entry)
+          // A successful read also clears a prior failure even when the statements did not change.
+          if (wasRestored || recovered || wasStatus !== 'ready') this.publish(entry)
           if (wasRestored) {
             // The restored copy is now confirmed; the stored records only need their fresh timestamps once.
             for (const record of dumped) await this.storage.write(userId, this.graphKey(graphId), record).catch(() => {})
@@ -569,6 +584,7 @@ export class RoomMirror {
     entry.store = store
     entry.records = records
     entry.status = 'ready'
+    if (!meta.restored) entry.error = null
     entry.restored = meta.restored
     entry.syncedAt = Math.max(...[...records.values()].map((record) => record.syncedAt), 0) || null
     if (meta.syncMs !== null) entry.lastSyncMs = meta.syncMs

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { installPollGate } from '@shrubbery/runtime'
 import type { AuthProvider } from '@shrubbery/nucleus'
 import {
   createHostedGatewayContract,
@@ -93,6 +94,63 @@ class MemoryStorage implements AuthStorage {
 function encoded(value: unknown): string {
   return btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
+
+describe('Hosted config reads', () => {
+  it('leaves sleeping workspaces and the current config alone until an explicit refresh', async () => {
+    const dump = { body: mcpResult({ data: '# no workspace node\n' }) }
+    const asleep = { status: 503, body: { code: 'graph_asleep' } }
+    const network = fetchQueue(dump, asleep, asleep, dump)
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+    })
+    const offlineStorage = { get: vi.fn(), put: vi.fn(), delete: vi.fn() }
+    const session = createSessionStore({ graphId: 'quartos', contract, offlineStorage })
+    vi.useFakeTimers()
+    let active = true
+    const reset = installPollGate({ allowed: () => active, minIntervalMs: 5000, graphAuthoredMinIntervalMs: 60000 })
+    try {
+      await session.refresh()
+      const ready = session.get()
+      expect(ready.status).toBe('ready')
+      const onChange = vi.fn()
+      session.subscribe(onChange)
+      session.startPoll(60000)
+      await vi.advanceTimersByTimeAsync(60000)
+      await session.nudge?.()
+      active = false
+      await vi.advanceTimersByTimeAsync(180000)
+      expect(session.get()).toBe(ready)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(offlineStorage.get).not.toHaveBeenCalled()
+      await session.refresh()
+      const expected = [null, 'background', 'background', null]
+      expect(network.calls.map(c => new Headers(c.init.headers).get('x-sophia-activity'))).toEqual(expected)
+      for (const c of network.calls) expect(requestBody(c)).toMatchObject({
+        params: { name: 'rdf_dump', arguments: { graphId: 'quartos' } },
+      })
+    } finally {
+      session.stopPoll()
+      reset()
+      vi.useRealTimers()
+    }
+  })
+
+  it('propagates access failures, malformed answers and other unavailable responses', async () => {
+    const network = fetchQueue(
+      { status: 403, body: { code: 'graph_asleep' } },
+      { status: 503, raw: 'offline' },
+      { status: 503, body: { code: 'engine_failure' } },
+      { body: mcpResult({ data: '# updated' }) },
+    )
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+    })
+    for (const status of [403, 503, 503]) {
+      await expect(contract.restConcrete.pollUxConfig('g')).rejects.toMatchObject({ status })
+    }
+    await expect(contract.restConcrete.pollUxConfig('g')).resolves.toMatchObject({ data: '# updated' })
+  })
+})
 
 describe('GatewayTransport', () => {
   it('normalizes the root and builds encoded graph routes without losing a base path', () => {
