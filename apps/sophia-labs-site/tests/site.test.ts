@@ -64,7 +64,7 @@ describe('the page without script', () => {
   })
 
   it('separates the no-account examples, shared workspaces and local tools', () => {
-    for (const target of ['reader', 'hamlet', 'darwin', 'letters', 'mentions', 'garden'] as const) {
+    for (const target of ['reader', 'hamlet', 'passages', 'darwin', 'letters', 'mentions', 'garden'] as const) {
       expect(html).toContain(`href="${escapeHtml(config.links[target]!)}"`)
     }
     expect(html).toContain('No account needed')
@@ -85,7 +85,7 @@ describe('the page without script', () => {
     expect(html).toContain('via Joseph Dalton Hooker')
     expect(html).toContain('Letter 2299 mentions Charles Darwin')
     expect(html).not.toContain('href="null"')
-    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, darwin: null, letters: null, mentions:null } }, script)
+    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, passages: null, darwin: null, letters: null, mentions:null } }, script)
     expect(isolated).not.toContain('garden.sophia-labs.com')
     expect(isolated).toContain('install-command')
   })

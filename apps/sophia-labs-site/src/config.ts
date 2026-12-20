@@ -11,6 +11,7 @@ export interface SiteLinks {
   readonly garden: string | null
   readonly reader: string | null
   readonly hamlet: string | null
+  readonly passages: string | null
   readonly mentions: string | null
   readonly letters: string | null
   readonly darwin: string | null
@@ -99,7 +100,7 @@ export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): Site
     licenseLine: optional(pick('licenseLine'), 'licenseLine'),
     contactEmail,
     links: {
-      garden: link('garden'), reader: link('reader'), hamlet: link('hamlet'), darwin: link('darwin'), letters: link('letters'), mentions: link('mentions'), repair: link('repair'),
+      garden: link('garden'), reader: link('reader'), hamlet: link('hamlet'), passages: link('passages'), darwin: link('darwin'), letters: link('letters'), mentions: link('mentions'), repair: link('repair'),
       cli: link('cli'), engine: link('engine'), app: link('app'), desktop: link('desktop'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
     states: lines(raw.states, 'states'),
     requirements: lines(raw.requirements, 'requirements'),

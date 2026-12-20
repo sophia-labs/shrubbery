@@ -96,8 +96,8 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           </article>
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h24v20H4zm0 6h24M4 19h24M13 6v20M7 16h3m6 6h9"/></svg></div>
-            <h3>Passages in a spreadsheet</h3>
-            <p>Open a CSV or TSV with a title for each row. Add a passage, page and source link to carry the citation into your notes.</p>
+            <h3>Passages from two editions</h3>
+            <p>${links.passages ? '<a href="' + e(links.passages) + '">Paste two passages</a>' : 'Paste two passages'} to see what changed. For a longer list, open a CSV or TSV with columns for title, passage, page and URL.</p>
           </article>
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
