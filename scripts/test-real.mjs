@@ -21,7 +21,7 @@
 //
 // No mocks: every suite here drives the real binary. A missing gardend is an error with the way to get one, never a skip.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -45,6 +45,7 @@ const engines = (() => {
 // A suite is a package script that reads SHRUBBERY_BROWSER_ENGINE (or runs one engine only).
 const SUITES = [
   { name: 'editor-arrow-across-blocks', filter: '@shrubbery/organism', script: 'test:editor-arrow-across-blocks', engines: ['chromium', 'webkit'] },
+  { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
   { name: 'editor-find', filter: '@shrubbery/organism', script: 'test:editor-find', engines: ['chromium', 'webkit'] },
   { name: 'whiteboard-drop-persist', filter: '@shrubbery/organism', script: 'test:whiteboard-drop-persist', engines: ['chromium', 'webkit'] },
   { name: 'value-gutter-zone', filter: '@shrubbery/organism', script: 'test:value-gutter-zone', engines: ['chromium', 'webkit'] },
@@ -77,6 +78,19 @@ const plan = []
 // this repository (the VRM avatar fixtures) or a newer gardend. See plans/release-queue.md.
 if (flag('--integration') && (!option('--only') || INTEGRATION.name.includes(option('--only')))) plan.push({ ...INTEGRATION, engine: null })
 for (const suite of selected) for (const engine of engines) if (suite.engines.includes(engine)) plan.push({ ...suite, engine })
+
+// A recursive filtered pnpm command may exit successfully without running
+// anything when the package script is absent. Validate each requested suite.
+const packages = new Map()
+for (const item of readdirSync(join(ROOT, 'apps'))) {
+  const manifest = join(ROOT, 'apps', item, 'package.json')
+  if (!existsSync(manifest)) continue
+  const { name, scripts } = JSON.parse(readFileSync(manifest, 'utf8'))
+  packages.set(name, scripts)
+}
+for (const suite of selected) {
+  if (!packages.get(suite.filter)?.[suite.script]) throw Error(`Missing command ${suite.filter} ${suite.script}`)
+}
 
 if (flag('--list')) {
   for (const p of plan) console.log(`${p.name}${p.engine ? ` (${p.engine})` : ''}`)

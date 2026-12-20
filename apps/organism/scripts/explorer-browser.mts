@@ -1,0 +1,161 @@
+/** End-to-end Explorer contract. Use an isolated real cell, plus a second page
+ * which must never touch the cell, forward credentials, or upload an import. */
+import assert from 'node:assert/strict'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { writeFileSync, readFileSync } from 'node:fs'
+import { chromium, webkit, type Page, type Browser } from 'playwright'
+import { createServer, type ViteDevServer } from 'vite'
+import { spawnGardend } from '../src/cell/spawn-gardend.js'
+import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const engine = process.env.SHRUBBERY_BROWSER_ENGINE ?? 'chromium'
+if (engine !== 'chromium' && engine !== 'webkit') throw Error('Unknown browser engine')
+const graphId = 'letters-study'
+const cell = await spawnGardend({ readyTimeoutMs: 45_000 })
+let server: ViteDevServer | undefined
+let browser: Browser | undefined
+const errors: string[] = []
+const action = (page: Page, act: string) => page.locator(`button[data-act="${act}"]:visible`).first().click()
+const ensurePage = (p: Page) => {
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.setDefaultTimeout(45_000)
+  p.setDefaultNavigationTimeout(90_000)
+}
+try {
+  const mcp = new LoopbackMcpClient({
+    mcpUrl: cell.mcpUrl,
+    healthUrl: cell.apiUrl + '/health',
+    token: cell.token,
+    origin: 'http://127.0.0.1',
+  })
+  const invoke = async (name: string, args: Record<string, unknown>) => {
+    const result = await mcp.toolsCall(name, args)
+    assert(!result.isError, name + ' failed')
+  }
+  await invoke('create_graph', { graph_id: graphId, title: 'Letters study' })
+  await invoke('create_document', { graphId, documentId: 'notes', title: 'Source notes' })
+  await invoke('write_document', { graphId, documentId: 'notes', content: '<p>Look for the watermark.</p>' })
+  for (const id of ['one', 'two']) {
+    const data =
+      [
+        '<urn:example:archive> <http://www.w3.org/2000/01/rdf-schema#label> "Archive register" .',
+        '<urn:example:archive> <urn:example:holds> <urn:example:' + id + '> .',
+        '<urn:example:' + id + '> <http://www.w3.org/2000/01/rdf-schema#label> "Letter ' + id + '" .',
+        '<urn:example:' + id + '> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:example:Letter> .',
+      ].join('\n') + '\n'
+    await invoke('rdf_load', { graphId, format: 'ntriples', data, targetGraphIri: 'urn:example:register:' + id })
+  }
+  // This harness never writes or replaces a running developer's loopback file.
+  process.env.GARDEND_LOOPBACK_MANIFEST = resolve(cell.profileDir, 'explorer-test.json')
+  writeFileSync(process.env.GARDEND_LOOPBACK_MANIFEST, JSON.stringify({ ...cell.manifest, graphId }), {
+    mode: 0o600,
+  })
+  server = await createServer({
+    root,
+    configFile: resolve(root, 'vite.config.ts'),
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    logLevel: 'error',
+  })
+  await server.listen()
+  const address = server.httpServer?.address()
+  assert(address && typeof address !== 'string')
+  const base = 'http://127.0.0.1:' + address.port
+  browser = await (engine === 'webkit' ? webkit : chromium).launch()
+  const live = await browser.newPage({ viewport: { width: 1260, height: 880 } })
+  ensurePage(live)
+  await live.goto(base + '/explorer?graph=' + graphId, { waitUntil: 'domcontentloaded' })
+  await live.locator('#documents:visible').waitFor()
+  await live.locator('#buckets .bucket').first().waitFor()
+  await live.locator('#documents').click()
+  const docs = live.locator('.documentShelf')
+  await docs.locator('input').fill('watermark')
+  await docs.locator('input').press('Enter')
+  await docs.locator('.pages article p').filter({ hasText: 'watermark' }).first().waitFor()
+  await docs.locator('#closePages').click()
+  const search = live.locator('.entry-actions input')
+  await search.fill('Archive register')
+  await search.press('Enter')
+  await live.locator('.matches .hit').filter({ hasText: 'Archive register' }).first().click()
+  await live.locator('#main h1').filter({ hasText: 'Archive register' }).waitFor()
+  await action(live, 'back')
+  await live.locator('#dismiss').click()
+  await live.locator('#trace').click()
+  for (const [side, name] of [
+    ['start', 'Letter one'],
+    ['end', 'Letter two'],
+  ]) {
+    const field = live.locator(`input[data-point="${side}"]`)
+    await field.fill(name)
+    await field.press('Enter')
+  }
+  await live.locator('.route-card').first().waitFor()
+  assert.equal(await live.locator('.route-card').count(), 1)
+  assert.match(await live.locator('.walk').innerText(), /Archive register/)
+  await action(live, 'keepRoute')
+  assert.match((await live.locator('.notebook pre').first().textContent()) ?? '', /register:two/)
+  assert.equal(await live.locator('[data-act=sendNote]').count(), 0)
+  await action(live, 'checkEvidence')
+  await live.locator('.evidence-report strong').filter({ hasText: '2 of 2 statements found' }).waitFor()
+  await live.close()
+  console.log(engine, 'live documents, name lookup, path and receipts passed')
+
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  ensurePage(guest)
+  const unexpected: string[] = []
+  guest.on('request', (r) => {
+    const u = new URL(r.url())
+    if (['blob:', 'data:'].includes(u.protocol)) return
+    if (r.method() !== 'GET' || u.origin !== base || /^\/(cell|mcp|auth|me)(\/|$)/.test(u.pathname))
+      unexpected.push(r.method() + ' ' + u.pathname)
+  })
+  await guest.goto(base + '/try/?example=hamlet&graph=' + graphId, { waitUntil: 'domcontentloaded' })
+  await guest.locator('.reading mark').first().waitFor()
+  assert.equal(await guest.locator('.reading').count(), 2)
+  await action(guest, 'keepPair')
+  const dialog = guest.locator('.notebook')
+  assert.equal(await dialog.locator('[data-act=sendNote]').count(), 0)
+  await dialog.locator('.memo').fill('Check line numbering.')
+  const [download] = await Promise.all([guest.waitForEvent('download'), action(guest, 'saveNotes')])
+  const file = await download.path()
+  assert(file)
+  const saved = readFileSync(file)
+  assert.equal(JSON.parse(saved.toString()).entries[0].references.length, 2)
+  await guest.goto(base + '/try/?example=letters&mentions=1', { waitUntil: 'domcontentloaded' })
+  await guest.locator('.route-card').first().waitFor()
+  assert.equal(await guest.locator('.route-card').count(), 1)
+  await action(guest, 'mailScope')
+  assert.equal(await guest.locator('.route-card').count(), 3)
+  await action(guest, 'drawRoute')
+  await guest.locator('#cy canvas').first().waitFor()
+  await action(guest, 'home')
+  const [picker] = await Promise.all([guest.waitForEvent('filechooser'), guest.locator('#restoreNotebook').click()])
+  await picker.setFiles({ name: 'Research.sophia.json', mimeType: 'application/json', buffer: saved })
+  assert.equal(await dialog.locator('.memo').first().inputValue(), 'Check line numbering.')
+  await action(guest, 'openEvidence')
+  await guest.locator('.partial').filter({ hasText: 'one finding' }).waitFor()
+  await action(guest, 'home')
+  assert.equal(await guest.locator('#resumeHeading').innerText(), '1 finding in this tab')
+  await guest.locator('#file').setInputFiles([
+    { name: 'A.csv', mimeType: 'text/csv', buffer: Buffer.from('title,passage,year\nExample,first reading,1901') },
+    {
+      name: 'B.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('[{"title":"Example","abstract":"second reading","type":"book"}]'),
+    },
+  ])
+  await guest.locator('.shelf').waitFor()
+  assert.match(await guest.locator('.shelf').innerText(), /Example/)
+  await action(guest, 'home')
+  await guest.locator('#file').setInputFiles(resolve(root, 'src/explorer/examples/dependencies.trig'))
+  await guest.locator('#relfilter').waitFor()
+  assert.match((await guest.locator('#scope').textContent()) ?? '', /29 statements/)
+  assert.deepEqual(unexpected, [])
+  assert.deepEqual(errors, [])
+  console.log(engine, 'guest comparison, save and reopen, letter paths, local CSV + CSL and RDF passed')
+} finally {
+  await browser?.close()
+  await server?.close()
+  await cell.kill()
+}
