@@ -13,6 +13,7 @@ export type ViewOptions = {
   results?: () => void
   read: ReturnType<typeof readSource>
   choose: (customize?: boolean) => void
+  passages?: (previous?: import('./collection.js').Transcription[]) => void
   record?: (id: string, label: string) => void
 }
 export function showWorkspace(app: HTMLElement, data: Dataset, options: ViewOptions): () => void

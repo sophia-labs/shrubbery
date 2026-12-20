@@ -54,7 +54,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     '<span>Notebook</span></button>' +
     (live ? '<button class="soft" id="quickFile">' + icon('upload') + 'Open file</button>' : '') +
     '</div>' +
-    '<div class="home-title"><h1>' +
+    '<div class="home-title"><h1 id="explorerTitle">' +
     (live ? 'Explore <em>' + escapeText(title) + '</em>' : 'Explore your sources') +
     '</h1>' +
     (local
@@ -99,6 +99,9 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     accept +
     '">' +
     '<details class="how"><summary>Preparing a file</summary><p>In Zotero, right-click a collection, choose Export Collection, then CSL JSON. This imports bibliographic fields and abstracts. Notes, PDFs and attachments stay in Zotero.</p><p>In a table, include a title column. Add author, year, passage, locator, publication, source, subjects and url where available. Use semicolons to separate authors or subjects. Other columns are ignored.</p><p>RDF formats include Turtle, TriG, N-Triples and N-Quads. Open two RDF files, or mix two tables and bibliographies. The total limit is 120,000 statements. Local files stay in this tab unless you explicitly save or export findings.</p></details>' +
+    '<button id="paste" class="link pasteLink">Paste two passages ' +
+    icon('arrow') +
+    '</button>' +
     '<div class="resume"><div class="eyebrow">' +
     icon('book') +
     'Research notebook</div>' +

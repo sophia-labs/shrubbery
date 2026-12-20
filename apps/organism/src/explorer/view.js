@@ -24,12 +24,12 @@ export function showWorkspace(app, data, options) {
     const canAdd = local && !comparison && !partial && !study && !correspondence && !collection?.example
     app.innerHTML = `
 <header>
-<button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project"></div><div class="spacer"></div>
+<button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project" role="status" aria-label="Current data"></div><div class="spacer"></div>
 <button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain" title="Restore a canvas after reopening the same data">Open view</button><button data-act="saveBoard" class="plain" title="Save the canvas layout and selection. Use Notebook for evidence.">Save view ↓</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
 <input hidden type="file" id="second"><input hidden multiple type="file" id="file" accept="${accept}">
 <input hidden type="file" id="board" accept=".json">
 </header>
-<div class="partial" role="status" hidden></div><div class="tools">
+<div class="partial" role="status" hidden></div><div class="tools" role="region" aria-label="Search and views">
 <button id="toggle" aria-label="Open index">☰</button>
 <div class="search"><svg viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle r="6" cx="8" cy="8"/><path d="m13 13 5 5"/></svg>
 <input id="search" type="search" aria-label="Search the selected graphs" placeholder="Search text or IRI" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
@@ -52,7 +52,9 @@ export function showWorkspace(app, data, options) {
             ? 'Example · '
             : comparison
               ? 'Two files · '
-              : 'Local file · ') + localTitle
+              : collection?.pasted
+                ? 'Local · '
+                : 'Local file · ') + localTitle
         : options.title + ' · Read only',
     }
     if (!local && options.more) {
@@ -1247,9 +1249,9 @@ export function showWorkspace(app, data, options) {
       } else {
         html +=
           meta('Current selection') +
-          '<h3>' +
+          '<h2 class="scopeHeading">' +
           h(scopeTitle()) +
-          '</h3>' +
+          '</h2>' +
           [
             ['Statements', active.length],
             ['Subjects', byS.size],
@@ -2467,6 +2469,11 @@ export function showWorkspace(app, data, options) {
         $('relfilter').value = state.relationText
         $('relfilter').dispatchEvent(new Event('input', { bubbles: true }))
       }
+      const firstTitle = $('main').querySelector('h1')
+      if (firstTitle) {
+        firstTitle.id = 'viewHeading'
+        $('main').setAttribute('aria-labelledby', 'viewHeading')
+      } else $('main').removeAttribute('aria-labelledby')
       if (board) paint()
       $('main').scrollTop = 0
       $('rail').scrollTop = 0
@@ -2561,6 +2568,9 @@ export function showWorkspace(app, data, options) {
           break
         case 'keepSource':
           keepRecords([i])
+          break
+        case 'passages':
+          options.passages?.(collection?.pasted ? records : undefined)
           break
         case 'keepPair':
           keepRecords(state.shelf.selected)
@@ -2863,6 +2873,7 @@ export function showWorkspace(app, data, options) {
     index()
     history.pushState(state)
     render()
+    $('main').focus({ preventScroll: true })
   }
   boot(data, options.localTitle)
   if (options.openFile) $('file').click()

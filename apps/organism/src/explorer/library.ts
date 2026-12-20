@@ -1,5 +1,7 @@
 import { citation, sourceURL, type Collection, type SourceRecord } from './collection.js'
 import { escapeText as h } from './notebook.js'
+import { parallel, variants } from './variants.js'
+export { parallel }
 import { exampleContext, exampleDescription, question } from './quartos.js'
 
 type Field = 'origin' | 'doi' | 'authors' | 'subjects' | 'publication' | 'year'
@@ -23,8 +25,8 @@ export interface Shelf {
 export function initialShelf(collection?: Collection): Shelf {
   return {
     facet: 'authors',
-    selected: collection?.example ? [0, 1] : [],
-    comparing: !!collection?.example,
+    selected: collection?.example || collection?.pasted ? [0, 1] : [],
+    comparing: !!(collection?.example || collection?.pasted),
     listPage: 0,
   }
 }
@@ -50,49 +52,6 @@ const via = (r: SourceRecord) =>
 const pageSize = 20,
   groupSize = 10
 
-/** Compare tokens, preserving the original spelling and whitespace. The ceiling
- * bounds memory on long imports. There is no truncation of the underlying text. */
-export function parallel(a: string, b: string): { readings: string[]; status: string } {
-  if (!a || !b) return { readings: [h(a), h(b)], status: 'One source has no passage.' }
-  if (a === b) return { readings: [h(a), h(b)], status: 'Identical text' }
-  if (a.length > 32000 || b.length > 32000)
-    return { readings: [h(a), h(b)], status: 'Long passages shown without highlighting.' }
-  const tokenize = (s: string) => s.match(/[\p{L}\p{N}\p{M}]+(?:['’][\p{L}\p{N}\p{M}]+)*|[^\s]|\s+/gu) || []
-  const left = tokenize(a),
-    right = tokenize(b)
-  if (left.length > 1600 || right.length > 1600)
-    return { readings: [h(a), h(b)], status: 'Long passages shown without highlighting.' }
-  const words = (tokens: string[]) => tokens.map((t, i) => ({ t, i })).filter(({ t }) => t.trim())
-  const x = words(left),
-    y = words(right),
-    width = y.length + 1
-  const matrix = new Uint16Array((x.length + 1) * width)
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let j = y.length - 1; j >= 0; j--) {
-      const k = i * width + j
-      matrix[k] = x[i].t === y[j].t ? matrix[k + 1 + width] + 1 : Math.max(matrix[k + width], matrix[k + 1])
-    }
-  const keepLeft = new Set<number>(),
-    keepRight = new Set<number>()
-  for (let i = 0, j = 0; i < x.length && j < y.length; ) {
-    if (x[i].t === y[j].t) {
-      keepLeft.add(x[i++].i)
-      keepRight.add(y[j++].i)
-    } else if (matrix[(i + 1) * width + j] >= matrix[i * width + j + 1]) i++
-    else j++
-  }
-  function display(tokens: string[], same: Set<number>) {
-    return tokens
-      .map((t, i) => (same.has(i) || !t.trim() ? h(t) : '<mark>' + h(t) + '</mark>'))
-      .join('')
-      .replaceAll('</mark> <mark>', ' ')
-  }
-  return {
-    readings: [display(left, keepLeft), display(right, keepRight)],
-    status:
-      matrix[0] === x.length && matrix[0] === y.length ? 'Only spacing differs' : 'Changed words and punctuation',
-  }
-}
 // An index for a human to inspect. Even an identical DOI may describe
 // different records of an edition. Never merge, infer or discard a row.
 export function review(records: SourceRecord[]) {
@@ -179,11 +138,12 @@ export function library(collection: Collection) {
     const pair = s.selected.map((i) => records[i])
     const body = pair.map((r) => r.text || r.abstract)
     const diff = parallel(body[0], body[1])
-    const template = example ? question : 'Compare sources'
+    const template = example ? question : collection.pasted ? 'Compare passages' : 'Compare sources'
     const isReading = body.every(Boolean)
     return (
       '<section class="reading-room"><div class="row wrap">' +
       button('allSources', 0, '← All sources', 'link') +
+      (collection.pasted ? button('passages', 0, 'Edit passages', 'plain') : '') +
       '<div class="spacer"></div><span class="caption">' +
       (example ? 'Worked example · Hamlet' : 'Two records · ' + h(collection.format)) +
       '</span></div>' +
@@ -199,6 +159,12 @@ export function library(collection: Collection) {
       '</span><div class="spacer"></div>' +
       button('keepPair', 0, 'Keep both in notebook', 'primary') +
       '</div>' +
+      (!s.plain && diff.changes?.length
+        ? variants(
+            diff.changes,
+            pair.map((r) => r.title),
+          )
+        : '') +
       '<div class="reading-grid">' +
       pair
         .map((r, j) => {
@@ -237,7 +203,7 @@ export function library(collection: Collection) {
           h(exampleDescription) +
           ' <a href="' +
           exampleContext +
-          '" target="_blank" rel="noopener noreferrer">Textual history ↗</a></p><p class="caption">TLN is the edition’s through line number. Follow either source to check its transcription in context.</p><button class="plain" data-act="home">Try your own sources →</button></div>'
+          '" target="_blank" rel="noopener noreferrer">Textual history ↗</a></p><p class="caption">TLN is the edition’s through line number. Follow either source to check its transcription in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources →</button></div></div>'
         : shared(s)) +
       '</section>'
     )

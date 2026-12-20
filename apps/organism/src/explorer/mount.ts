@@ -22,7 +22,8 @@ import { documentBrowser, pageGraph } from './documents.js'
 import { homeLayout, icon } from './home.js'
 import { correspondence } from './correspondence.js'
 import { letters } from './darwin.js'
-import { sample } from './collection.js'
+import { sample, type Transcription } from './collection.js'
+import { enterPassages } from './transcriptions.js'
 import { gardenDestination } from './destination.js'
 import { accept, readFiles } from './inputs.js'
 import {
@@ -154,8 +155,12 @@ export function startExplorer(host: HTMLElement, session: Session) {
       read: read ?? noRead,
       destination,
       ...options,
+      passages,
       choose: (customize = false) => picker(customize),
     })
+  }
+  function passages(previous?: Transcription[]) {
+    enterPassages(app, (dataset) => display(dataset, { localTitle: 'Pasted passages' }), previous)
   }
   function example() {
     display(sample(), { localTitle: 'Hamlet' })
@@ -168,15 +173,20 @@ export function startExplorer(host: HTMLElement, session: Session) {
   }
   function picker(customize = false) {
     if (!alive) return
+    const returning = !!close
     close?.()
     close = undefined
     home?.abort()
     home = new AbortController()
     const signal = home.signal
     const panel = document.createElement('div')
+    panel.setAttribute('role', 'main')
+    panel.setAttribute('aria-labelledby', 'explorerTitle')
+    panel.tabIndex = -1
     panel.className = 'picker' + (read ? ' live' : ' local')
     panel.innerHTML = homeLayout(title, !!read, !!session.guest)
     app.replaceChildren(panel)
+    if (returning) panel.focus({ preventScroll: true })
     const el = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!
     const input = (id: string) => el<HTMLInputElement>('#' + id)
     const btn = (id: string) => el<HTMLButtonElement>('#' + id)
@@ -206,7 +216,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       if (lastTrigger?.isConnected) {
         lastTrigger.focus({ preventScroll: true })
         panel.scrollTop = offset
-      }
+      } else panel.focus({ preventScroll: true })
     }
     let offset = 0,
       lastTrigger: HTMLElement | null = null,
@@ -322,6 +332,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       file.accept = '.nq,.nt,.ttl,.trig'
       file.click()
     }
+    btn('paste').onclick = () => passages()
     btn('example').onclick = example
     btn('dates').onclick = dates
     btn('letters').onclick = () => network()
@@ -861,7 +872,10 @@ export function startExplorer(host: HTMLElement, session: Session) {
   if (session.example === 'hamlet') example()
   else if (session.example === 'darwin') dates()
   else if (session.example === 'letters') network(session.mentions)
-  else picker()
+  else {
+    picker()
+    if (session.example === 'passages') passages()
+  }
   return () => {
     alive = false
     untrack()

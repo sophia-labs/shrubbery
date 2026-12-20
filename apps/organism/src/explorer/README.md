@@ -43,6 +43,20 @@ The hosted `/try/` entry runs the same Explorer with no workspace client.
 It reads local files in this tab. Following a citation opens the cited site.
 Notes and exports can include private text and identifiers.
 
+[Paste two passages](https://garden.sophia-labs.com/try/?example=passages) to
+compare printings without preparing a spreadsheet. Add a source, page or
+line and a link to each one. **Differences in context** places excerpts
+beside each other even where one has a gap. **Edit passages** opens your
+text again. Keeping a revision leaves earlier notebook entries intact.
+
+The comparison aligns matching words and punctuation, ignoring whitespace.
+Repeated words can admit several alignments. The list shows the first 40
+groups. The full readings preserve the entered text, including line breaks,
+without the editorial gap labels. For excerpts over 1,600 tokens per side
+(including spaces and punctuation), Explorer shows both without highlighting.
+Pasted excerpts are limited to 32,000 characters per side. The same pair in
+the same order generates the same local record identifiers.
+
 - [Which Hamlet are you quoting?](https://garden.sophia-labs.com/try/?example=hamlet) Compare the first
   and second quartos. Keep both readings and open the two transcriptions.
 - [When did Darwin write to Asa Gray?](https://garden.sophia-labs.com/try/?example=darwin) Check two

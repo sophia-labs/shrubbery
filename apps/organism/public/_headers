@@ -1,0 +1,6 @@
+# The guest reader opens unpublished text in the browser. Keep its HTML
+# free of injected scripts, including automatic analytics beacons.
+/try/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'
+  Referrer-Policy: no-referrer

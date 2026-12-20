@@ -353,7 +353,8 @@ h3 {
 h2 {
   font-size: 25px;
 }
-h3 {
+h3,
+.scopeHeading {
   font-size: 19px;
 }
 h1 .num {

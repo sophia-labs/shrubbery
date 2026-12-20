@@ -19,7 +19,7 @@ export type Citation = {
   doi: string
 }
 export type SourceRecord = Citation & { subject: number; rows: number[] }
-export type Collection = { records: SourceRecord[]; format: string; example?: boolean }
+export type Collection = { records: SourceRecord[]; format: string; example?: boolean; pasted?: boolean }
 
 const clean = (x: unknown) => (typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : '')
 const list = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))]
@@ -250,6 +250,38 @@ export function importCollection(
     return project(data.map(fromCsl), 'CSL JSON', base)
   }
   return project(fromTable(text, format === 'tsv' ? '\t' : ','), format.toUpperCase(), base)
+}
+export type Transcription = Pick<Citation, 'title' | 'text' | 'locator' | 'url'>
+
+/** Every revision is a separate, reproducible comparison. Store the full
+ * transcription in the graph. Highlights are only an aid to reading. */
+export async function transcriptions(pair: [Transcription, Transcription]) {
+  const records = pair.map(({ title, text, locator, url }, i): Citation => {
+    if (!text.trim()) throw Error('Enter both passages.')
+    if (text.length > 32000) throw Error('Use a shorter excerpt, up to 32,000 characters on each side.')
+    if (url.trim() && !sourceURL(url.trim())) throw Error('Use an http or https link without login details.')
+    return {
+      title: title.trim() || (i ? 'Second passage' : 'First passage'),
+      text,
+      locator: locator.trim(),
+      url: sourceURL(url.trim()),
+      kind: 'transcription',
+      authors: [],
+      subjects: [],
+      id: '',
+      year: '',
+      publication: '',
+      source: '',
+      abstract: '',
+      doi: '',
+    }
+  })
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(records)))
+  const key = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  const dataset = project(records, 'Pasted passages', 'urn:sophia:transcriptions:' + key)
+  dataset.collection!.pasted = true
+  dataset.localKey = key
+  return dataset
 }
 export function sample() {
   return project(
