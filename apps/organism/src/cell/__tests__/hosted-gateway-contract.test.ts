@@ -894,6 +894,27 @@ describe('HostedGatewayContract', () => {
     expect(args.wires[0].wireId).toBe('caller-wire')
   })
 
+  it('routes one-time document creation by its exact graph_id and refuses ambiguous scope before sending', async () => {
+    const network = fetchQueue({ body: mcpResult({ success: true, outcome: 'created' }) })
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test',
+      auth: new MutableAuth(),
+      fetch: network.fetch,
+    })
+    const mcp = contract.rawMcp
+    const create = (args: Record<string, unknown>) => mcp.callTool('create_document_once', args)
+    await expect(create({ graphId: 'wrong' })).rejects.toThrow('graph_id')
+    await expect(create({ graph_id: 'notes', graphId: 'other' })).rejects.toThrow('graph_id')
+    await expect(create({ graph_id: ' notes ' })).rejects.toThrow('graph_id')
+    await expect(mcp.callTool('read_document', { graph_id: 'notes' })).rejects.toThrow('graphId')
+    expect(network.calls).toHaveLength(0)
+    const args = { graph_id: 'notes', document_id: 'doc', title: 'Finding', parentId: null, order: 1 }
+    await expect(create(args)).resolves.toMatchObject({ success: true, outcome: 'created' })
+    expect(network.calls).toHaveLength(1)
+    expect(network.calls[0].url).toBe('https://gateway.test/g/notes/mcp')
+    expect(requestBody(network.calls[0]).params).toEqual({ name: 'create_document_once', arguments: args })
+  })
+
   it('requires graph scoping on the structural MCP shell adapter', async () => {
     const contract = createHostedGatewayContract({
       gatewayBaseUrl: 'https://gateway.test',

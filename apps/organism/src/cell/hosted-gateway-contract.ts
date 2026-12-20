@@ -233,6 +233,15 @@ export class HostedGatewayMcpClient {
   constructor(private readonly gateway: GatewayTransport) {}
 
   async toolsCall(name: string, args: Record<string, unknown>, options: { readonly background?: boolean } = {}): Promise<GatewayMcpResult> {
+    // create_document_once has a closed schema. It accepts graph_id only.
+    // Derive the URL from the very same field we send to the cell.
+    if (name === 'create_document_once') {
+      const graphId = args.graph_id
+      if (typeof graphId !== 'string' || !graphId || graphId.trim() !== graphId || 'graphId' in args) {
+        throw new Error('HostedGatewayMcpClient.create_document_once(): a single graph_id is required')
+      }
+      return this.gateway.toolsCall(graphId, name, args, options)
+    }
     const graphId = typeof args.graphId === 'string' ? args.graphId.trim() : ''
     if (!graphId) {
       throw new Error(`HostedGatewayMcpClient.${name}(): graphId is required`)
