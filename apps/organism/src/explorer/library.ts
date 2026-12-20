@@ -1,15 +1,27 @@
-import { citation, sourceURL, type Collection, type SourceRecord } from './collection.js'
+import { citation, editionDetails, sourceURL, type Collection, type SourceRecord } from './collection.js'
 import { escapeText as h } from './notebook.js'
 import { parallel, variants } from './variants.js'
 export { parallel }
 import { exampleContext, exampleDescription, question } from './quartos.js'
 
-type Field = 'origin' | 'doi' | 'authors' | 'subjects' | 'publication' | 'year'
+type Field =
+  | 'origin'
+  | 'doi'
+  | 'authors'
+  | 'subjects'
+  | 'publication'
+  | 'year'
+  | 'editors'
+  | 'translators'
+  | 'language'
 type Facet = Field | 'review'
 const facets: { [K in Field]: string } = {
   doi: 'DOI',
   origin: 'Files',
   authors: 'Author names',
+  translators: 'Translators',
+  editors: 'Editors',
+  language: 'Languages',
   subjects: 'Subjects',
   publication: 'Publications',
   year: 'Years',
@@ -66,6 +78,7 @@ export function review(records: SourceRecord[]) {
     if (!r.year) add(issues, 'No year', i)
     if (r.text && !r.locator) add(issues, 'Passages without a locator', i)
     if (r.doi) add(matches, 'DOI · ' + r.doi.toLowerCase(), i)
+    if (r.isbn) add(matches, 'ISBN · ' + r.isbn, i)
     const title = r.title.trim().normalize('NFC').toLowerCase()
     if (title && !title.startsWith('[untitled item ')) add(matches, 'Title · ' + title, i)
   }
@@ -76,7 +89,7 @@ function group(records: SourceRecord[], facet: Facet) {
   if (facet === 'review') return review(records)
   const map = new Map<string, number[]>()
   for (const [i, r] of records.entries()) {
-    const values = facet === 'doi' ? r.doi.toLowerCase() : r[facet]
+    const values = facet === 'doi' ? r.doi.toLowerCase() : (r[facet] ?? '')
     for (const name of new Set(typeof values === 'string' ? [values] : values)) {
       if (!name) continue
       if (!map.has(name)) map.set(name, [])
@@ -100,18 +113,57 @@ const pages = (action: string, n: number, total: number, size: number) =>
       '</div>'
     : ''
 
+const credits: [string, (r: SourceRecord) => string | undefined][] = [
+  ['Edition', (r) => r.edition],
+  ['Editor', (r) => r.editors?.join(', ')],
+  ['Translator', (r) => r.translators?.join(', ')],
+  ['Language', (r) => r.language],
+  ['ISBN', (r) => r.isbn],
+]
+function editionTable(pair: SourceRecord[]) {
+  const rows = credits.flatMap(([field, read]) => {
+    const [a, b] = pair.map(read)
+    if (!a && !b) return []
+    const cell = (s?: string) => '<td>' + (s ? h(s) : '<span class="caption">Not listed</span>') + '</td>'
+    return [
+      '<tr' +
+        (a !== b ? ' class="differs"' : '') +
+        '><th scope="row">' +
+        field +
+        '</th>' +
+        cell(a) +
+        cell(b) +
+        '</tr>',
+    ]
+  })
+  if (!rows.length) return ''
+  return (
+    '<table class="edition-fields"><caption>Edition details</caption><thead><tr><th scope="col">Field</th>' +
+    pair
+      .map((r, i) => '<th scope="col">' + (i ? 'Second' : 'First') + (r.year ? ' · ' + h(r.year) : '') + '</th>')
+      .join('') +
+    '</tr></thead><tbody>' +
+    rows.join('') +
+    '</tbody></table>'
+  )
+}
 export function library(collection: Collection) {
   const { records, example } = collection
   const paired = !!records[0]?.origin
   const groups = new Map<Facet, ReturnType<typeof group>>()
   const all = records.map((_, i) => i)
   const keys: string[] = []
-  const hasDOI = records.some((r) => !!r.doi)
+  const visible = Object.entries(facets).filter(([key]) => {
+    if (key === 'origin') return paired
+    if (key === 'editors' || key === 'translators' || key === 'language' || key === 'doi')
+      return records.some((r) => !!r[key]?.length)
+    return true
+  })
   const shared = (s: Shelf) => {
     const [a, b] = s.selected.map((i) => records[i])
     if (!a || !b) return ''
     const lines = Object.entries(facets)
-      .filter(([key]) => key !== 'origin')
+      .filter(([key]) => !['origin', 'language', 'editors', 'translators'].includes(key))
       .flatMap(([key, label]) => {
         const l = key === 'doi' ? a.doi.toLowerCase() : (a[key as Field] ?? ''),
           r = key === 'doi' ? b.doi.toLowerCase() : (b[key as Field] ?? '')
@@ -140,6 +192,7 @@ export function library(collection: Collection) {
     const diff = parallel(body[0], body[1])
     const template = example ? question : collection.pasted ? 'Compare passages' : 'Compare sources'
     const isReading = body.every(Boolean)
+    const details = editionTable(pair)
     return (
       '<section class="reading-room"><div class="row wrap">' +
       button('allSources', 0, '← All sources', 'link') +
@@ -173,7 +226,7 @@ export function library(collection: Collection) {
             '<article class="reading">' +
             (r.origin ? '<div class="fileLabel">' + h(r.origin) + '</div>' : '') +
             '<div class="meta">' +
-            h([r.year, r.kind].filter(Boolean).join(' · ')) +
+            h([details && (j ? 'Second' : 'First'), r.year, r.kind].filter(Boolean).join(' · ')) +
             '</div><h2>' +
             h(r.title) +
             '</h2>' +
@@ -186,7 +239,9 @@ export function library(collection: Collection) {
                 '</div><blockquote>' +
                 (s.plain ? h(body[j]) : diff.readings[j]) +
                 '</blockquote>'
-              : '<p class="caption">No passage or abstract in this record.</p>') +
+              : details && !body.some(Boolean)
+                ? ''
+                : '<p class="caption">No passage or abstract in this record.</p>') +
             '<div class="attribution">' +
             h([r.source, r.locator, r.doi].filter(Boolean).join(' · ')) +
             ' ' +
@@ -198,6 +253,7 @@ export function library(collection: Collection) {
         })
         .join('') +
       '</div>' +
+      details +
       (example
         ? '<div class="reading-note"><h3>What the evidence supports</h3><p>' +
           h(exampleDescription) +
@@ -247,14 +303,13 @@ export function library(collection: Collection) {
           '</div>'
         : '') +
       '<div class="shelf-grid"><section class="facets"><h2>Browse by</h2><div class="row wrap">' +
-      Object.entries({ ...facets, ...(example ? {} : { review: 'Check citations' }) })
-        .filter(([key]) => (paired || key !== 'origin') && (key !== 'doi' || hasDOI))
+      (example ? visible : [...visible, ['review', 'Check citations']])
         .map(([key, label]) => button('facet', key, label, 'plain', s.facet === key))
         .join('') +
       '</div>' +
       (s.facet === 'review'
-        ? '<p class="caption">Missing fields and repeated titles or DOIs are prompts to check the sources. Records stay separate.</p>'
-        : s.facet === 'authors'
+        ? '<p class="caption">Missing fields and repeated titles, ISBNs or DOIs are prompts to check the sources. Records stay separate.</p>'
+        : ['authors', 'editors', 'translators'].includes(s.facet)
           ? '<p class="caption">Names are grouped by exact spelling. Two people can share a name.</p>'
           : '') +
       (terms.length
@@ -308,7 +363,7 @@ export function library(collection: Collection) {
                 '</div>' +
                 '<div class="caption">' +
                 h(
-                  [r.authors.join(', '), r.publication, r.year, r.source, r.locator, r.origin]
+                  [r.authors.join(', '), r.publication, editionDetails(r), r.year, r.source, r.locator, r.origin]
                     .filter(Boolean)
                     .join(' · '),
                 ) +

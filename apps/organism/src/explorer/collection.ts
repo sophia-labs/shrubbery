@@ -6,6 +6,11 @@ export type Citation = {
   title: string
   origin?: string
   authors: string[]
+  translators?: string[]
+  editors?: string[]
+  edition?: string
+  language?: string
+  isbn?: string
   year: string
   publication: string
   source: string
@@ -19,7 +24,14 @@ export type Citation = {
   doi: string
 }
 export type SourceRecord = Citation & { subject: number; rows: number[] }
-export type Collection = { records: SourceRecord[]; format: string; example?: boolean; pasted?: boolean }
+export type Collection = {
+  records: SourceRecord[]
+  format: string
+  example?: boolean
+  pasted?: boolean
+  core?: { rows: number; terms: number }
+  citationOnly?: boolean
+}
 
 const clean = (x: unknown) => (typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : '')
 const list = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))]
@@ -75,6 +87,11 @@ function fromCsl(v: unknown, i: number): Citation {
   return {
     title: title || '[Untitled item ' + (i + 1) + ']',
     authors: names(r.author),
+    editors: names(r.editor ?? r['editor-translator']),
+    translators: names(r.translator ?? r['editor-translator']),
+    edition: clean(r.edition),
+    language: clean(r.language),
+    isbn: clean(r.ISBN),
     publication: clean(r['container-title']) || clean(r['collection-title']),
     year: date(r.issued),
     locator: clean(r.page),
@@ -147,6 +164,12 @@ function fromTable(input: string, separator: string) {
     return {
       title: get('title', 'name', 'work', 'edition', 'label') || '[Untitled item ' + (i + 1) + ']',
       authors: split(get('author', 'authors', 'creator')),
+      editors: split(get('editor', 'editors')),
+      translators: split(get('translator', 'translators')),
+      // Older tables may use Edition as their only title column.
+      edition: get('title', 'name', 'work') ? get('edition') : '',
+      language: get('language', 'lang'),
+      isbn: get('isbn'),
       year: get('year', 'publicationyear', 'date', 'issued'),
       publication: get('publication', 'publicationtitle', 'containertitle', 'collection', 'journal'),
       source: get('source', 'archive', 'publisher'),
@@ -233,7 +256,58 @@ function project(entries: Citation[], format: string, base: string, example = fa
     records.push({ ...entry, subject, rows })
   }
   dataset.graphs[0][2] = dataset.rows.length
+  // Append edition data after the original projection. A file that already
+  // fits must still open, even if the extra fields would cross the RDF limit.
+  const core = { rows: dataset.rows.length, terms: terms.length }
+  for (const record of records) {
+    const { subject, rows, edition, language, isbn, editors = [], translators = [] } = record
+    const size =
+      Number(!!edition) + Number(!!language) + Number(!!isbn) + 2 * (editors.length + translators.length)
+    if (!size) continue
+    dataset.collection!.core = core
+    if (dataset.rows.length + size > limit) return coreProjection(dataset)
+    function statement(s: number, predicate: string, object: number) {
+      rows.push(dataset.rows.length)
+      dataset.rows.push([s, id(predicate), object, 0])
+    }
+    if (edition) statement(subject, bibo + 'edition', id(edition, true))
+    if (language) statement(subject, schema + 'inLanguage', id(language, true))
+    if (isbn) statement(subject, bibo + 'isbn', id(isbn, true))
+    // BIBO editor and translator point to agents. A name alone cannot
+    // identify the same person or organization across records or roles.
+    for (const [role, names] of [
+      ['editor', editors],
+      ['translator', translators],
+    ] as const) {
+      for (const [index, name] of names.entries()) {
+        const agent = id(terms[subject][1] + ':' + role + ':' + (index + 1))
+        statement(subject, bibo + role, agent)
+        statement(agent, label, id(name, true))
+      }
+    }
+  }
+  dataset.graphs[0][2] = dataset.rows.length
   return dataset
+}
+/** For the 120k limit, keep the original statements and *all* citation
+ * fields. Do not truncate the list or enrich only part of a bibliography. */
+export function coreProjection(dataset: Dataset): Dataset {
+  const { collection } = dataset
+  if (!collection?.core || dataset.comparison) return dataset
+  const { rows, terms } = collection.core
+  const [label, graph] = dataset.graphs[0]
+  return {
+    ...dataset,
+    terms: dataset.terms.slice(0, terms),
+    rows: dataset.rows.slice(0, rows),
+    graphs: [[label, graph, rows]],
+    collection: {
+      ...collection,
+      core: undefined,
+      citationOnly: true,
+      records: collection.records.map((r) => ({ ...r, rows: r.rows.filter((i) => i < rows) })),
+    },
+  }
 }
 export function importCollection(
   input: string,
@@ -299,10 +373,22 @@ export function sample() {
     true,
   )
 }
+export function editionDetails(r: Citation) {
+  return [
+    r.edition && (/\bedition\b/i.test(r.edition) ? r.edition : 'Edition ' + r.edition),
+    r.editors?.length ? 'Edited by ' + r.editors.join(', ') : '',
+    r.translators?.length ? 'Translated by ' + r.translators.join(', ') : '',
+    r.language,
+    r.isbn && 'ISBN ' + r.isbn,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 export function citation(r: Citation) {
   return [
     [r.authors.join(', '), r.title].filter(Boolean).join('. '),
     r.publication,
+    editionDetails(r),
     r.year,
     r.source,
     r.locator,

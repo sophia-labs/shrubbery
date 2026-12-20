@@ -1,5 +1,5 @@
 import { identity } from './evidence.js'
-import { limit, type SourceRecord } from './collection.js'
+import { coreProjection, limit, type SourceRecord } from './collection.js'
 import type { Dataset, Value } from './source.js'
 
 export type Origin = { file: string; graph: string }
@@ -11,12 +11,22 @@ export type LocalInput = { dataset: Dataset; name: string }
  * dataset, so the viewer can query each side and retain attribution. The
  * original files and their identities remain untouched. */
 export function combine(left: LocalInput, right: LocalInput): Dataset {
-  const first = left.dataset,
+  let first = left.dataset,
     second = right.dataset
   if (first.comparison || second.comparison || first.study || second.study || first.partial || second.partial)
     throw Error('Select two complete local files.')
   if (!!first.collection !== !!second.collection)
     throw Error('Choose two bibliographies or tables together, or two RDF files.')
+  if (
+    first.collection &&
+    second.collection &&
+    (first.rows.length + second.rows.length > limit ||
+      first.collection.citationOnly ||
+      second.collection.citationOnly)
+  ) {
+    first = coreProjection(first)
+    second = coreProjection(second)
+  }
   if (first.rows.length + second.rows.length > limit)
     throw Error('The two files together exceed 120,000 statements.')
   const terms: Value[] = [],
@@ -34,7 +44,8 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
     graphs.set(iri, 1)
     return iri
   }
-  for (const [index, { name, dataset }] of [left, right].entries()) {
+  for (const [index, dataset] of [first, second].entries()) {
+    const name = index ? right.name : left.name
     const prefix = index ? 'b_' : 'a_'
     const file = (index ? 'B · ' : 'A · ') + name
     const termIds = dataset.terms.map((t) => {
@@ -66,7 +77,12 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
       }
     }
   }
-  if (records.length) result.collection = { format: 'Two collections', records }
+  if (records.length)
+    result.collection = {
+      format: 'Two collections',
+      records,
+      citationOnly: first.collection?.citationOnly || second.collection?.citationOnly,
+    }
   return result
 }
 

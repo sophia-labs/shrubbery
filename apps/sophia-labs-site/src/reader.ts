@@ -92,7 +92,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zm6 0h6v20h-6zM18 8l5-1.5 5 18-5 1.5zM7 11h5m0 10h5"/></svg></div>
             <h3>Zotero library</h3>
-            <p>Open one or two CSL JSON exports. Check for repeated titles and DOIs or missing dates. Read the abstracts side by side.</p>
+            <p>Open one or two CSL JSON exports. Find a repeated title. Compare translators, editors, languages and editions, or read the abstracts side by side.</p>
           </article>
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h24v20H4zm0 6h24M4 19h24M13 6v20M7 16h3m6 6h9"/></svg></div>

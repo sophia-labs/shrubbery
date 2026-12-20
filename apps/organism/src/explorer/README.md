@@ -74,6 +74,20 @@ missing fields and possible duplicates. Inspect the two records before
 drawing a conclusion. The importer keeps them separate, even if the titles
 match. Long passages remain readable when the word comparison is too large.
 
+When two records share a title, choose **Check citations** and select the
+title. Choose **Compare these two**. **Edition details** shows the translator,
+editor, edition, language and ISBN when present. Each credit has a separate
+identifier within the record. Grouping names by spelling never asserts an
+identity across sources. Repeated ISBNs use the exact imported string.
+
+The importer reads [CSL fields](https://docs.citationstyles.org/en/stable/specification.html#appendix-iv-variables)
+or table columns named editor, translator, edition, language and ISBN.
+It uses the [Bibliographic Ontology](https://www.dublincore.org/specifications/bibo/bibo/)
+for credits, edition and ISBN, and [inLanguage](https://schema.org/inLanguage)
+for language. When the additional statements would exceed 120,000, Explorer
+retains the original graph fields for all records and warns that these new
+details appear only in citations. Open a smaller subset for the full RDF.
+
 ### Give a colleague the evidence
 
 1. In Notebook, save the `.sophia.json` file to reopen the notes, references,

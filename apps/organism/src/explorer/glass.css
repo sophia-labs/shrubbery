@@ -716,6 +716,39 @@ dialog .primary {
   white-space: nowrap;
   margin-left: 5px;
 }
+.edition-fields {
+  table-layout: fixed;
+  margin-top: 24px;
+  font-size: 15px;
+  line-height: 1.45;
+  user-select: text;
+}
+.edition-fields caption {
+  text-align: left;
+  font: 600 22px / 1.35 var(--serif);
+  margin-bottom: 8px;
+}
+.edition-fields :is(th, td) {
+  min-width: 0;
+  padding: 9px;
+}
+.edition-fields th:first-child {
+  width: clamp(78px, 21%, 180px);
+}
+.edition-fields .differs td {
+  background: color-mix(in srgb, var(--highlight) 43%, transparent);
+}
+.edition-fields .differs td + td {
+  background: color-mix(in srgb, var(--aqua) 60%, transparent);
+}
+@media (max-width: 540px) {
+  .edition-fields {
+    font-size: 13px;
+  }
+  .edition-fields :is(th, td) {
+    padding: 8px 4px;
+  }
+}
 .reading-note,
 .common {
   margin: 32px 0 0;

@@ -19,9 +19,14 @@ export function showWorkspace(app, data, options) {
   const book = options.book
   const $ = (id) => app.querySelector('#' + id)
   function boot(dataset, localTitle) {
-    const { terms: T, rows: R, graphs: G, partial, collection, study, comparison, correspondence } = dataset
+    const { terms: T, rows: R, graphs: G, collection, study, comparison, correspondence } = dataset
+    const partial =
+      dataset.partial ||
+      (collection?.citationOnly
+        ? 'Edition details, language and credits appear in citations only. Open fewer sources to include them in the RDF graph.'
+        : '')
     const local = localTitle != null
-    const canAdd = local && !comparison && !partial && !study && !correspondence && !collection?.example
+    const canAdd = local && !comparison && !dataset.partial && !study && !correspondence && !collection?.example
     app.innerHTML = `
 <header>
 <button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project" role="status" aria-label="Current data"></div><div class="spacer"></div>
