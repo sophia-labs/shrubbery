@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { installCommand, resolveConfig } from '../src/config.ts'
-import { BROCHURES, HERO_VARIANTS } from '../src/content.ts'
+import { BROCHURES } from '../src/content.ts'
 import { bodyHtml, escapeHtml } from '../src/page.ts'
 import { APP_DIR, SCRIPT_FILE, checkInstallScript, readPin, sha256 } from '../scripts/install-script.ts'
 
@@ -39,7 +39,7 @@ describe('the config', () => {
     const html = bodyHtml(config, checkInstallScript())
     expect(html).not.toMatch(/licen[cs]e/i)
     expect(html).not.toContain('PolyForm')
-    expect(html).not.toContain('MIT')
+    expect(html).not.toMatch(/\bMIT\b/)
   })
 
   it('prints a license line only when one is configured', () => {
@@ -63,12 +63,31 @@ describe('the page without script', () => {
     expect(html).toContain('href="/install.sh"')
   })
 
-  it('says nothing of a hosted service', () => {
-    // Grapevine's state today names what it was built as; that is history, not a service on offer.
-    const text = `${html} ${JSON.stringify(HERO_VARIANTS)}`.replace(/built and tested against Zulip as a hosted edge/g, 'built and tested')
-    for (const word of [/sign[ -]?up/i, /pricing/i, /\bplans?\b/i, /uptime/i, /\bcloud\b/i, /hosted/i, /free trial/i, /log ?in/i]) {
-      expect(text).not.toMatch(word)
+  it('separates the no-account examples, shared workspaces and local tools', () => {
+    for (const target of ['reader', 'hamlet', 'darwin', 'letters', 'mentions', 'garden'] as const) {
+      expect(html).toContain(`href="${escapeHtml(config.links[target]!)}"`)
     }
+    expect(html).toContain('No account needed')
+    expect(html).toContain('Account required')
+    expect(html).toContain('local release is separate')
+    expect(html).toContain('Keep the evidence.')
+    expect(html).not.toMatch(/pricing|uptime|free trial/i)
+    expect(html.indexOf('No account needed')).toBeLessThan(html.indexOf('id="install"'))
+  })
+
+  it('uses the same printed readings and dates as the live investigations', async () => {
+    const { quartos } = await import('../../organism/src/explorer/quartos.ts')
+    const { sources } = await import('../../organism/src/explorer/darwin-sources.ts')
+    const words = html.replace(/<[^>]*>/g, '')
+    for (const record of quartos) expect(words).toContain(escapeHtml(record.text))
+    for (const entry of sources.slice(0, 2)) expect(words).toContain(entry.date)
+    expect(html).toContain('3 paths through the correspondence')
+    expect(html).toContain('via Joseph Dalton Hooker')
+    expect(html).toContain('Letter 2299 mentions Charles Darwin')
+    expect(html).not.toContain('href="null"')
+    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, darwin: null, letters: null, mentions:null } }, script)
+    expect(isolated).not.toContain('garden.sophia-labs.com')
+    expect(isolated).toContain('install-command')
   })
 })
 

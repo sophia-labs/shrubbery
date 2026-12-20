@@ -1,6 +1,6 @@
 // node scripts/browser-check.mjs [out-dir]     (pnpm check:browser [out-dir], after pnpm build)
 //
-// Serves dist/ on a free loopback port and opens it in headless Chromium (Playwright) at 390 px and
+// Serves dist/ on a free loopback port and opens it in headless Chromium (Playwright) from 320 px through
 // 1440 px, in light and dark, with script and without. Fails (exit 1) when:
 //   - any command block's text is wider than its box (a command a person is meant to run is clipped
 //     or must be scrolled sideways), with script (inside mn-code-block) or without (the plain <pre>);
@@ -57,7 +57,7 @@ try {
   for (const script of [true, false]) {
     for (const scheme of ['light', 'dark']) {
       if (!script && scheme === 'dark') continue // without script the page is light
-      for (const width of [390, 1024, 1440]) {
+      for (const width of [320, 390, 781, 1024, 1440]) {
         const tag = `${width}px ${scheme}${script ? '' : ' no-script'}`
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme, javaScriptEnabled: script })
         const page = await ctx.newPage()
@@ -67,6 +67,17 @@ try {
         await page.goto(base, { waitUntil: 'networkidle' })
         await page.evaluate(() => document.fonts.ready)
         if (script) await page.waitForFunction(() => [...document.querySelectorAll('mn-code-block')].every((el) => el.shadowRoot?.querySelector('pre')))
+        const mentions = page.getByRole('checkbox', { name: 'Include mentions' })
+        const sample = page.locator('#path-sample')
+        check((await sample.innerText()).includes('3 paths'), tag + ' letter paths by address')
+        await mentions.check()
+        check((await sample.innerText()).includes('Letter 2299'), tag + ' letter path by mention')
+        if (await page.locator('.follow-mentions').count()) {
+          check(await page.locator('.follow-mentions').isVisible() && !await page.locator('.follow-mail').isVisible(), tag + ' link follows the chosen reading')
+          check(new URL(await page.locator('.follow-mentions').getAttribute('href')).searchParams.get('mentions') === '1',tag + ' mentions destination')
+        }
+        await mentions.uncheck()
+        check(await page.locator('.slip').count() === 2, tag + ' early printings')
         const blocks = await page.evaluate(measure)
         const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
         check(blocks.length > 0, `${tag}: no command blocks found`)

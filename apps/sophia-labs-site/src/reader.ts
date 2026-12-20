@@ -1,0 +1,123 @@
+/** All three examples use the Explorer records at build time. */
+import { correspondenceQuestion } from '../../organism/src/explorer/correspondence.ts'
+import { letterCard } from './letters.js'
+import { folio } from '../../organism/src/explorer/engraving.ts'
+import { quartos, question } from '../../organism/src/explorer/quartos.ts'
+import { sources, dateQuestion } from '../../organism/src/explorer/darwin-sources.ts'
+import { HERO, SITE_NAME } from './content.js'
+import type { SiteConfig } from './config.js'
+
+const mark = `<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.5">
+  <ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(42 16 16)"/>
+  <ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(-42 16 16)"/>
+  <circle fill="currentColor" cx="16" cy="16" r="2"/>
+</svg>`
+const arrow = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>`
+
+export function readerHtml(config: SiteConfig, e: (s: string) => string) {
+  const { links } = config
+  const action = (href: string | null, title: string, kind = 'turn', icon = true) =>
+    href ? `<a href="${e(href)}" class="${kind}">${e(title)}${icon ? arrow : ''}</a>` : ''
+  const readings = quartos.map(({ code, title, year, text }) => {
+    const prefix = 'To be, or not to be, '
+    if (!text.startsWith(prefix)) throw new Error('Check the new quarto text before marking the difference.')
+    return `<div class="slip">
+      <div class="edition"><span>${e(title)} · ${e(year)}</span><span>${e(code)}</span></div>
+      <blockquote>${e(prefix)}<br><mark>${e(text.slice(prefix.length))}</mark></blockquote>
+    </div>`
+  }).join('')
+  return `<a class="skip" href="#main">Skip to the research workspace</a>
+    <header class="bar">
+      <a class="wordmark" href="/">${mark}${e(SITE_NAME)}</a>
+      <nav aria-label="Page">
+        <a href="#cases">Examples</a>
+        <a href="#collections">Your sources</a>
+        <a href="#install">Install</a>
+        <a href="#components">Components</a>
+      </nav>
+      ${action(links.garden, 'Open Garden', 'garden')}
+    </header>
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="invitation">
+          <p class="kicker">A workspace for historians and editors</p>
+          <h1 id="hero-title">${e(HERO.headline)} <em>${e(HERO.continuation)}</em></h1>
+          <p class="lede">${e(HERO.lede)}</p>
+          <div class="buttons">
+            ${action(links.hamlet, 'Try the comparison', 'primary')}
+            ${action(links.reader, 'Open a file', 'secondary', false)}
+          </div>
+          <p class="small">No account needed. Files open in this browser tab.</p>
+        </div>
+        <figure class="proof" id="cases">
+          <div class="etch" aria-hidden="true">${folio()}</div>
+          <figcaption>${links.hamlet ? '<a href="' + e(links.hamlet) + '">' + e(question) + '</a>' : e(question)}</figcaption>
+          ${readings}
+          <p class="credit">${e(quartos[0].source)} · TLN 1710</p>
+        </figure>
+      </section>
+      <section class="casebook" aria-labelledby="case-title">
+        <div class="journal">
+          <div class="headnote"><span>Darwin to Gray</span><span>1857</span></div>
+          ${sources.slice(0, 2).map(({ name, date }) =>
+            `<p class="record"><span>${e(name)}</span><strong>${e(date)}</strong></p>`).join('')}
+          <div class="line-art" aria-hidden="true"><svg width="42" height="104" viewBox="0 0 42 104" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M34 20C7 20 39 52 7 52C39 52 7 84 34 84"/><circle cx="35" cy="20" r="3"/><circle cx="35" cy="84" r="3"/></svg></div>
+        </div>
+        <div class="casecopy">
+          <p class="kicker">A date worth checking</p>
+          <h2 id="case-title">${e(dateQuestion)}</h2>
+          <p>Page 45 says October. Five pages later, the same journal gives September 5. Compare both records with the letter, then save the dates and your judgment together.</p>
+          ${action(links.darwin, 'Check the letter')}
+        </div>
+      </section>
+      <section class="casebook correspondence" aria-labelledby="letter-title">
+        <div class="casecopy">
+          <p class="kicker">Follow the correspondence</p>
+          <h2 id="letter-title">${e(correspondenceQuestion)}</h2>
+          <p>A letter can name you without bearing your signature. Follow senders and recipients, then include mentions. What happens to the shortest path?</p>
+          ${action(links.letters,'Explore the five letters',links.mentions?'turn follow-mail':'turn')}
+          ${action(links.letters?links.mentions:null,'Inspect the shorter path','turn follow-mentions')}
+        </div>
+        ${letterCard(e)}
+      </section>
+      <section class="collections" id="collections" aria-labelledby="sources-title">
+        <div class="band">
+          <div>
+            <p class="kicker">Your own material</p>
+            <h2 id="sources-title">Begin with a collection.</h2>
+          </div>
+          ${action(links.reader, 'Open in Explorer', 'secondary')}
+        </div>
+        <div class="routes">
+          <article>
+            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zm6 0h6v20h-6zM18 8l5-1.5 5 18-5 1.5zM7 11h5m0 10h5"/></svg></div>
+            <h3>Zotero library</h3>
+            <p>Open one or two CSL JSON exports. Check for repeated titles and DOIs or missing dates. Read the abstracts side by side.</p>
+          </article>
+          <article>
+            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h24v20H4zm0 6h24M4 19h24M13 6v20M7 16h3m6 6h9"/></svg></div>
+            <h3>Passages in a spreadsheet</h3>
+            <p>Open a CSV or TSV with a title for each row. Add a passage, page and source link to carry the citation into your notes.</p>
+          </article>
+          <article>
+            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
+            <h3>Linked data</h3>
+            <p>Compare two RDF files or named graphs. Find a path between records, inspect its statements, or run a SPARQL query.</p>
+          </article>
+        </div>
+        <p class="small">Up to 16 MB per file and 120,000 statements in total. Zotero imports use selected metadata and abstracts. Attachments stay in Zotero.</p>
+      </section>
+      <section class="handoff" aria-labelledby="handoff-title">
+        <div>
+          <p class="kicker">From a reading to a research note</p>
+          <h2 id="handoff-title">Give a colleague something they can check.</h2>
+          <p>Keep a finding and add a note. Export Markdown for a draft or send a notebook file. Your colleague can reopen it, inspect each statement and check it against their copy of the sources.</p>
+        </div>
+        <div class="shared">
+          <h3>Working together in Garden</h3>
+          <p>Open Explorer in a Garden workspace you can edit. Open your notebook file, review what you’re sharing and create a new document. People with access to the workspace can read it.</p>
+          ${action(links.garden, 'Open Garden')}
+          <span class="small">Account required</span>
+        </div>
+      </section>`
+}

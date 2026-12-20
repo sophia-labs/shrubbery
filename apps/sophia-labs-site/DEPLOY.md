@@ -11,18 +11,19 @@ pnpm --filter @shrubbery/sophia-labs-site build
 lockfile entry names, add `--config.dedupe-peer-dependents=false` to the
 install: pnpm 9.0 otherwise fetches that package even for this filter.)
 
-The output is `apps/sophia-labs-site/dist/`. The build needs only this app,
-`@shrubbery/tokens` and `@shrubbery/components` (and what those two depend
-on); no other app's dependencies. The build refuses an `install.sh` that is not
-the pinned one (see below), and its last lines name the install command and
-the script's sha256.
+The build writes `apps/sophia-labs-site/dist/`. Run it from a full Shrubbery checkout.
+It reads the public example data, engraving and path search from `apps/organism/src/explorer/`
+at build time. It requires the packages above, with no extra app install or live garden.
+The build checks the pinned `install.sh` and prints the install command and SHA-256.
+Verify the three `/try/` examples on the destination Garden host before switching on their
+links. A link can be set to null in `site.config.json` if a host lacks that entry point.
 
-Checks, after a build:
+After a build, run the following checks.
 
 ```sh
 pnpm --filter @shrubbery/sophia-labs-site test          # config, page, the pinned script, token-only CSS
 pnpm --filter @shrubbery/sophia-labs-site check:links   # every link resolves or is configuration (--online fetches)
-pnpm --filter @shrubbery/sophia-labs-site check:browser # Chromium (Playwright), 390 and 1440 px, light, dark, no script:
+pnpm --filter @shrubbery/sophia-labs-site check:browser # Chromium (Playwright), 320 to 1440 px, light, dark, no script
                                                         # no command clipped, nothing scrolls sideways, a clean console
 ```
 
@@ -102,22 +103,19 @@ that checkout's.
 1. `dist/` is served at the origin, so `https://sophia-labs.com/install.sh`
    returns `dist/install.sh` (as `text/plain` if the host ignores `_headers`).
 2. A `sophia-labs/sophia-mcp` release v0.7.0 or later, carrying `sophia`, is
-   GitHub's "latest": the script reads
+   GitHub’s latest release. The installer reads
    `https://github.com/sophia-labs/sophia-mcp/releases/latest/download/release.json`.
-   That `release.json` has `version` and an `assets` entry for each of
-   `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-apple-darwin`
-   and `aarch64-apple-darwin`; release `v<version>` has `SHA256SUMS` listing
-   each asset; each `tar.gz` holds a file named `sophia` (and `sophia-mcp`); and
-   `sophia --version` prints `sophia <version>`. The `release.yml` on the CLI's
-   branch builds exactly that; the latest published release (0.6.2) has no
-   `sophia`, so until the new one exists the script stops with "holds no sophia
-   binary".
-3. For `sophia up` to fetch an engine, `sophia-labs/gardend`'s latest release
-   keeps the same `release.json` + `SHA256SUMS` shape, with `ui/` and
-   `services/` beside `gardend` in each archive (0.1.4's archives carry both).
-4. If the CLI's `scripts/install.sh` changes before the release, re-sync and
-   rebuild (above), so the page serves the script and shows the sha256 the
-   release expects.
-5. Set `releaseVersion` (or `SITE_RELEASE_VERSION`) when the release exists,
-   so the page names it and the CLI's state line says it is released; until
-   then the page says it is not yet in a published release.
+   Each platform archive for Intel or ARM, macOS or Linux, needs a matching
+   SHA256SUMS entry and both `sophia` and `sophia-mcp`. Confirm the reported
+   version with `sophia --version`. The v0.7.0 macOS Intel archive and the
+   commands on the page were exercised on 2026-12-19 in a disposable profile.
+3. For `sophia up` to fetch an engine, the latest release of
+   `sophia-labs/gardend` needs the same manifest and checksums with `ui/`
+   and `services/` beside `gardend`. Verify the engine version, its startup
+   behavior and the desktop bundle independently. Keep the data safety notice
+   until the published engine includes the linked fix.
+4. When the installer changes, re-sync, rebuild and compare the served script
+   to the hash displayed on the page.
+5. Keep `releaseVersion` (or `SITE_RELEASE_VERSION`) aligned with the published
+   CLI. Use a disposable profile when testing startup and connection commands.
+   Stop the test engine and remove temporary client grants afterward.

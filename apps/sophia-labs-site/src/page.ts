@@ -8,7 +8,8 @@
  */
 
 import { installCommand, type SiteConfig } from './config.js'
-import { BROCHURES, HERO, SERVICES_INTRO, INSTALL_NOTES, MEASURED, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME, type Brochure } from './content.js'
+import { readerHtml } from './reader.js'
+import { BROCHURES, SERVICES_INTRO, INSTALL_NOTES, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME, type Brochure } from './content.js'
 
 export interface InstallScript {
   /** Path the build serves the script at. */
@@ -90,21 +91,18 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
   if (config.contactEmail) footer.push(`<a href="mailto:${e(config.contactEmail)}">${e(config.contactEmail)}</a>`)
   const repos = [...new Set(BROCHURES.map((b) => config.links[b.link]).filter((href): href is string => href !== null))]
   const repoRow = repos.length ? `
-      <p class="repos">Source: ${repos.map((href) => `<a href="${e(href)}">${e(new URL(href).pathname.replace(/^\//, ''))}</a>`).join(' · ')}</p>` : ''
+      <p class="repos">Repositories · ${repos.map((href) => `<a href="${e(href)}">${e(new URL(href).pathname.replace(/^\//, ''))}</a>`).join(' · ')}</p>` : ''
 
-  return `<a class="skip" href="#main">Skip to the install command</a>
-    <header class="bar">
-      <a class="wordmark" href="/">${e(SITE_NAME)}</a>
-      <nav aria-label="Page">
-        <a href="#install">Install</a>
-        <a class="nav-narrow" href="#components">Components</a>
-        ${BROCHURES.map((b) => `<a class="nav-wide" href="#${e(b.id)}">${e(b.navLabel)}</a>`).join('\n        ')}
-      </nav>
-    </header>
-    <main id="main">
-      <section class="hero" id="install" aria-labelledby="hero-title">
-        <h1 id="hero-title">${e(HERO.headline)}</h1>
-        <p class="lede">${e(HERO.lede)}</p>
+  const census = "sophia query --graph notes 'SELECT ?g (COUNT(*) AS ?n) WHERE { GRAPH ?g { ?s ?p ?o } } GROUP BY ?g ORDER BY DESC(?n) LIMIT 3'"
+  return `${readerHtml(config, e)}
+      <section class="local" id="install" aria-labelledby="local-title">
+        <div>
+          <p class="kicker">Local tools · Preview</p>
+          <h2 id="local-title">Run Sophia on your computer.</h2>
+          <p class="summary">Work with documents and RDF on disk. Use the CLI for repeatable queries, or let an agent work with a local graph over MCP.</p>
+          <p class="note">The local release is separate from Garden. Its bundled app may differ from the web examples.</p>
+          <p class="note caution">Keep backups. Engine 0.1.4 can overwrite an existing document when it retries a failed creation. ${config.links.repair?`<a href="${e(config.links.repair)}">See the fix in source</a>.`:''}</p>
+        </div>
         <div class="install">
           <p class="install-label">Install the CLI${version}</p>
           ${codeBlock(command, 'install-command', 'Install command')}
@@ -121,13 +119,19 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
         </div>
       </section>
       <section class="next" id="next" aria-labelledby="next-title">
-        <h2 id="next-title">What happens next</h2>
+        <h2 id="next-title">Start a local project</h2>
+        <p>Start in an empty project folder. Set a separate Sophia home for this terminal before you try the preview.</p>
+        ${codeBlock('export SOPHIA_HOME="$HOME/.sophia-preview"', 'profile-command', 'Example profile', false)}
+        <p class="note">This home persists on disk. Keep it private. If you connect an agent, keep the project folder private too. Run <code>sophia down</code> in the same terminal to stop this engine.</p>
         <ol class="steps">${steps}
         </ol>
-        <p class="note">${e(MEASURED)}</p>
+        <div class="query-example">
+          <p>Which named graphs hold the most statements? After adding data, ask directly.</p>
+          ${codeBlock(census, 'sample-query', 'Count statements by graph', false)}
+        </div>
       </section>
       <section class="components" id="components" aria-labelledby="components-title">
-        <h2 id="components-title">What you get</h2>
+        <h2 id="components-title">The Sophia toolkit</h2>
         <ul class="toc">
           ${BROCHURES.map((b) => `<li><a href="#${e(b.id)}">${e(b.name)}</a></li>`).join('\n          ')}
         </ul>

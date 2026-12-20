@@ -1,7 +1,7 @@
 {
   "name": "@shrubbery/sophia-labs-site",
   "version": "0.0.0",
-  "description": "The Sophia Labs homepage: a static page in the Sophia skin with the install command for the sophia CLI. Builds from @shrubbery/tokens and @shrubbery/components alone.",
+  "description": "Sophia Labs static homepage with research examples and the pinned Sophia CLI installer.",
   "type": "module",
   "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
   "private": true,
