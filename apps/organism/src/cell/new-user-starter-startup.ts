@@ -228,7 +228,7 @@ export function starterNotice(result: StarterStartupResult): StarterStartupNotic
 /** No graph/cell launch, provider job, fallback seeder or navigation lives here. */
 export function startHostedStarter(options: {
   readonly mode: 'hosted' | 'local' | 'playground'
-  readonly auth: AuthProvider
+  readonly auth: AuthProvider & { readonly starterEnabled?: boolean }
   /** Absent for the cloud-4 session. */
   readonly cognito?: CognitoAuthConfig
   readonly gatewayBaseUrl: string
@@ -242,7 +242,8 @@ export function startHostedStarter(options: {
   readonly initialWaitMs?: number
   readonly onNotice?: (notice: StarterStartupNotice | null) => void
 }): HostedStarterStartup {
-  if (options.mode !== 'hosted' || options.serviceProxySubject || !isNativeStarterSession(options.auth, options.cognito)) {
+  if (options.mode !== 'hosted' || options.serviceProxySubject || options.auth.starterEnabled === false ||
+      !isNativeStarterSession(options.auth, options.cognito)) {
     return { done: Promise.resolve({ status: 'skipped' }), initial: Promise.resolve(null), isCurrent: () => false, cancel() {} }
   }
   const subject = options.auth.userId()

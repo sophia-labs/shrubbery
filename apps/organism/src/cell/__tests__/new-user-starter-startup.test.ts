@@ -130,6 +130,15 @@ function start(options: Partial<Parameters<typeof startHostedStarter>[0]> = {}) 
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); vi.useRealTimers(); document.body.replaceChildren() })
 
 describe('captured hosted starter startup', () => {
+  it('skips the starter call and the initial delay on a door without a starter pool', async () => {
+    const runStarter = vi.fn()
+    const { startup, notices } = start({ auth: Object.assign(new Session(), { starterEnabled: false }), runStarter })
+    expect(await startup.initial).toBeNull()
+    expect(await startup.done).toEqual({ status: 'skipped' })
+    expect(runStarter).not.toHaveBeenCalled()
+    expect(notices).toEqual([])
+  })
+
   it('shows a bounded informational unavailable notice only for the absent initial starter endpoint', async () => {
     const fetcher = vi.fn(async () => new Response('Not found', { status: 404 }))
     const { startup, notices } = start({ fetch: fetcher as typeof fetch })

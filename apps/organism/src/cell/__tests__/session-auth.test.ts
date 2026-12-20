@@ -24,6 +24,21 @@ async function signedIn(jar = cookieJarFetch()): Promise<{ auth: SessionAuth; ja
 }
 
 describe('SessionAuth against the door', () => {
+  it('uses the current response to skip disabled starter setup, with a fallback for older doors', async () => {
+    door.starterEnabled = false
+    const { auth } = await signedIn()
+    expect(auth.starterEnabled).toBe(false)
+    door.starterEnabled = true
+    await auth.refresh()
+    expect(auth.starterEnabled).toBe(true)
+    door.starterEnabled = false
+    await auth.refresh()
+    expect(auth.starterEnabled).toBe(false)
+    delete door.starterEnabled
+    await auth.refresh()
+    expect(auth.starterEnabled).toBe(true)
+  })
+
   it('is anonymous with no cookie, and signed in after the code', async () => {
     const auth = new SessionAuth({ base: door.base, apiBase: door.base, fetch: cookieJarFetch() })
     await auth.whenReady()

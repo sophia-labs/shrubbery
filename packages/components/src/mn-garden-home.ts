@@ -13,6 +13,7 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { readerPlate } from './reader-plates.js'
 import { workspaceDisambiguatedTitle, workspaceDisplayPath, workspaceKey } from './mn-workspace-selector-model.js'
 import type {
   MnWorkspaceRole,
@@ -405,9 +406,49 @@ export class MnGardenHome extends SkinAware(LitElement) {
     .explore:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .side-card.reader {
-      box-shadow: inset 0 1px 0 #fff3, 0 8px 24px #18344008;
-      background: linear-gradient(135deg, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 8%, transparent), transparent),
-        var(--mn-color-surface-raised, #fffef9);
+      min-width: 0;
+      box-shadow: inset 0 1px 0 #fff4, 0 8px 24px #18344008;
+      background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 9%, transparent), transparent 75%),
+        color-mix(in srgb, var(--mn-color-surface-raised, #fffef9) 88%, transparent);
+    }
+    .reader .explore { min-height: 40px; }
+    .reader h3 {
+      font-size: var(--mn-text-sm, 0.8125rem);
+      color: var(--mn-color-text-secondary, #526159);
+      margin: 22px 0 8px;
+      font-weight: 600;
+    }
+    .studies {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+      gap: 0 18px;
+    }
+    .studies a {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 4px;
+      color: var(--mn-color-text-secondary, #526159);
+      text-decoration: none;
+      border-top: 1px solid var(--mn-color-border-subtle, #d8ded9);
+      font-family: var(--mn-font-prose, Georgia, serif);
+      font-size: 0.925rem;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .studies svg { color: var(--mn-color-text-accent-strong, #2d6a4f); }
+    .studies strong {
+      display: block;
+      font-size: 1rem;
+      color: var(--mn-color-text-primary, #18211b);
+      font-weight: 600;
+    }
+    .studies a:is(:hover, :focus-visible) strong { text-decoration: underline; text-underline-offset: 3px; }
+    .studies a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .state + section { margin-top: 1.5rem; }
+    @media (forced-colors: active) {
+      .studies a, .studies strong, .studies svg { color: LinkText; }
     }
     .access { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; }
 
@@ -804,13 +845,27 @@ export class MnGardenHome extends SkinAware(LitElement) {
     if (!this.readerHref) return nothing
     return html`
       <section aria-labelledby="garden-reader-heading">
-        <div class="section-heading"><h2 id="garden-reader-heading">${t('Explore a file')}</h2></div>
+        <div class="section-heading"><h2 id="garden-reader-heading">${t('Work in this browser')}</h2></div>
         <div class="side-card reader">
-          <p>${t('Compare sources from Zotero, a spreadsheet or RDF in your browser. This leaves your workspaces untouched.')}</p>
+          <p>${t('Open Zotero, spreadsheet or RDF files. No workspace slot needed.')}</p>
           <div class="reader-actions">
             <a class="explore" href=${this.readerHref}>${icon('book-open', { size: 14 })}${t('Open a file')}</a>
             <a class="explore" href=${this.readerHref + '?example=passages'}>${t('Paste two passages')}</a>
-            <a class="explore" href=${this.readerHref + '?example=hamlet'}>${t('Try an example')}</a>
+          </div>
+          <h3 id="garden-studies-heading">${t('Try a study')}</h3>
+          <div class="studies" role="group" aria-labelledby="garden-studies-heading">
+            <a href=${this.readerHref + '?example=hamlet'}>
+              ${readerPlate('hamlet')}<span><strong>${t('Hamlet')}</strong>${t('“The point” or “the question”?')}</span>
+            </a>
+            <a href=${this.readerHref + '?example=letters'}>
+              ${readerPlate('letters')}<span><strong>${t('Darwin’s letters')}</strong>${t('Who wrote to whom?')}</span>
+            </a>
+            <a href=${this.readerHref + '?example=nietzsche'}>
+              ${readerPlate('nietzsche')}<span><strong>${t('Nietzsche')}</strong>${t('Which title came first?')}</span>
+            </a>
+            <a href=${this.readerHref + '?example=claims'}>
+              ${readerPlate('claims')}<span><strong>${t('Checking a claim')}</strong>${t('Which date did the catalogue adopt?')}</span>
+            </a>
           </div>
         </div>
       </section>
@@ -825,8 +880,8 @@ export class MnGardenHome extends SkinAware(LitElement) {
       <section aria-labelledby="garden-tour-heading">
         <div class="section-heading"><h2 id="garden-tour-heading">${t('Begin with a question')}</h2></div>
         <div class="side-card">
-          <p>${t('A short, editable project to try notes, search, sources and connections. Keep your own question at the center.')}</p>
-          <p>${t('This creates a separate tour graph and uses one workspace slot. Your existing pages stay untouched. A later edition is an optional new copy, not an update over your work.')}</p>
+          <p>${t('Try notes, search and connections in an editable project.')}</p>
+          <p>${t('The tour uses one workspace slot. Your pages stay as they are. You can add later editions as separate copies.')}</p>
           <button
             class="create-toggle start-onboarding"
             type="button"
@@ -850,18 +905,21 @@ export class MnGardenHome extends SkinAware(LitElement) {
   private renderState() {
     if (this.status === 'error') {
       return html`
-        <div class="state" role="alert">
-          <div class="state-copy error">
-            <h2>${t('Your Garden could not be opened')}</h2>
-            <p>${this.error?.trim() || t('The graph catalog is unavailable.')}</p>
-            <mn-button
-              variant="secondary"
-              size="sm"
-              icon="refresh-cw"
-              label=${t('Try again')}
-              @click=${() => this.emit('mn-garden-home-refresh', {})}
-            ></mn-button>
+        <div class="unavailable">
+          <div class="state" role="alert">
+            <div class="state-copy error">
+              <h2>${t('Your Garden could not be opened')}</h2>
+              <p>${this.error?.trim() || t('The graph catalog is unavailable.')}</p>
+              <mn-button
+                variant="secondary"
+                size="sm"
+                icon="refresh-cw"
+                label=${t('Try again')}
+                @click=${() => this.emit('mn-garden-home-refresh', {})}
+              ></mn-button>
+            </div>
           </div>
+          ${this.renderReader()}
         </div>
       `
     }
@@ -878,6 +936,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
   override render() {
     const name = firstName(this.account)
     const recent = this.recentWorkspaces()
+    const shortList = this.workspaces.length + recent.length <= 3
     return html`
       <div class="home">
         ${this.renderMasthead()}
@@ -894,12 +953,12 @@ export class MnGardenHome extends SkinAware(LitElement) {
                     ${this.renderRecent(recent)}
                     ${this.renderCatalog()}
                     ${this.renderShared()}
+                    ${shortList ? this.renderReader() : nothing}
                   </div>
                   <aside class="column" aria-label=${t('Garden account actions')}>
-                    ${recent.length ? this.renderReader() : nothing}
-                    ${this.renderOnboarding()}
+                    ${shortList ? nothing : this.renderReader()}
                     ${this.renderCreate()}
-                    ${recent.length ? nothing : this.renderReader()}
+                    ${this.renderOnboarding()}
                   </aside>
                 </div>
               `}

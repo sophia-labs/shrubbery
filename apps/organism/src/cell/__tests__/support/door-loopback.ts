@@ -52,6 +52,7 @@ export class DoorLoopback {
   tokenTtlMs = 10 * 60_000
   /** Accounts that may sign in (a made-up address; `example.invalid`). Others are made on first proof when `signups`. */
   signups = true
+  starterEnabled?: boolean
   email = 'person@example.invalid'
   /** Close the next socket(s) with this code right after the upgrade, then clear. */
   closeNextWith: number[] = []
@@ -201,7 +202,7 @@ export class DoorLoopback {
       const sid = this.cookieOf(request)
       const session = sid ? this.sessions.get(sid) : undefined
       if (!session || session.revoked) return this.json(response, 401, { error: 'unauthorized: not signed in', code: 'unauthorized' }, { 'set-cookie': clearCookie })
-      return this.json(response, 200, { ...this.mintToken(session), email: this.email })
+      return this.json(response, 200, { ...this.mintToken(session), starterEnabled: this.starterEnabled, email: this.email })
     }
 
     if (request.method === 'POST' && url.pathname === '/auth/logout') {

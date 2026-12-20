@@ -102,6 +102,11 @@ describe('mn-garden-home', () => {
     expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
     expect(root.querySelector('a[href="/try/?example=hamlet"]')).toBeTruthy()
     expect(root.querySelector('a[href="/try/?example=passages"]')).toBeTruthy()
+    expect([...root.querySelectorAll('.studies a')].map(a => a.getAttribute('href'))).toEqual([
+      '/try/?example=hamlet', '/try/?example=letters', '/try/?example=nietzsche', '/try/?example=claims',
+    ])
+    expect(root.querySelectorAll('.studies')).toHaveLength(1)
+    expect(root.querySelector('aside .studies')).toBeTruthy()
     const recent = root.querySelectorAll('.recent-entry a.explore')
     expect([...recent].map(a => a.getAttribute('href'))).toEqual([
       '/explorer?graph=koch-practice&owner=workspace-owner',
@@ -111,6 +116,23 @@ describe('mn-garden-home', () => {
     expect(link?.getAttribute('href')).toBe('/explorer?graph=shared-reading&owner=workspace-owner')
     expect(link?.getAttribute('aria-label')).toContain('Shared Reading')
     expect(root.querySelector('[data-graph-id="archived"] a.explore')).toBeNull()
+  })
+
+  it('keeps local studies beside a short list and available through a directory error', async () => {
+    const home = await mount({ workspaces: [] })
+    home.readerHref = '/try/'
+    await home.updateComplete
+    const root = home.shadowRoot!
+    expect(root.querySelector('aside .studies')).toBeNull()
+    expect(root.querySelectorAll('.studies a')).toHaveLength(4)
+    expect(root.querySelector('.reader')?.textContent).toContain('No workspace slot needed')
+    home.status = 'error'
+    await home.updateComplete
+    expect(root.querySelector('[role="alert"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
+    expect(root.querySelectorAll('.studies a')).toHaveLength(4)
+    expect(root.querySelector('.graph-card')).toBeNull()
+    expect(root.querySelector('.create-toggle')).toBeNull()
   })
 
   it('renders a quiet account doorway with recent and complete graph testimony', async () => {
