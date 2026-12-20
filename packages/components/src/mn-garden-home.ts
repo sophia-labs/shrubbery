@@ -717,7 +717,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
           ? html`<ol class="graph-list">${own.map(workspace => this.renderGraph(workspace))}</ol>`
           : html`
               <div class="side-card">
-                <p>${t('You do not have any graphs yet. Plant one to begin.')}</p>
+                <p>${t('You do not have any graphs yet. Create one to begin.')}</p>
               </div>
             `}
       </section>
@@ -751,7 +751,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
           <h2 id="garden-new-heading">${t('New graph')}</h2>
         </div>
         <div class="side-card">
-          <p>${t('A new graph starts empty. Inside it, Emporium describes the meaningful objects it can hold and Shrubbery supplies their compatible faces.')}</p>
+          <p>${t('A new graph starts empty. Keep the notes, sources and connections for one project together.')}</p>
           <button
             class="create-toggle"
             type="button"
@@ -855,7 +855,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
         <main aria-labelledby="garden-home-title">
           <div class="intro">
             <h1 id="garden-home-title">${name ? `Welcome back, ${name}.` : 'Welcome to Garden.'}</h1>
-            <p class="lede">${t('Open an accessible graph or plant a new one. The objects and faces inside belong to the graph, not this account screen.')}</p>
+            <p class="lede">${this.exploreHref ? t('Open a graph to read and write. Choose Explore to compare sources and follow connections.') : t('Open a graph to read and write, or create one for a new project.')}</p>
           </div>
           ${this.status !== 'ready'
             ? this.renderState()

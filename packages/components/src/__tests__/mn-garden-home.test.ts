@@ -69,6 +69,21 @@ afterEach(() => document.body.replaceChildren())
 describe('mn-garden-home', () => {
   beforeAll(() => expect(customElements.get('mn-garden-home')).toBeDefined())
 
+  it('offers a guest entry and an owner-aware Explorer link only for accessible workspaces', async () => {
+    const home = await mount()
+    const root = home.shadowRoot!
+    expect(root.querySelector('a.explore')).toBeNull()
+    home.readerHref = '/try/'
+    home.exploreHref = item => '/explorer?graph=' + item.graphId + '&owner=workspace-owner'
+    await home.updateComplete
+    expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/?example=hamlet"]')).toBeTruthy()
+    const link = root.querySelector('[data-graph-id="shared-reading"] a.explore')
+    expect(link?.getAttribute('href')).toBe('/explorer?graph=shared-reading&owner=workspace-owner')
+    expect(link?.getAttribute('aria-label')).toContain('Shared Reading')
+    expect(root.querySelector('[data-graph-id="archived"] a.explore')).toBeNull()
+  })
+
   it('renders a quiet account doorway with recent and complete graph testimony', async () => {
     const element = await mount()
     const root = element.shadowRoot!
