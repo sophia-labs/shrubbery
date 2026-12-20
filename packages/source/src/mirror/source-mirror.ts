@@ -278,8 +278,16 @@ export interface SourcePushResult {
   readonly [key: string]: unknown
 }
 
+/** The directory's lifetime of a hosted graph. Separate from the editor's
+ * graphIncarnation and the export revision. Supplied only by a transport
+ * that checks the route owner and enforces the generation on a pull. */
+export interface SourceAuthority {
+  readonly owner: string
+  readonly generation: number
+}
+
 export interface SourceSyncTransport {
-  pull(graphId: string, graphIncarnation?: string): Promise<SourceBundle>
+  pull(graphId: string, graphIncarnation?: string, authority?: SourceAuthority): Promise<SourceBundle>
   push(
     graphId: string,
     graphIncarnation: string,
@@ -305,6 +313,7 @@ export interface CommittedSourceMirror {
   readonly graphIncarnation: string
   readonly epoch: string
   readonly committedAt: number
+  readonly authority?: SourceAuthority
   readonly bundle: SourceBundle
 }
 
@@ -476,6 +485,7 @@ export interface SourceMirrorOptions {
   readonly identity: SourceMirrorIdentity
   readonly storage: SourceMirrorStorage
   readonly transport: SourceSyncTransport
+  readonly authority?: () => SourceAuthority | undefined
   readonly now?: () => number
 }
 
@@ -1572,6 +1582,13 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     return this.record?.bundle
   }
 
+  /** Read the receipt of the same atomic commit as the bundle. Legacy or
+   * provisionally bootstrapped records carry no verified directory scope. */
+  authorityReceipt(): (SourceAuthority & { committedAt: number }) | undefined {
+    const record = this.record
+    return record?.authority && { ...record.authority, committedAt: record.committedAt }
+  }
+
   projectionSnapshot(): SourceProjectionSnapshot | undefined {
     return this.record?.bundle.projectionSnapshot
   }
@@ -1612,7 +1629,10 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         // pinned to the incarnation it knows, so a real delete and recreate still fences.
         const adoptAuthority = this.record?.bundle.provisional === true && this.outbox.length === 0
         const expected = adoptAuthority ? undefined : this.record?.graphIncarnation
-        const bundle = await this.options.transport.pull(this.options.identity.graphId, expected)
+        const authority = this.options.authority?.()
+        const bundle = authority
+          ? await this.options.transport.pull(this.options.identity.graphId, expected, authority)
+          : await this.options.transport.pull(this.options.identity.graphId, expected)
         await validateSourceBundle(bundle, this.options.identity.graphId, expected)
         this.validateProgression(bundle)
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
@@ -1623,6 +1643,7 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
           graphIncarnation: bundle.graphIncarnation,
           epoch: bundle.epoch,
           committedAt: this.now(),
+          ...(authority ? { authority } : {}),
           bundle,
         }
         // The single storage call is the completeness commit point. A quota or
@@ -1849,7 +1870,10 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
       this.record = undefined
       this.publish('pulling')
       try {
-        const bundle = await this.options.transport.pull(this.options.identity.graphId)
+        const authority = this.options.authority?.()
+        const bundle = authority
+          ? await this.options.transport.pull(this.options.identity.graphId, undefined, authority)
+          : await this.options.transport.pull(this.options.identity.graphId)
         await validateSourceBundle(bundle, this.options.identity.graphId, undefined)
         this.validateProgression(bundle) // a no-op: this.record is undefined
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
@@ -1860,6 +1884,7 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
           graphIncarnation: bundle.graphIncarnation,
           epoch: bundle.epoch,
           committedAt: this.now(),
+          ...(authority ? { authority } : {}),
           bundle,
         }
         await this.options.storage.commitMirror(committed)

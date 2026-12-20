@@ -49,6 +49,8 @@ export interface MnWorkspaceLifetimeState {
 
 export interface MnWorkspaceSummary {
   readonly graphId: string
+  /** The host can verify a device copy against this workspace's directory lifetime. */
+  readonly deviceCopyEligible?: boolean
   /**
    * The host's identity for this workspace when it differs from the graph id: graph ids are unique only per
    * owner, so another account's graph with one of this account's ids carries an owner-qualified key. Selection,

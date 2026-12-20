@@ -12,6 +12,7 @@ import {
 } from '../garden-home-route.js'
 
 const workspace: MnWorkspaceSummary = {
+  deviceCopyEligible: true,
   graphId: 'koch / vera',
   title: 'Morse Garden',
   role: 'owner',
@@ -33,6 +34,28 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 afterEach(() => document.body.replaceChildren())
 
 describe('Garden Home route controller', () => {
+  it('waits for an explicit request and binds it to an editable catalog entry', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const viewer: MnWorkspaceSummary = { ...workspace, graphId: 'different', role: 'viewer' }
+    const deviceCopy = vi.fn()
+    const mount = mountGardenHomeRoute(host, {
+      async load() { return { ...snapshot, workspaces: [workspace, viewer] } },
+      openGraph() {}, deviceCopy,
+    })
+    await mount.ready
+    const page = host.querySelector('mn-garden-home') as MnGardenHome
+    await page.updateComplete
+    for (const item of [viewer, { ...workspace, graphId: 'absent' }]) {
+      page.dispatchEvent(new CustomEvent('mn-garden-home-device-copy', { detail: { workspace: item } }))
+    }
+    expect(deviceCopy).not.toHaveBeenCalled()
+    expect(page.shadowRoot!.querySelectorAll('.device-copy')).toHaveLength(1)
+    page.shadowRoot!.querySelector<HTMLButtonElement>('.device-copy')!.click()
+    expect(deviceCopy).toHaveBeenCalledExactlyOnceWith(workspace)
+    mount.destroy()
+  })
+
   it('owns the shared encoded graph path grammar', () => {
     expect(gardenGraphPath('koch / vera')).toBe('/g/koch%20%2F%20vera')
     expect(gardenGraphLocation(new URL(

@@ -69,6 +69,29 @@ afterEach(() => document.body.replaceChildren())
 describe('mn-garden-home', () => {
   beforeAll(() => expect(customElements.get('mn-garden-home')).toBeDefined())
 
+  it('keeps local copies an explicit choice on active owner and editor cards', async () => {
+    const home = await mount()
+    const root = home.shadowRoot!
+    expect(root.querySelector('.device-copy')).toBeNull()
+    home.deviceCopies = true
+    home.workspaces = [
+      ...workspaces.map(row => ({ ...row, deviceCopyEligible: true })),
+      { ...workspaces[0]!, graphId: 'guest', role: 'viewer', deviceCopyEligible: true },
+      { ...workspaces[0]!, graphId: 'legacy', role: 'owner' },
+    ]
+    await home.updateComplete
+    expect(root.querySelectorAll('.device-copy')).toHaveLength(2)
+    const requests: string[] = []
+    home.addEventListener('mn-garden-home-device-copy', event => {
+      requests.push((event as CustomEvent<MnGardenHomeWorkspaceDetail>).detail.workspace.graphId)
+    })
+    root.querySelector<HTMLButtonElement>('[data-graph-id="shared-reading"] .device-copy')!.click()
+    expect(requests).toEqual(['shared-reading'])
+    expect(root.querySelector('[data-graph-id="guest"] .device-copy')).toBeNull()
+    expect(root.querySelector('[data-graph-id="legacy"] .device-copy')).toBeNull()
+    expect(root.querySelector('[data-graph-id="archived"] .device-copy')).toBeNull()
+  })
+
   it('offers a guest entry and an owner-aware Explorer link only for accessible workspaces', async () => {
     const home = await mount()
     const root = home.shadowRoot!

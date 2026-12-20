@@ -45,6 +45,7 @@ export interface MnGardenHomeAccountDetail {
 export interface MnGardenHomeIntentDetailMap {
   readonly 'mn-garden-home-refresh': Readonly<Record<string, never>>
   readonly 'mn-garden-home-open-graph': MnGardenHomeWorkspaceDetail
+  readonly 'mn-garden-home-device-copy': MnGardenHomeWorkspaceDetail
   readonly 'mn-garden-home-manage-access': MnGardenHomeWorkspaceDetail
   readonly 'mn-garden-home-create': MnGardenHomeCreateDetail
   readonly 'mn-garden-home-start-onboarding': Readonly<Record<string, never>>
@@ -519,6 +520,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
   @property({ attribute: false }) account: MnGardenHomeAccount | null = null
   @property({ attribute: false }) exploreHref?: (workspace: MnWorkspaceSummary) => string
   @property({ attribute: false }) readerHref?: string
+  @property({ type: Boolean, attribute: false }) deviceCopies = false
   @property({ attribute: false }) workspaces: readonly MnWorkspaceSummary[] = []
   @property({ type: String }) status: MnGardenHomeStatus = 'idle'
   @property({ type: String }) error: string | null = null
@@ -551,7 +553,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
 
   private renderMasthead() {
     return html`
-      <header class="masthead">
+      <header class="masthead" role="banner">
         <div class="brand" aria-label=${t('Garden home')}>
           ${icon('sprout', { size: 18 })}
           <span>Garden</span>
@@ -668,6 +670,12 @@ export class MnGardenHome extends SkinAware(LitElement) {
           </div>
           <div class="graph-actions">
             ${this.explorerLink(workspace, title, disabled)}
+            ${this.deviceCopies && workspace.deviceCopyEligible && !disabled && (workspace.role === 'owner' || workspace.role === 'editor') ? html`
+              <button type="button" class="access device-copy"
+                aria-label=${t('workspace.deviceCopyFor', { name: title })}
+                @click=${() => this.emit('mn-garden-home-device-copy', { workspace })}>
+                ${t('workspace.deviceCopy')}
+              </button>` : nothing}
             ${workspace.role === 'owner' ? html`<button
               class="access"
               type="button"

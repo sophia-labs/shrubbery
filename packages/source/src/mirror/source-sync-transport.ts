@@ -1,4 +1,5 @@
 import type {
+  SourceAuthority,
   SourceBundle,
   SourceOperation,
   SourcePushResult,
@@ -10,7 +11,10 @@ import type {
  * gateway shells can provide this without exposing credentials to the mirror.
  */
 export interface SourceSyncToolCaller {
-  callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown>
+  callTool(name: string, args: Readonly<Record<string, unknown>>, options?: {
+    readonly authority?: SourceAuthority
+    readonly background?: boolean
+  }): Promise<unknown>
 }
 
 function objectPayload(value: unknown, tool: string): Record<string, unknown> {
@@ -28,11 +32,11 @@ function objectPayload(value: unknown, tool: string): Record<string, unknown> {
 export class McpSourceSyncTransport implements SourceSyncTransport {
   constructor(private readonly caller: SourceSyncToolCaller) {}
 
-  async pull(graphId: string, graphIncarnation?: string): Promise<SourceBundle> {
-    const payload = objectPayload(await this.caller.callTool('source_pull', {
-      graphId,
-      ...(graphIncarnation ? { graphIncarnation } : {}),
-    }), 'source_pull')
+  async pull(graphId: string, graphIncarnation?: string, authority?: SourceAuthority): Promise<SourceBundle> {
+    const args = { graphId, ...(graphIncarnation ? { graphIncarnation } : {}) }
+    const payload = objectPayload(authority
+      ? await this.caller.callTool('source_pull', args, { authority })
+      : await this.caller.callTool('source_pull', args), 'source_pull')
     return payload as unknown as SourceBundle
   }
 

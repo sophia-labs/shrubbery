@@ -23,6 +23,7 @@ export interface OrganismGardenHomeService {
   load(): Promise<OrganismGardenHomeSnapshot>
   exploreHref?(workspace: MnWorkspaceSummary): string
   readonly readerHref?: string
+  deviceCopy?(workspace: MnWorkspaceSummary): void | Promise<void>
   openGraph(workspace: MnWorkspaceSummary): void | Promise<void>
   manageAccess?(workspace: MnWorkspaceSummary): void | Promise<void>
   create?(): void | Promise<void>
@@ -121,6 +122,7 @@ export function mountGardenHomeRoute(
         .workspaces=${snapshot.workspaces}
         .exploreHref=${service.exploreHref}
         .readerHref=${service.readerHref}
+        .deviceCopies=${Boolean(service.deviceCopy)}
         .status=${status}
         .error=${error}
         .busyGraphId=${busyGraphId || null}
@@ -132,6 +134,12 @@ export function mountGardenHomeRoute(
         @mn-garden-home-refresh=${() => { void load() }}
         @mn-garden-home-open-graph=${(event: CustomEvent<MnGardenHomeWorkspaceDetail>) => {
           void runGraphIntent(event.detail.workspace, () => service.openGraph(event.detail.workspace))
+        }}
+        @mn-garden-home-device-copy=${(event: CustomEvent<MnGardenHomeWorkspaceDetail>) => {
+          const item = event.detail.workspace
+          if (!service.deviceCopy || status !== 'ready' || !snapshot.workspaces.includes(item) ||
+              !item.deviceCopyEligible || item.disabled || item.localCreation || (item.role !== 'owner' && item.role !== 'editor')) return
+          void runGraphIntent(item, () => service.deviceCopy!(item))
         }}
         @mn-garden-home-manage-access=${(event: CustomEvent<MnGardenHomeWorkspaceDetail>) => {
           if (!service.manageAccess) return

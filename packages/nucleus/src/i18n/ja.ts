@@ -2232,6 +2232,8 @@ export const ja = {
   'sharing.revokeLinkFor': '{date}に作成した{role}のリンクを取り消す',
   'sharing.roleFor': '{name} の役割',
   'sharing.share': '共有',
+  'workspace.deviceCopy': 'この端末のコピー',
+  'workspace.deviceCopyFor': 'この端末のコピー · {name}',
   'sharing.shareGraph': '「{name}」を共有',
   'sharing.sharedBy': '{name} さんが共有',
   'sharing.sharedWithMe': '共有アイテム',

@@ -1,3 +1,4 @@
+import { startWorker } from './start-worker.ts'
 import { nt as lexical } from './rdf-terms.ts'
 import { assertionQuery, citations, indexClaims, rdf } from './claims.ts'
 import { compareSources } from './value-sources.ts'
@@ -1889,7 +1890,7 @@ export function showWorkspace(app, data, options) {
         '<p>Querying ' + (local ? 'local file' : 'workspace') + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
       const warm = !!localIndex
       const current = local
-        ? (localIndex ??= new Worker(new URL('./local-worker.js', import.meta.url), { type: 'module' }))
+        ? (localIndex ??= startWorker())
         : {}
       job = current
       const active = () => job === current && !listeners.signal.aborted

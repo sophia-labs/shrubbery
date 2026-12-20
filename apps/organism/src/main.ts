@@ -935,6 +935,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
       routeOwner: scoped,
       ...hostedSessionContractOptions(),
     })
+    contract.gateway.adoptGraphDirectory(hostedGraphs)
     hostedOwnerContracts.set(scoped, contract)
   }
   return contract
@@ -13100,6 +13101,7 @@ function hostedGardenHomeWorkspaces(
       title: graph.title,
       role: graph.role,
       cellState: graph.cellState,
+      deviceCopyEligible: !!graph.owner && !!graph.generation && !graph.localCreation,
       ...(graph.ownerName ? { ownerName: graph.ownerName } : {}),
       ...(graph.localCreation ? { localCreation: graph.localCreation } : {}),
       lastOpenedAt: recency[key] ?? null,
@@ -13262,7 +13264,7 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
           if (!workspace.disabled && !workspace.localCreation && workspace.role !== 'viewer') {
             // Each through its owner's contract: another owner's copy is filed under its own keys.
             const ref = workspaceRef(workspace)
-            hostedContractForOwner(ref.owner)?.sourceMirror.backgroundSync(ref.graphId)
+            void hostedContractForOwner(ref.owner)?.sourceMirror.resumePending(ref.graphId)
           }
         }
       } else {
@@ -13291,6 +13293,27 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
       navigateToGardenGraph(ref.graphId, true, ref.owner)
     },
     ...(deploymentConfig.mode === 'hosted' && hostedGatewayContract ? {
+      async deviceCopy(workspace: GardenHomeWorkspaceSummary) {
+        const ref = workspaceRef(workspace)
+        const subject = hostedSelf()
+        const session = signInKey(contract.auth)
+        const match = () => hostedGraphs.find(graph => hostedGraphKey(graph) === (workspace.key || workspace.graphId))
+        const row = match()
+        const scoped = hostedContractForOwner(ref.owner)
+        if (!row || !subject || !session || !scoped || !row.owner || !row.generation || row.localCreation) return
+        const { showDeviceCopy } = await import('./cell/device-copy.js')
+        showDeviceCopy({
+          graphId: ref.graphId, name: workspace.title || workspace.graphId, auth: contract.auth,
+          mirror: scoped.sourceMirror,
+          current: () => {
+            if (hostedSelf() !== subject || !contract.auth.isAuthenticated() || signInKey(contract.auth) !== session) return false
+            const selected = match()
+            return !!selected && !selected.localCreation && selected.owner === row.owner &&
+              selected.graphId === ref.graphId && selected.generation === row.generation &&
+              (selected.role === 'editor' || selected.role === 'owner')
+          },
+        })
+      },
       // A workspace saved here that the cloud refused (e.g. at the workspace limit) or has not confirmed.
       async retryCreate(workspace: GardenHomeWorkspaceSummary) {
         const own = hostedGatewayContract
@@ -13620,6 +13643,7 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
     const lifecycle = await contract.sourceMirror.openGraphLifecycle()
     ensureCurrent()
     contract.gateway.adoptGraphDirectory(catalog)
+    for (const scoped of hostedOwnerContracts.values()) scoped.gateway.adoptGraphDirectory(catalog)
     hostedGraphs = mergeHostedWorkspaceCreations(catalog, lifecycle.records())
     hostedGraphsStatus = 'ready'
     if (rerender && store) rerenderCurrentSource()
@@ -13655,7 +13679,7 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
         title: typeof row.title === 'string' ? row.title : graphId,
         role: previous?.role ?? 'owner',
         cellState: 'stopped',
-        ...(previous?.owner ? { owner: previous.owner } : {}),
+        ...(previous?.owner ? { owner: previous.owner, generation: previous.generation } : {}),
         ...(localCreation ? { localCreation } : {}),
         lifetime: lifetimeFromOfflineGraphRow(row),
       }]

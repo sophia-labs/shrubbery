@@ -44,6 +44,7 @@
     "test:daily-note-browser": "node --import tsx scripts/daily-note-browser-harness.mts",
     "test:document-activation-browser": "node --import tsx scripts/document-activation-gardend-browser.mts",
     "test:explorer": "node --import tsx scripts/explorer-browser.mts",
+    "test:saved-workspace": "node --import tsx scripts/saved-workspace-browser.mts",
     "test:value-gutter-zone": "node --import tsx scripts/value-gutter-zone-browser.mts",
     "test:value-gutter-renew": "node --import tsx scripts/value-gutter-renew-browser.mts",
     "test:offline-sync-browser": "node --import tsx scripts/offline-sync-later-gardend-browser.mts",

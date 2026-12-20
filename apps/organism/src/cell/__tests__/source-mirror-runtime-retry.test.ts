@@ -6,6 +6,7 @@ import {
   MemoryGraphLifecycleStorage,
   MemorySourceMirrorStorage,
   sourceOperationDigest,
+  sourceMirrorKey,
   type GraphLifecycleStorage,
   type SourceMirrorStorage,
   type SourceOperation,
@@ -40,6 +41,79 @@ function combinedStorage(): SourceMirrorStorage & GraphLifecycleStorage {
 }
 
 describe('SourceMirrorRuntime delivery retry', () => {
+  it('offers only a non-provisional commit pulled under the current owner and generation', async () => {
+    const graphId = 'letters'
+    const workspace = new Y.Doc()
+    const initial = await createProvisionalSourceBundle({
+      graphId, graphIncarnation: '11111111-1111-4111-8111-111111111111',
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const storage = combinedStorage()
+    const callTool = vi.fn(async () => ({ ...initial, provisional: false }))
+    let authority: { owner: string, generation: number } | undefined
+    const create = () => new SourceMirrorRuntime({
+      auth: new FixedAuth(), caller: { callTool }, liveRest: {} as RestClient,
+      documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }),
+      storage, authority: () => authority,
+    })
+    const first = create()
+    await first.sync(graphId)
+    authority = { owner: 'user:a', generation: 4 }
+    const second = create()
+    // An older commit without a gateway precondition remains in the mirror.
+    expect(await second.savedProjection(graphId)).toBeUndefined()
+    await second.sync(graphId)
+    expect(callTool).toHaveBeenLastCalledWith('source_pull', { graphId, graphIncarnation: initial.graphIncarnation }, { authority })
+    const reader = create()
+    expect(await reader.savedProjection(graphId)).toMatchObject({
+      committedAt: expect.any(Number), projection: initial.projectionSnapshot, pending: 0,
+    })
+    authority = { owner: 'user:b', generation: 4 }
+    expect(await reader.savedProjection(graphId)).toBeUndefined()
+    authority = { owner: 'user:a', generation: 5 }
+    expect(await reader.savedProjection(graphId)).toBeUndefined()
+    authority = undefined
+    expect(await reader.savedProjection(graphId)).toBeUndefined()
+    expect(callTool).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists a clean Home without opening mirrors, pulling the authority or retrying', async () => {
+    const storage = combinedStorage()
+    const read = vi.spyOn(storage, 'readMirror')
+    const outbox = vi.spyOn(storage, 'listOutbox')
+    const callTool = vi.fn(async () => { throw new Error('no graph call from Home') })
+    const runtime = new SourceMirrorRuntime({
+      auth: new FixedAuth(), caller: { callTool }, liveRest: {} as RestClient,
+      documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }),
+      storage, graphKey: id => 'another-owner/' + id,
+    })
+    await Promise.all(['a', 'b', 'c'].map(id => runtime.resumePending(id)))
+    expect(outbox.mock.calls.map(([key]) => key)).toEqual(['a', 'b', 'c'].map(graphId =>
+      sourceMirrorKey({ userId: 'offline-retry-user', graphId, localKey: 'another-owner/' + graphId })))
+    expect(read).not.toHaveBeenCalled()
+    expect(callTool).not.toHaveBeenCalled()
+  })
+
+  it('drops a delayed Home check across an account switch and ignores terminal receipts', async () => {
+    const storage = combinedStorage()
+    const auth = new FixedAuth()
+    const runtime = new SourceMirrorRuntime({
+      auth, caller: { async callTool() { throw new Error('no network') } }, liveRest: {} as RestClient,
+      documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }),
+      storage,
+    })
+    const open = vi.spyOn(runtime, 'open')
+    const check = vi.spyOn(storage, 'listOutbox')
+    check.mockResolvedValueOnce([{ status: 'applied' }, { status: 'rejected-stale' }] as never)
+    await runtime.resumePending('clean')
+    check.mockResolvedValueOnce([{ status: 'pending' }] as never)
+    const pending = runtime.resumePending('old')
+    vi.spyOn(auth, 'userId').mockReturnValue('different-account')
+    await pending
+    expect(open).not.toHaveBeenCalled()
+  })
+
   it('retains an incomplete non-fenced mirror and does not retry a permanent capacity refusal', async () => {
     let attempts = 0
     const runtime = new SourceMirrorRuntime({
@@ -305,7 +379,9 @@ describe('SourceMirrorRuntime delivery retry', () => {
     // Second page life: same storage, fresh runtime and manager. A listing that predates the delivery arrives.
     const after = new DocumentActivationManager({ storage: activationStorage })
     const second = new SourceMirrorRuntime({ auth: new FixedAuth(), caller: offline, liveRest, documentActivation: after, storage })
-    await second.open(graphId)
+    const scheduled = vi.spyOn(second, 'backgroundSync').mockImplementation(() => {})
+    await second.resumePending(graphId)
+    expect(scheduled).toHaveBeenCalledWith(graphId)
     await after.importCompleteMirror('offline-retry-user', graphId, [])
 
     expect(await activationStorage.get(JSON.stringify(['offline-retry-user', graphId, 'doc-offline']))).toBeDefined()

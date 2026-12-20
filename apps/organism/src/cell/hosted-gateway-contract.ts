@@ -36,6 +36,7 @@ import {
 import {
   GatewayTransport,
   gatewayMcpText,
+  type GatewayCallOptions,
   type GatewayGraphInfo,
   type GatewayMcpResult,
   type GatewayTransportOptions,
@@ -232,7 +233,7 @@ export class HostedGatewaySalienceService implements SalienceService {
 export class HostedGatewayMcpClient {
   constructor(private readonly gateway: GatewayTransport) {}
 
-  async toolsCall(name: string, args: Record<string, unknown>, options: { readonly background?: boolean } = {}): Promise<GatewayMcpResult> {
+  async toolsCall(name: string, args: Record<string, unknown>, options: GatewayCallOptions = {}): Promise<GatewayMcpResult> {
     // create_document_once has a closed schema. It accepts graph_id only.
     // Derive the URL from the very same field we send to the cell.
     if (name === 'create_document_once') {
@@ -250,7 +251,7 @@ export class HostedGatewayMcpClient {
   }
 
   /** `background`: a poll no person waits on (the room mirror's re-read); see GatewayTransport.toolsCall. */
-  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: { readonly background?: boolean } = {}): Promise<unknown> {
+  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: GatewayCallOptions = {}): Promise<unknown> {
     const result = await this.toolsCall(name, { ...args }, options)
     if (result.structuredContent !== undefined) return result.structuredContent
     const text = gatewayMcpText(result)
@@ -355,6 +356,7 @@ export function createHostedGatewayContract(
   sourceMirror = new SourceMirrorRuntime({
     liveRest,
     caller: rawMcp,
+    authority: graphId => gateway.sourceAuthority(graphId),
     auth: options.auth,
     documentActivation,
     ...(options.sourceMirrorStorage ? { storage: options.sourceMirrorStorage } : {}),

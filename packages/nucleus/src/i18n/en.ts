@@ -2230,6 +2230,8 @@ export const en = {
   'sharing.revokeLinkFor': 'Revoke {role} link created {date}',
   'sharing.roleFor': 'Role for {name}',
   'sharing.share': 'Share',
+  'workspace.deviceCopy': 'On this device',
+  'workspace.deviceCopyFor': 'On this device · {name}',
   'sharing.shareGraph': 'Share {name}',
   'sharing.sharedBy': 'Shared by {name}',
   'sharing.sharedWithMe': 'Shared with me',

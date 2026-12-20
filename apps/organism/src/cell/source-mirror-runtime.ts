@@ -8,6 +8,7 @@
  */
 
 import * as Oxigraph from 'oxigraph'
+import { prepareOxigraph } from './prepare-oxigraph.js'
 import type { Quad, Term } from 'oxigraph'
 import * as Y from 'yjs'
 import type { AuthProvider, RestClient } from '@shrubbery/nucleus'
@@ -29,6 +30,7 @@ import {
   type SourceBundle,
   type SourceOperation,
   type SourceOutboxRecord,
+  type SourceAuthority,
   type SourceMirrorState,
   type SourceSyncToolCaller,
   type OfflineSemanticSearchHit,
@@ -128,6 +130,7 @@ export interface SourceMirrorRuntimeOptions {
    * the authority is always asked for the real id.
    */
   readonly graphKey?: (graphId: string) => string
+  readonly authority?: (graphId: string) => SourceAuthority | undefined
 }
 
 /** Local copies kept in memory: the store of a page without IndexedDB, and of tests that need one across two pages. */
@@ -201,33 +204,13 @@ class MirrorQueryEngine {
     string,
     { readonly identity: string; readonly store: InstanceType<typeof Oxigraph.Store> }
   >()
-  private initialization: Promise<void> | null = null
-
-  /**
-   * Oxigraph's Node entry point initializes its WASM synchronously, while its
-   * browser entry point exposes an async default initializer. Keeping that
-   * distinction here prevents Node tests from masking a cold browser failure.
-   */
-  prepare(): Promise<void> {
-    if (!this.initialization) {
-      const browserInitializer = (
-        Oxigraph as unknown as { readonly default?: unknown }
-      ).default
-      this.initialization = typeof browserInitializer === 'function'
-        ? Promise.resolve(
-            (browserInitializer as () => Promise<unknown>)(),
-          ).then(() => {})
-        : Promise.resolve()
-    }
-    return this.initialization
-  }
 
   async query(
     bundle: SourceBundle,
     outbox: ReturnType<SourceMirrorManager['outboxRecords']>,
     sparql: string,
   ): Promise<unknown> {
-    await this.prepare()
+    await prepareOxigraph()
     const overlay = offlineWorkspaceOverlay(bundle, outbox)
     const identity = `${bundle.epoch}\u001f${overlay.key}`
     let resident = this.stores.get(bundle.graphId)
@@ -335,8 +318,8 @@ export class SourceMirrorRuntime {
     // Surface Activation warms the local query engine while the app shell is
     // available. A later graph partition must not discover an unfetched WASM
     // dependency at the moment the user first needs an offline projection.
-    void this.queryEngine.prepare().catch(() => {
-      // The exact initialization error is returned by the first local query;
+    void prepareOxigraph().catch(() => {
+      // The next local query can retry a failed download;
       // construction remains non-blocking so live transport can still boot.
     })
     this.rest = {
@@ -736,6 +719,27 @@ export class SourceMirrorRuntime {
     entry.followTimer = timer
   }
 
+  /** A historical view. Do not merge queued edits into the stored N-Quads,
+   * mark the mirror current, or make a live query from this path. */
+  async savedProjection(graphId: string) {
+    const user = this.options.auth.userId()
+    if (!user || !this.options.auth.isAuthenticated()) return
+    const manager = await this.open(graphId)
+    if (this.options.auth.userId() !== user || !this.options.auth.isAuthenticated()) return
+    const bundle = this.usableBundle(graphId)
+    const current = this.options.authority?.(graphId)
+    const receipt = manager.authorityReceipt()
+    if (!current || !receipt || receipt.owner !== current.owner || receipt.generation !== current.generation) return
+    if (!bundle || bundle.provisional || manager.bundle() !== bundle) return
+    return {
+      committedAt: receipt.committedAt,
+      projection: bundle.projectionSnapshot,
+      pending: manager.get().pending,
+      documents: bundle.documents.length,
+      conflicts: bundle.conflicts.length,
+    }
+  }
+
   /** What this page knows about its local copy of the graph (LocalCopyStanding); null without a usable copy. */
   copyStanding(graphId: string): LocalCopyStanding | null {
     return this.usableBundle(graphId) ? this.currentEntry(graphId)?.standing ?? null : null
@@ -824,6 +828,37 @@ export class SourceMirrorRuntime {
     }
   }
 
+  /**
+   * Visiting the account directory is a local outbox check. A full source_pull
+   * can wake a graph, repair its ledger and transfer every document. Only
+   * resume that work here for an edit which still needs a receipt. Selecting
+   * a workspace and explicitly refreshing its copy both use the normal sync.
+   */
+  async resumePending(graphId: string): Promise<void> {
+    const auth = this.options.auth
+    const userId = auth.userId().trim()
+    if (!userId || !auth.isAuthenticated()) return
+    const current = () => auth.isAuthenticated() && auth.userId().trim() === userId
+    const key = sourceMirrorKey({ userId, graphId, localKey: this.graphKey(graphId) })
+    try {
+      // listOutbox is scoped to (account, owner, id). Don't read every
+      // complete mirror into memory to find the one with a queued edit.
+      const records = await this.storage.listOutbox(key)
+      if (!current() || !records.some(row => row.status === 'pending' || row.status === 'accepted')) return
+      const manager = await this.open(graphId)
+      const state = manager.get()
+      // The manager knows which edits belong to an older incarnation.
+      if (current() && state.pending > 0 && !state.fenced) this.backgroundSync(graphId)
+    } catch {
+      // Opening a broken mirror reports its failure on the manager. Keep a
+      // known pending write on the existing repair/retry path. An unavailable
+      // outbox alone is not evidence that a remote write is needed.
+      if (current() && this.currentEntry(graphId)?.manager.outboxRecords().some(
+        row => row.status === 'pending' || row.status === 'accepted',
+      )) this.backgroundSync(graphId)
+    }
+  }
+
   /** Start sync without making the caller's visible activation wait for it. */
   backgroundSync(graphId: string): void {
     const scheduled = this.syncRetryTimers.get(graphId)
@@ -863,7 +898,7 @@ export class SourceMirrorRuntime {
     const delayMs = Math.min(30_000, 250 * (2 ** Math.min(attempt - 1, 7)))
     const timer = setTimeout(() => {
       this.syncRetryTimers.delete(graphId)
-      this.backgroundSync(graphId)
+      if (this.options.auth.isAuthenticated() && this.currentEntry(graphId) === entry) this.backgroundSync(graphId)
     }, delayMs)
     // Browser timers do not expose unref(); Node test/runtime timers do. A
     // durable retry should not keep a command-line process alive by itself.
@@ -1321,6 +1356,7 @@ export class SourceMirrorRuntime {
         identity: { userId, graphId: normalizedGraph, ...(localKey !== normalizedGraph ? { localKey } : {}) },
         storage: this.storage,
         transport: this.transport,
+        authority: () => this.options.authority?.(normalizedGraph),
       })
       entry = {
         userId,

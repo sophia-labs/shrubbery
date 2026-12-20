@@ -32,12 +32,13 @@ const maxReferences = 128
 // Attach a navigation warning only while there is unsaved work. No local
 // persistence or identity is needed and a saved notebook can use the bfcache.
 const sessions = new WeakMap<Finding[], (dirty: boolean) => void>()
-export function trackNotebook(book: Finding[]) {
+export function trackNotebook(book: Finding[], onDirty?: (dirty: boolean) => void) {
   const warn = (event: BeforeUnloadEvent) => {
     event.preventDefault()
     event.returnValue = true
   }
   const change = (dirty: boolean) => {
+    onDirty?.(dirty && book.length > 0)
     if (dirty && book.length) window.addEventListener('beforeunload', warn)
     else window.removeEventListener('beforeunload', warn)
   }

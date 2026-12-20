@@ -74,6 +74,8 @@ interface Session {
   title: string
   read?: Read
   guest?: boolean
+  /** A caller can open a verified local snapshot without giving the reader any transport. */
+  snapshot?: { data: Dataset; name: string; onDirty?(value: boolean): void }
   example?: string | null
   mentions?: boolean
   destination?: Destination
@@ -129,7 +131,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   let chosen: string[] | undefined
   const recent: Recent[] = []
   const book: Finding[] = []
-  const untrack = trackNotebook(book)
+  const untrack = trackNotebook(book, session.snapshot?.onDirty)
   const noRead = async (): Promise<Results> => {
     throw Error('Open a Garden workspace for live queries.')
   }
@@ -965,7 +967,8 @@ export function startExplorer(host: HTMLElement, session: Session) {
         btn('retry').hidden = false
       })
   }
-  if (session.example === 'hamlet') example()
+  if (session.snapshot && !read) display(session.snapshot.data, { localTitle: session.snapshot.name })
+  else if (session.example === 'hamlet') example()
   else if (session.example === 'darwin') dates()
   else if (session.example === 'claims') claims()
   else if (session.example === 'nietzsche') titles()
