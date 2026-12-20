@@ -844,6 +844,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _edgeViews: EdgeView[] = []
   private _labels: HTMLDivElement | null = null
   private _resizeObserver: ResizeObserver | null = null
+  private _drawingSize: { width: number; height: number; ratio: number } | null = null
+  private _deferred: { rebuild: boolean; recenter: boolean } | null = null
   private _raf = 0
   private _clock = new THREE.Clock()
   private _hoveredNodeId = ''
@@ -966,6 +968,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
       return
     }
     this._setHeadless('')
+    if (!this._resizeObserver && typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(this._onStageResize)
+      this._resizeObserver.observe(this._stage)
+    }
+    if (this._deferIfCollapsed(true, recenter)) return
+    recenter ||= this._deferred?.recenter ?? false
+    this._deferred = null
 
     const palette = this._palette()
     const initialized = this._ensureRenderer()
@@ -990,10 +999,10 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const positions = layoutForView(resolvedNodes, this.edges, this._dimension(), this.viewMode)
     this._buildEdges(positions)
     this._buildNodes(resolvedNodes, positions, palette)
-    this._resize()
+    // Only paint after both the projection and the scene are ready.
+    this._resize(false)
     if (recenter) this.recenter()
-    else this._renderFrame()
-    this._syncAnimation()
+    this._syncAnimation(!recenter)
   }
 
   private _ensureRenderer(): boolean {
@@ -1030,10 +1039,6 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._controls.autoRotateSpeed = 0.08
     this._syncControlsForView()
     this._installEvents(renderer.domElement)
-    this._resizeObserver = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => this._resize())
-      : null
-    this._resizeObserver?.observe(this._stage)
     this._clock.start()
     return true
   }
@@ -1046,14 +1051,17 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
   }
 
-  private _syncAnimation(): void {
+  private _syncAnimation(paint = true): void {
     if (this._controls) this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
-    if (!this.animated && this._raf) {
+    if ((!this.animated || this._deferred) && this._raf) {
       window.cancelAnimationFrame(this._raf)
       this._raf = 0
     }
-    if (this.animated && this._renderer && this._scene && this._camera && !this._raf) this._tick()
-    else this._renderFrame()
+    if (this._deferred) return
+    if (paint) this._renderFrame()
+    if (this.animated && this._renderer && this._scene && this._camera && !this._raf) {
+      this._raf = window.requestAnimationFrame(this._tick)
+    }
   }
 
   private _createBackgroundTexture(): void {
@@ -1399,15 +1407,46 @@ export class MnGraphThree extends SkinAware(LitElement) {
     canvas.removeEventListener('mouseleave', this._onPointerLeave)
   }
 
-  private _resize(): void {
+  // The persistent host parks the panel while the user is in Files.
+  // A zero-height panel may still change width on every workspace write.
+  // Hold the same camera and canvas. On return draw the latest data once.
+  private _deferIfCollapsed(rebuild: boolean, recenter: boolean): boolean {
+    if (!this._resizeObserver || !this._stage || (this._stage.clientWidth && this._stage.clientHeight)) return false
+    this._deferred = {
+      rebuild: rebuild || Boolean(this._deferred?.rebuild),
+      recenter: recenter || Boolean(this._deferred?.recenter),
+    }
+    this._syncAnimation(false)
+    return true
+  }
+
+  private _onStageResize = (): void => {
+    if (!this._stage || this._deferIfCollapsed(false, false)) return
+    const pending = this._deferred
+    this._deferred = null
+    if (pending?.rebuild) {
+      this._rebuild(pending.recenter)
+      return
+    }
+    this._resize(!pending)
+    if (pending) this._syncAnimation()
+  }
+
+  private _resize(paint = true): void {
     if (!this._stage || !this._renderer || !this._camera) return
     const width = Math.max(1, this._stage.clientWidth || this._stage.getBoundingClientRect().width || 640)
     const height = Math.max(1, this._stage.clientHeight || this._stage.getBoundingClientRect().height || 360)
-    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this._renderer.setSize(width, height, false)
+    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    const last = this._drawingSize
+    if (last && width === last.width && height === last.height && ratio === last.ratio) return
+    // setPixelRatio itself calls setSize. Both write canvas.width and
+    // canvas.height, which resets WebGL even if the size hasn't changed.
+    // A new workspace document must never reallocate a stationary canvas.
+    this._renderer.setDrawingBufferSize(width, height, ratio)
+    this._drawingSize = { width, height, ratio }
     this._camera.aspect = width / height
     this._camera.updateProjectionMatrix()
-    this._renderFrame()
+    if (paint) this._renderFrame()
   }
 
   /** Public imperative seam used by the controlled panel's Center View action. */
@@ -1444,7 +1483,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _renderFrame = (): void => {
-    if (!this._renderer || !this._scene || !this._camera || !this._stage) return
+    if (this._deferred || !this._renderer || !this._scene || !this._camera || !this._stage) return
     const elapsed = this._clock.getElapsedTime()
     for (const view of this._nodeViews.values()) {
       const phase = random01(hash(view.node.id) + 70) * Math.PI * 2
@@ -1808,7 +1847,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this.removeAttribute('role')
       this.removeAttribute('aria-modal')
     }
-    void this.updateComplete.then(() => this._resize())
+    void this.updateComplete.then(this._onStageResize)
   }
 
   private _clearScene(): void {
@@ -1836,6 +1875,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
     this._resizeObserver?.disconnect()
     this._resizeObserver = null
+    this._drawingSize = null
+    this._deferred = null
     this._stopEdgePan()
     this._clearScene()
     this._controls?.dispose()

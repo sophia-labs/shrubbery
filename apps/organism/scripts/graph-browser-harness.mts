@@ -154,6 +154,18 @@ async function rememberGraphIdentity(page: Page): Promise<void> {
   })
 }
 
+// A parked canvas keeps the camera and scene, with no more GPU work
+// until a real panel has room for it again.
+async function waitForGraphAnimation(page: Page, active: boolean): Promise<void> {
+  await page.waitForFunction((playing) => {
+    const graph = document.querySelector('sh-graph-host')?.shadowRoot?.querySelector('mn-graph-panel')
+      ?.shadowRoot?.querySelector('mn-graph-three') as (HTMLElement & {
+      _deferred?: unknown; _raf?: number; _renderer?: unknown
+    }) | null
+    return Boolean(graph?._renderer) && Boolean(graph?._raf) === playing && Boolean(graph?._deferred) !== playing
+  }, active)
+}
+
 async function graphIdentity(page: Page): Promise<Record<string, boolean>> {
   return page.evaluate(() => {
     const remembered = (window as unknown as {
@@ -506,6 +518,7 @@ try {
       && document.querySelector('.split-pane[data-role="sidebar"] mn-sidebar-panel') != null
       && !document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
   })
+  await waitForGraphAnimation(page, false)
   assertIdentity(await graphIdentity(page), 'Graph-to-Files left-surface move')
   await page.locator('mn-bottom-bar button[aria-label="Toggle graph panel"]').click()
   await page.waitForFunction(() => {
@@ -514,6 +527,7 @@ try {
       && document.querySelector('[data-graph-panel-location="right"]') != null
       && document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
   })
+  await waitForGraphAnimation(page, true)
   assertIdentity(await graphIdentity(page), 'right-graph restoration')
 
   await page.setViewportSize({ width: 820, height: 720 })
