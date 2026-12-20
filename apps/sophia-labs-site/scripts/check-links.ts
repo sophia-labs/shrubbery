@@ -3,12 +3,12 @@
  *
  *   pnpm check:links            # offline: same-page anchors and files in dist/
  *   pnpm check:links --online   # also fetch each external link (HEAD, then GET)
- *   pnpm check:links --published  # compare deployed HTML and installer on both public domains
+ *   pnpm check:links --published  # verify pages, reader, offline download and installer on both public domains
  *
  * An external link must be a value in site.config.json (so it is configuration,
  * changeable at deploy time); anything else fails. Exit 1 on any failure.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveConfig } from '../src/config.ts'
 import { APP_DIR } from './install-script.ts'
@@ -48,24 +48,39 @@ for (const { url } of refs) {
 }
 // A default fetch advertises */*. The edge can serve that request the
 // original bytes while appending a script to an HTML navigation.
+const assets = readdirSync(join(DIST, 'try/assets')).map(name => '/try/assets/' + name)
+const reader = readFileSync(join(DIST, 'try/index.html'), 'utf8')
+const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(reader)?.[1]
+report(Boolean(policy) && assets.filter(path => path.endsWith('.wasm')).length === 1, 'reader', '/try/')
 if (process.argv.includes('--published')) {
-  const installer = readFileSync(join(DIST, 'install.sh'))
+  const pages = new Map([
+    ['/', 'index.html'], ['/?view=reader', 'index.html'], ['/index.html', 'index.html'],
+    ['/try/', 'try/index.html'], ['/try/?example=nietzsche', 'try/index.html'],
+  ])
   for (const host of ['sophia-labs.com', 'www.sophia-labs.com']) {
-    for (const path of ['/', '/?view=reader', '/index.html', '/install.sh']) {
+    for (const path of [...pages.keys(), '/install.sh', '/Sophia-reader.zip', '/try/NOTICE.txt', ...assets]) {
       const url = new URL(path, 'https://' + host)
-      const page = path !== '/install.sh'
+      const page = pages.get(path)
       const response = await fetch(url, {
         headers: { Accept: page ? 'text/html,application/xhtml+xml,*/*;q=0.8' : '*/*' },
         signal: AbortSignal.timeout(30000),
       })
       const bytes = Buffer.from(await response.arrayBuffer())
-      const expected = page ? Buffer.from(html) : installer
+      const expected = readFileSync(join(DIST, page ?? url.pathname))
       const unmodified = /\bno-transform\b/i.test(response.headers.get('cache-control') ?? '')
+      const csp = response.headers.get('content-security-policy') ?? ''
+      const type = response.headers.get('content-type') ?? ''
       const correct = response.status === 200 && new URL(response.url).origin === url.origin &&
-        bytes.equals(expected) && (!page || unmodified)
+        bytes.equals(expected) && (!page || unmodified) &&
+        (page !== 'try/index.html' || (csp === policy + "; frame-ancestors 'none'" &&
+          response.headers.get('referrer-policy') === 'no-referrer')) &&
+        (page !== 'index.html' || !csp.includes('wasm-unsafe-eval')) &&
+        (!path.endsWith('.wasm') || type.startsWith('application/wasm')) &&
+        (!path.endsWith('.zip') || (unmodified && type.startsWith('application/zip') &&
+          response.headers.get('content-disposition')?.startsWith('attachment') === true))
       report(correct, 'published', url.toString(),
         'HTTP ' + response.status + ', identical bytes ' + bytes.equals(expected) +
-        (page ? ', no-transform ' + unmodified : ''))
+        (page ? ', no-transform ' + unmodified : '') + (!correct ? ', ' + type + ', ' + csp : ''))
     }
   }
 }

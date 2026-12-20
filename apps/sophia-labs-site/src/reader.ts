@@ -1,4 +1,4 @@
-/** All three examples use the Explorer records at build time. */
+/** The printed examples use the Explorer records at build time. */
 import { correspondenceQuestion } from '../../organism/src/explorer/correspondence.ts'
 import { letterCard } from './letters.js'
 import { folio } from '../../organism/src/explorer/engraving.ts'
@@ -47,7 +47,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
             ${action(links.hamlet, 'Try the comparison', 'primary')}
             ${action(links.reader, 'Open a file', 'secondary', false)}
           </div>
-          <p class="small">No account needed. Files open in this browser tab.</p>
+          <p class="small">No account needed. Files open in this browser tab. <a href="#offline">Work offline</a></p>
         </div>
         <figure class="proof" id="cases">
           <div class="etch" aria-hidden="true">${folio()}</div>
@@ -102,16 +102,24 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           <article>
             <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
             <h3>Linked data</h3>
-            <p>${links.claims ? '<a href="' + e(links.claims) + '">Which date does the catalogue use?</a> ' : ''}Trace a claim to its source, compare RDF files or named graphs, and check the evidence with SPARQL.</p>
+            <p>${links.claims ? '<a href="' + e(links.claims) + '">Which date does the catalogue use?</a> ' : ''}Compare RDF files or named graphs. Check claims with SPARQL.</p>
           </article>
         </div>
         <p class="small">Up to 16 MB per file and 120,000 statements in total. Zotero imports use selected metadata and abstracts. Attachments stay in Zotero.</p>
+        ${links.nietzsche ? `<aside class="title-note" aria-label="A study in linked data">
+          <p><strong>Nietzsche’s <i>Birth of Tragedy</i>.</strong> The cover names the spirit of music. On the title page the music disappears. Eighteen scans later it returns.</p>
+          ${action(links.nietzsche, 'Compare the titles')}
+        </aside>` : ''}
       </section>
       <section class="handoff" aria-labelledby="handoff-title">
         <div>
           <p class="kicker">From a reading to a research note</p>
           <h2 id="handoff-title">Give a colleague something they can check.</h2>
           <p>Keep a finding and add a note. Export Markdown for a draft. With <strong>Share a copy</strong>, choose which findings to send and whether to include notes. Your colleague can check the statements against their own sources.</p>
+          <div class="portable" id="offline">
+            ${action('/Sophia-reader.zip', 'Download the offline reader', 'turn', false)}
+            <p>Unzip and open <strong>Sophia.html</strong> in your browser. Save a notebook before you close the tab. Links to original sources need a connection.</p>
+          </div>
         </div>
         <div class="shared">
           <h3>Working together in Garden</h3>

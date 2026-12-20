@@ -73,7 +73,7 @@ describe('the page without script', () => {
   })
 
   it('separates the no-account examples, shared workspaces and local tools', () => {
-    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'letters', 'mentions', 'garden'] as const) {
+    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'nietzsche', 'letters', 'mentions', 'garden'] as const) {
       expect(html).toContain(`href="${escapeHtml(config.links[target]!)}"`)
     }
     expect(html).toContain('No account needed')
@@ -82,6 +82,13 @@ describe('the page without script', () => {
     expect(html).toContain('Keep the evidence.')
     expect(html).toContain('Which date does the catalogue use?')
     expect(new URL(config.links.claims!).searchParams.get('example')).toBe('claims')
+    expect(html).toContain('href="/Sophia-reader.zip"')
+    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'nietzsche', 'letters', 'mentions'] as const) {
+      const href = new URL(config.links[target]!)
+      expect(href.origin).toBe(config.origin)
+      expect(href.pathname).toBe('/try/')
+    }
+    expect(new URL(config.links.nietzsche!).searchParams.get('example')).toBe('nietzsche')
     expect(html).toContain('Share a copy')
     expect(html).toContain('Save to Garden')
     expect(html).not.toMatch(/pricing|uptime|free trial/i)
@@ -98,7 +105,7 @@ describe('the page without script', () => {
     expect(html).toContain('via Joseph Dalton Hooker')
     expect(html).toContain('Letter 2299 mentions Charles Darwin')
     expect(html).not.toContain('href="null"')
-    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, odyssey: null, passages: null, darwin: null, claims: null, letters: null, mentions:null } }, script)
+    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, odyssey: null, passages: null, darwin: null, claims: null, nietzsche: null, letters: null, mentions: null } }, script)
     expect(isolated).not.toContain('garden.sophia-labs.com')
     expect(isolated).toContain('install-command')
   })

@@ -1,0 +1,122 @@
+// Exercise both completed artifacts. No service, account or saved browser
+// state is required. Only files actually present in dist/try may load.
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { unzipSync } from 'fflate'
+import { chromium, webkit } from 'playwright'
+
+const dist = fileURLToPath(new URL('../../dist/', import.meta.url))
+const origin = 'https://reader.invalid'
+const html = await readFile(resolve(dist, 'try/index.html'), 'utf8')
+const policy = (await readFile(resolve(dist, '_headers'), 'utf8'))
+  .split('/try/*\n')[1].match(/^  Content-Security-Policy: (.*)$/m)?.[1]
+assert.match(policy, /'wasm-unsafe-eval'/)
+assert.match(policy, /worker-src 'self'/)
+const copies = unzipSync(await readFile(resolve(dist, 'Sophia-reader.zip')))
+assert.deepEqual(Object.keys(copies).sort(), ['NOTICE.txt', 'Read me.txt', 'Sophia.html'])
+assert.deepEqual(Buffer.from(copies['NOTICE.txt']), await readFile(resolve(dist, 'try/NOTICE.txt')))
+const assets = new Set((await readdir(resolve(dist, 'try/assets'))).map(name => '/try/assets/' + name))
+const engine = process.argv.includes('--webkit') ? webkit : chromium
+const temp = await mkdtemp(resolve(tmpdir(), 'reader-check-'))
+const path = resolve(temp, 'Sophia.html')
+const local = pathToFileURL(path).href
+let browser
+try {
+  await writeFile(path, copies['Sophia.html'])
+  browser = await engine.launch()
+  const notebook = await compare(false)
+  const offline = await compare(true)
+  assert.deepEqual(offline.entries[0].quads, notebook.entries[0].quads)
+  assert.deepEqual(offline.entries[0].references, notebook.entries[0].references)
+  await reopen(notebook)
+  console.log(engine.name(), 'static and offline results agree, saved evidence reopens offline')
+} finally {
+  await browser?.close()
+  await rm(temp, { recursive: true, force: true })
+}
+
+async function session(file, use) {
+  const blocked = []
+  const context = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce' })
+  try {
+    // WebKit rejects even the initial file: navigation in offline mode.
+    // Every HTTP request and every socket still hits these fail-closed routes.
+    if (file && engine === chromium) await context.setOffline(true)
+    await context.routeWebSocket('**/*', socket => {
+      blocked.push(socket.url())
+      void socket.close()
+    })
+    await context.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (file && (url.href.split('?')[0] === local || ['data:', 'blob:'].includes(url.protocol))) {
+        return route.continue()
+      }
+      if (!file && request.method() === 'GET' && url.origin === origin) {
+        if (url.pathname === '/try/') return route.fulfill({ body: html, contentType: 'text/html; charset=utf-8',
+          headers: { 'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer' } })
+        if (assets.has(url.pathname) && !url.search) return route.fulfill({
+          path: resolve(dist, '.' + url.pathname),
+          contentType: url.pathname.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
+        })
+      }
+      blocked.push(request.url())
+      return route.abort()
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(60000)
+    page.on('pageerror', error => blocked.push(String(error)))
+    const act = action => page.locator('button[data-act="' + action + '"]:visible').first().click()
+    async function download(action) {
+      const [file] = await Promise.all([page.waitForEvent('download'), act(action)])
+      return readFile(await file.path(), 'utf8')
+    }
+    const result = await use(page, file ? local : origin + '/try/', act, download)
+    assert.deepEqual(blocked, [])
+    return result
+  } finally {
+    await context.close()
+  }
+}
+
+async function compare(file) {
+  return session(file, async (page, url, act, download) => {
+    await page.goto(url + '?example=nietzsche')
+    await page.locator('.claimList').waitFor()
+    assert.equal(await page.locator('.claimItem').count(), 4)
+    const data = await download('saveData')
+    assert.equal(data.trim().split('\n').length, 34)
+    await act('compareReport')
+    await page.locator('.valueSources').waitFor()
+    assert.equal(await page.locator('.valueSources .readingLine').count(), 2)
+    await act('keepComparison')
+    await act('shareNotes')
+    const copy = JSON.parse(await download('downloadCopy'))
+    assert.equal(copy.entries[0].quads.length, 18)
+    assert.equal(copy.entries[0].references.length, 4)
+    await page.keyboard.press('Escape')
+    await act('queryComparison')
+    await act('run')
+    await page.locator('#results tbody tr').first().waitFor()
+    assert.equal(await page.locator('#results tbody tr').count(), 4)
+    return copy
+  })
+}
+
+async function reopen(notebook) {
+  await session(true, async (page, url, _act, download) => {
+    await page.goto(url)
+    await page.locator('#homeNotebook').click()
+    await page.locator('#notesFile').setInputFiles({
+      name: 'Research.sophia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(notebook)),
+    })
+    await page.locator('.memo').first().fill('Which title survives?')
+    const saved = JSON.parse(await download('saveNotes'))
+    assert.equal(saved.entries[0].note, 'Which title survives?')
+    assert.deepEqual(saved.entries[0].quads, notebook.entries[0].quads)
+    assert.deepEqual(saved.entries[0].references, notebook.entries[0].references)
+  })
+}

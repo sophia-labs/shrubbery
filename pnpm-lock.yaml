@@ -698,9 +698,18 @@ importers:
       '@types/node':
         specifier: ^22.7.4
         version: 22.19.21
+      cytoscape:
+        specifier: 3.34.0
+        version: 3.34.0
+      fflate:
+        specifier: ^0.8.2
+        version: 0.8.3
       happy-dom:
         specifier: ^15.0.0
         version: 15.11.7
+      oxigraph:
+        specifier: 0.5.9
+        version: 0.5.9
       playwright:
         specifier: ^1.48.0
         version: 1.61.0

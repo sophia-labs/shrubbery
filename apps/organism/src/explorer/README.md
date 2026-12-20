@@ -39,11 +39,20 @@ owner. A viewer and an owner can each have a workspace with the same name.
 
 ## Try it without an account
 
-The hosted `/try/` entry runs the same Explorer with no workspace client.
-It reads local files in this tab. Following a citation opens the cited site.
-Notes and exports can include private text and identifiers.
+Open the [reader](https://sophia-labs.com/try/) or
+[download it for offline use](https://sophia-labs.com/Sophia-reader.zip).
+Unzip the download and open `Sophia.html` in a recent desktop browser.
+All three entry points, including the older Garden `/try/` URL, run
+Explorer without a workspace client. The static site can use the Gardend
+WebAssembly module. The Garden shell uses the pinned Oxigraph package.
+The [build instructions](../../../sophia-labs-site/DEPLOY.md) cover both.
 
-[Paste two passages](https://garden.sophia-labs.com/try/?example=passages) to
+Data stays in the tab. **Save notebook file** keeps your findings and
+annotations. Keep the input files for searches beyond those findings.
+Opening a citation or Garden takes you online. Exports can contain private
+text and identifiers. Offline copies cannot be recalled.
+
+[Paste two passages](https://sophia-labs.com/try/?example=passages) to
 compare printings without preparing a spreadsheet. Add a source, page or
 line and a link to each one. **Differences in context** places excerpts
 beside each other even where one has a gap. **Edit passages** opens your
@@ -57,17 +66,17 @@ without the editorial gap labels. For excerpts over 1,600 tokens per side
 Pasted excerpts are limited to 32,000 characters per side. The same pair in
 the same order generates the same local record identifiers.
 
-- [Which Hamlet are you quoting?](https://garden.sophia-labs.com/try/?example=hamlet) Compare the first
+- [Which Hamlet are you quoting?](https://sophia-labs.com/try/?example=hamlet) Compare the first
   and second quartos. Keep both readings and open the two transcriptions.
-- [When did Darwin write to Asa Gray?](https://garden.sophia-labs.com/try/?example=darwin) Check two
+- [When did Darwin write to Asa Gray?](https://sophia-labs.com/try/?example=darwin) Check two
   dates in the same printed paper against the letter. Keep both values
   and explain which date you would cite.
-- [Who connects Darwin to the Linnean Society?](https://garden.sophia-labs.com/try/?example=letters)
+- [Who connects Darwin to the Linnean Society?](https://sophia-labs.com/try/?example=letters)
   Inspect the three shortest paths. Include mentions and check which
   relationship changed the answer. Select **Keep path** for the source
   links and exact statements.
 
-[Who is R. F.?](https://garden.sophia-labs.com/try/?example=odyssey) Compare two
+[Who is R. F.?](https://sophia-labs.com/try/?example=odyssey) Compare two
 English editions of *The Odyssey*. Check the links to the publisher’s records.
 **Download both records** saves the same CSL JSON the example opens. Keep
 the comparison and reopen that file to check the statements. A year identifies
@@ -120,6 +129,27 @@ details appear only in citations. Open a smaller subset for the full RDF.
    is pending. Other members can read the document. The original files stay
    on your device.
 
+### Check a saved workspace before connecting
+
+Signed-in Garden Home lists your workspaces. A quiet visit to Home no
+longer requests a copy of every editable graph. An edit already waiting
+for a receipt can still sync.
+
+Choose **On this device** on an editable workspace. A verified local
+projection has a revision, a time, and a statement count. **Explore saved
+copy** runs the reader in the browser. **Download N-Quads** exports the
+projection. This is a dated view of the evidence. It excludes unsent
+changes and cannot restore a whole workspace. The usual live graph and
+Explore buttons stay available.
+
+**Refresh copy** connects to that workspace, syncs any waiting changes
+and stores offline data in this browser. Prefer a private device. The
+reader requires a matching account, owner, workspace and generation.
+A copy from before that check was added needs a fresh sync. Browser
+storage can be cleared or evicted. The current permission to read a
+projection alone does not grant access to the edit history. Viewers
+continue to use the live read path.
+
 ## Try your own RDF
 
 Choose **Open local RDF** and select [readings.trig](examples/readings.trig).
@@ -155,7 +185,7 @@ SELECT ?service ?via WHERE {
 
 ## Follow a report into the graph
 
-Try [Which date goes in the catalogue?](https://garden.sophia-labs.com/try/?example=claims).
+Try [Which date goes in the catalogue?](https://sophia-labs.com/try/?example=claims).
 The covering letter and the heading five pages later give different dates.
 This teaching dataset represents what the two passages report and adds a
 separate catalogue assertion. The catalogue is an editorial example.
@@ -426,6 +456,13 @@ gardend binary. The browser checks use a temporary profile and test the
 workspace, standalone entry, notebook round trip and query engine in
 Chromium and WebKit. The public homepage builds its examples from the same
 source modules. Run its build and tests when changing the examples.
+
+For a hosted build, run `GARDEN_BIN=/path/to/gardend pnpm test:saved-workspace /path/to/web-staging`
+from `apps/organism`. Repeat with `SHRUBBERY_BROWSER_ENGINE=webkit`.
+The fixture intercepts browser traffic, creates a disposable local graph
+and exercises account Home, a single requested refresh, reopening the
+projection, SPARQL and export. It refuses the wrong owner, a recreated
+workspace and a viewer grant. No account login or deployed host is used.
 
 Run `uv run scripts/check-explorer-notebook.py` in `apps/organism` to
 check [nbformat](https://nbformat.readthedocs.io/en/latest/format_description.html)

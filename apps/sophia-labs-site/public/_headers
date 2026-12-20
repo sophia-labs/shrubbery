@@ -16,3 +16,23 @@
 /install.sh
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+
+/try/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
+/try/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/try/index.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/try/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/Sophia-reader.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="Sophia-reader.zip"
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
