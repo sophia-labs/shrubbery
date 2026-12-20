@@ -1,3 +1,5 @@
+import { shortest } from './routes.ts'
+import { routeOptions, routePanel } from './route-panel.ts'
 import { linkedTexts, excerpt } from './passages.ts'
 import { grouped, relationship, trace, sharedLinks, compareGraphs, changedValues } from './research.ts'
 import { isProjection } from './source.ts'
@@ -14,13 +16,13 @@ export function showWorkspace(app, data, options) {
   const book = options.book
   const $ = (id) => app.querySelector('#' + id)
   function boot(dataset, localTitle) {
-    const { terms: T, rows: R, graphs: G, partial, collection, study, comparison } = dataset
+    const { terms: T, rows: R, graphs: G, partial, collection, study, comparison, correspondence } = dataset
     const local = localTitle != null
-    const canAdd = local && !comparison && !study && !collection?.example
+    const canAdd = local && !comparison && !partial && !study && !correspondence && !collection?.example
     app.innerHTML = `
 <header>
 <button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project"></div><div class="spacer"></div>
-<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain">Open view</button><button data-act="saveBoard" class="plain">Save view ↓</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
+<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain" title="Restore a canvas after reopening the same data">Open view</button><button data-act="saveBoard" class="plain" title="Save the canvas layout and selection. Use Notebook for evidence.">Save view ↓</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
 <input hidden type="file" id="second"><input hidden multiple type="file" id="file" accept="${accept}">
 <input hidden type="file" id="board" accept=".json">
 </header>
@@ -43,8 +45,11 @@ export function showWorkspace(app, data, options) {
     if (book.length) $('notebook').textContent = 'Notebook (' + book.length + ')'
     const P = {
       title: local
-        ? (collection?.example || study ? 'Example · ' : comparison ? 'Two files · ' : 'Local file · ') +
-          localTitle
+        ? (collection?.example || study || correspondence
+            ? 'Example · '
+            : comparison
+              ? 'Two files · '
+              : 'Local file · ') + localTitle
         : options.title + ' · Read only',
     }
     if (!local && options.more) {
@@ -77,7 +82,10 @@ export function showWorkspace(app, data, options) {
       },
     }
     const listeners = new AbortController()
-    const listen = (name, fn) => app.addEventListener(name, fn, { signal: listeners.signal })
+    const listen = (name, fn) => {
+      app.addEventListener(name, fn)
+      listeners.signal.addEventListener('abort', () => app.removeEventListener(name, fn), { once: true })
+    }
     const stamp = Date.now()
     app.querySelector('.project').textContent = P.title
     const graphTerm = (g) => (!G[g][1] ? '' : G[g][1].startsWith('_:') ? G[g][1] : '<' + G[g][1] + '>')
@@ -241,13 +249,21 @@ export function showWorkspace(app, data, options) {
     const recordIndex = new Map(records.map((r, k) => [r.subject, k]))
     let state = {
       stamp,
-      view: collection
-        ? 'sources'
-        : focus != null
-          ? 'resource'
-          : study || comparison
-            ? 'compare'
-            : (!local && options.initial) || (R.length ? 'explore' : 'query'),
+      journey: {
+        start: correspondence?.start ?? null,
+        end: correspondence?.end ?? null,
+        via: correspondence && !options.includeMentions ? 'mail' : 'any',
+        forward: false,
+      },
+      view: correspondence
+        ? 'routes'
+        : collection
+          ? 'sources'
+          : focus != null
+            ? 'resource'
+            : study || comparison
+              ? 'compare'
+              : ((!local || partial) && options.initial) || (R.length ? 'explore' : 'query'),
       shelf: initialShelf(collection),
       subject: focus ?? null,
       scope: -1,
@@ -323,7 +339,7 @@ export function showWorkspace(app, data, options) {
             'view',
             id,
             title,
-            (['catalog', 'resource', 'connections', 'sideBySide', 'compareTexts'].includes(state.view)
+            (['catalog', 'resource', 'connections', 'sideBySide', 'compareTexts', 'routes'].includes(state.view)
               ? 'explore'
               : state.view) === id
               ? 'chosen'
@@ -543,6 +559,7 @@ export function showWorkspace(app, data, options) {
         meta(scopeTitle()) +
         '<h1>Explore connections</h1><p>Choose a relationship to see who shares a source or follow a chain. Counts show distinct resources on each side.</p>' +
         '<div class="wrap row">' +
+        btn('routes', '', 'Find a path', 'primary') +
         btn('browse', 'subjects', 'Browse resources', 'plain') +
         btn('browse', 'classes', 'Browse classes', 'plain') +
         btn('browse', 'properties', 'All predicates', 'plain') +
@@ -869,7 +886,8 @@ export function showWorkspace(app, data, options) {
       )
     }
     function keep(js, references, headline, scope = scopeTitle()) {
-      if (!references && study) references = unique(js.map((j) => R[j][3])).map((g) => study.references[g])
+      const cited = study ?? correspondence
+      if (!references && cited) references = unique(js.map((j) => R[j][3])).map((g) => cited.references[g])
       const lookup = js.map((j) => nq(R[j]))
       const title =
         headline ||
@@ -901,6 +919,7 @@ export function showWorkspace(app, data, options) {
       $('dialog').replaceChildren()
       openNotebook(app, book, {
         destination: options.destination,
+        loaded: R.length ? { data: dataset, title: P.title } : undefined,
         changed() {
           $('notebook').textContent = book.length ? 'Notebook (' + book.length + ')' : 'Notebook'
         },
@@ -1016,6 +1035,7 @@ export function showWorkspace(app, data, options) {
         summary +
         '<span class="spacer"></span>' +
         btn('plotOne', i, positions.has(i) ? 'On canvas ↗' : 'Add to canvas', 'primary') +
+        btn('routes', i, 'Find a path', 'plain') +
         btn('pin', i, state.pin === i ? 'Unpin' : 'Pin to compare', 'plain') +
         '</div><h1>' +
         h(label(i)) +
@@ -1045,23 +1065,90 @@ export function showWorkspace(app, data, options) {
         paged(rs, (j) => triple(j, state.tab !== 'uses'))
       )
     }
+    const routeScope = {
+      rows: R,
+      out,
+      inc,
+      literal: lit,
+      allowed: (p) => p !== rdfType && key(p) !== 'oa:motivatedBy',
+    }
     function path(a, b) {
-      const queue = [a],
-        prev = new Map([[a, []]])
-      for (const here of queue) {
-        const steps = prev.get(here)
-        if (steps.length >= 5) continue
-        for (const j of [...out(here), ...inc(here)]) {
-          const [s, p, o] = R[j],
-            next = here === s ? o : s
-          if (lit(next) || p === rdfType || key(p) === 'oa:motivatedBy' || prev.has(next)) continue
-          const trail = [...steps, [j, next]]
-          if (next === b) return trail
-          prev.set(next, trail)
-          queue.push(next)
-        }
+      return shortest(routeScope, a, b, false, 1).paths[0] ?? []
+    }
+    function endpointMatches(phrase) {
+      const q = fold(phrase.trim().replace(/^<([^>]+)>$/, '$1'))
+      if (!q) return items.slice(0, 8)
+      const hits = [[], [], []]
+      for (const i of items) {
+        const name = labelFolded(i)
+        const value = valueFolded(i)
+        const rank =
+          name === q || value === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) || value.includes(q) ? 2 : -1
+        if (rank >= 0 && hits[rank].length < 8) hits[rank].push(i)
+        if (hits[0].length === 8) break
       }
-      return []
+      return hits.flat()
+    }
+    function suggest(field) {
+      const side = field.dataset.point
+      $('options-' + side).innerHTML = routeOptions({ people: endpointMatches, text: v, label }, side, field.value)
+    }
+    function routes() {
+      return routePanel(
+        {
+          ...routeScope,
+          label,
+          text: v,
+          verb,
+          scopeName: scopeTitle(),
+          predicates: [...byP]
+            .filter(([, js]) => js.some((j) => !lit(R[j][2])))
+            .map(([p]) => p)
+            .sort((a, b) => verb(a).localeCompare(verb(b))),
+          people: endpointMatches,
+          preset: state.scope === -1 ? correspondence : undefined,
+          glossary: (g) => G[g][0] || 'Default graph',
+        },
+        state.journey,
+      )
+    }
+    function requestRoute(update, focus) {
+      visit({ view: 'routes', journey: { ...state.journey, ...update } })
+      if (focus) app.querySelector('#main [data-point="' + focus + '"]')?.focus()
+    }
+    function onRoute(js, draw) {
+      const ids = [state.journey.start]
+      const parts = [cut(label(ids[0]), 80)]
+      for (const j of js) {
+        const [s, p, o] = R[j],
+          reverse = ids.at(-1) === o,
+          next = reverse ? s : o
+        ids.push(next)
+        const arrow = reverse ? ' ← ' : ' → '
+        parts.push(arrow + verb(p) + arrow + cut(label(next), 80))
+      }
+      if (!draw) {
+        keep(js, undefined, parts.join(''))
+        notebook()
+        return
+      }
+      checkpoint()
+      destroy()
+      positions = new Map(ids.map((id, k) => [id, { x: k * 210, y: k % 2 ? 102 : 0 }]))
+      const chosen = new Set(js.map((j) => R[j][1]))
+      muted = new Set(onBoardPredicates(ids).filter((p) => !chosen.has(p)))
+      selected = [ids[0], ids.at(-1)]
+      camera = null
+      visit({ view: 'canvas' })
+      show('Path on canvas · other relationships hidden · Undo restores the previous board')
+    }
+    function onBoardPredicates(ids) {
+      const group = new Set(ids)
+      return ids.flatMap((i) =>
+        out(i)
+          .filter((j) => group.has(R[j][2]))
+          .map((j) => R[j][1]),
+      )
     }
     function step(j, next) {
       const [s, p, , g] = R[j]
@@ -1498,11 +1585,21 @@ export function showWorkspace(app, data, options) {
     }
     async function readView(file) {
       try {
+        if (file.size > 16000000) throw Error('Choose a view up to 16 MB.')
         const b = JSON.parse(await file.text())
         if (listeners.signal.aborted) return
-        const lookup = new Map(T.map((t, i) => [nt(i), i]))
-        if (b.format !== 'sophia-explorer/1' || b.nodes.length > MAX)
+        if (
+          b?.format !== 'sophia-explorer/1' ||
+          !Array.isArray(b.nodes) ||
+          !Array.isArray(b.selected) ||
+          !Array.isArray(b.muted) ||
+          b.nodes.length > MAX ||
+          b.selected.length > MAX ||
+          b.muted.length > T.length
+        )
           throw Error('Unsupported view or too many resources.')
+        const lookup = new Map()
+        for (let i = 0; i < T.length; i++) if (!lit(i)) lookup.set(nt(i), i)
         const index = (s) => {
           const i = lookup.get(s)
           if (i == null || lit(i))
@@ -1794,6 +1891,82 @@ export function showWorkspace(app, data, options) {
       }
       sync()
     }
+    const shellHost = app.getRootNode().host
+    const theme = new MutationObserver(() => {
+      if (cy) cy.style(canvasStyle())
+    })
+    if (shellHost) theme.observe(shellHost, { attributes: true, attributeFilter: ['data-dark'] })
+    listeners.signal.addEventListener('abort', () => theme.disconnect(), { once: true })
+    function canvasStyle() {
+      const dark = shellHost?.hasAttribute('data-dark')
+      return [
+        {
+          selector: 'node',
+          style: {
+            'background-color': 'data(hue)',
+            width: 38,
+            height: 38,
+            label: 'data(label)',
+            'text-valign': 'bottom',
+            'text-margin-y': 8,
+            color: dark ? '#e0eee8' : '#28392e',
+            'font-size': 14,
+            'font-weight': 600,
+            'font-family': 'Arial',
+            'text-wrap': 'wrap',
+            'text-max-width': 156,
+            'border-width': 3,
+            'border-color': dark ? '#c3dbd9' : '#fffefa',
+            'text-background-color': dark ? '#102225' : '#fcfbf6',
+            'text-background-opacity': 0.94,
+            'text-background-padding': 2,
+          },
+        },
+        {
+          selector: 'edge',
+          style: {
+            'curve-style': 'bezier',
+            'control-point-step-size': 75,
+            width: 1.6,
+            'line-color': dark ? '#82aca8' : '#a1b1a7',
+            'target-arrow-color': dark ? '#a0d5cb' : '#81998a',
+            'target-arrow-shape': 'triangle',
+            'arrow-scale': 1.1,
+            label: 'data(label)',
+            'text-rotation': 'autorotate',
+            color: dark ? '#c4e1d5' : '#415749',
+            'font-size': 12,
+            'font-family': 'Arial',
+            'text-background-color': dark ? '#102225' : '#fcfbf6',
+            'text-background-opacity': 1,
+            'text-background-padding': 3,
+          },
+        },
+        {
+          selector: 'node:selected',
+          style: {
+            'border-color': dark ? '#a0e1c9' : '#1f694e',
+            'border-width': 3,
+            'background-color': dark ? '#204b45' : '#fffdf7',
+            'outline-width': 7,
+            'outline-color': dark ? '#32615a' : '#d4e8d9',
+            'outline-opacity': 0.92,
+            width: 44,
+            height: 44,
+            'font-size': 16,
+            color: dark ? '#b8f4dc' : '#135c3e',
+          },
+        },
+        {
+          selector: 'edge:selected',
+          style: {
+            'line-color': dark ? '#8af0cd' : '#1d7655',
+            'target-arrow-color': dark ? '#8af0cd' : '#1d7655',
+            width: 3,
+          },
+        },
+      ]
+    }
     async function paint() {
       const container = $('cy')
       if (!cytoscape) {
@@ -1833,69 +2006,7 @@ export function showWorkspace(app, data, options) {
             },
           })),
         ],
-        style: [
-          {
-            selector: 'node',
-            style: {
-              'background-color': 'data(hue)',
-              width: 38,
-              height: 38,
-              label: 'data(label)',
-              'text-valign': 'bottom',
-              'text-margin-y': 8,
-              color: '#28392e',
-              'font-size': 14,
-              'font-weight': 600,
-              'font-family': 'Arial',
-              'text-wrap': 'wrap',
-              'text-max-width': 156,
-              'border-width': 3,
-              'border-color': '#fffefa',
-              'text-background-color': '#fcfbf6',
-              'text-background-opacity': 0.94,
-              'text-background-padding': 2,
-            },
-          },
-          {
-            selector: 'edge',
-            style: {
-              'curve-style': 'bezier',
-              'control-point-step-size': 75,
-              width: 1.6,
-              'line-color': '#a1b1a7',
-              'target-arrow-color': '#81998a',
-              'target-arrow-shape': 'triangle',
-              'arrow-scale': 1.1,
-              label: 'data(label)',
-              'text-rotation': 'autorotate',
-              color: '#415749',
-              'font-size': 12,
-              'font-family': 'Arial',
-              'text-background-color': '#fcfbf6',
-              'text-background-opacity': 1,
-              'text-background-padding': 3,
-            },
-          },
-          {
-            selector: 'node:selected',
-            style: {
-              'border-color': '#1f694e',
-              'border-width': 3,
-              'background-color': '#fffdf7',
-              'outline-width': 7,
-              'outline-color': '#d4e8d9',
-              'outline-opacity': 0.92,
-              width: 44,
-              height: 44,
-              'font-size': 16,
-              color: '#135c3e',
-            },
-          },
-          {
-            selector: 'edge:selected',
-            style: { 'line-color': '#1d7655', 'target-arrow-color': '#1d7655', width: 3 },
-          },
-        ],
+        style: canvasStyle(),
       })
       selected.forEach((i) => cy.getElementById(String(i)).select())
       if (camera) {
@@ -1949,6 +2060,7 @@ export function showWorkspace(app, data, options) {
             break
           }
           writeView()
+          if (!positions.size) show('Saved the scope with an empty canvas. Use Notebook to save findings.')
           break
         case 'canvasTable':
           visit({ view: 'table', filter: ['canvas'] })
@@ -2224,10 +2336,10 @@ export function showWorkspace(app, data, options) {
       finish()
       destroy()
       index()
-      const onShelf = state.view === 'sources' || (!!study && state.view === 'compare')
+      const onShelf = state.view === 'routes' || state.view === 'sources' || (!!study && state.view === 'compare')
       sidebar(onShelf)
       $('layout').classList.toggle('library', onShelf)
-      if (collection) $('search').placeholder = onShelf ? 'Filter sources' : 'Search text or IRI'
+      if (collection) $('search').placeholder = state.view === 'sources' ? 'Filter sources' : 'Search text or IRI'
       const board = state.view === 'canvas'
       $('layout').classList.toggle('canvas', board)
       if (board) inspector()
@@ -2236,6 +2348,7 @@ export function showWorkspace(app, data, options) {
       $('main').innerHTML = {
         sources: () => collectionView(state.shelf, state.q, state.page),
         explore,
+        routes,
         connections,
         sideBySide,
         compareTexts,
@@ -2289,6 +2402,31 @@ export function showWorkspace(app, data, options) {
         i = Number(id)
       if (!act.startsWith('copy')) $('dialog').close()
       switch (act) {
+        case 'routes': {
+          const pinned = state.pin
+          const start = pinned ?? (id !== '' ? i : null)
+          const end = id !== '' && start !== i ? i : null
+          requestRoute(id === '' && pinned == null ? {} : { start, end }, start == null ? 'start' : 'end')
+          break
+        }
+        case 'changePoint':
+          requestRoute({ [id]: null }, id)
+          break
+        case 'endpoint': {
+          const [side, point] = id.split(',')
+          requestRoute({ [side]: Number(point) }, side === 'start' ? 'end' : 'start')
+          break
+        }
+        case 'mailScope':
+          requestRoute({ via: id })
+          break
+        case 'swapPoints':
+          requestRoute({ start: state.journey.end, end: state.journey.start })
+          break
+        case 'keepRoute':
+        case 'drawRoute':
+          onRoute(id.split(',').map(Number), act === 'drawRoute')
+          break
         case 'addFile':
           if (canAdd) $('second').click()
           break
@@ -2556,7 +2694,15 @@ export function showWorkspace(app, data, options) {
       }
       visit(q ? { view: 'catalog', q, filter: ['search'] } : { view: 'explore' }, state.filter?.[0] === 'search')
     }
+    listen('change', (e) => {
+      if (e.target.id === 'via') requestRoute({ via: e.target.value })
+      if (e.target.id === 'direction') requestRoute({ forward: e.target.value === 'forward' })
+    })
+    listen('focusin', (e) => {
+      if (e.target.dataset.point) suggest(e.target)
+    })
     listen('input', (e) => {
+      if (e.target.dataset.point) suggest(e.target)
       if (e.target.id === 'intext') {
         state.word = e.target.value
         $('excerpts').innerHTML = excerpts(state.word)
@@ -2578,6 +2724,12 @@ export function showWorkspace(app, data, options) {
         $('search').focus()
       }
       if (e.key === 'Escape') $('index').classList.remove('show')
+      if (e.target.dataset.point && !e.isComposing && ['Enter', 'ArrowDown'].includes(e.key)) {
+        const option = $('options-' + e.target.dataset.point).querySelector('button')
+        e.preventDefault()
+        if (e.key === 'Enter') option?.click()
+        else option?.focus()
+      }
       if (e.key === 'Enter' && !e.isComposing && e.target === $('search')) $('main').querySelector('.hit')?.click()
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target === $('query')) run()
     })

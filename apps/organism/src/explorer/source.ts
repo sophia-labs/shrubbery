@@ -24,8 +24,11 @@ export interface Dataset {
   rows: Quad[]
   graphs: Layer[]
   partial?: string
+  /** Stable file identity for generated IRIs. Computed in the local worker. */
+  localKey?: string
   comparison?: import('./files.js').FilePair
   study?: { title: string; references: import('./notebook.js').Reference[] }
+  correspondence?: { start: number; end: number; references: import('./notebook.js').Reference[] }
   collection?: import('./collection.js').Collection
 }
 

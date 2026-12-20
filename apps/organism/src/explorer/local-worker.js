@@ -3,12 +3,26 @@ import { importCollection } from './collection.ts'
 let sourceStore
 self.onmessage = async ({ data }) => {
   try {
-    const ready = (dataset) =>
+    // Generate repeatable IRIs for tabular records, default graphs and colliding
+    // graph names. No file, fingerprint or credential leaves this worker over HTTP.
+    let localKey
+    if (data.format) {
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(data.format + '\n' + data.file),
+      )
+      localKey = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+    }
+    const ready = (dataset) => {
+      dataset.localKey = localKey
       self.postMessage({
         dataset: data.alongside ? combine(data.alongside, { dataset, name: data.name }) : dataset,
       })
+    }
     if (['json', 'csv', 'tsv'].includes(data.format)) {
-      ready(importCollection(data.file, data.format))
+      // Even two byte-identical copies must retain separate records in a pair.
+      const copy = localKey === data.alongside?.dataset.localKey ? ':copy' : ''
+      ready(importCollection(data.file, data.format, localKey + copy))
       return
     }
     const { default: init, Store, parse } = await import('oxigraph')

@@ -116,6 +116,15 @@ describe('Notebook portability', () => {
     expect(md).not.toMatch(/<script>|!\[x\]|javascript:/)
     expect(md).toContain('    ' + note.quads[0])
   })
+  it('preserves readable prose and confines imported evidence even across lone carriage returns', () => {
+    const markdown = markdownNotes([
+      { ...note, note: 'Darwin’s cover-letter, 1858.\r\n1. A list', quads: ['a\r<img src=x>\r\n\`\`\`'] },
+    ])
+    expect(markdown).toContain('Darwin’s cover-letter, 1858.\n1\\. A list')
+    expect(markdown).toContain('\n    <img src=x>\n    ')
+    expect(markdown).not.toContain('\r')
+    expect(() => pack([{ ...note, references: Array(200).fill(note.references![0]) }])).toThrow()
+  })
   it('never replaces the notebook with unsupported data', () => {
     expect(() => unpack('[]')).toThrow()
     expect(() => unpack(pack([{ ...note, quads: [] }]))).toThrow()

@@ -1,6 +1,7 @@
 import { folio } from './engraving.js'
 import { accept } from './inputs.js'
 import { dateQuestion } from './darwin-sources.js'
+import { correspondenceQuestion } from './correspondence.js'
 import { question } from './quartos.js'
 import { escapeText } from './notebook.js'
 
@@ -14,6 +15,8 @@ const paths = {
   query: '<path d="m4 7 5 5-5 5m8 0h8"/>',
   trail:
     '<circle cx="5" cy="15" r="2.5"/><circle cx="14" cy="5" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m7 13 5-6m3 .5 3 8M7 16l9 2"/>',
+  route:
+    '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="7" r="3"/><path d="M7 15 17 9M4 11c0-4 4-6 8-6m8 8c0 4-4 6-8 6"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   eye: '<path d="M2 12Q12-3 22 12 12 27 2 12"/><circle cx="12" cy="12" r="3"/>',
 }
@@ -77,9 +80,10 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
       ? '<div class="widgets">' +
         '<section class="glass inventory"><div class="row wrap"><h2>In this collection</h2><div class="spacer"></div><div class="switch" role="group" aria-label="Browse by">' +
         '<button data-kind="types" aria-pressed="true">Types</button><button data-kind="links" aria-pressed="false">Relationships</button><button data-kind="graphs" aria-pressed="false">Graphs</button>' +
-        '</div></div><div id="buckets" aria-live="polite"></div><div class="inventory-foot"><span class="caption"></span><div class="spacer"></div><button id="prevBucket" aria-label="Previous group">←</button><button id="nextBucket" aria-label="Next group">→</button></div></section>' +
+        '</div></div><div id="buckets" aria-live="polite"></div><div class="inventory-foot"><span class="caption"></span><div class="spacer"></div><button id="fresh" title="Refresh graph names and summary" aria-label="Refresh graph names and summary" disabled>↻</button><button id="prevBucket" aria-label="Previous group">←</button><button id="nextBucket" aria-label="Next group">→</button></div></section>' +
         '<section class="glass paths"><h2>Investigate</h2>' +
-        way('browse', 'trail', 'Browse connections', 'See who links to what. Trace a route.') +
+        way('browse', 'trail', 'Browse connections', 'Group records by what they share.') +
+        way('trace', 'route', 'Find a path', 'See how two people or records connect.') +
         way('compare', 'compare', 'Compare graphs', 'Find added, shared, and missing statements.') +
         '<div id="pickPair" hidden><label>Baseline<select id="from"></select></label><label>Comparison<select id="to"></select></label><button class="primary" id="compareNow">Compare these two</button></div>' +
         way('query', 'query', 'SPARQL', 'Run a query in the live workspace.') +
@@ -94,8 +98,13 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     '<input type="file" id="file" hidden multiple accept="' +
     accept +
     '">' +
-    '<details class="how"><summary>Preparing a file</summary><p>In Zotero, right-click a collection, choose Export Collection, then CSL JSON. This imports bibliographic fields and abstracts. Notes, PDFs and attachments stay in Zotero.</p><p>In a table, include a title column. Add author, year, passage, locator, publication, source, subjects and url where available. Use semicolons to separate authors or subjects. Other columns are ignored.</p><p>RDF formats include Turtle, TriG, N-Triples and N-Quads. Open two RDF files, or mix two tables and bibliographies. The total limit is 120,000 statements. Local files stay in this tab unless you explicitly save or export findings.</p></details></section>' +
-    '<section class="glass specimen"><div class="eyebrow">Two investigations</div>' +
+    '<details class="how"><summary>Preparing a file</summary><p>In Zotero, right-click a collection, choose Export Collection, then CSL JSON. This imports bibliographic fields and abstracts. Notes, PDFs and attachments stay in Zotero.</p><p>In a table, include a title column. Add author, year, passage, locator, publication, source, subjects and url where available. Use semicolons to separate authors or subjects. Other columns are ignored.</p><p>RDF formats include Turtle, TriG, N-Triples and N-Quads. Open two RDF files, or mix two tables and bibliographies. The total limit is 120,000 statements. Local files stay in this tab unless you explicitly save or export findings.</p></details>' +
+    '<div class="resume"><div class="eyebrow">' +
+    icon('book') +
+    'Research notebook</div>' +
+    '<h2 id="resumeHeading">Pick up a thread</h2><p id="resumeDescription">Reopen a .sophia.json notebook to read your notes and explore the statements behind each finding. You can check them against a new copy of your sources.</p>' +
+    '<div class="row wrap"><button id="continueNotebook" class="primary" hidden>Review findings</button><button id="restoreNotebook" class="plain">Open notebook file</button></div></div></section>' +
+    '<section class="glass specimen"><div class="eyebrow">Three investigations</div>' +
     '<h2>' +
     question +
     '</h2><p>Put two early printings side by side. Check the difference against the transcriptions.</p>' +
@@ -105,6 +114,11 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     dateQuestion +
     '</h2><p>One journal, two dates. Check each page against the letter.</p>' +
     '<button id="dates" class="link">Compare the records ' +
+    icon('arrow') +
+    '</button><h2>' +
+    correspondenceQuestion +
+    '</h2><p>Five letters. What changes if a mention counts as a link?</p>' +
+    '<button id="letters" class="link">Trace the correspondence ' +
     icon('arrow') +
     '</button></section>' +
     '</div>' +

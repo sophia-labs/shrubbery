@@ -19,6 +19,7 @@ import {
 } from './source.js'
 import { documentBrowser, pageGraph } from './documents.js'
 import { homeLayout, icon } from './home.js'
+import { correspondence } from './correspondence.js'
 import { letters } from './darwin.js'
 import { sample } from './collection.js'
 import { gardenDestination } from './destination.js'
@@ -70,6 +71,7 @@ interface Session {
   read?: Read
   guest?: boolean
   example?: string | null
+  mentions?: boolean
   destination?: Destination
   documentHref?: (id: string) => string
 }
@@ -90,13 +92,33 @@ export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
     destination,
     documentHref: bound?.documentHref,
     example: context.url?.searchParams.get('example'),
+    mentions: context.url?.searchParams.get('mentions') === '1',
   })
 }
 
 /** Also used by the standalone reader. A guest has no graph contract, identity,
  * credentials or remote query fallback, even if a URL supplies a graph name. */
 export function startExplorer(host: HTMLElement, session: Session) {
-  const { title, read, destination } = session
+  const { title, read } = session
+  // A short-lived cache belongs to one mounted workspace. Reopening Home
+  // incurs no read during that window. Graphs and Refresh always re-read.
+  let cache: { expires: number; names: string[] } | undefined
+  const overview = new Map<string, Bucket[]>()
+  const invalidate = () => {
+    cache = undefined
+    overview.clear()
+  }
+  const target = session.destination
+  const destination: Destination | undefined = target && {
+    ...target,
+    async create(entries, name) {
+      try {
+        return await target.create(entries, name)
+      } finally {
+        invalidate()
+      }
+    },
+  }
   const prefers = window.matchMedia?.('(prefers-color-scheme: dark)')
   const syncTheme = () => {
     const theme = document.documentElement.dataset.theme
@@ -137,6 +159,9 @@ export function startExplorer(host: HTMLElement, session: Session) {
   function example() {
     display(sample(), { localTitle: 'Hamlet' })
   }
+  function network(includeMentions = false) {
+    display(correspondence(), { localTitle: 'Darwin’s correspondence', includeMentions })
+  }
   function dates() {
     display(letters(), { localTitle: 'Darwin to Gray' })
   }
@@ -170,6 +195,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       close?.()
       close = undefined
       app.replaceChildren(panel)
+      updateBook()
       busy(false)
       feedback(resultLabel)
       if (read) {
@@ -217,20 +243,65 @@ export function startExplorer(host: HTMLElement, session: Session) {
           scheduleOverview()
         })
     }
+    const resumeTitle = el('#resumeHeading').textContent!
+    const resumeDescription = el('#resumeDescription').textContent!
     function updateBook() {
+      const latest = book.at(-1)
+      btn('continueNotebook').hidden = !latest
+      text(
+        el('#resumeHeading'),
+        latest
+          ? book.length + (book.length === 1 ? ' finding in this tab' : ' findings in this tab')
+          : resumeTitle,
+      )
+      text(
+        el('#resumeDescription'),
+        latest
+          ? 'Last kept · ' + latest.title.slice(0, 250) + (latest.title.length > 250 ? '…' : '')
+          : resumeDescription,
+      )
       text(el('#homeNotebook span'), book.length ? 'Notebook (' + book.length + ')' : 'Notebook')
     }
     updateBook()
-    btn('homeNotebook').onclick = () => openNotebook(app, book, { destination, changed: updateBook })
+    function showNotebook() {
+      openNotebook(app, book, {
+        destination,
+        changed: updateBook,
+        openEvidence(data, i) {
+          if (signal.aborted || !panel.isConnected) return
+          display(
+            {
+              ...data,
+              partial:
+                'This view contains only the evidence attached to one finding. Labels and links may be incomplete.',
+            },
+            { localTitle: 'Evidence · finding ' + (i + 1), initial: 'table' },
+          )
+        },
+      })
+    }
+    btn('homeNotebook').onclick = showNotebook
     const file = input('file')
-    const local = (files: File[]) =>
+    btn('continueNotebook').onclick = showNotebook
+    const notebookFile = document.createElement('input')
+    notebookFile.type = 'file'
+    notebookFile.accept = '.sophia.json,.json'
+    notebookFile.hidden = true
+    panel.append(notebookFile)
+    btn('restoreNotebook').onclick = () => notebookFile.click()
+    notebookFile.onchange = () => {
+      const f = notebookFile.files?.[0]
+      notebookFile.value = ''
+      if (f) local([f], true)
+    }
+    const local = (files: File[], notebook = false) =>
       run('Reading in this tab…', async (s) => {
-        if (files.length === 1 && files[0].name.toLowerCase().endsWith('.sophia.json')) {
+        if (files.length === 1 && (notebook || files[0].name.toLowerCase().endsWith('.sophia.json'))) {
           const findings = await readNotebook(files[0])
           s.throwIfAborted()
           const added = mergeFindings(book, findings)
           feedback(added ? 'Reopened notebook.' : 'These findings are already in your notebook.')
-          openNotebook(app, book, { destination, changed: updateBook })
+          showNotebook()
           return
         }
         const { dataset, name } = await readFiles(files, s)
@@ -252,6 +323,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
     }
     btn('example').onclick = example
     btn('dates').onclick = dates
+    btn('letters').onclick = () => network()
     btn('sampleCSV').onclick = csvSample
     panel.ondragover = (e) => {
       if (!e.dataTransfer?.types.includes('Files')) return
@@ -284,7 +356,6 @@ export function startExplorer(host: HTMLElement, session: Session) {
     const buckets = el('#buckets')
     const selected = new Set<string>()
     const previews = new Map<string, Dataset>()
-    const overview = new Map<string, Bucket[]>()
     let serial = 0,
       page = 0,
       kind: Kind = 'types',
@@ -524,15 +595,22 @@ export function startExplorer(host: HTMLElement, session: Session) {
     }
     // One summary per visited selection, never while the picker is open,
     // a user-initiated read is running, or the home screen has gone away.
+    const idle = () =>
+      !signal.aborted &&
+      panel.isConnected &&
+      !current &&
+      !scopes.open &&
+      result.hidden &&
+      !app.querySelector('dialog[open]')
     scheduleOverview = () => {
       window.clearTimeout(timer)
-      if (needsOverview && !signal.aborted && panel.isConnected && !current && !scopes.open && result.hidden) {
+      if (needsOverview && idle()) {
         timer = window.setTimeout(() => {
-          if (!signal.aborted && panel.isConnected && !current && !scopes.open && result.hidden)
-            void refreshBuckets()
+          if (idle()) void refreshBuckets()
         }, 240)
       }
     }
+    app.addEventListener('close', () => scheduleOverview(), { capture: true, signal })
     scopes.ontoggle = () => {
       if (scopes.open && !el('.layers').childElementCount) redraw()
       scheduleOverview()
@@ -583,7 +661,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       page = 0
       serial++
       const graphs = [...selected]
-      btn('find').disabled = btn('browse').disabled = !graphs.length
+      btn('find').disabled = btn('trace').disabled = btn('browse').disabled = !graphs.length
       btn('compare').disabled = graphs.length < 2
       el('#pickPair').hidden = true
       btn('compare').setAttribute('aria-expanded', 'false')
@@ -641,6 +719,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
     btn('all').onclick = () => select(() => true)
     btn('none').onclick = () => select(() => false)
     btn('preferred').onclick = () => select(preferred)
+    btn('trace').onclick = () => load([...selected], undefined, 'routes')
     btn('browse').onclick = () => load([...selected])
     btn('compare').onclick = () => {
       const pair = el('#pickPair')
@@ -697,11 +776,20 @@ export function startExplorer(host: HTMLElement, session: Session) {
     btn('retry').onclick = () => picker(customize)
     signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
     text(status, 'Reading the graph catalogue…')
-    btn('browse').disabled = btn('compare').disabled = true
+    btn('trace').disabled = btn('browse').disabled = btn('compare').disabled = true
     scopes.open = customize
-    void catalog(query, signal)
+    btn('fresh').onclick = () => {
+      chosen = [...selected]
+      invalidate()
+      picker(scopes.open)
+    }
+    if (customize || (cache && cache.expires <= Date.now())) invalidate()
+    const pending = cache ? Promise.resolve(cache.names) : catalog(query, signal)
+    void pending
       .then((list) => {
         if (signal.aborted) return
+        cache ??= { names: list, expires: Date.now() + 45000 }
+        btn('fresh').disabled = false
         names = list
         const workspace = names.find((g) => g.endsWith(':projection:workspace'))
         const pages = names.filter(pageGraph)
@@ -744,6 +832,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   }
   if (session.example === 'hamlet') example()
   else if (session.example === 'darwin') dates()
+  else if (session.example === 'letters') network(session.mentions)
   else picker()
   return () => {
     alive = false

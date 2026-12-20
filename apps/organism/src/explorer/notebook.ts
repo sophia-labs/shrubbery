@@ -1,3 +1,6 @@
+import { report } from './evidence.js'
+import { readFiles } from './inputs.js'
+import type { Dataset } from './source.js'
 import { sourceURL } from './collection.js'
 export type Reference = { citation: string; url: string; text: string }
 export interface Finding {
@@ -179,7 +182,12 @@ export function markdownNotes(entries: Finding[]) {
   )
 }
 const h = escapeText
-type Options = { changed: () => void; destination?: Destination }
+type Options = {
+  changed: () => void
+  destination?: Destination
+  loaded?: { data: Dataset; title: string }
+  openEvidence?: (data: Dataset, index: number) => void
+}
 export function openNotebook(host: HTMLElement, book: Finding[], options: Options) {
   const dialog = document.createElement('dialog')
   dialog.className = 'notebook'
@@ -187,6 +195,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
   const button = (act: string, text: string, primary = false) =>
     '<button data-act="' + act + '" class="' + (primary ? 'primary' : 'plain') + '">' + h(text) + '</button>'
   let saving = false
+  let parsing: AbortController | undefined
   dialog.oncancel = (e) => {
     if (saving) e.preventDefault()
   }
@@ -197,6 +206,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
   }
   let page = 0
   function render(message = '') {
+    parsing?.abort()
     const total = Math.ceil(book.length / pageSize)
     page = Math.max(0, Math.min(page, total - 1))
     const start = page * pageSize
@@ -273,16 +283,26 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
                 h(entry.quads.join('\n')) +
                 '</pre></details>' +
                 '<div class="row wrap evidence">' +
+                (options.loaded ? button('checkEvidence', 'Check against loaded data') : '') +
+                (options.openEvidence ? button('openEvidence', 'Explore these statements') : '') +
+                button('saveKept', 'N-Quads ↓') +
                 button('copyKept', 'Copy N-Quads') +
                 button('removeKept', 'Remove') +
-                '</div></article>'
+                '</div><div class="proof-status" role="status"></div></article>'
               )
             })
             .join('')
         : '<p class="empty">Choose Keep on a passage, a route or a statement. Open an existing .sophia.json file to continue an investigation.</p>')
     options.changed()
   }
-  dialog.addEventListener('close', () => dialog.remove(), { once: true })
+  dialog.addEventListener(
+    'close',
+    () => {
+      parsing?.abort()
+      dialog.remove()
+    },
+    { once: true },
+  )
   dialog.addEventListener('input', (e) => {
     const el = e.target as HTMLTextAreaElement
     if (el.dataset.note != null) {
@@ -337,6 +357,36 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
         case 'openNotes':
           dialog.querySelector<HTMLInputElement>('#notesFile')?.click()
           break
+        case 'saveKept':
+          saveFile(book[i].quads.join('\n') + '\n', 'Evidence ' + (i + 1) + '.nq', 'application/n-quads')
+          break
+        case 'checkEvidence':
+        case 'openEvidence': {
+          parsing?.abort()
+          const task = new AbortController()
+          parsing = task
+          const panel = target.closest<HTMLElement>('[data-finding]')!.querySelector<HTMLElement>('.proof-status')!
+          panel.textContent = 'Reading the evidence in this tab…'
+          try {
+            const local = new File([book[i].quads.join('\n') + '\n'], 'Evidence.nq', {
+              type: 'application/n-quads',
+            })
+            const { dataset } = await readFiles([local], task.signal)
+            if (task.signal.aborted || !target.isConnected || !dialog.open) return
+            if (target.dataset.act === 'openEvidence' && options.openEvidence) {
+              dialog.close()
+              options.openEvidence(dataset, i)
+            } else if (options.loaded) {
+              panel.replaceChildren(report(dataset, options.loaded.data, options.loaded.title))
+              panel.scrollIntoView({ block: 'nearest' })
+            }
+          } catch {
+            panel.textContent = task.signal.aborted
+              ? 'Cancelled.'
+              : 'Could not read this evidence as N-Quads. Check the original statements or download them to inspect.'
+          }
+          break
+        }
         case 'copyKept':
           await navigator.clipboard.writeText(book[i].quads.join('\n'))
           target.textContent = 'Copied'

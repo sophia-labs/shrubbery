@@ -235,9 +235,13 @@ function project(entries: Citation[], format: string, base: string, example = fa
   dataset.graphs[0][2] = dataset.rows.length
   return dataset
 }
-export function importCollection(input: string, format: 'json' | 'tsv' | 'csv'): Dataset {
+export function importCollection(
+  input: string,
+  format: 'json' | 'tsv' | 'csv',
+  localKey: string = crypto.randomUUID(),
+): Dataset {
   const text = input.replace(/^\uFEFF/, '')
-  const base = 'urn:sophia:collection:' + crypto.randomUUID()
+  const base = 'urn:sophia:collection:' + localKey
   if (format === 'json') {
     const data = JSON.parse(text)
     if (!Array.isArray(data))

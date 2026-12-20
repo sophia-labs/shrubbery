@@ -5,9 +5,10 @@ export type ViewOptions = {
   book: unknown[]
   openFile?: boolean
   localTitle?: string
+  includeMentions?: boolean
   destination?: Destination
   focus?: string
-  initial?: 'compare' | 'explore' | 'table' | 'query'
+  initial?: 'compare' | 'routes' | 'explore' | 'table' | 'query'
   more?: () => void
   results?: () => void
   read: ReturnType<typeof readSource>

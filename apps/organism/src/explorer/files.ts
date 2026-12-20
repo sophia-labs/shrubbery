@@ -1,22 +1,10 @@
+import { identity } from './evidence.js'
 import { limit, type SourceRecord } from './collection.js'
 import type { Dataset, Value } from './source.js'
 
 export type Origin = { file: string; graph: string }
 export type FilePair = { origins: Origin[]; rightStart: number }
 export type LocalInput = { dataset: Dataset; name: string }
-
-// Blank nodes are scoped to a parsed document, even if two exports reuse the
-// same labels. RDF terms compare by kind, lexical form, datatype and language.
-function identity([kind, text, language, datatype]: Value) {
-  return kind === 'l'
-    ? JSON.stringify([
-        kind,
-        text,
-        language?.toLowerCase() || '',
-        datatype || 'http://www.w3.org/2001/XMLSchema#string',
-      ])
-    : kind + text
-}
 
 /** Runs in the file worker. Preserve graph IRIs whenever possible. A default
  * graph or an IRI occurring in both inputs needs a new name in the combined
@@ -38,7 +26,14 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
   const records: SourceRecord[] = []
   const graphs = new Map<string, number>()
   for (const [, iri] of [...first.graphs, ...second.graphs]) graphs.set(iri, (graphs.get(iri) ?? 0) + 1)
-  const base = 'urn:sophia:comparison:' + crypto.randomUUID()
+  const key = first.localKey && second.localKey ? first.localKey + ':' + second.localKey : crypto.randomUUID()
+  const base = 'urn:sophia:comparison:' + key
+  const generated = () => {
+    let iri = base + ':' + (result.graphs.length + 1)
+    while (graphs.has(iri)) iri += ':pair'
+    graphs.set(iri, 1)
+    return iri
+  }
   for (const [index, { name, dataset }] of [left, right].entries()) {
     const prefix = index ? 'b_' : 'a_'
     const file = (index ? 'B · ' : 'A · ') + name
@@ -59,7 +54,7 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
         ? '_:' + prefix + original.slice(2)
         : original && graphs.get(original) === 1
           ? original
-          : base + ':' + (result.graphs.length + 1)
+          : generated()
       origins.push({ file, graph: original })
       const name = dataset.graphs.length === 1 ? file : file + ' · ' + label
       result.graphs.push([name, iri, size])
