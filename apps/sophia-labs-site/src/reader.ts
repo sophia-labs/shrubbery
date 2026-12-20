@@ -111,11 +111,11 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
         <div>
           <p class="kicker">From a reading to a research note</p>
           <h2 id="handoff-title">Give a colleague something they can check.</h2>
-          <p>Keep a finding and add a note. Export Markdown for a draft or send a notebook file. Your colleague can reopen it, inspect each statement and check it against their copy of the sources.</p>
+          <p>Keep a finding and add a note. Export Markdown for a draft. With <strong>Share a copy</strong>, choose which findings to send and whether to include notes. Your colleague can check the statements against their own sources.</p>
         </div>
         <div class="shared">
           <h3>Working together in Garden</h3>
-          <p>Open Explorer in a Garden workspace you can edit. Open your notebook file, review what you’re sharing and create a new document. People with access to the workspace can read it.</p>
+          <p>In a Garden workspace you can edit, choose Explore. Open your notebook file and choose <strong>Save to Garden</strong>. Review the evidence before you create a document. Everyone with access to that workspace can read it.</p>
           ${action(links.garden, 'Open Garden')}
           <span class="small">Account required</span>
         </div>

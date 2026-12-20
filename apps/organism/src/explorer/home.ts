@@ -128,7 +128,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     (live
       ? '<p class="caption home-foot">Search starts with titles and names. Browse loads up to 100,000 statements from your selection. SPARQL runs against the whole workspace.</p>'
       : guest
-        ? '<p class="caption home-foot">For a shared workspace, <a href="/home">open Garden</a>. Local files and notebooks stay separate.</p>'
+        ? '<p class="caption home-foot">For a shared workspace, <a href="/home" target="_blank" rel="noopener noreferrer">open Garden ↗</a>. Local files and notebooks stay separate.</p>'
         : '<p class="caption home-foot"><a href="/home">Choose a Garden workspace</a> to explore its graphs.</p>') +
     '</div>'
   )

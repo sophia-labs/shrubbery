@@ -71,6 +71,8 @@ describe('the page without script', () => {
     expect(html).toContain('Account required')
     expect(html).toContain('local release is separate')
     expect(html).toContain('Keep the evidence.')
+    expect(html).toContain('Share a copy')
+    expect(html).toContain('Save to Garden')
     expect(html).not.toMatch(/pricing|uptime|free trial/i)
     expect(html.indexOf('No account needed')).toBeLessThan(html.indexOf('id="install"'))
   })

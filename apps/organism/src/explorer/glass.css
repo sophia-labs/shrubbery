@@ -282,7 +282,7 @@ dialog,
   border: 1px solid var(--glint);
 }
 #filter,
-.notebook input:not([hidden]),
+.notebook input:not([hidden], [type="checkbox"]),
 .picker select {
   border-radius: 10px;
   background: var(--solid);
@@ -603,7 +603,7 @@ dialog .plain,
 dialog .primary {
   white-space: normal;
 }
-.notebook input:not([hidden]) {
+.notebook input:not([hidden], [type="checkbox"]) {
   display: block;
   width: 100%;
   margin-block: 10px;
@@ -1164,6 +1164,47 @@ dialog .primary {
     font-size: 13px;
     padding-inline: 3px;
   }
+}
+.choose-findings fieldset {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.choose-findings legend {
+  font-weight: 600;
+}
+.choose-findings label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.choose-findings label + label {
+  border-top: 1px solid var(--line);
+}
+.choose-findings label:hover {
+  background: var(--wash);
+}
+.choose-findings small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.choose-findings input[type="checkbox"] {
+  accent-color: var(--green);
+  height: 18px;
+  width: 18px;
+  flex: none;
+}
+.copy-list {
+  max-height: min(28dvh, 240px);
+  overflow: auto;
+}
+.choose-findings {
+  margin-bottom: 12px;
 }
 .notebook pre.preview {
   max-height: min(36dvh, 320px);

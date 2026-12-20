@@ -1,3 +1,4 @@
+import { chooseFindings } from './share.js'
 import { evidenceBlocks, parseRun, type RecordedQuery } from './query-record.js'
 import { report } from './evidence.js'
 import { readFiles } from './inputs.js'
@@ -142,8 +143,7 @@ export function plainNotes(entries: Finding[]) {
         e.partial,
         e.title,
         ...(e.references || []).map((r) => [r.citation, r.url, r.text].filter(Boolean).join('\n')),
-        'Notes',
-        e.note,
+        ...(e.note ? ['Notes', e.note] : []),
         ...evidenceBlocks(e).flat(),
       ].join('\n'),
     )
@@ -222,8 +222,11 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
     if (p) p.textContent = text
   }
   let page = 0
+  let copy: (() => Finding[]) | undefined
+  let returnTo: 'sendNote' | 'shareNotes' = 'shareNotes'
   function render(message = '') {
     parsing?.abort()
+    copy = undefined
     const total = Math.ceil(book.length / pageSize)
     page = Math.max(0, Math.min(page, total - 1))
     const start = page * pageSize
@@ -250,7 +253,8 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
       (book.length
         ? button('saveNotes', 'Save notebook file', true) +
           button('exportMarkdown', 'Markdown') +
-          button('exportNotes', 'Plain text')
+          button('exportNotes', 'Plain text') +
+          button('shareNotes', 'Share a copy…')
         : '') +
       button('openNotes', 'Open notebook') +
       (book.length && options.destination ? button('sendNote', 'Save to Garden…') : '') +
@@ -340,17 +344,18 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
   })
   dialog.addEventListener('change', async (e) => {
     e.stopPropagation()
-    const f = (e.target as HTMLInputElement).files?.[0]
+    const input = e.target as HTMLInputElement
+    const f = input.files?.[0]
     if (!f) return
     try {
       const entries = await readNotebook(f)
-      if (!dialog.isConnected) return
+      if (!input.isConnected || !dialog.open) return
       const added = mergeFindings(book, entries)
       render(
         added ? 'Added ' + added + ' of ' + entries.length + ' findings.' : 'These findings are already open.',
       )
     } catch (err) {
-      feedback(err instanceof Error ? err.message : 'Could not open the notebook.')
+      if (input.isConnected) feedback(err instanceof Error ? err.message : 'Could not open the notebook.')
     }
   })
   dialog.addEventListener('click', async (e) => {
@@ -437,32 +442,56 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           break
         case 'return':
           render()
-          dialog.querySelector<HTMLButtonElement>('[data-act=sendNote]')?.focus()
+          dialog.querySelector<HTMLButtonElement>('[data-act=' + returnTo + ']')?.focus()
           break
-        case 'sendNote':
-          if (!options.destination) return
+        case 'shareNotes':
+        case 'sendNote': {
+          returnTo = target.dataset.act
+          const garden = returnTo === 'sendNote'
+          const destination = garden ? options.destination : undefined
+          if (!book.length || (garden && !destination)) return
+          parsing?.abort()
           dialog.scrollTop = 0
           dialog.innerHTML =
-            '<div class="row"><h2>Save to Garden</h2><div class="spacer"></div>' +
+            '<div class="row"><h2>' +
+            (garden ? 'Save to Garden' : 'Share a copy') +
+            '</h2><div class="spacer"></div>' +
             close +
             '</div>' +
-            '<p>Create a new document in <strong>' +
-            h(options.destination.label) +
-            '</strong>. Members with access to that workspace can read these findings, including any excerpts from local files.</p>' +
-            '<label>Document title<input id="noteTitle" value="Research notes" maxlength="140"></label>' +
-            '<details open><summary>Review ' +
-            book.length +
-            (book.length === 1 ? ' finding' : ' findings') +
-            ' before sharing</summary><pre class="preview" tabindex="0">' +
-            h(options.destination.preview(book)) +
-            '</pre></details>' +
-            '<p role="status">No original files will be uploaded.</p><div class="row wrap">' +
-            button('confirmCreate', 'Create document', true) +
+            (destination
+              ? '<p>Create a new document in <strong>' +
+                h(destination.label) +
+                '</strong>. Members with access to that workspace can read the selected evidence.</p>' +
+                '<label>Document title<input id="noteTitle" value="Research notes" maxlength="140"></label>'
+              : '<p>Send the downloaded .sophia.json file to a colleague. In Explorer, they can choose <strong>Open notebook file</strong> to inspect the evidence.</p>') +
+            '<p class="caption">Check for private text, links and queries below. Your notebook stays intact.</p>' +
+            '<div class="choose-findings"></div>' +
+            '<details open><summary>Preview · <span class="copy-count" aria-live="polite"></span></summary>' +
+            '<pre class="preview" tabindex="0"></pre></details>' +
+            '<p role="status"></p><div class="row wrap">' +
+            '<button class="primary confirm-copy" data-act="' +
+            (garden ? 'confirmCreate' : 'downloadCopy') +
+            '">' +
+            (garden ? 'Create document' : 'Download copy') +
+            '</button>' +
             button('return', 'Back') +
             '</div>'
-          dialog.querySelector<HTMLInputElement>('#noteTitle')?.select()
+          copy = chooseFindings(dialog, book, destination?.preview ?? plainNotes)
+          const title = dialog.querySelector<HTMLInputElement>('#noteTitle')
+          if (title) title.select()
+          else dialog.querySelector<HTMLElement>('input, .preview')?.focus({ preventScroll: true })
           break
+        }
+        case 'downloadCopy': {
+          const entries = copy?.()
+          if (!entries?.length || returnTo !== 'shareNotes') return
+          saveFile(pack(entries), 'Findings.sophia.json', 'application/json')
+          feedback('To keep the whole notebook, go back and choose Save notebook file.')
+          break
+        }
         case 'confirmCreate': {
+          const entries = copy?.()
+          if (!entries?.length || returnTo !== 'sendNote') return
           const title = dialog.querySelector<HTMLInputElement>('#noteTitle')?.value.trim()
           if (!options.destination || !title) {
             feedback('Give the document a title.')
@@ -473,7 +502,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           for (const el of dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button'))
             el.disabled = true
           feedback('Creating document…')
-          const result = await options.destination.create(book, title)
+          const result = await options.destination.create(entries, title)
           if (!dialog.isConnected) return
           dialog.innerHTML =
             '<h2>Document created</h2><p>Checked the text in ' +
@@ -504,7 +533,9 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
       if (saving) {
         saving = false
         dialog.removeAttribute('aria-busy')
-        for (const el of dialog.querySelectorAll<HTMLButtonElement>('button:not([data-act="confirmCreate"])'))
+        for (const el of dialog.querySelectorAll<HTMLButtonElement>(
+          'button[data-act="return"],button[data-act="close"]',
+        ))
           el.disabled = false
       }
     }

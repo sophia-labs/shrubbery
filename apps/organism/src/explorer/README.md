@@ -78,7 +78,10 @@ match. Long passages remain readable when the word comparison is too large.
 
 1. In Notebook, save the `.sophia.json` file to reopen the notes, references,
    scope, coverage warnings and N-Quads. Export Markdown or plain text for
-   a draft. Review the contents before sharing.
+   a draft. **Share a copy** lets you choose findings. Notes are off by
+   default. Read the preview for sensitive excerpts, queries and links.
+   Downloading a copy leaves the original notebook unsaved if you have
+   not saved it yet.
 2. From Explorer home, **Open notebook file** to inspect a finding on its
    own. **Explore these statements** loads only that finding’s evidence.
 3. To verify against another copy, open the source data first, then use
@@ -88,8 +91,8 @@ match. Long passages remain readable when the word comparison is too large.
    historical accuracy. Generated identifiers for local imports depend on
    the file contents and, for pairs, the original order.
 4. In a hosted Garden workspace you can edit, **Save to Garden** previews a
-   new document, including any private notes. Review the destination and the
-   text before confirming. Explorer reads the new document back and reports
+   new document. Choose findings and opt in to include notes. Review the
+   destination and the text before confirming. Explorer reads the new document back and reports
    separately whether cloud storage is confirmed. Keep a file if confirmation
    is pending. Other members can read the document. The original files stay
    on your device.

@@ -117,6 +117,16 @@ try {
   const dialog = guest.locator('.notebook')
   assert.equal(await dialog.locator('[data-act=sendNote]').count(), 0)
   await dialog.locator('.memo').fill('Check line numbering.')
+  await action(guest, 'shareNotes')
+  assert.doesNotMatch(await dialog.locator('.preview').innerText(), /Check line numbering/)
+  const [copy] = await Promise.all([guest.waitForEvent('download'), action(guest, 'downloadCopy')])
+  const selected = readFileSync((await copy.path())!).toString()
+  assert.equal(JSON.parse(selected).entries[0].note, '')
+  assert.equal(JSON.parse(selected).entries[0].references.length, 2)
+  await dialog.locator('.include-notes input').check()
+  assert.match(await dialog.locator('.preview').innerText(), /Check line numbering/)
+  await action(guest, 'return')
+  assert.equal(await dialog.locator('.memo').inputValue(), 'Check line numbering.')
   const [download] = await Promise.all([guest.waitForEvent('download'), action(guest, 'saveNotes')])
   const file = await download.path()
   assert(file)
@@ -144,7 +154,10 @@ try {
   await action(guest, 'drawRoute')
   await guest.locator('#cy canvas').first().waitFor()
   await action(guest, 'home')
-  const [picker] = await Promise.all([guest.waitForEvent('filechooser'), guest.locator('#restoreNotebook').click()])
+  const [picker] = await Promise.all([
+    guest.waitForEvent('filechooser'),
+    guest.locator('#restoreNotebook').click(),
+  ])
   await picker.setFiles({ name: 'Research.sophia.json', mimeType: 'application/json', buffer: saved })
   assert.equal(await dialog.locator('.memo').first().inputValue(), 'Check line numbering.')
   await action(guest, 'openEvidence')
