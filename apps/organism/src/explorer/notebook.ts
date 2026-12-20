@@ -213,6 +213,8 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
     '<button data-act="' + act + '" class="' + (primary ? 'primary' : 'plain') + '">' + h(text) + '</button>'
   let saving = false
   let parsing: AbortController | undefined
+  let checks = Promise.resolve()
+  let latestCheck: HTMLElement | undefined
   dialog.oncancel = (e) => {
     if (saving) e.preventDefault()
   }
@@ -404,41 +406,53 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           break
         case 'checkEvidence':
         case 'openEvidence': {
-          parsing?.abort()
-          const task = new AbortController()
-          parsing = task
+          // Let readers request several checks in succession without
+          // cancelling an earlier finding or spawning parallel WASM workers.
+          if (target.ariaDisabled === 'true') break
           const panel = target.closest<HTMLElement>('[data-finding]')!.querySelector<HTMLElement>('.proof-status')!
-          panel.textContent = 'Reading the evidence in this tab…'
-          try {
-            const local = new File([book[i].quads.join('\n') + '\n'], 'Evidence.nq', {
-              type: 'application/n-quads',
+          if (target.dataset.act === 'openEvidence') parsing?.abort()
+          if (!parsing || parsing.signal.aborted) parsing = new AbortController()
+          const task = parsing
+          latestCheck = panel
+          target.ariaDisabled = 'true'
+          panel.textContent = 'Waiting to check…'
+          checks = checks
+            .then(async () => {
+              if (task.signal.aborted || !target.isConnected || !dialog.open) return
+              panel.textContent = 'Reading the evidence in this tab…'
+              const local = new File([book[i].quads.join('\n') + '\n'], 'Evidence.nq', {
+                type: 'application/n-quads',
+              })
+              const { dataset } = await readFiles([local], task.signal)
+              if (task.signal.aborted || !target.isConnected || !dialog.open) return
+              if (target.dataset.act === 'openEvidence' && options.openEvidence) {
+                dialog.close()
+                options.openEvidence(dataset, i)
+              } else if (options.loaded) {
+                const { data, title, inspect } = options.loaded
+                panel.replaceChildren(
+                  report(
+                    dataset,
+                    data,
+                    title,
+                    inspect &&
+                      ((rows, kind) => {
+                        dialog.close()
+                        inspect(rows, kind)
+                      }),
+                  ),
+                )
+                if (panel === latestCheck) panel.scrollIntoView({ block: 'nearest' })
+              }
             })
-            const { dataset } = await readFiles([local], task.signal)
-            if (task.signal.aborted || !target.isConnected || !dialog.open) return
-            if (target.dataset.act === 'openEvidence' && options.openEvidence) {
-              dialog.close()
-              options.openEvidence(dataset, i)
-            } else if (options.loaded) {
-              const { data, title, inspect } = options.loaded
-              panel.replaceChildren(
-                report(
-                  dataset,
-                  data,
-                  title,
-                  inspect &&
-                    ((rows, kind) => {
-                      dialog.close()
-                      inspect(rows, kind)
-                    }),
-                ),
-              )
-              panel.scrollIntoView({ block: 'nearest' })
-            }
-          } catch {
-            panel.textContent = task.signal.aborted
-              ? 'Cancelled.'
-              : 'Could not read this evidence as N-Quads. Check the original statements or download them to inspect.'
-          }
+            .catch(() => {
+              panel.textContent = task.signal.aborted
+                ? 'Cancelled.'
+                : 'Could not read this evidence as N-Quads. Check the original statements or download them to inspect.'
+            })
+            .finally(() => {
+              target.removeAttribute('aria-disabled')
+            })
           break
         }
         case 'copyKept':
@@ -542,7 +556,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
     } catch (err) {
       feedback(err instanceof Error ? err.message : 'Could not complete this action.')
     } finally {
-      if (saving) {
+      if (saving && target.dataset.act === 'confirmCreate') {
         saving = false
         dialog.removeAttribute('aria-busy')
         for (const el of dialog.querySelectorAll<HTMLButtonElement>(
