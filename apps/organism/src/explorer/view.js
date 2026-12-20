@@ -1,3 +1,6 @@
+import { nt as lexical } from './rdf-terms.ts'
+import { assertionQuery, citations, indexClaims, rdf } from './claims.ts'
+import { claimPanel } from './claim-panel.ts'
 import { sections, showDirectory } from './directory.ts'
 import { labelFields } from './source.ts'
 import { recordQuery } from './query-record.ts'
@@ -27,7 +30,14 @@ export function showWorkspace(app, data, options) {
         ? 'Edition details, language and credits appear in citations only. Open fewer sources to include them in the RDF graph.'
         : '')
     const local = localTitle != null
-    const canAdd = local && !comparison && !dataset.partial && !study && !correspondence && !collection?.example
+    const canAdd =
+      local &&
+      !dataset.claimStudy &&
+      !comparison &&
+      !dataset.partial &&
+      !study &&
+      !correspondence &&
+      !collection?.example
     app.innerHTML = `
 <header>
 <button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project" role="status" aria-label="Current data"></div><div class="spacer"></div>
@@ -114,7 +124,7 @@ export function showWorkspace(app, data, options) {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
     const v = (i) => T[i][1],
-      lit = (i) => T[i][0] === 'l'
+      lit = (i) => T[i][0] === 'l' || T[i][0] === 't'
     const idByIRI = new Map()
     for (let i = 0; i < T.length; i++) if (T[i][0] === 'i') idByIRI.set(T[i][1], i)
     const ns = {
@@ -147,16 +157,13 @@ export function showWorkspace(app, data, options) {
         .replace(/([a-z])([A-Z])/g, '$1 $2')
         .replace(/[-_]+/g, ' ')
     const rdfType = idByIRI.get(ns.rdf + 'type')
-    function nt(i) {
-      const [type, s, lang, dt] = T[i]
-      return type === 'i'
-        ? '<' + s + '>'
-        : type === 'b'
-          ? '_:' + s
-          : JSON.stringify(s) + (lang ? '@' + lang : dt && dt !== ns.xsd + 'string' ? '^^<' + dt + '>' : '')
-    }
+    const hasReports =
+      ['subject', 'predicate', 'object', 'Statement', 'reifies'].some((name) => idByIRI.has(rdf + name)) ||
+      T.some((term) => term[0] === 't')
+    let reports
+    const nt = (i) => lexical(T[i])
     const nq = ([s, p, o, g]) => [nt(s), nt(p), nt(o), graphTerm(g) + ' .'].join(' ')
-    const btn = (act, id, text, cls = '', title = '') =>
+    const btn = (act, id, text, cls = '', title = '', pressed) =>
       '<button data-act="' +
       act +
       '" data-id="' +
@@ -165,7 +172,9 @@ export function showWorkspace(app, data, options) {
       cls +
       '" title="' +
       h(title) +
-      '">' +
+      '"' +
+      (pressed == null ? '' : ' aria-pressed="' + (pressed ? 'true' : 'false') + '"') +
+      '>' +
       text +
       '</button>'
     const empty = (text) => '<p class="empty">' + h(text) + '</p>'
@@ -244,16 +253,34 @@ export function showWorkspace(app, data, options) {
     const tag = (s, cls = '') => '<span class="tag ' + cls + '">' + h(s) + '</span>'
     const mark = (g) => '<i class="dot d' + g + '"></i>'
     const graph = (g) => btn('graph', g, mark(g) + h(G[g][0]), 'stamp', G[g][1])
+    const panel = claimPanel(
+      { ...dataset, partial },
+      {
+        h,
+        label,
+        short,
+        cut,
+        go,
+        graph,
+        btn,
+        paged,
+        triple,
+        idByIRI,
+        fold,
+      },
+    )
     const attrs = (i) =>
-      lit(i)
-        ? T[i][2]
-          ? '@' + T[i][2]
-          : T[i][3]
-            ? short(T[i][3])
-            : 'xsd:string'
-        : T[i][0] === 'b'
-          ? 'Blank node'
-          : 'IRI'
+      T[i][0] === 't'
+        ? 'Triple term'
+        : lit(i)
+          ? T[i][2]
+            ? '@' + T[i][2]
+            : T[i][3]
+              ? short(T[i][3])
+              : 'xsd:string'
+          : T[i][0] === 'b'
+            ? 'Blank node'
+            : 'IRI'
     const focus = local ? undefined : idByIRI.get(options.focus)
     const collectionView = collection ? library(collection) : null
     const records = collection?.records || []
@@ -266,15 +293,17 @@ export function showWorkspace(app, data, options) {
         via: correspondence && !options.includeMentions ? 'mail' : 'any',
         forward: false,
       },
-      view: correspondence
-        ? 'routes'
-        : collection
-          ? 'sources'
-          : focus != null
-            ? 'resource'
-            : study || comparison
-              ? 'compare'
-              : ((!local || partial) && options.initial) || (R.length ? 'explore' : 'query'),
+      view: dataset.claimStudy
+        ? 'reports'
+        : correspondence
+          ? 'routes'
+          : collection
+            ? 'sources'
+            : focus != null
+              ? 'resource'
+              : study || comparison
+                ? 'compare'
+                : ((!local || partial) && options.initial) || (R.length ? 'explore' : 'query'),
       shelf: initialShelf(collection),
       subject: focus ?? null,
       scope: -1,
@@ -303,6 +332,7 @@ export function showWorkspace(app, data, options) {
       loadedScope = state.scope
       const combined = state.scope === -1
       active = combined ? all : all.filter(inScope)
+      reports = hasReports ? indexClaims(dataset, active) : undefined
       byS = combined ? outgoing : groups(active, (i) => R[i][0])
       byO = combined ? incoming : groups(active, (i) => R[i][2])
       byP = combined ? asProp : groups(active, (i) => R[i][1])
@@ -350,7 +380,16 @@ export function showWorkspace(app, data, options) {
             'view',
             id,
             title,
-            (['catalog', 'resource', 'connections', 'sideBySide', 'compareTexts', 'routes'].includes(state.view)
+            ([
+              'catalog',
+              'resource',
+              'connections',
+              'sideBySide',
+              'compareTexts',
+              'routes',
+              'reports',
+              'report',
+            ].includes(state.view)
               ? 'explore'
               : state.view) === id
               ? 'chosen'
@@ -466,7 +505,8 @@ export function showWorkspace(app, data, options) {
           ' ' +
           btn('copyQuad', j, 'Copy statement', 'plain') +
           ' ' +
-          btn('predicate', p, 'All uses of this predicate', 'plain'),
+          btn('predicate', p, 'All uses of this predicate', 'plain') +
+          reportLink('row', j),
       )
     }
     function prose(i) {
@@ -581,6 +621,42 @@ export function showWorkspace(app, data, options) {
         visit({ view: 'resource', subject: idByIRI.get(id) })
       })
     }
+    function relatedReports(kind, i) {
+      if (!reports) return []
+      if (kind === 'row') return unique([...(reports.byRow.get(i) || []), ...(reports.byAssertion.get(i) || [])])
+      if (kind === 'record') return reports.bySubject.get(i) || []
+      return reports.claims.map((_, k) => k)
+    }
+    function reportLink(kind, i) {
+      const ids = relatedReports(kind, i)
+      if (!ids.length) return ''
+      return (
+        ' ' +
+        btn(
+          ids.length === 1 ? 'report' : kind === 'record' ? 'recordReports' : 'rowReports',
+          ids.length === 1 ? ids[0] : i,
+          ids.length === 1 ? 'Check reported claim' : 'Check ' + num(ids.length) + ' reports',
+          'plain',
+        )
+      )
+    }
+    function reportList() {
+      if (!reports?.claims.length)
+        return (
+          '<h1>Reported claims</h1>' +
+          empty(
+            partial
+              ? 'No reports in the loaded sample. Select fewer graphs and check again.'
+              : 'No reports found in the graphs you loaded.',
+          ) +
+          btn('view', 'explore', 'Browse connections', 'plain')
+        )
+      const ids = relatedReports(state.filter?.[0], state.filter?.[1])
+      return (
+        (state.filter ? btn('reports', '', 'All reports', 'plain') : '') +
+        panel.list(reports, ids, scopeTitle(), state.tab, state.q)
+      )
+    }
     function explore() {
       directories = sections([...byT.keys()].filter((i) => T[i][0] === 'i').map(v))
       const pairs = [...byP]
@@ -607,6 +683,7 @@ export function showWorkspace(app, data, options) {
         btn('browse', 'classes', 'Browse classes', 'plain') +
         btn('browse', 'properties', 'All predicates', 'plain') +
         '</div>' +
+        panel.banner(reports) +
         (directories.length
           ? '<div class="dirShortcuts"><span>Browse records</span>' +
             directories
@@ -936,7 +1013,7 @@ export function showWorkspace(app, data, options) {
       )
     }
     function keep(js, references, headline, scope = scopeTitle(), method = '') {
-      const cited = study ?? correspondence
+      const cited = study ?? correspondence ?? dataset.claimStudy
       if (!references && cited) references = unique(js.map((j) => R[j][3])).map((g) => cited.references[g])
       const lookup = js.map((j) => nq(R[j]))
       const title =
@@ -1105,6 +1182,7 @@ export function showWorkspace(app, data, options) {
         h(label(i)) +
         '</h1>' +
         (recordIndex.has(i) ? btn('keepSource', recordIndex.get(i), 'Keep source', 'plain') : '') +
+        reportLink('record', i) +
         prose(i) +
         (linked.length ? btn('reviewTexts', i, 'Read linked texts · ' + linked.length, 'primary') : '') +
         otherUses(i) +
@@ -1427,7 +1505,19 @@ export function showWorkspace(app, data, options) {
       const board = state.filter?.[0] === 'canvas'
       const evidence = state.filter?.[0] === 'evidence'
       const other = evidence && state.filter[1] === 'alternatives'
-      const rows = evidence ? state.filter[2] : board ? onBoard() : pred == null ? active : list(byP, pred)
+      const report = state.filter?.[0] === 'report' ? reports?.claims[state.filter[1]] : null
+      const matches = report && state.filter[2] === 'matches'
+      const rows = report
+        ? matches
+          ? report.matches
+          : unique([...report.description, ...report.sources])
+        : evidence
+          ? state.filter[2]
+          : board
+            ? onBoard()
+            : pred == null
+              ? active
+              : list(byP, pred)
       latestHits = unique(
         rows
           .slice(state.page * 40, state.page * 40 + 40)
@@ -1436,15 +1526,19 @@ export function showWorkspace(app, data, options) {
       ).slice(0, 15)
       return (
         title(
-          evidence
-            ? other
-              ? 'Other values'
-              : 'Matching statements'
-            : board
-              ? 'On canvas'
-              : pred === null
-                ? 'Statements'
-                : key(pred),
+          report
+            ? matches
+              ? 'Matching assertions'
+              : 'Report and sources'
+            : evidence
+              ? other
+                ? 'Other values'
+                : 'Matching statements'
+              : board
+                ? 'On canvas'
+                : pred === null
+                  ? 'Statements'
+                  : key(pred),
           rows.length,
         ) +
         (evidence
@@ -1486,6 +1580,14 @@ export function showWorkspace(app, data, options) {
         )
       if (state.scope >= 0 && !G[state.scope][1])
         return 'SELECT ?s ?p ?o WHERE { ?s ?p ?o FILTER(?s = ' + nt(i) + ' || ?o = ' + nt(i) + ') } LIMIT 50'
+      if (state.scope >= 0 && G[state.scope][1].startsWith('_:'))
+        return (
+          'SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } FILTER(isBlank(?g) && (?s = ' +
+          nt(i) +
+          ' || ?o = ' +
+          nt(i) +
+          ')) } LIMIT 50'
+        )
       const graph = state.scope < 0 ? '?g' : graphTerm(state.scope)
       return (
         'SELECT ' +
@@ -1541,7 +1643,15 @@ export function showWorkspace(app, data, options) {
           g = G.findIndex((row) => row[1] === t.value)
         return g !== -1 ? graph(g) : i != null ? go(i) : h(t.value)
       }
-      return h(t.value) + ' ' + tag(t['xml:lang'] ? '@' + t['xml:lang'] : short(t.datatype || t.type))
+      return (
+        h(t.value) +
+        ' ' +
+        tag(
+          t['xml:lang']
+            ? '@' + t['xml:lang'] + (t['its:dir'] ? '--' + t['its:dir'] : '')
+            : short(t.datatype || t.type),
+        )
+      )
     }
     // Reuse the parsed index while editing a query on the same local data.
     // Navigation, timeout, failure and Stop discard it. Never cache live answers across visits.
@@ -2500,6 +2610,7 @@ export function showWorkspace(app, data, options) {
       visit({ view: 'compare', tab: state.tab }, true)
     })
 
+    const defaultSearch = $('search').placeholder
     function render() {
       finish()
       destroy()
@@ -2507,7 +2618,8 @@ export function showWorkspace(app, data, options) {
       const onShelf = state.view === 'routes' || state.view === 'sources' || (!!study && state.view === 'compare')
       sidebar(onShelf)
       $('layout').classList.toggle('library', onShelf)
-      if (collection) $('search').placeholder = state.view === 'sources' ? 'Filter sources' : 'Search text or IRI'
+      $('search').placeholder =
+        state.view === 'reports' ? 'Filter reports' : state.view === 'sources' ? 'Filter sources' : defaultSearch
       const board = state.view === 'canvas'
       $('layout').classList.toggle('canvas', board)
       if (board) inspector()
@@ -2516,6 +2628,8 @@ export function showWorkspace(app, data, options) {
       $('main').innerHTML = {
         sources: () => collectionView(state.shelf, state.q, state.page),
         explore,
+        reports: reportList,
+        report: () => panel.show(reports, state.report),
         routes,
         connections,
         sideBySide,
@@ -2624,6 +2738,30 @@ export function showWorkspace(app, data, options) {
           break
         case 'notebook':
           notebook()
+          break
+        case 'reports':
+          visit({ view: 'reports' })
+          break
+        case 'recordReports':
+        case 'rowReports':
+          visit({ view: 'reports', filter: [act === 'recordReports' ? 'record' : 'row', i] })
+          break
+        case 'report':
+          visit({ view: 'report', report: i })
+          break
+        case 'reportDescription':
+        case 'reportRows':
+          visit({ view: 'table', filter: ['report', i, act === 'reportRows' ? 'matches' : 'description'] })
+          break
+        case 'saveReport': {
+          const r = reports.claims[i]
+          keep(citations(r), undefined, panel.headline(r), scopeTitle(), panel.method(r))
+          notebook()
+          break
+        }
+        case 'testReport':
+          draft = assertionQuery(reports.claims[i], dataset)
+          if (draft) visit({ view: 'query' })
           break
         case 'keep':
           keep(id.split(',').map(Number))
@@ -2871,6 +3009,10 @@ export function showWorkspace(app, data, options) {
     $('about').onclick = about
     $('search').oninput = (e) => {
       const q = e.target.value
+      if (state.view === 'reports') {
+        visit({ ...state, page: 0, q }, !!state.q)
+        return
+      }
       if (state.view === 'sources') {
         visit({ view: 'sources', q, shelf: { ...state.shelf, comparing: false } }, !!state.q)
         return

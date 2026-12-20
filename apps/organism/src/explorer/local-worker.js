@@ -1,3 +1,4 @@
+import { bindingTerm, nt, workerValue } from './rdf-terms.ts'
 import { combine, localGraphName } from './files.ts'
 import { importCollection } from './collection.ts'
 let sourceStore
@@ -37,16 +38,11 @@ self.onmessage = async ({ data }) => {
           scopes = new Map(),
           seen = new Set()
         function internTerm(t) {
-          if (!['NamedNode', 'BlankNode', 'Literal'].includes(t.termType))
-            throw Error('Explorer supports RDF 1.1 terms.')
-          const k = t.toString()
+          const value = workerValue(t)
+          const k = nt(value)
           if (!ids.has(k)) {
             ids.set(k, terms.length)
-            terms.push(
-              t.termType === 'Literal'
-                ? ['l', t.value, t.language, t.datatype.value]
-                : [t.termType === 'BlankNode' ? 'b' : 'i', t.value],
-            )
+            terms.push(value)
           }
           return ids.get(k)
         }
@@ -80,7 +76,11 @@ self.onmessage = async ({ data }) => {
     const result = sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
     const answer = JSON.parse(result)
     const total = answer.results?.bindings.length
-    if (total) answer.results.bindings = answer.results.bindings.slice(0, 100)
+    if (total) {
+      answer.results.bindings = answer.results.bindings.slice(0, 100)
+      for (const row of answer.results.bindings)
+        for (const key of Object.keys(row)) if (row[key].type === 'triple') row[key] = bindingTerm(row[key])
+    }
     self.postMessage({ answer, total })
   } catch (e) {
     self.postMessage({ error: String(e) })

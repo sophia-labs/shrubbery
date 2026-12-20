@@ -1,3 +1,4 @@
+import { bindingTerm, resultTriple } from './rdf-terms.js'
 import type { Finding } from './notebook.js'
 import type { Results, Term } from './source.js'
 
@@ -7,12 +8,15 @@ import type { Results, Term } from './source.js'
 export type RecordedQuery = { text: string; result: string }
 export type Answer = Pick<Results, 'head' | 'results' | 'boolean'>
 const bad = () => Error('Invalid recorded SPARQL result.')
-function term(value: Term): Term {
+function term(value: Term): object {
+  if (value?.type === 'triple') return resultTriple(bindingTerm(value).value)
   if (!value || typeof value.value !== 'string') throw bad()
   const { type, value: text, datatype, 'xml:lang': language } = value
   if (type === 'bnode' || type === 'uri') return { type, value: text }
   if (
     type !== 'literal' ||
+    (value['its:dir'] !== undefined &&
+      (!language || (value['its:dir'] !== 'ltr' && value['its:dir'] !== 'rtl'))) ||
     (language != null && typeof language !== 'string') ||
     (datatype != null && typeof datatype !== 'string')
   )
@@ -21,6 +25,7 @@ function term(value: Term): Term {
     type,
     value: text,
     ...(language ? { 'xml:lang': language } : datatype ? { datatype } : {}),
+    ...(value['its:dir'] ? { 'its:dir': value['its:dir'] } : {}),
   }
 }
 

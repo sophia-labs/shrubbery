@@ -1,0 +1,19 @@
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/2000/01/rdf-schema#label> "The covering letter" <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/ns/prov#wasDerivedFrom> <https://darwin-online.org.uk/content/contentblock?basepage=1&hitpage=1&itemID=F350&viewtype=text#1> <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://purl.org/dc/terms/date> <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:cover> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> "October 1857" <urn:sophia:example:letter-date:graph0> .
+<urn:sophia:example:letter-date:heading> <http://www.w3.org/2000/01/rdf-schema#label> "The printed heading" <urn:sophia:example:letter-date:graph1> .
+<urn:sophia:example:letter-date:heading> <http://www.w3.org/ns/prov#wasDerivedFrom> <https://darwin-online.org.uk/content/contentblock?basepage=1&hitpage=1&itemID=F350&viewtype=text#6> <urn:sophia:example:letter-date:graph1> .
+<urn:sophia:example:letter-date:heading> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://purl.org/dc/terms/date> "5 September 1857" )>> <urn:sophia:example:letter-date:graph1> .
+<urn:sophia:example:letter-date:entry> <http://www.w3.org/2000/01/rdf-schema#label> "The catalogue entry" <urn:sophia:example:letter-date:graph2> .
+<urn:sophia:example:letter-date:entry> <http://www.w3.org/ns/prov#wasDerivedFrom> <https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <urn:sophia:example:letter-date:graph2> .
+<urn:sophia:example:letter-date:entry> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://purl.org/dc/terms/date> "5 September 1857" )>> <urn:sophia:example:letter-date:graph2> .
+<https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://purl.org/dc/terms/date> "5 September 1857" <urn:sophia:example:letter-date:graph2> .
+<https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://www.w3.org/2000/01/rdf-schema#label> "Darwin to Asa Gray" <urn:sophia:example:letter-date:graph0> .
+<http://purl.org/dc/terms/date> <http://www.w3.org/2000/01/rdf-schema#label> "date" <urn:sophia:example:letter-date:graph0> .
+<https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://www.w3.org/2000/01/rdf-schema#label> "Darwin to Asa Gray" <urn:sophia:example:letter-date:graph1> .
+<http://purl.org/dc/terms/date> <http://www.w3.org/2000/01/rdf-schema#label> "date" <urn:sophia:example:letter-date:graph1> .
+<https://www.darwinproject.ac.uk/view/letters/DCP-LETT-2136> <http://www.w3.org/2000/01/rdf-schema#label> "Darwin to Asa Gray" <urn:sophia:example:letter-date:graph2> .
+<http://purl.org/dc/terms/date> <http://www.w3.org/2000/01/rdf-schema#label> "date" <urn:sophia:example:letter-date:graph2> .

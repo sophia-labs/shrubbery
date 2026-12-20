@@ -8,7 +8,7 @@ export type ViewOptions = {
   includeMentions?: boolean
   destination?: Destination
   focus?: string
-  initial?: 'compare' | 'routes' | 'explore' | 'table' | 'query'
+  initial?: 'compare' | 'reports' | 'routes' | 'explore' | 'table' | 'query'
   more?: () => void
   results?: () => void
   read: ReturnType<typeof readSource>

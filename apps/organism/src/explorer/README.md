@@ -153,6 +153,67 @@ SELECT ?service ?via WHERE {
 }
 ```
 
+## Follow a report into the graph
+
+Try [Which date goes in the catalogue?](https://garden.sophia-labs.com/try/?example=claims).
+The covering letter and the heading five pages later give different dates.
+This teaching dataset represents what the two passages report and adds a
+separate catalogue assertion. The catalogue is an editorial example.
+Its labels and graph boundaries are ours.
+
+1. Choose **Only elsewhere**, then **The printed heading**. Read the
+   report, the source and the matching assertion. The two graph names differ.
+2. Choose **See ASK query**. Read the command, then choose **Run**.
+   It asks whether this exact triple occurs in the reporting graph.
+   The answer is false. Repeat with **The catalogue entry** to get true.
+   Neither result establishes the historical date.
+3. **Keep evidence** saves the report, its source links and the matching
+   statements with their graph names. Save a notebook. Download the three
+   graphs, open the [N-Quads](examples/letter.nq) as a file and check the
+   notebook against them.
+
+On your own data, **Check claims** appears for RDF statement records,
+[`rdf:reifies` and triple terms](https://www.w3.org/TR/rdf12-concepts/#section-triple-terms).
+Explorer groups the subject, predicate and object fields of a record by
+both reporting resource and graph. Multiple possible values or an
+incomplete record need review. The display never stitches a report
+together from two graphs. A triple used as an object is shown as a
+mention, without adding an edge to the canvas.
+
+The status covers the active selection. **No match** leaves open what a
+larger graph might say. Check the scope notice for partial results.
+For live data, a new ASK reads that workspace again and can reflect
+subsequent edits. Blank node labels do not identify terms in a new
+query, so a report containing one has no generated ASK. Where a service
+returns blank node graph names, Explorer offers to read them together
+in a separate query.
+
+These two queries recover reported triples in the two vocabularies. Add
+`?s ?p ?o .` **inside** the GRAPH block to require an assertion there.
+A malformed multivalued record can yield multiple combinations in SPARQL.
+
+```sparql
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?g ?r ?s ?p ?o WHERE {
+  GRAPH ?g {
+    ?r rdf:subject ?s ; rdf:predicate ?p ; rdf:object ?o .
+  }
+}
+```
+
+```sparql
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?g ?r ?s ?p ?o WHERE {
+  GRAPH ?g {
+    ?r rdf:reifies <<( ?s ?p ?o )>> .
+  }
+}
+```
+
+The second example uses SPARQL 1.2 triple terms. Results containing
+them can be saved as [structured SPARQL Results JSON](https://www.w3.org/TR/sparql12-results-json/).
+An older RDF 1.1 reader may reject such a file.
+
 ## Keep the question with the answer
 
 After running a SELECT or ASK, **Keep query and answer** saves the command as

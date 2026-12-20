@@ -1,4 +1,4 @@
-import { identity } from './evidence.js'
+import { identity, scopedValue } from './rdf-terms.js'
 import { coreProjection, limit, type SourceRecord } from './collection.js'
 import type { Dataset, Value } from './source.js'
 
@@ -68,7 +68,7 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
     const prefix = index ? 'b_' : 'a_'
     const file = (index ? 'B · ' : 'A · ') + name
     const termIds = dataset.terms.map((t) => {
-      const scoped: Value = t[0] === 'b' ? ['b', prefix + t[1]] : t
+      const scoped = scopedValue(t, prefix)
       const key = identity(scoped)
       const old = ids.get(key)
       if (old !== undefined) return old

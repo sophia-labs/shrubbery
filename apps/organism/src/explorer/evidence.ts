@@ -1,14 +1,7 @@
-import type { Dataset, Value } from './source.js'
+import type { Dataset } from './source.js'
+import { hasBlank, identity, nt as value } from './rdf-terms.js'
 
-// The evidence file and the loaded graph have separate term dictionaries.
-// An untyped string and xsd:string are one RDF term, as are equivalent language
-// tags with different case. A date and its spelling as text remain distinct.
-const xsdString = 'http://www.w3.org/2001/XMLSchema#string'
-const langString = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString'
-export function identity([kind, text, lang, datatype]: Value) {
-  if (kind !== 'l') return kind + text
-  return JSON.stringify([kind, text, lang?.toLowerCase() || '', datatype || (lang ? langString : xsdString)])
-}
+export { identity } from './rdf-terms.js'
 
 type Outcome = 'present' | 'other' | 'absent' | 'unloaded' | 'blank'
 type Match = { outcome: Outcome; example?: number }
@@ -33,7 +26,7 @@ export function check(evidence: Dataset, data: Dataset): Check {
     const iri = evidence.graphs[g][1]
     const subject = evidence.terms[s],
       object = evidence.terms[o]
-    if (iri.startsWith('_:') || subject[0] === 'b' || object[0] === 'b') {
+    if (iri.startsWith('_:') || hasBlank(subject) || hasBlank(object)) {
       match.push({ outcome: 'blank' })
       continue
     }
@@ -84,13 +77,6 @@ export function check(evidence: Dataset, data: Dataset): Check {
     if (item.outcome !== 'present' && examples.length < 6) examples.push({ ...item, row })
   }
   return { count, examples, matches, alternatives }
-}
-function value([type, text, lang, datatype]: Value) {
-  if (type === 'b') return '_:' + text
-  if (type === 'i') return '<' + text + '>'
-  return (
-    JSON.stringify(text) + (lang ? '@' + lang : datatype && datatype !== xsdString ? '^^<' + datatype + '>' : '')
-  )
 }
 export type Inspect = (rows: number[], kind: 'matches' | 'alternatives') => void
 export function report(evidence: Dataset, data: Dataset, title: string, inspect?: Inspect) {

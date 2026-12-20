@@ -1938,3 +1938,166 @@ dialog.transcriptions {
   padding: 1px 5px;
   margin-inline: 3px;
 }
+
+/* Reports keep the described statement separate from the source rows. */
+.claimIntro,
+.claimItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  text-align: left;
+}
+.claimIntro {
+  background: linear-gradient(124deg, var(--aqua), var(--glass) 88%);
+  border: 1px solid var(--etch);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-block: 18px;
+  box-shadow: var(--shade);
+}
+.claimIntro strong {
+  font: 600 21px / 1.24 var(--serif);
+}
+.claimIntro p {
+  margin: 6px 0 0;
+  color: var(--ink);
+}
+.claimIntro > div,
+.claimItem > span:first-child {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.claimList {
+  container-type: inline-size;
+}
+.claimFilters {
+  margin: 18px 0 10px;
+  width: fit-content;
+  max-width: 100%;
+}
+.claimFilters button {
+  min-height: 35px;
+}
+.claimFilters [aria-pressed="false"] {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+button.claimItem {
+  background: none;
+  color: var(--ink);
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+  padding: 15px 6px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  height: auto;
+}
+button.claimItem:hover {
+  background: var(--wash);
+}
+@container (max-width: 450px) {
+  button.claimItem {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 8px;
+  }
+  .claimFilters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    box-sizing: border-box;
+    gap: 3px;
+  }
+  .claimFilters button {
+    white-space: normal;
+    min-height: 40px;
+    height: auto;
+    padding: 5px;
+  }
+}
+.claimItem strong {
+  font: 600 17px / 1.35 var(--serif);
+}
+.claimItem small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.claimStatus {
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 4px 10px;
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--honey);
+  border-radius: 12px;
+}
+.claimStatus.here {
+  background: var(--aqua);
+}
+.claimStatus.elsewhere {
+  background: var(--iris);
+}
+.claimReport,
+.claimList {
+  overflow-wrap: anywhere;
+}
+.claimStatement {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding: 16px 18px;
+  gap: 10px 20px;
+  border-radius: 15px;
+  border: 1px solid var(--etch);
+  background: var(--glass);
+  box-shadow: var(--shade);
+}
+.claimStatement dt,
+.claimStatement dd {
+  padding: 0;
+  margin: 0;
+}
+.claimStatement dt {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+.claimStatement dd {
+  font-size: 15px;
+  color: var(--ink);
+}
+.claimStatement button {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.claimFinding {
+  font: 20px / 1.4 var(--serif);
+  color: var(--ink);
+}
+.claimReport h2 {
+  margin-top: 26px;
+}
+.claimReport pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 460px) {
+  .claimIntro {
+    padding: 16px;
+  }
+  .claimStatement {
+    padding: 12px;
+    gap: 10px;
+  }
+}

@@ -98,8 +98,22 @@ try {
   assert.equal(await live.locator('[data-act=sendNote]').count(), 0)
   await action(live, 'checkEvidence')
   await live.locator('.evidence-report strong').filter({ hasText: '2 of 2 statements found' }).waitFor()
+  const reifies = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies'
+  const stated = '<urn:example:one> <urn:example:date> "1857"'
+  const loadRecord = (which: string, data: string) =>
+    invoke('rdf_load', { graphId, format: 'ntriples', data, targetGraphIri: 'urn:example:register:' + which })
+  await loadRecord('one', '<urn:example:record> <' + reifies + '> <<( ' + stated + ' )>> .\n')
+  await loadRecord('two', stated + ' .\n')
+  await live.reload({ waitUntil: 'domcontentloaded' })
+  await live.locator('#browse:enabled').click()
+  await live.locator('.claimIntro [data-act=reports]').click()
+  await live.locator('.claimItem').filter({ hasText: 'Only elsewhere' }).click()
+  await action(live, 'testReport')
+  assert.match(await live.locator('#query').inputValue(), /GRAPH <urn:example:register:one>/)
+  await action(live, 'run')
+  await live.locator('#results strong').filter({ hasText: 'false' }).waitFor()
   await live.close()
-  console.log(engine, 'live documents, name lookup, path and receipts passed')
+  console.log(engine, 'live documents, name lookup, path, receipts and graph-local ASK passed')
 
   const guest = await browser.newPage({ viewport: { width: 390, height: 844 } })
   ensurePage(guest)
@@ -227,9 +241,37 @@ try {
   await dialog.locator('button[data-act=close]').first().click()
   await action(guest, 'run')
   await guest.locator('#results strong').filter({ hasText: 'true' }).waitFor()
+  await guest.goto(base + '/try/?example=claims', { waitUntil: 'domcontentloaded' })
+  await guest.locator('.claimList').waitFor()
+  assert.equal(await guest.locator('.claimItem').count(), 3)
+  const [nquads] = await Promise.all([guest.waitForEvent('download'), action(guest, 'saveData')])
+  assert.equal(
+    readFileSync((await nquads.path())!, 'utf8'),
+    readFileSync(resolve(root, 'src/explorer/examples/letter.nq'), 'utf8'),
+  )
+  for (const [status, answer] of [
+    ['Only elsewhere', 'false'],
+    ['Asserted here', 'true'],
+    ['No match', 'false'],
+  ]) {
+    await guest.locator('.claimItem').filter({ hasText: status }).click()
+    await action(guest, 'testReport')
+    assert.match(await guest.locator('#query').inputValue(), /^ASK WHERE/)
+    assert.equal(await guest.locator('#results strong').count(), 0)
+    await action(guest, 'run')
+    await guest.locator('#results strong').filter({ hasText: answer }).waitFor()
+    await action(guest, 'back')
+    await action(guest, 'reports')
+  }
+  await action(guest, 'home')
+  await guest.locator('#file').setInputFiles(resolve(root, 'src/explorer/examples/letter.nq'))
+  await guest.locator('.claimIntro').filter({ hasText: '1 of 3' }).waitFor()
   assert.deepEqual(unexpected, [])
   assert.deepEqual(errors, [])
-  console.log(engine, 'guest comparison, save and reopen, letter paths, local CSV + CSL and RDF passed')
+  console.log(
+    engine,
+    'guest comparison, save and reopen, letter paths, claim checks, local CSV + CSL and RDF passed',
+  )
 } finally {
   await browser?.close()
   await server?.close()

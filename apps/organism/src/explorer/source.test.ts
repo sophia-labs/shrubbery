@@ -89,7 +89,8 @@ describe('Explorer', () => {
       'demo',
     )
     const { signal } = new AbortController()
-    const names = await catalog(read, signal)
+    const { names, blank } = await catalog(read, signal)
+    expect(blank).toBe(0)
     const data = await loadLayers(read, names, signal, () => {})
     expect(cursors).toEqual([undefined, 'names', undefined, 'data'])
     expect(data.rows).toEqual([

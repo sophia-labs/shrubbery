@@ -1,12 +1,9 @@
+import { asValue, bindingTerm, scopedValue, type Term, type Value } from './rdf-terms.js'
+export { bindingTerm, type Term, type Value } from './rdf-terms.js'
+
 /** Read-only, workspace-bound SPARQL. Never select the owner from an RDF term or from a saved view. */
 export interface Caller {
   callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown>
-}
-export interface Term {
-  type: 'uri' | 'literal' | 'bnode'
-  value: string
-  datatype?: string
-  'xml:lang'?: string
 }
 type Binding = Record<string, Term>
 export interface Results {
@@ -16,7 +13,6 @@ export interface Results {
   cursor?: string
   warnings: string[]
 }
-export type Value = [kind: 'i' | 'l' | 'b', value: string, language?: string, datatype?: string]
 export type Quad = [subject: number, predicate: number, object: number, graph: number]
 export type Layer = [title: string, iri: string, size: number]
 export interface Dataset {
@@ -27,31 +23,12 @@ export interface Dataset {
   /** Stable file identity for generated IRIs. Computed in the local worker. */
   localKey?: string
   comparison?: import('./files.js').FilePair
+  claimStudy?: { title: string; text: string; references: import('./notebook.js').Reference[] }
   study?: { title: string; references: import('./notebook.js').Reference[] }
   correspondence?: { start: number; end: number; references: import('./notebook.js').Reference[] }
   collection?: import('./collection.js').Collection
 }
 
-// Old loopback cells return serialized RDF terms. New cells use W3C results JSON.
-// Preserve language, lexical form and blank-node kind in both cases.
-export function bindingTerm(raw: unknown): Term {
-  if (typeof raw === 'string') {
-    if (raw.startsWith('<') && raw.endsWith('>')) return { type: 'uri', value: raw.slice(1, -1) }
-    if (raw.startsWith('_:')) return { type: 'bnode', value: raw.slice(2) }
-    const m = /^("(?:[^"\\]|\\.)*")(?:@([a-zA-Z0-9-]+)|\^\^<([^>]+)>)?$/s.exec(raw)
-    if (m)
-      return {
-        type: 'literal',
-        value: JSON.parse(m[1]),
-        ...(m[2] ? { 'xml:lang': m[2] } : {}),
-        ...(m[3] ? { datatype: m[3] } : {}),
-      }
-  }
-  if (raw && typeof raw === 'object' && 'type' in raw && 'value' in raw && typeof raw.value === 'string') {
-    if (raw.type === 'uri' || raw.type === 'bnode' || raw.type === 'literal') return raw as Term
-  }
-  throw Error('Unsupported RDF term. This view requires RDF 1.1 results.')
-}
 export function results(raw: unknown): Results {
   if (!raw || typeof raw !== 'object') throw Error('No query response from the graph.')
   const data = raw as {
@@ -108,12 +85,18 @@ export function layerQuery(iris: string[]): string {
 }
 export async function catalog(read: Read, signal: AbortSignal) {
   const seen = new Set<string>()
+  let blank = 0
   let cursor: string | undefined
   do {
     signal.throwIfAborted()
     const page = await read(catalogQuery, 1000, cursor)
     for (const { g } of page.results.bindings) {
-      if (g?.type !== 'uri') throw Error('A graph has no addressable IRI.')
+      if (g?.type === 'bnode') {
+        // The response's label is not an address for another query.
+        blank++
+        continue
+      }
+      if (g?.type !== 'uri') throw Error('Invalid graph name in the catalogue.')
       seen.add(g.value)
     }
     if (page.cursor && page.cursor === cursor) throw Error('The graph catalogue stopped advancing.')
@@ -121,7 +104,7 @@ export async function catalog(read: Read, signal: AbortSignal) {
       throw Error('The server truncated the catalogue.')
     cursor = page.cursor
   } while (cursor)
-  return [...seen].sort()
+  return { names: [...seen].sort(), blank }
 }
 export function isProjection(iri: string) {
   return /:projection:|:ledger:|:ux:|^urn:mnemosyne:local:profile:/.test(iri)
@@ -130,15 +113,16 @@ export function layerName(iri: string) {
   const name = iri.split(/[:/#]/).filter(Boolean).slice(-2).join(' · ')
   return name || iri
 }
+export const blankGraphs = 'SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } FILTER(isBlank(?g)) }'
 export async function loadLayers(
   read: Read,
-  iris: string[],
+  iris: string[] | 'blank',
   signal: AbortSignal,
   progress: (n: number) => void,
   limit = 100000,
 ): Promise<Dataset> {
-  const query = layerQuery(iris)
-  const { append, data, size } = collector(iris)
+  const query = iris === 'blank' ? blankGraphs : layerQuery(iris)
+  const { append, data, size } = collector(iris === 'blank' ? [] : iris, iris === 'blank')
   const { terms, rows, graphs } = data
   let pageSize = 10000
   let cursor: string | undefined
@@ -179,7 +163,7 @@ export async function loadLayers(
   } while (cursor)
   return { terms, rows, graphs }
 }
-function collector(iris: string[]) {
+function collector(iris: string[], blank = false) {
   const terms: Value[] = [],
     rows: Quad[] = [],
     graphs: Layer[] = iris.map((g) => [layerName(g), g, 0])
@@ -187,10 +171,7 @@ function collector(iris: string[]) {
   const graphIndex = new Map(iris.map((g, i) => [g, i]))
   let characters = 0
   function intern(term: Term) {
-    const value: Value =
-      term.type === 'literal'
-        ? ['l', term.value, term['xml:lang'] ?? '', term.datatype ?? '']
-        : [term.type === 'uri' ? 'i' : 'b', term.value]
+    const value = asValue(term)
     const k = JSON.stringify(value)
     let id = ids.get(k)
     if (id === undefined) {
@@ -204,8 +185,13 @@ function collector(iris: string[]) {
 
   function append(bindings: Binding[]) {
     for (const { g, s, p, o } of bindings) {
-      const gi = graphIndex.get(g?.value)
-      if (gi === undefined || !s || !p || !o || p.type !== 'uri' || s.type === 'literal')
+      if (blank && g?.type === 'bnode' && !graphIndex.has(g.value)) {
+        // One paged query. Its opaque node labels stay in this dataset.
+        graphIndex.set(g.value, graphs.length)
+        graphs.push(['Blank graph name · ' + (graphs.length + 1), '_:' + g.value, 0])
+      }
+      const gi = g?.type === (blank ? 'bnode' : 'uri') ? graphIndex.get(g.value) : undefined
+      if (gi === undefined || !s || !p || !o || p.type !== 'uri' || (s.type !== 'uri' && s.type !== 'bnode'))
         throw Error('The graph returned an invalid statement.')
       rows.push([intern(s), intern(p), intern(o), gi])
       graphs[gi][2]++
@@ -264,13 +250,24 @@ export async function neighborhood(
     // Separate SPARQL queries can reuse a blank-node label for unrelated subjects.
     const prefix = 'q' + ++request + '_'
     function scoped(term: Term) {
+      if (term.type === 'triple') return { ...term, value: scopedValue(asValue(term), prefix)[1] }
       return term.type === 'bnode' ? { ...term, value: prefix + term.value } : term
     }
     const fresh = page.results.bindings
       .map((b) => ({ ...b, s: scoped(b.s), o: scoped(b.o) }) as Binding)
       .filter((binding) => {
         const { s, p, o, g } = binding
-        const k = JSON.stringify([g.value, s.type, s.value, p.value, o.type, o.value, o.datatype, o['xml:lang']])
+        const k = JSON.stringify([
+          g.value,
+          s.type,
+          s.value,
+          p.value,
+          o.type,
+          o.value,
+          o.datatype,
+          o['xml:lang'],
+          o['its:dir'],
+        ])
         if (seen.has(k)) return false
         seen.add(k)
         if (!skip.has(p.value)) {

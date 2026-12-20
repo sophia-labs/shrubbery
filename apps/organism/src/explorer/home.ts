@@ -69,7 +69,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
         '<details id="scopes"><summary>Choose graphs</summary><div class="scope-controls"><div class="row wrap">' +
         '<button class="plain" id="preferred">Data and types</button><button class="plain" id="docLayers" hidden>Documents</button><button class="plain" id="all">All</button><button class="plain" id="none">None</button>' +
         '<input type="search" id="filter" placeholder="Filter graph names" aria-label="Filter named graphs"></div>' +
-        '<div class="layers"></div></div></details><button class="link" id="documents" hidden>' +
+        '<div class="layers"></div></div></details><button class="link" id="blankGraphs" hidden></button><button class="link" id="documents" hidden>' +
         icon('book') +
         '<span>Garden documents</span></button></section>'
       : '') +
@@ -107,7 +107,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     'Research notebook</div>' +
     '<h2 id="resumeHeading">Pick up a thread</h2><p id="resumeDescription">Reopen a .sophia.json notebook to read your notes and explore the statements behind each finding. You can check them against a new copy of your sources.</p>' +
     '<div class="row wrap"><button id="continueNotebook" class="primary" hidden>Review findings</button><button id="restoreNotebook" class="plain">Open notebook file</button></div></div></section>' +
-    '<section class="glass specimen"><div class="eyebrow">Three investigations</div>' +
+    '<section class="glass specimen"><div class="eyebrow">Worked examples</div>' +
     '<h2>' +
     question +
     '</h2><p>Put two early printings side by side. Check the difference against the transcriptions.</p>' +
@@ -117,6 +117,10 @@ export function homeLayout(title: string, live: boolean, guest: boolean) {
     dateQuestion +
     '</h2><p>One journal, two dates. Check each page against the letter.</p>' +
     '<button id="dates" class="link">Compare the records ' +
+    icon('arrow') +
+    '</button><h2>' +
+    'Which date goes in the catalogue?</h2><p>Follow the two reports into a sample catalogue. See which date it adopts.</p>' +
+    '<button id="claims" class="link">Check the claims ' +
     icon('arrow') +
     '</button><h2>' +
     correspondenceQuestion +

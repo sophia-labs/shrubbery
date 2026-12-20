@@ -221,3 +221,48 @@ describe('Reading a Garden document', () => {
     expect(notebookLink(url, 'research')).toBeNull()
   })
 })
+
+describe('Graph names that are blank nodes', () => {
+  it('keeps the IRIs available and loads blank graph names without interpolating response labels', async () => {
+    vi.useFakeTimers()
+    const store = new Store()
+    store.load(
+      '<urn:s> <urn:label> "edition" <urn:book> .\n<urn:s> <urn:label> "first" _:one .\n<urn:s> <urn:label> "second" _:two .',
+      { format: 'application/n-quads' },
+    )
+    const read = vi.fn(async (q: string) =>
+      results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string)),
+    )
+    const { get } = home(read)
+    await vi.advanceTimersByTimeAsync(18)
+    expect(get('#blankGraphs').hidden).toBe(false)
+    expect(get('#blankGraphs').textContent).toContain('· 2')
+    expect(get('summary').textContent).toContain('1 of 1')
+    get('#blankGraphs').click()
+    await vi.advanceTimersByTimeAsync(36)
+    expect(read.mock.calls[1][0]).toContain('isBlank(?g)')
+    expect(read.mock.calls[1][0]).not.toContain('_:')
+    expect(get('#scope').textContent).toContain('2 statements')
+  })
+})
+
+it('surfaces reported claims from the existing summary and opens the selected graphs on demand', async () => {
+  vi.useFakeTimers()
+  const store = new Store()
+  store.load(
+    '@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> . <urn:catalog> { <urn:r> a rdf:Statement ; rdf:subject <urn:s> ; rdf:predicate <urn:p> ; rdf:object "reported" . }',
+    { format: 'application/trig' },
+  )
+  const read = vi.fn(async (q: string) =>
+    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string)),
+  )
+  const { get } = home(read)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(read).toHaveBeenCalledTimes(2)
+  const control = get('#directories button')
+  expect(control.textContent).toBe('Reported claims')
+  control.click()
+  await vi.advanceTimersByTimeAsync(50)
+  expect(read).toHaveBeenCalledTimes(3)
+  expect(get('.claimItem').textContent).toContain('No match')
+})

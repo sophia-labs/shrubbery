@@ -22,6 +22,8 @@ import { documentBrowser, pageGraph } from './documents.js'
 import { homeLayout, icon } from './home.js'
 import { correspondence } from './correspondence.js'
 import { letters } from './darwin.js'
+import { claimStudy } from './claim-study.js'
+import { rdf } from './claims.js'
 import { sample, type Transcription } from './collection.js'
 import { enterPassages } from './transcriptions.js'
 import { gardenDestination } from './destination.js'
@@ -105,7 +107,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   const { title, read } = session
   // A short-lived cache belongs to one mounted workspace. Reopening Home
   // incurs no read during that window. Graphs and Refresh always re-read.
-  let cache: { expires: number; names: string[] } | undefined
+  let cache: { expires: number; names: string[]; blank: number } | undefined
   const overview = new Map<string, Bucket[]>()
   const invalidate = () => {
     cache = undefined
@@ -168,6 +170,9 @@ export function startExplorer(host: HTMLElement, session: Session) {
   }
   function network(includeMentions = false) {
     display(correspondence(), { localTitle: 'Darwin’s correspondence', includeMentions })
+  }
+  function claims() {
+    display(claimStudy(), { localTitle: 'Two dates for one letter' })
   }
   function dates() {
     display(letters(), { localTitle: 'Darwin to Gray' })
@@ -336,6 +341,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
     btn('paste').onclick = () => passages()
     btn('example').onclick = example
     btn('dates').onclick = dates
+    btn('claims').onclick = claims
     btn('letters').onclick = () => network()
     btn('sampleCSV').onclick = csvSample
     const books = () =>
@@ -563,9 +569,18 @@ export function startExplorer(host: HTMLElement, session: Session) {
     function drawDirectories(rows: Bucket[]) {
       directories.replaceChildren()
       const found = sections(rows.map((row) => row.iri))
-      directories.hidden = !found.length
-      if (!found.length) return
+      // Use the summary already requested. Graphs with sparse statements
+      // still get the full check under Browse connections.
+      const claims =
+        rows.some((row) => row.iri === rdf + 'Statement') ||
+        overview
+          .get('links' + scopeKey())
+          ?.some((row) => ['reifies', 'subject', 'predicate', 'object'].some((v) => row.iri === rdf + v))
+      directories.hidden = !found.length && !claims
+      if (directories.hidden) return
       directories.append(text(document.createElement('span'), 'Browse records'))
+      if (claims)
+        directories.append(button('Reported claims', () => load([...selected], undefined, 'reports'), 'soft'))
       for (const section of found) {
         const control = button(
           section.name,
@@ -585,7 +600,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       }
     }
     function drawBuckets(rows: Bucket[]) {
-      if (kind === 'types') drawDirectories(rows)
+      if (kind === 'types' || kind === 'links') drawDirectories(overview.get('types' + scopeKey()) ?? [])
       buckets.replaceChildren()
       const last = Math.max(0, Math.ceil(rows.length / limit) - 1)
       page = Math.max(0, Math.min(last, page))
@@ -720,7 +735,11 @@ export function startExplorer(host: HTMLElement, session: Session) {
         node.checked = selected.has(node.value)
       window.clearTimeout(timer)
       if (!names.length) {
-        feedback('No named graphs yet. Try a file or the worked example below.')
+        feedback(
+          cache?.blank
+            ? 'Open the graphs with blank node names together. Their labels only identify them within one result.'
+            : 'No named graphs yet. Try a file or the worked example below.',
+        )
         drawBuckets([])
       } else {
         text(buckets, scopes.open ? 'Close the graph list to refresh the summary.' : 'Reading a sample…')
@@ -834,11 +853,30 @@ export function startExplorer(host: HTMLElement, session: Session) {
       picker(scopes.open)
     }
     if (customize || (cache && cache.expires <= Date.now())) invalidate()
-    const pending = cache ? Promise.resolve(cache.names) : catalog(query, signal)
+    const pending = cache ? Promise.resolve(cache) : catalog(query, signal)
     void pending
-      .then((list) => {
+      .then(({ names: list, blank }) => {
         if (signal.aborted) return
-        cache ??= { names: list, expires: Date.now() + 45000 }
+        cache ??= { names: list, blank, expires: Date.now() + 45000 }
+        if (blank) {
+          const button = btn('blankGraphs')
+          button.hidden = false
+          text(button, 'Open graphs with blank node names · ' + blank.toLocaleString())
+          button.onclick = () => {
+            chosen = [...selected]
+            run('Reading graphs with blank node names…', async (s) => {
+              const data = await loadLayers(query, 'blank', s, (n) =>
+                feedback('Read ' + n.toLocaleString() + ' statements…'),
+              )
+              s.throwIfAborted()
+              if (!data.rows.length) {
+                feedback('No statements were found in graphs with blank node names.')
+                return
+              }
+              display(data, { results: restore })
+            })
+          }
+        }
         btn('fresh').disabled = false
         names = list
         const workspace = names.find((g) => g.endsWith(':projection:workspace'))
@@ -882,6 +920,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
   }
   if (session.example === 'hamlet') example()
   else if (session.example === 'darwin') dates()
+  else if (session.example === 'claims') claims()
   else if (session.example === 'letters') network(session.mentions)
   else {
     picker(false, session.example === 'odyssey')
