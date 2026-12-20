@@ -14,6 +14,8 @@ type Outcome = 'present' | 'other' | 'absent' | 'unloaded' | 'blank'
 type Match = { outcome: Outcome; example?: number }
 export interface Check {
   count: Record<Outcome, number>
+  matches: number[]
+  alternatives: number[]
   examples: { outcome: Outcome; row: number; example?: number }[]
 }
 
@@ -46,7 +48,9 @@ export function check(evidence: Dataset, data: Dataset): Check {
     subjects.add(subject[1])
     match.push({ outcome: 'absent' })
   }
-  const candidates = new Map<string, number>()
+  const candidates = new Map<string, number[]>()
+  const matches: number[] = [],
+    alternatives: number[] = []
   for (const [j, [s, p, o, g]] of data.rows.entries()) {
     const subject = data.terms[s]
     if (subject[0] !== 'i' || !subjects.has(subject[1])) continue
@@ -54,20 +58,32 @@ export function check(evidence: Dataset, data: Dataset): Check {
     const values = wanted.get(key)
     if (!values) continue
     const i = values.get(identity(data.terms[o]))
-    if (i !== undefined) match[i] = { outcome: 'present' }
-    if (!candidates.has(key)) candidates.set(key, j)
-  }
-  for (const [key, example] of candidates) {
-    for (const i of wanted.get(key)!.values()) {
-      if (match[i].outcome === 'absent') match[i] = { outcome: 'other', example }
+    if (i !== undefined) {
+      match[i] = { outcome: 'present' }
+      matches.push(j)
     }
+    const rows = candidates.get(key) ?? []
+    rows.push(j)
+    candidates.set(key, rows)
+  }
+  for (const [key, rows] of candidates) {
+    let differs = false
+    for (const i of wanted.get(key)!.values()) {
+      if (match[i].outcome === 'absent') {
+        differs = true
+        match[i] = { outcome: 'other', example: rows[0] }
+      }
+    }
+    // Include all values for a disputed property, even where a second
+    // statement from the same finding matched. Never infer a replacement.
+    if (differs) for (const row of rows) alternatives.push(row)
   }
   const examples: Check['examples'] = []
   for (const [row, item] of match.entries()) {
     count[item.outcome]++
     if (item.outcome !== 'present' && examples.length < 6) examples.push({ ...item, row })
   }
-  return { count, examples }
+  return { count, examples, matches, alternatives }
 }
 function value([type, text, lang, datatype]: Value) {
   if (type === 'b') return '_:' + text
@@ -76,8 +92,9 @@ function value([type, text, lang, datatype]: Value) {
     JSON.stringify(text) + (lang ? '@' + lang : datatype && datatype !== xsdString ? '^^<' + datatype + '>' : '')
   )
 }
-export function report(evidence: Dataset, data: Dataset, title: string) {
-  const { count, examples } = check(evidence, data)
+export type Inspect = (rows: number[], kind: 'matches' | 'alternatives') => void
+export function report(evidence: Dataset, data: Dataset, title: string, inspect?: Inspect) {
+  const { count, examples, matches, alternatives } = check(evidence, data)
   const result = document.createElement('div')
   result.className = 'evidence-report'
   const append = (kind: string, content: string) => {
@@ -114,6 +131,23 @@ export function report(evidence: Dataset, data: Dataset, title: string) {
         'p',
         'For local imports, use the unchanged files in the original order to recover generated graph names.',
       )
+  }
+  if (inspect && (matches.length || alternatives.length)) {
+    const actions = document.createElement('div')
+    actions.className = 'row wrap'
+    const inspectButton = (rows: number[], kind: 'matches' | 'alternatives', label: string) => {
+      if (!rows.length) return
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'plain'
+      button.dataset.inspect = kind
+      button.textContent = label
+      button.onclick = () => inspect(rows, kind)
+      actions.append(button)
+    }
+    inspectButton(matches, 'matches', 'Inspect matches')
+    inspectButton(alternatives, 'alternatives', 'Inspect other values')
+    result.append(actions)
   }
   for (const { outcome, row, example } of examples) {
     const [s, p, o, g] = evidence.rows[row]

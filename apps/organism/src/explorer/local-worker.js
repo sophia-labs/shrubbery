@@ -1,4 +1,4 @@
-import { combine } from './files.ts'
+import { combine, localGraphName } from './files.ts'
 import { importCollection } from './collection.ts'
 let sourceStore
 self.onmessage = async ({ data }) => {
@@ -59,7 +59,7 @@ self.onmessage = async ({ data }) => {
                 : q.graph.value
           if (!scopes.has(iri)) {
             scopes.set(iri, graphs.length)
-            graphs.push([iri ? iri.split(/[:/#]/).filter(Boolean).pop() || iri : 'Default graph', iri, 0])
+            graphs.push([localGraphName(iri), iri, 0])
           }
           const g = scopes.get(iri),
             row = [internTerm(q.subject), internTerm(q.predicate), internTerm(q.object), g]

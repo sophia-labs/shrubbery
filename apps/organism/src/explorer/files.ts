@@ -2,6 +2,25 @@ import { identity } from './evidence.js'
 import { coreProjection, limit, type SourceRecord } from './collection.js'
 import type { Dataset, Value } from './source.js'
 
+// These labels only affect display. A copied statement, query or notebook
+// always uses the complete graph name, including any :copy suffix.
+export function localGraphName(iri: string) {
+  if (!iri) return 'Default graph'
+  const generated = /^urn:sophia:(collection|transcriptions):([0-9a-f]{64})(:copy)?$/.exec(iri)
+  if (generated) {
+    const [, kind, key, copy] = generated
+    return (
+      (kind === 'collection' ? 'Collection' : 'Passages') +
+      ' · ' +
+      key.slice(0, 7) +
+      '…' +
+      key.slice(-4) +
+      (copy ? ' · copy' : '')
+    )
+  }
+  return iri.split(/[:/#]/).filter(Boolean).pop() || iri
+}
+
 export type Origin = { file: string; graph: string }
 export type FilePair = { origins: Origin[]; rightStart: number }
 export type LocalInput = { dataset: Dataset; name: string }

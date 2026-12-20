@@ -507,16 +507,24 @@ export function showWorkspace(app, data, options) {
         '<div class="triple ' +
         (relative ? 'relative' : '') +
         '">' +
-        (relative ? '' : '<div>' + go(s) + '</div>') +
-        '<div>' +
+        (relative ? '' : '<div><span class="term-role">Subject</span>' + go(s) + '</div>') +
+        '<div><span class="term-role">Predicate</span>' +
         (relative ? '<span class="arrow">' + (back ? '←' : '→') + '</span>' : '') +
         prop +
-        '</div><div class="val">' +
+        '</div><div class="val"><span class="term-role">' +
+        (back ? 'Subject' : 'Object') +
+        '</span>' +
         (back ? go(s) : object) +
-        '</div><div>' +
+        '</div><div><span class="term-role">Graph</span>' +
         graph(g) +
         '</div>' +
-        btn('inspect', j, '⌗', 'inspect', 'Inspect statement ' + (j + 1)) +
+        btn(
+          'inspect',
+          j,
+          'Inspect<span class="route-sr"> statement ' + (j + 1) + '</span>',
+          'inspect',
+          'Inspect statement ' + (j + 1),
+        ) +
         '</div>'
       )
     }
@@ -966,7 +974,15 @@ export function showWorkspace(app, data, options) {
       $('dialog').replaceChildren()
       openNotebook(app, book, {
         destination: options.destination,
-        loaded: R.length ? { data: dataset, title: P.title } : undefined,
+        loaded: R.length
+          ? {
+              data: dataset,
+              title: P.title,
+              inspect(rows, kind) {
+                visit({ view: 'table', scope: -1, filter: ['evidence', kind, rows] })
+              },
+            }
+          : undefined,
         changed() {
           $('notebook').textContent = book.length ? 'Notebook (' + book.length + ')' : 'Notebook'
         },
@@ -1385,7 +1401,14 @@ export function showWorkspace(app, data, options) {
       return (
         title(heading, entries.length) +
         (entries.length
-          ? btn('plotHits', 0, 'Graph first ' + latestHits.length + ' on this page', 'primary') + ' '
+          ? btn(
+              'plotHits',
+              0,
+              latestHits.length === 1
+                ? 'Graph this resource'
+                : 'Graph first ' + latestHits.length + ' on this page',
+              'primary',
+            ) + ' '
           : '') +
         (k === 'type' ? go(value, 'Inspect class ↗', 'plain') : '') +
         '<div class="caption">' +
@@ -1401,7 +1424,9 @@ export function showWorkspace(app, data, options) {
     function table() {
       const pred = state.filter?.[0] === 'predicate' ? state.filter[1] : null
       const board = state.filter?.[0] === 'canvas'
-      const rows = board ? onBoard() : pred == null ? active : list(byP, pred)
+      const evidence = state.filter?.[0] === 'evidence'
+      const other = evidence && state.filter[1] === 'alternatives'
+      const rows = evidence ? state.filter[2] : board ? onBoard() : pred == null ? active : list(byP, pred)
       latestHits = unique(
         rows
           .slice(state.page * 40, state.page * 40 + 40)
@@ -1409,12 +1434,36 @@ export function showWorkspace(app, data, options) {
           .filter((i) => !lit(i)),
       ).slice(0, 15)
       return (
-        title(board ? 'On canvas' : pred === null ? 'Statements' : key(pred), rows.length) +
+        title(
+          evidence
+            ? other
+              ? 'Other values'
+              : 'Matching statements'
+            : board
+              ? 'On canvas'
+              : pred === null
+                ? 'Statements'
+                : key(pred),
+          rows.length,
+        ) +
+        (evidence
+          ? '<p>' +
+            (other
+              ? 'All loaded values for the same graph, subject and property where a kept value was missing. Some may match other statements in the finding.'
+              : 'Exact matches for the finding across all loaded graphs. Open a subject to see the surrounding records.') +
+            '</p>' +
+            btn('view', 'table', 'All statements', 'plain') +
+            ' '
+          : '') +
         (board
           ? btn('view', 'table', 'All statements in scope', 'primary')
-          : btn('canvasTable', 0, 'On canvas', 'plain') +
-            ' ' +
-            btn('plotHits', 0, 'Graph first ' + latestHits.length + ' resources', 'primary')) +
+          : (evidence ? '' : btn('canvasTable', 0, 'On canvas', 'plain') + ' ') +
+            btn(
+              'plotHits',
+              0,
+              latestHits.length === 1 ? 'Graph this resource' : 'Graph first ' + latestHits.length + ' resources',
+              'primary',
+            )) +
         ' ' +
         (pred == null
           ? ''
@@ -1584,7 +1633,14 @@ export function showWorkspace(app, data, options) {
           kept +
           (data.truncated ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
           (latestQuery.length
-            ? btn('plotQuery', 0, 'Graph first ' + latestQuery.length + ' resources', 'primary')
+            ? btn(
+                'plotQuery',
+                0,
+                latestQuery.length === 1
+                  ? 'Graph this resource'
+                  : 'Graph first ' + latestQuery.length + ' resources',
+                'primary',
+              )
             : '') +
           '<p>' +
           rows.length +

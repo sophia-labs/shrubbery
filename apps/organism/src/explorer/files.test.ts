@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combine, originsNote } from './files.js'
+import { combine, localGraphName, originsNote } from './files.js'
 import { importCollection } from './collection.js'
 import { changedValues, compareGraphs } from './research.js'
 import type { Dataset } from './source.js'
@@ -26,6 +26,14 @@ function rdf(name: string, value: string, graph = '') {
 }
 
 describe('A pair of local files', () => {
+  it('makes generated graph names readable while distinguishing a copy', () => {
+    const key = 'f'.repeat(60) + '2acd'
+    const iri = 'urn:sophia:collection:' + key
+    expect(localGraphName(iri)).toBe('Collection · fffffff…2acd')
+    expect(localGraphName(iri + ':copy')).toBe('Collection · fffffff…2acd · copy')
+    expect(localGraphName('urn:source:' + key)).toBe(key)
+    expect(localGraphName('')).toBe('Default graph')
+  })
   it.each(['', 'urn:edition', '_:local'])(
     'keeps independent blank nodes and graph identities with a repeated "%s" and filename',
     (graph) => {

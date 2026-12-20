@@ -132,7 +132,12 @@ try {
   assert(file)
   const saved = readFileSync(file)
   assert.equal(JSON.parse(saved.toString()).entries[0].references.length, 2)
-  await dialog.locator('[data-act=close]').first().click()
+  await action(guest, 'checkEvidence')
+  await guest.locator('[data-inspect=matches]').click()
+  await guest.locator('#viewHeading').filter({ hasText: 'Matching statements' }).waitFor()
+  assert.equal(await guest.locator('#main .triple:not(.heading)').count(), 26)
+  await action(guest, 'back')
+  await guest.locator('.reading mark').first().waitFor()
   await action(guest, 'passages')
   const texts = guest.locator('.transcriptions textarea')
   const pair = ['She told them the news.', 'She told the news.']

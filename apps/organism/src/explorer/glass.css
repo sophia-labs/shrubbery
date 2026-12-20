@@ -1394,6 +1394,7 @@ dialog .primary {
   max-width: 83ch;
   color: var(--muted);
 }
+.term-role,
 .route-sr {
   position: absolute;
   width: 1px;

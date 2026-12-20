@@ -101,6 +101,9 @@ details appear only in citations. Open a smaller subset for the full RDF.
 3. To verify against another copy, open the source data first, then use
    **Notebook → Open notebook → Check against loaded data**. A different
    value, an absent graph and an unmatched statement have different meanings.
+   **Inspect matches** opens the matching statements in context. **Inspect
+   other values** shows all values recorded for a disputed property in the
+   same graph. **Back** restores the previous view and graph selection.
    The check cannot establish completeness, identity across blank nodes or
    historical accuracy. Generated identifiers for local imports depend on
    the file contents and, for pairs, the original order.

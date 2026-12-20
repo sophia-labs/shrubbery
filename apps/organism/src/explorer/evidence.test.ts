@@ -52,9 +52,23 @@ describe('Cross-check a finding against a loaded copy', () => {
     const result = check(old, now)
     expect(result.count).toEqual({ present: 2, absent: 1, other: 1, blank: 3, unloaded: 1 })
     expect(result.examples.find((v) => v.outcome === 'other')?.row).toBe(5)
+    expect(result.matches).toEqual([0, 2])
+    expect(result.alternatives).toEqual([0, 1])
     expect(check(now, now).count).toEqual({ present: 3, absent: 0, other: 0, blank: 1, unloaded: 0 })
     expect(identity(['l', 'X', 'it'])).not.toBe(identity(['l', 'X', 'es']))
     expect(identity(['l', '1'])).not.toBe(identity(['i', '1']))
+  })
+  it('opens only local rows, including every current value for a disputed property', () => {
+    const visits: [string, number[]][] = []
+    const panel = report(old, now, 'records', (rows, kind) => visits.push([kind, rows]))
+    expect(visits).toEqual([])
+    panel.querySelector<HTMLButtonElement>('[data-inspect=matches]')!.click()
+    panel.querySelector<HTMLButtonElement>('[data-inspect=alternatives]')!.click()
+    expect(visits).toEqual([
+      ['matches', [0, 2]],
+      ['alternatives', [0, 1]],
+    ])
+    expect(report(old, { ...now, rows: [] }, 'empty', () => {}).querySelector('button')).toBeNull()
   })
   it('identifies missing context and samples, renders imported strings as text and leaves the snapshot untouched', () => {
     const before = JSON.stringify(now)

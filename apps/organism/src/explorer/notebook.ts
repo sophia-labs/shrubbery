@@ -1,6 +1,6 @@
 import { chooseFindings } from './share.js'
 import { evidenceBlocks, parseRun, type RecordedQuery } from './query-record.js'
-import { report } from './evidence.js'
+import { report, type Inspect } from './evidence.js'
 import { readFiles } from './inputs.js'
 import type { Dataset } from './source.js'
 import { sourceURL } from './collection.js'
@@ -201,7 +201,7 @@ const h = escapeText
 type Options = {
   changed: () => void
   destination?: Destination
-  loaded?: { data: Dataset; title: string }
+  loaded?: { data: Dataset; title: string; inspect?: Inspect }
   openEvidence?: (data: Dataset, index: number) => void
 }
 export function openNotebook(host: HTMLElement, book: Finding[], options: Options) {
@@ -419,7 +419,19 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
               dialog.close()
               options.openEvidence(dataset, i)
             } else if (options.loaded) {
-              panel.replaceChildren(report(dataset, options.loaded.data, options.loaded.title))
+              const { data, title, inspect } = options.loaded
+              panel.replaceChildren(
+                report(
+                  dataset,
+                  data,
+                  title,
+                  inspect &&
+                    ((rows, kind) => {
+                      dialog.close()
+                      inspect(rows, kind)
+                    }),
+                ),
+              )
               panel.scrollIntoView({ block: 'nearest' })
             }
           } catch {

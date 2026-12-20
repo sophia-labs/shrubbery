@@ -444,7 +444,7 @@ mark {
 }
 .triple {
   display: grid;
-  grid-template-columns: 1fr 0.9fr 1.35fr 0.8fr 27px;
+  grid-template-columns: 1fr 0.9fr 1.35fr 0.8fr 65px;
   gap: 10px;
   align-items: baseline;
   border-bottom: 1px solid var(--line);
@@ -455,7 +455,7 @@ mark {
   min-width: 0;
 }
 .triple.relative {
-  grid-template-columns: 1.15fr 1.65fr 0.85fr 27px;
+  grid-template-columns: 1.15fr 1.65fr 0.85fr 65px;
 }
 .triple .link {
   font-size: 14px;
@@ -481,9 +481,9 @@ mark {
   color: var(--muted);
   margin-right: 7px;
 }
-.inspect {
-  font: 18px / 1 var(--mono);
-  padding: 3px 5px;
+.triple .inspect {
+  padding: 8px;
+  font-family: inherit;
 }
 .pager,
 .metric {
@@ -812,7 +812,26 @@ dd {
   .triple > div {
     font-size: 12px;
   }
+  .triple:not(.relative) > .val {
+    grid-column: 1 / -1;
+  }
+  .triple .term-role {
+    position: static;
+    clip-path: none;
+    display: block;
+    width: auto;
+    height: auto;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font:
+      600 11px / 1.3 -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
+  }
   .triple .inspect {
+    align-self: end;
+    min-height: 40px;
+    min-width: 75px;
     justify-self: end;
   }
   .boardBar {
