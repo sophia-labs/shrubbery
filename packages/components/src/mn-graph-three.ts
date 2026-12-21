@@ -35,6 +35,8 @@ interface NodeView {
   readonly group: THREE.Group
   readonly hit: THREE.Mesh
   readonly label: HTMLDivElement
+  readonly phase: number
+  readonly speed: number
   readonly radius: number
   readonly basePosition: THREE.Vector3
   readonly baseScale: THREE.Vector3
@@ -639,6 +641,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
     .node-label-overlay {
       position: absolute;
+      inset: 0 auto auto 0;
+      width: max-content;
       max-width: 18ch;
       padding: 3px 6px;
       border: 1px solid color-mix(in srgb, var(--mn-color-border-subtle, #d8e2dc) 72%, transparent);
@@ -660,6 +664,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
     .node-label-overlay.selected {
       opacity: 1;
+      background: var(--mn-color-surface-raised, #fff);
       border-color: var(--mn-color-border-accent, var(--mn-color-accent, #2f7d5f));
       color: var(--mn-color-text-accent, var(--mn-color-accent, #2f7d5f));
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #2f7d5f) 18%, transparent);
@@ -847,6 +852,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _drawingSize: { width: number; height: number; ratio: number } | null = null
   private _deferred: { rebuild: boolean; recenter: boolean } | null = null
   private _raf = 0
+  private _viewport: IntersectionObserver | null = null
+  private _inView = true
+  private _labelPoint = new THREE.Vector3()
   private _clock = new THREE.Clock()
   private _hoveredNodeId = ''
   private _hoveredEdgeId = ''
@@ -1024,6 +1032,17 @@ export class MnGraphThree extends SkinAware(LitElement) {
     renderer.domElement.setAttribute('aria-hidden', 'true')
     this._stage.appendChild(renderer.domElement)
     this._renderer = renderer
+    this.ownerDocument.addEventListener('visibilitychange', this._onPageVisibility)
+    if (typeof IntersectionObserver !== 'undefined') {
+      this._viewport = new IntersectionObserver((entries, observer) => {
+        if (observer !== this._viewport) return
+        const visible = entries[entries.length - 1]?.isIntersecting
+        if (visible == null || visible === this._inView) return
+        this._inView = visible
+        this._syncDrawing()
+      })
+      this._viewport.observe(this._stage)
+    }
 
     const labels = document.createElement('div')
     labels.className = 'labels'
@@ -1053,11 +1072,24 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   private _syncAnimation(paint = true): void {
     if (this._controls) this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
-    if ((!this.animated || this._deferred) && this._raf) {
+    this._syncDrawing(paint)
+  }
+
+  private _onPageVisibility = (): void => this._syncDrawing()
+
+  private _canDraw(): boolean {
+    return !this._deferred && this._inView && !this.ownerDocument.hidden
+  }
+
+  // An offscreen panel may still have a perfectly valid size. Stop the
+  // frame loop without resetting the user's orbit, focus or canvas.
+  private _syncDrawing(paint = true): void {
+    const visible = this._canDraw()
+    if ((!this.animated || !visible) && this._raf) {
       window.cancelAnimationFrame(this._raf)
       this._raf = 0
     }
-    if (this._deferred) return
+    if (!visible) return
     if (paint) this._renderFrame()
     if (this.animated && this._renderer && this._scene && this._camera && !this._raf) {
       this._raf = window.requestAnimationFrame(this._tick)
@@ -1277,11 +1309,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
       label.dataset.nodeId = node.id
       label.textContent = node.label ?? node.id
       label.title = node.note ?? node.label ?? node.id
-      label.style.color = '#f8faf5'
       this._labels?.appendChild(label)
 
+      const seed = hash(node.id)
       this._nodeViews.set(node.id, {
         node,
+        phase: random01(seed + 70) * Math.PI * 2,
+        speed: 0.3 + random01(seed + 71) * 0.3,
         group,
         hit,
         label,
@@ -1478,18 +1512,16 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _tick = (): void => {
-    this._renderFrame()
-    if (this.animated) this._raf = window.requestAnimationFrame(this._tick)
+    this._raf = 0
+    if (this.animated) this._syncDrawing()
   }
 
   private _renderFrame = (): void => {
-    if (this._deferred || !this._renderer || !this._scene || !this._camera || !this._stage) return
+    if (!this._canDraw() || !this._renderer || !this._scene || !this._camera || !this._stage) return
     const elapsed = this._clock.getElapsedTime()
+    const amplitude = this.viewMode === 'workspace' ? 0.04 : 0.025
     for (const view of this._nodeViews.values()) {
-      const phase = random01(hash(view.node.id) + 70) * Math.PI * 2
-      const speed = 0.3 + random01(hash(view.node.id) + 71) * 0.3
-      const amplitude = this.viewMode === 'workspace' ? 0.04 : 0.025
-      view.group.position.y = view.basePosition.y + Math.sin(elapsed * speed + phase) * amplitude
+      view.group.position.y = view.basePosition.y + Math.sin(elapsed * view.speed + view.phase) * amplitude
     }
     for (const edge of this._edgeViews) {
       const behavior = CATEGORY_PARTICLES[edge.category]
@@ -1538,23 +1570,23 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._positionLabels()
   }
 
+  // Only these labels are shown by _refreshHighlights. Moving every
+  // invisible label with left/top forced WebKit to lay out the entire
+  // layer every frame, including the ellipses for long document names.
   private _positionLabels(): void {
-    if (!this._stage || !this._camera) return
-    const width = this._stage.clientWidth || 1
-    const height = this._stage.clientHeight || 1
-    for (const view of this._nodeViews.values()) {
-      const pos = view.group.position.clone()
-      pos.project(this._camera)
-      const x = (pos.x * 0.5 + 0.5) * width
-      const y = (-pos.y * 0.5 + 0.5) * height
-      view.label.style.left = `${x}px`
-      view.label.style.top = `${y}px`
-      view.label.style.visibility = pos.z < 1 ? 'visible' : 'hidden'
-      view.label.classList.toggle(
-        'selected',
-        view.node.id === (this.selectedNodeId || this._selectedNodeId) || view.node.id === this._hoveredNodeId,
-      )
-    }
+    const selected = this.selectedNodeId || this._selectedNodeId
+    if (selected) this._positionLabel(selected)
+    if (this._hoveredNodeId && this._hoveredNodeId !== selected) this._positionLabel(this._hoveredNodeId)
+  }
+
+  private _positionLabel(id: string): void {
+    const view = this._nodeViews.get(id)
+    if (!view || !this._camera || !this._drawingSize) return
+    const pos = this._labelPoint.copy(view.group.position).project(this._camera)
+    const x = (pos.x * 0.5 + 0.5) * this._drawingSize.width
+    const y = (-pos.y * 0.5 + 0.5) * this._drawingSize.height
+    view.label.style.transform = `translate(${x}px, ${y}px)`
+    view.label.style.visibility = pos.z < 1 ? 'visible' : 'hidden'
   }
 
   private _hitAt(clientX: number, clientY: number): { node: NodeView | null; edge: EdgeView | null } | null {
@@ -1873,6 +1905,10 @@ export class MnGraphThree extends SkinAware(LitElement) {
       window.cancelAnimationFrame(this._raf)
       this._raf = 0
     }
+    this.ownerDocument.removeEventListener('visibilitychange', this._onPageVisibility)
+    this._viewport?.disconnect()
+    this._viewport = null
+    this._inView = true
     this._resizeObserver?.disconnect()
     this._resizeObserver = null
     this._drawingSize = null

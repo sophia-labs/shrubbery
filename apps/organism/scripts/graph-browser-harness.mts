@@ -166,6 +166,63 @@ async function waitForGraphAnimation(page: Page, active: boolean): Promise<void>
   }, active)
 }
 
+// Scrolling the panel outside the viewport should be as quiet as collapsing
+// it, even while it still has a nonzero layout box. Move it back in place
+// and check the original WebGL context resumes.
+async function verifyViewportPause(page: Page): Promise<void> {
+  const graph = page.locator('sh-graph-host mn-graph-panel mn-graph-three')
+  const previous = await graph.evaluate(el => {
+    const current = el.style.transform
+    el.style.transform = 'translateX(200vw)'
+    return current
+  })
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('sh-graph-host')?.shadowRoot?.querySelector('mn-graph-panel')
+    const scene = panel?.shadowRoot?.querySelector('mn-graph-three') as (HTMLElement & { _raf: number }) | null
+    return scene && scene.clientHeight > 0 && scene.getBoundingClientRect().left >= innerWidth && !scene._raf
+  })
+  const quiet = await graph.evaluate(async (el) => {
+    const scene = el as HTMLElement & { _renderer: { info: { render: { frame: number } } } }
+    const draw = scene._renderer.info.render
+    const before = draw.frame
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    return draw.frame === before
+  })
+  assert(quiet, 'the graph rendered outside the viewport')
+  await graph.evaluate((el, transform) => { el.style.transform = transform }, previous)
+  await waitForGraphAnimation(page, true)
+}
+
+async function verifyVisibleLabel(page: Page, id: string): Promise<void> {
+  const report = await page.locator('sh-graph-host mn-graph-panel mn-graph-three').evaluate(async (el, id) => {
+    const root = el.shadowRoot!
+    const layer = root.querySelector('.labels')!
+    const label = layer.querySelector<HTMLElement>('.node-label-overlay.selected[data-node-id="' + id + '"]')
+    if (!label) throw new Error('missing label for the selected document')
+    let hiddenWrites = 0
+    const observer = new MutationObserver(changes => {
+      for (const change of changes) {
+        if (!(change.target as Element).classList.contains('selected')) hiddenWrites++
+      }
+    })
+    observer.observe(layer, { subtree: true, attributes: true, attributeFilter: ['style'] })
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+    observer.disconnect()
+    const scene = el as HTMLElement & {
+      _camera: unknown
+      _nodeViews: Map<string, { group: { position: { clone(): { project(camera: unknown): Point3 } } } }>
+    }
+    const point = scene._nodeViews.get(id)!.group.position.clone().project(scene._camera)
+    const box = layer.getBoundingClientRect()
+    const text = label.getBoundingClientRect()
+    const dx = text.left + text.width / 2 - (box.left + box.width * (0.5 + point.x * 0.5))
+    const dy = text.top + text.height / 2 - (box.top + box.height * (0.5 - point.y * 0.5))
+    return { hiddenWrites, offset: Math.hypot(dx, dy) }
+  }, id)
+  assert(report.hiddenWrites === 0, 'invisible labels were laid out during animation')
+  assert(report.offset < 2, 'the selected label drifted away from the projected node')
+}
+
 async function graphIdentity(page: Page): Promise<Record<string, boolean>> {
   return page.evaluate(() => {
     const remembered = (window as unknown as {
@@ -301,6 +358,10 @@ try {
   let controlled = await state(page)
   assert(controlled.selectedNodeId === 'doc-beta', 'accessible activation did not update controlled selection')
   assert(controlled.selectedNodeIds?.includes('doc-beta'), 'accessible activation did not emit node selection')
+
+  await verifyVisibleLabel(page, 'doc-beta')
+  await verifyViewportPause(page)
+  await verifyVisibleLabel(page, 'doc-beta')
 
   // A real canvas click selects the projected object. Garden focus behavior
   // moves OrbitControls toward that node; Center restores the scene framing.
