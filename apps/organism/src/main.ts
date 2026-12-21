@@ -717,6 +717,7 @@ import { createDevServiceProxyAuthStorage } from './cell/dev-service-proxy-auth.
 import { createSessionAuth, SessionAuth } from './cell/session-auth.js'
 import { rideBaseFromGraphBase } from './cell/hosted-ride.js'
 import { pageActivity } from './cell/page-activity.js'
+import { deferDepartingReads } from './cell/page-departure.js'
 import { hostedPollGate } from './cell/hosted-poll-gate.js'
 import { installPollGate } from '@shrubbery/runtime'
 import { wakeLine } from './cell/wake-line.js'
@@ -14261,6 +14262,7 @@ void bootOrganism().catch(error => {
   err(`Organism boot failed:\n${error instanceof Error ? error.message : String(error)}`)
 })
 window.addEventListener('beforeunload', () => {
+  deferDepartingReads(window)
   customCssController?.dispose()
   stopWorkspaceFollow?.()
   stopHostedStarterStartup()

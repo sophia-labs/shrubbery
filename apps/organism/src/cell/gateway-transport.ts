@@ -1,3 +1,4 @@
+import { pageReadDuringExit } from './page-departure.js'
 import {
   API_KEY_PATH,
   ApiKeyError,
@@ -864,7 +865,7 @@ export class GatewayTransport {
       params,
     }
     const subject = extraHeaders?.['x-sophia-graph-generation'] ? this.options.auth.userId() : undefined
-    const send = () => this.requestJson('POST', url, request, extraHeaders, subject)
+    const send = () => this.requestJson('POST', url, request, extraHeaders, subject, name)
     let rawResponse = await send()
     for (let activationRound = 0; ; activationRound += 1) {
       const activation = activationEnvelope(rawResponse)
@@ -1143,8 +1144,22 @@ export class GatewayTransport {
     }
   }
 
-  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>, subject?: string): Promise<unknown> {
+  private async requestJson(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    body?: unknown,
+    extraHeaders?: Readonly<Record<string, string>>,
+    subject?: string,
+    tool?: string,
+  ): Promise<unknown> {
     await this.options.auth.whenReady()
+    const departure = pageReadDuringExit(tool)
+    if (departure) {
+      const account = this.options.auth.userId()
+      if (!await departure || this.options.auth.userId() !== account) {
+        throw new DOMException('The page or account changed before the read.', 'AbortError')
+      }
+    }
     if (subject !== undefined && subject !== this.options.auth.userId()) throw new Error('The account changed during the request.')
     const token = this.options.auth.token()
     if (!token) throw new Error(`Gateway ${method} ${url}: authentication token is unavailable`)
