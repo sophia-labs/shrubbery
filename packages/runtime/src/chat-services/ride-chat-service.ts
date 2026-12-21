@@ -84,6 +84,9 @@ const LONG_POLL_MS = 25_000
 /** How long a turn waits for its event stream to open before it sends anyway. */
 const WATCH_READY_MS = 3_000
 const MAX_STREAM_RETRIES = 3
+// WebKit can close a stream several tasks before it hides the departing
+// page. Give a passive follow a chance to stop before reopening its room.
+const FOLLOW_RECONNECT_MS = 300
 /** A followed conversation whose watch failed is watched again after this long, twice as long each time it fails again (at most a minute). */
 const FOLLOW_RETRY_MS = 5_000
 const FOLLOW_RETRY_MAX_MS = 60_000
@@ -674,6 +677,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     sessionId: string,
     since: number,
     signal: AbortSignal,
+    purpose: 'follow' | 'turn',
   ): { ready: Promise<void>; frames: AsyncIterable<RideFrame | { kind: 'reconnected' }>; sent(): void } {
     const frames = channel<RideFrame | { kind: 'reconnected' }>()
     // The command went out before this watch was open: the first stream may join a step midway.
@@ -730,6 +734,11 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
           } catch {
             if (signal.aborted) break
             streamFailures += 1
+          }
+          if (purpose === 'follow' && !signal.aborted) {
+            // The loop checks for an aborted watch again before either
+            // a stream or a long poll. A 501 above still downgrades now.
+            await new Promise(resolve => setTimeout(resolve, FOLLOW_RECONNECT_MS))
           }
           continue
         }
@@ -987,7 +996,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       await summaryOf(sessionId)
       if (controller.signal.aborted) return
       cursor ??= summaries.get(sessionId)?.cursor ?? 0
-      const watch = startWatch(sessionId, cursor, controller.signal)
+      const watch = startWatch(sessionId, cursor, controller.signal, 'follow')
       for await (const frame of watch.frames) {
         if (frame.kind !== 'event') continue
         if (frame.event.type === 'watch.failed') break
@@ -1088,7 +1097,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       await claim(sessionId, 'submit')
       // Watch first, then send: every delta of the reply is then on the stream.
       const stop = new AbortController()
-      const watching = startWatch(sessionId, summaries.get(sessionId)?.cursor ?? 0, stop.signal)
+      const watching = startWatch(sessionId, summaries.get(sessionId)?.cursor ?? 0, stop.signal, 'turn')
       await Promise.race([watching.ready, new Promise(resolve => setTimeout(resolve, WATCH_READY_MS))])
       watching.sent()
       let accepted: CommandView
@@ -1183,6 +1192,10 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     },
 
     async hydrateSession(id: string): Promise<HydratedSession> {
+      // A turn seeds the projector from this read, then folds its event
+      // stream over that base. The stream can finish during the GET. Keep
+      // the boundary from the start of the read so the reply appears once.
+      const pending = inFlight.get(id)
       const graph = summaries.get(id)?.graphId ?? graphOrThrow()
       let frame: Record<string, unknown>
       try {
@@ -1200,7 +1213,6 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       const commands = Array.isArray(value.commands) ? (value.commands as Record<string, unknown>[]) : []
       // While this page's turn is under way, its reply is the stream's: the record is read up to the person's
       // message (once pi has taken it), never ahead of what the stream is about to say.
-      const pending = inFlight.get(id)
       const taken = pending && commands.some(record => record.commandId === pending.commandId && !['accepted', 'queued'].includes(String(record.status)))
       if (pending && taken) {
         let at = transcript.length - 1

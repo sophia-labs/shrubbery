@@ -427,7 +427,8 @@ export class RideSim {
         }
         session.listeners.add(write)
         for (const event of session.events) write(event)
-        req.on('close', () => session.listeners.delete(write))
+        // The request body can already be complete. Follow the lifetime of the event stream.
+        res.once('close', () => session.listeners.delete(write))
         return
       }
       const waitMs = Number(url.searchParams.get('waitMs') ?? '0')

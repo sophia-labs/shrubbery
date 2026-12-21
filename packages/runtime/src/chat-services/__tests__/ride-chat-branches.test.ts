@@ -200,6 +200,50 @@ describe('Duplicate', () => {
   })
 })
 
+describe('following across a network interruption', () => {
+  async function interruptFirstWatch(id: string, svc: ReturnType<typeof browser>, onRecord = () => {}) {
+    // Wait for the real event stream headers so this exercises a closed
+    // stream, not the immediate fallback for a non-streaming front.
+    const first = new Promise<import('node:http').ServerResponse>(resolve => {
+      sim.server.once('request', (_req, response) => resolve(response))
+    })
+    const stop = svc.followSession(id, change => { if (change === 'record') onRecord() })
+    const response = await first
+    await until(() => response.headersSent, 'the first event stream')
+    expect(sim.sessions.get(id)!.listeners.size).toBe(1)
+    response.end()
+    return stop
+  }
+
+  it('lets a departing page stop a dropped follow before the next connection', async () => {
+    const svc = browser()
+    const { id } = await svc.createSession({ title: null })
+    const stop = await interruptFirstWatch(id, svc)
+    // On WebKit the stream can fail before the page is hidden.
+    await new Promise(resolve => setTimeout(resolve, 75))
+    stop()
+    await new Promise(resolve => setTimeout(resolve, 450))
+    expect(front.forwarded.filter(r => r.path === '/sessions/' + id + '/events')).toHaveLength(1)
+    expect(sim.sessions.get(id)!.listeners.size).toBe(0)
+  })
+
+  it('reconnects the same follow after the proxy drops a visible page', async () => {
+    const svc = browser()
+    const { id } = await svc.createSession({ title: null })
+    let records = 0
+    const stop = await interruptFirstWatch(id, svc, () => { records++ })
+    try {
+      await until(() => front.forwarded.filter(r => r.path === '/sessions/' + id + '/events').length === 2 &&
+        sim.sessions.get(id)!.listeners.size === 1, 'stream to reconnect')
+      const second = browser()
+      await second.renameSession(id, 'Another edition')
+      await until(() => records === 1, 'the name from the other browser')
+      await second.deleteSession(id)
+      await until(() => sim.trash.get(id)?.listeners.size === 0, 'the connection to end')
+    } finally { stop() }
+  })
+})
+
 describe('the conversation’s document in the workspace', () => {
   it('tells the shell when vehicle-host wrote it, so the tree shows it without a reload', async () => {
     const changed: string[] = []

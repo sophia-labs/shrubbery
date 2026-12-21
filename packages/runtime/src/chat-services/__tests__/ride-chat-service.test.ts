@@ -184,6 +184,38 @@ describe('the ride chat through gardend', () => {
     expect(sim.commandsOf('steer')[0]?.body).toMatchObject({ op: 'steer', text: 'Only the power-related parts, please.' })
   })
 
+  it('keeps the stream as the only source of a reply completed during the initial read', async () => {
+    let url = ''
+    let release!: () => void
+    const wait = new Promise<void>(resolve => { release = resolve })
+    const svc = makeRideChatService({
+      baseUrl: front.vehicleBase,
+      graphId: () => GRAPH,
+      token: () => front.key,
+      role: () => 'owner',
+      storage,
+      // Delay one real GET until the stream has delivered the whole reply.
+      fetch: async (input, init) => {
+        if (String(input) === url && init?.method === 'GET') await wait
+        return fetch(input, init)
+      },
+    })
+    const { id } = await svc.createSession({ title: null })
+    sim.scripts.push([{ kind: 'hold' }, { kind: 'say', text: 'From the second edition.' }])
+    const turn = await svc.startTurn(id, 'Which reading?')
+    await sim.held()
+    url = front.vehicleBase + '/g/' + GRAPH + '/sessions/' + id
+    const base = svc.hydrateSession(id)
+    sim.go()
+    try {
+      expect((await turn.done).state).toBe('completed')
+    } finally { release() }
+    const messages = (await base).messages
+    expect(messages.map(m => m.content)).toEqual(['Which reading?'])
+    const reloaded = await svc.hydrateSession(id)
+    expect(reloaded.messages.map(m => m.content)).toEqual(['Which reading?', 'From the second edition.'])
+  })
+
   it('stops the reply', async () => {
     const svc = service()
     const store = storeOf(svc)
@@ -200,7 +232,15 @@ describe('the ride chat through gardend', () => {
     expect(reply?.content).toBe('Reading.')
     expect(reply?.isStreaming).toBe(false)
     expect(store.getState().sendState).toBe('ready')
-    expect(sim.sessions.get(id)?.events.at(-1)).toMatchObject({ type: 'run.settled', payload: { aborted: true } })
+    // The document mirror is asynchronous. A slow browser may see both
+    // events by the time the abort reaches its store.
+    const events = sim.sessions.get(id)!.events
+    await until(() => events.at(-1)?.type === 'mirror.written', 'the stopped reply to reach its document')
+    expect(events.slice(-2)).toMatchObject([
+      { type: 'run.settled', payload: { aborted: true } },
+      { type: 'mirror.written', payload: { documentId: 'sophia-conversation-' + id } },
+    ])
+    expect(events.filter(event => event.type === 'run.settled')).toHaveLength(1)
   })
 
   it('lists the person\'s own conversations, and a reload finds the conversation and drives it again', async () => {
