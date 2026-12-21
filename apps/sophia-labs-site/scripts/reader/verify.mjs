@@ -102,6 +102,17 @@ async function compare(file) {
     await act('run')
     await page.locator('#results tbody tr').first().waitFor()
     assert.equal(await page.locator('#results tbody tr').count(), 4)
+    // These plain strings straddle the storage cutoff. A filter on their
+    // effective boolean value must retain both nonempty titles.
+    await page.locator('#query').fill(
+      'SELECT ?title WHERE { VALUES ?title { "" "Music" "The Birth of Tragedy" } FILTER(?title) } ORDER BY ?title',
+    )
+    await act('run')
+    await page.locator('#results tbody td').filter({ hasText: 'Music' }).waitFor()
+    const titles = await page.locator('#results tbody td').evaluateAll(cells =>
+      cells.map(cell => cell.firstChild?.nodeValue?.trim())
+    )
+    assert.deepEqual(titles, ['Music', 'The Birth of Tragedy'])
     // A second execution would mint new identifiers. Visit a short final page
     // and walk back in the same observation, both at /try/ and in the ZIP.
     await page.locator('#query').fill(

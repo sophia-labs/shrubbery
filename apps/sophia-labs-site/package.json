@@ -26,7 +26,7 @@
     "@types/node": "^22.7.4",
     "cytoscape": "3.34.0",
     "fflate": "^0.8.2",
-    "oxigraph": "0.5.9",
+    "oxigraph": "0.5.11",
     "happy-dom": "^15.0.0",
     "playwright": "^1.48.0",
     "tsx": "^4.19.0",

@@ -112,7 +112,8 @@ try {
   // Same question, two scopes. The default graph has no named statements.
   await live.locator('button[data-act=view][data-id=query]').first().click()
   const anyNamed = 'ASK { GRAPH <urn:example:register:one> { ?s ?p ?o } }'
-  const privateDraft = 'ASK { <urn:unnamed> <urn:mark> "Only in the default graph" } # private draft'
+  // The nonempty literal is longer than the 15-byte inline representation.
+  const privateDraft = 'ASK { <urn:unnamed> <urn:mark> ?title FILTER(?title) } # private draft'
   await live.locator('#query').fill(anyNamed)
   const sent: string[] = []
   live.on('request', request => {

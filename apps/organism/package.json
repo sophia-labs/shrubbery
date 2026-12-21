@@ -127,7 +127,7 @@
     "lowlight": "3.3.0",
     "mammoth": "1.12.3",
     "marked": "^14.0.0",
-    "oxigraph": "0.5.9",
+    "oxigraph": "0.5.11",
     "pdfjs-dist": "^5.7.284",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "y-websocket": "^2.0.4",

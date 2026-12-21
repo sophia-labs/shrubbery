@@ -42,3 +42,20 @@ describe('Checking local query forms against the installed RDF index', () => {
     ], Store).size).toBe(0)
   })
 })
+
+it('uses emptiness to filter strings on either side of the 15 byte boundary', () => {
+  const values = ['', ' ', 'a'.repeat(15), 'a'.repeat(16), 'Die Geburt der Tragödie', '東京にある図書館']
+  const store = new Store()
+  store.load(values.map((v, i) => '<urn:s' + i + '> <urn:title> ' + JSON.stringify(v) + ' <urn:g> .\n').join(''),
+    { format: 'application/n-quads' })
+  for (const expr of ['?title', 'STRLEN(?title)>0', '?title && true', 'false || ?title']) {
+    const result = store.query(
+      'SELECT ?s WHERE { GRAPH ?g { ?s <urn:title> ?title } FILTER(' + expr + ') } ORDER BY ?s',
+      { results_format: 'application/sparql-results+json' },
+    )
+    const rows = JSON.parse(String(result)).results.bindings
+    expect(rows.map((row: { s: { value: string } }) => row.s.value)).toEqual(
+      values.slice(1).map((_, i) => 'urn:s' + (i + 1)),
+    )
+  }
+})

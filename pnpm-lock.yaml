@@ -440,8 +440,8 @@ importers:
         specifier: ^14.0.0
         version: 14.1.4
       oxigraph:
-        specifier: 0.5.9
-        version: 0.5.9
+        specifier: 0.5.11
+        version: 0.5.11
       pdfjs-dist:
         specifier: ^5.7.284
         version: 5.7.284
@@ -708,8 +708,8 @@ importers:
         specifier: ^15.0.0
         version: 15.11.7
       oxigraph:
-        specifier: 0.5.9
-        version: 0.5.9
+        specifier: 0.5.11
+        version: 0.5.11
       playwright:
         specifier: ^1.48.0
         version: 1.61.0
@@ -987,8 +987,8 @@ importers:
         specifier: ^22.7.4
         version: 22.19.21
       oxigraph:
-        specifier: 0.5.9
-        version: 0.5.9
+        specifier: 0.5.11
+        version: 0.5.11
       tsx:
         specifier: ^4.19.0
         version: 4.22.4
@@ -1349,8 +1349,8 @@ importers:
         specifier: ^15.0.0
         version: 15.11.7
       oxigraph:
-        specifier: 0.5.9
-        version: 0.5.9
+        specifier: 0.5.11
+        version: 0.5.11
       typescript:
         specifier: ^5.4.5
         version: 5.9.3
@@ -1396,8 +1396,8 @@ importers:
         specifier: ^22.7.4
         version: 22.19.21
       oxigraph:
-        specifier: 0.5.9
-        version: 0.5.9
+        specifier: 0.5.11
+        version: 0.5.11
       typescript:
         specifier: ^5.4.5
         version: 5.9.3
@@ -6038,8 +6038,8 @@ packages:
     resolution: {integrity: sha512-B5JU3cabzk8c67mRRd3ECmROafjYMXbuzlwtqdM8IbS8ktlTix8aFGb2bAGKrSRIlnfKwovGUUr72JUPyOb6kQ==}
     engines: {node: '>=0.10.0'}
 
-  oxigraph@0.5.9:
-    resolution: {integrity: sha512-Oyxo/NE9imMvTPcK/TkQmAPALnJOns0XBk/r90SjnWg1fwBPSSZaNlVQ8YDKqeXHD2QISe1FfIVQtbgpKulqCQ==}
+  oxigraph@0.5.11:
+    resolution: {integrity: sha512-zKdgmp1tsrutGzC1lCCywwZRPpLJKaJnKSDWoY2hIhMiwiCRRXNN1DU7WUyTInBvgPKT8Y5N+RgwTL8qKXpLng==}
 
   p-limit@2.3.0:
     resolution: {integrity: sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==}
@@ -12431,7 +12431,7 @@ snapshots:
 
   os-homedir@1.0.2: {}
 
-  oxigraph@0.5.9: {}
+  oxigraph@0.5.11: {}
 
   p-limit@2.3.0:
     dependencies:
