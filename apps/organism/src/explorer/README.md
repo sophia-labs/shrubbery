@@ -341,8 +341,10 @@ labels the range. Its files contain no continuation tokens.
 
 **Why does SPARQL say 1 when the file says 001?** These can denote
 the same integer while remaining [distinct RDF literals](https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal).
-The file reader retains their parsed spellings. The index used for
-queries can normalize them. On small local RDF inputs Explorer tests
+The file reader retains their parsed spellings. With the Gardend browser
+engine, filtering by numeric equality finds both. A direct term match
+or a filter on `STR` can distinguish them, including in a citation.
+Some other indexes normalize typed values. On small local RDF inputs Explorer tests
 typed values against the installed index in this tab. Larger checks wait
 for **Check spellings**. This also checks a typed object inside a triple
 term. **Inspect affected statements** identifies the original graph and
@@ -352,11 +354,22 @@ two statements, the query stops. Kept answers record known spelling
 changes or a pending check. Live queries only see the terms the server
 still has. Keep the original files.
 
-For local files, the worker can retain one result up to 4,194,304 UTF-16
-units. It sends the first page, then packs the bindings into groups of 100.
-Each turn parses just one group. A query that creates fresh IDs therefore
-shows the same IDs on a return visit. For larger results, narrow the
-query. Switching views releases the worker.
+On a narrow screen each result with three or more columns stacks its
+values beside their variable names. Choose **Compare in columns** to
+read down a column. Neither action sends a request.
+
+For a local answer of at least three pages, type a **Page** number and
+press Enter to jump there. The worker visits that group of 100 bindings
+directly. A query that creates fresh IDs shows the same IDs on a return
+visit. Only the visible page goes into a kept answer. Switching views
+releases the worker.
+
+The Gardend build retains one answer with a 16 MiB payload budget.
+It compresses later pages separately when that saves space. A result
+that exceeds the retention, expanded-size or block limit shows the first
+page and a total when possible. Narrow the query to inspect more rows.
+Ordinary builds with the published RDF/JS package instead retain a result
+up to 4,194,304 UTF-16 units. Both paths run in a dedicated worker.
 
 Add `FROM NAMED` clauses before WHERE to restrict both the reporting
 and the asserting graphs in a query.
@@ -489,6 +502,21 @@ on version 1, which release supports that claim and how a colleague could
 check it. Then ask them to distinguish two readings of a text. Record the
 first wrong turn, any confusion between a sample and a full graph, and
 whether they can return to a finding without repeating the search.
+
+## Selecting the browser engine
+
+Build Gardend with `scripts/buildbox browser` and set `GARDEND_BROWSER_DIR`
+to the absolute directory it prints before running the web build. The
+same input builds the static reader and offline ZIP. The plugin checks
+the module bytes and emits `try/NOTICE.txt`. Changing the worker leaves
+the editor's independent RDF/JS API available for the offline overlay.
+In the Explorer worker, the Gardend distribution uses the server's
+named-graph algebra and default-graph merge, including deduplication of
+a ground triple present in two FROM sources. The disposable index
+also keeps distinct source spellings. The server uses its existing
+storage format. A developer build without
+that variable uses the published package, whose multi-FROM answers can
+contain duplicates. Use the Gardend release for comparisons.
 
 ## Verification
 

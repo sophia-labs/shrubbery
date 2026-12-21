@@ -1,3 +1,4 @@
+import { randomUUID, sha256Digest } from '@shrubbery/nucleus/web-crypto'
 import type { Dataset, Value } from './source.js'
 import { quartos } from './quartos.js'
 
@@ -312,7 +313,7 @@ export function coreProjection(dataset: Dataset): Dataset {
 export function importCollection(
   input: string,
   format: 'json' | 'tsv' | 'csv',
-  localKey: string = crypto.randomUUID(),
+  localKey: string = randomUUID(),
 ): Dataset {
   const text = input.replace(/^\uFEFF/, '')
   const base = 'urn:sophia:collection:' + localKey
@@ -350,7 +351,7 @@ export async function transcriptions(pair: [Transcription, Transcription]) {
       doi: '',
     }
   })
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(records)))
+  const digest = await sha256Digest(new TextEncoder().encode(JSON.stringify(records)))
   const key = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
   const dataset = project(records, 'Pasted passages', 'urn:sophia:transcriptions:' + key)
   dataset.collection!.pasted = true

@@ -48,6 +48,10 @@ try {
   assert.deepEqual(offline.entries[0].quads, notebook.entries[0].quads)
   assert.deepEqual(offline.entries[0].references, notebook.entries[0].references)
   await reopen(notebook)
+  if (process.env.GARDEND_BROWSER_DIR) {
+    await sharedEvidence(false)
+    await sharedEvidence(true)
+  }
   console.log(engine.name(), 'static and offline results agree, saved evidence reopens offline')
 } finally {
   await browser?.close()
@@ -56,6 +60,7 @@ try {
 
 async function session(file, use) {
   const blocked = []
+  const engines = []
   const context = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce' })
   try {
     // WebKit rejects even the initial file: navigation in offline mode.
@@ -74,6 +79,7 @@ async function session(file, use) {
       if (!file && request.method() === 'GET' && url.origin === origin) {
         if (url.pathname === '/try/') return route.fulfill({ body: html, contentType: 'text/html; charset=utf-8',
           headers: { 'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer' } })
+        if (url.pathname.endsWith('.wasm')) engines.push(url.pathname)
         if (assets.has(url.pathname) && !url.search) return route.fulfill({
           path: resolve(dist, '.' + url.pathname),
           contentType: url.pathname.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
@@ -92,6 +98,8 @@ async function session(file, use) {
     }
     const result = await use(page, file ? local : origin + '/try/', act, download)
     assert.deepEqual(blocked, [])
+    if (!file && process.env.GARDEND_BROWSER_DIR)
+      assert.deepEqual(engines, modules, 'Fetch the engine once across separate workers')
     return result
   } finally {
     await context.close()
@@ -126,7 +134,7 @@ async function compare(file) {
     await act('run')
     await page.locator('#results tbody td').filter({ hasText: 'Music' }).waitFor()
     const titles = await page.locator('#results tbody td').evaluateAll(cells =>
-      cells.map(cell => cell.firstChild?.nodeValue?.trim())
+      cells.map(cell => cell.querySelector('div')?.firstChild?.nodeValue?.trim())
     )
     assert.deepEqual(titles, ['Music', 'The Birth of Tragedy'])
     // A second execution would mint new identifiers. Visit a short final page
@@ -154,7 +162,101 @@ async function compare(file) {
     for (const id of identifiers) assert.match(id, /^urn:uuid:/)
     assert.deepEqual(await turn('Previous page', '101–200'), middle)
     assert.deepEqual(await turn('Previous page', '1–100'), first)
+    const target = page.locator('#pageNumber')
+    await target.fill('3')
+    assert.deepEqual(await turn('Go', '201–204'), last)
+    await target.fill('1')
+    await target.press('Enter')
+    await page.locator('#pageRange').filter({ hasText: '1–100 of 204' }).waitFor()
+    assert.deepEqual(await page.locator('#results tbody td').allTextContents(), first)
+    await page.setViewportSize({ width: 320, height: 780 })
+    await page.locator('#query').fill('SELECT ?leaf ?s ?p ?o WHERE { GRAPH ?leaf { ?s ?p ?o } }')
+    await act('run')
+    const choice = page.getByRole('checkbox', { name: 'Compare in columns' })
+    await choice.waitFor()
+    const actions = page.locator('#results .answer-actions button')
+    const boxes = await actions.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()))
+    assert.equal(boxes.length, 2)
+    assert.ok(boxes[1].top - boxes[0].bottom >= 8 || boxes[1].left - boxes[0].right >= 8,
+      'On a phone, keep the graph and notebook actions separate')
+    const bindings = page.locator('#results .bindings')
+    const width = () => bindings.evaluate(el => el.scrollWidth - el.clientWidth)
+    const sample = page.locator('#results tbody tr').first()
+    const terms = await sample.locator('td').allTextContents()
+    assert.equal(terms.length, 4)
+    assert.equal(await width(), 0)
+    assert.equal(await sample.locator('td').last().getAttribute('data-var'), '?o')
+    const layout = () => sample.locator('td').evaluateAll(cells => cells.map(cell => getComputedStyle(cell).display))
+    assert.deepEqual(await layout(), Array(4).fill('grid'))
+    await choice.check()
+    assert.deepEqual(await layout(), Array(4).fill('table-cell'))
+    assert.deepEqual(await sample.locator('td').allTextContents(), terms)
+    await choice.uncheck()
+    assert.deepEqual(await layout(), Array(4).fill('grid'))
+    assert.equal(await width(), 0)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    if (process.env.GARDEND_BROWSER_DIR) {
+      // The immediate condition can see ?left. Its nested counterpart cannot.
+      for (const [body, match] of [['{ VALUES ?v { 1 } FILTER (?left = 1) }', 'false'],
+                                   ['VALUES ?v { 1 } FILTER (?left = 1)', 'true']]) {
+        await page.locator('#query').fill(
+          'SELECT (BOUND(?v) AS ?bound) WHERE { VALUES ?left { 1 } OPTIONAL { ' + body + ' } }')
+        await act('run')
+        await page.locator('#results tbody td').filter({ hasText: match }).waitFor()
+      }
+    }
     return copy
+  })
+}
+
+// One statement in four sources. Merging the sources, listing their
+// assertions and repeating one pattern have three different answers.
+async function sharedEvidence(file) {
+  await session(file, async (page, url, act) => {
+    await page.goto(url)
+    const names = ['a', 'b', 'c', 'd'].map(x => '<urn:source:' + x + '>')
+    const shared = '<urn:play> <urn:hasRole> <urn:messenger>'
+    const text = names.map(name => shared + ' ' + name + ' .').join('\n')
+    await page.locator('#file').setInputFiles({
+      name: 'four.nq', mimeType: 'application/n-quads', buffer: Buffer.from(text),
+    })
+    await page.locator('#relfilter').waitFor()
+    await page.locator('[data-act="view"][data-id="query"]:visible').first().click()
+    const sources = names.map(name => 'FROM ' + name).join(' ')
+    const triple = '?s ?p ?o'
+    for (const [from, body, count] of [
+      [sources, triple, 1],
+      ['', 'GRAPH ?g { ' + triple + ' }', 4],
+      [sources, '{ ' + triple + ' } UNION { ' + triple + ' }', 2],
+    ]) {
+      await page.locator('#query').fill('SELECT ?s ?p ?o ' + from + ' WHERE { ' + body + ' }')
+      await act('run')
+      const table = page.locator('#results tbody')
+      await table.waitFor()
+      assert.equal(await table.locator('tr').count(), count, body)
+    }
+    // A new file reuses the code but must import into an empty index.
+    // Neither equal numeric values nor a citation can erase the spelling.
+    await act('home')
+    const leaf = n => '<urn:copy> <urn:leaf> "' + n + '"^^<http://www.w3.org/2001/XMLSchema#integer>'
+    const source = [leaf('001'), leaf('1'), '<urn:r> <urn:quotes> <<( ' + leaf('001') + ' )>>']
+      .map(term => term + ' <urn:register> .').join('\n')
+    await page.locator('#file').setInputFiles({
+      name: 'register.nq', mimeType: 'application/n-quads', buffer: Buffer.from(source),
+    })
+    await page.locator('#scope').filter({ hasText: '3 statements' }).waitFor({ state: 'attached' })
+    await page.locator('[data-act="view"][data-id="query"]:visible').first().click()
+    for (const [body, labels] of [
+      ['<urn:copy> <urn:leaf> ?n FILTER (?n = 1)', ['001', '1']],
+      ['?r <urn:quotes> <<( ?s ?p ?n )>>', ['001']],
+      ['?s <urn:leaf> ?n FILTER (sameTerm(?n, 1))', ['1']],
+    ]) {
+      await page.locator('#query').fill('SELECT (STR(?n) AS ?label) { GRAPH ?g { ' + body + ' } }')
+      await act('run')
+      await page.locator('#results tbody').waitFor()
+      const cells = await page.locator('#results tbody td').allInnerTexts()
+      assert.deepEqual(cells.map(x => x.trim().split(/\s+/)[0]).sort(), labels, body)
+    }
   })
 }
 

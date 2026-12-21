@@ -1792,6 +1792,7 @@ export function showWorkspace(app, data, options) {
     // Navigation, timeout, failure and Stop discard it. Never cache live answers across visits.
     let localIndex = null
     let observed = null
+    let compareColumns = false
     const recent = new RecentAnswers()
     function finish(release = true, reset = true) {
       clearTimeout(runTimer)
@@ -1809,7 +1810,8 @@ export function showWorkspace(app, data, options) {
       if (!observed || !$('queryEdited')) return
       const edited = observed.text !== $('query').value
       $('queryEdited').hidden = !edited
-      for (const button of $('results').querySelectorAll('[data-act=answerPage]')) button.disabled = edited
+      for (const control of $('results').querySelectorAll('[data-act=answerPage], #goToPage input, #goToPage button'))
+        control.disabled = edited
     }
     function keepAnswer() {
       if (!observed) return
@@ -1853,10 +1855,11 @@ export function showWorkspace(app, data, options) {
       const kept =
         '<p class="caption" id="queryEdited" hidden>The editor has changed. ' +
         (notebook ? 'Both exports use the query that produced this answer.' : 'Keep saves the previous query with the answer below.') +
-        ' ' + btn('restoreRun', 0, 'Restore query', 'plain') + '</p>' + btn('keepAnswer', 0, 'Keep query and answer', 'plain') +
+        ' ' + btn('restoreRun', 0, 'Restore query', 'plain') + '</p>' +
+        '<div class="row wrap answer-actions">' + btn('keepAnswer', 0, 'Keep query and answer', 'plain') +
         (notebook ? btn('jupyter', 0, 'Download for Jupyter', 'plain', 'Save the query and workspace address in a Python notebook. No credentials or results are included.') : '')
       if ('boolean' in answer) {
-        results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong> · ' +
+        results.innerHTML = kept + '</div><p><strong>' + h(String(answer.boolean)) + '</strong> · ' +
           queryLabel() + '</p>'
         noticeEdit()
         return
@@ -1874,13 +1877,17 @@ export function showWorkspace(app, data, options) {
       ).slice(0, 15)
       const previous = inTab ? start > 0 && !!localIndex : recent.previous
       const next = inTab ? !!data.more && !!localIndex : recent.next || !!data.cursor
+      const pages = inTab && (previous || next) ? Math.ceil(total / 100) : 0
+      const jump = pages > 2
+        ? '<form id="goToPage"><label>Page <input type="number" id="pageNumber" inputmode="numeric" ' +
+          'min="1" required max="' + pages + '" value="' + (start / 100 + 1) + '" /></label> of ' +
+          num(pages) + '<button class="plain" type="submit">Go</button></form>'
+        : ''
       const count = start || previous || next
         ? 'Rows ' + num(start + 1) + '–' + num(start + rows.length) + (total != null ? ' of ' + num(total) : '')
         : rows.length + (data.truncated ? ' displayed' : ' of ' + num(total)) + ' rows'
       results.innerHTML =
         kept +
-        (data.truncated && !next ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
-        (inTab && !next && start + rows.length < total ? empty('This result is too large to keep for paging. Narrow the query.') : '') +
         (latestQuery.length
           ? btn(
               'plotQuery',
@@ -1891,16 +1898,26 @@ export function showWorkspace(app, data, options) {
               'primary',
             )
           : '') +
+        '</div>' +
+        (data.truncated && !next ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
+        (inTab && !next && start + rows.length < total ? empty('This result is too large to keep for paging. Narrow the query.') : '') +
         '<div class="row wrap answer-pages"><span id="pageRange" tabindex="-1">' + count +
         ' · ' + queryLabel() + '</span>' +
         (previous ? btn('answerPage', -1, 'Previous page', 'plain') : '') +
         (next ? btn('answerPage', 1, 'Next page', 'plain') : '') +
-        '</div><div class="scroll"><table><thead><tr>' +
-        cols.map((c) => '<th>' + h(c) + '</th>').join('') +
-        '</tr></thead><tbody>' +
-        rows
-          .map((row) => '<tr>' + cols.map((c) => '<td>' + answerCell(row[c]) + '</td>').join('') + '</tr>')
-          .join('') +
+        jump + '</div>' +
+        (cols.length > 2 && rows.length
+          ? '<label class="compare-columns"><input id="compareColumns" type="checkbox"' +
+            (compareColumns ? ' checked' : '') + '> Compare in columns</label>'
+          : '') +
+        '<div class="scroll bindings' + (compareColumns ? '' : ' by-row') + '">' +
+        '<table role="table"><thead role="rowgroup"><tr role="row">' +
+        cols.map(c => '<th role="columnheader" scope="col">' + h(c) + '</th>').join('') +
+        '</tr></thead><tbody role="rowgroup">' +
+        rows.map((row, i) =>
+          '<tr role="row" data-row="Row ' + num(start + i + 1) + '">' +
+          cols.map(c => '<td role="cell" data-var="?' + h(c) + '"><div>' + answerCell(row[c]) + '</div></td>').join('') +
+          '</tr>').join('') +
         '</tbody></table></div>'
       noticeEdit()
       if (message) {
@@ -1910,7 +1927,19 @@ export function showWorkspace(app, data, options) {
       }
       if (start || message || recent.next) $('pageRange')?.focus({ preventScroll: true })
     }
-    function run(direction = 0) {
+    // Only a retained, immutable answer has a known last page and can
+    // move directly to a distant block without evaluating the query again.
+    listen('submit', (event) => {
+      if (event.target.id !== 'goToPage') return
+      event.preventDefault()
+      if (!inTab || !localIndex || !observed || job) return
+      const number = $('pageNumber').valueAsNumber
+      if (!Number.isSafeInteger(number) || number < 1 || number > Math.ceil(observed.data.total / 100)) return
+      const target = (number - 1) * 100
+      if (target !== observed.start) run(1, target)
+      else $('pageRange').focus()
+    })
+    function run(direction = 0, jumpStart) {
       const results = $('results')
       if (job) {
         if (direction) return
@@ -1929,8 +1958,8 @@ export function showWorkspace(app, data, options) {
       const prior = direction ? observed : null
       const cursor = prior?.data.cursor
       if (prior && (inTab ? !localIndex : !cursor || direction < 0)) return
-      const start = !prior ? 0 : direction > 0
-        ? prior.start + prior.data.answer.results.bindings.length : Math.max(0, prior.start - 100)
+      const start = !prior ? 0 : jumpStart ?? (direction > 0
+        ? prior.start + prior.data.answer.results.bindings.length : Math.max(0, prior.start - 100))
       if (!prior) finish(false)
       results.innerHTML =
         '<p>Querying ' + queryLabel() + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
@@ -3324,6 +3353,10 @@ export function showWorkspace(app, data, options) {
       visit(q ? { view: 'catalog', q, filter: ['search'] } : { view: 'explore' }, state.filter?.[0] === 'search')
     }
     listen('change', (e) => {
+      if (e.target.id === 'compareColumns') {
+        compareColumns = e.target.checked
+        $('results').querySelector('.bindings')?.classList.toggle('by-row', !compareColumns)
+      }
       if (e.target.id === 'via') requestRoute({ via: e.target.value })
       if (e.target.id === 'direction') requestRoute({ forward: e.target.value === 'forward' })
     })

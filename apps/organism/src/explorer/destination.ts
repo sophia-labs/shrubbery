@@ -1,3 +1,4 @@
+import { randomUUID } from '@shrubbery/nucleus/web-crypto'
 import { evidenceBlocks } from './query-record.js'
 import type { NotebookWorkspace } from '../cell/notebook-links.js'
 import type { Caller } from './source.js'
@@ -49,7 +50,7 @@ export function gardenDestination(caller: Caller, workspace: NotebookWorkspace):
       if (!workspace.writable || !workspace.isCurrent())
         throw Error('The account or workspace changed. Keep a file and reopen Explorer.')
       if (pending) throw Error('A document is already being created.')
-      const documentId = 'note-' + crypto.randomUUID()
+      const documentId = 'note-' + randomUUID()
       const content = documentBlocks(entries).map(({ text, heading, code }, i) => ({
         type: code ? 'codeBlock' : heading ? 'heading' : 'paragraph',
         attrs: {

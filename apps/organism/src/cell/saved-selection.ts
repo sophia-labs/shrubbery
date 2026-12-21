@@ -3,6 +3,7 @@
  * A reading copy has no association with the write queue or the live
  * document cache. The sole consumer is the transport-free file reader.
  */
+import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
 import { savedSample } from '../explorer/loaded-selection.js'
 
 export interface SelectionScope {
@@ -39,7 +40,7 @@ async function checksum(key: string, count: number, savedAt: number, data: strin
   const input = new Uint8Array(bytes.length + header.length)
   input.set(header)
   input.set(bytes, header.length)
-  const digest = await crypto.subtle.digest('SHA-256', input)
+  const digest = await sha256Digest(input)
   return Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join('')
 }
 

@@ -1,4 +1,4 @@
-// Hosted reader and ordinary builds use the published RDF/JS bindings.
+// Builds without a Gardend distribution use the published RDF/JS bindings.
 import { Store, parse } from 'oxigraph'
 import { nt, workerValue } from './rdf-terms.ts'
 import { localGraphName } from './files.ts'

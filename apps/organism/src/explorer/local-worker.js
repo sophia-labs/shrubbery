@@ -1,21 +1,26 @@
 // A dynamic import can make the engine chunk import the worker entry
 // back for shared helpers. WebKit then installs a second handler with an
 // empty store. Keep the module graph acyclic and delay WASM until init().
+import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
 import { init, probes, parseDataset, openIndex } from './worker-oxigraph.js'
-import { pageAt, postFirst } from './local-pages.ts'
+import { postFirst, postIndex, readPage } from './local-pages.ts'
 import { savedSample } from './loaded-selection.ts'
 import { indexForms } from './index-forms.ts'
 import { combine } from './files.ts'
 import { importCollection } from './collection.ts'
-let sourceStore, retained
+import { receiveModule } from './share-module.ts'
+let sourceStore, retained, startup
 self.onmessage = async ({ data }) => {
   try {
+    if (data.modulePort) {
+      startup = receiveModule(data.modulePort)
+      return
+    }
     // Generate repeatable IRIs for tabular records, default graphs and colliding
     // graph names. No file, fingerprint or credential leaves this worker over HTTP.
     let localKey
     if (data.format) {
-      const digest = await crypto.subtle.digest(
-        'SHA-256',
+      const digest = await sha256Digest(
         new TextEncoder().encode(data.format + '\n' + data.file),
       )
       localKey = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -42,7 +47,8 @@ self.onmessage = async ({ data }) => {
       return
     }
     if (!sourceStore) {
-      await init()
+      const code = await startup
+      await init(code ? { module_or_path: code } : undefined)
       if (data.checkForms) {
         self.postMessage({ forms: indexForms(data.checkForms, probes) })
         return
@@ -65,10 +71,15 @@ self.onmessage = async ({ data }) => {
     // result in the same worker. Never re-evaluate it behind the reader.
     if (data.page != null) {
       if (!retained) throw Error('The previous result has expired. Run the query again.')
-      self.postMessage(pageAt(retained, data.page))
+      self.postMessage(readPage(retained, data.page))
       return
     }
+    retained?.free?.()
     retained = undefined
+    if (sourceStore.pages) {
+      retained = postIndex(sourceStore.pages(data.text), page => self.postMessage(page))
+      return
+    }
     const raw = sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
     retained = postFirst(raw, (page) => self.postMessage(page))
   } catch (e) {

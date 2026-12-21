@@ -32,6 +32,7 @@ if (values.gardend) {
   alias.push(
     { find: './worker-oxigraph.js', replacement: resolve(root, 'src/explorer/worker-gardend.js') },
     { find: 'gardend-browser', replacement: entry },
+    { find: './reader-module.js', replacement: resolve(values.gardend, 'gardend_browser_bg.wasm') + '?url' },
   )
 }
 const policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'; form-action 'none'"

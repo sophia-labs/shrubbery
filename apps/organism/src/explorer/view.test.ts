@@ -156,6 +156,54 @@ describe('where a workspace query runs', () => {
     return { send, stop, responses }
   }
 
+  it('jumps to an exact block without another query and pauses page changes while editing', async () => {
+    const { send, responses } = stubWorker()
+    const { app, click, close, book, liveRead } = await openStudy()
+    const block = (start: number, size: number, more: boolean) => ({
+      total: 1041, more, answer: {
+        head: { vars: ['row'] },
+        results: { bindings: Array.from({ length: size }, (_, i) => ({
+          row: { type: 'literal', value: String(start + i + 1) },
+        })) },
+      },
+    })
+    const number = () => app.querySelector<HTMLInputElement>('#pageNumber')!
+    const go = () => app.querySelector<HTMLFormElement>('#goToPage')!.requestSubmit()
+    try {
+      click('view', 'query')
+      click('queryTarget', 'loaded')
+      click('run')
+      responses[0](block(0, 100, true))
+      expect(number().max).toBe('11')
+      number().value = '12'
+      go()
+      number().value = '3.5'
+      go()
+      const editor = app.querySelector<HTMLTextAreaElement>('#query')!
+      editor.value = 'ASK {}'
+      editor.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(number().disabled).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+      click('restoreRun')
+      number().value = '11'
+      expect(number().disabled).toBe(false)
+      expect(number().checkValidity()).toBe(true)
+      expect(number().valueAsNumber).toBe(11)
+      go()
+      expect(send.mock.calls[1][0]).toEqual({ page: 1000 })
+      responses[1](block(1000, 41, false))
+      expect(number().value).toBe('11')
+      expect(app.querySelector('#results tbody td')!.textContent).toContain('1001')
+      number().value = '1'
+      go()
+      expect(send.mock.calls[2][0]).toEqual({ page: 0 })
+      responses[2](block(0, 100, true))
+      expect(number().value).toBe('1')
+      expect(book).toHaveLength(0)
+      expect(liveRead).not.toHaveBeenCalled()
+    } finally { close(); vi.unstubAllGlobals() }
+  })
+
   it('can keep a sample without a live read, query text or credentials', async () => {
     const store = vi.fn(async (_text: string, _count: number) => true)
     const { app, click, close, liveRead } = await openStudy(store)

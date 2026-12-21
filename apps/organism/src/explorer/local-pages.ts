@@ -58,3 +58,43 @@ export function pageAt({ header, blocks, total }: Pages, start: number): Page {
     throw Error('Outside the saved query result.')
   return present(header, JSON.parse(blocks[start / size]), total, start + size < total)
 }
+
+/** A single query evaluated by the Gardend browser module. Its immutable
+ * answer stays in the worker. Only the requested bindings cross into JS. */
+export interface IndexPages {
+  readonly total?: number
+  readonly length: number
+  page(n: number): string
+  free(): void
+}
+
+export function readPage(saved: IndexPages | Pages, start: number): Page {
+  if ('blocks' in saved) return pageAt(saved, start)
+  const i = start / size
+  if (!Number.isSafeInteger(start) || !Number.isInteger(i) || i < 0 || i >= saved.length)
+    throw Error('Outside the saved query result.')
+  const answer: Answer = JSON.parse(saved.page(i))
+  const total = saved.total
+  if (typeof answer.boolean === 'boolean' && total == null && saved.length === 1)
+    return { answer, total: undefined, more: false }
+  const rows = answer.results?.bindings
+  if (total == null || !Number.isSafeInteger(total) || total < 0 || !Array.isArray(rows) ||
+      rows.length !== Math.min(size, total - start) ||
+      (saved.length !== 1 && saved.length !== Math.ceil(total / size)))
+    throw Error('The local query page is incomplete. Run the query again.')
+  return present(answer, rows, total, i + 1 < saved.length)
+}
+
+/** Send or fail before retaining anything. An ASK, a small SELECT, and
+ * a first page with a count over budget all release their handles now. */
+export function postIndex(pages: IndexPages, send: (page: Page) => void): IndexPages | undefined {
+  let keep = false
+  try {
+    const first = readPage(pages, 0)
+    send(first)
+    keep = first.more
+    return keep ? pages : undefined
+  } finally {
+    if (!keep) pages.free()
+  }
+}

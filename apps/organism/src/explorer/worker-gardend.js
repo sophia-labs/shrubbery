@@ -1,4 +1,4 @@
-// Used only in the standalone build. The Web Worker owns the index.
+// Used when the build selects Gardend. The Web Worker owns the index.
 // These bindings have no HTTP, filesystem, or credential transport.
 import init, { forms, Index, parse } from 'gardend-browser'
 import { localGraphName } from './files.ts'

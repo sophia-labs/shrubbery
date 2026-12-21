@@ -19,7 +19,8 @@ async function readFile(file: File, signal: AbortSignal, alongside?: LocalInput)
   const text = await file.text()
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
-    const reader = startWorker()
+    // Plain bibliographies and tables do not need an RDF parser.
+    const reader = startWorker(!['json', 'csv', 'tsv'].includes(format))
     // Allow three more seconds per MB for a large import. Still bounded
     // to a minute and cancellable, including on a thermally limited device.
     const budgetMs = Math.min(60_000, 12_000 + Math.ceil(file.size * 0.003))

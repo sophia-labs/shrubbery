@@ -1,3 +1,4 @@
+import { randomUUID } from '@shrubbery/nucleus/web-crypto'
 import { identity, scopedValue } from './rdf-terms.js'
 import { coreProjection, limit, type SourceRecord } from './collection.js'
 import type { Dataset, Value } from './source.js'
@@ -55,7 +56,7 @@ export function combine(left: LocalInput, right: LocalInput): Dataset {
   const records: SourceRecord[] = []
   const graphs = new Map<string, number>()
   for (const [, iri] of [...first.graphs, ...second.graphs]) graphs.set(iri, (graphs.get(iri) ?? 0) + 1)
-  const key = first.localKey && second.localKey ? first.localKey + ':' + second.localKey : crypto.randomUUID()
+  const key = first.localKey && second.localKey ? first.localKey + ':' + second.localKey : randomUUID()
   const base = 'urn:sophia:comparison:' + key
   const generated = () => {
     let iri = base + ':' + (result.graphs.length + 1)
