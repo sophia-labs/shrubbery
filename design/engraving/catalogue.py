@@ -36,7 +36,7 @@ PLATES = {
 }
 # Each reduced cut has the same aspect ratio as its parent.
 SMALL = {
-    'gate': (APP / 'src/engraving/gate.webp', 462, 92),
+    'gate': (APP / 'src/engraving/gate.webp', 462, 89),
     'thread': (APP / 'src/engraving/thread.webp', 320, 91),
     'orangery': (LIB / 'orangery.webp', 410, 90),
 }
