@@ -63,7 +63,8 @@ describe('REAL INTEGRATION — Emporium vocab catalogue live-read from a current
     for (const v of vocabs) {
       expect(v.name).toBeTruthy()
       expect(v.version).toMatch(/^\d+\.\d+\.\d+$/)
-      expect(v.namespace).toMatch(/^https?:\/\//)
+      // The Flow vocabulary uses urn:sophia:flow:vocab:.
+      expect(v.namespace).toMatch(/^(?:https?:\/\/[^/\s]+|urn:[a-z0-9-]+:\S+)/i)
       expect(v.sha).toMatch(/^[0-9a-f]{64}$/) // a real content hash
       expect(v.title).toBeTruthy()
     }

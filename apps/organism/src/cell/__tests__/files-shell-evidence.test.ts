@@ -4,7 +4,7 @@
  * batched query over the light records, and hands the cards, the list rows and the status line what the reader found. Over real HTTP
  * to the CONTRACT-files server, which serves fixture records of the query's shape for the artifacts given to it.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilePaneSection } from '@shrubbery/nucleus'
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
@@ -77,7 +77,10 @@ describe('a place with datasheets', () => {
     await refresh()
     shell.openFolder(null)
     shell.options()
-    await settle()
+    await vi.waitFor(() => {
+      const nodes = shell.options()!.canvas!.nodes
+      expect(nodes.filter(n => n.evidence?.state === 'read')).toHaveLength(2)
+    }, { timeout: 3000 })
   })
 
   it('asks once for the place (its records and its lists), for its PDFs only', () => {

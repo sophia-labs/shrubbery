@@ -246,6 +246,9 @@ describe('the settings route on a top-up return', () => {
     const { host, mount } = mountReturn('success', null, { intervalMs: 10, attempts: 3 })
     expect(returnToast()?.message).toBe('Payment received. Your credits are on the way.')
     await mount.ready
+    // The loopback gateway may service only two reads in 150 ms under load.
+    // Check silence after the actual follow-up, including its UI turn.
+    await until(() => gateway.balanceReads >= 3)
     await settle(150)
     expect(resultToast('credited')).toBeNull()
     // Not knowing the balance from before, it cannot claim the credit is late.

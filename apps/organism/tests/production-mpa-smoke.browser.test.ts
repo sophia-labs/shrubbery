@@ -58,6 +58,8 @@ describe('production MPA build — both Vite entries load cleanly off a real bui
   let browser: Browser
   let baseUrl: string
 
+  // The build can take over ten minutes on a thermally throttled Mac.
+  // Keep the navigation deadlines independent of this one-time setup.
   beforeAll(async () => {
     outDir = mkdtempSync(join(tmpdir(), 'organism-mpa-build-'))
 
@@ -80,7 +82,7 @@ describe('production MPA build — both Vite entries load cleanly off a real bui
     baseUrl = `http://127.0.0.1:${address.port}`
 
     browser = await chromium.launch({ headless: true })
-  }, 180_000)
+  }, 15 * 60_000)
 
   afterAll(async () => {
     await browser?.close()
@@ -121,14 +123,18 @@ describe('production MPA build — both Vite entries load cleanly off a real bui
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
     try {
-      const response = await page.goto(`${baseUrl}/observatory.html?graph=alt-cell`, {
-        waitUntil: 'networkidle',
-        timeout: 30_000,
-      })
+      const target = baseUrl + '/?graph=alt-cell'
+      // Time the redirect itself. waitForURL otherwise waits for the
+      // whole app's load event even after the new URL has committed.
+      const [response] = await Promise.all([
+        page.goto(baseUrl + '/observatory.html?graph=alt-cell', { waitUntil: 'networkidle', timeout: 30_000 }),
+        page.waitForURL(target, { waitUntil: 'commit', timeout: 10_000 }),
+      ])
       expect(response?.ok(), 'HTTP response for /observatory.html').toBe(true)
       // The client-side redirect must land on the ROOT entry with the graph
       // param carried over — this is what keeps every old dashboard link alive.
-      await page.waitForURL(`${baseUrl}/?graph=alt-cell`, { timeout: 10_000 })
+      await page.waitForLoadState('load')
+      expect(page.url()).toBe(target)
       expect(pageErrors, 'pageerror events across the redirect').toEqual([])
     } finally {
       await page.close()
@@ -138,8 +144,13 @@ describe('production MPA build — both Vite entries load cleanly off a real bui
   it('/observatory.html without params defaults the redirect to ?graph=observatory', async () => {
     const page = await browser.newPage()
     try {
-      await page.goto(`${baseUrl}/observatory.html`, { waitUntil: 'networkidle', timeout: 30_000 })
-      await page.waitForURL(`${baseUrl}/?graph=observatory`, { timeout: 10_000 })
+      const target = baseUrl + '/?graph=observatory'
+      await Promise.all([
+        page.goto(baseUrl + '/observatory.html', { waitUntil: 'networkidle', timeout: 30_000 }),
+        page.waitForURL(target, { waitUntil: 'commit', timeout: 10_000 }),
+      ])
+      await page.waitForLoadState('load')
+      expect(page.url()).toBe(target)
     } finally {
       await page.close()
     }

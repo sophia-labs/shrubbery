@@ -48,15 +48,15 @@ describe('REAL INTEGRATION — gardend graph catalog through the contract', () =
     const catalog = await contract.restConcrete.graphs()
     expect(catalog.count).toBe(catalog.graphs.length)
 
-    const graph = catalog.graphs.find(entry => entry.graph_id === GRAPH_ID)
+    const graph = catalog.graphs.find(entry => entry.graphId === GRAPH_ID)
     expect(graph).toMatchObject({
-      graph_id: GRAPH_ID,
-      graph_uri: `urn:mnemosyne:local:graph:${GRAPH_ID}`,
+      graphId: GRAPH_ID,
+      graphUri: `urn:mnemosyne:local:graph:${GRAPH_ID}`,
       title: 'Shrubbery Contract Catalog',
       status: 'active',
       role: 'owner',
     })
-    expect(graph?.owner_user_id).toBeTruthy()
-    expect(graph?.granted_at).toBe(graph?.created_at)
+    expect(graph?.ownerUserId).toBeTruthy()
+    expect(graph?.grantedAt).toBe(graph?.createdAt)
   })
 })

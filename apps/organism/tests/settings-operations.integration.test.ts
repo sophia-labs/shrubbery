@@ -268,7 +268,9 @@ describe('Settings operations — real gardend', () => {
       detail: expect.stringContaining(restorePoint!.restorePointId),
     })
 
-    const workspace = await mcp.toolsCall('get_workspace', { graph_id: GRAPH_ID }) as {
+    // Imported archives place documents in folders. The default depth of one
+    // only lists root entries. Include nested entries in this restore check.
+    const workspace = await mcp.toolsCall('get_workspace', { graph_id: GRAPH_ID, depth: 5 }) as {
       structuredContent?: { documents?: Array<{ title?: string }> }
     }
     const titles = workspace.structuredContent?.documents?.map(document => document.title) ?? []

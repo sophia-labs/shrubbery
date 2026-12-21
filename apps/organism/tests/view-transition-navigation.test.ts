@@ -56,7 +56,7 @@ describe('cross-document View Transition CSS ships in the built index.html', () 
     })
     indexHtml = readFileSync(join(outDir, 'index.html'), 'utf8')
     observatoryHtml = readFileSync(join(outDir, 'observatory.html'), 'utf8')
-  }, 180_000)
+  }, 15 * 60_000) // Allow the same full build as production-mpa-smoke.browser.
 
   afterAll(() => {
     if (outDir) rmSync(outDir, { recursive: true, force: true })

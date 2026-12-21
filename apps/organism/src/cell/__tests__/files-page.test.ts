@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilePaneSection } from '@shrubbery/nucleus'
 import type { FilesPageSection, WorkspaceFilesOptions } from '@shrubbery/runtime'
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
@@ -70,7 +70,13 @@ afterEach(async () => { shell.dispose(); await server.close() })
 describe('a datasheet opens as its page', () => {
   beforeEach(async () => {
     shell.openFile(OPA)
-    shell.options(); await settle(200)
+    shell.options()
+    // Evidence and notes arrive over separate requests. Wait for both.
+    await vi.waitFor(() => {
+      expect(section('key-values')?.body?.face).toBe('values')
+      expect(section('reading')?.body?.face).toBe('facts')
+      expect(section('notes')?.body).toMatchObject({ notes: { status: 'empty' } })
+    }, { timeout: 3000 })
   })
 
   it('the place holds the sheet, not its reader\'s text beside it; the page names the part and its family', () => {
@@ -95,7 +101,7 @@ describe('a datasheet opens as its page', () => {
     const gbw = section('key-values')!.body
     if (gbw?.face !== 'values') throw new Error('no key values')
     options.onPageGoto!(gbw.values[0]!.id, gbw.values[0]!.page)
-    await settle(200)
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ status: 'ready' }), { timeout: 3000 })
     const after = shell.options()!
     expect(after.page!.sections.find(s => s.id === 'source')!.open).toBe(true)
     expect(after.preview).toMatchObject({ kind: 'pdf', status: 'ready', spotlight: { id: `${OPA}-key-gainBandwidth`, nonce: 1 }, overlay: false })
@@ -118,10 +124,9 @@ describe('a datasheet opens as its page', () => {
     const link = reading.rows.find(r => r.label === 'Text the reader read')!
     expect(link).toMatchObject({ text: 'ti-opa2134_DS.text.txt', action: `open:artifact:${OPA}-text` })
     shell.options()!.onPageAction!(link.action!)
-    await settle(200)
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ kind: 'reader', status: 'ready' }), { timeout: 3000 })
     expect(page()).toMatchObject({ title: 'ti-opa2134_DS.text.txt' })
     expect(page().sections.map(s => s.id)).toEqual(['source', 'notes', 'about', 'connections'])
-    expect(shell.options()!.preview).toMatchObject({ kind: 'reader', status: 'ready' })
     shell.options()!.onClosePreview()
     expect(page()).toMatchObject({ title: 'OPA2134' })
     shell.options()!.onClosePreview()
@@ -130,22 +135,30 @@ describe('a datasheet opens as its page', () => {
 })
 
 describe('your notes', () => {
+  const notesReady = (status: 'ready' | 'empty') => vi.waitFor(() => {
+    expect(section('notes')?.body).toMatchObject({ face: 'notes', notes: { status } })
+  }, { timeout: 3000 })
+  const saved = (id: string, revision: number) => vi.waitFor(() => {
+    expect(server.documentBodies.get(id)?.revision).toBe(revision)
+    expect(section('notes')?.body).toMatchObject({ notes: { message: 'Saved' } })
+  }, { timeout: 3000 })
   const typed = (text: string) => ({ json: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, value: text, isEmpty: false })
 
   it('nothing is made until the first keystroke; then one notes document beside the file, wired to it, saved as you type', async () => {
-    shell.openFile(OPA); shell.options(); await settle(200)
-    expect(section('notes')!.body).toMatchObject({ face: 'notes', notes: { status: 'empty', readOnly: false } })
+    shell.openFile(OPA); shell.options()
+    await notesReady('empty')
+    expect(section('notes')!.body).toMatchObject({ notes: { readOnly: false } })
     expect(server.documents.has(`notes-${OPA}`)).toBe(false)
     shell.options()!.onNotesChange!({ json: { type: 'doc' }, value: '', isEmpty: true })
     await settle(80)
     expect(server.documents.has(`notes-${OPA}`)).toBe(false)
     shell.options()!.onNotesChange!(typed('Used it in the headphone amp'))
-    await settle(200)
+    await saved('notes-' + OPA, 1)
     expect(server.documents.get(`notes-${OPA}`)).toMatchObject({ title: 'Notes on ti-opa2134_DS.pdf', parentId: 'fld-sheets' })
     expect(server.documentBodies.get(`notes-${OPA}`)).toMatchObject({ revision: 1, tiptapJson: typed('Used it in the headphone amp').json })
     expect([...server.wires.values()]).toEqual([expect.objectContaining({ sourceDocumentId: `notes-${OPA}`, targetDocumentId: OPA, predicate: 'annotates' })])
     shell.options()!.onNotesChange!(typed('Used it in the headphone amp; runs warm at ±18 V'))
-    await settle(200)
+    await saved('notes-' + OPA, 2)
     expect(server.documentBodies.get(`notes-${OPA}`)!.revision).toBe(2)
     // write_document files what it writes at the top; the notes are put back beside their file.
     expect(server.documents.get(`notes-${OPA}`)!.parentId).toBe('fld-sheets')
@@ -159,7 +172,7 @@ describe('your notes', () => {
     await refresh()
     shell.openFolder('fld-sheets')
     expect(shell.options()!.rows.map(r => r.label).sort()).toEqual(['field notes.txt', 'ti-opa2134_DS.pdf'])
-    shell.openFile(OPA); shell.options(); await settle(200)
+    shell.openFile(OPA); shell.options(); await notesReady('ready')
     expect(section('notes')!.body).toMatchObject({ notes: { status: 'ready', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'warm' }] }] } } })
   })
 
@@ -168,10 +181,9 @@ describe('your notes', () => {
     const name = 'Thermal validation report for the OPA2134 headphone amplifier board, revision C, batch 7 – final review.txt'
     await upload(name, 'file-long-name', 'text/plain')
     await refresh()
-    shell.openFile('file-long-name'); shell.options(); await settle(200)
+    shell.openFile('file-long-name'); shell.options(); await notesReady('empty')
     shell.options()!.onNotesChange!(typed('Runs warm at ±18 V'))
-    await settle(200)
-    expect((section('notes')!.body as { notes: { message?: string } }).notes.message).toBe('Saved')
+    await saved('notes-file-long-name', 1)
     const title = server.documents.get('notes-file-long-name')!.title
     expect(Array.from(title).length).toBeLessThanOrEqual(96)
     expect(title).toMatch(/^Notes on Thermal validation report for the OPA2134 .*…review\.txt$/u)
@@ -189,7 +201,7 @@ describe('your notes', () => {
   it('a viewer reads them and cannot write: the editor is read-only and a keystroke makes nothing', async () => {
     writable = false
     await refresh()
-    shell.openFile(OPA); shell.options(); await settle(200)
+    shell.openFile(OPA); shell.options(); await notesReady('empty')
     expect(section('notes')!.body).toMatchObject({ notes: { readOnly: true } })
     shell.options()!.onNotesChange!(typed('x'))
     await settle(100)
@@ -200,7 +212,7 @@ describe('your notes', () => {
 describe('any other file', () => {
   it('opens as its page with its contents first and open (the viewer starts at once)', async () => {
     shell.openFile('file-notes-txt')
-    await settle(200)
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ status: 'ready' }), { timeout: 3000 })
     const options: WorkspaceFilesOptions = shell.options()!
     expect(options.page!.sections.map(s => `${s.id}${s.open ? '' : ' (folded)'}`)).toEqual(['source', 'notes', 'about (folded)', 'connections (folded)'])
     expect(options.page!.lines[0]!.text).toBe('TXT file')
