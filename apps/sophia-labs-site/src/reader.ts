@@ -123,7 +123,8 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
         </div>
         <div class="shared">
           <h3>Working together in Garden</h3>
-          <p>In a Garden workspace you can edit, choose Explore. Open your notebook file and choose <strong>Save to Garden</strong>. Review the evidence before you create a document. Everyone with access to that workspace can read it.</p>
+          <p>In a workspace you can edit, choose Explore. Open your notebook file and choose <strong>Save to Garden</strong>. Review it before creating a document everyone in the workspace can read.</p>
+          <p>Working on your own? In SPARQL, choose <strong>In this tab</strong> to question just the statements you loaded. Keep a selection on a private device to revisit from Home.</p>
           ${action(links.garden, 'Open Garden')}
           <span class="small">Account required</span>
         </div>

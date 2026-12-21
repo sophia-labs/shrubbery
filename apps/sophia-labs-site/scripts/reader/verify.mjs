@@ -19,6 +19,22 @@ const copies = unzipSync(await readFile(resolve(dist, 'Sophia-reader.zip')))
 assert.deepEqual(Object.keys(copies).sort(), ['NOTICE.txt', 'Read me.txt', 'Sophia.html'])
 assert.deepEqual(Buffer.from(copies['NOTICE.txt']), await readFile(resolve(dist, 'try/NOTICE.txt')))
 const assets = new Set((await readdir(resolve(dist, 'try/assets'))).map(name => '/try/assets/' + name))
+// Both editions must answer with the same code. A working fallback build
+// can otherwise pass the scenarios even when the release calls for Gardend.
+const modules = [...assets].filter(file => file.endsWith('.wasm'))
+assert.equal(modules.length, 1, 'Expected a single reader engine')
+const wasm = await readFile(resolve(dist, '.' + modules[0]))
+const offlineFile = Buffer.from(copies['Sophia.html']).toString('utf8')
+const marker = 'data:application/wasm;base64,'
+assert.ok(offlineFile.includes(marker + wasm.toString('base64')), 'The embedded reader engine differs from the site')
+assert.equal(offlineFile.indexOf(marker), offlineFile.lastIndexOf(marker), 'Duplicate embedded reader engine')
+if (process.env.GARDEND_BROWSER_DIR) {
+  const input = resolve(process.env.GARDEND_BROWSER_DIR)
+  assert.ok(wasm.equals(await readFile(resolve(input, 'gardend_browser_bg.wasm'))), 'Rebuild with GARDEND_BROWSER_DIR set')
+  const notice = (await readFile(resolve(input, 'NOTICE.txt'), 'utf8')).trim()
+  assert.ok(notice && Buffer.from(copies['NOTICE.txt']).includes(notice), 'Check the Gardend notices')
+}
+console.log(modules[0], wasm.length, 'bytes in each reader')
 const engine = process.argv.includes('--webkit') ? webkit : chromium
 const temp = await mkdtemp(resolve(tmpdir(), 'reader-check-'))
 const path = resolve(temp, 'Sophia.html')

@@ -91,6 +91,8 @@ describe('the page without script', () => {
     expect(new URL(config.links.nietzsche!).searchParams.get('example')).toBe('nietzsche')
     expect(html).toContain('Share a copy')
     expect(html).toContain('Save to Garden')
+    expect(html).toContain('In this tab')
+    expect(html).toContain('on a private device')
     expect(html).not.toMatch(/pricing|uptime|free trial/i)
     expect(html.indexOf('No account needed')).toBeLessThan(html.indexOf('id="install"'))
   })

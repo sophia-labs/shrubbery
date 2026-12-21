@@ -24,9 +24,11 @@ cited source or Garden is an explicit navigation.
 By default the reader uses the pinned Oxigraph package. For the Gardend WebAssembly
 build, run `scripts/buildbox browser` in the Gardend checkout with the pinned
 wasm-bindgen CLI. Set `GARDEND_BROWSER_DIR` to the absolute directory it
-prints before building this site. It must contain the generated JS, WASM
-and `NOTICE.txt`. Both editions use the same engine and include its notices.
-A missing input fails the build.
+prints. Export it in the shell used for both the build and the release
+checks. It must contain the generated JS, WASM and `NOTICE.txt`. A
+missing input fails the build. `check:reader` compares the module in the
+ZIP with the module at `/try/`. With `GARDEND_BROWSER_DIR` set, it also
+checks those bytes and notices against the specific Gardend build.
 
 To build either artifact independently, use an empty output directory.
 
