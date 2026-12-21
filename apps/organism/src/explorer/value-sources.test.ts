@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Store } from 'oxigraph'
 import { results } from './source.js'
@@ -81,9 +81,13 @@ describe('One subject and one property across sources', () => {
     const host = document.body.appendChild(document.createElement('div'))
     const app = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('section'))
     const book: Finding[] = []
-    const read = vi.fn()
+    const reads: string[] = []
+    const read = async (q: string): Promise<never> => {
+      reads.push(q)
+      throw Error('The comparison should use the loaded sample')
+    }
     const close = showWorkspace(app, { ...claimStudy(), partial: 'Sample' }, {
-      title: 'Study', read, book, choose: vi.fn(),
+      title: 'Study', read, book, choose: () => {},
     })
     const click = (act: string) => app.querySelector<HTMLButtonElement>('[data-act="' + act + '"]')!.click()
     try {
@@ -92,7 +96,7 @@ describe('One subject and one property across sources', () => {
       expect(app.querySelectorAll('.described .readingSource')).toHaveLength(3)
       expect(app.querySelectorAll('.asserted .readingSource')).toHaveLength(1)
       expect(app.querySelector('.valueSources')?.textContent).toContain('Only the loaded sample')
-      expect(read).not.toHaveBeenCalled()
+      expect(reads).toEqual([])
       click('keepComparison')
       const [entry] = unpack(pack(book))
       expect(entry.quads).toHaveLength(10)

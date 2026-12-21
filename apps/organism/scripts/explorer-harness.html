@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explorer sample and notebook tests</title>
+<div id="workspace"></div>
+<output hidden id="history"></output>
+<output hidden id="findings"></output>
+<script type="module">
+  // Served only by the test Vite server. Both engines are real. There is no
+  // credential, remote graph or control over the data from URL parameters.
+  import { Store } from 'oxigraph'
+  import { prepareOxigraph } from '../src/cell/prepare-oxigraph.ts'
+  import { showWorkspace } from '../src/explorer/view.js'
+  import { clientAddress } from '../src/explorer/client.ts'
+  import { loadLayers, results } from '../src/explorer/source.ts'
+  await prepareOxigraph()
+  const store = new Store()
+  store.load(`
+    @prefix ex: <urn:example:> .
+    ex:one {
+      ex:note ex:title "Line seven" .
+      ex:note ex:references ex:first, ex:second .
+      ex:first ex:value "the light in the window"@en .
+      ex:second ex:value "the light at the window"@en .
+    }
+    ex:two {
+      ex:note ex:references ex:first .
+      ex:first ex:value "the light in the window"@en .
+    }
+    ex:other {
+      ex:note ex:value "A private result" .
+    }
+  `, { format: 'application/trig' })
+  const execute = async q =>
+    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' })))
+  const data = await loadLayers(execute, ['urn:example:one', 'urn:example:two'], new AbortController().signal, () => {})
+  const root = document.querySelector('#workspace')
+  const app = root.attachShadow({ mode: 'open' }).appendChild(document.createElement('section'))
+  const log = []
+  const book = []
+  const client = clientAddress({
+    graphId: 'archive',
+    writable: false,
+    rdf: {
+      generation: 27, owner: 'user:john', gateway: 'https://api.garden.sophia-labs.com',
+      isCurrent: () => !root.hasAttribute('data-expired'),
+    },
+  })
+  const close = showWorkspace(app, { ...data, partial: 'Preview only' }, {
+    title: 'Study', initial: 'query', book, client, choose() {},
+    async read(q) {
+      log.push(q)
+      document.querySelector('#history').textContent = JSON.stringify(log)
+      return execute(q)
+    },
+  })
+  root.addEventListener('record', () => {
+    document.querySelector('#findings').textContent = JSON.stringify(book)
+  })
+  window.addEventListener('pagehide', close, { once: true })
+</script>

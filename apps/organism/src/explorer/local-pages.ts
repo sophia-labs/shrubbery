@@ -69,7 +69,8 @@ export interface IndexPages {
 }
 
 export function readPage(saved: IndexPages | Pages, start: number): Page {
-  if ('blocks' in saved) return pageAt(saved, start)
+  // Ask for the handle interface. An index may also store its data in blocks.
+  if (!('page' in saved)) return pageAt(saved, start)
   const i = start / size
   if (!Number.isSafeInteger(start) || !Number.isInteger(i) || i < 0 || i >= saved.length)
     throw Error('Outside the saved query result.')

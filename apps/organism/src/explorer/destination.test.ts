@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { gardenDestination, previewDocument } from './destination.js'
 import { notebookLink } from '../cell/notebook-links.js'
 import { type Finding } from './notebook.js'
@@ -19,7 +19,9 @@ function fixture(
 ) {
   let json = ''
   let current = true
-  const callTool = vi.fn(async (name: string, args: Readonly<Record<string, unknown>>) => {
+  const requests: [string, Readonly<Record<string, unknown>>][] = []
+  const callTool = async (name: string, args: Readonly<Record<string, unknown>>) => {
+    requests.push([name, args])
     let reply: Record<string, unknown>
     if (name === 'create_document_once') {
       json = JSON.stringify({ tiptapJson: args.tiptapJson })
@@ -53,7 +55,7 @@ function fixture(
     }
     mutate(reply, name)
     return reply
-  })
+  }
   const workspace = {
     writable: true,
     graphId: 'notes',
@@ -64,7 +66,7 @@ function fixture(
   const destination = gardenDestination({ callTool }, workspace)
   return {
     destination,
-    callTool,
+    requests,
     end: () => {
       current = false
     },
@@ -74,19 +76,19 @@ describe('Explicit Garden document creation', () => {
   it.each(['legacy', 'current'] as const)(
     'preserves the preview in %s readbacks, even across a non-BMP page boundary',
     async (api) => {
-      const { destination, callTool } = fixture(api, undefined, true)
+      const { destination, requests } = fixture(api, undefined, true)
       const preview = destination.preview([entry])
       expect(preview).toContain('Second impression?')
       expect(preview).toContain(entry.quads.join('\n'))
-      expect(callTool).not.toHaveBeenCalled()
+      expect(requests).toHaveLength(0)
       const result = await destination.create([entry], 'Finding')
       expect(result.storage).toBe('published')
-      expect(callTool.mock.calls.map(([k]) => k)).toEqual([
+      expect(requests.map(([k]) => k)).toEqual([
         'create_document_once',
         'read_document',
         'read_document',
       ])
-      const write = callTool.mock.calls[0][1]
+      const write = requests[0][1]
       expect(write.graph_id).toBe('notes')
       expect(result.href).toBe('/g/notes?owner=user%3Aexample&explorerDocument=' + write.document_id)
       const blocks = (write.tiptapJson as { content: { type: string; content: { text: string }[] }[] }).content
@@ -107,11 +109,11 @@ describe('Explicit Garden document creation', () => {
     'graph_id',
     'document_id',
   ])('rejects a mismatched %s without retrying the write', async (key) => {
-    const { destination, callTool } = fixture('current', (value, name) => {
+    const { destination, requests } = fixture('current', (value, name) => {
       if (name === 'read_document') value[key] = 'wrong'
     })
     await expect(destination.create([entry], 'Finding')).rejects.toThrow(/verify/)
-    expect(callTool.mock.calls.map(([name]) => name)).toEqual(['create_document_once', 'read_document'])
+    expect(requests.map(([name]) => name)).toEqual(['create_document_once', 'read_document'])
   })
   it('refuses a saved reply whose text was changed', async () => {
     const { destination } = fixture('current', (value, name) => {
@@ -134,7 +136,7 @@ describe('Explicit Garden document creation', () => {
     expect((await destination.create([entry], 'Finding')).storage).toBe(expected)
   })
   it('fails closed on a changed account, a duplicate request or an ambiguous receipt', async () => {
-    const { destination, callTool, end } = fixture('current', (value) => {
+    const { destination, requests, end } = fixture('current', (value) => {
       value.outcome = 'exists'
     })
     const first = destination.create([entry], 'Finding')
@@ -142,13 +144,13 @@ describe('Explicit Garden document creation', () => {
     await expect(first).rejects.toThrow(/verify/)
     end()
     await expect(destination.create([entry], 'Finding')).rejects.toThrow(/changed/)
-    expect(callTool).toHaveBeenCalledTimes(1)
+    expect(requests).toHaveLength(1)
   })
   it('bounds a preview before sending a request', async () => {
-    const { destination, callTool } = fixture()
+    const { destination, requests } = fixture()
     await expect(destination.create([{ ...entry, note: 'x'.repeat(90001) }], 'Finding')).rejects.toThrow(/large/)
     expect(previewDocument([entry])).toContain('A · p. 2')
-    expect(callTool).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
   })
   it('opens known notes once in the selected workspace', () => {
     const id = 'note-' + crypto.randomUUID()

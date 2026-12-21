@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { NotebookWorkspace } from '../cell/notebook-links.js'
 import { clientAddress, jupyter } from './client.js'
 import { mount } from './mount.js'
-import * as notes from './notebook.js'
 
 const gateway = 'https://api.garden.sophia-labs.com'
 const endpoint = gateway + '/o/user:john/g/archive/sparql'
@@ -23,7 +22,6 @@ function reader(overrides: Partial<NonNullable<NotebookWorkspace['rdf']>> = {}):
 const dispose: (() => void)[] = []
 afterEach(() => {
   for (const done of dispose.splice(0)) done()
-  vi.restoreAllMocks()
 })
 
 describe('Taking a live question into another client', () => {
@@ -82,7 +80,11 @@ describe('Taking a live question into another client', () => {
 
   function open(workspace: NotebookWorkspace, path = '?owner=user:other&graph=somewhere') {
     const host = document.body.appendChild(document.createElement('div'))
-    const callTool = vi.fn().mockResolvedValue({ rows: [{ witness: '"A private result"' }] })
+    const calls: string[] = []
+    const callTool = (name: string) => {
+      calls.push(name)
+      throw Error('Local examples must not use the service')
+    }
     dispose.push(
       mount(host, {
         graphId: 'archive',
@@ -93,44 +95,20 @@ describe('Taking a live question into another client', () => {
       () => host.remove(),
     )
     const get = <T extends HTMLElement = HTMLButtonElement>(selector: string) => host.shadowRoot!.querySelector<T>(selector)!
-    return { get, callTool }
+    return { get, calls }
   }
 
-  it('only offers the successful query, including to a viewer who has edited the draft since', async () => {
-    const save = vi.spyOn(notes, 'saveFile').mockImplementation(() => {})
-    let active = true
-    const { get, callTool } = open(reader({ isCurrent: () => active }))
-    get('#query').click()
-    expect(get('.rdf-client').textContent).toContain(endpoint)
-    expect(get('[data-act=jupyter]')).toBeNull()
-    const area = get<HTMLTextAreaElement>('#query')
-    const text = 'SELECT ?witness WHERE { GRAPH ?g { ?witness ?p ?o } }'
-    area.value = text
-    get('[data-act=run]').click()
-    await vi.waitFor(() => expect(get('[data-act=jupyter]')).toBeTruthy())
-    area.value = 'ASK { <urn:new> ?p ?o }'
-    area.dispatchEvent(new Event('input', { bubbles: true }))
-    get('[data-act=jupyter]').click()
-    expect(save).toHaveBeenCalledWith(expect.stringContaining(text), 'Sophia query.ipynb', 'application/x-ipynb+json')
-    expect(save.mock.calls[0][0]).not.toMatch(/urn:new|A private result/)
-    active = false
-    get('[data-act=jupyter]').click()
-    expect(save).toHaveBeenCalledTimes(1)
-    callTool.mockRejectedValue(new Error('Try again'))
-    get('[data-act=run]').click()
-    await vi.waitFor(() => expect(get('#results').textContent).toContain('Try again'))
-    expect(get('[data-act=jupyter]')).toBeNull()
-  })
-
+  // The viewer edits the draft after a successful run and downloads a
+  // real .ipynb in scripts/explorer-sample.mts, in Chromium and WebKit.
   it('omits the service for local examples, older contracts and misbound graphs', () => {
     for (const workspace of [{ ...reader(), graphId: 'other' }, { ...reader(), rdf: undefined }]) {
       const { get } = open(workspace)
       get('#query').click()
       expect(get('.rdf-client')).toBeNull()
     }
-    const { get, callTool } = open(reader(), '?example=hamlet')
+    const { get, calls } = open(reader(), '?example=hamlet')
     get('[data-act=view][data-id=query]').click()
     expect(get('.rdf-client')).toBeNull()
-    expect(callTool).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
   })
 })

@@ -22,9 +22,15 @@ function body(value: string, graphSetTag = tag) {
 function fixture() {
   const requests: { args: Readonly<Record<string, unknown>>; background: boolean }[] = []
   const replies: unknown[] = []
-  const storage = new MemoryRoomMirrorStorage()
-  const write = vi.spyOn(storage, 'write')
-  const onChange = vi.fn()
+  const writes: Parameters<MemoryRoomMirrorStorage['write']>[] = []
+  class Store extends MemoryRoomMirrorStorage {
+    override async write(...args: Parameters<MemoryRoomMirrorStorage['write']>) {
+      await super.write(...args)
+      writes.push(args)
+    }
+  }
+  const storage = new Store()
+  const changes: string[] = []
   let owner = 'a'
   const mirror = new RoomMirror({
     dumper: mcpRoomMirrorDumper({
@@ -39,7 +45,7 @@ function fixture() {
     }),
     graphKey: id => owner + ':' + id,
     liveRest: { query: async () => { throw new Error('Unexpected live read') } } as unknown as RestClient,
-    userId: () => 'viewer', onChange, storage, pollMs: 0,
+    userId: () => 'viewer', onChange: id => { changes.push(id) }, storage, pollMs: 0,
   })
   async function status() {
     const value = await mirror.queryService(graph)!.run(graph,
@@ -48,7 +54,7 @@ function fixture() {
     return value.rows[0]?.stage?.value
   }
   return {
-    requests, replies, write, mirror, status, onChange,
+    requests, replies, writes, mirror, status, changes,
     poll: () => mirror.sync(graph, undefined, { quiet: true, background: true }),
     switchOwner: () => { owner = 'b' },
   }
@@ -56,7 +62,7 @@ function fixture() {
 
 describe('one snapshot per room', () => {
   it('confirms an unchanged view in one call without another write or a render', async () => {
-    const { requests, replies, write, mirror, status, poll, onChange } = fixture()
+    const { requests, replies, writes, mirror, status, poll, changes } = fixture()
     replies.push(body('old'), { unchanged: true, graphSetTag: tag }, body('new', 'b'.repeat(64)))
     await mirror.ensureOpen(graph)
     expect(requests).toHaveLength(1)
@@ -64,14 +70,14 @@ describe('one snapshot per room', () => {
       args: { graphId: graph, sourceGraphIri: names[0], alsoGraphIris: names.slice(1), format: 'application/n-triples' },
       background: false,
     })
-    expect(write).toHaveBeenCalledTimes(names.length)
+    expect(writes).toHaveLength(names.length)
     expect(await status()).toBe('old')
-    const announcements = onChange.mock.calls.length
+    const announcements = changes.length
     await poll()
     expect(requests).toHaveLength(2)
     expect(requests[1]).toMatchObject({ args: { ifGraphSetTag: tag }, background: true })
-    expect(write).toHaveBeenCalledTimes(names.length)
-    expect(onChange).toHaveBeenCalledTimes(announcements)
+    expect(writes).toHaveLength(names.length)
+    expect(changes).toHaveLength(announcements)
     await poll()
     expect(requests).toHaveLength(3)
     expect(await status()).toBe('new')
@@ -92,7 +98,7 @@ describe('one snapshot per room', () => {
   })
 
   it('never fans out when asleep, denied or missing part of a reply', async () => {
-    const { requests, replies, write, mirror, status, poll } = fixture()
+    const { requests, replies, writes, mirror, status, poll } = fixture()
     const invalid = body('wrong')
     invalid.graphs.pop()
     replies.push(body('initial'), new GatewayHttpError('POST', '/mcp', 503, '{"code":"graph_asleep"}'),
@@ -105,7 +111,7 @@ describe('one snapshot per room', () => {
     await poll()
     expect(mirror.state(graph).error).toContain('Incomplete')
     expect(requests).toHaveLength(4)
-    expect(write).toHaveBeenCalledTimes(names.length)
+    expect(writes).toHaveLength(names.length)
     expect(await status()).toBe('initial')
   })
 
@@ -130,7 +136,7 @@ describe('one snapshot per room', () => {
   })
 
   it('drops a response and a queued read if owner scope changes in flight', async () => {
-    const { requests, replies, mirror, poll, switchOwner, write } = fixture()
+    const { requests, replies, mirror, poll, switchOwner, writes } = fixture()
     let release!: (v: unknown) => void
     replies.push(body('initial'), new Promise(resolve => { release = resolve }))
     await mirror.ensureOpen(graph)
@@ -141,7 +147,7 @@ describe('one snapshot per room', () => {
     release(body('wrong', 'c'.repeat(64)))
     await pending
     expect(await next).toBe(false)
-    expect(write).toHaveBeenCalledTimes(names.length)
+    expect(writes).toHaveLength(names.length)
     expect(requests).toHaveLength(2)
     replies.push(body('new'))
     await poll()

@@ -1,5 +1,5 @@
 import { Store } from 'oxigraph'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { directoryQuery, readDirectory, sections, showDirectory } from './directory.js'
 import { results } from './source.js'
 
@@ -8,7 +8,7 @@ const other = 'http://www.cidoc-crm.org/cidoc-crm/E21_Person'
 const scope = ['urn:a', 'urn:b']
 const types = [person, other]
 const section = { name: 'People', types }
-function fixture() {
+function fixture(queries: string[] = []) {
   const store = new Store()
   store.load(
     `@prefix f: <http://xmlns.com/foaf/0.1/> .
@@ -29,8 +29,10 @@ function fixture() {
     }`,
     { format: 'application/trig' },
   )
-  return async (q: string) =>
-    results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string))
+  return async (q: string) => {
+    queries.push(q)
+    return results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string))
+  }
 }
 describe('Directories across vocabularies', () => {
   it('starts with declared types and never guesses a person from an agent or a suffix', () => {
@@ -41,9 +43,10 @@ describe('Directories across vocabularies', () => {
     expect(() => directoryQuery(scope, ['bad> ?a ?b'])).toThrow()
   })
   it('groups exact IDs, keeps namesakes, and uses labels in the selected graphs only', async () => {
-    const read = vi.fn(fixture())
+    const queries: string[] = []
+    const read = fixture(queries)
     const directory = await readDirectory(read, scope, types)
-    expect(read).toHaveBeenCalledTimes(1)
+    expect(queries).toEqual([directoryQuery(scope, types)])
     expect(directory.partial).toBe(false)
     expect(directory.items.map((row) => row.id).sort()).toEqual(['urn:one', 'urn:three', 'urn:two'])
     expect(directory.items.filter((row) => row.title === 'Anne Smith')).toHaveLength(2)
@@ -60,9 +63,9 @@ describe('Directories across vocabularies', () => {
     expect(directory.partial).toBe(true)
     const host = document.createElement('div')
     document.body.append(host)
-    const open = vi.fn()
+    const visits: { id: string; reopen: () => void }[] = []
     try {
-      showDirectory(host, section, directory, open)
+      showDirectory(host, section, directory, (id, reopen) => visits.push({ id, reopen }))
       expect(host.textContent).toContain('sample')
       const input = host.querySelector('input')!
       input.value = 'anne exam'
@@ -70,8 +73,8 @@ describe('Directories across vocabularies', () => {
       expect(host.querySelectorAll('.directoryItem')).toHaveLength(1)
       host.querySelector<HTMLButtonElement>('.directoryItem')!.click()
       expect(host.querySelector('dialog')).toBeNull()
-      expect(open.mock.calls[0][0]).toBe('urn:one')
-      open.mock.calls[0][1]()
+      expect(visits[0].id).toBe('urn:one')
+      visits[0].reopen()
       expect(host.querySelector('input')?.value).toBe('anne exam')
       expect(host.querySelectorAll('.directoryItem')).toHaveLength(1)
     } finally {

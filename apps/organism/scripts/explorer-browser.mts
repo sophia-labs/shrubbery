@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { chromium, webkit, type Page, type Browser } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
+import { sampleAndExport } from './explorer-sample.mts'
 import { spawnGardend } from '../src/cell/spawn-gardend.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 
@@ -197,6 +198,7 @@ try {
     ['urn:example:register:one', 'urn:example:register:two'])
   await turnPages(live, false)
   await live.close()
+  await sampleAndExport(browser, base, ensurePage)
   console.log(engine, 'live documents, name lookup, path, receipts and graph-local ASK passed')
 
   const guest = await browser.newPage({ viewport: { width: 390, height: 844 } })

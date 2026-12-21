@@ -41,6 +41,15 @@ function fixture() {
   cleanup.push(() => el.remove())
   return { el, get }
 }
+function historyOf(execute: Read) {
+  const queries: Parameters<Read>[] = []
+  const read: Read = (...input) => {
+    queries.push(input)
+    return execute(...input)
+  }
+  return { read, queries }
+}
+
 function home(read: Read) {
   const fixtureHost = fixture()
   cleanup.push(startExplorer(fixtureHost.el, { title: 'research', read }))
@@ -50,10 +59,10 @@ describe('Ways into a workspace', () => {
   it('waits for an idle home, reads a summary once per selection, and cancels work on exit', async () => {
     vi.useFakeTimers()
     const run = makeCollection()
-    const read = vi.fn(async (q: string) => run(q))
+    const { read, queries } = historyOf(async (q: string) => run(q))
     const { el, get } = home(read)
     await vi.advanceTimersByTimeAsync(20)
-    expect(read.mock.calls).toEqual([[catalogQuery, 1000, undefined]])
+    expect(queries).toEqual([[catalogQuery, 1000, undefined]])
     expect(get('summary').textContent).toContain('2 of 6')
     expect(get('#documents').hidden).toBe(false)
     expect(get('.layers input')).toBeNull()
@@ -66,25 +75,25 @@ describe('Ways into a workspace', () => {
     get('#none').click()
     get('.layers input[value="urn:fixture:archive"]').click()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(read).toHaveBeenCalledTimes(1)
+    expect(queries).toHaveLength(1)
     toggle(false)
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries).toHaveLength(2)
     expect(get('#buckets').textContent).toContain('Letter')
     expect(get('#buckets').textContent).not.toContain('Book')
     get('[data-kind=graphs]').click()
     get('[data-kind=types]').click()
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries).toHaveLength(2)
     get('[data-kind=links]').click()
     await vi.advanceTimersByTimeAsync(10)
     expect(get('#buckets').textContent).toContain('sender')
-    expect(read).toHaveBeenCalledTimes(3)
+    expect(queries).toHaveLength(3)
     toggle(true)
     get('#all').click()
     toggle(false)
     el.remove()
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(3)
+    expect(queries).toHaveLength(3)
   })
   it('limits graph controls to a page while all graph names remain searchable', async () => {
     vi.useFakeTimers()
@@ -109,28 +118,28 @@ describe('Ways into a workspace', () => {
   it('reuses the catalogue and overview on a short trip home and always honors refresh', async () => {
     vi.useFakeTimers()
     const run = makeCollection()
-    const read = vi.fn(async (q: string) => run(q))
+    const { read, queries } = historyOf(async (q: string) => run(q))
     const { get } = home(read)
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries).toHaveLength(2)
     get('#example').click()
     get('[data-act=home]').click()
     await vi.advanceTimersByTimeAsync(500)
     expect(get('#buckets').textContent).toContain('Letter')
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries).toHaveLength(2)
     get('#fresh').click()
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(4)
+    expect(queries).toHaveLength(4)
     get('#dates').click()
     await vi.advanceTimersByTimeAsync(46000)
     get('[data-act=home]').click()
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(6)
+    expect(queries).toHaveLength(6)
   })
   it('a fast search costs one title read and no background summary while results are open', async () => {
     vi.useFakeTimers()
     const run = makeCollection()
-    const read = vi.fn(async (q: string) => run(q))
+    const { read, queries } = historyOf(async (q: string) => run(q))
     const { get } = home(read)
     await vi.advanceTimersByTimeAsync(10)
     get<HTMLInputElement>('.entry-actions input').value = 'Letter B'
@@ -138,10 +147,10 @@ describe('Ways into a workspace', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(get('.matches').textContent).toContain('Letter B')
     expect(get('#fullText').hidden).toBe(false)
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries).toHaveLength(2)
     get('#dismiss').click()
     await vi.advanceTimersByTimeAsync(500)
-    expect(read).toHaveBeenCalledTimes(3)
+    expect(queries).toHaveLength(3)
   })
   it('ignores a late response after cancellation and offers a fresh search', async () => {
     vi.useFakeTimers()
@@ -175,7 +184,11 @@ describe('Ways into a workspace', () => {
     'keeps an example local and offers the save action only in the bound workspace (%s)',
     (_, graphId, writable, show) => {
       const { el, get } = fixture()
-      const callTool = vi.fn()
+      const tools: string[] = []
+      const callTool = (name: string) => {
+        tools.push(name)
+        throw Error('The local example may not contact Garden')
+      }
       cleanup.push(
         mount(el, {
           graphId: 'archive',
@@ -186,7 +199,7 @@ describe('Ways into a workspace', () => {
       )
       get('[data-act=keepPair]').click()
       expect(!!get('[data-act=sendNote]')).toBe(show)
-      expect(callTool).not.toHaveBeenCalled()
+      expect(tools).toEqual([])
     },
   )
 })
@@ -230,7 +243,7 @@ describe('Graph names that are blank nodes', () => {
       '<urn:s> <urn:label> "edition" <urn:book> .\n<urn:s> <urn:label> "first" _:one .\n<urn:s> <urn:label> "second" _:two .',
       { format: 'application/n-quads' },
     )
-    const read = vi.fn(async (q: string) =>
+    const { read, queries } = historyOf(async (q: string) =>
       results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string)),
     )
     const { get } = home(read)
@@ -240,8 +253,8 @@ describe('Graph names that are blank nodes', () => {
     expect(get('summary').textContent).toContain('1 of 1')
     get('#blankGraphs').click()
     await vi.advanceTimersByTimeAsync(36)
-    expect(read.mock.calls[1][0]).toContain('isBlank(?g)')
-    expect(read.mock.calls[1][0]).not.toContain('_:')
+    expect(queries[1][0]).toContain('isBlank(?g)')
+    expect(queries[1][0]).not.toContain('_:')
     expect(get('#scope').textContent).toContain('2 statements')
   })
 })
@@ -253,33 +266,33 @@ it('surfaces reported claims from the existing summary and opens the selected gr
     '@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> . <urn:catalog> { <urn:r> a rdf:Statement ; rdf:subject <urn:s> ; rdf:predicate <urn:p> ; rdf:object "reported" . }',
     { format: 'application/trig' },
   )
-  const read = vi.fn(async (q: string) =>
+  const { read, queries } = historyOf(async (q: string) =>
     results(JSON.parse(store.query(q, { results_format: 'application/sparql-results+json' }) as string)),
   )
   const { get } = home(read)
   await vi.advanceTimersByTimeAsync(500)
-  expect(read).toHaveBeenCalledTimes(2)
+  expect(queries).toHaveLength(2)
   const control = get('#directories button')
   expect(control.textContent).toBe('Reported claims')
   control.click()
   await vi.advanceTimersByTimeAsync(50)
-  expect(read).toHaveBeenCalledTimes(3)
+  expect(queries).toHaveLength(3)
   expect(get('.claimItem').textContent).toContain('No match')
 })
 
 it('counts only on demand, keeps graph identities and drops old counts on selection changes', async () => {
   vi.useFakeTimers()
   const run = makeCollection()
-  const read = vi.fn(async (q: string) => run(q))
+  const { read, queries } = historyOf(async (q: string) => run(q))
   const { get, el } = home(read)
   await vi.advanceTimersByTimeAsync(20)
   get('[data-kind=graphs]').click()
-  expect(read).toHaveBeenCalledTimes(1)
+  expect(queries).toHaveLength(1)
   expect(get('#graphCounts').hidden).toBe(false)
   get('#countGraphs').click()
   await vi.advanceTimersByTimeAsync(20)
-  expect(read).toHaveBeenCalledTimes(2)
-  expect(read.mock.calls[1][0]).toContain('GROUP BY ?g')
+  expect(queries).toHaveLength(2)
+  expect(queries[1][0]).toContain('GROUP BY ?g')
   expect(get('#graphCounts .caption').textContent).toContain('5 statements')
   expect(get('#buckets .bucket').title).toBe('urn:fixture:archive')
   expect(Array.from(el.shadowRoot!.querySelectorAll('#buckets b'), (b) => b.textContent)).toEqual(['3', '2'])
@@ -293,7 +306,7 @@ it('counts only on demand, keeps graph identities and drops old counts on select
   await vi.advanceTimersByTimeAsync(300)
   expect(get('#countGraphs').textContent).toBe('Count statements')
   expect(get('#buckets .bucket').title).toBe('urn:fixture:catalogue')
-  expect(read).toHaveBeenCalledTimes(2)
+  expect(queries).toHaveLength(2)
   get('#defaultGraph').click()
   await vi.advanceTimersByTimeAsync(10)
   expect(get('#notice').textContent).toContain('default graph has no statements')

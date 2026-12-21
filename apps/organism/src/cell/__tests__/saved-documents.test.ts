@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { showSavedDocuments, savedText, type SavedDocument } from '../saved-documents.js'
 
-function entry(title: string, text: string): SavedDocument {
+function entry(title: string, text: string) {
   const doc = new Y.Doc()
   const p = new Y.XmlElement('paragraph')
   const query = new Y.XmlElement('queryBlock')
@@ -11,7 +11,11 @@ function entry(title: string, text: string): SavedDocument {
   query.setAttribute('query', 'SELECT * WHERE { ?s ?p ?o }')
   const raw = Y.encodeStateAsUpdate(doc)
   doc.destroy()
-  return { documentId: 'd', revision: 3, title, read: vi.fn(() => raw) }
+  const record = {
+    documentId: 'd', revision: 3, title, bytes: raw as Uint8Array | undefined, reads: 0,
+    read() { record.reads++; return record.bytes },
+  }
+  return record
 }
 
 function mount(items: SavedDocument[]) {
@@ -39,9 +43,10 @@ describe('reading the text of a saved workspace', () => {
     const second = entry('Other', 'Poets and readers')
     const { root, search, close } = mount([second, first])
     try {
-      expect(first.read).not.toHaveBeenCalled()
-      expect(second.read).not.toHaveBeenCalled()
+      expect(first.reads).toBe(0)
+      expect(second.reads).toBe(0)
       await search('[A-Z]+')
+      expect(first.reads).toBeGreaterThan(0)
       expect(root.querySelectorAll('li')).toHaveLength(1)
       expect(root.querySelector('mark')?.textContent).toBe('[a-z]+')
       root.querySelector('li button')!.dispatchEvent(new Event('click'))
@@ -61,7 +66,7 @@ describe('reading the text of a saved workspace', () => {
     try {
       await search('read')
       expect(root.querySelector('#matches')!.textContent).toContain('1 could only be searched by title')
-      vi.mocked(intact.read).mockReturnValue(undefined)
+      intact.bytes = undefined
       root.querySelector<HTMLButtonElement>('li button')!.click()
       expect(root.querySelector('#matches')!.textContent).toContain('changed')
       expect(root.querySelector('article')!.hidden).toBe(true)
@@ -75,7 +80,7 @@ describe('reading the text of a saved workspace', () => {
       expect(root.querySelectorAll('li')).toHaveLength(30)
       root.querySelector<HTMLButtonElement>('#moreDocuments')!.click()
       expect(root.querySelectorAll('li')).toHaveLength(31)
-      expect(a.read).not.toHaveBeenCalled()
+      expect(a.reads).toBe(0)
     } finally { close() }
   })
 })

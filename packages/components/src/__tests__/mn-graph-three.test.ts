@@ -2,7 +2,8 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, afterEach, vi } from 'vitest'
+import { describe, expect, it, afterEach } from 'vitest'
+import { PerspectiveCamera } from 'three'
 import '../mn-graph-three.js'
 import {
   layoutGardenDocument,
@@ -76,17 +77,30 @@ describe('mn-graph-three — controlled Garden renderer', () => {
   })
 
   it('reuses a stationary drawing buffer across workspace changes and tracks display scale', () => {
-    // No WebGL emulation. Exercise the sizing callback shared by scene
-    // changes, expansion and ResizeObserver against a recording renderer.
-    const resize = vi.fn()
-    const projection = vi.fn()
-    const paint = vi.fn()
+    const canvas = document.createElement('canvas')
+    const sizes: number[][] = []
+    const frames: number[][] = []
+    let projections = 0
+    class Camera extends PerspectiveCamera {
+      override updateProjectionMatrix() {
+        super.updateProjectionMatrix()
+        projections++
+      }
+    }
     const stage = { clientWidth: 500, clientHeight: 250 }
-    const camera = { aspect: 0, updateProjectionMatrix: projection }
+    const camera = new Camera()
+    projections = 0
     const view = document.createElement('mn-graph-three') as unknown as { _resize: (paint?: boolean) => void }
     Object.assign(view, {
-      _stage: stage, _camera: camera, _renderFrame: paint,
-      _renderer: { setDrawingBufferSize: resize },
+      _stage: stage, _camera: camera,
+      _renderFrame() { frames.push([canvas.width, canvas.height]) },
+      _renderer: {
+        setDrawingBufferSize(width: number, height: number, ratio: number) {
+          canvas.width = width * ratio
+          canvas.height = height * ratio
+          sizes.push([width, height, ratio])
+        },
+      },
     })
     const scale = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')
     const setScale = (value: number) => Object.defineProperty(window, 'devicePixelRatio', { value, configurable: true })
@@ -94,10 +108,10 @@ describe('mn-graph-three — controlled Garden renderer', () => {
       setScale(1)
       view._resize(false)
       expect(camera.aspect).toBe(2)
-      expect(paint).not.toHaveBeenCalled()
+      expect(frames).toHaveLength(0)
       for (let n = 0; n < 100; n++) view._resize()
-      expect(resize).toHaveBeenCalledTimes(1)
-      expect(projection).toHaveBeenCalledTimes(1)
+      expect(sizes).toHaveLength(1)
+      expect(projections).toBe(1)
       stage.clientWidth = 750
       view._resize()
       expect(camera.aspect).toBe(3)
@@ -105,9 +119,9 @@ describe('mn-graph-three — controlled Garden renderer', () => {
       view._resize()
       setScale(3)
       view._resize()
-      expect(resize.mock.calls).toEqual([[500, 250, 1], [750, 250, 1], [750, 250, 2]])
-      expect(paint).toHaveBeenCalledTimes(2)
-      expect(projection).toHaveBeenCalledTimes(3)
+      expect(sizes).toEqual([[500, 250, 1], [750, 250, 1], [750, 250, 2]])
+      expect(frames).toEqual([[750, 250], [1500, 500]])
+      expect(projections).toBe(3)
     } finally {
       if (scale) Object.defineProperty(window, 'devicePixelRatio', scale)
       else Reflect.deleteProperty(window, 'devicePixelRatio')

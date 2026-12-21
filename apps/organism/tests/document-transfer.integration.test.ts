@@ -5,7 +5,7 @@
  * bytes, writes the editable CRDT document, links both records, and serves the
  * result through Markdown and themed HTML export routes.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
@@ -20,6 +20,7 @@ import {
   loadSidebarSections,
   type SidebarDocumentRest,
 } from '../src/cell/sidebar-documents.js'
+import { createPdfOriginalPreview } from '../src/cell/pdf-original-preview.js'
 import { OrganismOriginalFileController } from '../src/cell/original-file-controller.js'
 import { FilesClient } from '../src/cell/files-contract.js'
 import { FilesNotes } from '../src/cell/files-notes.js'
@@ -425,7 +426,14 @@ describe('document transfer — real gardend', () => {
     const objectUrls: string[] = []
     const revoked: string[] = []
     const downloads: Array<{ url: string; filename: string }> = []
+    // happy-dom has no 2D canvas. Give PDF.js its own Node canvas for
+    // this one operation so the real preview still paints the archived page.
+    const forPdf = createRequire(createRequire(import.meta.url).resolve('pdfjs-dist'))
+    const canvas = forPdf('@napi-rs/canvas') as {
+      createCanvas(width: number, height: number): HTMLCanvasElement
+    }
     const reader = new OrganismOriginalFileController({
+      pdfPreview: (bytes, signal) => createPdfOriginalPreview(bytes, signal, () => canvas.createCanvas(1, 1)),
       requestRender: () => undefined,
       fetch: nodeCellFetch,
       url: {
@@ -444,20 +452,7 @@ describe('document transfer — real gardend', () => {
       filename: 'transfer-oracle.pdf',
       mimeType: 'application/pdf',
     })
-    // happy-dom has no 2D canvas. Give PDF.js its own Node canvas for
-    // this one operation so the real preview still paints the archived page.
-    const forPdf = createRequire(createRequire(import.meta.url).resolve('pdfjs-dist'))
-    const canvas = forPdf('@napi-rs/canvas') as {
-      createCanvas(width: number, height: number): HTMLCanvasElement
-    }
-    const create = document.createElement.bind(document)
-    const elements = vi.spyOn(document, 'createElement').mockImplementation((tag, options) =>
-      tag === 'canvas' ? canvas.createCanvas(1, 1) : create(tag, options))
-    try {
-      await reader.toggle()
-    } finally {
-      elements.mockRestore()
-    }
+    await reader.toggle()
     expect(reader.snapshot(), reader.snapshot().error).toMatchObject({
       active: true,
       status: 'ready',

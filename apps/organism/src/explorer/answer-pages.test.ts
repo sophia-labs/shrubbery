@@ -5,7 +5,7 @@ import { RecentAnswers, sourceQuery, type ReadPage } from './answer-pages.js'
 import { startExplorer } from './mount.js'
 import { pack, type Finding } from './notebook.js'
 import { recordQuery } from './query-record.js'
-import { catalogQuery, results } from './source.js'
+import { catalogQuery, results, type Read } from './source.js'
 import { showWorkspace } from './view.js'
 
 const text = 'SELECT ?g WHERE { GRAPH ?g {} }'
@@ -74,9 +74,20 @@ describe('Exploring a result beyond its first page', () => {
     const book: Finding[] = []
     const host = document.body.appendChild(document.createElement('div'))
     const app = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('div'))
-    const read = vi.fn().mockResolvedValueOnce(live(0, 100, 'first-private')).mockResolvedValueOnce(live(100, 2))
+    const store = new Store()
+    store.load(Array.from({ length: 102 }, (_, i) =>
+      '<urn:s> <urn:p> <urn:o> <urn:source:' + i + '> .').join('\n'), { format: 'application/n-quads' })
+    const requests: Parameters<Read>[] = []
+    const read: Read = async (...input) => {
+      requests.push(input)
+      const [query, limit, cursor] = input
+      const offset = cursor === 'first-private' ? 100 : 0
+      const all = results(JSON.parse(store.query(query, { results_format: 'application/sparql-results+json' }) as string))
+      all.results.bindings = all.results.bindings.slice(offset, offset + (limit ?? 100))
+      return { ...all, cursor: offset ? undefined : 'first-private' }
+    }
     const close = showWorkspace(app, { graphs: [], rows: [], terms: [] },
-      { title: 'Archive', book, initial: 'query', read, choose: vi.fn() })
+      { title: 'Archive', book, initial: 'query', read, choose: () => {} })
     const get = <T extends HTMLElement = HTMLButtonElement>(selector: string) => app.querySelector<T>(selector)!
     const next = () => get('[data-act=answerPage][data-id="1"]')
     const back = () => get('[data-act=answerPage][data-id="-1"]')
@@ -86,7 +97,7 @@ describe('Exploring a result beyond its first page', () => {
       get('[data-act=run]').click()
       await vi.waitFor(() => expect(next()).toBeTruthy())
       expect(back()).toBeNull()
-      expect(read).toHaveBeenCalledTimes(1)
+      expect(requests).toHaveLength(1)
       query.value = 'ASK {}'
       query.dispatchEvent(new Event('input', { bubbles: true }))
       expect(next().disabled).toBeTruthy()
@@ -96,11 +107,11 @@ describe('Exploring a result beyond its first page', () => {
       next().click()
       await vi.waitFor(() => expect(back()).toBeTruthy())
       expect(get('#pageRange').textContent).toContain('101–102 of 102')
-      expect(read).toHaveBeenLastCalledWith(text, 100, 'first-private')
+      expect(requests.at(-1)).toEqual([text, 100, 'first-private'])
       back().click()
       expect(get('#pageRange').textContent).toContain('1–100')
       next().click()
-      expect(read).toHaveBeenCalledTimes(2)
+      expect(requests).toHaveLength(2)
       expect(next()).toBeNull()
       get('[data-act=keepAnswer]').click()
       expect(book[0].partial).toContain('Partial')
@@ -115,7 +126,12 @@ describe('Exploring a result beyond its first page', () => {
 
   it('retains the observed page if the graph changed, never stitching in a new first page', async () => {
     const host = document.body.appendChild(document.createElement('div'))
-    const read = vi.fn().mockResolvedValueOnce(live(0, 2, 'after-two')).mockRejectedValue(new Error('Cursor is stale'))
+    const requests: Parameters<Read>[] = []
+    const read: Read = async (...input) => {
+      requests.push(input)
+      if (input[2] === 'after-two') throw Error('Cursor is stale')
+      return live(0, 2, 'after-two')
+    }
     const close = startExplorer(host, {
       title: 'Archive',
       read: (query, size, cursor) => query === catalogQuery ? Promise.resolve(live(0, 0)) : read(query, size, cursor),
@@ -128,7 +144,7 @@ describe('Exploring a result beyond its first page', () => {
       get('[data-act=answerPage]').click()
       await vi.waitFor(() => expect(get('#results').textContent).toContain('Cursor is stale'))
       expect(get('#results').textContent).toContain('urn:source:1')
-      expect(read).toHaveBeenCalledTimes(2)
+      expect(requests).toHaveLength(2)
     } finally {
       close()
       host.remove()

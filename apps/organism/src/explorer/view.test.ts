@@ -33,8 +33,12 @@ async function openStudy(keepSelection?: (data: string, count: number) => Promis
   const host = document.body.appendChild(document.createElement('div'))
   const app = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('section'))
   const book: unknown[] = []
-  const back = vi.fn()
-  const liveRead = vi.fn(read)
+  const visits: string[] = []
+  const queries: string[] = []
+  const liveRead = (q: string) => {
+    queries.push(q)
+    return read(q)
+  }
   const dispose = showWorkspace(
     app,
     { ...data, partial: 'Preview only' },
@@ -42,10 +46,10 @@ async function openStudy(keepSelection?: (data: string, count: number) => Promis
       title: 'study',
       book,
       focus: 'urn:example:note',
-      results: back,
+      results: () => { visits.push('results') },
       read: liveRead,
       keepSelection,
-      choose: vi.fn(),
+      choose: () => { visits.push('choose') },
     },
   )
   const click = (act: string, id?: string) =>
@@ -58,8 +62,8 @@ async function openStudy(keepSelection?: (data: string, count: number) => Promis
     app,
     book,
     click,
-    liveRead,
-    back,
+    queries,
+    visits,
     close() {
       dispose()
       host.remove()
@@ -69,7 +73,7 @@ async function openStudy(keepSelection?: (data: string, count: number) => Promis
 
 describe('reading in Explorer', () => {
   it('compares two readings, records the sources of each statement, and restores the search', async () => {
-    const { app, click, book, back, close } = await openStudy()
+    const { app, click, book, visits, close } = await openStudy()
     try {
       expect(app.querySelector('#main h1')?.textContent).toContain('Line seven')
       click('reviewTexts')
@@ -98,7 +102,7 @@ describe('reading in Explorer', () => {
       expect(app.querySelector<HTMLInputElement>('#intext')?.value).toBe('LIGHT')
       click('back')
       click('back')
-      expect(back).toHaveBeenCalledTimes(1)
+      expect(visits).toEqual(['results'])
     } finally {
       close()
     }
@@ -141,72 +145,15 @@ it('keeps the command as run when the editor changes before Keep', async () => {
 })
 
 describe('where a workspace query runs', () => {
-  function stubWorker() {
-    const send = vi.fn()
-    const stop = vi.fn()
-    const responses: ((value: unknown) => void)[] = []
-    vi.stubGlobal('Worker', class {
-      onmessage?: (event: { data: unknown }) => void
-      terminate = stop
-      postMessage(value: unknown) {
-        send(value)
-        responses.push(data => this.onmessage?.({ data }))
-      }
-    })
-    return { send, stop, responses }
-  }
-
-  it('jumps to an exact block without another query and pauses page changes while editing', async () => {
-    const { send, responses } = stubWorker()
-    const { app, click, close, book, liveRead } = await openStudy()
-    const block = (start: number, size: number, more: boolean) => ({
-      total: 1041, more, answer: {
-        head: { vars: ['row'] },
-        results: { bindings: Array.from({ length: size }, (_, i) => ({
-          row: { type: 'literal', value: String(start + i + 1) },
-        })) },
-      },
-    })
-    const number = () => app.querySelector<HTMLInputElement>('#pageNumber')!
-    const go = () => app.querySelector<HTMLFormElement>('#goToPage')!.requestSubmit()
-    try {
-      click('view', 'query')
-      click('queryTarget', 'loaded')
-      click('run')
-      responses[0](block(0, 100, true))
-      expect(number().max).toBe('11')
-      number().value = '12'
-      go()
-      number().value = '3.5'
-      go()
-      const editor = app.querySelector<HTMLTextAreaElement>('#query')!
-      editor.value = 'ASK {}'
-      editor.dispatchEvent(new Event('input', { bubbles: true }))
-      expect(number().disabled).toBe(true)
-      expect(send).toHaveBeenCalledOnce()
-      click('restoreRun')
-      number().value = '11'
-      expect(number().disabled).toBe(false)
-      expect(number().checkValidity()).toBe(true)
-      expect(number().valueAsNumber).toBe(11)
-      go()
-      expect(send.mock.calls[1][0]).toEqual({ page: 1000 })
-      responses[1](block(1000, 41, false))
-      expect(number().value).toBe('11')
-      expect(app.querySelector('#results tbody td')!.textContent).toContain('1001')
-      number().value = '1'
-      go()
-      expect(send.mock.calls[2][0]).toEqual({ page: 0 })
-      responses[2](block(0, 100, true))
-      expect(number().value).toBe('1')
-      expect(book).toHaveLength(0)
-      expect(liveRead).not.toHaveBeenCalled()
-    } finally { close(); vi.unstubAllGlobals() }
-  })
-
+  // Worker paging, cancellation, stale replies, local errors and scope
+  // switching run in real browsers in scripts/explorer-sample.mts.
   it('can keep a sample without a live read, query text or credentials', async () => {
-    const store = vi.fn(async (_text: string, _count: number) => true)
-    const { app, click, close, liveRead } = await openStudy(store)
+    const kept: [string, number][] = []
+    const store = async (text: string, count: number) => {
+      kept.push([text, count])
+      return true
+    }
+    const { app, click, close, queries } = await openStudy(store)
     try {
       click('view', 'query')
       expect(app.querySelector('[data-act=keepSelection]')).toBeNull()
@@ -215,87 +162,15 @@ describe('where a workspace query runs', () => {
       query.value = 'ASK { <urn:private> ?p ?o }'
       query.dispatchEvent(new Event('input', { bubbles: true }))
       click('keepSelection')
-      expect(store).toHaveBeenCalledOnce()
-      const [data, count] = store.mock.calls[0]
+      expect(kept).toHaveLength(1)
+      const [data, count] = kept[0]
       expect(count).toBe(7)
       expect(data).toMatch(/^# Sophia \| Partial sample/)
       expect(data).not.toContain('urn:private')
       const verified = new Store()
       verified.load(data, { format: 'application/n-quads' })
       expect(verified.match()).toHaveLength(7)
-      expect(liveRead).not.toHaveBeenCalled()
+      expect(queries).toHaveLength(0)
     } finally { close() }
-  })
-
-  it('retains distinct drafts, ignores old replies and keeps a sample visibly partial', async () => {
-    const { app, book, click, close, liveRead } = await openStudy()
-    const { send, stop, responses } = stubWorker()
-    const question = () => app.querySelector<HTMLTextAreaElement>('#query')!
-    const answer = (value: boolean) => ({ answer: { head: {}, boolean: value }, more: false })
-    const live = 'ASK { GRAPH ?g { ?s ?p ?o } }'
-    const privateText = 'ASK { GRAPH ?g { ?s <urn:only-here> ?o } }'
-    try {
-      click('view', 'query')
-      expect(app.querySelector('[data-act=queryTarget][aria-pressed=true]')?.textContent).toBe('Live workspace')
-      question().value = live
-      click('run')
-      click('queryTarget', 'loaded')
-      expect(question().value).toBe(live)
-      await Promise.resolve()
-      expect(app.querySelector('#results')?.textContent).toBe('')
-      expect(app.querySelector('#main')?.textContent).toContain('Sample only')
-      expect(app.querySelector('[data-act=saveSelection]')).toBeTruthy()
-      expect(app.querySelector('[data-act=keepSelection]')).toBeNull()
-      question().value = privateText
-      question().dispatchEvent(new Event('input', { bubbles: true }))
-      click('run')
-      const request = send.mock.calls[0][0]
-      expect(request).toMatchObject({ text: privateText, size: 7 })
-      const index = new Store()
-      index.load(request.nquads, { format: 'application/n-quads' })
-      expect(index.size).toBe(7)
-      expect(request.nquads).toContain('Partial sample')
-      click('queryTarget', 'live')
-      expect(question().value).toBe(live)
-      expect(stop).toHaveBeenCalledTimes(1)
-      responses[0](answer(false))
-      expect(app.querySelector('#results')?.textContent).toBe('')
-      click('run')
-      await vi.waitFor(() => expect(app.querySelector('#results')?.textContent).toContain('true'))
-      click('queryTarget', 'loaded')
-      expect(question().value).toBe(privateText)
-      click('run')
-      responses[1](answer(false))
-      expect(app.querySelector('#results')?.textContent).toContain('false · loaded sample only')
-      click('run')
-      expect(send.mock.calls[2][0]).toEqual({ text: privateText })
-      responses[2](answer(false))
-      click('keepAnswer')
-      expect(book[0]).toMatchObject({
-        run: { text: privateText }, scope: expect.stringContaining('7 statements loaded here'),
-        partial: expect.stringContaining('Preview only'),
-      })
-      expect(liveRead.mock.calls.map(call => call[0])).toEqual([live, live])
-    } finally {
-      close()
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('does not retry a failed local question on the live graph', async () => {
-    const { app, click, close, liveRead } = await openStudy()
-    const { responses } = stubWorker()
-    try {
-      click('view', 'query')
-      click('queryTarget', 'loaded')
-      click('run')
-      responses[0]({ error: 'No local index' })
-      expect(app.querySelector('#results')?.textContent).toBe('No local index')
-      expect(app.querySelector('[data-act=queryTarget][data-id=loaded]')?.getAttribute('aria-pressed')).toBe('true')
-      expect(liveRead).not.toHaveBeenCalled()
-    } finally {
-      close()
-      vi.unstubAllGlobals()
-    }
   })
 })
