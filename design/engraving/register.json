@@ -1,0 +1,227 @@
+{
+  "inks": {
+    "sheet": [
+      440,
+      242
+    ],
+    "seed": 212,
+    "impressions": 209,
+    "ticks": 1,
+    "residual": 2.8971892917453905e-16,
+    "photograph": "1da29f05bb66f310d1f16fb17c62891f347e2c74d2008c26cd85a651a49c0121",
+    "files": {
+      "design/engraving/impressions/inks.png": "1da29f05bb66f310d1f16fb17c62891f347e2c74d2008c26cd85a651a49c0121"
+    }
+  },
+  "pocket": {
+    "sheet": [
+      256,
+      256
+    ],
+    "seed": 1857,
+    "impressions": 10695,
+    "ticks": 2,
+    "residual": 1.2136069926782512e-15,
+    "photograph": "97887a286fb8348de532769b5614c397dec66d08bf2ee168cdb4e10ee78cb3a1",
+    "files": {
+      "design/engraving/impressions/pocket.png": "97887a286fb8348de532769b5614c397dec66d08bf2ee168cdb4e10ee78cb3a1"
+    }
+  },
+  "owl": {
+    "sheet": [
+      384,
+      384
+    ],
+    "seed": 1857,
+    "impressions": 24406,
+    "ticks": 3,
+    "residual": 9.494114136840734e-16,
+    "photograph": "49c8c62e4208e996476cc7f3c6af36b7a32ed6af72216127418ba8e883c9af27",
+    "files": {
+      "design/engraving/impressions/owl.png": "49c8c62e4208e996476cc7f3c6af36b7a32ed6af72216127418ba8e883c9af27"
+    }
+  },
+  "folio": {
+    "sheet": [
+      448,
+      448
+    ],
+    "seed": 1857,
+    "impressions": 41565,
+    "ticks": 5,
+    "residual": 3.0619654959688584e-15,
+    "photograph": "a6ed279b3228e7dcf863ce04cc0b8f80098a12b543bbafce51d6809104797794",
+    "files": {
+      "design/engraving/impressions/folio.png": "a6ed279b3228e7dcf863ce04cc0b8f80098a12b543bbafce51d6809104797794"
+    }
+  },
+  "keystone": {
+    "sheet": [
+      1024,
+      1024
+    ],
+    "seed": 1857,
+    "impressions": 164009,
+    "ticks": 17,
+    "residual": 3.842513539121868e-15,
+    "photograph": "36b9931f0f66a8d0c4b60ade9de12d8dd413e3f5404f2153eeffd8322add32e1",
+    "files": {
+      "design/engraving/impressions/keystone.png": "36b9931f0f66a8d0c4b60ade9de12d8dd413e3f5404f2153eeffd8322add32e1"
+    }
+  },
+  "keeper": {
+    "sheet": [
+      1400,
+      1120
+    ],
+    "seed": 1857,
+    "impressions": 587492,
+    "ticks": 59,
+    "residual": 2.6265855005838675e-15,
+    "photograph": "906a3611c6beaaa933b378a7ce455330ad773a54d287d0c986ae71ccce44cbcc",
+    "files": {
+      "apps/sophia-labs-site/public/plates/keeper.webp": "9e667b0513d0edb31056c825b10d9582c2e415b12f16e73b2f688feb4605e4f8"
+    }
+  },
+  "yorick": {
+    "sheet": [
+      560,
+      560
+    ],
+    "seed": 1857,
+    "impressions": 112318,
+    "ticks": 12,
+    "residual": 3.085744992858963e-15,
+    "photograph": "47c0cb54a7dc9d6e2896636edbca63a370cd19b6b0dff33653c61506aa562d41",
+    "files": {
+      "apps/sophia-labs-site/public/plates/yorick.webp": "e2b8f4f08a0664989616a397e3f492f5392defbdec7ac5f4b05139c9544635b9"
+    }
+  },
+  "post": {
+    "sheet": [
+      720,
+      572
+    ],
+    "seed": 1857,
+    "impressions": 115106,
+    "ticks": 12,
+    "residual": 1.4639658687536043e-15,
+    "photograph": "0f321aefbc798b084b2113e10a5f61bacbd58f69f0b9d941d99aaf38ccef0a26",
+    "files": {
+      "apps/sophia-labs-site/public/plates/post.webp": "d5c505038c8f57a2ae887233f5a6956bc08a4a1ee0153012fe96e5468bf6fc0b"
+    }
+  },
+  "swift": {
+    "sheet": [
+      788,
+      370
+    ],
+    "seed": 1857,
+    "impressions": 70550,
+    "ticks": 8,
+    "residual": 8.014342705076097e-16,
+    "photograph": "78a6d6e9d60109f539e3d8076a9e25847443fe13afa924327fd2c2a4ea218d67",
+    "files": {
+      "apps/sophia-labs-site/public/plates/swift.webp": "b4be923f6657cf24b3d200bf69ac0a90347ec67ff8e27811321b469cdb5f8309"
+    }
+  },
+  "shelves": {
+    "sheet": [
+      480,
+      288
+    ],
+    "seed": 1857,
+    "impressions": 45345,
+    "ticks": 5,
+    "residual": 1.901923951663775e-15,
+    "photograph": "6e0e5d464c99598b4684c6253a396f11deec14c5821118d8b29eeb2a0e295785",
+    "files": {
+      "apps/sophia-labs-site/public/plates/shelves.webp": "10dd7892adb2ab6cc81d776e56e57a152d29b94c8c2244feb764865da6217981"
+    }
+  },
+  "quill": {
+    "sheet": [
+      480,
+      288
+    ],
+    "seed": 1857,
+    "impressions": 43007,
+    "ticks": 5,
+    "residual": 1.6133467709937102e-15,
+    "photograph": "cef4189b3b17b97504daeb2976346c907fbf65a9dabb9dcd5e21ecc6359ba331",
+    "files": {
+      "apps/sophia-labs-site/public/plates/quill.webp": "ae3836ecaa3cd01211f6e769a53de94bed9025f50ebf4e9224f30814f90cbeb0"
+    }
+  },
+  "meridian": {
+    "sheet": [
+      480,
+      288
+    ],
+    "seed": 1857,
+    "impressions": 36367,
+    "ticks": 4,
+    "residual": 9.303909869249986e-16,
+    "photograph": "612920db76da196e1f37d7c954199f178c4a1f18559863d2432d59332ff9d16e",
+    "files": {
+      "apps/sophia-labs-site/public/plates/meridian.webp": "68c45c71b2a61aef26534375c5deb1efcc61be022ebf62a1ba61b8cd51c937f7"
+    }
+  },
+  "lyre": {
+    "sheet": [
+      540,
+      430
+    ],
+    "seed": 1857,
+    "impressions": 71618,
+    "ticks": 8,
+    "residual": 1.475191985028451e-15,
+    "photograph": "294685fccd71791c713238646e3a6eb30ca566c64097e9f079fb83226d1a9cf7",
+    "files": {
+      "apps/sophia-labs-site/public/plates/lyre.webp": "14fb16c9543451d0be50ec7d2b9f6d1c8ce2d953652e92972ed22499284b4cff"
+    }
+  },
+  "gate": {
+    "sheet": [
+      960,
+      592
+    ],
+    "seed": 1857,
+    "impressions": 225060,
+    "ticks": 23,
+    "residual": 2.7411213006571914e-15,
+    "photograph": "49b8fdf0bb162213d1c5d9736b99f3e006f82ffd58d8a0cd89df38d91a977933",
+    "files": {
+      "apps/sophia-labs-site/public/plates/gate.webp": "ee134a6e240da835b14acedacd8ea0b5344dc482568f7456de9906022f90d63b",
+      "apps/organism/src/engraving/gate.webp": "9d9d488d1b465d3ff02517dc0114bb8a9adcd829932445dd277f4b84ff45350b"
+    }
+  },
+  "thread": {
+    "sheet": [
+      840,
+      328
+    ],
+    "seed": 1857,
+    "impressions": 82538,
+    "ticks": 9,
+    "residual": 2.1323696431784843e-15,
+    "photograph": "8b7109b3f6fc8c80918533246e443058af8c9b6d8f63767c88e86f44873656c0",
+    "files": {
+      "apps/organism/src/engraving/thread.webp": "7abbfedf4a00c52f86f18595d0ad386d747c50e3db03f424b7f399bb8ed6418a"
+    }
+  },
+  "orangery": {
+    "sheet": [
+      820,
+      336
+    ],
+    "seed": 1857,
+    "impressions": 100608,
+    "ticks": 11,
+    "residual": 1.2616799051857458e-15,
+    "photograph": "9f6f4b1c7314bd0e888699016708fe0c765df30d79bab79173beab5f02a8af7a",
+    "files": {
+      "packages/components/src/orangery.webp": "a38100cf1585c3ad3a194a2a6ec6d04755554253843f3fada8dbf4d3301c761f"
+    }
+  }
+}

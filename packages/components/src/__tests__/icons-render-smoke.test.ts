@@ -63,7 +63,7 @@ async function skinPickerTrigger(root: ShadowRoot): Promise<Element> {
 }
 
 describe('render-smoke — mn-top-bar renders icons, no emoji', () => {
-  it('theme/skin/settings + masthead + switcher render <svg>, never emoji', async () => {
+  it('places the owl beside Garden and keeps the other glyphs as SVG, without emoji', async () => {
     const el = document.createElement('mn-top-bar') as MnTopBar
     // Slice 10: the switcher is config-derived (no hardcoded tab list), so a
     // direct mount must supply fixture tabs to exercise the switcher glyphs.
@@ -80,19 +80,35 @@ describe('render-smoke — mn-top-bar renders icons, no emoji', () => {
     expect((await skinPickerTrigger(root)).querySelector('svg')).not.toBeNull()
     expect(btnByLabel(root, 'Settings').querySelector('svg')).not.toBeNull()
 
-    // masthead brand glyph + both switcher tab glyphs are svgs too.
-    expect(root.querySelector('.masthead-icon svg')).not.toBeNull()
-    const switcherSvgs = root.querySelectorAll('.switcher-icon svg')
-    expect(switcherSvgs.length).toBe(2)
-
-    // There are at least 5 icons total (theme, skin, settings, masthead, 2 tabs).
-    expect(root.querySelectorAll('svg').length).toBeGreaterThanOrEqual(5)
+    for (const [position, size] of [['masthead', '22'], ['switcher', '36']]) {
+      const image = root.querySelector(`.${position}-icon[data-app-id="garden"] img.sophia-mark`)
+      expect(image?.getAttribute('src')).toMatch(/^data:image\/webp;base64,UklG/)
+      expect(image?.getAttribute('alt')).toBe('')
+      expect(image?.getAttribute('height')).toBe(size)
+      expect(image?.getAttribute('width')).toBe(size)
+    }
+    expect(root.querySelector('.switcher-icon[data-app-id="choreograph"] svg')).not.toBeNull()
+    expect(root.querySelectorAll('svg, img.sophia-mark').length).toBeGreaterThanOrEqual(5)
 
     // (b) NO emoji codepoint remains anywhere in the rendered output.
     const text = shadowText(root)
     for (const e of EMOJI) {
       expect(text.includes(e), `emoji ${e} should be gone`).toBe(false)
     }
+  })
+
+  it('honors a custom Garden glyph in the masthead and switcher', async () => {
+    const el = document.createElement('mn-top-bar') as MnTopBar
+    el.apps = [
+      { id: 'garden', label: 'Garden', icon: 'leaf' },
+      { id: 'choreograph', label: 'Choreograph', icon: 'layers' },
+    ]
+    document.body.appendChild(el)
+    await el.updateComplete
+    const root = el.shadowRoot!
+    expect(root.querySelector('.sophia-mark')).toBeNull()
+    expect(root.querySelector('.masthead-icon svg')).not.toBeNull()
+    expect(root.querySelectorAll('.switcher-icon svg').length).toBe(2)
   })
 
   it('the theme button shows the moon icon when isDark (still an svg, no emoji)', async () => {

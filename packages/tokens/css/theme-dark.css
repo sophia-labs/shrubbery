@@ -11,66 +11,64 @@
   color-scheme: dark;
 
   /* ── Surfaces (dark) ──────────────────────────────────────────────────── */
-  --mn-color-surface-canvas:   #151814;
-  --mn-color-surface-base:     #1b1e19;
-  --mn-color-surface-editor:   #20231d;
-  --mn-color-surface-panel:    #181b17;
-  --mn-color-surface-chrome:   #222a23;
-  --mn-color-surface-raised:   #272c25;
-  --mn-color-surface-elevated: #2c312a;
-  --mn-color-surface-overlay:  #30352d;
-  --mn-color-surface-subtle:   #20241e;
-  --mn-color-surface-warm:     #292820;
-  --mn-color-surface-sunken:   #131512;
+  --mn-color-surface-canvas:   var(--mn-ref-goo-roof);
+  --mn-color-surface-base:     var(--mn-ref-goo-floor);
+  --mn-color-surface-editor:   var(--mn-ref-goo-leaf);
+  --mn-color-surface-panel:    var(--mn-ref-goo-desk);
+  --mn-color-surface-chrome:   var(--mn-ref-goo-floor);
+  --mn-color-surface-raised:   var(--mn-ref-goo-tile);
+  --mn-color-surface-elevated: var(--mn-ref-goo-card);
+  --mn-color-surface-overlay:  var(--mn-ref-goo-book);
+  --mn-color-surface-subtle:   var(--mn-ref-goo-leaf);
+  --mn-color-surface-warm:     var(--mn-ref-goo-warm);
+  --mn-color-surface-sunken:   var(--mn-ref-goo-well);
   --mn-color-surface-hover:    rgba(225, 235, 226, 0.055);
   --mn-color-surface-active:   rgba(225, 235, 226, 0.10);
-  --mn-color-surface-accent:   rgba(109, 162, 124, 0.14);
-  --mn-color-surface-accent-subtle: rgba(109, 162, 124, 0.09);
-  --mn-color-surface-accent-strong: rgba(109, 162, 124, 0.22);
+  --mn-color-surface-accent:   rgba(144, 191, 172, 0.14);
+  --mn-color-surface-accent-subtle: rgba(144, 191, 172, 0.09);
+  --mn-color-surface-accent-strong: rgba(144, 191, 172, 0.22);
   --mn-color-backdrop: rgba(3, 5, 3, 0.62);
-  --mn-atmosphere:
-    radial-gradient(circle at 55% -16%, rgba(74, 136, 96, 0.14), transparent 40%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.015), transparent 36%);
+  --mn-atmosphere:radial-gradient(ellipse at 56% 0, rgb(144 191 172 / .045), transparent 65%);
 
   /* ── Text (dark) ──────────────────────────────────────────────────────── */
-  --mn-color-text-primary:       #e6e8e2;
-  --mn-color-text-secondary:     #b7bbb1;
-  --mn-color-text-tertiary:      #a0a69a;  /* was #8f968a */
-  --mn-color-text-muted:         #979e92;  /* was #7f877b: 3.84:1 on raised */
-  --mn-color-text-inverse:       #171a16;
+  --mn-color-text-primary:       var(--mn-ref-goo-parchment);
+  --mn-color-text-secondary:     var(--mn-ref-goo-subhead);
+  --mn-color-text-tertiary:      var(--mn-ref-goo-muted);
+  --mn-color-text-muted:         var(--mn-ref-goo-muted);
+  --mn-color-text-inverse:       var(--mn-ref-goo-roof);
   /* Light-mode link roles resolve to indigo-800/950 — nearly invisible on the
      dark canvas. Dark theme lifts them to the light end of the same indigo
      ramp so a link still reads as a link, not as body text. */
-  --mn-color-text-link:          var(--mn-ref-indigo-300);
-  --mn-color-text-link-hover:    var(--mn-ref-indigo-200);
-  --mn-color-text-accent:        #96c0a0;
-  --mn-color-text-accent-strong: #bcdac3;
-  --mn-color-text-on-accent:     #141613;
-  --mn-color-text-title:         #f1f3ed;
-  --mn-color-text-quiet:         #a0a69a;
+  --mn-color-text-link:          var(--mn-ref-goo-light);
+  --mn-color-text-link-hover:    var(--mn-ref-goo-lit);
+  --mn-color-text-accent:        var(--mn-ref-goo-reed);
+  --mn-color-text-accent-strong: var(--mn-ref-goo-foam);
+  --mn-color-text-on-accent:     var(--mn-ref-goo-roof);
+  --mn-color-text-title:         var(--mn-ref-goo-paper);
+  --mn-color-text-quiet:         var(--mn-ref-goo-muted);
   --mn-color-text-danger:        #fb7185;  /* was #f43f5e: 3.88:1 on raised */
   --mn-color-text-warning:       #d97706;
   --mn-color-text-success:       #469c70;
 
   /* ── Borders (dark) ───────────────────────────────────────────────────── */
-  --mn-color-border-subtle:  rgba(222, 230, 220, 0.085);
-  --mn-color-border-default: #30362e;
-  --mn-color-border-strong:  #464d43;
-  --mn-color-border-accent:  #6da27c;
-  --mn-color-border-focus:   #96c0a0;
-  --mn-color-rule:           rgba(188, 218, 195, 0.12);
-  --mn-color-rule-strong:    rgba(188, 218, 195, 0.22);
+  --mn-color-border-subtle:  var(--mn-ref-goo-card);
+  --mn-color-border-default: var(--mn-ref-goo-ghost);
+  --mn-color-border-strong:  var(--mn-ref-goo-frame-dark);
+  --mn-color-border-accent:  var(--mn-ref-goo-reed);
+  --mn-color-border-focus:   var(--mn-ref-goo-light);
+  --mn-color-rule:           rgb(247 246 241 / .12);
+  --mn-color-rule-strong:    rgb(247 246 241 / .22);
 
   /* ── Accent solids (dark) ─────────────────────────────────────────────── */
-  --mn-color-accent:        #6da27c;
-  --mn-color-accent-hover:  #96c0a0;
-  --mn-color-accent-active: #4a8860;
+  --mn-color-accent:        var(--mn-ref-goo-reed);
+  --mn-color-accent-hover:  var(--mn-ref-goo-foam);
+  --mn-color-accent-active: var(--mn-ref-goo-light);
 
   /* ── Interactive washes (dark) ────────────────────────────────────────── */
   --mn-color-interactive-hover: rgba(255, 255, 255, 0.05);  /* neutral in dark */
 
   /* ── Focus (dark) ─────────────────────────────────────────────────────── */
-  --mn-focus-ring-color: #96c0a0;
+  --mn-focus-ring-color: var(--mn-ref-goo-light);
 
   /* ── Status quads (dark) ──────────────────────────────────────────────── */
   --mn-color-danger:          #f43f5e;
@@ -129,15 +127,15 @@
   --mn-stance-contested-edge: var(--mn-ref-status-critical-edge-dark);
   --mn-stance-contested-wash: var(--mn-ref-status-critical-wash-dark);
 
-  /* ── Top bar (dark) — Garden fern masthead steps 800/700/100/300 ───────── */
-  --mn-top-bar-bg:         linear-gradient(102deg, #21402d 0%, #274c36 54%, #223e2d 100%);
-  --mn-top-bar-border:     rgba(150, 192, 160, 0.24);
-  --mn-top-bar-text:       #dbecde;
-  --mn-top-bar-text-muted: #96c0a0;
+  /* ── Top bar (dark) — paper lettering on dark Garden chrome     ───────── */
+  --mn-top-bar-bg:         var(--mn-ref-goo-roof);
+  --mn-top-bar-border:     var(--mn-ref-goo-ghost);
+  --mn-top-bar-text:       var(--mn-ref-goo-paper);
+  --mn-top-bar-text-muted: var(--mn-ref-goo-subhead);
 
   /* ── Bottom bar (dark) ────────────────────────────────────────────────── */
-  --mn-bottom-bar-bg:     #20231d;
-  --mn-bottom-bar-border: #30362e;
+  --mn-bottom-bar-bg:     var(--mn-ref-goo-desk);
+  --mn-bottom-bar-border: var(--mn-ref-goo-ghost);
 
   --mn-shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.16);
   --mn-shadow-sm: 0 2px 5px rgba(0, 0, 0, 0.25), 0 5px 14px rgba(0, 0, 0, 0.14);

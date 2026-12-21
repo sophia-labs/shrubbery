@@ -217,13 +217,12 @@ describe('the glyph is legible: its outline reaches 3:1 on every surface, in eve
     expect(failures).toEqual([])
   })
 
-  it('is measured by a meter that would have caught the old role: border-strong failed in seven combinations (eight since the Sophia skin\'s quiet dark hairline)', () => {
+  it('detects the eight combinations where a separator would be too faint as a glyph', () => {
     const failing = ALL_SKIN_THEMES.filter(root => {
       const g = glyphGrounds(root), stroke = g.colour('--mn-color-border-strong')
       return [g.card, g.panel, g.base, g.paper].some(ground => ratio(stroke, ground) < WCAG_NON_TEXT)
     }).map(root => `${root.skin}/${root.theme}`)
-    // emporium/dark joined on 2026-10-20: the Sophia skin keeps border-strong a hairline below 3:1 in both themes.
-    // nidra/* joined on 2026-11-03 for the same reason (its hairlines are built like the Sophia skin's).
-    expect(failing.sort()).toEqual(['garden/light', 'garden/dark', 'emporium/light', 'emporium/dark', 'research/light', 'research/dark', 'greenhouse/light', 'observatory/light', 'nidra/light', 'nidra/dark'].sort())
+    // Both ink palettes now clear 3:1 for this role on dark surfaces.
+    expect(failing.sort()).toEqual(['garden/light', 'emporium/light', 'research/light', 'research/dark', 'greenhouse/light', 'observatory/light', 'nidra/light', 'nidra/dark'].sort())
   })
 })

@@ -4,52 +4,76 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Terms and Conditions — Sophia Labs</title>
-  <link rel="icon" type="image/png" href="/sophialabslogo.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #f7f5f0;
-      color: #1a1a1a;
+    /* Enclose the unchanged policy in the same paper and ink as the reader. */
+    :root {
+      color-scheme: light dark;
+      --paper: #f7f6f1;
+      --ground: #fdfcfb;
+      --ink: #213438;
+      --quiet: #385453;
+      --link: #9b442e;
+      --rule: #c1c3be;
+      --foil: #c49444;
     }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #131f21;
+        --ground: #182629;
+        --ink: #f7f6f1;
+        --quiet: #ccd6d0;
+        --link: #f1c87f;
+        --rule: #506363;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--paper); color: var(--ink) }
     .page-header {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px 24px;
-      background: #f1f8f4;
-      border-bottom: 1px solid #dceee4;
+      gap: 11px;
+      padding: 17px 0;
+      border-bottom: 1px solid var(--rule);
+      font: 600 24px/1.2 Georgia, serif;
+      letter-spacing: -.04em;
     }
-    .page-header img {
-      height: 28px;
-      width: 28px;
-      object-fit: contain;
-    }
-    .page-header span {
-      font-family: Georgia, serif;
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: #224235;
-      letter-spacing: -0.01em;
-    }
+    .page-header img { height: 38px; width: 38px }
+    .page-header, .content-wrapper { width: min(93%, 850px); margin-inline: auto }
     .content-wrapper {
-      max-width: 860px;
-      margin: 40px auto;
-      padding: 0 24px 80px;
-      background: #fff;
-      border: 1px solid #e5e2dc;
-      border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      margin-block: clamp(18px, 4vw, 44px);
+      padding: clamp(16px, 5vw, 60px);
+      background: var(--ground);
+      border: 1px solid var(--rule);
+      border-top: 3px solid var(--foil);
+      border-radius: 8px;
+      overflow-wrap: anywhere;
     }
-    .policy-body {
-      padding: 32px 0;
+    .content-wrapper .policy-body :where(p, div, li, span, td, th, bdt, strong, em, u) {
+      font-family: inherit !important;
+      color: inherit !important;
     }
-    @media (max-width: 640px) {
-      .content-wrapper {
-        margin: 16px;
-        padding: 0 16px 60px;
-      }
+    .content-wrapper .policy-body :is([data-custom-class="title"], [data-custom-class^="heading_"]),
+    .content-wrapper .policy-body :is([data-custom-class="title"], [data-custom-class^="heading_"]) * {
+      font-family: Georgia, serif !important;
+      letter-spacing: -.025em;
+      color: var(--ink) !important;
+    }
+    .content-wrapper .policy-body [data-custom-class="title"] * { font-size: clamp(23px, 3.7vw, 32px) !important }
+    .content-wrapper .policy-body { color: var(--quiet); line-height: 1.65 }
+    .content-wrapper .policy-body a, .content-wrapper .policy-body a * {
+      color: var(--link) !important;
+      text-underline-offset: .2em;
+      text-decoration: underline;
+    }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+    .policy-body table { width: 100% !important; max-width: 100%; border-collapse: collapse; table-layout: fixed }
+    .policy-body td, .policy-body th { border-color: var(--rule) !important; padding: 5px }
+    @media (max-width: 510px) {
+      .content-wrapper { width: 100%; border-radius: 0; border-inline: 0; padding: 15px }
+      .policy-body ol, .policy-body ul { padding-inline-start: 1.25em }
     }
   </style>
 </head>

@@ -43,12 +43,12 @@ const way = (id: string, name: keyof typeof paths, label: string, help: string) 
 export function homeLayout(title: string, live: boolean, guest: boolean, client = false) {
   const local = !live
   return (
-    folio() +
-    '<div class="desk">' +
+    '<div class="desk"><div class="home-heading">' +
     '<div class="home-top"><span class="eyebrow">' +
     icon(live ? 'layers' : 'eye') +
     (live ? '<span>Read-only<span class="homeWide"> browsing</span></span>' : 'Local to this tab') +
     '</span>' +
+    folio() +
     '<div class="spacer"></div><button class="soft" id="homeNotebook">' +
     icon('book') +
     '<span>Notebook</span></button>' +
@@ -60,7 +60,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean, client 
     (local
       ? '<p>Compare passages, follow a citation, or see which sources share an author. Files open in your browser.</p>'
       : '') +
-    '</div>' +
+    '</div></div>' +
     (live
       ? '<section class="lookup">' +
         '<div class="entry-actions">' +

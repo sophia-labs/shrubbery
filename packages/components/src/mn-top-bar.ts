@@ -57,6 +57,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import { CHROME_PICKER_SKINS, type ChromeSkinId } from './chrome-skin.js'
 import './mn-skin-picker.js'
 import { hidePopover, isPopoverOpen, positionPopover, showPopover } from './popover.js'
@@ -337,6 +338,12 @@ export class MnTopBar extends SkinAware(LitElement) {
       border-radius: 10px;
       font-size: 16px;
     }
+    /* Keep the custom glyph path and other apps' individual identities. */
+    .app-tile[data-app-id='garden']:has(.sophia-mark) {
+      background: transparent;
+      box-shadow: none;
+    }
+    .sophia-mark { width: 100%; height: 100%; display: block; }
     .app-switcher-btn:hover,
     .app-switcher-btn:focus-visible {
       outline: none;
@@ -771,7 +778,7 @@ export class MnTopBar extends SkinAware(LitElement) {
 
   /**
    * The masthead brand glyph — a configurable ICON NAME (see icons.ts), default a
-   * real sprout icon (the fern brand) instead of an emoji. A shell may set any
+   * Garden identity (printed by the masthead and app picker). A shell may set any
    * registered icon name (e.g. 'hexagon', 'leaf', 'diamond').
    */
   @property({ type: String }) glyph = 'sprout'
@@ -960,7 +967,7 @@ export class MnTopBar extends SkinAware(LitElement) {
     const identity = sophiaApp(app.id)
     const glyph = app.icon ?? (identity.description ? identity.icon : undefined)
     const tile = glyph
-      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${icon(glyph, { size: 18 })}</span>`
+      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${app.id === 'garden' && glyph === 'sprout' ? sophiaMark(36) : icon(glyph, { size: 18 })}</span>`
       : html`<span class="app-tile" data-app-id=${app.id} aria-hidden="true">${app.label.slice(0, 1)}</span>`
     const description = app.description ?? identity.description
     const stage = app.stage ?? identity.stage ?? ''
@@ -1018,7 +1025,7 @@ export class MnTopBar extends SkinAware(LitElement) {
           @pointerdown=${() => this._notePointer()}
           @click=${() => this._toggleLauncher()}
         >
-          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${icon(appGlyph, { size: 14 })}</span>
+          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${(activeTab?.id ?? this.activeApp) === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 14 })}</span>
           <span class="masthead-name">${appLabel}</span>
           <span class="masthead-badge" ?hidden=${!this.badge}>${this.badge}</span>
           <span class="app-picker-caret" aria-hidden="true" ?hidden=${!canPick}>${icon('chevron-down', { size: 12 })}</span>

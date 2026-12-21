@@ -1,3 +1,6 @@
+import { SOPHIA_INKS } from './inks.js'
+export { SOPHIA_INKS }
+
 /**
  * @shrubbery/tokens — TS surface.
  *
@@ -435,13 +438,13 @@ export function applyEditorMaterial(
   return material
 }
 
-// ── Sophia Blue and the Sophia skin's primary ramp ───────────────────────────
+// ── Original Sophia Blue scale for compatibility  ───────────────────────────
 
-/** Sophia Blue, the primary colour of the Sophia skin (print: PMS 289 C). */
+/** Retained for consumers of the original Sophia Blue scale. */
 export const SOPHIA_BLUE = '#00356B'
 
 /**
- * The Sophia skin's primary ramp, exactly as css/reference.css carries it
+ * The original blue ramp, exactly as css/reference.css carries it
  * (--mn-ref-sophia-blue-*). Built in OKLCH on one hue; step 800 is Sophia Blue
  * and step 950 its deepest shade. Change a hex here AND in reference.css
  * together (the token test asserts they agree).
@@ -482,18 +485,12 @@ export const PURPLE_RAMP = {
  * assertions. skin-emporium.css carries the whole palette's logic.
  */
 export const EMPORIUM_ACCENT = {
-  /** accent (primary) = Sophia Blue, blue-800 */
-  accent: SOPHIA_BLUE_RAMP[800],
-  /** accent-strong (headings, the pressed fill) = blue-950 */
-  accentStrong: SOPHIA_BLUE_RAMP[950],
-  /** border-strong = mist-400, a hairline that stays below 3:1 on purpose */
-  ruleStrong: '#abb2bb',
-  /** dark accent: a lighter tint of the same hue, blue-300 */
-  accentDark: SOPHIA_BLUE_RAMP[300],
-  /** the wash channel, blue-600 #2566AC (Sophia Blue itself greys out at 7-18%) */
-  accentChannel: '37 102 172',
-  /** the dark wash channel, blue-400 #77A8E1 */
-  accentChannelDark: '119 168 225',
+  accent: SOPHIA_INKS.book,
+  accentStrong: SOPHIA_INKS.roof,
+  ruleStrong: SOPHIA_INKS.frame,
+  accentDark: SOPHIA_INKS.light,
+  accentChannel: '41 86 68',
+  accentChannelDark: '241 200 127',
 } as const
 
 /** The deterministic Diatype-like sans family the Sophia skin sets for chrome + display. */
@@ -709,10 +706,8 @@ export const GREENHOUSE_FONT_SANS =
 
 /** The Garden (default) accent + font, for the contrast assertion. */
 export const GARDEN_ACCENT = {
-  /** accent (primary) = fern-600 */
-  accent: '#326f4c',
-  /** fern-500 RGB channel triple */
-  accentChannel: '74 136 96',
+  accent: SOPHIA_INKS.jade,
+  accentChannel: '68 103 94',
 } as const
 
 export const GARDEN_FONT_CHROME =

@@ -4,7 +4,7 @@
  * (token-cascade.ts) exactly as the browser would for <html data-skin=emporium
  * data-theme=…>, then measures what the skin paints.
  *
- *   1. the primary is Sophia Blue, #00356B, in the CSS and in the TS constants;
+ *   1. the active inks agree with the Goo swatches in the CSS and TypeScript;
  *   2. nothing the skin paints is purple any more;
  *   3. WCAG AA: every text role on every surface it can sit on (washes
  *      composited), ink on every fill, and the non-text marks at 3:1, in light
@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EMPORIUM_ACCENT, SKIN_LABELS, SOPHIA_BLUE, SOPHIA_BLUE_RAMP } from '../index.js'
+import { EMPORIUM_ACCENT, SOPHIA_INKS, SKIN_LABELS, SOPHIA_BLUE, SOPHIA_BLUE_RAMP } from '../index.js'
 import {
   compositeOver, contrast, effectiveTokens, layerDeclarations, paintedColour, type Rgba,
   type RootAttributes, resolveToken,
@@ -70,6 +70,12 @@ const TEXT_ROLES = [
 
 /** Ink on its own fill or band: [ink, ground, ground painted over]. */
 const PAIRS: ReadonlyArray<readonly [string, string, string]> = [
+  ['--mn-emporium-plate-emphasis', '--mn-color-surface-base', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-arrow', '--mn-color-accent', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-text', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-label', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-first', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-second', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
   ['--mn-color-text-on-accent', '--mn-color-accent', '--mn-color-surface-base'],
   ['--mn-color-text-on-accent', '--mn-color-accent-hover', '--mn-color-surface-base'],
   ['--mn-color-text-on-accent', '--mn-color-accent-active', '--mn-color-surface-base'],
@@ -129,30 +135,38 @@ const failures = (theme: Theme) => sophiaContrastTable(theme)
   .filter(row => row.ratio < row.floor)
   .map(row => `${row.fg} on ${row.bg}: ${row.ratio.toFixed(2)} < ${row.floor}`)
 
-describe('Sophia skin: the primary is Sophia Blue', () => {
+describe('Sophia skin uses the engraved palette', () => {
   it('is the skin the picker labels "Sophia"', () => {
     expect(SKIN_LABELS.emporium).toBe('Sophia')
   })
 
-  it('pins Sophia Blue to #00356B (sRGB 0, 53, 107), step 800 of its ramp', () => {
+  it('preserves the previous Sophia Blue reference at #00356B (sRGB 0, 53, 107), step 800 of its ramp', () => {
     expect(SOPHIA_BLUE).toBe('#00356B')
     expect(paintedColour(SOPHIA_BLUE)).toEqual([0, 53, 107, 1])
     expect(SOPHIA_BLUE_RAMP[800]).toBe(SOPHIA_BLUE)
     expect(SOPHIA_BLUE_RAMP[950].toLowerCase()).toBe('#0c2340')
-    expect(EMPORIUM_ACCENT.accent).toBe(SOPHIA_BLUE)
   })
 
-  it('light: the accent, accent text, the selected-row rule, the masthead names and the paper accent all paint #00356B', () => {
+  it('keeps every measured ink and tint aligned between CSS and TypeScript', () => {
+    for (const [name, ink] of Object.entries(SOPHIA_INKS)) {
+      expect(hex(colour('light', '--mn-ref-goo-' + name)), name).toEqual(ink)
+      expect(hex(colour('dark', '--mn-ref-goo-' + name)), name).toEqual(ink)
+    }
+    expect(EMPORIUM_ACCENT.accent).toBe(SOPHIA_INKS.book)
+    expect(SOPHIA_INKS.book).toBe('#213438')
+    expect(SOPHIA_INKS.light).toBe('#f1c87f')
+  })
+
+  it('light: the accent, accent text, the selected-row rule, the masthead names and the paper accent use the book ink', () => {
     for (const role of ['--mn-color-accent', '--mn-color-text-accent', '--mn-color-border-accent', '--mn-top-bar-text', '--mn-editor-paper-accent']) {
-      expect(hex(colour('light', role)), role).toBe('#00356b')
+      expect(hex(colour('light', role)), role).toBe(SOPHIA_INKS.book)
     }
   })
 
-  it('dark: the accent is a lighter tint of the same hue, and the masthead the deepest shade', () => {
-    expect(hex(colour('dark', '--mn-color-accent'))).toBe(SOPHIA_BLUE_RAMP[300])
-    expect(hex(colour('dark', '--mn-top-bar-bg'))).toBe(SOPHIA_BLUE_RAMP[950].toLowerCase())
-    // the tint keeps the hue: OKLCH hue within 3° of Sophia Blue's
-    expect(Math.abs(oklchHue(colour('dark', '--mn-color-accent')) - oklchHue(paintedColour(SOPHIA_BLUE)!))).toBeLessThan(3)
+  it('uses pale gold against the darkest green in the night palette', () => {
+    expect(hex(colour('dark', '--mn-color-accent'))).toBe(SOPHIA_INKS.light)
+    expect(hex(colour('dark', '--mn-top-bar-bg'))).toBe(SOPHIA_INKS.roof)
+    expect(oklchHue(colour('dark', '--mn-color-accent'))).toBeCloseTo(oklchHue(paintedColour(SOPHIA_INKS.light)!))
   })
 })
 

@@ -20,7 +20,11 @@ try { ({ chromium } = require('playwright')) } catch { ({ chromium } = createReq
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
 const out = process.argv[2]
 if (out) mkdirSync(out, { recursive: true })
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.sh': 'text/plain; charset=utf-8' }
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.sh': 'text/plain; charset=utf-8',
+  '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon',
+}
 
 const server = createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '')

@@ -15,15 +15,17 @@ import { icon, iconStyles } from './icons.js'
 export type MnAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 export type MnAvatarPresence = 'online' | 'offline' | 'away' | 'busy'
 
+// Keep the same deterministic slot for each name, including when a picture
+// fails to load. Each default ink takes white lettering in both themes.
 const INITIAL_COLORS = [
-  '#3b82f6',
-  '#0ea5e9',
-  '#10b981',
-  '#f59e0b',
-  '#ef4444',
-  '#8b5cf6',
-  '#ec4899',
-  '#06b6d4',
+  'var(--mn-ref-goo-slate, #264559)',
+  'var(--mn-ref-goo-seal, #9b442e)',
+  'var(--mn-ref-goo-jade, #295644)',
+  'var(--mn-ref-goo-lapis, #3d6673)',
+  'var(--mn-ref-goo-mahogany, #593b33)',
+  'var(--mn-ref-goo-nocturne, #1f2c48)',
+  'var(--mn-ref-goo-rust, #ac4931)',
+  'var(--mn-ref-goo-patina, #44675e)',
 ]
 
 @customElement('mn-avatar')

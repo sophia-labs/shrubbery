@@ -1,7 +1,7 @@
 /* ═══ COMPONENT TIER (Tier 2) ════════════════════════════════════════════════
  * Registered Tier-2 families consumed by the Shrubbery chrome components
  * (mn-top-bar / mn-bottom-bar) and the site faces (the brand band). Defaults reference Tier-1 roles or the Garden
- * fern ramp. A skin remaps these (see skin-emporium.css) without the components
+ * inks. A skin remaps these (see skin-emporium.css) without the components
  * changing. Component A must never consume Component B's tokens.
  *
  * These names match the CSS custom properties the chrome components already read
@@ -11,11 +11,11 @@
 :root {
   /* ── Top bar / masthead ───────────────────────────────────────────────── */
   --mn-top-bar-height:     40px;
-  /* Garden default masthead = fern 100/200/800/500 (a skin remaps these). */
-  --mn-top-bar-bg:         linear-gradient(102deg, #dbecde 0%, #e6f1e8 58%, #e1ede4 100%);
-  --mn-top-bar-border:     rgba(38, 90, 61, 0.22);
-  --mn-top-bar-text:       var(--mn-ref-fern-800);
-  --mn-top-bar-text-muted: var(--mn-ref-fern-700);  /* fern-500 read 3.4:1 on the fern-100 masthead */
+  /* Garden uses book ink on paper. Skins remap these four roles. */
+  --mn-top-bar-bg:         var(--mn-ref-goo-paper);
+  --mn-top-bar-border:     var(--mn-ref-goo-rule);
+  --mn-top-bar-text:       var(--mn-ref-goo-book);
+  --mn-top-bar-text-muted: var(--mn-ref-goo-zinc);
 
   /* ── App tiles (the launcher's colour-coded app glyphs) ────────────────
    * Brand constants, not skin roles: an app keeps its colour in every skin so
@@ -47,10 +47,10 @@
 
   /* ── Bottom bar ───────────────────────────────────────────────────────── */
   --mn-bottom-bar-height:     30px;
-  --mn-bottom-bar-bg:         #eeeae2;
-  --mn-bottom-bar-border:     rgba(64, 61, 56, 0.16);
-  --mn-bottom-bar-text:       var(--mn-color-text-secondary);
-  --mn-bottom-bar-text-muted: var(--mn-color-text-tertiary);
+  --mn-bottom-bar-bg:         var(--mn-ref-goo-parchment);
+  --mn-bottom-bar-border:     var(--mn-ref-goo-edge);
+  --mn-bottom-bar-text:       var(--mn-ref-goo-zinc);
+  --mn-bottom-bar-text-muted: var(--mn-ref-goo-quiet);
 
   /* ── Panel widths (consumed by the bottom-bar grid) ───────────────────── */
   --mn-left-panel-width:  240px;

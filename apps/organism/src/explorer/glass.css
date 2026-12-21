@@ -1,49 +1,54 @@
-/* Translucent chrome over a quiet, opaque reading surface. */
+/* The engraved reader travels inside a single HTML file, even on disk. The
+ * two small palettes below draw from design/engraving/swatches.py without an
+ * external stylesheet or a request for a font. */
 :host {
-  --ink: #172f32;
-  --green: #145d51;
-  --muted: #536968;
-  --paper: #fcfcf8;
-  --line: #dbe4e1;
-  --wash: #e6f2ee;
+  --ink: #213438;
+  --green: #295644;
+  --muted: #496361;
+  --paper: #fdfcfb;
+  --line: #d4d4ce;
+  --wash: #e2ebe5;
   --serif: "Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif;
-  --glass: rgba(255, 255, 255, 0.62);
-  --solid: #fff;
-  --etch: rgba(29, 69, 66, 0.13);
-  --glint: rgba(255, 255, 255, 0.88);
-  --reflection: rgba(105, 156, 142, 0.11);
-  --garden: #f4f7f2;
-  --aqua: #d3ede6;
-  --iris: #dfe3f5;
-  --honey: #f7ebda;
-  --shade: 0 1px 2px #2d53450b, 0 13px 32px #293c4009, inset 0 1px 0 var(--glint);
-  --button-ink: #fff;
-  --button-bg: #195e54;
-  --highlight: #ffe3b0;
-  --arch: #327770;
+  --glass: #fdfcfbbd;
+  --solid: #fdfcfb;
+  --etch: #21343835;
+  --glint: #fdfcfbde;
+  --reflection: #90bfac14;
+  --garden: #f7f6f1;
+  --aqua: #dae7e0;
+  --iris: #e7ede9;
+  --honey: #f3ede0;
+  --shade: 0 1px 2px #111b1d0a, 0 9px 26px #21343808, inset 0 1px 0 var(--glint);
+  --button-ink: #fdfcfb;
+  --button-bg: #213438;
+  --highlight: #f3d8a6;
+  --arch: #44675e;
+  --seal: #9b442e;
+  --foil: #c49444;
 }
 :host([data-dark]) {
   color-scheme: dark;
-  --ink: #ecf5ee;
-  --green: #a0e1c9;
-  --muted: #b4c7c5;
-  --paper: #142122;
-  --line: #34494b;
-  --wash: #243c39;
-  --glass: rgba(23, 39, 42, 0.8);
-  --solid: #18292b;
-  --etch: #b9dcd630;
-  --glint: #ddfff324;
-  --reflection: #daeefa0a;
-  --garden: #102225;
-  --aqua: #204b45;
-  --iris: #2d354e;
-  --honey: #473e35;
-  --shade: 0 12px 32px #0001, inset 0 1px 0 var(--glint);
-  --button-ink: #0e322e;
-  --button-bg: #a6e0cd;
-  --highlight: #644d24;
-  --arch: #98e1da;
+  --ink: #f7f6f1;
+  --green: #90bfac;
+  --muted: #b0c1ba;
+  --paper: #182629;
+  --line: #3c5051;
+  --wash: #2d3c39;
+  --glass: #1b2b2edb;
+  --solid: #1b2b2e;
+  --etch: #a3b7b05c;
+  --glint: #ccd6d024;
+  --reflection: #90bfac0a;
+  --garden: #131f21;
+  --aqua: #213438;
+  --iris: #1e2f32;
+  --honey: #2d3c39;
+  --shade: 0 11px 24px #10191b83, inset 0 1px 0 var(--glint);
+  --button-ink: #111b1d;
+  --button-bg: #f1c87f;
+  --highlight: #593b33;
+  --arch: #90bfac;
+  --seal: #f1c87f;
 }
 input,
 textarea,
@@ -69,36 +74,51 @@ a:hover {
 .picker {
   position: relative;
   isolation: isolate;
+  container-type: inline-size;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   flex: 1;
   accent-color: var(--green);
   background:
-    radial-gradient(ellipse 70% 45% at 74% -1%, var(--aqua), transparent 86%),
-    radial-gradient(ellipse 46% 50% at 104% 38%, var(--iris), transparent 83%),
-    radial-gradient(ellipse 60% 62% at -6% 86%, var(--honey), transparent 79%), var(--garden);
+    radial-gradient(ellipse 55% 45% at 74% -1%, var(--aqua), transparent 86%),
+    radial-gradient(ellipse 54% 64% at -4% 52%, var(--honey), transparent 79%), var(--garden);
 }
 .picker .desk {
   max-width: 1172px;
   margin: auto;
   padding: clamp(24px, 4.1vh, 54px) clamp(20px, 4.1vw, 56px) 58px;
 }
+.picker .home-heading {
+  position: relative;
+}
 .picker .folio {
-  color: var(--arch);
-  opacity: 0.31;
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: -1;
-  max-width: 800px;
-  width: 58%;
-  mask-image: linear-gradient(90deg, transparent, black 48%);
+  /* Give headings and controls their own space, even in a narrow pane. */
+  display: none;
+  height: auto;
   pointer-events: none;
+  user-select: none;
 }
 .picker.local .desk {
-  max-width: 1070px;
-  padding-top: clamp(44px, 9vh, 134px);
+  max-width: 1136px;
+  padding-top: clamp(24px, 5vh, 74px);
+}
+@container (min-width: 715px) {
+  .picker .folio {
+    display: block;
+    position: absolute;
+    right: 0;
+    top: 49px;
+    width: min(26%, 254px);
+  }
+  .picker.local .home-title { max-width: 70%; }
+  .picker.live .folio { width: min(18%, 163px); top: 37px; }
+  .picker.live .home-title { max-width: 79%; }
+}
+@container (min-width: 351px) and (max-width: 714px) {
+  .picker.local .folio { display: block; width: min(21%, 112px); }
+  .picker.local .home-top { justify-content: space-between; }
+  .picker.local .home-top .spacer { display: none; }
 }
 .home-top,
 .eyebrow,
@@ -130,19 +150,22 @@ a:hover {
 .home-title h1 {
   font-weight: 500;
   letter-spacing: -0.04em;
-  margin: 7px 0 22px;
-  font-size: clamp(36px, 4.6vw, 60px);
+  margin: 14px 0 15px;
+  font-size: clamp(31px, 4.33vw, 56px);
+  line-height: 1.14;
+  text-wrap: balance;
 }
 .home-title p,
 .supplements p {
-  margin: 0 0 20px;
+  margin: 0 0 15px;
   color: var(--muted);
   line-height: 1.55;
   font-size: 15px;
 }
 .home-title p {
   max-width: 570px;
-  font-size: 17px;
+  font-size: clamp(16px, 1.45vw, 17px);
+  text-wrap: pretty;
 }
 .eyebrow {
   gap: 8px;
@@ -150,7 +173,7 @@ a:hover {
   letter-spacing: 0.105em;
   text-transform: uppercase;
   font-size: 11px;
-  color: var(--green);
+  color: var(--seal);
 }
 .home-top .eyebrow .glyph {
   width: 19px;
@@ -165,15 +188,15 @@ header .plain {
   background: var(--glass);
   box-shadow:
     inset 0 1px 0 var(--glint),
-    0 1px 2px #1f483208;
+    0 1px 2px #21343808;
   border: 1px solid var(--etch);
-  border-radius: 10px;
+  border-radius: 6px;
   color: var(--green);
   font-size: 13px;
   font-weight: 550;
 }
 .soft {
-  border-radius: 20px;
+  border-radius: 8px;
   gap: 7px;
 }
 .soft:hover,
@@ -196,11 +219,9 @@ header .plain {
   font-size: 13px;
   color: var(--button-ink);
   border: 1px solid var(--etch);
-  border-radius: 11px;
-  background: linear-gradient(170deg, #fff1, transparent), var(--button-bg);
-  box-shadow:
-    inset 0 1px 0 #ffffff42,
-    0 2px 3px #0d292215;
+  border-radius: 5px;
+  background: var(--button-bg);
+  box-shadow: 0 1px var(--foil);
 }
 .primary:hover {
   background: var(--button-bg);
@@ -212,9 +233,9 @@ header .plain {
 dialog,
 .reading,
 .facets {
-  border-radius: 22px;
+  border-radius: 11px;
   background: linear-gradient(135deg, var(--reflection), transparent 44%), var(--glass);
-  border: 1px solid var(--glint);
+  border: 1px solid var(--etch);
   box-shadow: var(--shade);
   min-width: 0;
 }
@@ -223,13 +244,13 @@ dialog,
 }
 .entry-actions {
   gap: 13px;
-  border-radius: 22px;
-  border: 1px solid var(--glint);
+  border-radius: 11px;
+  border: 1px solid var(--etch);
   padding: 9px 10px 9px 23px;
   background: linear-gradient(125deg, var(--glass), transparent), var(--glass);
   box-shadow:
     0 1px 2px var(--etch),
-    0 10px 28px #2444380c,
+    0 10px 28px #111b1d0c,
     inset 0 1px var(--glint);
 }
 @supports (backdrop-filter: blur(1px)) {
@@ -377,7 +398,7 @@ dialog,
   background: var(--solid);
   color: var(--green);
   box-shadow:
-    0 1px 5px #162d2e14,
+    0 1px 5px #111b1d14,
     0 0 0 1px var(--etch);
 }
 .inventory {
@@ -489,7 +510,7 @@ dialog,
 .glass-icon {
   background: linear-gradient(145deg, var(--glint), transparent), var(--aqua);
   color: var(--green);
-  border-radius: 14px;
+  border-radius: 8px;
   box-shadow: var(--shade);
   height: 42px;
   width: 42px;
@@ -524,6 +545,9 @@ dialog,
 .supplements p {
   font-size: 14px;
 }
+.specimen p {
+  margin-bottom: 7px;
+}
 .supplements .link {
   font-size: 13px;
 }
@@ -543,6 +567,7 @@ dialog,
   overflow-wrap: anywhere;
 }
 .specimen {
+  border-top: 2px solid var(--foil);
   background:
     linear-gradient(136deg, var(--glass) 10%, transparent), linear-gradient(60deg, var(--honey), var(--iris));
 }
@@ -550,14 +575,15 @@ dialog,
   font-weight: 500;
   font-size: 23px;
 }
-.specimen .link + h2 {
+.specimen h2:not(:first-of-type) {
   border-top: 1px solid var(--line);
   padding-top: 16px;
   margin-top: 16px;
 }
 .specimen .link {
   font-size: 14px;
-  margin-top: 4px;
+  margin-top: 3px;
+  color: var(--seal);
 }
 .specimen svg {
   margin-left: 7px;
@@ -595,7 +621,7 @@ header .homeBtn {
 dialog {
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 14px 62px #0e293526;
+  box-shadow: 0 14px 62px #111b1d26;
   width: min(680px, 94vw);
   padding: 23px;
 }
@@ -860,21 +886,17 @@ dialog .primary {
   .home-title {
     max-width: 100%;
   }
-  .picker .folio {
-    width: 95%;
-    opacity: 0.19;
-  }
   .switch button {
     font-size: 12px;
   }
   .entry-actions {
     padding: 6px 6px 6px 14px;
-    border-radius: 18px;
+    border-radius: 10px;
     gap: 8px;
   }
   .entry-actions .primary {
     padding: 12px 14px;
-    border-radius: 13px;
+    border-radius: 6px;
   }
   .entry-actions input {
     font-size: 16px;
@@ -989,7 +1011,8 @@ dialog .primary {
     background: var(--solid);
     backdrop-filter: none;
   }
-  .folio {
+  .picker.local .folio,
+  .picker.live .folio {
     display: none;
   }
 }
@@ -1615,8 +1638,8 @@ dialog .primary {
 
 :host([data-dark]) .plot {
   background:
-    radial-gradient(#36514f 0.75px, transparent 1px) 0 0 / 18px 18px,
-    #102225;
+    radial-gradient(#3c5051 0.75px, transparent 1px) 0 0 / 18px 18px,
+    #131f21;
 }
 @container (max-width: 520px) {
   .route-settings label:first-child {

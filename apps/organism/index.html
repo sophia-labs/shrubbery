@@ -7,7 +7,9 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <title>Garden</title>
-    <link rel="icon" type="image/png" href="/sophialabslogo.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <style>
       /* ── The REAL design tokens now come from @shrubbery/tokens (imported in
          main.ts as tokens.css): the layered reference → semantic → component →
@@ -20,7 +22,7 @@
       body {
         font-family: var(--mn-font-sans);
         color: var(--mn-color-text-primary);
-        background: #f6f7f9;
+        background: var(--mn-color-surface-canvas, #f7f6f1);
         display: grid;
         /* Clean single-column app is the DEFAULT; the debug rail adds a second
            track only when opted in (see below). */
@@ -107,7 +109,7 @@
       }
       #host .organism-route-legal {
         display: flex;
-        background: #f7f5f0;
+        background: var(--mn-color-surface-base, #f7f6f1);
       }
       #host .legal-frame {
         width: 100%;
@@ -319,8 +321,14 @@
         align-items: center;
         justify-content: center;
         gap: 14px;
-        color: var(--mn-color-text-muted, #6b7280);
-        background: #fff;
+        color: var(--mn-color-text-secondary, #385453);
+        background: var(--mn-color-surface-base, #f7f6f1);
+      }
+      @media (prefers-color-scheme: dark) {
+        #host .boot-placeholder {
+          color: var(--mn-color-text-secondary, #ccd6d0);
+          background: var(--mn-color-surface-base, #131f21);
+        }
       }
       #host .boot-placeholder__logo {
         animation: boot-fade 1.6s ease-in-out infinite;
@@ -1097,7 +1105,7 @@
         <!-- Pre-module boot placeholder — replaced by the render host on first
              paint (Lit render() into #host). See .boot-placeholder above. -->
         <div class="boot-placeholder" aria-hidden="true">
-          <img class="boot-placeholder__logo" src="/sophialabslogo.png" alt="" width="44" height="44" />
+          <img class="boot-placeholder__logo" src="/sophialabslogo.png" alt="" width="58" height="58" />
           <div class="boot-placeholder__label">Loading your workspace…</div>
         </div>
       </div>

@@ -13,6 +13,7 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import { readerPlate } from './reader-plates.js'
 import { workspaceDisambiguatedTitle, workspaceDisplayPath, workspaceKey } from './mn-workspace-selector-model.js'
 import type {
@@ -22,6 +23,8 @@ import type {
 import './mn-avatar.js'
 import './mn-badge.js'
 import './mn-button.js'
+
+const orangery = new URL('./orangery.webp', import.meta.url).href
 
 export type MnGardenHomeStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnGardenHomeCreateStatus = 'idle' | 'creating' | 'error'
@@ -116,8 +119,8 @@ export class MnGardenHome extends SkinAware(LitElement) {
       min-width: 0;
       min-height: 100%;
       color: var(--mn-color-text-primary, #18211b);
-      background: var(--mn-color-surface-canvas, #f5f3ed);
-      font-family: var(--mn-font-chrome, system-ui, sans-serif);
+      background: var(--mn-color-surface-panel, #f6f3eb);
+      font-family: var(--mn-font-utility, var(--mn-font-chrome, system-ui, sans-serif));
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -125,8 +128,9 @@ export class MnGardenHome extends SkinAware(LitElement) {
 
     .home {
       min-height: 100%;
-      background-color: var(--mn-color-surface-canvas, #f5f3ed);
+      background-color: var(--mn-color-surface-panel, #f6f3eb);
       background-image: var(--mn-atmosphere, none);
+      container-type: inline-size;
     }
 
     .masthead {
@@ -136,7 +140,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       justify-content: space-between;
       gap: var(--mn-space-4, 1rem);
       padding: 0 max(var(--mn-space-6, 1.5rem), calc((100vw - 1120px) / 2));
-      border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9);
+      border-bottom: 1px solid var(--mn-color-border-default, #d8ded9);
       background: var(--mn-color-surface-raised, rgba(255, 254, 249, 0.9));
     }
 
@@ -145,10 +149,10 @@ export class MnGardenHome extends SkinAware(LitElement) {
       align-items: center;
       gap: var(--mn-space-2, 0.5rem);
       color: var(--mn-color-text-accent-strong, #2d6a4f);
-      font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-lg, 1.125rem);
+      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
+      font-size: 1.35rem;
       font-weight: 650;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.04em;
     }
 
     .account {
@@ -199,24 +203,41 @@ export class MnGardenHome extends SkinAware(LitElement) {
       padding: clamp(1.65rem, 4vw, 3.2rem) var(--mn-space-6, 1.5rem) var(--mn-space-16, 4rem);
     }
 
-    .intro { max-width: 700px; margin-bottom: clamp(1.7rem, 3.6vw, 2.4rem); }
+    .intro {
+      display: grid;
+      grid-template-columns: minmax(0, 700px);
+      align-items: center;
+      margin-bottom: clamp(1.7rem, 3.6vw, 2.4rem);
+    }
+    .orangery { display: none; }
+    @container (min-width: 760px) {
+      .intro {
+        grid-template-columns: minmax(0, 700px) min(30%, 284px);
+        justify-content: space-between;
+        gap: 30px;
+      }
+      .orangery { display: block; width: 100%; height: auto; user-select: none; }
+    }
+    @media (forced-colors: active) { .orangery { display: none; } }
 
     h1 {
       margin: 0;
       color: var(--mn-color-text-title, var(--mn-color-text-primary, #18211b));
-      font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
+      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
       font-size: clamp(2.15rem, 5vw, 3.6rem);
       overflow-wrap: anywhere;
       font-weight: 500;
-      letter-spacing: -0.055em;
-      line-height: 0.98;
+      text-wrap: balance;
+      letter-spacing: -0.045em;
+      line-height: 1.08;
     }
 
     .lede {
       max-width: 58ch;
       margin: var(--mn-space-4, 1rem) 0 0;
       color: var(--mn-color-text-secondary, #526159);
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
+      font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
+      text-wrap: pretty;
       font-size: clamp(1rem, 2vw, 1.15rem);
       line-height: 1.55;
     }
@@ -238,15 +259,16 @@ export class MnGardenHome extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 0.75rem);
       margin-bottom: var(--mn-space-3, 0.75rem);
       padding-bottom: var(--mn-space-2, 0.5rem);
-      border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9);
+      border-bottom: 1px solid var(--mn-color-border-default, #d8ded9);
     }
 
     h2 {
       margin: 0;
       color: var(--mn-color-text-primary, #18211b);
       font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-lg, 1.125rem);
-      font-weight: 600;
+      font-size: var(--mn-text-xl, 1.25rem);
+      font-weight: 550;
+      letter-spacing: -.026em;
     }
 
     .section-count,
@@ -336,28 +358,28 @@ export class MnGardenHome extends SkinAware(LitElement) {
       flex: 1;
       min-width: 0;
       margin: 0;
-      overflow: hidden;
       font-size: inherit;
       font-weight: inherit;
     }
 
     .open-graph {
       min-width: 0;
-      overflow: hidden;
+      max-width: 100%;
       padding: 3px 0;
       border: 0;
       background: transparent;
       color: var(--mn-color-text-primary, #18211b);
       cursor: pointer;
       font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-base, 0.9375rem);
-      font-weight: 650;
+      font-size: var(--mn-text-base, 1rem);
+      font-weight: 600;
       text-align: left;
       text-decoration: underline;
       text-decoration-color: transparent;
       text-underline-offset: 3px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.38;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .open-graph:hover:not(:disabled) { color: var(--mn-color-text-accent-strong, #2d6a4f); text-decoration-color: currentColor; }
@@ -396,13 +418,13 @@ export class MnGardenHome extends SkinAware(LitElement) {
       padding: 5px 9px;
       font-size: var(--mn-text-sm, 0.8125rem);
       font-weight: 600;
-      color: var(--mn-color-text-accent-strong, #2d6a4f);
+      color: var(--mn-color-text-link, #9b442e);
       text-decoration: none;
-      background: color-mix(in srgb, currentColor 6%, transparent);
-      border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+      background: color-mix(in srgb, currentColor 4%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
       border-radius: var(--mn-radius-control, 7px);
     }
-    .explore:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+    .explore:hover { color: var(--mn-color-text-link-hover, currentColor); background: color-mix(in srgb, currentColor 9%, transparent); }
     .explore:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .side-card.reader {
@@ -539,8 +561,15 @@ export class MnGardenHome extends SkinAware(LitElement) {
       .account-email { display: none; }
     }
 
+    @container (min-width: 781px) and (max-width: 930px) {
+      .graph-card { grid-template-columns: minmax(0, 1fr); }
+      .graph-actions { justify-content: flex-start; }
+    }
+
     @media (max-width: 520px) {
       .account-copy { display: none; }
+      .graph-actions .access, .graph-actions .explore { min-height: 40px; }
+      .recent-title { white-space: normal; overflow-wrap: anywhere; }
       .graph-card { grid-template-columns: minmax(0, 1fr); }
       .graph-actions { justify-content: flex-start; }
       .recent-card { grid-template-columns: auto minmax(0, 1fr); }
@@ -596,7 +625,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
     return html`
       <header class="masthead" role="banner">
         <div class="brand" aria-label=${t('Garden home')}>
-          ${icon('sprout', { size: 18 })}
+          ${sophiaMark(34)}
           <span>Garden</span>
         </div>
         ${this.account ? html`
@@ -942,8 +971,11 @@ export class MnGardenHome extends SkinAware(LitElement) {
         ${this.renderMasthead()}
         <main aria-labelledby="garden-home-title">
           <div class="intro">
-            <h1 id="garden-home-title">${name ? `Welcome back, ${name}.` : 'Welcome to Garden.'}</h1>
-            <p class="lede">${this.exploreHref ? t('Open a graph to read and write. Choose Explore to compare sources and follow connections.') : t('Open a graph to read and write, or create one for a new project.')}</p>
+            <div>
+              <h1 id="garden-home-title">${name ? `Welcome back, ${name}.` : 'Welcome to Garden.'}</h1>
+              <p class="lede">${this.exploreHref ? t('Open a graph to read and write. Choose Explore to compare sources and follow connections.') : t('Open a graph to read and write, or create one for a new project.')}</p>
+            </div>
+            <img class="orangery" alt="" width="410" height="168" loading="lazy" decoding="async" src=${orangery} />
           </div>
           ${this.status !== 'ready'
             ? this.renderState()

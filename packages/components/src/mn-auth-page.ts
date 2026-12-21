@@ -12,6 +12,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 
 export type MnAuthMode = 'signin' | 'signup' | 'verify'
 export type MnAuthStatus = 'idle' | 'loading' | 'success' | 'error'
@@ -783,7 +784,7 @@ export class MnAuthPage extends AuthBase {
     return html`
       <section class="page" aria-label=${`${this.brand} authentication`}>
         <header class="header">
-          <span class="brand-mark" aria-hidden="true">${icon('sprout', { size: 18 })}</span>
+          <span class="brand-mark" aria-hidden="true">${sophiaMark(30)}</span>
           <span class="brand">${this.brand}</span>
         </header>
         <main class="body">

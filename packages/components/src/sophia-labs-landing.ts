@@ -11,6 +11,7 @@ import { LitElement, css, html, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import type { MnLandingActionDetail } from './garden-landing.js'
 import './sophia-hero-canvas.js'
 
@@ -236,7 +237,7 @@ export class SophiaLabsLanding extends SkinAware(LitElement) {
           <section class="projects">
             <div class="projects-label">${t('Current Work')}</div>
             <a class="project-link" href=${this.gardenHref} @click=${() => this.action('garden', 'projects', this.gardenHref)}>
-              <span class="project-icon">${icon('sprout', { size: 18 })}</span>
+              <span class="project-icon">${sophiaMark(30)}</span>
               <div class="project-info">
                 <div class="project-name">Garden</div>
                 <div class="project-desc">${t('Write, connect, think - with an AI that remembers')}</div>

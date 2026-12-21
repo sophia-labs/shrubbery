@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import './mn-daily-note-row.js'
 
 export interface MnHomeDocument {
@@ -423,7 +424,7 @@ export class MnHomeView extends SkinAware(LitElement) {
     return html`<main class="home" aria-label=${t('Garden home')}>
       <div class="home-inner">
         <header class="heading">
-          <span class="bookplate" aria-hidden="true"><span class="mark">${icon('sprout', { size: 30 })}</span></span>
+          <span class="bookplate" aria-hidden="true"><span class="mark">${sophiaMark(40)}</span></span>
           ${this.graphTitle || this.graphId ? html`<p class="workspace">${this.graphTitle || this.graphId}</p>` : nothing}
           <h1>Garden</h1>
           <p class="welcome-copy">${t('A little room for what’s growing.')}</p>

@@ -47,17 +47,19 @@ export class SophiaEmailSignin extends LitElement {
 
   static styles = css`
     :host { display: block; color: var(--mn-color-text-primary, #111827); font-family: var(--mn-font-chrome, system-ui, sans-serif); font-size: var(--mn-text-sm, 13px); }
-    main { max-width: 26rem; margin: 0 auto; padding: 4rem var(--mn-space-4, 16px) 3rem; }
-    h1 { margin: 0 0 var(--mn-space-2, 8px); font: 650 var(--mn-text-xl, 20px)/1.2 var(--mn-font-serif, Georgia, serif); }
+    main { max-width: 26rem; margin: 0 auto; padding: var(--signin-space, 4rem) var(--mn-space-4, 16px) var(--signin-space, 3rem); }
+    h1 { letter-spacing: -.026em; margin: 0 0 var(--mn-space-2, 8px); font: 650 var(--mn-text-xl, 20px)/1.2 var(--mn-font-serif, Georgia, serif); }
     p { margin: 0 0 var(--mn-space-3, 12px); color: var(--mn-color-text-secondary, #4b5563); line-height: 1.45; }
     form { display: flex; flex-direction: column; gap: var(--mn-space-3, 12px); margin: 0; }
     label { font-weight: 600; }
-    input { box-sizing: border-box; width: 100%; padding: 9px 10px; font: inherit; font-size: 15px; color: inherit;
+    input { box-sizing: border-box; width: 100%; padding: 9px 10px; font: inherit; font-size: 16px; color: inherit;
       background: var(--mn-color-surface-base, #fff); border: 1px solid var(--mn-color-border-subtle, #d1d5db); border-radius: var(--mn-radius-lg, 8px); }
     input:focus-visible { outline: 2px solid var(--mn-color-focus, #2563eb); outline-offset: 1px; }
     input[inputmode='numeric'] { letter-spacing: .3em; font-size: 20px; text-align: center; font-variant-numeric: tabular-nums; }
     button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: var(--mn-radius-lg, 8px); cursor: pointer;
       color: var(--mn-color-text-on-accent, #fff); background: var(--mn-color-accent, #1f2937); border: 1px solid transparent; }
+    button:not(.link):not([disabled]):hover { filter: brightness(.92); }
+    button:focus-visible { outline: 2px solid var(--mn-color-focus, currentColor); outline-offset: 3px; }
     button[disabled] { opacity: .55; cursor: default; }
     button.link { padding: 0; color: var(--mn-color-text-secondary, #4b5563); background: none; border: none; font-weight: 500; text-decoration: underline; }
     .row { display: flex; gap: var(--mn-space-3, 12px); align-items: center; flex-wrap: wrap; }

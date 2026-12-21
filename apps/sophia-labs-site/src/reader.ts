@@ -1,17 +1,24 @@
 /** The printed examples use the Explorer records at build time. */
 import { correspondenceQuestion } from '../../organism/src/explorer/correspondence.ts'
 import { letterCard } from './letters.js'
-import { folio } from '../../organism/src/explorer/engraving.ts'
 import { quartos, question } from '../../organism/src/explorer/quartos.ts'
 import { sources, dateQuestion } from '../../organism/src/explorer/darwin-sources.ts'
 import { HERO, SITE_NAME } from './content.js'
 import type { SiteConfig } from './config.js'
 
-const mark = `<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.5">
-  <ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(42 16 16)"/>
-  <ellipse cx="16" cy="16" rx="8" ry="14" transform="rotate(-42 16 16)"/>
-  <circle fill="currentColor" cx="16" cy="16" r="2"/>
-</svg>`
+const plates = {
+  keeper: [1400, 1120], yorick: [560, 560], post: [720, 572], swift: [788, 370],
+  shelves: [480, 288], quill: [480, 288], meridian: [480, 288], lyre: [540, 430], gate: [960, 592],
+} as const
+
+/** The cuts are ornamental. The source records below own all of the text. */
+function plate(name: keyof typeof plates) {
+  const [width, height] = plates[name]
+  const priority = name === 'keeper' ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'
+  return `<img class="plate ${name}" alt="" src="/plates/${name}.webp" width="${width}" height="${height}" ${priority}>`
+}
+
+const mark = '<img src="/sophialabslogo.png" alt="" width="44" height="44">'
 const arrow = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>`
 
 export function readerHtml(config: SiteConfig, e: (s: string) => string) {
@@ -49,19 +56,23 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           </div>
           <p class="small">No account needed. Files open in this browser tab. <a href="#offline">Work offline</a></p>
         </div>
-        <figure class="proof" id="cases">
-          <div class="etch" aria-hidden="true">${folio()}</div>
-          <figcaption>${links.hamlet ? '<a href="' + e(links.hamlet) + '">' + e(question) + '</a>' : e(question)}</figcaption>
-          ${readings}
-          <p class="credit">${e(quartos[0].source)} · TLN 1710</p>
-        </figure>
+        ${plate('keeper')}
       </section>
+      <figure class="proof" id="cases">
+        <figcaption>${links.hamlet ? '<a href="' + e(links.hamlet) + '">' + e(question) + '</a>' : e(question)}</figcaption>
+        ${plate('yorick')}
+        ${readings}
+        <p class="credit">${e(quartos[0].source)} · TLN 1710</p>
+      </figure>
       <section class="casebook" aria-labelledby="case-title">
-        <div class="journal">
-          <div class="headnote"><span>Darwin to Gray</span><span>1857</span></div>
-          ${sources.slice(0, 2).map(({ name, date }) =>
+        <div class="specimen">
+          ${plate('post')}
+          <div class="journal">
+            <div class="headnote"><span>Darwin to Gray</span><span>1857</span></div>
+            ${sources.slice(0, 2).map(({ name, date }) =>
             `<p class="record"><span>${e(name)}</span><strong>${e(date)}</strong></p>`).join('')}
-          <div class="line-art" aria-hidden="true"><svg width="42" height="104" viewBox="0 0 42 104" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M34 20C7 20 39 52 7 52C39 52 7 84 34 84"/><circle cx="35" cy="20" r="3"/><circle cx="35" cy="84" r="3"/></svg></div>
+            <div class="line-art" aria-hidden="true"><svg width="42" height="104" viewBox="0 0 42 104" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M34 20C7 20 39 52 7 52C39 52 7 84 34 84"/><circle cx="35" cy="20" r="3"/><circle cx="35" cy="84" r="3"/></svg></div>
+          </div>
         </div>
         <div class="casecopy">
           <p class="kicker">A date worth checking</p>
@@ -78,7 +89,10 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           ${action(links.letters,'Explore the five letters',links.mentions?'turn follow-mail':'turn')}
           ${action(links.letters?links.mentions:null,'Inspect the shorter path','turn follow-mentions')}
         </div>
-        ${letterCard(e)}
+        <div class="specimen">
+          ${plate('swift')}
+          ${letterCard(e)}
+        </div>
       </section>
       <section class="collections" id="collections" aria-labelledby="sources-title">
         <div class="band">
@@ -90,23 +104,24 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
         </div>
         <div class="routes">
           <article>
-            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zm6 0h6v20h-6zM18 8l5-1.5 5 18-5 1.5zM7 11h5m0 10h5"/></svg></div>
+            ${plate('shelves')}
             <h3>Zotero library</h3>
             <p>${links.odyssey ? '<a href="' + e(links.odyssey) + '">Which R. F. translated this <i>Odyssey</i>?</a> ' : ''}Compare translators, editors and editions in one or two CSL JSON exports. Find repeated titles and read abstracts side by side.</p>
           </article>
           <article>
-            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h24v20H4zm0 6h24M4 19h24M13 6v20M7 16h3m6 6h9"/></svg></div>
+            ${plate('quill')}
             <h3>Passages from two editions</h3>
             <p>${links.passages ? '<a href="' + e(links.passages) + '">Paste two passages</a>' : 'Paste two passages'} to see what changed. For a longer list, open a CSV or TSV with columns for title, passage, page and URL.</p>
           </article>
           <article>
-            <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8" cy="22" r="4"/><circle cx="18" cy="7" r="3"/><circle cx="25" cy="20" r="3"/><path d="M10 18l6-8m4 0 4 7m-12 5 10-2"/></svg></div>
+            ${plate('meridian')}
             <h3>Linked data</h3>
             <p>${links.claims ? '<a href="' + e(links.claims) + '">Which date does the catalogue use?</a> ' : ''}Compare RDF files or named graphs. Check claims with SPARQL.</p>
           </article>
         </div>
         <p class="small">Up to 16 MB per file and 120,000 statements in total. Zotero imports use selected metadata and abstracts. Attachments stay in Zotero.</p>
         ${links.nietzsche ? `<aside class="title-note" aria-label="A study in linked data">
+          ${plate('lyre')}
           <p><strong>Nietzsche’s <i>Birth of Tragedy</i>.</strong> The cover names the spirit of music. On the title page the music disappears. Eighteen scans later it returns.</p>
           ${action(links.nietzsche, 'Compare the titles')}
         </aside>` : ''}
@@ -122,6 +137,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
           </div>
         </div>
         <div class="shared">
+          ${plate('gate')}
           <h3>Working together in Garden</h3>
           <p>In a workspace you can edit, choose Explore. Open your notebook file and choose <strong>Save to Garden</strong>. Review it before creating a document everyone in the workspace can read.</p>
           <p>Working on your own? In SPARQL, choose <strong>In this tab</strong> to question just the statements you loaded. Keep a selection on a private device to revisit from Home.</p>

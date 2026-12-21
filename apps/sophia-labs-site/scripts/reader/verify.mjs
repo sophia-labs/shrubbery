@@ -82,7 +82,8 @@ async function session(file, use) {
         if (url.pathname.endsWith('.wasm')) engines.push(url.pathname)
         if (assets.has(url.pathname) && !url.search) return route.fulfill({
           path: resolve(dist, '.' + url.pathname),
-          contentType: url.pathname.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
+          contentType: url.pathname.endsWith('.wasm') ? 'application/wasm'
+            : url.pathname.endsWith('.webp') ? 'image/webp' : 'text/javascript',
         })
       }
       blocked.push(request.url())
@@ -214,6 +215,11 @@ async function compare(file) {
 async function sharedEvidence(file) {
   await session(file, async (page, url, act) => {
     await page.goto(url)
+    const illustration = await page.locator('img.folio').evaluate(async image => {
+      await image.decode()
+      return [image.naturalWidth, image.naturalHeight, image.src.startsWith('data:image/webp;')]
+    })
+    assert.deepEqual(illustration, [320, 125, file], 'Only the standalone reader embeds the print')
     const names = ['a', 'b', 'c', 'd'].map(x => '<urn:source:' + x + '>')
     const shared = '<urn:play> <urn:hasRole> <urn:messenger>'
     const text = names.map(name => shared + ' ' + name + ' .').join('\n')

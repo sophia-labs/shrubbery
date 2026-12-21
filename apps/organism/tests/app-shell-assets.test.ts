@@ -17,7 +17,7 @@ afterEach(async () => {
 })
 
 describe('organism app-shell assets', () => {
-  it('declares a favicon that the Vite settings route serves successfully', async () => {
+  it('serves the tab, touch, and launch icons even from the settings route', async () => {
     // The Organism suite intentionally shares one fork. Some controller tests
     // stub global fetch; this network-level assertion must always use Node's
     // real fetch rather than inherit a prior file's response shim.
@@ -39,15 +39,27 @@ describe('organism app-shell assets', () => {
     expect(route.headers.get('content-type')).toContain('text/html')
     const html = await route.text()
     const icons = html.match(/<link\b[^>]*\brel=["'][^"']*\bicon\b[^"']*["'][^>]*>/gi) ?? []
-    expect(icons).toHaveLength(1)
-    const [iconTag] = icons
-    if (!iconTag) throw new Error('settings route omitted its favicon declaration')
-    expect(attribute(iconTag, 'type')).toBe('image/png')
-    expect(attribute(iconTag, 'href')).toBe('/sophialabslogo.png')
-
-    const icon = await fetch(new URL(attribute(iconTag, 'href')!, routeUrl))
-    expect(icon.status).toBe(200)
-    expect(icon.headers.get('content-type')).toContain('image/png')
-    expect((await icon.arrayBuffer()).byteLength).toBeGreaterThan(0)
+    expect(icons.map(tag => ['rel', 'type', 'sizes', 'href'].map(name => attribute(tag, name)))).toEqual([
+      ['icon', 'image/png', '32x32', '/favicon-32.png'],
+      ['icon', 'image/svg+xml', null, '/favicon.svg'],
+      ['apple-touch-icon', null, '180x180', '/apple-touch-icon.png'],
+    ])
+    expect(html).toContain('src="/sophialabslogo.png"')
+    for (const [href, pixels] of [
+      ['/favicon-32.png', 32],
+      ['/apple-touch-icon.png', 180],
+      ['/sophialabslogo.png', 64],
+    ] as const) {
+      const icon = await fetch(new URL(href, routeUrl))
+      expect(icon.status).toBe(200)
+      expect(icon.headers.get('content-type')).toContain('image/png')
+      const header = new DataView(await icon.arrayBuffer())
+      expect(header.getUint32(0)).toBe(0x89504e47)
+      expect([header.getUint32(16), header.getUint32(20)]).toEqual([pixels, pixels])
+    }
+    const scalable = await fetch(new URL('/favicon.svg', routeUrl))
+    expect(scalable.status).toBe(200)
+    expect(scalable.headers.get('content-type')).toContain('image/svg+xml')
+    expect(await scalable.text()).toContain('<svg')
   })
 })

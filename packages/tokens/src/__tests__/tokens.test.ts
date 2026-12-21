@@ -6,7 +6,7 @@
  * reference ramp, and assert the skin/theme blocks define the expected token
  * VALUES. This is a real parse of the shipped CSS — there is no hand-written
  * mock token bag anywhere. The Sophia skin's ([data-skin=emporium]) accent
- * MUST resolve to Sophia Blue (#00356B), the chrome font to the Diatype-like
+ * MUST resolve to book ink (#213438), the chrome font to the Diatype-like
  * sans, and BOTH must differ from Garden. (skin-sophia.test.ts holds the
  * whole Sophia palette: contrast, dark completeness, no purple.)
  *
@@ -55,7 +55,7 @@ import {
   RESEARCH_FONT_SERIF,
   ROOM_POSTURE_STANCES,
   SKIN_APPLICATIONS,
-  SOPHIA_BLUE,
+  SOPHIA_INKS,
   SOPHIA_BLUE_RAMP,
   STANCE_APPLICATIONS,
   THEME_APPLICATIONS,
@@ -161,7 +161,7 @@ describe('@shrubbery/tokens — reference ramp (Tier 0)', () => {
       expect(refRoot[tok], `${tok} present`).toBeDefined()
       expect(refRoot[tok].toLowerCase(), `${tok} value`).toBe(hex.toLowerCase())
     }
-    expect(refRoot['--mn-ref-sophia-blue-800']).toBe(SOPHIA_BLUE.toLowerCase())
+    expect(refRoot['--mn-ref-sophia-blue-800']).toBe('#00356b')
     expect(refRoot['--mn-ref-sophia-blue-950']).toBe('#0c2340')
   })
 
@@ -193,7 +193,7 @@ describe('@shrubbery/tokens — repository-owned typography', () => {
   })
 })
 
-describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], Sophia Blue)', () => {
+describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], engraved palette)', () => {
   const empBlocks = parseBlocks(read('skin-emporium.css'))
   const emp = empBlocks.get('[data-skin="emporium"]') ?? {}
   const empAlias = empBlocks.get('[data-design="emporium"]') ?? {}
@@ -213,27 +213,27 @@ describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], Sophia Blue)'
     expect(empAlias).toEqual(emp)
   })
 
-  it('accent (primary) resolves to Sophia Blue #00356B', () => {
+  it('accent (primary) resolves to book ink #213438', () => {
     const accent = resolveIn(empResolveBlock, emp['--mn-color-accent'])
-    expect(accent).toBe(SOPHIA_BLUE.toLowerCase())
+    expect(accent).toBe(SOPHIA_INKS.book)
     expect(accent).toBe(EMPORIUM_ACCENT.accent.toLowerCase())
-    expect(resolveIn(empResolveBlock, emp['--mn-color-text-accent'])).toBe(SOPHIA_BLUE.toLowerCase())
-    expect(resolveIn(empResolveBlock, emp['--mn-color-border-accent'])).toBe(SOPHIA_BLUE.toLowerCase())
+    expect(resolveIn(empResolveBlock, emp['--mn-color-text-accent'])).toBe(SOPHIA_INKS.book)
+    expect(resolveIn(empResolveBlock, emp['--mn-color-border-accent'])).toBe(SOPHIA_INKS.book)
   })
 
-  it('accent-strong resolves to the deepest step, #0C2340', () => {
+  it('accent-strong resolves to the deepest step, #111B1D', () => {
     const strong = resolveIn(empResolveBlock, emp['--mn-color-text-accent-strong'])
     expect(strong).toBe(EMPORIUM_ACCENT.accentStrong.toLowerCase())
   })
 
-  it('border-strong is the mist-400 hairline', () => {
+  it('border-strong is the frame ink', () => {
     const ruleStrong = resolveIn(empResolveBlock, emp['--mn-color-border-strong'])
     expect(ruleStrong).toBe(EMPORIUM_ACCENT.ruleStrong.toLowerCase())
   })
 
-  it('the wash channel is blue-600 (37 102 172) in light and blue-400 in dark', () => {
+  it('the wash channel is jade in light and gold in dark', () => {
     expect(emp['--mn-color-accent-ch']).toBe(EMPORIUM_ACCENT.accentChannel)
-    expect(emp['--mn-color-accent-ch']).toBe('37 102 172')
+    expect(emp['--mn-color-accent-ch']).toBe('41 86 68')
     expect(empDark['--mn-color-accent-ch']).toBe(EMPORIUM_ACCENT.accentChannelDark)
   })
 
@@ -252,23 +252,23 @@ describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], Sophia Blue)'
     expect(emp['--mn-control-height']).toBe('28px')
     expect(emp['--mn-label-display']).toBe('inline')
     expect(emp['--mn-texture-display']).toBe('none')
-    // region boundaries are the mist-300 frame rule, quieter than border-strong
-    expect(resolveIn(empResolveBlock, emp['--mn-chrome-rule'])).toBe('1px solid #d0d5dc')
+    // region boundaries are the engraved frame rule, quieter than border-strong
+    expect(resolveIn(empResolveBlock, emp['--mn-chrome-rule'])).toBe('1px solid #c1c3be')
   })
 
-  it('the light masthead is white with Sophia Blue names; the dark one is a #0C2340 band', () => {
-    expect(resolveIn(empResolveBlock, emp['--mn-top-bar-bg'])).toBe('#ffffff')
-    expect(resolveIn(empResolveBlock, emp['--mn-top-bar-text'])).toBe(SOPHIA_BLUE.toLowerCase())
+  it('the light masthead is paper with book ink names; the dark one is a #111B1D band', () => {
+    expect(resolveIn(empResolveBlock, emp['--mn-top-bar-bg'])).toBe(SOPHIA_INKS.paper)
+    expect(resolveIn(empResolveBlock, emp['--mn-top-bar-text'])).toBe(SOPHIA_INKS.book)
     const darkBlock: Block = { ...empRoot, ...emp, ...empDark }
-    expect(resolveIn(darkBlock, empDark['--mn-top-bar-bg'])).toBe(SOPHIA_BLUE_RAMP[950].toLowerCase())
+    expect(resolveIn(darkBlock, empDark['--mn-top-bar-bg'])).toBe(SOPHIA_INKS.roof)
   })
 
-  it('dark lightens the accent to a tint of the same hue, blue-300', () => {
+  it('dark switches the accent to pale gold', () => {
     const darkBlock: Block = { ...empRoot, ...emp, ...empDark }
     const darkAccent = resolveIn(darkBlock, empDark['--mn-color-accent'])
     expect(darkAccent).toBe(EMPORIUM_ACCENT.accentDark.toLowerCase())
-    // and the dark surface base is the cool night, not warm Garden ink #171514
-    expect(resolveIn(darkBlock, empDark['--mn-color-surface-base'])).toBe('#161b23')
+    // and the dark surface base is the shaded book ink
+    expect(resolveIn(darkBlock, empDark['--mn-color-surface-base'])).toBe(SOPHIA_INKS.floor)
   })
 })
 
@@ -335,11 +335,11 @@ describe('@shrubbery/tokens — Glass skin (luminous translucent identity)', () 
   })
 })
 
-describe('@shrubbery/tokens — Garden skin (the default fern identity)', () => {
+describe('@shrubbery/tokens — Garden skin (the default jade identity)', () => {
   const gBlocks = parseBlocks(read('skin-garden.css'))
   const g = gBlocks.get('[data-skin="garden"]') ?? {}
 
-  it('accent resolves to the quiet-archive FERN-600 #326f4c', () => {
+  it('accent resolves to the measured jade #295644', () => {
     expect(resolveRef(g['--mn-color-accent'])).toBe(GARDEN_ACCENT.accent.toLowerCase())
   })
 
@@ -808,7 +808,7 @@ describe('@shrubbery/tokens — editor material axis', () => {
   })
 
   it.each([
-    ['emporium', 'skin-emporium.css', '[data-skin="emporium"]', '[data-theme="dark"][data-skin="emporium"]', '#00356b'],
+    ['emporium', 'skin-emporium.css', '[data-skin="emporium"]', '[data-theme="dark"][data-skin="emporium"]', '#213438'],
     ['98', 'skin-98.css', '[data-skin="98"]', '[data-theme="dark"][data-skin="98"]', '#000080'],
     ['glass', 'skin-glass.css', '[data-skin="glass"]', '[data-theme="dark"][data-skin="glass"]', '#168cb8'],
     ['mithras', 'skin-mithras.css', '[data-skin="mithras"]', '[data-theme="dark"][data-skin="mithras"]', '#111'],
@@ -1041,11 +1041,11 @@ describe('@shrubbery/tokens — the Sophia skin DIFFERS from Garden (the whole p
   const empRoot = empBlocks.get(':root') ?? {}
   const empResolveBlock: Block = { ...empRoot, ...emp }
 
-  it('accent Sophia Blue ≠ accent fern', () => {
+  it('book ink and jade have distinct roles', () => {
     const gardenAccent = resolveRef(g['--mn-color-accent'])
     const empAccent = resolveIn(empResolveBlock, emp['--mn-color-accent'])
     expect(empAccent).not.toBe(gardenAccent)
-    expect(empAccent).toBe(SOPHIA_BLUE.toLowerCase())
+    expect(empAccent).toBe(SOPHIA_INKS.book)
     expect(gardenAccent).toBe(GARDEN_ACCENT.accent.toLowerCase())
   })
 
@@ -1055,7 +1055,7 @@ describe('@shrubbery/tokens — the Sophia skin DIFFERS from Garden (the whole p
     )
   })
 
-  it('accent channel blue ≠ accent channel fern', () => {
+  it('the two palettes have distinct accent channels', () => {
     expect(emp['--mn-color-accent-ch']).not.toBe(g['--mn-color-accent-ch'])
     expect(emp['--mn-color-accent-ch']).toBe(EMPORIUM_ACCENT.accentChannel)
     expect(g['--mn-color-accent-ch']).toBe(GARDEN_ACCENT.accentChannel)

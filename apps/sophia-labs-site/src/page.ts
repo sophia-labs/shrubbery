@@ -9,7 +9,7 @@
 
 import { installCommand, type SiteConfig } from './config.js'
 import { readerHtml } from './reader.js'
-import { BROCHURES, SERVICES_INTRO, INSTALL_NOTES, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME, type Brochure } from './content.js'
+import { HERO, BROCHURES, SERVICES_INTRO, INSTALL_NOTES, NEXT_STEPS, PAGE_DESCRIPTION, PAGE_TITLE, SITE_NAME, type Brochure } from './content.js'
 
 export interface InstallScript {
   /** Path the build serves the script at. */
@@ -46,6 +46,12 @@ export function headHtml(config: SiteConfig): string {
     `<meta property="og:description" content="${e(PAGE_DESCRIPTION)}" />`,
     `<meta property="og:url" content="${e(config.origin)}/" />`,
     `<meta property="og:type" content="website" />`,
+    `<meta property="og:image" content="${e(config.origin)}/plates/keeper.png" />`,
+    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${e(PAGE_TITLE)}. ${e(HERO.headline)} ${e(HERO.continuation)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
   ].join('\n    ')
 }
 
@@ -144,6 +150,7 @@ export function bodyHtml(config: SiteConfig, script: InstallScript): string {
       </section>
     </main>
     <footer class="foot">
+      <img src="/sophialabslogo.png" alt="" width="32" height="32" loading="lazy">
       ${footer.join('\n      ')}${repoRow}
     </footer>`
 }
