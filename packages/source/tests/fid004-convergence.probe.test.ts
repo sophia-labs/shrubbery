@@ -40,7 +40,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -170,8 +170,8 @@ async function startGardendOnProfile(profileDir: string, generation: number): Pr
     if (existsSync(manifestPath)) {
       try {
         const candidate = JSON.parse(readFileSync(manifestPath, 'utf8')) as LoopbackManifest
-        // Only THIS generation's manifest counts — the retained profile still
-        // holds the previous generation's file until the new cell rewrites it.
+        // Only this generation's token counts. A crashed process or an
+        // older binary may leave a stale discovery record behind.
         if (candidate.token === token && candidate.apiUrl && candidate.mcpUrl) {
           const healthy = await fetch(
             `${candidate.apiUrl.replace(/\/$/, '')}/health`,
@@ -351,16 +351,28 @@ describe('FID-004 convergence probe — the WF-D live-read gate (template 2ce235
     async () => {
       expect(gen1).toBeDefined() // structural: phase 2 is meaningless without phase 1
 
-      // SIGTERM without profile removal — the retained manifest proves the
-      // profile survived the process.
+      // Current Gardend withdraws its own loopback.json on a clean stop.
+      // Check the live token, clean exit and retained graph directories.
+      const graphDirs = () => [LOAD_GRAPH, UPDATE_GRAPH].map(id => {
+        const info = statSync(join(profileDir, 'graphs', id), { bigint: true })
+        expect(info.isDirectory()).toBe(true)
+        return [info.dev, info.ino]
+      })
+      const original = graphDirs()
+      expect(readLoopbackManifest(profileDir).token).toBe(gen1!.token)
       await gen1!.stop()
-      const retained = readLoopbackManifest(profileDir)
-      expect(retained.token).toBe(gen1!.token)
+      expect(gen1!.child.exitCode).toBe(0)
+      expect(graphDirs()).toEqual(original)
+      if (existsSync(join(profileDir, 'loopback.json'))) {
+        expect(readLoopbackManifest(profileDir).token).toBe(gen1!.token)
+      }
 
       gen2 = await startGardendOnProfile(profileDir, 2)
       // A real second process, not a lingering first one.
       expect(gen2.token).not.toBe(gen1!.token)
       expect(gen2.pid).not.toBe(gen1!.pid)
+      expect(readLoopbackManifest(profileDir).token).toBe(gen2.token)
+      expect(graphDirs()).toEqual(original)
 
       // ── THE CONVERGENCE CLAIM: the writes hydrate from the profile and are
       //    served by a process that never saw them written. ──────────────────
