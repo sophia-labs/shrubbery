@@ -160,7 +160,7 @@ export const CONTINUE_HERE_ACTION = 'continue-here'
 
 /** What the banner says of a conversation this page cannot drive. */
 function driverBanner(driver: ChatDriverState): string {
-  if (driver.kind === 'gone') return 'This conversation was deleted.'
+  if (driver.kind === 'gone') return driver.unavailable ? 'This conversation is no longer available.' : 'This conversation was deleted.'
   return driver.canTakeOver ? 'This conversation is open in another tab or browser.' : 'Someone else is driving this conversation.'
 }
 
@@ -170,8 +170,8 @@ function driverNotice(driver: ChatDriverState, failure: string | null): ChatComp
     return {
       id: 'conversation-gone',
       tone: 'blocked',
-      title: 'This conversation was deleted.',
-      body: 'Its record is in the trash on this Sophia.',
+      title: driverBanner(driver),
+      body: driver.unavailable ? 'Open another conversation or start a new one.' : 'Its record is in the trash on this Sophia.',
       action: { id: NEW_CHAT_ACTION, label: 'New chat' },
     }
   }

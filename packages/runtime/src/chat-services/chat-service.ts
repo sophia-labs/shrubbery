@@ -291,11 +291,11 @@ export interface ChatBalance {
  * Why this page cannot drive a conversation now (the agent core's driver lease, one driver at a time):
  *  - `elsewhere`: another tab or browser holds it. `canTakeOver` when that is the same person, who may
  *    continue here ({@link ChatService.takeOver}); otherwise it is someone else's ride.
- *  - `gone`: the conversation was deleted (from another tab, or here).
+ *  - `gone`: deleted, or inaccessible to this client. Only an explicit deletion establishes what happened.
  */
 export type ChatDriverState =
   | { readonly kind: 'elsewhere'; readonly canTakeOver: boolean }
-  | { readonly kind: 'gone' }
+  | { readonly kind: 'gone'; readonly unavailable?: boolean }
 
 /** What a followed conversation reports: its record moved on (re-read it), or who may drive it changed. */
 export type ChatFollowChange = 'record' | 'driver'

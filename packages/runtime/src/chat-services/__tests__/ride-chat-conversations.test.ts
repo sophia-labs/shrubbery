@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type ChatServiceStore, CONTINUE_HERE_ACTION, createChatServiceStore as makeStore } from '../../chat-host/chat-service-store.js'
 import { makeLocalChatService } from '../local-chat-service.js'
-import { makeRideChatService } from '../ride-chat-service.js'
+import { makeRideChatService, type RideChatServiceOptions } from '../ride-chat-service.js'
 import { GardendFront, RideSim } from './fixtures/ride-sim.js'
 
 const GRAPH = 'atopile-led-badge'
@@ -46,7 +46,7 @@ const page = (): HappyDomControl => globalThis.window as unknown as HappyDomCont
 let originalUrl = ''
 
 /** One browser: its own storage (so its own `x-vehicle-client-id`), the self-host key unless told otherwise. */
-function browser(storage = new MemoryStorage(), key?: string) {
+function browser(storage = new MemoryStorage(), key?: string, followActivity?: RideChatServiceOptions['followActivity']) {
   return makeRideChatService({
     baseUrl: front.vehicleBase,
     graphId: () => GRAPH,
@@ -54,6 +54,7 @@ function browser(storage = new MemoryStorage(), key?: string) {
     role: () => 'owner',
     storage,
     longPollMs: 500,
+    ...(followActivity ? { followActivity } : {}),
   })
 }
 
@@ -254,6 +255,140 @@ describe('the same person in another browser', () => {
     setVisibility('visible')
     await until(() => one.getState().readOnly, 'the first browser to catch up')
     one.dispose()
+  })
+})
+
+describe('the hosted page going to sleep', () => {
+  function pageClock() {
+    let asleep = false
+    const listeners = new Set<() => void>()
+    return {
+      isAsleep: () => asleep,
+      onChange(listener: () => void) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      set(value: boolean) {
+        asleep = value
+        for (const listener of listeners) listener()
+      },
+      listeners,
+    }
+  }
+
+  it('releases an idle watch, resumes once when visible, and sees a takeover made during sleep', async () => {
+    const activity = pageClock()
+    const first = browser(undefined, undefined, activity)
+    const { id, store } = await conversationWithReply(first)
+    const open = () => sim.sessions.get(id)?.listeners.size
+    await until(() => open() === 1, 'only the passive watch to remain')
+    activity.set(true)
+    await until(() => open() === 0, 'the sleeping page to release its stream')
+    const second = browser()
+    await second.hydrateSession(id)
+    await second.takeOver(id)
+    expect(store.getState().readOnly).toBe(false)
+    setVisibility('hidden')
+    activity.set(false)
+    activity.set(true)
+    setVisibility('visible')
+    expect(open()).toBe(0)
+    const follows = () => front.forwarded.filter(item => item.path.endsWith('/events')).length
+    const before = follows()
+    activity.set(false)
+    activity.set(false)
+    await until(() => store.getState().readOnly, 'the takeover to replay from the cursor')
+    expect(open()).toBe(1)
+    expect(follows()).toBe(before + 1)
+    store.dispose()
+    await until(() => open() === 0, 'the panel to release its stream')
+    expect(activity.listeners.size).toBe(0)
+    activity.set(true)
+    activity.set(false)
+    expect(follows()).toBe(before + 1)
+  })
+
+  it('waits for the first record and sleeps through a change of driver on a polling host', async () => {
+    front.streams = false
+    const activity = pageClock()
+    const first = browser(undefined, undefined, activity)
+    const other = browser()
+    const { id } = await other.createSession({ title: null })
+    const stop = first.followSession(id, () => {})
+    activity.set(true)
+    activity.set(false)
+    activity.set(true)
+    await first.hydrateSession(id)
+    await first.takeOver(id)
+    expect(first.driverState(id)).toBeNull()
+    const events = () => front.forwarded.filter(item => item.path.endsWith('/events')).length
+    expect(events()).toBe(0)
+    activity.set(false)
+    await until(() => events() > 0 && sim.sessions.get(id)?.listeners.size === 1, 'the fallback poll to reach the host')
+    activity.set(true)
+    // The sim may hold an already dispatched poll until its 500 ms timeout.
+    await until(() => sim.sessions.get(id)?.listeners.size === 0, 'the last poll to release')
+    const before = events()
+    await other.takeOver(id)
+    expect(first.driverState(id)).toBeNull()
+    expect(events()).toBe(before)
+    activity.set(false)
+    await until(() => events() > before && first.driverState(id)?.kind === 'elsewhere', 'the updated lease')
+    await until(() => sim.sessions.get(id)?.listeners.size === 1, 'the next poll')
+    stop()
+    expect(activity.listeners.size).toBe(0)
+  })
+
+  it('stops following a conversation that disappeared during sleep without claiming to know why', async () => {
+    const activity = pageClock()
+    const first = browser(undefined, undefined, activity)
+    const { id, store } = await conversationWithReply(first)
+    const open = () => sim.sessions.get(id)?.listeners.size
+    await until(() => open() === 1, 'the original watch')
+    activity.set(true)
+    await until(() => open() === 0, 'the original watch to close')
+    const other = browser()
+    await other.hydrateSession(id)
+    await other.deleteSession(id)
+    expect(store.getState().readOnly).toBe(false)
+    const requests = () => front.forwarded.filter(item => item.path.endsWith('/events')).length
+    const before = requests()
+    activity.set(false)
+    await until(() => store.getState().readOnly, 'a structured refusal when resuming the watch')
+    expect(requests()).toBe(before + 2)
+    expect(store.getState().composerNotice).toMatchObject({ title: 'This conversation is no longer available.' })
+    activity.set(true)
+    activity.set(false)
+    expect(requests()).toBe(before + 2)
+    store.dispose()
+  })
+
+  it('keeps a submitted turn through sleep and presents its completed answer only once', async () => {
+    const activity = pageClock()
+    const first = browser(undefined, undefined, activity)
+    const { id, store } = await conversationWithReply(first)
+    const open = () => sim.sessions.get(id)?.listeners.size
+    await until(() => open() === 1, 'only the passive watch to remain')
+    sim.scripts.push([{ kind: 'hold' }, { kind: 'say', text: 'From the first edition.' }])
+    store.send('Where is this from?')
+    await sim.held()
+    await until(() => open() === 2, 'both the turn and watch to connect')
+    activity.set(true)
+    await until(() => open() === 1, 'only the turn to stay connected')
+    sim.go()
+    await until(() => !store.getState().streaming && open() === 0, 'the turn to finish while asleep')
+    expect(store.getState().messages.at(-1)?.content).toBe('From the first edition.')
+    activity.set(false)
+    await until(() => open() === 1, 'the watch to return')
+    const second = browser()
+    await second.hydrateSession(id)
+    await second.takeOver(id)
+    await until(() => store.getState().readOnly, 'a later event to arrive')
+    expect(store.getState().messages.map(message => message.content)).toEqual([
+      'Which part charges the battery?', 'The BQ25185.', 'Where is this from?', 'From the first edition.',
+    ])
+    store.dispose()
+    expect(activity.listeners.size).toBe(0)
   })
 })
 

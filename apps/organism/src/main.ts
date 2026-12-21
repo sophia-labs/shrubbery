@@ -11445,6 +11445,7 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       role: () => workspaceRoleOf(hostedGraphs.filter(graph => hostedGraphKey(graph) === currentGraphKey()), currentGraphId),
       contextRefs: () => currentChatContextRefs(),
       storage: browserLocalStorage(),
+      followActivity: pageActivity,
       account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
     })
   }
