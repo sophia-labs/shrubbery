@@ -102,6 +102,31 @@ async function compare(file) {
     await act('run')
     await page.locator('#results tbody tr').first().waitFor()
     assert.equal(await page.locator('#results tbody tr').count(), 4)
+    // A second execution would mint new identifiers. Visit a short final page
+    // and walk back in the same observation, both at /try/ and in the ZIP.
+    await page.locator('#query').fill(
+      'SELECT (UUID() AS ?ticket) WHERE { GRAPH ?g { ?s ?p ?o } VALUES ?n {1 2 3 4 5 6} }',
+    )
+    const turn = async (action, range) => {
+      if (action === 'run') await act('run')
+      else await page.getByRole('button', { name: action, exact: true }).click()
+      try {
+        await page.locator('#pageRange').filter({ hasText: range + ' of 204' }).waitFor()
+      } catch (error) {
+        const observed = (await page.locator('#results').innerText()).slice(0, 300)
+        throw new Error('Expected ' + range + ' on ' + url + ', received ' + observed, { cause: error })
+      }
+      return page.locator('#results tbody td').allTextContents()
+    }
+    const first = await turn('run', '1–100')
+    const middle = await turn('Next page', '101–200')
+    const last = await turn('Next page', '201–204')
+    assert.equal(last.length, 4)
+    const identifiers = new Set([...first, ...middle, ...last])
+    assert.equal(identifiers.size, 204)
+    for (const id of identifiers) assert.match(id, /^urn:uuid:/)
+    assert.deepEqual(await turn('Previous page', '101–200'), middle)
+    assert.deepEqual(await turn('Previous page', '1–100'), first)
     return copy
   })
 }

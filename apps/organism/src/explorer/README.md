@@ -312,10 +312,11 @@ two statements, the query stops. Kept answers record known spelling
 changes or a pending check. Live queries only see the terms the server
 still has. Keep the original files.
 
-For local files, the worker can retain one serialized result up to
-4,194,304 UTF-16 units and show another page without evaluating the
-query twice. This matters for queries that create fresh IDs. For larger
-results, narrow the query. Switching views releases the worker.
+For local files, the worker can retain one result up to 4,194,304 UTF-16
+units. It sends the first page, then packs the bindings into groups of 100.
+Each turn parses just one group. A query that creates fresh IDs therefore
+shows the same IDs on a return visit. For larger results, narrow the
+query. Switching views releases the worker.
 
 Add `FROM NAMED` clauses before WHERE to restrict both the reporting
 and the asserting graphs in a query.

@@ -1,4 +1,8 @@
-import { bindingTerm } from './rdf-terms.ts'
+// A dynamic import can make the engine chunk import the worker entry
+// back for shared helpers. WebKit then installs a second handler with an
+// empty store. Keep the module graph acyclic and delay WASM until init().
+import { init, probes, parseDataset, openIndex } from './worker-oxigraph.js'
+import { pageAt, postFirst } from './local-pages.ts'
 import { indexForms } from './index-forms.ts'
 import { combine } from './files.ts'
 import { importCollection } from './collection.ts'
@@ -36,7 +40,6 @@ self.onmessage = async ({ data }) => {
       ready(importCollection(data.file, data.format, localKey + copy))
       return
     }
-    const { init, probes, parseDataset, openIndex } = await import('./worker-oxigraph.js')
     if (!sourceStore) {
       await init()
       if (data.checkForms) {
@@ -56,20 +59,14 @@ self.onmessage = async ({ data }) => {
     }
     // A local query can contain RAND(), UUID() or NOW(). Page the same
     // result in the same worker. Never re-evaluate it behind the reader.
-    const paging = data.page != null
-    if (paging && !retained) throw Error('The previous result has expired. Run the query again.')
-    if (!paging) retained = undefined
-    const result = paging ? retained : sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
-    const answer = JSON.parse(result)
-    const total = answer.results?.bindings.length
-    const start = data.page ?? 0
-    if (total) {
-      if (total > 100 && result.length <= 4 * 1024 * 1024) retained = result
-      answer.results.bindings = answer.results.bindings.slice(start, start + 100)
-      for (const row of answer.results.bindings)
-        for (const key of Object.keys(row)) if (row[key].type === 'triple') row[key] = bindingTerm(row[key])
+    if (data.page != null) {
+      if (!retained) throw Error('The previous result has expired. Run the query again.')
+      self.postMessage(pageAt(retained, data.page))
+      return
     }
-    self.postMessage({ answer, total, more: !!retained && start + 100 < total })
+    retained = undefined
+    const raw = sourceStore.query(data.text, { results_format: 'application/sparql-results+json' })
+    retained = postFirst(raw, (page) => self.postMessage(page))
   } catch (e) {
     self.postMessage({ error: String(e) })
   }
