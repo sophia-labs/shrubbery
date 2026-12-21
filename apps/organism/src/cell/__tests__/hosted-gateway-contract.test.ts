@@ -3,6 +3,7 @@ import { installPollGate } from '@shrubbery/runtime'
 import type { AuthProvider } from '@shrubbery/nucleus'
 import {
   createHostedGatewayContract,
+  HostedGatewayMcpClient,
 } from '../hosted-gateway-contract.js'
 import {
   GatewayHttpError,
@@ -951,6 +952,32 @@ describe('HostedGatewayContract', () => {
     }).arguments
     expect(args.wires[0].wireId).toBe('caller-wire')
   })
+
+  it.each(['source_pull', 'sparql_query', 'rdf_dump'])(
+    'asks for a single copy only when the caller parses %s as JSON text',
+    async name => {
+      const answer = { sample: '早期\n"Die Bühne"', values: [null, false, 42] }
+      const both = {
+        jsonrpc: '2.0', id: 1,
+        result: { content: [{ type: 'text', text: JSON.stringify(answer) }], structuredContent: answer },
+      }
+      const network = fetchQueue({ body: mcpResult(answer) }, { body: both }, { body: both }, { body: both })
+      const rawMcp = new HostedGatewayMcpClient(new GatewayTransport({
+        gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+      }))
+      const args = { graphId: 'notes' }
+      await expect(rawMcp.callTool(name, args, { background: true })).resolves.toEqual(answer)
+      await expect(rawMcp.callTool(name, args)).resolves.toEqual(answer)
+      await expect(rawMcp.toolsCall(name, args)).resolves.toEqual(both.result)
+      await expect(rawMcp.callTool('read_document', args)).resolves.toEqual(answer)
+      const text = { name, arguments: args, _meta: { 'sophia-labs.com/result': 'json-text' } }
+      expect(network.calls.map(call => requestBody(call).params)).toEqual([
+        text, text, { name, arguments: args }, { name: 'read_document', arguments: args },
+      ])
+      expect(network.calls.map(call => new Headers(call.init.headers).get('x-sophia-activity')))
+        .toEqual(['background', null, null, null])
+    },
+  )
 
   it('routes one-time document creation by its exact graph_id and refuses ambiguous scope before sending', async () => {
     const network = fetchQueue({ body: mcpResult({ success: true, outcome: 'created' }) })

@@ -21,6 +21,7 @@ import {
   type SourceFaultCode,
 } from './source-fault.js'
 import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
+import { assembleParts, offerParts } from './source-parts.js'
 
 export interface SourceManifestMember {
   readonly sourceKind: 'ydoc' | 'event-log' | 'current-state' | 'derived'
@@ -188,6 +189,7 @@ export interface SourceCapabilities {
   readonly typedErrorCodes?: number
   readonly candidateAttribution?: number
   readonly conflictsDigest?: number
+  readonly knownSourceParts?: number
   readonly [key: string]: unknown
 }
 
@@ -288,6 +290,11 @@ export interface SourceAuthority {
 
 export interface SourceSyncTransport {
   pull(graphId: string, graphIncarnation?: string, authority?: SourceAuthority): Promise<SourceBundle>
+  /** Same admission and preparation as a pull. The wire reply may refer
+   * to this call's offer. Only a manager with the complete prior copy can unpack it. */
+  pullWithKnownParts?(
+    graphId: string, graphIncarnation: string, authority: SourceAuthority, known: readonly string[],
+  ): Promise<unknown>
   push(
     graphId: string,
     graphIncarnation: string,
@@ -486,6 +493,8 @@ export interface SourceMirrorOptions {
   readonly storage: SourceMirrorStorage
   readonly transport: SourceSyncTransport
   readonly authority?: () => SourceAuthority | undefined
+  /** Confirm the same account and directory entry after asynchronous preparation. */
+  readonly stillSelected?: () => boolean
   readonly now?: () => number
 }
 
@@ -1619,6 +1628,44 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     })
   }
 
+  private async requestBundle(
+    expected: string | undefined, authority: SourceAuthority | undefined,
+  ): Promise<{ bundle: SourceBundle; check?: () => void }> {
+    const { transport, identity } = this.options
+    const { graphId } = identity
+    const prior = this.record
+    // A name, revision or epoch alone cannot establish permission to
+    // offer a previous document. Limit this to receipt-bearing mirrors
+    // and an authority that advertised support on the previous pull.
+    if (transport.pullWithKnownParts && expected && authority?.owner &&
+        Number.isSafeInteger(authority.generation) && authority.generation > 0 &&
+        prior?.authority?.owner === authority.owner && prior.authority.generation === authority.generation &&
+        prior.key === this.key && prior.userId === identity.userId && prior.graphId === graphId &&
+        prior.bundle.graphIncarnation === expected && prior.bundle.graphId === graphId &&
+        !prior.bundle.provisional && !this.state.fenced && prior.bundle.sourceCapabilities?.knownSourceParts === 1) {
+      const pinned = { ...authority }
+      const check = () => {
+        const current = this.options.authority?.()
+        if (this.record !== prior || this.options.stillSelected?.() === false ||
+            current?.owner !== pinned.owner || current.generation !== pinned.generation) {
+          throw Error('SourceMirror: workspace changed while preparing or receiving a pull')
+        }
+      }
+      check()
+      // Local preparation is optional. A transport failure, revoked
+      // grant or malformed answer never causes a second request.
+      const offered = await offerParts(prior.bundle).catch(() => [])
+      check()
+      const wire = offered.length
+        ? await transport.pullWithKnownParts(graphId, expected, pinned, offered.map(item => item.key))
+        : await transport.pull(graphId, expected, pinned)
+      check()
+      return { bundle: assembleParts(graphId, expected, offered, wire), check }
+    }
+    const bundle = await (authority ? transport.pull(graphId, expected, authority) : transport.pull(graphId, expected))
+    return { bundle }
+  }
+
   async pull(): Promise<SourceBundle> {
     return this.serialize(async () => {
       this.publish('pulling')
@@ -1629,10 +1676,9 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         // pinned to the incarnation it knows, so a real delete and recreate still fences.
         const adoptAuthority = this.record?.bundle.provisional === true && this.outbox.length === 0
         const expected = adoptAuthority ? undefined : this.record?.graphIncarnation
-        const authority = this.options.authority?.()
-        const bundle = authority
-          ? await this.options.transport.pull(this.options.identity.graphId, expected, authority)
-          : await this.options.transport.pull(this.options.identity.graphId, expected)
+        const scope = this.options.authority?.()
+        const authority = scope && { ...scope }
+        const { bundle, check } = await this.requestBundle(expected, authority)
         await validateSourceBundle(bundle, this.options.identity.graphId, expected)
         this.validateProgression(bundle)
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
@@ -1646,6 +1692,9 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
           ...(authority ? { authority } : {}),
           bundle,
         }
+        // Validation also awaits hashes. Check the binding again before handing a
+        // reconstructed bundle to storage, even if it held at network completion.
+        check?.()
         // The single storage call is the completeness commit point. A quota or
         // transaction failure leaves the previous complete epoch untouched.
         await this.options.storage.commitMirror(committed)

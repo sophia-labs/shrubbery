@@ -1357,6 +1357,9 @@ export class SourceMirrorRuntime {
         storage: this.storage,
         transport: this.transport,
         authority: () => this.options.authority?.(normalizedGraph),
+        stillSelected: (): boolean => this.options.auth.isAuthenticated() &&
+          this.options.auth.userId().trim() === userId && this.graphKey(normalizedGraph) === localKey &&
+          this.entries.get(key)?.manager === manager,
       })
       entry = {
         userId,

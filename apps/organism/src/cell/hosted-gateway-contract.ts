@@ -265,7 +265,10 @@ export class HostedGatewayMcpClient {
 
   /** `background`: a poll no person waits on (the room mirror's re-read); see GatewayTransport.toolsCall. */
   async callTool(name: string, args: Readonly<Record<string, unknown>>, options: GatewayCallOptions = {}): Promise<unknown> {
-    const result = await this.toolsCall(name, { ...args }, options)
+    // Only the payload reader opts in. Raw toolsCall consumers still get the
+    // standard envelope. An older engine can ignore the per-call preference.
+    const jsonText = name === 'source_pull' || name === 'rdf_dump' || name === 'sparql_query'
+    const result = await this.toolsCall(name, { ...args }, jsonText ? { ...options, jsonText } : options)
     if (result.structuredContent !== undefined) return result.structuredContent
     const text = gatewayMcpText(result)
     return text ? JSON.parse(text) as unknown : undefined

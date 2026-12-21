@@ -43,6 +43,8 @@ const BACKGROUND_ACTIVITY = 'background'
 import type { MnWorkspaceLifetimeState } from '@shrubbery/components'
 
 export interface GatewayCallOptions {
+  /** The caller parses JSON text and can decline a second structured copy. */
+  readonly jsonText?: boolean
   readonly background?: boolean
   readonly authority?: SourceAuthority
 }
@@ -819,7 +821,11 @@ export class GatewayTransport {
       headers['x-sophia-graph-generation'] = String(current.generation)
     }
     try {
-      return await this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name, headers)
+      const params = {
+        name, arguments: args,
+        ...(options.jsonText ? { _meta: { 'sophia-labs.com/result': 'json-text' } } : {}),
+      }
+      return await this.graphRpc(graphId, 'tools/call', params, name, headers)
     } catch (error) {
       // A transient connection failure leaves a historical copy usable.
       // An explicit refusal retires this hint until the next directory read.

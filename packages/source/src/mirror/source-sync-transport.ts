@@ -40,6 +40,12 @@ export class McpSourceSyncTransport implements SourceSyncTransport {
     return payload as unknown as SourceBundle
   }
 
+  async pullWithKnownParts(
+    graphId: string, graphIncarnation: string, authority: SourceAuthority, knownSourceParts: readonly string[],
+  ): Promise<unknown> {
+    return this.caller.callTool('source_pull', { graphId, graphIncarnation, knownSourceParts }, { authority })
+  }
+
   async push(
     graphId: string,
     graphIncarnation: string,
