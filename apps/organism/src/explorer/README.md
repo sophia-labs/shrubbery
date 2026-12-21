@@ -289,6 +289,28 @@ use `sophia.notebook/1`, and the current reader opens both. When refining
 a query on local data, Explorer reuses the index until you leave the view,
 cancel or encounter an error.
 
+### Ask the same question of two different sets
+
+Open one graph. In **SPARQL**, an ASK about a second graph can return
+true under **Live workspace** and false under **In this tab**. The
+second answer describes what you loaded. It cannot rule out a statement
+elsewhere. This also applies to a neighborhood, which is a sample.
+
+**In this tab** uses all the statements in this view, including those
+hidden by a sidebar filter. It runs on this device and sends no query to
+Garden. **Live workspace** restores its own draft. The first switch starts
+the local editor with the live question. Drafts are independent after
+that. Changing the source clears the answer. Keep any answer you need
+first. The notebook records its scope and any sample warning.
+
+**Download N-Quads** in the local editor saves the loaded statements,
+including graph names, up to 16 MB. An empty graph has no statement to
+export. A sample carries a warning in the file. Downloaded data can be
+read after access to a workspace ends. Treat it as private. Viewers can use
+this route on the statements available to them without receiving a copy of
+any document histories. Reopen the file in the standalone reader or
+Explorer. Other features in the signed-in app may still connect to Garden.
+
 ### Read past the first 100 rows
 
 **Next page** in a live workspace asks for the next bindings of this
@@ -399,8 +421,9 @@ processed in the browser.
 - The canvas shows up to 80 nodes and 400 grouped edges. **Path** follows links
   either way for up to five steps, skipping `rdf:type` and `oa:motivatedBy`.
   Use a directed SPARQL pattern for a claim about direction or a specific predicate.
-- Workspace **SPARQL** reads live data across the accessible workspace, independently
-  of the picker. SELECT displays up to 100 rows per page. ASK returns a Boolean. For
+- Workspace **SPARQL** defaults to reading the accessible workspace, independently
+  of the picker. Choose **In this tab** for the loaded statements only.
+  SELECT displays up to 100 rows per page. ASK returns a Boolean. For
   named graphs, use `GRAPH ?g { … }`.
 - **Open local RDF** switches to a local dataset and local queries in this tab.
   Turtle, TriG, N-Triples and N-Quads are supported up to 16 MB and 120,000

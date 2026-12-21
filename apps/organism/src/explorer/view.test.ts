@@ -34,6 +34,7 @@ async function openStudy() {
   const app = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('section'))
   const book: unknown[] = []
   const back = vi.fn()
+  const liveRead = vi.fn(read)
   const dispose = showWorkspace(
     app,
     { ...data, partial: 'Preview only' },
@@ -42,7 +43,7 @@ async function openStudy() {
       book,
       focus: 'urn:example:note',
       results: back,
-      read,
+      read: liveRead,
       choose: vi.fn(),
     },
   )
@@ -56,6 +57,7 @@ async function openStudy() {
     app,
     book,
     click,
+    liveRead,
     back,
     close() {
       dispose()
@@ -135,4 +137,92 @@ it('keeps the command as run when the editor changes before Keep', async () => {
   } finally {
     close()
   }
+})
+
+describe('where a workspace query runs', () => {
+  function stubWorker() {
+    const send = vi.fn()
+    const stop = vi.fn()
+    const responses: ((value: unknown) => void)[] = []
+    vi.stubGlobal('Worker', class {
+      onmessage?: (event: { data: unknown }) => void
+      terminate = stop
+      postMessage(value: unknown) {
+        send(value)
+        responses.push(data => this.onmessage?.({ data }))
+      }
+    })
+    return { send, stop, responses }
+  }
+
+  it('retains distinct drafts, ignores old replies and keeps a sample visibly partial', async () => {
+    const { app, book, click, close, liveRead } = await openStudy()
+    const { send, stop, responses } = stubWorker()
+    const question = () => app.querySelector<HTMLTextAreaElement>('#query')!
+    const answer = (value: boolean) => ({ answer: { head: {}, boolean: value }, more: false })
+    const live = 'ASK { GRAPH ?g { ?s ?p ?o } }'
+    const privateText = 'ASK { GRAPH ?g { ?s <urn:only-here> ?o } }'
+    try {
+      click('view', 'query')
+      expect(app.querySelector('[data-act=queryTarget][aria-pressed=true]')?.textContent).toBe('Live workspace')
+      question().value = live
+      click('run')
+      click('queryTarget', 'loaded')
+      expect(question().value).toBe(live)
+      await Promise.resolve()
+      expect(app.querySelector('#results')?.textContent).toBe('')
+      expect(app.querySelector('#main')?.textContent).toContain('Sample only')
+      expect(app.querySelector('[data-act=saveSelection]')).toBeTruthy()
+      question().value = privateText
+      question().dispatchEvent(new Event('input', { bubbles: true }))
+      click('run')
+      const request = send.mock.calls[0][0]
+      expect(request).toMatchObject({ text: privateText, size: 7 })
+      const index = new Store()
+      index.load(request.nquads, { format: 'application/n-quads' })
+      expect(index.size).toBe(7)
+      expect(request.nquads).toContain('Partial sample')
+      click('queryTarget', 'live')
+      expect(question().value).toBe(live)
+      expect(stop).toHaveBeenCalledTimes(1)
+      responses[0](answer(false))
+      expect(app.querySelector('#results')?.textContent).toBe('')
+      click('run')
+      await vi.waitFor(() => expect(app.querySelector('#results')?.textContent).toContain('true'))
+      click('queryTarget', 'loaded')
+      expect(question().value).toBe(privateText)
+      click('run')
+      responses[1](answer(false))
+      expect(app.querySelector('#results')?.textContent).toContain('false · loaded sample only')
+      click('run')
+      expect(send.mock.calls[2][0]).toEqual({ text: privateText })
+      responses[2](answer(false))
+      click('keepAnswer')
+      expect(book[0]).toMatchObject({
+        run: { text: privateText }, scope: expect.stringContaining('7 statements loaded here'),
+        partial: expect.stringContaining('Preview only'),
+      })
+      expect(liveRead.mock.calls.map(call => call[0])).toEqual([live, live])
+    } finally {
+      close()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not retry a failed local question on the live graph', async () => {
+    const { app, click, close, liveRead } = await openStudy()
+    const { responses } = stubWorker()
+    try {
+      click('view', 'query')
+      click('queryTarget', 'loaded')
+      click('run')
+      responses[0]({ error: 'No local index' })
+      expect(app.querySelector('#results')?.textContent).toBe('No local index')
+      expect(app.querySelector('[data-act=queryTarget][data-id=loaded]')?.getAttribute('aria-pressed')).toBe('true')
+      expect(liveRead).not.toHaveBeenCalled()
+    } finally {
+      close()
+      vi.unstubAllGlobals()
+    }
+  })
 })

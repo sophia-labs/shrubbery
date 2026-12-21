@@ -3,6 +3,7 @@
 // empty store. Keep the module graph acyclic and delay WASM until init().
 import { init, probes, parseDataset, openIndex } from './worker-oxigraph.js'
 import { pageAt, postFirst } from './local-pages.ts'
+import { savedSample } from './loaded-selection.ts'
 import { indexForms } from './index-forms.ts'
 import { combine } from './files.ts'
 import { importCollection } from './collection.ts'
@@ -47,7 +48,10 @@ self.onmessage = async ({ data }) => {
         return
       }
       if (data.format) {
-        ready(parseDataset(data.file, data.format), probes)
+        const input = parseDataset(data.file, data.format)
+        if (data.format === 'application/n-quads' && savedSample(data.file))
+          input.partial = 'This file was saved from a sample. Missing statements may be outside the sample.'
+        ready(input, probes)
         return
       }
       sourceStore = openIndex(data.nquads)

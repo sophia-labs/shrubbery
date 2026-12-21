@@ -5,6 +5,7 @@ import { compareSources } from './value-sources.ts'
 import { claimPanel } from './claim-panel.ts'
 import { sections, showDirectory } from './directory.ts'
 import { labelFields } from './source.ts'
+import { serializeSelection } from './loaded-selection.ts'
 import { recordQuery } from './query-record.ts'
 import { shortest } from './routes.ts'
 import { routeOptions, routePanel } from './route-panel.ts'
@@ -34,7 +35,10 @@ export function showWorkspace(app, data, options) {
         : '')
     const local = localTitle != null
     const client = local ? undefined : options.client
-    let forms = local ? dataset.indexForms : undefined
+    const opened = new Date().toISOString()
+    const canQueryHere = !local && R.length > 0
+    let inTab = local, otherDraft
+    let forms = local ? dataset.indexForms : null
     let checking = null, formError = ''
     const affected = []
     let formCount
@@ -475,7 +479,7 @@ export function showWorkspace(app, data, options) {
         empty(
           local
             ? 'The SPARQL console runs in this tab. Use Home to open other files. Only findings you explicitly save to Garden can be shared from here.'
-            : 'The canvas, index and comparisons use a read-only snapshot of the selected named graphs. Choose Graphs to refresh. SPARQL runs live against all accessible data in this workspace.',
+            : 'The canvas, index and comparisons use a read-only snapshot of the selected named graphs. Choose Graphs to refresh. In SPARQL, choose the live workspace or run on the loaded statements in this tab.',
         ) +
           empty(
             'Select a node to inspect its links. Shift-select a second node to trace up to five steps in either direction. Labels can come from other loaded graphs. Counts describe the current selection. Saved views contain identifiers and positions. They confer no access.',
@@ -1532,17 +1536,23 @@ export function showWorkspace(app, data, options) {
     function spellings(j, exact = false) {
       const [parsed, indexed] = forms.get(R[j][2])
       const code = s => '<code dir="auto">' + h(exact ? s : cut(s.replace('^^<http://www.w3.org/2001/XMLSchema#', '^^xsd:').replace(/>$/, ''), 96)) + '</code>'
-      return 'File ' + code(parsed) + ' &nbsp; · &nbsp; SPARQL ' + code(indexed)
+      return (local ? 'File ' : 'Loaded ') + code(parsed) + ' &nbsp; · &nbsp; SPARQL ' + code(indexed)
     }
     function formNotice() {
+      if (!inTab) return ''
+      if (!local && forms === null)
+        return '<div class="row wrap caption">' +
+          h(formError || (checking ? 'Checking typed values…' : 'The local index can change literal spellings.')) +
+          (checking ? btn('cancelForms', 0, 'Stop checking', 'link') : btn('checkForms', 0, 'Check spellings', 'link')) +
+          '</div>'
       if (forms === null)
         return '<div class="query-help"><strong>The local index can change how typed values are written.</strong>' +
-          '<p>' + h(formError || (checking ? 'Checking all typed values in this tab…' : 'Check this file against the local query index.')) + '</p>' +
+          '<p>' + h(formError || (checking ? 'Checking all typed values in this tab…' : 'Check the loaded statements against the local query index.')) + '</p>' +
           '<div class="row">' + (checking ? btn('cancelForms', 0, 'Stop checking') : btn('checkForms', 0, 'Check spellings')) + '</div></div>'
       if (!affected.length) return forms ? '<p class="caption">Checked the typed values. The local index retained their spellings.</p>' : ''
       return '<aside class="query-help forms" aria-label="Literal spellings"><strong>The local query index changes a spelling in ' + formCount +
         '.</strong><p>' + spellings(affected[0]) +
-        '</p><p>The local index can merge different spellings of a typed value. Statements retain the file’s terms.</p>' +
+        '</p><p>The local index can merge different spellings of a typed value. The statement list retains the original terms.</p>' +
         '<div class="row wrap">' + btn('indexForms', 0, 'Inspect affected statements', 'plain') + '</div></aside>'
     }
     function table() {
@@ -1593,7 +1603,7 @@ export function showWorkspace(app, data, options) {
           rows.length,
         ) +
         (changed
-          ? '<p>Across all loaded graphs. Each statement shows the spelling in the file and in the local query index.</p>' +
+          ? '<p>Across all loaded graphs. Each statement shows the loaded spelling and the form in the local query index.</p>' +
             btn('saveForms', 0, 'Download affected N-Quads', 'plain', 'The file’s original terms with their loaded graph names') + ' ' +
             btn('view', 'query', 'SPARQL', 'plain') + ' '
           : '') +
@@ -1677,8 +1687,30 @@ export function showWorkspace(app, data, options) {
       untyped:
         'SELECT DISTINCT ?s WHERE {\n  GRAPH ?g { ?s ?p ?o }\n  FILTER NOT EXISTS { GRAPH ?h { ?s a ?class } }\n} LIMIT 100',
     }
+    const selection = () => serializeSelection(R, nq, !!partial, opened)
+    function queryLabel() {
+      if (!inTab) return 'live workspace'
+      if (local) return partial ? 'local file · partial data' : 'local file'
+      return partial ? 'loaded sample only' : 'loaded selection only'
+    }
+    function queryTarget() {
+      if (!canQueryHere) return ''
+      return '<div class="row wrap query-target" role="group" aria-label="Query data">' +
+        btn('queryTarget', 'live', 'Live workspace', inTab ? 'plain' : 'primary', 'All accessible graphs', !inTab) +
+        btn('queryTarget', 'loaded', 'In this tab · ' + num(R.length), inTab ? 'primary' : 'plain',
+          'Only the statements already loaded', inTab) +
+        (inTab ? btn('saveSelection', 0, 'Download N-Quads', 'link', 'Save all loaded statements to a private file') : '') +
+        '</div>'
+    }
+    function queryDescription() {
+      if (local) return 'Runs on all the loaded data in this tab.'
+      if (!inTab) return 'Runs live against this workspace, independently of the selected graphs.'
+      return (partial ? '<strong>Sample only.</strong> ' : '') +
+        'Runs here on ' + num(R.length) + ' loaded ' + (R.length === 1 ? 'statement' : 'statements') +
+        ' across all loaded graphs. No query is sent. Keep downloads private.'
+    }
     function connect() {
-      if (!client?.isCurrent()) return ''
+      if (inTab || !client?.isCurrent()) return ''
       return (
         '<details class="query-help rdf-client"><summary>Connect an RDF client</summary>' +
         '<p>Use this private SPARQL endpoint in a notebook or query tool. Access follows your workspace permissions.</p>' +
@@ -1693,10 +1725,7 @@ export function showWorkspace(app, data, options) {
     function query() {
       if (draft == null) draft = templates.graphs
       return (
-        '<h1>SPARQL</h1><p>Read-only SELECT or ASK. ' +
-        (local
-          ? 'Runs on all the loaded data in this tab.'
-          : 'Runs live against this workspace, independently of the selected graphs.') +
+        '<h1>SPARQL</h1>' + queryTarget() + '<p>Read-only SELECT or ASK. ' + queryDescription() +
         ' GRAPH ?g selects named graphs. Up to 100 rows per page.</p><div id="formCheck" aria-live="polite">' + formNotice() +
         '</div><div class="row wrap">' +
         Object.entries({
@@ -1725,7 +1754,7 @@ export function showWorkspace(app, data, options) {
         '<textarea id="query" spellcheck="false" aria-label="SPARQL query">' +
         h(draft) +
         '</textarea><div class="row">' +
-        btn('run', 0, 'Run query', 'primary') +
+        btn('run', 0, inTab && !local ? 'Run in this tab' : 'Run query', 'primary') +
         btn('copy', 0, 'Copy', 'plain') +
         '<span class="asideNote">⌘ / Ctrl + Enter</span></div>' +
         connect() + '<div id="results" aria-live="polite"></div>'
@@ -1779,9 +1808,13 @@ export function showWorkspace(app, data, options) {
         data: { answer, total, truncated },
       } = observed
       try {
-        const entry = recordQuery(text, P.title, local, answer, total, !!truncated, at, observed.start)
-        if (forms === null) entry.scope += ' · Local index may change typed values. Spellings unchecked.'
-        else if (affected.length) entry.scope += ' · Local index changed literal spellings in ' + formCount
+        const entry = recordQuery(text, P.title, inTab, answer, total, !!truncated, at, observed.start)
+        if (inTab) {
+          if (!local) entry.scope += ' · ' + num(R.length) + ' statements loaded here · view opened ' + opened
+          if (partial) entry.partial = ('Partial data. ' + partial + ' ' + entry.partial).trim()
+          if (forms === null) entry.scope += ' · Local index may change typed values. Spellings unchecked.'
+          else if (affected.length) entry.scope += ' · Local index changed literal spellings in ' + formCount
+        }
         if (
           !book.some(
             (f) =>
@@ -1805,13 +1838,15 @@ export function showWorkspace(app, data, options) {
       const { data, start } = page
       const { answer, total } = data
       const results = $('results')
+      const notebook = !inTab && client?.isCurrent()
       const kept =
         '<p class="caption" id="queryEdited" hidden>The editor has changed. ' +
-        (client ? 'Both exports use the query that produced this answer.' : 'Keep saves the previous query with the answer below.') +
+        (notebook ? 'Both exports use the query that produced this answer.' : 'Keep saves the previous query with the answer below.') +
         ' ' + btn('restoreRun', 0, 'Restore query', 'plain') + '</p>' + btn('keepAnswer', 0, 'Keep query and answer', 'plain') +
-        (client?.isCurrent() ? btn('jupyter', 0, 'Download for Jupyter', 'plain', 'Save the query and workspace address in a Python notebook. No credentials or results are included.') : '')
+        (notebook ? btn('jupyter', 0, 'Download for Jupyter', 'plain', 'Save the query and workspace address in a Python notebook. No credentials or results are included.') : '')
       if ('boolean' in answer) {
-        results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong></p>'
+        results.innerHTML = kept + '<p><strong>' + h(String(answer.boolean)) + '</strong> · ' +
+          queryLabel() + '</p>'
         noticeEdit()
         return
       }
@@ -1826,15 +1861,15 @@ export function showWorkspace(app, data, options) {
           )
           .filter((i) => i != null),
       ).slice(0, 15)
-      const previous = local ? start > 0 && !!localIndex : recent.previous
-      const next = local ? !!data.more && !!localIndex : recent.next || !!data.cursor
+      const previous = inTab ? start > 0 && !!localIndex : recent.previous
+      const next = inTab ? !!data.more && !!localIndex : recent.next || !!data.cursor
       const count = start || previous || next
         ? 'Rows ' + num(start + 1) + '–' + num(start + rows.length) + (total != null ? ' of ' + num(total) : '')
         : rows.length + (data.truncated ? ' displayed' : ' of ' + num(total)) + ' rows'
       results.innerHTML =
         kept +
         (data.truncated && !next ? empty('Partial result. Narrow the query to inspect more rows.') : '') +
-        (local && !next && start + rows.length < total ? empty('This result is too large to keep for paging. Narrow the query.') : '') +
+        (inTab && !next && start + rows.length < total ? empty('This result is too large to keep for paging. Narrow the query.') : '') +
         (latestQuery.length
           ? btn(
               'plotQuery',
@@ -1846,7 +1881,7 @@ export function showWorkspace(app, data, options) {
             )
           : '') +
         '<div class="row wrap answer-pages"><span id="pageRange" tabindex="-1">' + count +
-        ' · ' + (local ? 'local file' : 'live workspace') + '</span>' +
+        ' · ' + queryLabel() + '</span>' +
         (previous ? btn('answerPage', -1, 'Previous page', 'plain') : '') +
         (next ? btn('answerPage', 1, 'Next page', 'plain') : '') +
         '</div><div class="scroll"><table><thead><tr>' +
@@ -1876,20 +1911,29 @@ export function showWorkspace(app, data, options) {
       }
       const text = $('query').value
       if (direction && (!observed || observed.text !== text)) return
-      if (direction && !local && recent.move(direction < 0)) {
+      if (direction && !inTab && recent.move(direction < 0)) {
         showAnswer(recent.current)
         return
       }
       const prior = direction ? observed : null
       const cursor = prior?.data.cursor
-      if (prior && (local ? !localIndex : !cursor || direction < 0)) return
+      if (prior && (inTab ? !localIndex : !cursor || direction < 0)) return
       const start = !prior ? 0 : direction > 0
         ? prior.start + prior.data.answer.results.bindings.length : Math.max(0, prior.start - 100)
       if (!prior) finish(false)
       results.innerHTML =
-        '<p>Querying ' + (local ? 'local file' : 'workspace') + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
+        '<p>Querying ' + queryLabel() + '… ' + btn('stop', 0, 'Stop', 'plain') + '</p>'
       const warm = !!localIndex
-      const current = local
+      let nquads
+      if (inTab && !warm) {
+        try {
+          nquads = local ? R.map(nq).join('\n') + '\n' : selection()
+        } catch (error) {
+          results.textContent = error.message
+          return
+        }
+      }
+      const current = inTab
         ? (localIndex ??= startWorker())
         : {}
       job = current
@@ -1903,8 +1947,8 @@ export function showWorkspace(app, data, options) {
       job.onmessage = ({ data }) => {
         if (!active()) return
         if (data.error) return failed(data.error)
-        const page = { text, start, at: local && prior ? prior.at : new Date().toISOString(), data }
-        if (!local) {
+        const page = { text, start, at: inTab && prior ? prior.at : new Date().toISOString(), data }
+        if (!inTab) {
           try {
             recent.show(page)
           } catch (e) {
@@ -1916,7 +1960,7 @@ export function showWorkspace(app, data, options) {
       }
       job.onerror = (e) => failed(e.message || 'The local query worker could not start.')
       runTimer = setTimeout(() => failed('Query stopped after 16 seconds. Try a narrower pattern.'), 16000)
-      if (!local) {
+      if (!inTab) {
         options
           .read(text, 100, cursor)
           .then((answer) => {
@@ -1933,7 +1977,7 @@ export function showWorkspace(app, data, options) {
           })
           .catch((e) => failed(String(e)))
       } else if (prior) current.postMessage({ page: start })
-      else current.postMessage(warm ? { text } : { text, nquads: R.map(nq).join('\n') + '\n', size: R.length })
+      else current.postMessage(warm ? { text } : { text, nquads, size: R.length })
     }
     let reader = false,
       cy = null,
@@ -2969,7 +3013,7 @@ export function showWorkspace(app, data, options) {
           saveFile(odyssey, odysseyFile, 'application/json')
           break
         case 'checkForms': {
-          if (checking || forms !== null) break
+          if (!inTab || checking || forms !== null) break
           formError = ''
           checking = new AbortController()
           $('formCheck').innerHTML = formNotice()
@@ -3185,11 +3229,34 @@ export function showWorkspace(app, data, options) {
           else show('The workspace changed. Reopen Explorer to connect.')
           break
         case 'jupyter':
-          if (!observed || !client) break
+          if (inTab || !observed || !client) break
           try {
             saveFile(client.notebook(observed.text, observed.at), 'Sophia query.ipynb', 'application/x-ipynb+json')
           } catch (error) {
             show(error.message)
+          }
+          break
+        case 'queryTarget': {
+          if (!canQueryHere || !$('query') || !['loaded', 'live'].includes(id)) break
+          const next = id === 'loaded'
+          if (next === inTab) break
+          // Start the local draft with the live question. Switching back
+          // restores the live draft, so private changes never cross over.
+          const previous = $('query').value
+          draft = otherDraft ?? previous
+          otherDraft = previous
+          inTab = next
+          render()
+          app.querySelector('[data-act=queryTarget][aria-pressed=true]')?.focus()
+          break
+        }
+        case 'saveSelection':
+          if (canQueryHere && inTab) {
+            try {
+              saveFile(selection(), partial ? 'Loaded sample.nq' : 'Loaded selection.nq', 'application/n-quads')
+            } catch (error) {
+              show(error.message)
+            }
           }
           break
         case 'restoreRun':
