@@ -66,10 +66,15 @@ describe('SourceMirrorRuntime delivery retry', () => {
     await second.sync(graphId)
     expect(callTool).toHaveBeenLastCalledWith('source_pull', { graphId, graphIncarnation: initial.graphIncarnation }, { authority })
     const reader = create()
-    expect(await reader.savedProjection(graphId)).toMatchObject({
+    const saved = await reader.savedProjection(graphId)
+    expect(saved).toMatchObject({
       committedAt: expect.any(Number), projection: initial.projectionSnapshot, pending: 0,
     })
+    expect(saved!.listDocuments()).toEqual([])
+    expect(await saved!.checkWriting()).toEqual([])
     authority = { owner: 'user:b', generation: 4 }
+    expect(saved!.listDocuments()).toBeUndefined()
+    expect(await saved!.checkWriting()).toBeUndefined()
     expect(await reader.savedProjection(graphId)).toBeUndefined()
     authority = { owner: 'user:a', generation: 5 }
     expect(await reader.savedProjection(graphId)).toBeUndefined()

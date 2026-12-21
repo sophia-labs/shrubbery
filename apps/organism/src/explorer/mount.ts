@@ -19,6 +19,7 @@ export function mount(host: HTMLElement, context: ShellExtensionRouteContext) {
     title,
     read,
     destination,
+    keepSelection: read && bound?.writable ? bound.keepSelection : undefined,
     documentHref: bound?.documentHref,
     client: read ? clientAddress(bound) : undefined,
     example: context.url?.searchParams.get('example'),

@@ -731,7 +731,54 @@ export class SourceMirrorRuntime {
     const receipt = manager.authorityReceipt()
     if (!current || !receipt || receipt.owner !== current.owner || receipt.generation !== current.generation) return
     if (!bundle || bundle.provisional || manager.bundle() !== bundle) return
+    // Look for local writing only on an explicit visit to this copy. Do
+    // not delay access to the projection or put any document data into it.
+    const stillCurrent = () => {
+      const route = this.options.authority?.(graphId)
+      const latest = manager.authorityReceipt()
+      return this.options.auth.isAuthenticated() && this.options.auth.userId() === user &&
+        route?.owner === receipt.owner && route.generation === receipt.generation &&
+        latest?.owner === receipt.owner && latest.generation === receipt.generation &&
+        latest.committedAt === receipt.committedAt && manager.bundle() === bundle &&
+        this.usableBundle(graphId) === bundle
+    }
+    let labels: Map<string, string> | undefined
+    const documentLabels = () => {
+      if (labels) return labels
+      const { documents } = offlineWorkspaceOverlay(bundle, [])
+      labels = new Map()
+      for (const [id, { title }] of documents) {
+        labels.set(id, typeof title === 'string' && title.trim() ? title.trim() : id)
+      }
+      return labels
+    }
     return {
+      // Use the same historical workspace as the graph, including its
+      // trash filter. Never layer a newer draft over a dated source.
+      listDocuments: () => {
+        if (!stillCurrent()) return
+        const titles = documentLabels()
+        return bundle.documents.flatMap(({ documentId, revision, updateBase64 }) => {
+          const title = titles.get(documentId)
+          if (!title) return []
+          return [{
+            documentId, revision, title,
+            read: () => stillCurrent() ? decodeBase64(updateBase64) : undefined,
+          }]
+        })
+      },
+      checkWriting: async () => {
+        if (!stillCurrent()) return
+        if (!bundle.documents.length) return []
+        const hints = await this.options.documentActivation.offlineDocuments(user, graphId)
+        if (!hints?.length || !stillCurrent()) return
+        const lifetimes = new Map(bundle.documents.map(d => [d.documentId, d.documentIncarnation]))
+        const titles = documentLabels()
+        return hints
+          .filter(d => d.incarnation === lifetimes.get(d.documentId) && titles.has(d.documentId))
+          .sort((a, b) => b.savedAt - a.savedAt)
+          .map(({ documentId }) => ({ documentId, title: titles.get(documentId)! }))
+      },
       committedAt: receipt.committedAt,
       projection: bundle.projectionSnapshot,
       pending: manager.get().pending,

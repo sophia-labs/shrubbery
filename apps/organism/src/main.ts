@@ -13305,6 +13305,8 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
         showDeviceCopy({
           graphId: ref.graphId, name: workspace.title || workspace.graphId, auth: contract.auth,
           mirror: scoped.sourceMirror,
+          scope: { account: subject, owner: row.owner, graphId: ref.graphId, generation: row.generation },
+          documentHref: id => gardenGraphHref(ref, { explorerDocument: id }),
           current: () => {
             if (hostedSelf() !== subject || !contract.auth.isAuthenticated() || signInKey(contract.auth) !== session) return false
             const selected = match()
@@ -13404,6 +13406,13 @@ function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWor
   return {
     graphId,
     ...(rdf ? { rdf } : {}),
+    ...(rdf && writable(graph) ? {
+      keepSelection: async (data: string, count: number) => {
+        const { selectionStore } = await import('./cell/saved-selection.js')
+        const current = () => rdf.isCurrent() && contract.auth.isAuthenticated() && Boolean(writable(currentHostedGraph()))
+        return selectionStore({ account, owner, graphId, generation: rdf.generation }, current).keep(data, count)
+      },
+    } : {}),
     writable: Boolean(writable(graph)),
     label: [graph.title || graphId, graphId === graph.title ? '' : graphId, graph.role === 'owner' ? 'your workspace' : 'shared by ' + owner].filter(Boolean).join(' · '),
     documentHref: id => gardenGraphHref({ graphId, owner }, { explorerDocument: id }),

@@ -12,8 +12,14 @@ export interface NotebookWorkspace {
     readonly generation: number
     readonly isCurrent: () => boolean
   }
+  /** User-requested, browser-only storage of an already loaded selection. */
+  readonly keepSelection?: (data: string, count: number) => Promise<boolean>
   readonly documentHref: (id: string) => string
   readonly isCurrent: () => boolean
+}
+
+export function linkableDocumentId(id: string): boolean {
+  return /^[\p{L}\p{N}._:-]{1,256}$/u.test(id) && id !== '.' && id !== '..'
 }
 
 /** Opening a link does not create a room. Wait for a known document in
@@ -22,9 +28,7 @@ export function notebookLink(url: URL, graphId: string) {
   const id = url.searchParams.get('explorerDocument')
   if (
     !id ||
-    !/^[\p{L}\p{N}._:-]{1,256}$/u.test(id) ||
-    id === '.' ||
-    id === '..' ||
+    !linkableDocumentId(id) ||
     !graphId ||
     url.pathname !== '/g/' + encodeURIComponent(graphId) ||
     ['wb', 'object', 'workflow'].some((key) => url.searchParams.has(key)) ||

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { loadLayers, results } from './source.js'
 import { showWorkspace } from './view.js'
 
-async function openStudy() {
+async function openStudy(keepSelection?: (data: string, count: number) => Promise<boolean>) {
   const store = new Store()
   store.load(
     `
@@ -44,6 +44,7 @@ async function openStudy() {
       focus: 'urn:example:note',
       results: back,
       read: liveRead,
+      keepSelection,
       choose: vi.fn(),
     },
   )
@@ -155,6 +156,29 @@ describe('where a workspace query runs', () => {
     return { send, stop, responses }
   }
 
+  it('can keep a sample without a live read, query text or credentials', async () => {
+    const store = vi.fn(async (_text: string, _count: number) => true)
+    const { app, click, close, liveRead } = await openStudy(store)
+    try {
+      click('view', 'query')
+      expect(app.querySelector('[data-act=keepSelection]')).toBeNull()
+      click('queryTarget', 'loaded')
+      const query = app.querySelector<HTMLTextAreaElement>('#query')!
+      query.value = 'ASK { <urn:private> ?p ?o }'
+      query.dispatchEvent(new Event('input', { bubbles: true }))
+      click('keepSelection')
+      expect(store).toHaveBeenCalledOnce()
+      const [data, count] = store.mock.calls[0]
+      expect(count).toBe(7)
+      expect(data).toMatch(/^# Sophia \| Partial sample/)
+      expect(data).not.toContain('urn:private')
+      const verified = new Store()
+      verified.load(data, { format: 'application/n-quads' })
+      expect(verified.match()).toHaveLength(7)
+      expect(liveRead).not.toHaveBeenCalled()
+    } finally { close() }
+  })
+
   it('retains distinct drafts, ignores old replies and keeps a sample visibly partial', async () => {
     const { app, book, click, close, liveRead } = await openStudy()
     const { send, stop, responses } = stubWorker()
@@ -173,6 +197,7 @@ describe('where a workspace query runs', () => {
       expect(app.querySelector('#results')?.textContent).toBe('')
       expect(app.querySelector('#main')?.textContent).toContain('Sample only')
       expect(app.querySelector('[data-act=saveSelection]')).toBeTruthy()
+      expect(app.querySelector('[data-act=keepSelection]')).toBeNull()
       question().value = privateText
       question().dispatchEvent(new Event('input', { bubbles: true }))
       click('run')

@@ -142,8 +142,26 @@ projection. This is a dated view of the evidence. It excludes unsent
 changes and cannot restore a whole workspace. The usual live graph and
 Explore buttons stay available.
 
-**Refresh copy** connects to that workspace, syncs any waiting changes
-and stores offline data in this browser. Prefer a private device. The
+**Keep on this device** in **SPARQL → In this tab** saves just the statements
+already loaded. Use it on a private device for an editable workspace, including
+one too large for a full copy. Open it from Home under **On this device**.
+There is one selection per account, owner, graph and generation. A new save
+asks before replacing the old one. **Remove selection** deletes just this
+local copy. A sample stays marked as a sample. No query, credential, notebook
+or file attachment is stored with the selection. Browser storage can outlast
+sign-out. Viewers can use **Download N-Quads** for a private file.
+
+**Read documents** opens the saved text for the same revision. Search by
+title or phrase to see the passage in context. A list of titles uses only
+workspace metadata. Searching or opening a document decodes its saved Yjs
+state without contacting a room. The text projection omits comments, media,
+draft edits and some block types. Links and embedded queries stay inert.
+
+**Refresh copy** connects to that workspace, sends queued workspace
+operations and stores offline data in this browser. Reopen documents
+online to sync offline writing. The dialog checks for local documents
+that may need a visit and links to the regular editor. A local marker
+is a hint. It cannot prove delivery. Prefer a private device. The
 reader requires a matching account, owner, workspace and generation.
 A copy from before that check was added needs a fresh sync. Browser
 storage can be cleared or evicted. The current permission to read a

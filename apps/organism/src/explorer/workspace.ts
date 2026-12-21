@@ -79,6 +79,7 @@ interface Session {
   example?: string | null
   mentions?: boolean
   destination?: Destination
+  keepSelection?: ViewOptions['keepSelection']
   documentHref?: (id: string) => string
   client?: ClientAddress
 }
@@ -143,6 +144,7 @@ export function startExplorer(host: HTMLElement, session: Session) {
       book,
       read: read ?? noRead,
       client: options.localTitle == null ? client : undefined,
+      keepSelection: read && !session.guest && options.localTitle == null ? session.keepSelection : undefined,
       destination,
       ...options,
       passages,

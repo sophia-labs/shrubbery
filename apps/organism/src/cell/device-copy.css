@@ -42,6 +42,12 @@ dialog[data-saved-graph] button:focus-visible { outline: 2px solid var(--accent)
 dialog[data-saved-graph] button:hover { border-color: var(--accent); }
 dialog[data-saved-graph] button.primary { color: var(--paper); background: var(--accent); }
 dialog[data-saved-graph] button:disabled { opacity: 0.6; cursor: wait; }
+dialog[data-saved-graph] #writing { padding-inline-start: 12px; border-inline-start: 3px solid var(--accent); }
+dialog[data-saved-graph] #writing p { margin: 3px 0 6px; }
+dialog[data-saved-graph] #writing ul { margin: 0; padding: 0; list-style: none; max-height: 12rem; overflow: auto; }
+dialog[data-saved-graph] #writing li { overflow-wrap: anywhere; }
+dialog[data-saved-graph] #writing a { display: block; padding: 7px 3px; color: var(--accent); text-underline-offset: 3px; }
+dialog[data-saved-graph] #writing a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 dialog[data-saved-graph] #notice { overflow-wrap: anywhere; border-inline-start: 3px solid; padding-inline-start: 8px; }
 @media(prefers-color-scheme: dark) {
   dialog[data-saved-graph] { --paper: #14272b; --ink: #d7fbf1; --edge: #b5f3d746; --accent: #87e2c4; }
@@ -51,3 +57,31 @@ dialog[data-saved-graph] #notice { overflow-wrap: anywhere; border-inline-start:
   dialog[data-saved-graph] header { padding: 8px 12px; }
   dialog[data-saved-graph] h2 { font-size: 19px; }
 }
+
+dialog[data-saved-graph][data-texts] { width: min(49rem, 96vw); height: min(50rem, 92dvh); }
+dialog[data-saved-graph][data-texts] header { flex: none; }
+dialog[data-saved-graph] #textsPane {
+  padding: 12px clamp(14px, 4vw, 40px) 28px; min-height: 0; overflow: auto; overflow-wrap: anywhere;
+}
+dialog[data-saved-graph] #textsPane .tools, dialog[data-saved-graph] #textsPane form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px;
+}
+dialog[data-saved-graph] #textsPane .tools { justify-content: space-between; }
+dialog[data-saved-graph] #textsPane .tools span { font-size: 13px; }
+dialog[data-saved-graph] #textsPane input {
+  background: var(--paper); color: var(--ink); flex: 1 1 10rem; min-width: 0; border: 1px solid var(--accent);
+  border-radius: 9px; padding: 9px; font: 16px/1.4 system-ui;
+}
+dialog[data-saved-graph] #textsPane input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog[data-saved-graph] #textsPane #matches { font-size: 14px; }
+dialog[data-saved-graph] #textsPane ul { padding: 0; margin: 0 0 12px; list-style: none; }
+dialog[data-saved-graph] #textsPane li { border-top: 1px solid var(--edge); }
+dialog[data-saved-graph] #textsPane li button {
+  text-align: start; width: 100%; padding: 12px 8px; font: 550 17px/1.45 system-ui;
+  border-color: transparent; overflow-wrap: anywhere;
+}
+dialog[data-saved-graph] #textsPane li button:hover { border-color: var(--accent); }
+dialog[data-saved-graph] #textsPane li span { display: block; font: 17px/1.48 Georgia, serif; margin-top: 3px; }
+dialog[data-saved-graph] #textsPane mark { color: #2b321e; background: #f6db8b; }
+dialog[data-saved-graph] #textsPane h3 { margin: 20px 0 6px; font: 500 27px/1.3 Georgia, serif; }
+dialog[data-saved-graph] #textsPane .page { font: 18px/1.58 Georgia, serif; white-space: pre-wrap; margin-top: 22px; }

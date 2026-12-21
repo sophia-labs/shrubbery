@@ -1693,12 +1693,23 @@ export function showWorkspace(app, data, options) {
       if (local) return partial ? 'local file · partial data' : 'local file'
       return partial ? 'loaded sample only' : 'loaded selection only'
     }
+    async function keepHere() {
+      if (!canQueryHere || !inTab || !options.keepSelection) return
+      try {
+        const kept = await options.keepSelection(selection(), R.length)
+        if (kept && !listeners.signal.aborted) show('Saved in Home → On this device')
+      } catch (error) {
+        if (!listeners.signal.aborted) show(error.message || 'Could not store the selection here.')
+      }
+    }
     function queryTarget() {
       if (!canQueryHere) return ''
       return '<div class="row wrap query-target" role="group" aria-label="Query data">' +
         btn('queryTarget', 'live', 'Live workspace', inTab ? 'plain' : 'primary', 'All accessible graphs', !inTab) +
         btn('queryTarget', 'loaded', 'In this tab · ' + num(R.length), inTab ? 'primary' : 'plain',
           'Only the statements already loaded', inTab) +
+        (inTab && options.keepSelection ? btn('keepSelection', 0, 'Keep on this device', 'plain',
+          'Save all loaded statements for reading from Home') : '') +
         (inTab ? btn('saveSelection', 0, 'Download N-Quads', 'link', 'Save all loaded statements to a private file') : '') +
         '</div>'
     }
@@ -3250,6 +3261,9 @@ export function showWorkspace(app, data, options) {
           app.querySelector('[data-act=queryTarget][aria-pressed=true]')?.focus()
           break
         }
+        case 'keepSelection':
+          void keepHere()
+          break
         case 'saveSelection':
           if (canQueryHere && inTab) {
             try {
