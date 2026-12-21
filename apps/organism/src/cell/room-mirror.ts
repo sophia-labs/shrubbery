@@ -39,6 +39,7 @@
  */
 import * as Oxigraph from 'oxigraph'
 import { prepareOxigraph } from './prepare-oxigraph.js'
+import { readRoomSet, type RoomGraphSet } from './room-graph-set.js'
 import { graphAsleep } from './gateway-http-error.js'
 import type { Quad, Term } from 'oxigraph'
 import type { RestClient } from '@shrubbery/nucleus'
@@ -79,6 +80,9 @@ export function roomGraphIris(graphId: string): readonly string[] {
 
 /** The `rdf_dump` seam: the organism's UNWRAPPED MCP caller satisfies it (`callTool('rdf_dump', …)` → the envelope). */
 export interface RoomMirrorDumper {
+  /** Optional on older transports. A set is accepted only as a unit. */
+  dumpSet?(graphId: string, graphIris: readonly string[], previous: string | undefined,
+    options?: { readonly background?: boolean }): Promise<RoomGraphSet>
   /** `background`: the periodic re-read, which no person waits on; the hosted cell never wakes a sleeping graph for it. */
   dump(graphId: string, sourceGraphIri: string, options?: { readonly background?: boolean }): Promise<{ readonly data?: string } | undefined>
 }
@@ -86,6 +90,9 @@ export interface RoomMirrorDumper {
 /** Build a dumper over an MCP caller of the `rawMcp` shape (both cell contracts expose one). */
 export function mcpRoomMirrorDumper(caller: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }): RoomMirrorDumper {
   return {
+    dumpSet(graphId, names, previous, options) {
+      return readRoomSet((args, flags) => caller.callTool('rdf_dump', args, flags), graphId, names, previous, options)
+    },
     async dump(graphId, sourceGraphIri, options) {
       const result = await caller.callTool('rdf_dump', { graphId, format: 'application/n-triples', sourceGraphIri }, options?.background ? { background: true } : undefined)
       if (result && typeof result === 'object') return result as { readonly data?: string }
@@ -229,6 +236,8 @@ interface RoomEntry {
   restored: boolean
   store: InstanceType<typeof Oxigraph.Store> | null
   records: Map<string, RoomMirrorGraphRecord>
+  // A live validator never comes from independently restored disk rows.
+  validator?: { tag: string; account: string; key: string; selection: string }
   syncedAt: number | null
   lastSyncMs: number | null
   error: string | null
@@ -423,6 +432,14 @@ export class RoomMirror {
     return this.options.graphKey?.(graphId) ?? graphId
   }
 
+  private scope(entry: RoomEntry) {
+    const userId = this.options.userId()
+    const key = this.graphKey(entry.graphId)
+    const current = () => this.entries.get(entry.graphId) === entry &&
+      this.options.userId() === userId && this.graphKey(entry.graphId) === key
+    return { userId, key, current }
+  }
+
   private publish(entry: RoomEntry): void {
     if (this.entries.get(entry.graphId) === entry) this.options.onChange?.(entry.graphId, this.snapshot(entry))
   }
@@ -437,24 +454,25 @@ export class RoomMirror {
     if (entry.opening) return entry.opening
     entry.status = 'restoring'
     this.publish(entry)
+    const { userId, key, current } = this.scope(entry)
     entry.opening = (async () => {
       try {
-        const userId = this.options.userId()
         const restored = new Map<string, RoomMirrorGraphRecord>()
         for (const graphIri of this.graphIrisFor(graphId)) {
-          const record = await this.storage.read(userId, this.graphKey(graphId), graphIri).catch(() => null)
+          const record = await this.storage.read(userId, key, graphIri).catch(() => null)
           if (record) restored.set(graphIri, record)
         }
-        if (this.entries.get(graphId) !== entry || this.options.userId() !== userId) return
+        if (!current()) return
         if (restored.size === this.graphIrisFor(graphId).length) {
-          await this.install(entry, restored, { restored: true, syncMs: null })
+          await this.install(entry, restored, { restored: true, syncMs: null }, current)
         }
       } catch (error) {
+        if (!current()) return
         entry.error = error instanceof Error ? error.message : String(error)
       }
-      if (this.entries.get(graphId) !== entry) return
+      if (!current()) return
       await this.sync(graphId)
-      if (this.entries.get(graphId) !== entry) return
+      if (!current()) return
       if (!entry.timer) {
         const pollMs = this.options.pollMs ?? ROOM_MIRROR_POLL_MS
         // The 60 s resync is the SAFETY NET, not the freshness path: own writes go through
@@ -489,30 +507,48 @@ export class RoomMirror {
       this.publish(entry)
     }
     const started = this.now()
+    const { userId, key, current } = this.scope(entry)
     entry.syncing = (async () => {
       try {
         await prepareOxigraph()
-        const userId = this.options.userId()
-        if (this.entries.get(graphId) !== entry) return
+        if (!current()) return
         const targets = graphIris ?? this.graphIrisFor(graphId)
+        const selection = JSON.stringify(targets)
+        const previousSet = entry.validator
+        const previousTag = previousSet && previousSet.account === userId && previousSet.key === key &&
+          previousSet.selection === selection && entry.store && !entry.restored && targets.every(name => entry.records.has(name))
+          ? previousSet.tag : undefined
+        const flags = options.background ? { background: true } : undefined
+        const set = !graphIris && targets.length > 1 && targets.length <= 16
+          ? await this.options.dumper.dumpSet?.(graphId, targets, previousTag, flags)
+          : undefined
+        if (!current()) return
+        if (set?.kind === 'same' && set.tag !== previousTag) throw new Error('Unexpected graph set validator.')
+        const validator = set && set.kind !== 'individual' ? { tag: set.tag, account: userId, key, selection } : undefined
         let changed = false
-        const replies = await Promise.all(targets.map(async (graphIri) => {
-          let envelope
-          try {
-            envelope = await this.options.dumper.dump(graphId, graphIri, options.background ? { background: true } : undefined)
-          } catch (error) {
-            if (quiet && options.background && graphAsleep(error)) return null
-            throw error
-          }
-          const nt = typeof envelope?.data === 'string' ? envelope.data : ''
+        const replies = await Promise.all(targets.map(async (graphIri, index) => {
           const previous = entry.records.get(graphIri)
+          let nt = set?.kind === 'same' ? previous?.nt
+            : set?.kind === 'fresh' ? set.values[index]
+            : index === 0 ? set?.first : undefined
+          if (nt === undefined) {
+            if (set && set.kind !== 'individual') throw new Error('Incomplete graph set.')
+            try {
+              const envelope = await this.options.dumper.dump(graphId, graphIri, flags)
+              if (typeof envelope?.data !== 'string') throw new Error('Incomplete room projection.')
+              nt = envelope.data
+            } catch (error) {
+              if (quiet && options.background && graphAsleep(error)) return null
+              throw error
+            }
+          }
           // Same text as the record we hold: reuse its count and digest (no split, no hash).
           if (previous && previous.nt === nt) return { ...previous, syncedAt: this.now() }
           changed = true
           const record: RoomMirrorGraphRecord = { graphIri, nt, quadCount: countTriples(nt), syncedAt: this.now(), digest: contentDigest(nt) }
           return record
         }))
-        if (this.entries.get(graphId) !== entry || this.options.userId() !== userId) return
+        if (!current()) return
         // The graph can go to sleep between the four reads. Keep all
         // previous projections together until a complete poll succeeds.
         const dumped = replies.filter(reply => reply !== null)
@@ -529,6 +565,7 @@ export class RoomMirror {
           const wasStatus = entry.status
           const recovered = entry.error !== null
           entry.records = next
+          entry.validator = validator
           entry.status = 'ready'
           entry.error = null
           entry.restored = false
@@ -538,13 +575,20 @@ export class RoomMirror {
           if (wasRestored || recovered || wasStatus !== 'ready') this.publish(entry)
           if (wasRestored) {
             // The restored copy is now confirmed; the stored records only need their fresh timestamps once.
-            for (const record of dumped) await this.storage.write(userId, this.graphKey(graphId), record).catch(() => {})
+            for (const record of dumped) await this.storage.write(userId, key, record).catch(() => {})
           }
           return
         }
-        await this.install(entry, next, { restored: false, syncMs: this.now() - started })
-        for (const record of dumped) await this.storage.write(userId, this.graphKey(graphId), record).catch(() => {})
+        await this.install(entry, next, { restored: false, syncMs: this.now() - started }, current)
+        if (!current()) return
+        entry.validator = validator
+        for (const record of dumped) await this.storage.write(userId, key, record).catch(() => {})
       } catch (error) {
+        if (!current()) return
+        if (quiet && options.background && graphAsleep(error)) {
+          entry.missedPoll = true
+          return
+        }
         entry.status = entry.store ? 'ready' : 'error'
         entry.error = error instanceof Error ? error.message : String(error)
         this.publish(entry)
@@ -572,9 +616,12 @@ export class RoomMirror {
     this.visibilityOff = () => document.removeEventListener('visibilitychange', onVisible)
   }
 
-  private async install(entry: RoomEntry, records: Map<string, RoomMirrorGraphRecord>, meta: { readonly restored: boolean; readonly syncMs: number | null }): Promise<void> {
+  private async install(
+    entry: RoomEntry, records: Map<string, RoomMirrorGraphRecord>,
+    meta: { readonly restored: boolean; readonly syncMs: number | null }, current: () => boolean,
+  ): Promise<void> {
     await prepareOxigraph()
-    if (this.entries.get(entry.graphId) !== entry) return
+    if (!current()) return
     const store = new Oxigraph.Store()
     for (const record of records.values()) {
       if (!record.nt.trim()) continue
@@ -595,6 +642,14 @@ export class RoomMirror {
   /** After a write the room knows about: re-dump the graph it targeted (if mirrored), awaiting the swap so the caller's next read is fresh. */
   async touched(graphId: string, sourceGraphIri: string): Promise<boolean> {
     if (!this.graphIrisFor(graphId).includes(sourceGraphIri)) return false
+    const entry = this.entry(graphId)
+    const { current } = this.scope(entry)
+    // A poll started before this write may return an unchanged validator.
+    // Finish it, then require a new observation of the affected graph.
+    while (entry.syncing) {
+      await entry.syncing
+      if (!current()) return false
+    }
     await this.sync(graphId, [sourceGraphIri])
     return true
   }
