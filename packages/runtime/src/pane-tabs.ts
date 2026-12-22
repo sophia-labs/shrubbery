@@ -58,6 +58,7 @@ export class ShPaneTabs extends LitElement {
       background: var(--mn-color-panel-bg, var(--mn-color-surface-panel, #fff));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
+      container-type: inline-size;
     }
     [role='tablist'] {
       display: flex;
@@ -106,6 +107,15 @@ export class ShPaneTabs extends LitElement {
       padding: 0;
       border-radius: var(--mn-radius-control, 6px);
     }
+    /* A pane at its narrowest still shows its tabs in one row: less air, not fewer tabs. */
+    @container (max-width: 260px) {
+      [role='tab'] {
+        padding-inline: calc(var(--mn-space-1, 4px) - 1px);
+      }
+      .close {
+        width: 24px;
+      }
+    }
     [role='tabpanel'] {
       display: flex;
       flex: 1 1 auto;
@@ -113,7 +123,9 @@ export class ShPaneTabs extends LitElement {
       min-height: 0;
       overflow: hidden;
     }
+    /* The tab names the view, so the view does not print its own panel name (inherited into its shadow roots). */
     ::slotted(*) {
+      --sh-pane-title-display: none;
       flex: 1 1 auto;
       min-width: 0;
       min-height: 0;

@@ -506,6 +506,8 @@ import {
   visitorSidebarRefusal,
   type VisitorState,
 } from './cell/visitor-mode.js'
+import { commentAuthorFor } from './cell/comment-author.js'
+import { replaceWire } from './cell/replace-wire.js'
 import {
   probeViewerRooms,
   viewerDocumentAccess,
@@ -3634,13 +3636,14 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
 }
 
 function localCommentAuthor(): Pick<DocumentCommentData, 'author' | 'authorId'> {
-  // A public Sophia's signed-in visitor signs as its account (gardend refuses any other signature in its room).
-  const fence = activeVisitor()?.fence
-  if (fence) return { author: fence.name, authorId: fence.account }
-  return {
-    author: 'You',
-    authorId: 'local',
-  }
+  const userId = hostedSelf()
+  const identity = hostedAuthSession?.snapshot().identity.trim() ?? ''
+  return commentAuthorFor({
+    visitor: activeVisitor(),
+    // The account's name as the app shows it elsewhere, not the email address: every collaborator reads it.
+    hosted: userId ? { userId, name: identity ? gardenHomeDisplayName(identity, userId) : null } : null,
+    selfHostEmail: activeSelfHostSession()?.email ?? null,
+  })
 }
 
 /** The principals that are this browser's own credential, as gardend records them in a comment's `authorId`. */
@@ -8683,8 +8686,7 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
       }
 
   try {
-    await editorClaim.services.wire.delete(node.wireId)
-    const created = await editorClaim.services.wire.create({
+    const created = await replaceWire(editorClaim.services.wire, node.wireId, {
       sourceDocumentId: source.documentId,
       ...(source.blockId ? { sourceBlockId: source.blockId } : {}),
       targetDocumentId: target.documentId,
@@ -8726,12 +8728,16 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
       return updated
     })
     movePinnedWireNodeContexts(node.id, nextId, detail.swap)
-    document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId: node.wireId } }))
+    if (created.oldRemains) {
+      report({ what: 'Made the changed wire, but the old one is still there.', work: { safe: 'The new wire is saved.' }, next: 'Remove the old one from Wires.', error: created.oldRemains, log: 'pinned wire update kept the old wire' })
+    } else {
+      document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId: node.wireId } }))
+    }
     document.dispatchEvent(new CustomEvent('mn-wire-created', { detail: { wireId: created.wireId } }))
     rerenderCurrentSource()
     void refreshWireBundle()
   } catch (e) {
-    report({ what: "Couldn't finish changing that wire.", work: 'not-known', next: "Check that the wire is still there. If it is gone, make it again.", error: e, log: 'pinned wire update error' })
+    report({ what: "Couldn't change that wire.", work: 'not-known', next: "The wire you had was not removed. Check Wires, then try again.", error: e, log: 'pinned wire update error' })
   }
 }
 

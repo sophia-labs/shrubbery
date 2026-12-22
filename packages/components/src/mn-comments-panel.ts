@@ -103,8 +103,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
     }
 
+    /* Under a pane tab, which names the panel and carries the count, this head says nothing new. */
     .header {
-      display: flex;
+      display: var(--sh-pane-title-display, flex);
       align-items: center;
       justify-content: space-between;
       gap: var(--mn-space-3, 12px);

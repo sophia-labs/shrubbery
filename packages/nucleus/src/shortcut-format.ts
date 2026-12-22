@@ -23,14 +23,14 @@ export function currentShortcutPlatform(): Exclude<ShortcutPlatform, 'auto'> {
 
 const MAC_MODIFIERS: Readonly<Record<string, readonly [order: number, glyph: string]>> = {
   ctrl: [0, '⌃'], control: [0, '⌃'],
-  alt: [1, '⌥'], option: [1, '⌥'],
+  alt: [1, '⌥'], option: [1, '⌥'], opt: [1, '⌥'],
   shift: [2, '⇧'],
   mod: [3, '⌘'], cmd: [3, '⌘'], meta: [3, '⌘'],
 }
 
 const OTHER_MODIFIERS: Readonly<Record<string, string>> = {
   mod: 'Ctrl', cmd: 'Ctrl', meta: 'Ctrl', ctrl: 'Ctrl', control: 'Ctrl',
-  alt: 'Alt', option: 'Alt', shift: 'Shift',
+  alt: 'Alt', option: 'Alt', opt: 'Alt', shift: 'Shift',
 }
 
 const ARROWS: Readonly<Record<string, string>> = {

@@ -76,7 +76,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       padding: var(--mn-space-4, 16px);
-      background: var(--mn-color-surface-overlay, rgba(15, 23, 42, 0.45));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
       opacity: 0;
       transition: opacity var(--mn-transition-normal, 180ms ease);
     }

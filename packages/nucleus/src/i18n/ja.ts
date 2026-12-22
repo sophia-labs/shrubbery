@@ -428,6 +428,7 @@ export const ja = {
   'Delete chat': 'チャットを削除',
   'Delete comment': 'コメントを削除',
   '{name} (claimed)': '{name}（自称）',
+  '{name} (you)': '{name}（あなた）',
   'via {app}': '{app}経由',
   'for you': 'あなたの代理',
   'for {name}': '{name}の代理',

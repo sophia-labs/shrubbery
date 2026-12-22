@@ -599,6 +599,8 @@
       #host .right-panel-chat-slot[hidden] { display: none; }
       /* The phone and tablet shell has its own navigation; pane heads stay off it. */
       [data-organism-mobile-shell='true'] sh-pane-tabs::part(head) { display: none; }
+      /* With no tab showing, each panel prints its own name again. */
+      [data-organism-mobile-shell='true'] sh-pane-tabs > * { --sh-pane-title-display: initial; }
       #host .right-panel:last-child {
         border-bottom: 0;
       }
@@ -655,7 +657,8 @@
       /* The file pane owns a column flex layout: header/controls stay put
          while its remaining-height body scrolls. The generic block wrapper
          above must not turn that body into an unbounded, clipped list. */
-      #host sh-workspace-surface .surface-leaf > mn-sidebar-panel {
+      #host sh-workspace-surface .surface-leaf > mn-sidebar-panel,
+      #host sh-workspace-surface .surface-leaf > sh-pane-tabs > mn-sidebar-panel {
         display: flex;
       }
       #host sh-workspace-surface .right-panel {
@@ -767,14 +770,17 @@
       #host .surface-pane-header .pane-folders {
         display: flex;
         flex: 0 100 auto;
-        min-width: 0;
+        /* Room for one shortened folder and its slash; a narrower pane takes the width from the title. */
+        min-width: 2.75em;
+        overflow: hidden;
         align-items: center;
         gap: 2px;
         color: var(--mn-color-text-tertiary, #7a8580);
         white-space: nowrap;
       }
       #host .surface-pane-header .pane-folder {
-        min-width: 0;
+        /* Never narrower than its ellipsis and a letter: a sliver of a word reads as damage. */
+        min-width: 2em;
         padding: 0 2px;
         overflow: hidden;
         border-radius: 3px;
@@ -858,12 +864,6 @@
         border-color: var(--mn-color-border-subtle, #ddd8ce);
         background: var(--mn-color-surface-hover, rgba(65, 91, 75, 0.06));
         color: var(--mn-color-text-primary, #28332d);
-      }
-      #host .toc-btn-label {
-        overflow: hidden;
-        max-width: 160px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
       #host .toc-icon {
         width: 12px;

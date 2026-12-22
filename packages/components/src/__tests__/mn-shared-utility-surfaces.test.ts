@@ -1,3 +1,4 @@
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 /**
  * REAL component tests - Garden shared utility surfaces lifted as controlled UI.
  */
@@ -148,7 +149,7 @@ describe('mn-upgrade-banner / mn-storage-banner / mn-tts-player', () => {
 
     expect(sr(el).querySelector('.tts-bar')?.textContent).toContain('2 / 3')
     expect(sr(el).querySelector('.block-preview')?.textContent).toContain('current paragraph')
-    expect(sr(el).querySelector('.stop')?.getAttribute('title')).toBe('Stop (Cmd+Opt+L)')
+    expect(sr(el).querySelector('.stop')?.getAttribute('title')).toBe(`Stop (${formatShortcutLabel('Cmd+Opt+L')})`)
 
     ;(sr(el).querySelector('.primary') as HTMLButtonElement).click()
     ;(sr(el).querySelector('[title="Previous block"]') as HTMLButtonElement).click()

@@ -69,7 +69,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       padding: inherit;
-      background: var(--mn-color-surface-overlay, rgba(0, 0, 0, 0.35));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
       box-sizing: border-box;
     }
 

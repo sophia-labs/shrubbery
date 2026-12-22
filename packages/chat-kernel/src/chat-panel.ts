@@ -3635,6 +3635,7 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel .super-bar-sophia {
+      display: var(--sh-pane-title-display, block);
       flex: 0 0 auto;
       color: var(--mn-color-text-primary, #1a1a1a);
       font-size: 13px;
@@ -3645,6 +3646,7 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel .super-bar-sep {
+      display: var(--sh-pane-title-display, block);
       flex: 0 0 auto;
       color: var(--mn-color-text-tertiary, #9b9b9b);
       font-size: 12px;
@@ -5346,9 +5348,10 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel .composer-heading {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 12px;
+      gap: 2px 12px;
       margin: 0 2px 7px;
     }
 
@@ -5363,7 +5366,6 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .composer-hint {
       color: var(--mn-color-text-tertiary, #817d75);
       font: 11px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      white-space: nowrap;
     }
 
     sh-chat-panel .prompt-card-stack {
@@ -6222,7 +6224,7 @@ export class ShChatPanel extends LitElement {
     }
     sh-chat-panel:is(:not([data-skin]), [data-skin='garden']) .empty-suggestions {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
       gap: 8px;
       max-width: 400px;
       margin-top: 16px;

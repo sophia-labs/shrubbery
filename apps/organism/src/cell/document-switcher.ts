@@ -257,14 +257,22 @@ export function documentSwitcherItems(
 /**
  * One list, grouped by document: the documents whose names matched come first, each followed by its own passages;
  * then the other documents' passages, kept together, in the order of each document's best passage. The incoming
- * order (the sort the person chose) is otherwise preserved.
+ * order (the sort the person chose) is otherwise preserved. A passage whose words are already listed for that
+ * document is left out: nested blocks (a table cell and its paragraph) would show as rows no one can tell apart.
  */
 export function groupDocumentSwitcherResults(
   documents: readonly MnDocumentSwitcherItem[],
   blocks: readonly MnDocumentSwitcherBlockItem[],
 ): MnDocumentSwitcherItem[] {
   const passages = new Map<string, MnDocumentSwitcherBlockItem[]>()
+  const listed = new Set<string>()
   for (const block of blocks) {
+    const words = block.snippet?.trim()
+    if (words) {
+      const key = `${block.documentId}\n${words}`
+      if (listed.has(key)) continue
+      listed.add(key)
+    }
     const group = passages.get(block.documentId)
     if (group) group.push(block)
     else passages.set(block.documentId, [block])

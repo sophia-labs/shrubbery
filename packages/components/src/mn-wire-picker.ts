@@ -115,7 +115,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       position: fixed;
       inset: 0;
       z-index: var(--mn-z-dropdown-backdrop, 900);
-      background: var(--mn-color-surface-overlay, rgba(15, 23, 42, 0.24));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
     }
 
     .container {

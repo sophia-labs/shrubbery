@@ -77,7 +77,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     .backdrop {
       position: absolute;
       inset: 0;
-      background: var(--mn-color-surface-overlay, rgba(15, 23, 42, 0.48));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
     }
 
     .dialog {

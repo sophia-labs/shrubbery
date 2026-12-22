@@ -1,0 +1,550 @@
+/**
+ * design-council-shots.mts — screenshots of the real shell against a real gardend on a fresh temp profile, seeded with a
+ * small invented research notebook (the natural history of a salt marsh). Writes NN-slug.png into SHOTS_DIR.
+ *   GARDEN_BIN=<gardend> pnpm -C apps/organism exec tsx scripts/design-council-shots.mts
+ *   ONLY=02,05 (shot groups) · EXPLORE=1 (dump visible controls instead) · SHOTS_DIR=<dir> · DC_PORT=5347
+ *   SERVE=1 takes no pictures: it seeds the notebook, serves the shell with live reload and stays up until Ctrl-C.
+ */
+import { dirname, resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { chromium, type Browser, type Page } from 'playwright'
+import { createServer } from 'vite'
+import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
+import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
+
+const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const port = Number(process.env.DC_PORT ?? 5347)
+const outDir = process.env.SHOTS_DIR ?? join(tmpdir(), 'design-council-shots')
+if (!process.env.SERVE) mkdirSync(outDir, { recursive: true })
+const G = 'marsh-notebook'
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null
+const notes: string[] = []
+
+let cell: GardendCell | null = null
+let server: Awaited<ReturnType<typeof createServer>> | null = null
+let browser: Browser | null = null
+
+// ── seed ────────────────────────────────────────────────────────────────────
+const wl = (id: string, label: string) => `<wikilink targetDocId="${id}" label="${label}"/>`
+const tag = (n: string) => `<tagChip name="${n}"/>`
+/** The bodies below are written as HTML for legibility and sent as TipTap XML, which keeps wiki links and tags. */
+const xml = (h: string) => h
+  .replace(/<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g, '<codeBlock language="$1">$2</codeBlock>')
+  .replace(/<h([1-3])>([\s\S]*?)<\/h\1>/g, '<heading level="$1">$2</heading>')
+  .replace(/<(\/?)p>/g, '<$1paragraph>').replace(/<(\/?)ul>/g, '<$1bulletList>').replace(/<(\/?)ol>/g, '<$1orderedList>')
+  .replace(/<(\/?)li>/g, '<$1listItem>').replace(/<\/?tbody>/g, '').replace(/<(\/?)tr>/g, '<$1tableRow>')
+  .replace(/<(\/?)th>/g, '<$1tableHeader>').replace(/<(\/?)td>/g, '<$1tableCell>')
+
+const folders = [['field', 'Field notes'], ['species', 'Species accounts'], ['methods', 'Methods'], ['drafts', 'Drafts']] as const
+
+const LONG = [
+  '<h1>The Salt Marsh Through a Year</h1>',
+  `<p>A salt marsh is a meadow that the sea visits twice a day. What grows here has to tolerate flooding, salt in the root zone, and soil with almost no oxygen. These notes follow one tidal creek from the upland edge to the open mudflat. ${tag('overview')} ${tag('ecology')}</p>`,
+  '<h2>Zonation</h2>',
+  `<p>The plants sort themselves into bands by how long each patch stays under water. The method for measuring this is in ${wl('transect', 'Transect protocol')}, and the dominant grass has its own page at ${wl('cordgrass', 'Smooth cordgrass')}.</p>`,
+  '<blockquote><p>Walk from the mud toward the trees and you are walking, centimetre by centimetre, out of the tide.</p></blockquote>',
+  '<h3>Low marsh</h3>',
+  '<p>Flooded on nearly every tide. Cordgrass stands alone here, moving oxygen down through hollow tissue to its roots.</p>',
+  '<ul><li><p>Ribbed mussels wedge between stems and bind the sediment.</p></li><li><p>Fiddler crabs open burrows that let air into the mud.</p></li><li><p>Periwinkles graze fungus off the standing leaves.</p></li></ul>',
+  '<h3>High marsh</h3>',
+  `<p>Flooded only on spring tides. Evaporation leaves salt behind, and salt pannes form where nothing but ${wl('glasswort', 'Glasswort')} will grow.</p>`,
+  '<h2>A season of observations</h2>',
+  '<p>Visits were made at low water. The order of work on each visit:</p>',
+  '<ol><li><p>Read the tide gauge and note the wind.</p></li><li><p>Walk the transect from stake one to stake nine.</p></li><li><p>Count crab burrows in each quadrat.</p></li><li><p>Sample porewater salinity at two depths.</p></li></ol>',
+  '<table><tbody><tr><th><p>Zone</p></th><th><p>Flooding</p></th><th><p>Porewater salinity</p></th><th><p>Dominant plant</p></th></tr><tr><td><p>Low marsh</p></td><td><p>Daily</p></td><td><p>28 ppt</p></td><td><p>Smooth cordgrass</p></td></tr><tr><td><p>High marsh</p></td><td><p>Spring tides</p></td><td><p>36 ppt</p></td><td><p>Saltmeadow hay</p></td></tr><tr><td><p>Panne</p></td><td><p>Irregular</p></td><td><p>58 ppt</p></td><td><p>Glasswort</p></td></tr></tbody></table>',
+  '<h2>Reducing the burrow counts</h2>',
+  '<p>Counts are converted to a density per square metre before comparing zones.</p>',
+  '<pre><code class="language-python">QUADRAT_M2 = 0.25\n\ndef density(counts):\n    """Mean burrows per square metre."""\n    return sum(counts) / (len(counts) * QUADRAT_M2)</code></pre>',
+  `<p>Open questions are collected in ${wl('questions', 'Open questions')}. ${tag('todo')} ${tag('tides')}</p>`,
+].join('')
+
+const docs: [string, string, string | null, string][] = [
+  ['year', 'The Salt Marsh Through a Year', null, LONG],
+  ['questions', 'Open questions', null, `<p>Does snail grazing change how much cordgrass survives a dry summer? ${tag('todo')}</p><p>Why did the pannes near stake seven widen between June and August?</p>`],
+  ['log-april', 'April: first walk', 'field', `<p>Last year\u2019s stems are still standing, grey and hollow. New shoots are a finger long. ${tag('spring')}</p>`],
+  ['log-june', 'June: burrow counts', 'field', `<p>Burrows are densest along the creek bank. See ${wl('fiddler', 'Fiddler crab')}. ${tag('tides')}</p>`],
+  ['log-october', 'October: the turn', 'field', `<p>The grass has gone gold and is beginning to lodge. Wrack piles along the upland edge. ${tag('autumn')}</p>`],
+  ['cordgrass', 'Smooth cordgrass', 'species', `<p>Spartina alterniflora excretes salt through glands on the leaf; on dry mornings the crystals are visible. ${tag('plants')}</p>`],
+  ['glasswort', 'Glasswort', 'species', `<p>A succulent annual of the pannes that turns red in autumn. ${tag('plants')}</p>`],
+  ['fiddler', 'Fiddler crab', 'species', `<p>The male carries one very large claw and waves it at the mouth of his burrow. ${tag('animals')}</p>`],
+  ['mussel', 'Ribbed mussel', 'species', `<p>A filter feeder that lives half buried among cordgrass roots. ${tag('animals')}</p>`],
+  ['transect', 'Transect protocol', 'methods', `<p>Nine stakes at ten metre intervals, from the upland edge to the creek. A quarter square metre quadrat is laid on the north side of each. ${tag('methods')}</p>`],
+  ['salinity', 'Measuring porewater salinity', 'methods', `<p>Draw water from 5 and 15 centimetres with a sipper and read it with a refractometer. ${tag('methods')}</p>`],
+  ['essay', 'Essay: land that breathes', 'drafts', '<p>The marsh fills and empties like a slow lung.</p>'],
+]
+
+async function call(mcp: LoopbackMcpClient, name: string, args: Record<string, unknown>): Promise<unknown> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await mcp.toolsCall(name, args)
+      if ((r as { isError?: boolean })?.isError) throw new Error(JSON.stringify(r).slice(0, 400))
+      return r
+    } catch (e) {
+      if (attempt === 1) notes.push(`seed ${name} failed: ${String(e).slice(0, 400)}`)
+    }
+  }
+  return null
+}
+
+let boardId: string | null = null
+async function seed(mcp: LoopbackMcpClient): Promise<void> {
+  await call(mcp, 'create_graph', { graph_id: G, title: 'Marsh notebook' })
+  for (const [id, name] of folders) await call(mcp, 'create_folder', { graphId: G, folderId: id, name })
+  await call(mcp, 'create_folder', { graphId: G, folderId: 'empty', name: 'Winter (not started)' })
+  for (const [id, title, parentId] of docs) await call(mcp, 'create_document', { graphId: G, documentId: id, title, ...(parentId ? { parentId } : {}) })
+  for (const [id, , , body] of docs) await call(mcp, 'write_document', { graphId: G, documentId: id, content: xml(body) })
+  await call(mcp, 'create_document', { graphId: G, documentId: 'blank', title: 'Untitled note', parentId: 'drafts' })
+  await call(mcp, 'create_wires', { graphId: G, wires: [
+    { sourceDocumentId: 'year', targetDocumentId: 'cordgrass', predicate: 'references' },
+    { sourceDocumentId: 'year', targetDocumentId: 'transect', predicate: 'relatedTo' },
+    { sourceDocumentId: 'year', targetDocumentId: 'glasswort', predicate: 'references' },
+    { sourceDocumentId: 'log-june', targetDocumentId: 'year', predicate: 'supports' },
+    { sourceDocumentId: 'fiddler', targetDocumentId: 'year', predicate: 'relatedTo' },
+    { sourceDocumentId: 'mussel', targetDocumentId: 'cordgrass', predicate: 'supports' },
+    { sourceDocumentId: 'salinity', targetDocumentId: 'transect', predicate: 'partOf' },
+  ] })
+  for (const [cid, find, text] of [
+    ['c-oxygen', 'almost no oxygen', 'Worth a citation here. Redox readings from June would do.'],
+    ['c-bands', 'sort themselves into bands', 'Should elevation get its own section before this?'],
+    ['c-spring', 'Flooded only on spring tides', 'Check the gauge log: storm surge also reached stake three.'],
+  ]) await call(mcp, 'edit_comment', { graphId: G, documentId: 'year', comment_id: cid, action: 'set', find, text, author: 'Field reader' })
+  const made = await call(mcp, 'whiteboard_create', { graphId: G, title: 'Creek food web' })
+  boardId = /"documentId"\s*:\s*"([^"]+)"/.exec(JSON.stringify(made).replace(/\\"/g, '"'))?.[1] ?? null
+  if (boardId) await call(mcp, 'whiteboard_apply', { graphId: G, documentId: boardId, moves: [
+    { op: 'add', ref: 'grass', shape: 'box', text: 'Cordgrass', color: 'green' },
+    { op: 'add', ref: 'snail', shape: 'box', text: 'Periwinkle' },
+    { op: 'add', ref: 'crab', shape: 'box', text: 'Fiddler crab' },
+    { op: 'add', ref: 'heron', shape: 'ellipse', text: 'Heron', color: 'blue' },
+    { op: 'add', ref: 'q', shape: 'note', text: 'Who eats the mussels?' },
+    { op: 'connect', from: 'grass', to: 'snail', label: 'grazed by' },
+    { op: 'connect', from: 'grass', to: 'crab', label: 'shelters' },
+    { op: 'connect', from: 'crab', to: 'heron', label: 'eaten by' },
+    { op: 'layout' },
+  ] })
+}
+
+// ── page helpers (Playwright locators pierce open shadow roots) ─────────────
+const sleep = (p: Page, ms = 900) => p.waitForTimeout(ms)
+
+async function boot(opts: { w?: number; h?: number; dpr?: number; settings?: Record<string, unknown>; path?: string } = {}): Promise<Page> {
+  const w = opts.w ?? 1440
+  const ctx = await browser!.newContext({ viewport: { width: w, height: opts.h ?? 900 }, deviceScaleFactor: opts.dpr ?? 1, colorScheme: 'light', ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) })
+  const page = await ctx.newPage()
+  page.on('pageerror', e => { if (process.env.EXPLORE) console.log('pageerror', e.message) })
+  await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
+  await page.addInitScript((s) => { localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify(s)) }, { theme: 'light', ...(opts.settings ?? {}) })
+  await page.goto(`http://127.0.0.1:${port}${opts.path ?? `/g/${G}`}`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => document.body.dataset.organismMode === 'local-cell', undefined, { timeout: 90_000 })
+  await sleep(page, 3500)
+  return page
+}
+const close = (p: Page) => p.context().close()
+
+async function openDoc(page: Page, id: string): Promise<void> {
+  const ok = await page.evaluate(([documentId, graphId]) => {
+    const sw = document.querySelector('mn-document-switcher')
+    sw?.dispatchEvent(new CustomEvent('mn-document-switcher-open-document', { detail: { graphId, documentId } }))
+    return !!sw
+  }, [id, G] as const)
+  if (!ok) throw new Error('no switcher')
+  await page.waitForFunction(() => !!document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('.editor-mount [contenteditable="true"]')?.textContent?.trim(), undefined, { timeout: 60_000 }).catch(() => {})
+  await sleep(page, 2500)
+}
+
+async function shot(page: Page, name: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await page.screenshot({ path: join(outDir, `${name}.png`), ...extra })
+  console.log('shot', name)
+}
+
+/** Every visible control, through shadow roots. */
+async function dump(page: Page, label: string): Promise<void> {
+  const rows = await page.evaluate(() => {
+    const out: string[] = []
+    const walk = (root: Document | ShadowRoot, host: string) => {
+      for (const el of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
+        if (el.matches('button,[role=button],[role=tab],[role=menuitem],[role=treeitem],input,select,a[href],summary,[data-node-id]')) {
+          const r = el.getBoundingClientRect()
+          if (r.width > 0 && r.height > 0) out.push(`${host} ${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)} "${(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}" ${[...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `${a.name}=${a.value.slice(0, 20)}`).join(' ')} @${Math.round(r.x)},${Math.round(r.y)}`)
+        }
+        if (el.shadowRoot) walk(el.shadowRoot, el.tagName.toLowerCase())
+      }
+    }
+    walk(document, 'doc')
+    return out
+  })
+  console.log(`\n===== ${label}\n${rows.join('\n')}`)
+}
+
+async function group(id: string, fn: () => Promise<void>): Promise<void> {
+  if (only && !only.has(id)) return
+  try { await fn() } catch (e) { notes.push(`group ${id}: ${String(e).slice(0, 300)}`); console.log('FAIL', id, String(e).slice(0, 600)) }
+  for (const c of browser!.contexts()) await c.close().catch(() => {})
+}
+
+// ── shots ───────────────────────────────────────────────────────────────────
+const row = (p: Page, id: string) => p.locator(`mn-sidebar-panel [data-node-id="${id}"]`)
+const footer = (p: Page, name: string) => p.locator('mn-bottom-bar').getByRole('button', { name, exact: true })
+const paneTab = (p: Page, pane: 'left' | 'right', id: string) => p.locator(`sh-pane-tabs[data-pane="${pane}"] [data-tab="${id}"]`)
+const newMenu = (p: Page) => p.locator('mn-sidebar-panel mn-dropdown-button.new-menu button.trigger')
+const viewMenu = (p: Page) => p.locator('mn-sidebar-panel mn-dropdown-button.view-menu button.trigger')
+const openSplit = (p: Page) => p.evaluate((graphId) => document.querySelector('mn-document-switcher')!.dispatchEvent(new CustomEvent('mn-document-switcher-open-document-split', { detail: { graphId, documentId: 'transect' } })), G)
+
+/** Drag the right pane's divider as far right as it goes: the pane at its minimum width. */
+async function narrowRightPane(p: Page): Promise<void> {
+  const box = await p.locator('sh-pane-tabs[data-pane="right"]').boundingBox()
+  if (!box) throw new Error('no right pane')
+  await p.mouse.move(box.x - 2, 450); await p.mouse.down(); await p.mouse.move(1438, 450, { steps: 20 }); await p.mouse.up(); await sleep(p, 1500)
+  const after = await p.locator('sh-pane-tabs[data-pane="right"]').boundingBox()
+  notes.push(`right pane width: ${Math.round(box.width)}px -> ${Math.round(after?.width ?? 0)}px`)
+}
+
+async function docPage(opts: Parameters<typeof boot>[0] = {}, id = 'year'): Promise<Page> {
+  const p = await boot(opts)
+  await openDoc(p, id)
+  return p
+}
+
+/** Put the caret in the first body paragraph. */
+async function caret(p: Page): Promise<void> {
+  await p.locator('sh-editor-host .editor-mount p').first().click({ position: { x: 200, y: 12 } })
+  await sleep(p, 500)
+}
+
+async function expandFolders(p: Page): Promise<void> {
+  for (const id of ['field', 'species']) { await row(p, id).locator('button.expand').click(); await sleep(p, 500) }
+}
+
+async function shots(): Promise<void> {
+  await group('01', async () => { const p = await boot(); await shot(p, '01-home') })
+  await group('02', async () => { const p = await docPage(); await shot(p, '02-document-three-pane') })
+  await group('02b', async () => {
+    const p = await docPage()
+    await p.locator('sh-editor-host').getByText('Counts are converted').scrollIntoViewIfNeeded(); await sleep(p)
+    await shot(p, '02b-document-table-code')
+  })
+  await group('03', async () => {
+    const p = await docPage({ dpr: 2 })
+    await shot(p, '03-editor-detail-2x', { clip: { x: 281, y: 46, width: 739, height: 819 } })
+  })
+  await group('04', async () => {
+    const p = await docPage(); await caret(p)
+    await p.locator('mn-editor-toolbar mn-dropdown-button').filter({ hasText: 'Font' }).locator('button.trigger').click(); await sleep(p)
+    await shot(p, '04-toolbar-font-dropdown')
+  })
+  await group('05', async () => {
+    const p = await docPage(); await expandFolders(p)
+    await row(p, 'cordgrass').hover(); await sleep(p)
+    await shot(p, '05-sidebar-tree-expanded-hover')
+    await row(p, 'tag:todo').scrollIntoViewIfNeeded(); await row(p, 'tag:todo').click(); await sleep(p, 2000)
+    await shot(p, '05b-sidebar-tags-tag-clicked')
+  })
+  // 06-sidebar-graph-tab has no after: the left Graph tab is gone (the graph is the right pane's).
+  await group('06', async () => {
+    const p = await docPage()
+    await paneTab(p, 'left', 'outline').click(); await sleep(p, 2000); await shot(p, '06b-sidebar-outline-tab')
+  })
+  await group('07', async () => {
+    const p = await docPage()
+    await shot(p, '07-rail-sophia-chat-empty')
+    await paneTab(p, 'right', 'comments').click(); await sleep(p, 2500); await shot(p, '07b-rail-comments')
+    await paneTab(p, 'right', 'wires').click(); await sleep(p, 2500); await shot(p, '07c-rail-wires')
+    await paneTab(p, 'right', 'graph').click(); await sleep(p, 5000); await shot(p, '07d-rail-graph')
+  })
+  await group('26', async () => {
+    const p = await docPage(); await newMenu(p).click(); await sleep(p); await shot(p, '26-new-menu')
+    await p.keyboard.press('Escape'); await sleep(p, 500); await viewMenu(p).click(); await sleep(p); await shot(p, '27-view-menu')
+  })
+  await group('28', async () => {
+    const p = await docPage(); await p.locator('mn-editor-toolbar [data-toolbar-more] button').first().click(); await sleep(p); await shot(p, '28-toolbar-more-menu')
+  })
+  await group('30', async () => {
+    const p = await docPage(); await openSplit(p); await sleep(p, 4000)
+    await p.locator('mn-editor-toolbar [data-toolbar-more]:visible button').first().click(); await sleep(p); await shot(p, '30-split-toolbar-more-open')
+  })
+  await group('32', async () => {
+    const p = await docPage(); await paneTab(p, 'right', 'comments').click(); await sleep(p, 1500); await narrowRightPane(p)
+    for (const [n, id] of [['32a-right-min-comments', 'comments'], ['32b-right-min-wires', 'wires'], ['32c-right-min-graph', 'graph'], ['32d-right-min-chat', 'chat']] as const) {
+      await paneTab(p, 'right', id).click(); await sleep(p, id === 'graph' ? 5000 : 2000); await shot(p, n)
+    }
+  })
+  await group('33', async () => {
+    const p = await docPage({ w: 1280, h: 800 }); await shot(p, '33-three-pane-1280')
+  })
+  await group('08', async () => {
+    const p = await docPage(); await p.keyboard.press(`${mod}+o`); await sleep(p); await p.keyboard.type('marsh'); await sleep(p, 2000)
+    await shot(p, '08-quick-open-query')
+  })
+  await group('08b', async () => {
+    const p = await docPage(); await p.keyboard.press(`${mod}+k`); await sleep(p, 1500)
+    await shot(p, '08b-command-palette')
+  })
+  await group('09', async () => {
+    const p = await boot(); const i = p.locator('mn-sidebar-panel input.search-input'); await i.click(); await p.keyboard.type('crab'); await sleep(p, 3000)
+    await shot(p, '09-sidebar-search-results')
+  })
+  await group('10', async () => {
+    const p = await docPage(); await row(p, 'questions').click({ button: 'right' }); await sleep(p)
+    await shot(p, '10-file-context-menu')
+  })
+  await group('11', async () => {
+    const p = await docPage()
+    await openSplit(p)
+    await sleep(p, 4000); await shot(p, '11-split-view')
+  })
+  await group('12', async () => {
+    const p = await docPage(); await caret(p); await p.keyboard.press(`${mod}+\\`); await sleep(p, 4000); await shot(p, '12-zen-mode')
+    await p.mouse.move(700, 300); await p.mouse.move(900, 200, { steps: 5 }); await sleep(p, 600); await shot(p, '31-zen-exit-visible')
+  })
+  await group('13', async () => {
+    const p = await docPage()
+    await p.locator('mn-top-bar button.breadcrumb[data-breadcrumb-id="marsh-notebook"]').click(); await sleep(p, 1500)
+    await shot(p, '13-graph-breadcrumb-clicked') // the local shell passes no workspace list, so this goes Home rather than opening a selector
+    await p.keyboard.press('Escape'); await sleep(p, 500)
+    await p.locator('mn-top-bar button.appearance-btn').click(); await sleep(p); await shot(p, '13b-appearance-menu')
+    await p.keyboard.press('Escape'); await sleep(p, 500)
+    await p.locator('mn-top-bar mn-dropdown-button button.trigger').click(); await sleep(p); await shot(p, '13c-visual-style-menu')
+    await p.keyboard.press('Escape'); await sleep(p, 500)
+    await p.locator('mn-top-bar button.app-picker').click(); await sleep(p); await shot(p, '13d-app-picker')
+  })
+  await group('13s', async () => {
+    const p = await boot(); await p.locator('mn-top-bar button.settings-action').click()
+    await p.locator('mn-settings-page button.nav-item').first().waitFor({ timeout: 60_000 }); await sleep(p, 2500)
+    for (const [n, id] of ['account', 'appearance', 'interface', 'history', 'graph-ops', 'imports', 'api-mcp', 'local-ai'].entries()) {
+      await p.locator(`mn-settings-page button.nav-item[data-section-id="${id}"]`).click(); await sleep(p, 2000)
+      await shot(p, `13e${n + 1}-settings-${id}`)
+    }
+  })
+  await group('13t', async () => {
+    const p = await boot(); await p.locator('mn-top-bar button.settings-action').click()
+    await p.locator('mn-settings-page button.nav-item').first().waitFor({ timeout: 60_000 }); await sleep(p, 2000)
+    for (const [name, id] of [['13e2b-settings-appearance-scrolled', 'appearance'], ['13e8b-settings-local-ai-scrolled', 'local-ai']] as const) {
+      await p.locator(`mn-settings-page button.nav-item[data-section-id="${id}"]`).click(); await sleep(p, 2000)
+      await p.mouse.move(900, 600); await p.mouse.wheel(0, 3000); await sleep(p, 1000); await shot(p, name)
+    }
+  })
+  await group('20e', async () => {
+    const p = await boot({ w: 390, h: 844 })
+    await p.locator('mn-mobile-tabs button.destination:visible').filter({ hasText: 'Browse' }).first().click(); await sleep(p, 2500)
+    await p.getByRole('button', { name: /marsh-notebook/ }).filter({ visible: true }).last().click(); await sleep(p, 1500)
+    await shot(p, '20e-mobile-workspace-selector')
+  })
+  await group('22e', async () => {
+    const p = await boot(); await p.locator('mn-sidebar-panel [data-action-id="open-files"]').click(); await sleep(p, 3000)
+    await p.locator('mn-files-canvas .card', { hasText: 'Winter' }).first().dblclick(); await sleep(p, 2500)
+    await shot(p, '22e-empty-folder')
+  })
+  await group('14', async () => {
+    const p = await docPage(); await newMenu(p).click(); await sleep(p, 500); await p.locator('mn-sidebar-panel [data-menu-item-id="new-folder"]').click(); await sleep(p, 1500)
+    await shot(p, '14-new-folder')
+  })
+  await group('14b', async () => {
+    const p = await docPage(); await row(p, 'questions').click({ button: 'right' }); await sleep(p, 500)
+    await p.locator('mn-context-menu button[data-menu-item-id="document.delete"]').click(); await sleep(p, 1500)
+    await shot(p, '14b-delete-confirmation'); await p.keyboard.press('Escape')
+  })
+  await group('14c', async () => {
+    const p = await docPage(); await footer(p, 'Export document').click(); await sleep(p, 1500); await shot(p, '14c-export')
+  })
+  await group('15', async () => {
+    const p = await boot(); await p.locator('mn-sidebar-panel [data-action-id="open-files"]').click(); await sleep(p, 3500); await shot(p, '15-files-canvas')
+    await p.locator('.mn-files-pane [data-face="list"]').click(); await sleep(p, 2000); await shot(p, '15b-files-list')
+  })
+  await group('16', async () => {
+    if (!boardId) throw new Error('no whiteboard was seeded')
+    const p = await boot(); await row(p, boardId).click(); await sleep(p, 9000); await shot(p, '16-whiteboard')
+  })
+  await group('17', async () => {
+    const p = await docPage(); await caret(p); await p.keyboard.press(`${mod}+;`); await sleep(p, 1500)
+    await p.keyboard.type('Smooth'); await sleep(p, 2000); await shot(p, '17-wire-flow-pick-document')
+    await p.keyboard.press('Enter'); await sleep(p, 2500); await shot(p, '17b-wire-flow-pick-block')
+    await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await sleep(p, 2000); await shot(p, '17c-wire-flow-pick-predicate')
+  })
+  const dark = { theme: 'dark' }
+  await group('18', async () => { const p = await boot({ settings: dark }); await shot(p, '18-dark-home') })
+  await group('18b', async () => { const p = await docPage({ settings: dark }); await shot(p, '18b-dark-document-and-chat') })
+  await group('19', async () => {
+    for (const [n, skin] of ['glass', 'mithras', '98', 'emporium', 'hotdog-stand'].entries()) {
+      const p = await docPage({ settings: { skin } }); await shot(p, `19${'abcde'[n]}-skin-${skin}`); await close(p)
+    }
+  })
+  const phone = { w: 390, h: 844 }
+  await group('20', async () => {
+    const p = await boot(phone); await shot(p, '20-mobile-home')
+    await openDoc(p, 'year'); await shot(p, '20b-mobile-document')
+  })
+  await group('20c', async () => {
+    const p = await boot(phone)
+    const tab = (n: string) => p.locator('mn-mobile-tabs button.destination:visible').filter({ hasText: n }).first()
+    await tab('Browse').click(); await sleep(p, 2500); await shot(p, '20c-mobile-browse')
+    await tab('Sophia').click(); await sleep(p, 2500); await shot(p, '20d-mobile-chat')
+  })
+  await group('21', async () => { const p = await docPage({ w: 1024, h: 768 }); await shot(p, '21-narrow-desktop-1024') })
+  await group('22', async () => { const p = await docPage({}, 'year'); await row(p, 'drafts').locator('button.expand').click(); await row(p, 'blank').click(); await sleep(p, 3000); await shot(p, '22-empty-document') })
+  await group('22b', async () => { const p = await docPage(); await p.locator('mn-bottom-bar button.source-indicator').click(); await sleep(p, 1500); await shot(p, '22b-local-copy-popup') })
+  await group('23', async () => {
+    const p = await boot()
+    await p.keyboard.press('Tab'); await sleep(p, 500); await shot(p, '23-focus-first-tab')
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Tab')
+    await sleep(p, 500); await shot(p, '23b-focus-seventh-tab')
+    await p.keyboard.press('F6'); await sleep(p, 500); await shot(p, '23c-focus-after-f6')
+  })
+  await group('24', async () => {
+    for (const [name, w, h] of [['24-hosted-sign-in-1440', 1440, 900], ['24b-hosted-sign-in-390', 390, 844]] as const) {
+      const ctx = await browser!.newContext({ viewport: { width: w, height: h }, ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) })
+      const p = await ctx.newPage()
+      await p.goto('https://garden.sophia-labs.com', { waitUntil: 'networkidle', timeout: 60_000 }); await sleep(p, 4000); await shot(p, name)
+      await ctx.close()
+    }
+  })
+  await chatShots()
+  // Last, because it stops the cell: the workspace with its gardend gone.
+  await group('z', async () => {
+    // A second page with version history already open, to ask the engine for something once it is gone.
+    const h = await docPage()
+    await h.locator('mn-editor-toolbar [data-toolbar-more]').first().click(); await sleep(h, 500)
+    await h.locator('mn-editor-toolbar [data-menu-item-id="history"]').first().click(); await sleep(h, 4000)
+    const p = await docPage(); await cell!.kill(); await sleep(p, 2000)
+    await caret(p); await p.keyboard.type(' A line typed after the engine stopped.'); await sleep(p, 12000)
+    await shot(p, '22c-engine-stopped')
+    await p.locator('mn-bottom-bar button.source-indicator').click(); await sleep(p, 1500); await shot(p, '22d-engine-stopped-popup')
+    // One honest failure: ask the stopped engine to save a version.
+    await h.bringToFront()
+    await h.locator('mn-doc-history-panel button.ghost-button', { hasText: /save/i }).first().click(); await sleep(h, 25000)
+    await shot(h, '29-failure-report')
+  })
+}
+
+// ── chat helpers (group 25) ─────────────────────────────────────────────────
+const chatPanel = (p: Page) => p.locator('sh-chat-panel:visible').first()
+const composer = (p: Page) => chatPanel(p).locator('hoja-editor [contenteditable="true"]')
+
+/** Wait until the thread holds `n` assistant turns and nothing is still streaming. */
+async function replied(p: Page, n: number): Promise<void> {
+  await p.waitForFunction((want) => {
+    const find = (root: Document | ShadowRoot): Element | null => {
+      const hit = root.querySelector('sh-chat-panel')
+      if (hit) return hit
+      for (const el of Array.from(root.querySelectorAll('*'))) { const inner = el.shadowRoot && find(el.shadowRoot); if (inner) return inner }
+      return null
+    }
+    const panel = find(document)
+    return !!panel && panel.querySelectorAll('article.message.assistant').length >= want
+      && panel.querySelector('.messages-container')?.getAttribute('aria-busy') === 'false'
+      && !panel.querySelector('.message-bubble.streaming')
+  }, n, { timeout: 30_000 })
+  await sleep(p, 1200)
+}
+
+async function say(p: Page, text: string, n: number): Promise<void> {
+  await composer(p).click(); await p.keyboard.type(text); await p.keyboard.press('Enter')
+  await replied(p, n)
+}
+
+/** A first message carrying a document reference, typed as `[[query` so the tray filters on it. */
+async function referenceTurn(p: Page): Promise<void> {
+  await composer(p).click(); await p.keyboard.type('What should I check next in [[Transect'); await sleep(p, 2000)
+  await p.keyboard.press('Enter'); await sleep(p, 800)
+  await p.keyboard.type('?'); await p.keyboard.press('Enter')
+  await replied(p, 1)
+}
+
+async function conversation(p: Page): Promise<void> {
+  await referenceTurn(p)
+  await say(p, 'add a footer', 2) // the one kind of phrase the local driver answers with a tool call
+}
+
+async function chatShots(): Promise<void> {
+  await group('25', async () => {
+    let p = await docPage()
+    await chatPanel(p).locator('button.model-selector-trigger').click(); await sleep(p, 1200)
+    await shot(p, '25d-chat-voice-selector')
+    await p.keyboard.press('Escape'); await sleep(p, 500)
+
+    await composer(p).click(); await p.keyboard.type('Compare the salinity readings from the two pannes.')
+    await chatPanel(p).getByRole('button', { name: 'Show formatting' }).click(); await sleep(p, 1000)
+    await shot(p, '25f-chat-composer-tools')
+    await chatPanel(p).getByRole('button', { name: 'Clear message' }).click(); await sleep(p, 500)
+    await composer(p).click(); await p.keyboard.type('Summarise ')
+    await chatPanel(p).getByRole('button', { name: 'Link a document' }).click(); await sleep(p, 800)
+    await p.keyboard.type('salt'); await sleep(p, 2000)
+    await shot(p, '25f2-chat-composer-link-document')
+    await close(p)
+
+    p = await docPage()
+    await conversation(p)
+    await shot(p, '25-chat-thread')
+    await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = 0 }); await sleep(p, 800)
+    await shot(p, '25j-chat-thread-top')
+    await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = el.scrollHeight }); await sleep(p, 800)
+    const tool = chatPanel(p).locator('.tool-call-header').last()
+    if (await tool.count()) {
+      await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded()
+      await shot(p, '25i-chat-tool-call-expanded')
+    } else notes.push('no tool call rendered')
+    await chatPanel(p).locator('button.slot-indicator').nth(1).click(); await sleep(p, 1500)
+    await shot(p, '25e-chat-sessions')
+    await say(p, 'A second conversation, in slot two.', 1)
+    await chatPanel(p).locator('button.super-bar-identity').click(); await sleep(p, 2000)
+    await shot(p, '25e2-chat-history')
+    await close(p)
+
+    p = await docPage({ dpr: 2 })
+    await conversation(p)
+    const box = (await chatPanel(p).boundingBox())!
+    await shot(p, '25b-chat-thread-detail-2x', { clip: box })
+    await close(p)
+
+    // Mid-reply: the driver reads the cell's interface config over MCP inside the tool call. Holding that request
+    // keeps the real running state on screen; nothing in the page is faked.
+    p = await docPage()
+    await referenceTurn(p)
+    let release = () => {}
+    const held = new Promise<void>(res => { release = res })
+    await p.route('**/cell/mcp**', async route => { await held; await route.continue().catch(() => {}) })
+    await composer(p).click(); await p.keyboard.type('add a footer'); await p.keyboard.press('Enter'); await sleep(p, 2500)
+    await shot(p, '25c-chat-streaming')
+    release(); await sleep(p, 1500)
+    await close(p)
+
+    p = await docPage({ settings: { theme: 'dark' } })
+    await conversation(p)
+    await shot(p, '25g-chat-thread-dark')
+    await close(p)
+
+    p = await boot({ w: 390, h: 844 })
+    await p.locator('mn-mobile-tabs button.destination:visible').filter({ hasText: 'Sophia' }).first().click(); await sleep(p, 2500)
+    await conversation(p)
+    await shot(p, '25h-chat-thread-mobile')
+  })
+}
+
+try {
+  const bin = resolveGardendBin()
+  console.log('gardend', bin)
+  cell = await spawnGardend({ bin, readyTimeoutMs: 45_000 })
+  const mcp = new LoopbackMcpClient({ mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1' })
+  await seed(mcp)
+  // The dev proxy reads this manifest; keep it in the temp profile, not in the app directory.
+  const manifest = join(cell.profileDir, 'design-council-loopback.json')
+  writeFileSync(manifest, JSON.stringify({ apiUrl: cell.apiUrl, mcpUrl: cell.mcpUrl, token: cell.token, port: cell.manifest.port, graphId: G }))
+  process.env.GARDEND_LOOPBACK_MANIFEST = manifest
+  process.env.SHRUBBERY_CELL_PROXY_TIMEOUT_MS = '20000'
+  const serve = !!process.env.SERVE
+  server = await createServer({ root: appDir, configFile: resolve(appDir, 'vite.config.ts'), server: { host: '127.0.0.1', port, strictPort: true, ...(serve ? {} : { hmr: false }) }, logLevel: 'error' })
+  await server.listen()
+  if (serve) {
+    console.log(`OPEN http://127.0.0.1:${port}/g/${G}`)
+    await new Promise<void>(res => { process.once('SIGINT', res); process.once('SIGTERM', res) })
+  } else {
+    browser = await chromium.launch({ headless: true })
+    await shots()
+  }
+} finally {
+  console.log('NOTES', JSON.stringify(notes, null, 1))
+  await browser?.close()
+  await server?.close()
+  await cell?.kill()
+}

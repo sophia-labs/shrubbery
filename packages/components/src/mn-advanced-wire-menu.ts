@@ -75,7 +75,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       place-items: center;
       box-sizing: border-box;
       padding: var(--mn-space-4, 16px);
-      background: var(--mn-color-surface-overlay, rgba(15, 23, 42, 0.42));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
       color: var(--mn-color-text-primary, #111827);
       font: var(--mn-text-sm, 13px) / 1.35 var(--mn-font-chrome, system-ui, sans-serif);
     }

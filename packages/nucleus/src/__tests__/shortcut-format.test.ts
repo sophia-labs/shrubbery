@@ -7,6 +7,8 @@ describe('printed shortcuts', () => {
     expect(formatShortcutLabel('Ctrl+Alt+Shift+C', 'mac')).toBe('⌃⌥⇧C')
     expect(formatShortcutLabel('Mod+Shift+C', 'windows')).toBe('Ctrl+Shift+C')
     expect(formatShortcutLabel('Alt+Shift+Up', 'mac')).toBe('⌥⇧↑')
+    expect(formatShortcutLabel('Cmd+Opt+L', 'mac')).toBe('⌥⌘L')
+    expect(formatShortcutLabel('Cmd+Opt+L', 'windows')).toBe('Ctrl+Alt+L')
   })
 
   it('passes already formatted text through', () => {

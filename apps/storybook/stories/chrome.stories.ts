@@ -3,8 +3,7 @@
  *
  * NO MOCKS: these stories register and render the actual @customElement chrome
  * (mn-top-bar / mn-bottom-bar). Their data-bearing areas are inert slots (the
- * components fake nothing); the controlled props (brand, badge, activeApp,
- * pressed states) are real component properties. Flip the Skin/Theme toolbar
+ * components fake nothing); the controlled props (brand, badge, activeApp) are real component properties. Flip the Skin/Theme toolbar
  * globals to see the components re-skin live via the token cascade.
  */
 import { html } from 'lit'
@@ -300,10 +299,7 @@ export const AppBarSkinContrast: Story = {
 
 export const BottomBar: Story = {
   render: () => html`
-    <mn-bottom-bar
-      .leftPanelMode=${'files'}
-      .panel=${'chat'}
-    ></mn-bottom-bar>
+    <mn-bottom-bar></mn-bottom-bar>
   `,
 }
 
@@ -318,7 +314,7 @@ export const TopAndBottom: Story = {
       >
         workspace body — chrome top + bottom re-skin via the token cascade
       </div>
-        <mn-bottom-bar .leftPanelMode=${'files'} .panel=${'chat'}></mn-bottom-bar>
+        <mn-bottom-bar></mn-bottom-bar>
     </div>
   `,
 }
@@ -327,8 +323,8 @@ export const TopAndBottom: Story = {
  * SkinContrast — the SAME chrome under BOTH skins, side by side, each wrapped in
  * its OWN [data-skin] host. The components are skin-aware (iteration 3b): each
  * mirrors the ambient skin onto itself and re-skins via the token cascade, so
- * Garden (fern / Literata / rounded / captioned / 28px) and Emporium (Sophia Blue /
- * Public Sans / crisp 4px / captioned / 28px) render visibly different here. This
+ * Garden (fern / Literata / rounded / 28px) and Emporium (Sophia Blue /
+ * Public Sans / crisp 4px / 28px) render visibly different here. This
  * is the explicit contrast target the 3c Playwright pass screenshots + computes
  * against. The wrapping [data-theme] is left to the toolbar Theme global, so each
  * pane composes skin × theme orthogonally.
@@ -346,9 +342,9 @@ export const SkinContrast: Story = {
                  color:var(--mn-color-text-secondary);font-family:var(--mn-font-chrome);
                  font-size:13px;letter-spacing:0.02em;"
         >
-          Garden skin — captioned, rounded, comfortable
+          Garden skin — rounded, comfortable
         </div>
-        <mn-bottom-bar .leftPanelMode=${'files'} .panel=${'chat'}></mn-bottom-bar>
+        <mn-bottom-bar></mn-bottom-bar>
       </section>
       <section
         data-skin="emporium"
@@ -360,9 +356,9 @@ export const SkinContrast: Story = {
                  color:var(--mn-color-text-secondary);font-family:var(--mn-font-chrome);
                  font-size:13px;letter-spacing:0.02em;"
         >
-          Emporium skin — icon-only, square, tight 24px
+          Emporium skin — square, tight
         </div>
-      <mn-bottom-bar .leftPanelMode=${'files'} .panel=${'chat'}></mn-bottom-bar>
+      <mn-bottom-bar></mn-bottom-bar>
       </section>
     </div>
   `,

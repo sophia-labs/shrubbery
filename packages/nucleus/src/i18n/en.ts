@@ -426,6 +426,7 @@ export const en = {
   'Delete chat': 'Delete chat',
   'Delete comment': 'Delete comment',
   '{name} (claimed)': '{name} (claimed)',
+  '{name} (you)': '{name} (you)',
   'via {app}': 'via {app}',
   'for you': 'for you',
   'for {name}': 'for {name}',

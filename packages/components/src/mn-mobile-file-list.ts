@@ -578,7 +578,7 @@ export class MnMobileFileList extends LitElement {
     .ctx-backdrop {
       position: fixed;
       inset: 0;
-      background: var(--mn-color-surface-overlay);
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
     }
 
     .ws-backdrop {

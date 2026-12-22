@@ -420,6 +420,7 @@ export {
   graphSubject,
   type WireService,
   type WireCreateParams,
+  makeWireService,
   type WireBundle,
   type WireSummary,
   type WireBundleService,

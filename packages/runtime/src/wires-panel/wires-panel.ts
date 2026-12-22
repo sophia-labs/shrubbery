@@ -1,5 +1,5 @@
 import { LocaleController, getWirePredicateCategory, localizeLabel, t } from '@shrubbery/nucleus'
-import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type { WireBundle, WireSummary } from '../editor-services/index.js'
 import {
@@ -87,23 +87,23 @@ function panelIcon(name: WirePanelIcon): TemplateResult {
   const body = (() => {
     switch (name) {
       case 'add':
-        return html`<path d="M12 5v14M5 12h14" />`
+        return svg`<path d="M12 5v14M5 12h14" />`
       case 'block':
-        return html`<rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 9h6M9 12h6M9 15h4" />`
+        return svg`<rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 9h6M9 12h6M9 15h4" />`
       case 'close':
-        return html`<path d="m6 6 12 12M18 6 6 18" />`
+        return svg`<path d="m6 6 12 12M18 6 6 18" />`
       case 'layers':
-        return html`<path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" />`
+        return svg`<path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" />`
       case 'link':
-        return html`<path d="M10 13a5 5 0 0 0 7.1 0l2-2A5 5 0 0 0 12 3.9L10.9 5" /><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.1-1.1" />`
+        return svg`<path d="M10 13a5 5 0 0 0 7.1 0l2-2A5 5 0 0 0 12 3.9L10.9 5" /><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.1-1.1" />`
       case 'pin':
-        return html`<path d="M5 5h14M8 5v7l-3 5h14l-3-5V5M12 17v5" />`
+        return svg`<path d="M5 5h14M8 5v7l-3 5h14l-3-5V5M12 17v5" />`
       case 'refresh':
-        return html`<path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />`
+        return svg`<path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />`
       case 'trash':
-        return html`<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />`
+        return svg`<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />`
       case 'wire':
-        return html`<circle cx="6" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h3a7 7 0 0 1 7 7v3" />`
+        return svg`<circle cx="6" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h3a7 7 0 0 1 7 7v3" />`
     }
   })()
   return html`
@@ -147,6 +147,11 @@ export class ShWiresPanel extends LitElement {
       flex: 0 0 auto;
     }
 
+    /* Under a pane tab the title is not printed, so a head with no action has nothing to show. */
+    .header:not(:has(button)) {
+      display: var(--sh-pane-title-display, flex);
+    }
+
     /* The open document, named once: every wire below starts or ends here. */
     .subject {
       flex: 0 0 auto;
@@ -162,13 +167,14 @@ export class ShWiresPanel extends LitElement {
 
     .header-actions {
       display: inline-flex;
+      margin-inline-start: auto;
       align-items: center;
       gap: 6px;
       flex: 0 0 auto;
     }
 
     .title {
-      display: inline-flex;
+      display: var(--sh-pane-title-display, inline-flex);
       align-items: center;
       gap: 8px;
       min-width: 0;

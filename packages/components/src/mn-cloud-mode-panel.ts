@@ -51,7 +51,7 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       padding: var(--mn-space-6, 24px);
-      background: var(--mn-color-surface-overlay, rgba(0, 53, 107, 0.18));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
       backdrop-filter: blur(2px);
       animation: mn-cloud-fade 120ms ease-out;
       box-sizing: border-box;

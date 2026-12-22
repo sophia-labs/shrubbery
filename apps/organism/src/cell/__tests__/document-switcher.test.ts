@@ -75,6 +75,13 @@ describe('document switcher results', () => {
     expect(grouped.map(item => item.id)).toEqual(['marsh', 'marsh:2', 'marsh:5', 'essay:1', 'essay:4', 'log:3'])
   })
 
+  it('lists the same words of one document once', () => {
+    const cell = { ...block('marsh', '1'), snippet: 'Low marsh' }
+    const inner = { ...block('marsh', '2'), snippet: 'Low marsh ' }
+    const elsewhere = { ...block('log', '3'), snippet: 'Low marsh' }
+    expect(groupDocumentSwitcherResults([], [cell, inner, elsewhere]).map(item => item.id)).toEqual(['marsh:1', 'log:3'])
+  })
+
   it('claims similar spellings only when the local index answered', () => {
     expect(documentSwitcherMethod('all', true)).toBe('Matching words and spellings')
     expect(documentSwitcherMethod('blocks', false)).toBe('Matching the exact text')

@@ -114,6 +114,9 @@ describe('render-path parity — the compatibility specimen must not grow featur
     // data-skin attribute from render-workspace.ts would only satisfy this
     // regex, not port anything.
     'data-skin',
+    // Production's contents button is icon-only: the surface pane header prints the document's title once,
+    // beside its folders, so the button no longer repeats it.
+    'toc-btn-label',
   ])
 
   const CLASS = /class="([a-z0-9 _-]+)"/g

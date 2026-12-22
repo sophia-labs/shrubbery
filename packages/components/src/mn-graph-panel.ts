@@ -91,7 +91,8 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--mn-space-3, 12px);
+      flex-wrap: wrap;
+      gap: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
       min-height: 48px;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
@@ -100,8 +101,21 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       flex: 0 0 auto;
     }
 
+    /* Below this width the title takes its own line and the controls wrap under it. */
     .title-wrap {
+      flex: 1 1 9rem;
       min-width: 0;
+    }
+
+    .title-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .title svg {
+      flex: 0 0 auto;
     }
 
     .title {
@@ -129,9 +143,11 @@ export class MnGraphPanel extends SkinAware(LitElement) {
 
     .actions {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--mn-space-1, 4px);
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-width: 0;
     }
 
     .count {
@@ -343,7 +359,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
     return html`
       <header class="header">
         <span class="title-wrap">
-          <h2 class="title">${icon(documentMode ? 'file-text' : 'network', { size: 15 })}${title}</h2>
+          <h2 class="title">${icon(documentMode ? 'file-text' : 'network', { size: 15 })}<span class="title-text" title=${title}>${title}</span></h2>
           <span class="subtitle">${subtitle}</span>
         </span>
         <span class="actions">

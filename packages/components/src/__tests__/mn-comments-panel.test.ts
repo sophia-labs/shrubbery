@@ -195,7 +195,7 @@ describe('who wrote a comment, as far as the engine recorded it', () => {
       'Field reader (claimed), for you',
       'Field reader (claimed), for lucy@example.org',
       'Reviewer-2 (claimed), via Claude, for you',
-      'Owner',
+      'Owner (you)',
       'Writer not recorded',
     ]
     expect(cards.map(card => card.querySelector('.comment-author')?.textContent)).toEqual(bylines)
