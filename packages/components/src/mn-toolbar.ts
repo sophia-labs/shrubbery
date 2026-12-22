@@ -7,7 +7,7 @@
  * editor state.
  */
 
-import { LocaleController, localizeLabel } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -550,7 +550,7 @@ export class MnToolbarOverflow extends SkinAware(LitElement) {
           >
             <span class="item-label">${this.itemLabel(item)}</span>
             ${this.itemShortcut(item)
-              ? html`<span class="item-shortcut">${this.itemShortcut(item)}</span>`
+              ? html`<span class="item-shortcut">${formatShortcutLabel(this.itemShortcut(item))}</span>`
               : nothing}
           </button>
         `)}

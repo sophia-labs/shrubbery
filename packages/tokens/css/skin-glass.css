@@ -61,7 +61,7 @@
   --mn-color-text-primary: #102a43;
   --mn-color-text-secondary: #244d6d;
   --mn-color-text-tertiary: #426882;
-  --mn-color-text-muted: #52728a;
+  --mn-color-text-muted: #33526a;
   --mn-color-text-inverse: #f7fdff;
   --mn-color-text-title: #09233b;
   --mn-color-text-quiet: #41667f;
@@ -70,6 +70,9 @@
   --mn-color-text-accent: #075b9b;
   --mn-color-text-accent-strong: #003f78;
   --mn-color-text-on-accent: #ffffff;
+  --mn-color-text-danger: var(--mn-color-danger);
+  --mn-color-text-warning: var(--mn-color-warning);
+  --mn-color-text-success: var(--mn-color-success);
 
   --mn-color-border-subtle: rgba(39, 104, 151, 0.22);
   --mn-color-border-default: var(--mn-glass-border);
@@ -90,11 +93,11 @@
   --mn-focus-ring-color: #0d79b2;
   --mn-focus-ring: 0 0 0 1px rgba(255, 255, 255, 0.94), 0 0 0 3px rgba(13, 121, 178, 0.58), 0 0 12px rgba(53, 195, 216, 0.4);
 
-  --mn-color-success: #1b8156;
+  --mn-color-success: #16714b;
   --mn-color-success-strong: #12613f;
   --mn-color-success-surface: rgba(211, 250, 229, 0.72);
   --mn-color-success-border: rgba(27, 129, 86, 0.5);
-  --mn-color-warning: #9b6500;
+  --mn-color-warning: #8a5a00;
   --mn-color-warning-strong: #744a00;
   --mn-color-warning-surface: rgba(255, 241, 190, 0.8);
   --mn-color-warning-border: rgba(155, 101, 0, 0.52);
@@ -102,7 +105,7 @@
   --mn-color-danger-strong: #842733;
   --mn-color-danger-surface: rgba(255, 222, 226, 0.82);
   --mn-color-danger-border: rgba(179, 58, 69, 0.52);
-  --mn-color-info: #0d79b2;
+  --mn-color-info: #0a638f;
   --mn-color-info-strong: #075b8c;
   --mn-color-info-surface: rgba(207, 239, 255, 0.78);
   --mn-color-info-border: rgba(13, 121, 178, 0.52);
@@ -112,7 +115,7 @@
     linear-gradient(90deg, rgba(126, 221, 242, 0.84), rgba(54, 148, 207, 0.82));
   --mn-top-bar-border: rgba(15, 71, 113, 0.62);
   --mn-top-bar-text: #09233b;
-  --mn-top-bar-text-muted: #234d6f;
+  --mn-top-bar-text-muted: #0f304c;
   --mn-bottom-bar-bg: linear-gradient(180deg, rgba(239, 250, 255, 0.82), rgba(162, 216, 241, 0.7));
   --mn-bottom-bar-border: rgba(255, 255, 255, 0.8);
   --mn-bottom-bar-text: #12314c;
@@ -220,8 +223,8 @@
 
   --mn-color-text-primary: #eefbff;
   --mn-color-text-secondary: #c1dfeb;
-  --mn-color-text-tertiary: #94bdcf;
-  --mn-color-text-muted: #82aabd;
+  --mn-color-text-tertiary: #aed0de;
+  --mn-color-text-muted: #aed0de;
   --mn-color-text-inverse: #071b2d;
   --mn-color-text-title: #ffffff;
   --mn-color-text-quiet: #9fc4d4;
@@ -230,6 +233,9 @@
   --mn-color-text-accent: #7fe5ff;
   --mn-color-text-accent-strong: #b9f4ff;
   --mn-color-text-on-accent: #061b29;
+  --mn-color-text-danger: var(--mn-color-danger);
+  --mn-color-text-warning: var(--mn-color-warning);
+  --mn-color-text-success: var(--mn-color-success);
 
   --mn-color-border-subtle: rgba(113, 204, 238, 0.2);
   --mn-color-border-default: var(--mn-glass-border);
@@ -271,7 +277,7 @@
     linear-gradient(90deg, rgba(23, 116, 161, 0.84), rgba(16, 61, 107, 0.9));
   --mn-top-bar-border: rgba(148, 226, 249, 0.5);
   --mn-top-bar-text: #eefbff;
-  --mn-top-bar-text-muted: #bfdfeb;
+  --mn-top-bar-text-muted: #d3ecf5;
   --mn-bottom-bar-bg: linear-gradient(180deg, rgba(47, 91, 122, 0.76), rgba(13, 42, 68, 0.82));
   --mn-bottom-bar-border: rgba(169, 231, 249, 0.42);
   --mn-bottom-bar-text: #e6f8fe;

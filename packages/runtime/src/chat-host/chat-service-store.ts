@@ -73,6 +73,8 @@ import {
   type ChatDriverState,
   type ChatService,
   type ChatServiceFailure,
+  type ChatTurnOptions,
+  withoutOmittedRefs,
   NO_CAPABILITIES,
 } from '../chat-services/chat-service.js'
 import {
@@ -115,6 +117,14 @@ export interface ChatServiceStore extends ChatProjectionSource {
    * good from an older backend that says none of it.
    */
   creditsFacts(): CreditsFacts | null
+  /**
+   * What goes with the next message besides its words: the service's refs less what the person has left
+   * out, and how many they have left out. Read afresh each call: it follows what is open on screen.
+   */
+  turnContext(): { readonly refs: readonly string[]; readonly omitted: number }
+  /** Leave a ref (or {@link OMIT_PASSAGES}) out of the next message. */
+  omitContext(ref: string): void
+  restoreContext(): void
   /** Stop listening to the service. The host calls it when it replaces this store. */
   dispose(): void
 }
@@ -451,7 +461,7 @@ export function createChatServiceStore(
     sendRecovery = failure.recovery === 'resubmit' ? 'resubmit' : 'none'
   }
 
-  async function send(text: string): Promise<void> {
+  async function send(text: string, retry?: ChatTurnOptions): Promise<void> {
     if (!sessionId) {
       pendingSendText = text
       sendState = 'error'
@@ -480,6 +490,7 @@ export function createChatServiceStore(
     // (1) Instant feedback: flip streaming on BEFORE awaiting startTurn. The user
     //     bubble is NOT minted here (FIX 2 — the service is the single id authority);
     //     it appears once the base is re-seeded from the service below.
+    const options = retry ?? takeOmitted()
     streaming = true
     pendingSendText = text
     pendingBaselineUserCount = projector.messages.filter(message => message.role === 'user').length
@@ -492,7 +503,7 @@ export function createChatServiceStore(
     try {
       // (2) Drive the turn. startTurn persists the canonical user message
       //     store-side (the one uuid authority), then streams the assistant turn.
-      const h = await service.startTurn(turnSession, text)
+      const h = await (options ? service.startTurn(turnSession, text, options) : service.startTurn(turnSession, text))
       accepted = true
       sendState = 'ready'
       sendRecovery = 'none'
@@ -553,8 +564,20 @@ export function createChatServiceStore(
     }
   }
 
+  /** What the person has left out of the next message. */
+  const omitted = new Set<string>()
+  /** What was left out of the message being sent, so a retry of it sends the same. */
+  let pendingOmit: readonly string[] = []
+
+  function takeOmitted(): ChatTurnOptions | undefined {
+    pendingOmit = [...omitted]
+    omitted.clear()
+    return pendingOmit.length > 0 ? { omitContextRefs: pendingOmit } : undefined
+  }
+
   /** Send a message into the reply under way; shown at once, kept if the service refuses it. */
   async function steer(turnSession: string, text: string): Promise<void> {
+    const options = takeOmitted()
     const message: ChatMessage = {
       id: `steer-${uuid()}`,
       role: 'user',
@@ -567,7 +590,7 @@ export function createChatServiceStore(
     steered = [...steered, message]
     notify()
     try {
-      await service.steer!(turnSession, text)
+      await (options ? service.steer!(turnSession, text, options) : service.steer!(turnSession, text))
     } catch (e) {
       steered = steered.filter(candidate => candidate.id !== message.id)
       const failure = asChatServiceFailure(e, { phase: 'submit', recovery: 'none' })
@@ -654,7 +677,7 @@ export function createChatServiceStore(
 
   function continuityAction(action: ChatContinuityAction): void {
     if (action.type === 'retry-send') {
-      if (sendRecovery === 'resubmit' && pendingSendText && !streaming) void send(pendingSendText)
+      if (sendRecovery === 'resubmit' && pendingSendText && !streaming) void send(pendingSendText, { omitContextRefs: pendingOmit })
       return
     }
     if (action.type === 'reconcile-turn') {
@@ -760,7 +783,26 @@ export function createChatServiceStore(
       subs.add(cb)
       return () => subs.delete(cb)
     },
+    turnContext() {
+      let refs: readonly string[] = []
+      try {
+        refs = sessionId ? service.contextRefs?.(sessionId) ?? [] : []
+      } catch {
+        refs = []
+      }
+      const remaining = withoutOmittedRefs(refs, [...omitted])
+      return { refs: remaining, omitted: refs.length - remaining.length }
+    },
+    omitContext(ref) {
+      omitted.add(ref)
+      notify()
+    },
+    restoreContext() {
+      omitted.clear()
+      notify()
+    },
     setSession(id) {
+      omitted.clear()
       sessionId = id
       sessionTitle = null
       // A different conversation: nothing that was said of the last one is said of this.

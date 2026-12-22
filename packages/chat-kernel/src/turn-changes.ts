@@ -15,8 +15,8 @@
  *
  * Vera's rulings (2026-10-05) this encodes: deleting a whole document is a true delete (its history
  * goes with it), so it is shown apart and offers no History link; wires are deleted as a person
- * deletes them (no history keeps a wire); text, blocks and comments removed are kept in the
- * document's History. There is no undo button: History is the way back.
+ * deletes them (no history keeps a wire); text and blocks removed are kept in the document's
+ * History. Comments are not: a History snapshot holds no comments. There is no undo button.
  */
 
 import type { ToolCall } from './types.js'
@@ -41,7 +41,8 @@ export type ChangeVerb =
 /**
  * A removal, by what it costs to undo.
  *  - `document`, `folder`, `wire`: gone; nothing in the workspace keeps an earlier copy.
- *  - `text`, `comment`: the document's History keeps the version before.
+ *  - `text`: the document's History keeps the version before.
+ *  - `comment`: gone; History snapshots hold no comments.
  */
 export type ChangeRemoval = 'document' | 'folder' | 'wire' | 'text' | 'comment'
 

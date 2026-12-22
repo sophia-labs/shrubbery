@@ -64,13 +64,16 @@ describe('mn-tag-view — real custom element', () => {
     el.blocks = []
     await el.updateComplete
     expect(sr(el).querySelector('mn-empty-state')?.getAttribute('title')).toBe('No blocks tagged #pragma')
+    expect(sr(el).querySelector('mn-empty-state')?.getAttribute('description')).toBe('Type #pragma in a block to add one.')
 
     el.status = 'error'
     el.error = 'SPARQL failed'
     await el.updateComplete
     const empty = sr(el).querySelector('mn-empty-state')!
     expect(empty.getAttribute('title')).toBe('Could not load #pragma')
-    expect(empty.getAttribute('description')).toBe('SPARQL failed')
+    // The plain sentence first; the exact error stays, under it.
+    expect(empty.getAttribute('description')).toBe('Nothing was changed. Select the tag again to retry.')
+    expect(empty.querySelector('[slot="description"]')?.textContent).toBe('SPARQL failed')
   })
 
   it('groups ready blocks by source document and renders stable row ids', async () => {

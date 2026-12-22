@@ -6,7 +6,7 @@
  * all playback/settings changes leave as intent events.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -190,7 +190,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
   @property({ type: Number }) speed = 1
   @property({ attribute: false }) speeds: readonly number[] = DEFAULT_SPEEDS
   @property({ attribute: false }) tiers: readonly MnTtsTierOption[] = DEFAULT_TIERS
-  @property({ type: String, attribute: 'stop-shortcut' }) stopShortcut = 'Ctrl+Alt+L'
+  @property({ type: String, attribute: 'stop-shortcut' }) stopShortcut = 'Mod+Alt+L'
   @property({ type: Boolean, reflect: true }) mobile = false
 
   private emitAction(detail: MnTtsActionDetail): void {
@@ -270,7 +270,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       <div class="tts-bar">
         <div class="controls">
           ${this.renderPlaybackControls()}
-          <button type="button" class="tts-btn stop" title=${`Stop (${this.stopShortcut})`} @click=${this.stop}>
+          <button type="button" class="tts-btn stop" title=${`Stop (${formatShortcutLabel(this.stopShortcut)})`} @click=${this.stop}>
             ${icon('stop', { size: 14 })}
           </button>
           ${this.renderBlockControls()}

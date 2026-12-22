@@ -82,6 +82,7 @@ import {
   type TurnChanges,
   turnChangesOf,
 } from './turn-changes.js'
+import { nothingChanged, toolWords, type ToolWords } from './tool-words.js'
 import {
   filterVoices,
   formatContextLength,
@@ -107,6 +108,39 @@ const marked = new Marked({
   breaks: true, // Convert \n to <br>
   gfm: true, // GitHub Flavored Markdown
 })
+
+/** `[[label]]` in a sent message or a reply, drawn as the link a document would draw. Used only where the
+ * panel can open it; code spans and fences never reach this inline rule. */
+const referenceMarked = new Marked({
+  breaks: true,
+  gfm: true,
+  extensions: [{
+    name: 'chatWikilink',
+    level: 'inline',
+    start: (src: string) => {
+      const at = src.indexOf('[[')
+      return at < 0 ? undefined : at
+    },
+    tokenizer: (src: string) => {
+      const match = /^\[\[([^\[\]\n]+)\]\]/.exec(src)
+      return match ? { type: 'chatWikilink', raw: match[0], label: match[1]!.trim() } : undefined
+    },
+    renderer: (token) => {
+      const label = String(token.label)
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+      return `<a class="chat-wikilink" href="#" data-wikilink="${label}">${label}</a>`
+    },
+  }],
+})
+
+let referenceRequest = 0
+
+/** One thing that will be sent with the next message besides its words. */
+export type ChatContextItem = {
+  /** What the host calls it; handed back when the person leaves it out. */
+  ref: string
+  label: string
+}
 
 export type ChatEmptySuggestion = {
   id?: string
@@ -367,7 +401,8 @@ function removalNote(removal: ChangeRemoval): string | null {
     case 'folder': return 'Deleted. A folder keeps no history.'
     case 'wire': return null
     case 'text': return 'The earlier text is in History.'
-    case 'comment': return 'The earlier version is in History.'
+    // History snapshots hold a document's title and blocks, never its comments.
+    case 'comment': return 'Deleted comments are not kept in History.'
   }
 }
 
@@ -649,6 +684,14 @@ export interface ChatKernelOptions {
   renderToolFace?: (tool: ToolCall) => unknown
   /** A name for a changed thing the turn did not name (the host knows its documents' titles). */
   changeTitle?: (subject: ChangeSubject, id: string) => string | null
+  /** What goes with the next message besides its words, exactly as the host will send it. Empty: nothing said. */
+  contextItems?: readonly ChatContextItem[]
+  /** How many things the person has left out of the next message. */
+  contextOmitted?: number
+  /** Intent: leave this out of the next message. */
+  onContextRemove?: (ref: string) => void
+  /** Intent: send everything again. */
+  onContextRestore?: () => void
 }
 
 @customElement('sh-chat-panel')
@@ -729,6 +772,12 @@ export class ShChatPanel extends LitElement {
   @property({ attribute: false }) renderArtifactPreview?: (request: ChatArtifactPreviewRequest) => unknown
   @property({ attribute: false }) renderToolFace?: (tool: ToolCall) => unknown
   @property({ attribute: false }) changeTitle?: (subject: ChangeSubject, id: string) => string | null
+  @property({ attribute: false }) contextItems: readonly ChatContextItem[] = []
+  @property({ attribute: false }) contextOmitted = 0
+  @property({ attribute: false }) onContextRemove?: (ref: string) => void
+  @property({ attribute: false }) onContextRestore?: () => void
+  /** Why a reference in a message could not be opened. */
+  @property({ attribute: false }) private referenceNotice: string | null = null
 
   /** What each reply changed, read once per tool-call list (a new list is a new reading). */
   private readonly turnChangesCache = new WeakMap<readonly ToolCall[], TurnChanges>()
@@ -1011,7 +1060,10 @@ export class ShChatPanel extends LitElement {
     if (!streamingMsg) return this.replyIsIn() ? t('Finishing...') : this.thinkingLabel()
 
     const runningTool = streamingMsg.toolCalls.find((tool) => tool.status === 'pending' || tool.status === 'running')
-    if (runningTool) return t('chat.runningTool', { name: runningTool.tool })
+    if (runningTool) {
+      const words = this.toolStepWords(runningTool)
+      return words ? `${words.running}… (${runningTool.tool})` : t('chat.runningTool', { name: runningTool.tool })
+    }
     if (streamingMsg.content) return t('Responding...')
     return this.thinkingLabel()
   }
@@ -1059,6 +1111,61 @@ export class ShChatPanel extends LitElement {
     return this.headerActions === undefined || this.headerActions.includes(action)
   }
 
+  /** Whether a reply is under way that the host can stop. */
+  private canStop(): boolean {
+    return this.streaming && this.onHeaderAction !== undefined && this.headerActionAllowed('stop')
+  }
+
+  /** Escape in the composer stops the reply, unless something nearer (the reference list, a menu) took it. */
+  private composerKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.isComposing) return
+    if (!this.canStop() || this.modelPickerOpen || this.contextMenu || this.headerMenuOpen) return
+    event.preventDefault()
+    this.headerAction('stop')
+  }
+
+  private canOpenReferences(): boolean {
+    return !this.transcriptOnly && this.onSurfaceAction !== undefined && this.composerReferenceResolver !== undefined
+  }
+
+  private handleReferenceClick(event: Event): void {
+    const link = (event.target as Element | null)?.closest?.('a[data-wikilink]')
+    if (!link) return
+    event.preventDefault()
+    void this.openReference(link.getAttribute('data-wikilink') ?? '')
+  }
+
+  /** A message keeps only the words `[[label]]`: the document is the one the workspace names exactly so. */
+  private async openReference(label: string): Promise<void> {
+    const resolve = this.composerReferenceResolver
+    if (!label || !resolve) return
+    this.referenceNotice = null
+    try {
+      const found = await resolve(
+        { requestId: --referenceRequest, query: label, matchedText: `[[${label}]]`, range: { from: 0, to: 0 } },
+        { signal: new AbortController().signal },
+      )
+      const wanted = label.toLowerCase()
+      const match = found.find(item => item.label.trim().toLowerCase() === wanted && item.blockPreview !== 'Artifact')
+      if (!match) {
+        this.referenceNotice = `No document named “${label}” was found.`
+        return
+      }
+      this.onSurfaceAction?.({
+        documentId: match.targetDocId,
+        title: match.label,
+        action: 'open',
+        blockId: match.targetBlockId ?? null,
+      })
+    } catch (error) {
+      this.referenceNotice = `“${label}” could not be looked up: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  private markdownToHtml(content: string): string {
+    return (this.canOpenReferences() ? referenceMarked : marked).parse(content) as string
+  }
+
   private setDraft(
     text: string,
     detail: HojaComposerDetail | null = null,
@@ -1085,6 +1192,7 @@ export class ShChatPanel extends LitElement {
       || this.sendState === 'uncertain'
     ) return
     const context = composer ? { composer } satisfies ChatSendContext : undefined
+    this.referenceNotice = null
     this.setDraft('', null, 'submit-clear')
     this.scrollToBottom(true)
     this.onSend?.(text, context)
@@ -1334,7 +1442,7 @@ export class ShChatPanel extends LitElement {
 
     // No code fences — render whole content as markdown (PROSE SITE A: sanitized).
     if (parts.length === 0) {
-      const htmlContent = this.sanitize(marked.parse(content) as string)
+      const htmlContent = this.sanitize(this.markdownToHtml(content))
       return html`<div class="markdown-content">${unsafeHTML(htmlContent)}</div>`
     }
 
@@ -1343,7 +1451,7 @@ export class ShChatPanel extends LitElement {
         // PROSE SITE B (the per-part loop path): sanitized too. Missing this is
         // the easy XSS regression — any message with a code fence forces this
         // branch.
-        const htmlContent = this.sanitize(marked.parse(part.content) as string)
+        const htmlContent = this.sanitize(this.markdownToHtml(part.content))
         return html`<div class="markdown-content">${unsafeHTML(htmlContent)}</div>`
       }
 
@@ -1408,7 +1516,11 @@ export class ShChatPanel extends LitElement {
     return (value.startsWith('{') && value.endsWith('}')) || (value.startsWith('[') && value.endsWith(']'))
   }
 
-  private renderToolCall(tool: ToolCall): TemplateResult | typeof nothing {
+  private toolStepWords(tool: ToolCall): ToolWords | null {
+    return toolWords(tool, id => this.safeChangeTitle('document', id))
+  }
+
+  private renderToolCall(tool: ToolCall, turn: readonly ToolCall[] = [tool]): TemplateResult | typeof nothing {
     const face = this.transcriptOnly ? null : this.renderToolFace?.(tool)
     if (face !== null && face !== undefined && face !== nothing) {
       return html`<div class="tool-call tool-call-face" data-tool=${tool.tool} data-status=${tool.status}>${face}</div>`
@@ -1426,6 +1538,8 @@ export class ShChatPanel extends LitElement {
     const isError = tool.status === 'error'
     const kind = toolActivityKind(tool.tool)
     const testimony = toolTestimonyLabels(tool)
+    const words = this.toolStepWords(tool)
+    const running = tool.status === 'running' || tool.status === 'pending'
 
     return html`
       <div class="tool-call ${isExpanded ? 'expanded' : ''} ${isError ? 'error' : ''}" data-activity-kind=${kind}>
@@ -1450,14 +1564,21 @@ export class ShChatPanel extends LitElement {
               ${testimony.map((label) => html`<span class="tool-testimony-label" data-testimony=${label}>${label}</span>`)}
             </div>`
           : nothing}
-        ${isError && tool.output
-          ? html`<div class="tool-call-error">${tool.output}</div>`
+        ${running && words ? html`<div class="tool-step">${words.running}…</div>` : nothing}
+        ${isError
+          ? html`<div class="tool-failure">
+              <p class="tool-failure-summary">
+                ${words ? words.failed : 'This step could not be completed.'}
+                ${nothingChanged(tool, turn) ? 'Nothing was changed.' : nothing}
+              </p>
+              ${tool.output ? html`<div class="tool-call-error">${tool.output}</div>` : nothing}
+            </div>`
           : nothing}
         ${isExpanded
           ? html`
               <div class="tool-call-details">
                 ${this.renderToolDataBlock('Input', tool.input)}
-                ${this.renderToolDataBlock(isError ? t('Error') : 'Output', tool.output)}
+                ${isError ? nothing : this.renderToolDataBlock('Output', tool.output)}
                 ${this.renderOutputNotRetained(tool)}
                 ${this.renderToolDataBlock(t('Testimony'), tool.metadata)}
               </div>
@@ -1641,7 +1762,7 @@ export class ShChatPanel extends LitElement {
     }
     // tool part
     const tool = msg.toolCalls.find((t) => t.id === part.toolCallId)
-    return tool ? html`<div class="tool-calls" role="list">${this.renderToolCall(tool)}</div>` : nothing
+    return tool ? html`<div class="tool-calls" role="list">${this.renderToolCall(tool, msg.toolCalls)}</div>` : nothing
   }
 
   /** A message from an earlier conversation, carried read-only in the window. */
@@ -1694,7 +1815,7 @@ export class ShChatPanel extends LitElement {
             </div>
             ${msg.toolCalls.length > 0
               ? html`<div class="tool-calls" role="list" aria-label=${t('Tool calls')}>
-                  ${msg.toolCalls.map((t) => this.renderToolCall(t))}
+                  ${msg.toolCalls.map((t) => this.renderToolCall(t, msg.toolCalls))}
                 </div>`
               : nothing}
           `
@@ -1716,7 +1837,12 @@ export class ShChatPanel extends LitElement {
           ${msg.parts && msg.parts.length > 0 && showTyping
             ? html`<div class="message-content">${this.renderTypingIndicator()}</div>`
             : nothing}
-          ${msg.error ? html`<div class="message-error" role="alert">${msg.error}</div>` : nothing}
+          ${msg.error && !msg.toolCalls.some((call) => call.status === 'error' && call.output === msg.error)
+            ? html`<div class="message-error" role="alert">
+                <p class="message-error-summary">Sophia could not finish this reply.</p>
+                <code class="message-error-detail">${msg.error}</code>
+              </div>`
+            : nothing}
         </div>
         ${this.renderTurnChanges(msg, isWindow)}
         ${this.renderTurnPreviews(msg, isWindow)}
@@ -1881,6 +2007,9 @@ export class ShChatPanel extends LitElement {
           : nothing}
         ${change.removal && removalNote(change.removal)
           ? html`<span class="turn-change-note">${removalNote(change.removal)}</span>`
+          : nothing}
+        ${change.removal !== 'comment' && change.verbs.includes('comment-removed') && !gone
+          ? html`<span class="turn-change-note">${removalNote('comment')}</span>`
           : nothing}
       </li>
     `
@@ -2675,9 +2804,6 @@ export class ShChatPanel extends LitElement {
     if (this.headerActionAllowed('refresh')) {
       entries.push({ action: 'refresh', get label() { return t('Refresh messages') }, symbol: '↻', options: {} })
     }
-    if (this.streaming && this.headerActionAllowed('stop')) {
-      entries.push({ action: 'stop', get label() { return t('Stop generating') }, symbol: '■', options: { danger: true } })
-    }
     if (this.headerActionAllowed(presentationAction)) {
       entries.push({ action: presentationAction, label: presentationLabel, symbol: presentationSymbol, options: {} })
     }
@@ -2968,8 +3094,9 @@ export class ShChatPanel extends LitElement {
     if (this.sendState === 'uncertain') return 'Check status before sending again'
     if (this.effectiveConversationState() !== 'ready') return 'Available when the conversation is ready'
     if (this.sendDisabled) return 'Sending is unavailable'
-    if (this.streaming && this.steerWhileStreaming) return `Enter steers ${this.assistantLabel} while it is responding`
-    if (this.streaming) return `${this.assistantLabel} is responding`
+    const escape = this.canStop() ? ' · Esc stops' : ''
+    if (this.streaming && this.steerWhileStreaming) return `Enter steers ${this.assistantLabel} while it is responding${escape}`
+    if (this.streaming) return `${this.assistantLabel} is responding${escape}`
     return 'Enter sends · Shift+Enter adds a line'
   }
 
@@ -3084,6 +3211,35 @@ export class ShChatPanel extends LitElement {
                   >${dismiss.label}</button>`
                 : nothing}
             </span>`
+          : nothing}
+      </div>
+    `
+  }
+
+  /** "With: …": what the host says goes with the next message, each removable. */
+  private renderContextLine(): TemplateResult | typeof nothing {
+    const items = this.contextItems
+    if (this.readOnly || (items.length === 0 && this.contextOmitted === 0)) return nothing
+    return html`
+      <div class="context-line" role="group" aria-label="Sent with your message">
+        <span class="context-label">With:</span>
+        ${items.length === 0 ? html`<span class="context-none">your words only</span>` : nothing}
+        ${items.map((item) => html`
+          <span class="context-item" data-context-ref=${item.ref}>
+            <span class="context-name">${item.label}</span>
+            ${this.onContextRemove
+              ? html`<button
+                  class="context-remove"
+                  type="button"
+                  aria-label=${`Leave out ${item.label}`}
+                  title=${`Leave out ${item.label}`}
+                  @click=${() => this.onContextRemove?.(item.ref)}
+                >×</button>`
+              : nothing}
+          </span>
+        `)}
+        ${this.contextOmitted > 0 && this.onContextRestore
+          ? html`<button class="context-restore" type="button" @click=${() => this.onContextRestore?.()}>Put back</button>`
           : nothing}
       </div>
     `
@@ -3245,6 +3401,9 @@ export class ShChatPanel extends LitElement {
       || this.sendState === 'uncertain'
     const draftEmpty = this.draftDetail?.isEmpty ?? !this.draft.trim()
     const sendBtnDisabled = draftEmpty || (this.streaming && !this.steerWhileStreaming) || composerDisabled
+    // While a reply runs Stop stands where Send stood; a host that steers keeps Send beside it for a written draft.
+    const canStop = this.canStop()
+    const steering = canStop && this.steerWhileStreaming && !draftEmpty
 
     return html`
       <div class="chat-chrome">
@@ -3288,6 +3447,7 @@ export class ShChatPanel extends LitElement {
           aria-live="polite"
           aria-busy="${this.streaming || this.sendState === 'saving' ? 'true' : 'false'}"
           aria-label=${t('Chat messages')}
+          @click=${(event: Event) => this.handleReferenceClick(event)}
           @wheel=${(event: WheelEvent) => this.handleMessagesWheel(event)}
           @scroll=${() => this.handleMessagesScroll()}
         >
@@ -3308,17 +3468,25 @@ export class ShChatPanel extends LitElement {
           : nothing}
       </div>
 
-      <div class="composer" data-chat-footer role="group" aria-label=${t('Chat composer')}>
+      <div
+        class="composer"
+        data-chat-footer
+        role="group"
+        aria-label=${t('Chat composer')}
+        @keydown=${(event: KeyboardEvent) => this.composerKeyDown(event)}
+      >
         ${this.renderComposerNotice()}
         ${this.renderPromptCards()}
         ${this.renderComposerControls()}
         ${this.renderSendContinuity()}
         ${this.renderAccessNote()}
+        ${this.referenceNotice ? html`<div class="reference-notice" role="status">${this.referenceNotice}</div>` : nothing}
+        ${this.renderContextLine()}
         <div class="composer-heading">
           <span class="composer-label">${t('chat.writeTo', { name: this.assistantLabel })}</span>
           <span class="composer-hint">${this.composerGuidanceText()}</span>
         </div>
-        <div class="composer-input-wrapper">
+        <div class="composer-input-wrapper ${steering ? 'steering' : ''}">
           <hoja-editor
             posture="composer"
             .value=${this.draft}
@@ -3342,16 +3510,31 @@ export class ShChatPanel extends LitElement {
                 ×
               </button>`
             : nothing}
-          <button
-            class="send-button"
-            ?disabled=${sendBtnDisabled}
-            @click=${() => this.send(this.draftDetail)}
-            title=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
-            aria-label=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
-            aria-busy=${this.sendState === 'saving' ? 'true' : 'false'}
-          >
-            ${this.sendState === 'saving' ? '…' : '➤'}
-          </button>
+          ${!canStop || steering
+            ? html`<button
+                class="send-button ${steering ? 'steer-send' : ''}"
+                ?disabled=${sendBtnDisabled}
+                @click=${() => this.send(this.draftDetail)}
+                title=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
+                aria-label=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
+                aria-busy=${this.sendState === 'saving' ? 'true' : 'false'}
+              >
+                ${this.sendState === 'saving' ? '…' : '➤'}
+              </button>`
+            : nothing}
+          ${canStop
+            ? html`<button
+                class="send-button stop-button"
+                type="button"
+                data-header-action="stop"
+                @click=${() => this.headerAction('stop')}
+                title=${`${t('Stop generating')} (Esc)`}
+                aria-label=${t('Stop generating')}
+                aria-keyshortcuts="Escape"
+              >
+                <span class="stop-square" aria-hidden="true"></span>
+              </button>`
+            : nothing}
         </div>
       </div>
 
@@ -3499,8 +3682,16 @@ export class ShChatPanel extends LitElement {
       font: 11px/1 var(--mn-font-sans, system-ui, sans-serif);
     }
 
+    sh-chat-panel .slot-indicator:not(.filled):not(.active) {
+      border-style: dashed;
+    }
+
     sh-chat-panel .slot-indicator.filled {
-      color: var(--mn-color-text-secondary, #6b6b6b);
+      color: var(--mn-color-text-primary, #1a1a1a);
+      border-color: var(--mn-color-border-strong, #cfcfcf);
+      background: var(--mn-color-surface-sunken, #ededed);
+      box-shadow: inset 0 -3px 0 var(--mn-color-accent, #587a69);
+      font-weight: 600;
     }
 
     sh-chat-panel .slot-indicator.active {
@@ -4667,9 +4858,38 @@ export class ShChatPanel extends LitElement {
     /* A red border alone puts the whole card at alarm pitch while saying
        nothing about which part failed. Tint the failure text instead, so the
        card stays a card and the error reads as its own region. */
+    sh-chat-panel .tool-step {
+      padding: 0 10px 6px;
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .tool-failure {
+      border-top: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 24%, transparent));
+    }
+
+    sh-chat-panel .tool-failure-summary,
+    sh-chat-panel .message-error-summary {
+      margin: 0;
+      color: var(--mn-color-text-primary, #1a1a1a);
+    }
+
+    sh-chat-panel .tool-failure-summary {
+      padding: 6px 10px;
+      font-size: var(--mn-text-sm, 0.8125rem);
+    }
+
+    sh-chat-panel .message-error-detail {
+      display: block;
+      margin-top: var(--mn-space-1, 4px);
+      font-family: var(--mn-font-mono, ui-monospace, monospace);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     sh-chat-panel .tool-call-error {
       padding: 6px 10px;
-      border-top: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 24%, transparent));
+      font-family: var(--mn-font-mono, ui-monospace, monospace);
       background: var(--mn-color-danger-surface, color-mix(in srgb, var(--mn-color-danger, #dc2626) 6%, transparent));
       color: var(--mn-color-text-danger, var(--mn-color-danger, #dc2626));
       font-size: var(--mn-text-xs, 0.75rem);
@@ -5475,6 +5695,90 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .send-button:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    sh-chat-panel .stop-square {
+      width: 12px;
+      height: 12px;
+      border-radius: var(--mn-radius-sm, 3px);
+      background: currentColor;
+    }
+
+    sh-chat-panel .composer-input-wrapper.steering .steer-send {
+      right: 48px;
+    }
+
+    sh-chat-panel .composer-input-wrapper.steering .clear-button {
+      right: 92px;
+    }
+
+    sh-chat-panel .context-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--mn-space-1, 4px);
+      margin-bottom: var(--mn-space-1, 4px);
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .context-item {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      padding-inline-start: var(--mn-space-2, 8px);
+      border: 1px solid var(--mn-color-border, #e5e5e5);
+      border-radius: var(--mn-radius-control, 6px);
+    }
+
+    sh-chat-panel .context-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    sh-chat-panel .context-remove,
+    sh-chat-panel .context-restore {
+      min-width: 24px;
+      min-height: 24px;
+      border: none;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    sh-chat-panel .context-restore {
+      text-decoration: underline;
+    }
+
+    sh-chat-panel .context-remove:focus-visible,
+    sh-chat-panel .context-restore:focus-visible,
+    sh-chat-panel .chat-wikilink:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, var(--mn-color-accent, #587a69));
+      outline-offset: 1px;
+    }
+
+    sh-chat-panel .reference-notice {
+      margin-bottom: var(--mn-space-1, 4px);
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .message-content a.chat-wikilink {
+      border-radius: var(--mn-radius-sm, 0.25rem);
+      background: var(--mn-color-surface-accent-subtle, rgba(57, 118, 90, 0.1));
+      color: var(--mn-color-text-accent, #2e6a4f);
+      padding-inline: 0.14em;
+      text-decoration: underline dotted;
+      text-underline-offset: 0.16em;
+    }
+
+    sh-chat-panel .message.user .message-content a.chat-wikilink {
+      background: transparent;
+      color: inherit;
     }
 
     sh-chat-panel .clear-button:active {

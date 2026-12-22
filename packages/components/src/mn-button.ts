@@ -13,6 +13,7 @@
  * says `aria-disabled`, so it cannot be followed.
  */
 
+import { ariaKeyShortcuts, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -315,7 +316,7 @@ export class MnButton extends SkinAware(LitElement) {
             ? html`<span class="button-label">${this.label}</span>`
             : html`<span class="button-label"><slot></slot></span>`}
           ${this.shortcut
-            ? html`<span class="button-shortcut" aria-hidden="true">${this.shortcut}</span>`
+            ? html`<span class="button-shortcut" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>`
             : nothing}
         </span>
       </span>`
@@ -343,7 +344,7 @@ export class MnButton extends SkinAware(LitElement) {
         role=${ifDefined(inert ? 'link' : undefined)}
         aria-disabled=${ifDefined(inert ? 'true' : undefined)}
         aria-busy=${this.loading ? 'true' : 'false'}
-        aria-keyshortcuts=${ifDefined(this.shortcut ?? undefined)}
+        aria-keyshortcuts=${ifDefined(this.shortcut ? ariaKeyShortcuts(this.shortcut) : undefined)}
         @click=${(event: MouseEvent) => this.handleClick(event)}
       >${this.inner()}
       </a>
@@ -357,7 +358,7 @@ export class MnButton extends SkinAware(LitElement) {
         ?disabled=${this.disabled}
         aria-pressed=${ifDefined(isToolbar ? String(this.pressed) : undefined)}
         aria-busy=${this.loading ? 'true' : 'false'}
-        aria-keyshortcuts=${ifDefined(this.shortcut ?? undefined)}
+        aria-keyshortcuts=${ifDefined(this.shortcut ? ariaKeyShortcuts(this.shortcut) : undefined)}
         @mousedown=${(event: MouseEvent) => this.handleMouseDown(event)}
         @click=${(event: MouseEvent) => this.handleClick(event)}
       >${this.inner()}

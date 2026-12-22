@@ -3,6 +3,7 @@
  * @shrubbery/components.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { beforeEach, describe, expect, it } from 'vitest'
 import '../mn-search-input.js'
 import '../mn-tooltip.js'
@@ -73,7 +74,7 @@ describe('mn-search-input / mn-tooltip / mn-avatar small primitives', () => {
     expect(input.type).toBe('search')
     expect(input.placeholder).toBe('Find blocks')
     expect(sr(el).querySelector('.search-icon svg')).not.toBeNull()
-    expect(sr(el).querySelector('.shortcut-chip')?.textContent).toBe('Mod+K')
+    expect(sr(el).querySelector('.shortcut-chip')?.textContent).toBe(formatShortcutLabel('Mod+K'))
     expect(sr(el).querySelector('.clear-btn')).toBeNull()
 
     input.value = 'wire'
@@ -104,7 +105,7 @@ describe('mn-search-input / mn-tooltip / mn-avatar small primitives', () => {
     expect(popover.id).toContain('mn-tooltip-')
     expect(button.getAttribute('aria-describedby')).toBe(popover.id)
     expect(sr(el).querySelector('.tip-label')?.textContent).toBe('Save document')
-    expect(sr(el).querySelector('.tip-shortcut')?.textContent).toBe('Mod+S')
+    expect(sr(el).querySelector('.tip-shortcut')?.textContent).toBe(formatShortcutLabel('Mod+S'))
     expect(popover.hasAttribute('popover-open')).toBe(false)
 
     button.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))

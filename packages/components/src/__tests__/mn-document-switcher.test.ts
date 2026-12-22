@@ -50,7 +50,16 @@ describe('mn-document-switcher - real custom element', () => {
 
     expect(sr(el).querySelectorAll('.row')).toHaveLength(2)
     expect(sr(el).querySelector('[data-item-id="doc-a"]')?.textContent).toContain('Architecture')
-    expect(sr(el).querySelector('[data-item-id="doc-b:block-1"]')?.textContent).toContain('semantic')
+    // No method stamp on the row, and the passage's document named once, above it.
+    const passage = sr(el).querySelector('[data-item-id="doc-b:block-1"]')!
+    expect(passage.textContent).not.toMatch(/semantic|Similar wording/)
+    expect(passage.getAttribute('aria-label')).toBe('Billing: Architecture note')
+    expect([...sr(el).querySelectorAll('.group-title')].map(node => node.textContent)).toEqual(['Billing'])
+    el.method = 'Matching words and spellings'
+    el.query = 'zebra'
+    await el.updateComplete
+    expect(sr(el).querySelector('.method')?.textContent).toBe('Matching words and spellings')
+    expect(sr(el).querySelector('[data-item-id="doc-b:block-1"]')?.textContent).toContain('Similar wording')
 
     const input = sr(el).querySelector('.input') as HTMLInputElement
     input.value = 'billing'

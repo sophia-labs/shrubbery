@@ -43,7 +43,7 @@ Object.assign(window, { __footerLayout: {
   measure() {
     const sr = bar.shadowRoot!
     const rectangle = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom } }
-    const items = [...sr.querySelectorAll('.toggle-btn, [data-item-count], [data-document-stats] > .status-value, .export-btn, .sync-state, .runtime-pill')]
+    const items = [...sr.querySelectorAll('[data-item-count], [data-document-stats] > .status-value, .export-btn, .sync-state, .runtime-pill')]
       .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0)
       .map(el => ({ name: el.getAttribute('aria-label') ?? el.textContent!.trim(), ...rectangle(el) }))
     for (const badge of sr.querySelectorAll('mn-badge')) {
@@ -56,7 +56,7 @@ Object.assign(window, { __footerLayout: {
       if (a.x < bounds.x - 0.75 || a.right > bounds.right + 0.75 || a.y < bounds.y - 0.75 || a.bottom > bounds.bottom + 0.75) outside.push(a.name)
       for (const b of items.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.x, b.x) > 0.75 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 0.75) overlap.push(`${a.name} / ${b.name}`)
     }
-    return { bounds, items, overlap, outside, viewportOverflow: document.documentElement.scrollWidth > innerWidth + 1 || bounds.bottom > innerHeight + 1, mainHeight: document.querySelector('.main')!.getBoundingClientRect().height, syncText: sr.querySelector('.sync-state')!.textContent!.trim(), rightControlCount: sr.querySelectorAll('.right-section .toggle-btn').length, leftControlCount: items.filter(item => ['Files', 'Graph', 'Outline'].includes(item.name)).length, mirrorAnnouncement: sr.querySelector('[data-mirror-status]')?.getAttribute('aria-live'), liveAnnouncement: sr.querySelector('[data-live-status]')?.getAttribute('aria-live') }
+    return { bounds, items, overlap, outside, viewportOverflow: document.documentElement.scrollWidth > innerWidth + 1 || bounds.bottom > innerHeight + 1, mainHeight: document.querySelector('.main')!.getBoundingClientRect().height, syncText: sr.querySelector('.sync-state')!.textContent!.trim(), mirrorAnnouncement: sr.querySelector('[data-mirror-status]')?.getAttribute('aria-live'), liveAnnouncement: sr.querySelector('[data-live-status]')?.getAttribute('aria-live') }
   },
 } })
 await bar.updateComplete

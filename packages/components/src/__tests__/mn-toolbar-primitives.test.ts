@@ -5,6 +5,7 @@
  * not run editor commands; they preserve the DOM/control behavior the runtime
  * editor toolbar can compose next.
  */
+import { ariaKeyShortcuts, formatShortcutLabel } from '@shrubbery/nucleus'
 import { beforeEach, describe, expect, it } from 'vitest'
 import '../mn-button.js'
 import '../mn-icon-button.js'
@@ -94,9 +95,9 @@ describe('mn-button / mn-icon-button / mn-toolbar primitives', () => {
     el.addEventListener('click', (event) => clicks.push(event))
 
     expect(inner.getAttribute('aria-pressed')).toBe('true')
-    expect(inner.getAttribute('aria-keyshortcuts')).toBe('Mod+B')
+    expect(inner.getAttribute('aria-keyshortcuts')).toBe(ariaKeyShortcuts('Mod+B'))
     expect(buttonRoot(el).querySelector('.button-label')?.textContent).toBe('Bold')
-    expect(buttonRoot(el).querySelector('.button-shortcut')?.textContent).toBe('Mod+B')
+    expect(buttonRoot(el).querySelector('.button-shortcut')?.textContent).toBe(formatShortcutLabel('Mod+B'))
     expect(buttonRoot(el).querySelector('.button-icon svg')).not.toBeNull()
 
     inner.click()
@@ -138,7 +139,7 @@ describe('mn-button / mn-icon-button / mn-toolbar primitives', () => {
     expect(inner.dispatchEvent(down)).toBe(false)
 
     expect(iconButtonRoot(el).querySelector('.tooltip')?.textContent).toContain('Italic')
-    expect(iconButtonRoot(el).querySelector('.tooltip-shortcut')?.textContent).toBe('Mod+I')
+    expect(iconButtonRoot(el).querySelector('.tooltip-shortcut')?.textContent).toBe(formatShortcutLabel('Mod+I'))
   })
 
   it('mn-toolbar and mn-toolbar-group expose toolbar/group semantics while slotting controls', async () => {
@@ -186,7 +187,7 @@ describe('mn-button / mn-icon-button / mn-toolbar primitives', () => {
     expect(overflow.shadowRoot!.querySelector<HTMLButtonElement>('.overflow-button')?.hidden).toBe(false)
     const items = [...overflow.shadowRoot!.querySelectorAll('.menu-item')]
     expect(items.map((item) => item.querySelector('.item-label')?.textContent?.trim())).toEqual(['Low', 'Mid'])
-    expect(items[0].querySelector('.item-shortcut')?.textContent?.trim()).toBe('Mod+L')
+    expect(items[0].querySelector('.item-shortcut')?.textContent?.trim()).toBe(formatShortcutLabel('Mod+L'))
   })
 
   it('mn-toolbar-overflow suppresses the overflow button when controls fit', async () => {

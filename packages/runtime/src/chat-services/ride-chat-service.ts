@@ -57,11 +57,13 @@ import {
   type ChatService,
   ChatServiceFailure,
   type ChatTurnHandle,
+  type ChatTurnOptions,
   type ChatTurnOutcome,
   type ChatWorkspaceRole,
   type ConversationSummary,
   type CreateSessionOpts,
   type HydratedSession,
+  withoutOmittedRefs,
 } from './chat-service.js'
 import { isPlaceholderTitle } from './conversation-home.js'
 import { parseSse } from './hosted-chat-service.js'
@@ -355,7 +357,7 @@ function channel<T>(): { push(value: T): void; end(): void; iterable: AsyncItera
 
 export type RideChatService = ChatService & {
   /** Send a message into the reply under way (pi's steer: delivered before the next model call). */
-  steer(sessionId: string, text: string): Promise<void>
+  steer(sessionId: string, text: string, options?: ChatTurnOptions): Promise<void>
   branchSession(sessionId: string, message: { readonly id: string; readonly content: string; readonly userIndex: number }): Promise<ChatBranch>
   duplicateSession(sessionId: string): Promise<SessionSummary>
   /** The conversations, each branch with what it was branched from. */
@@ -1117,8 +1119,12 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       }
     },
 
-    async startTurn(sessionId: string, userText: string): Promise<ChatTurnHandle> {
-      const refs = opts.contextRefs?.() ?? []
+    contextRefs(): readonly string[] {
+      return (opts.contextRefs?.() ?? []).slice(0, 100)
+    },
+
+    async startTurn(sessionId: string, userText: string, options?: ChatTurnOptions): Promise<ChatTurnHandle> {
+      const refs = withoutOmittedRefs(opts.contextRefs?.() ?? [], options?.omitContextRefs)
       await claim(sessionId, 'submit')
       // Watch first, then send: every delta of the reply is then on the stream.
       const stop = new AbortController()
@@ -1150,8 +1156,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       return driveTurn(sessionId, accepted, watching, stop)
     },
 
-    async steer(sessionId: string, text: string): Promise<void> {
-      const refs = opts.contextRefs?.() ?? []
+    async steer(sessionId: string, text: string, options?: ChatTurnOptions): Promise<void> {
+      const refs = withoutOmittedRefs(opts.contextRefs?.() ?? [], options?.omitContextRefs)
       const frame = await command(sessionId, { op: 'steer', text, ...(refs.length > 0 ? { contextRefs: [...refs].slice(0, 100) } : {}) }, 'submit')
       const accepted = asRecord(asRecord(frame.value).command)
       if (accepted.status === 'failed') {

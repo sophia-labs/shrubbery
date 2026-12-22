@@ -6,7 +6,7 @@
  * dragging stay transient, and save/resolve/delete/move/close leave as events.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { LocaleController, localeSource, t, formatShortcutLabel, writerByline, type RecordedWriter } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -14,7 +14,7 @@ import { icon, iconStyles } from './icons.js'
 
 export type MnCommentPopoverMode = 'peek' | 'pinned'
 
-export interface MnCommentPopoverComment {
+export interface MnCommentPopoverComment extends RecordedWriter {
   readonly id: string
   readonly author?: string | null
   readonly text?: string | null
@@ -453,7 +453,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
   }
 
   private renderHeader(): TemplateResult {
-    const author = trimmed(this.comment?.author) || 'Anonymous'
+    const author = writerByline(this.comment ?? {})
     return html`
       <div class="header" @mousedown=${this.startDrag}>
         <div class="identity">
@@ -485,7 +485,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
           @keydown=${this.handleKeydown}
           @blur=${this.save}
         ></textarea>
-        <div class="hint">${t('Cmd/Ctrl+Enter to save, Esc to cancel')}</div>
+        <div class="hint">${t('Cmd/Ctrl+Enter to save, Esc to cancel').replace('Cmd/Ctrl+Enter', formatShortcutLabel('Mod+Enter'))}</div>
       `
     }
     const text = this.comment?.text ?? ''

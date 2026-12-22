@@ -91,7 +91,7 @@ describe('the document\'s comments, as the Reader draws them', () => {
     const [finding] = readerAnnotationsFor([
       comment({ id: 'f', author: 'Owner', claimedAuthor: 'Sleepers, catalogued', text: 'Sleeper: Giron', quotedText: 'He left his knee exposed' }),
     ], null)
-    expect(finding).toMatchObject({ kind: 'comment', author: 'Sleepers, catalogued', signedBy: 'Owner', mine: false, color: 'yellow', place: null })
+    expect(finding).toMatchObject({ kind: 'comment', author: 'Sleepers, catalogued (claimed), for Owner', signedBy: 'Owner', mine: false, color: 'yellow', place: null })
   })
 
   it('leaves out resolved comments and comments with no quote to place', () => {

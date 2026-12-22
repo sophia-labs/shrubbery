@@ -82,5 +82,6 @@ export const EDITOR_SHORTCUTS: readonly EditorShortcut[] = [
 
   // Find and annotate (editor-host's own key handler)
   { id: 'editor.find', get label() { return t('Find in document') }, category: 'Find and annotate', shortcut: 'Mod+F', binding: "key === 'f'", source: HOST },
+  { id: 'editor.comment', get label() { return t('Add comment') }, category: 'Find and annotate', shortcut: 'Mod+Shift+.', binding: "event.key === '.'", source: HOST },
   { id: 'editor.footnote', label: 'Insert footnote', category: 'Find and annotate', shortcut: 'Mod+Shift+F', binding: "key === 'f'", source: HOST },
 ]

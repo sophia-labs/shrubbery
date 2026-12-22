@@ -75,6 +75,15 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+/** A wire's lines as a person reads them, without the action buttons. */
+function read(root: ShadowRoot, id: string): string[] {
+  const card = root.querySelector(`[data-wire-id="${id}"]`)!
+  return Array.from(card.querySelectorAll('.from, .relation-line, .endpoint-title, .snippet'))
+    .map(line => line.classList.contains('relation-line')
+      ? Array.from(line.children, child => child.textContent!.trim()).join(' ')
+      : line.textContent!.replace(/\s+/g, ' ').trim())
+}
+
 describe('sh-wires-panel', () => {
   it('renders outgoing and incoming wire cards from a read bundle', async () => {
     const panel = await mount()
@@ -90,58 +99,35 @@ describe('sh-wires-panel', () => {
     expect(root.textContent).toContain('↔ bidirectional')
   })
 
-  it('renders the oriented here-relation-there flow for outgoing and incoming wires', async () => {
+  it('names the open document once, at the head, and each wire by its relation and its other end', async () => {
     const panel = await mount(bundle, null, {
       localGraphId: 'graph-a',
       localDocumentId: 'doc-current',
       localDocumentTitle: 'Current document title',
     })
     const root = panel.shadowRoot!
-    const outgoing = root.querySelector('[data-wire-id="wire-out"]')!
-    const incoming = root.querySelector('[data-wire-id="wire-in"]')!
 
-    expect(Array.from(outgoing.querySelectorAll('[data-wire-endpoint]')).map(endpoint => ({
-      label: endpoint.getAttribute('data-wire-endpoint'),
-      title: endpoint.querySelector('.endpoint-title')?.textContent?.trim(),
-      snippet: endpoint.querySelector('.snippet')?.textContent?.trim(),
-    }))).toEqual([
-      { label: 'here', title: 'Current document title', snippet: 'local context' },
-      { label: 'there', title: 'Target document', snippet: 'remote context' },
-    ])
-    expect(Array.from(incoming.querySelectorAll('[data-wire-endpoint]')).map(endpoint => ({
-      label: endpoint.getAttribute('data-wire-endpoint'),
-      title: endpoint.querySelector('.endpoint-title')?.textContent?.trim(),
-    }))).toEqual([
-      { label: 'there', title: 'Source document' },
-      { label: 'here', title: 'Current document title' },
-    ])
+    expect(root.querySelector('.subject')?.textContent).toBe('Current document title')
+    expect(root.textContent!.split('Current document title')).toHaveLength(2)
+    expect(read(root, 'wire-out')).toEqual(['from “local context”', 'supports Critique', 'Target document', 'remote context'])
+    expect(read(root, 'wire-in')).toEqual(['Source document', 'qualifies this document ↔ bidirectional Critique'])
   })
 
-  it('shows missing-snapshot copy only for block endpoints, not document-level wires', async () => {
+  it('names a local passage only when the wire starts at a block, and prints no passage it does not have', async () => {
     const sparse: WireBundle = {
-      outgoingWires: [{
-        ...bundle.outgoingWires[0],
-        localSnippet: undefined,
-        otherBlockId: undefined,
-        otherSnippet: undefined,
-      }],
-      incomingWires: [{
-        ...bundle.incomingWires[0],
-        otherBlockId: 'source-block',
-        otherSnippet: undefined,
-        localBlockId: undefined,
-        localSnippet: undefined,
-      }],
+      outgoingWires: [
+        { ...bundle.outgoingWires[0]!, localBlockId: undefined, otherSnippet: undefined },
+        { ...bundle.outgoingWires[0]!, id: 'wire-unread', predicate: 'http://mnemosyne.ai/vocab#relatedTo', predicateLabel: 'is related to', localSnippet: undefined, otherSnippet: undefined },
+      ],
+      incomingWires: [],
       wiredBlockIds: ['block-source'],
     }
     const panel = await mount(sparse)
-    const outgoing = panel.shadowRoot!.querySelector('[data-wire-id="wire-out"]')!
-    const incoming = panel.shadowRoot!.querySelector('[data-wire-id="wire-in"]')!
+    const root = panel.shadowRoot!
 
-    expect(outgoing.querySelector('[data-wire-endpoint="here"] .snippet')?.textContent?.trim()).toBe('No here snippet yet')
-    expect(outgoing.querySelector('[data-wire-endpoint="there"] .snippet')).toBeNull()
-    expect(incoming.querySelector('[data-wire-endpoint="there"] .snippet')?.textContent?.trim()).toBe('No there snippet yet')
-    expect(incoming.querySelector('[data-wire-endpoint="here"] .snippet')).toBeNull()
+    expect(read(root, 'wire-out')).toEqual(['supports Critique', 'Target document'])
+    // The general relation has no family, so none is printed.
+    expect(read(root, 'wire-unread')).toEqual(['from a block in this document', 'is related to', 'Target document'])
   })
 
   it('dispatches the shared open-document event for connected documents', async () => {
@@ -162,7 +148,7 @@ describe('sh-wires-panel', () => {
     ])
   })
 
-  it('opens cards by pointer or keyboard without leaking action clicks into navigation', async () => {
+  it('opens a wire from its link or its entry, without leaking action clicks into navigation', async () => {
     const panel = await mount()
     const opened: OpenDocumentDetail[] = []
     panel.addEventListener(OPEN_DOCUMENT_EVENT, ((event: CustomEvent<OpenDocumentDetail>) => {
@@ -176,8 +162,12 @@ describe('sh-wires-panel', () => {
     ;(card.querySelector('.context-inline') as HTMLElement).click()
     expect(opened).toEqual([])
 
-    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    card.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    // The name is a real link, so it is in the tab order and Enter activates it (the browser sends a click).
+    const link = card.querySelector('a.endpoint-title') as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('#')
+    expect(link.hasAttribute('tabindex')).toBe(false)
+    link.click()
+    card.click()
     expect(opened).toEqual([
       { graphId: 'graph-a', documentId: 'doc-target', blockId: 'block-target' },
       { graphId: 'graph-a', documentId: 'doc-target', blockId: 'block-target' },
@@ -445,8 +435,7 @@ describe('sh-wires-panel', () => {
     expect(root.querySelector('[data-wire-panel-wire-document]')).toBeNull()
     expect(root.querySelector('[data-wire-panel-refresh-all]')).toBeNull()
     expect(root.querySelector('.actions')).toBeNull()
-    expect(card.getAttribute('role')).toBeNull()
-    expect(card.hasAttribute('tabindex')).toBe(false)
+    expect(card.querySelector('a')).toBeNull()
     card.click()
     expect(opened).toEqual([])
 

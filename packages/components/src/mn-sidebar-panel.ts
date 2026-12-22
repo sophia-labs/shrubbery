@@ -29,12 +29,13 @@ import type {
   FilePaneSortChangeDetail,
   FilePaneStorage,
 } from '@shrubbery/nucleus'
-import { rovingToolbar } from '@shrubbery/nucleus/roving-toolbar'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED, WINDOW_LISTED } from './bevelled-skins.js'
 import { icon, iconStyles, type IconName, type IconResult } from './icons.js'
 import './mn-badge.js'
 import './mn-file-glyph.js'
+import './mn-dropdown-button.js'
+import type { MnDropdownEntry, MnDropdownSelectDetail } from './mn-dropdown-button.js'
 import {
   DEFAULT_FILE_PANE_GROUPING,
   DEFAULT_FILE_PANE_SORT,
@@ -146,12 +147,14 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       --mn-section-gap: 16px;
     }
 
+    /* Two rows: the search field has the whole width, New and View sit under it. */
     .sidebar-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--mn-space-2, 8px);
       min-height: var(--mn-y-slice-1-height, 44px);
-      padding: 0 var(--mn-space-3, 12px);
+      padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border-bottom: 1px solid var(--mn-color-rule, #e5e7eb);
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 46%, transparent);
       box-sizing: border-box;
@@ -162,7 +165,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       position: relative;
       display: flex;
       align-items: center;
-      flex: 1 1 auto;
+      flex: 1 0 100%;
       min-width: 0;
     }
 
@@ -200,9 +203,16 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
     .header-actions {
       display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 2px;
-      flex: 0 0 auto;
+      justify-content: space-between;
+      gap: var(--mn-space-2, 8px);
+      min-width: 0;
+    }
+
+    .view-menu {
+      margin-left: auto;
     }
 
     .icon-button {
@@ -225,37 +235,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     .icon-button:hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-primary, #111827);
-    }
-
-    .sidebar-controls {
-      display: flex;
-      min-height: 34px;
-      align-items: center;
-      gap: 4px;
-      padding: 3px var(--mn-space-3, 12px);
-      border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 24%, transparent);
-      box-sizing: border-box;
-      flex: 0 0 auto;
-    }
-
-    .sort-select {
-      min-width: 0;
-      height: 26px;
-      flex: 1 1 130px;
-      padding: 0 24px 0 7px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
-      background: var(--mn-color-surface-raised, #fff);
-      color: var(--mn-color-text-secondary, #4b5563);
-      font: inherit;
-      font-size: var(--mn-text-xs, 12px);
-    }
-
-    .control-toggle[aria-pressed='true'] {
-      background: var(--mn-color-surface-accent-strong, #eef2ff);
-      color: var(--mn-color-text-accent, #3730a3);
-      box-shadow: inset 0 0 0 1px var(--mn-color-border-accent, #2563eb);
     }
 
     .operational-banner {
@@ -883,7 +862,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .search-input,
-    :host([data-skin='emporium']) .sort-select,
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .section-header,
     :host([data-skin='emporium']) .column-row {
@@ -894,7 +872,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       border-right: 2px groove var(--mn-98-face);
       background: var(--mn-98-face);
     }
-    :host(${BEVELLED}) :is(.search-input, .sort-select) {
+    :host(${BEVELLED}) .search-input {
       border: 0;
       border-radius: 0;
       background: var(--mn-color-surface-sunken);
@@ -941,7 +919,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.4);
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
-    :host([data-skin='glass']) :is(.search-input, .sort-select) {
+    :host([data-skin='glass']) .search-input {
       border: var(--mn-control-border);
       background: var(--mn-color-surface-sunken);
       box-shadow: var(--mn-control-shadow-active);
@@ -959,7 +937,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     .icon-button:focus-visible,
     .section-header:focus-visible,
     .tree-row:focus-visible,
-    .sort-select:focus-visible,
     .column-row:focus-visible,
     .node-menu:focus-visible {
       outline: none;
@@ -1077,12 +1054,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
   private _sectionCollapsed(section: MnSidebarSection): boolean {
     return section.collapsed ?? this.locallyCollapsed.has(section.id)
-  }
-
-  protected override updated(changed: PropertyValues<this>): void {
-    super.updated(changed)
-    // The sidebar's action and organization controls are one toolbar, one Tab stop (arrows move inside it).
-    rovingToolbar(...Array.from(this.renderRoot.querySelectorAll('[role="toolbar"]')) as [Element, ...Element[]])
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -1333,8 +1304,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         return
       case 'F2': {
         event.preventDefault()
-        const active = this._nodeById(this.activeId) ?? node
-        if (active.kind !== 'tag') this._nodeAction('rename', active)
+        // A tree key acts on the focused row, never on whichever document is open.
+        if (node.kind !== 'tag') this._nodeAction('rename', node)
         return
       }
       case 'Delete':
@@ -1634,6 +1605,11 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   ): void {
     if (event.target !== event.currentTarget) return
     if (this._onNodeMenuKeyDown(event, node)) return
+    if (event.key === 'F2') {
+      event.preventDefault()
+      if (node.kind !== 'tag') this._nodeAction('rename', node)
+      return
+    }
     if (event.key === 'Enter' || (event.key === 'ArrowRight' && node.kind === 'folder')) {
       event.preventDefault()
       this._onColumnNodeClick(new MouseEvent('click'), section, node, columnIndex)
@@ -1774,60 +1750,85 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     `
   }
 
-  private _renderControls(): TemplateResult | typeof nothing {
-    if (!this._hasCapability('sort') && !this._hasCapability('group')) return nothing
-    return html`
-      <div class="sidebar-controls" role="toolbar" aria-label=${t('File organization controls')}>
-        ${this._hasCapability('sort')
-          ? html`
-              <select
-                class="sort-select"
-                aria-label=${t('Sort files')}
-                .value=${this.sort.criterion}
-                @change=${(event: Event) => this._changeSort(
-                  (event.target as HTMLSelectElement).value as MnSidebarSortCriterion,
-                )}
-              >
-                <option value="manual">${t('Manual order')}</option>
-                <option value="alphabetical">${t('Alphabetical')}</option>
-                <option value="created">${t('Date created')}</option>
-                <option value="last-accessed">${t('Last accessed')}</option>
-                <option value="connectivity">${t('Most connected')}</option>
-              </select>
-              <button
-                type="button"
-                class="icon-button"
-                aria-label=${this.sort.direction === 'asc' ? t('Sort ascending') : t('Sort descending')}
-                title=${this.sort.direction === 'asc' ? 'Ascending' : 'Descending'}
-                @click=${this._reverseSort}
-              >${icon(this.sort.direction === 'asc' ? 'arrow-up' : 'arrow-down', { size: 15 })}</button>
-            `
-          : nothing}
-        ${this._hasCapability('group')
-          ? html`
-              <select
-                class="sort-select kind-select"
-                aria-label=${t('Show')}
-                title=${t('Show')}
-                .value=${this.grouping.kind ?? 'all'}
-                @change=${(event: Event) => this._setKindFilter((event.target as HTMLSelectElement).value as 'all' | 'documents' | 'files')}
-              >
-                <option value="all">${t('All')}</option>
-                <option value="documents">${t('Documents')}</option>
-                <option value="files">${t('Files')}</option>
-              </select>
-              <button
-                type="button"
-                class="icon-button control-toggle"
-                aria-label=${t('Show folders')}
-                title=${t('Show folders')}
-                aria-pressed=${String(this.grouping.showFolders)}
-                @click=${() => this._toggleGrouping('showFolders')}
-              >${icon('folder', { size: 15 })}</button>
-            `
-          : nothing}
-      </div>
-    `
+  /** Everything one can make here, behind one labelled control. */
+  private _newEntries(): MnDropdownEntry[] {
+    if (!this.showHeaderActions) return []
+    const entries: MnDropdownEntry[] = []
+    if (this._hasCapability('createDocument')) {
+      entries.push(
+        { id: 'new-document', label: t('New document'), icon: 'plus' },
+        { id: 'new-workflow', label: t('New workflow'), icon: 'workflow' },
+        { id: 'new-whiteboard', label: t('New whiteboard'), icon: 'pencil' },
+      )
+    }
+    if (this._hasCapability('createFolder')) entries.push({ id: 'new-folder', label: t('New folder'), icon: 'folder' })
+    if (this._hasCapability('upload')) entries.push({ id: 'upload', label: t('Upload files or folders'), icon: 'upload' })
+    return entries
+  }
+
+  /** Sort and filter, behind one menu; the checks show what is in force. */
+  private _viewEntries(): MnDropdownEntry[] {
+    const entries: MnDropdownEntry[] = []
+    if (this._hasCapability('sort')) {
+      const criteria: readonly (readonly [MnSidebarSortCriterion, string])[] = [
+        ['manual', t('Manual order')],
+        ['alphabetical', t('Alphabetical')],
+        ['created', t('Date created')],
+        ['last-accessed', t('Last accessed')],
+        ['connectivity', t('Most connected')],
+      ]
+      entries.push({ type: 'header', content: t('Sort files') })
+      for (const [id, label] of criteria) entries.push({ id: `sort:${id}`, label, checked: this.sort.criterion === id })
+      entries.push(
+        { type: 'divider' },
+        { id: 'direction:asc', label: t('Sort ascending'), checked: this.sort.direction === 'asc' },
+        { id: 'direction:desc', label: t('Sort descending'), checked: this.sort.direction === 'desc' },
+      )
+    }
+    if (this._hasCapability('group')) {
+      const kind = this.grouping.kind ?? 'all'
+      if (entries.length) entries.push({ type: 'divider' })
+      entries.push(
+        { type: 'header', content: t('Show') },
+        { id: 'kind:all', label: t('All'), checked: kind === 'all' },
+        { id: 'kind:documents', label: t('Documents'), checked: kind === 'documents' },
+        { id: 'kind:files', label: t('Files'), checked: kind === 'files' },
+        { type: 'divider' },
+        { id: 'folders', label: t('Show folders'), checked: this.grouping.showFolders },
+      )
+    }
+    return entries
+  }
+
+  private _onNewSelect(event: CustomEvent<MnDropdownSelectDetail>): void {
+    event.stopPropagation()
+    this._action(event.detail.id as MnSidebarAction)
+  }
+
+  private _onViewSelect(event: CustomEvent<MnDropdownSelectDetail>): void {
+    event.stopPropagation()
+    const [group, value] = event.detail.id.split(':')
+    if (group === 'sort') this._changeSort(value as MnSidebarSortCriterion)
+    else if (group === 'direction') { if (value !== this.sort.direction) this._reverseSort() }
+    else if (group === 'kind') this._setKindFilter(value as 'all' | 'documents' | 'files')
+    else if (group === 'folders') this._toggleGrouping('showFolders')
+  }
+
+  private _renderMenus(): TemplateResult | typeof nothing {
+    const create = this._newEntries()
+    const view = this._viewEntries()
+    if (!create.length && !view.length) return nothing
+    const menuClosed = (event: Event): void => event.stopPropagation()
+    return html`<div class="header-actions" role="group" aria-label=${t('File actions')}>
+      ${create.length
+        ? html`<mn-dropdown-button class="new-menu" size="sm" icon-name="plus" label=${t('New')} menu-label=${t('New')}
+            .entries=${create} @mn-select=${this._onNewSelect} @mn-close=${menuClosed}></mn-dropdown-button>`
+        : nothing}
+      ${view.length
+        ? html`<mn-dropdown-button class="view-menu" size="sm" variant="ghost" placement="bottom-end" label=${t('View')}
+            menu-label=${t('View')} .entries=${view} @mn-select=${this._onViewSelect} @mn-close=${menuClosed}></mn-dropdown-button>`
+        : nothing}
+    </div>`
   }
 
   private _renderOperationalBanner(): TemplateResult | typeof nothing {
@@ -1906,16 +1907,19 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         ? 'Files not loaded'
         : 'Loading files…'
     const copy = this.status === 'error'
-      ? this.error.trim() || 'The workspace file projection is unavailable.'
+      ? 'Your documents were not changed. Try again.'
       : this.status === 'idle'
         ? 'Open a workspace to browse its documents and artifacts.'
-        : 'Reading the workspace projection.'
+        : 'Reading your documents.'
     return html`
       <div class="state-surface" data-sidebar-state=${this.status} role=${this.status === 'error' ? 'alert' : 'status'}>
         <div class="state-card">
           ${icon(this.status === 'error' ? 'alert-circle' : this.status === 'idle' ? 'folder' : 'loader-circle', { size: 22 })}
           <div class="state-title">${title}</div>
           <div>${copy}</div>
+          ${this.status === 'error' && this.error.trim()
+            ? html`<pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">${this.error.trim()}</pre>`
+            : nothing}
           ${this.status === 'error' && this._hasCapability('refresh')
             ? html`<button type="button" class="icon-button" aria-label=${t('Retry files')} @click=${() => this._action('refresh')}>
                 ${icon('refresh', { size: 15 })}
@@ -2079,7 +2083,10 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
                   (part) => part,
                 )}
               </div>`
-            : html`<div class="empty">${section.emptyLabel ?? t('No items')}</div>`}
+            : html`<div class="empty">${query && section.nodes?.length
+                // The section has entries; the filter is what emptied it.
+                ? t(section.id === 'tags' ? 'sidebar.noTagsMatch' : 'sidebar.noMatch', { query: this.searchQuery.trim() })
+                : section.emptyLabel ?? t('No items')}</div>`}
         </div>
       </section>
     `
@@ -2092,7 +2099,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     const columnSections = sections.filter(section =>
       section.id === 'documents' || section.id === 'tree' || (section.id === 'artifacts' && this.grouping.separateArtifacts),
     )
-    const controls = this._renderControls()
     const operationalBanner = this._renderOperationalBanner()
     const storage = this._renderStorage()
     const selectionBar = this._renderSelectionBar()
@@ -2125,57 +2131,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
             aria-label=${this.searchPlaceholder}
           />
         </label>
-        ${this.showHeaderActions
-          ? html`
-              <div class="header-actions" role="toolbar" aria-label=${t('File actions')}>
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New document')}
-                      title=${t('New document')}
-                      @click=${() => this._action('new-document')}
-                    >${icon('plus', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New workflow')}
-                      title=${t('New workflow')}
-                      @click=${() => this._action('new-workflow')}
-                    >${icon('workflow', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New whiteboard')}
-                      title=${t('New whiteboard')}
-                      @click=${() => this._action('new-whiteboard')}
-                    >${icon('pencil', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('upload')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('Upload')}
-                      title=${t('Upload files or folders')}
-                      @click=${() => this._action('upload')}
-                    >${icon('upload', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createFolder')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New folder')}
-                      title=${t('New folder')}
-                      @click=${() => this._action('new-folder')}
-                    >${icon('folder', { size: 16 })}</button>`
-                  : nothing}
-              </div>
-            `
-          : nothing}
+        ${this._renderMenus()}
       </div>
       <div
         class="sidebar-content ${this.fileDropActive ? 'file-drop-active' : ''}"
@@ -2183,7 +2139,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         @dragleave=${this._onSidebarDragLeave}
         @drop=${this._onSidebarDrop}
       >
-        ${controls}
         ${operationalBanner}
         ${storage}
         ${selectionBar}

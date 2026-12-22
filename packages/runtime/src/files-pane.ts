@@ -7,7 +7,7 @@
  * A verb the shell cannot honour is absent, not disabled (Law 6). Persistent conditions (read-only, preferences that
  * cannot be saved) are one note above the center; transient messages are the status line's, one polite live region.
  */
-import { t } from '@shrubbery/nucleus'
+import { t, localizeShortcutGlyphs } from '@shrubbery/nucleus'
 import { html, nothing, type TemplateResult } from 'lit'
 import { repeat } from 'lit/directives/repeat.js'
 import { ref } from 'lit/directives/ref.js'
@@ -446,7 +446,7 @@ function renderHeader(value: WorkspaceFilesOptions): TemplateResult {
         title=${t('Only the files with a value the readers disagreed on')}
         @click=${() => value.needsLook?.onToggle(!value.needsLook.on)}>Disputed · ${value.needsLook.count}</button>` : nothing}
       ${value.onOpenTrash ? html`<button type="button" class="tool" data-action="trash" title=${t('Trash')} @click=${() => value.onOpenTrash?.()}>${t('Trash')}</button>` : nothing}
-      ${value.canCreate ? html`<button type="button" class="tool" data-action="new-folder" title=${t('New folder (⌘⇧N)')}
+      ${value.canCreate ? html`<button type="button" class="tool" data-action="new-folder" title=${localizeShortcutGlyphs(t('New folder (⌘⇧N)'))}
         @click=${() => value.onNewFolder()}>${t('New folder')}</button>` : nothing}
       ${value.canUpload ? html`<button type="button" class="tool" data-action="upload" title=${`Upload files (up to ${value.maxUploadLabel} each)`}
         @click=${(e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click()}>${t('Upload')}</button><input

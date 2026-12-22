@@ -80,7 +80,8 @@ try {
     `initial manual order changed: ${initialRows.join(',')}`,
   )
 
-  await page.locator('mn-sidebar-panel .sort-select:not(.kind-select)').selectOption('alphabetical')
+  await page.locator('mn-sidebar-panel .view-menu .trigger').click()
+  await page.locator('mn-sidebar-panel .view-menu [data-menu-item-id="sort:alphabetical"]').click()
   await page.waitForFunction(() =>
     (window as unknown as { __filePaneHarness?: { state: HarnessState } })
       .__filePaneHarness?.state.sort?.criterion === 'alphabetical')
@@ -125,7 +126,7 @@ try {
     ;(window as unknown as { __filePaneHarness?: { setCapabilities(value: Record<string, boolean>): void } })
       .__filePaneHarness?.setCapabilities({ refresh: true, sort: true, group: true, multiSelect: true })
   })
-  assert(await page.locator('mn-sidebar-panel button[aria-label="New document"]').count() === 0, 'strict capabilities exposed an unavailable create action')
+  assert(await page.locator('mn-sidebar-panel .new-menu').count() === 0, 'strict capabilities exposed an unavailable create action')
   assert(await page.locator('mn-sidebar-panel [data-node-id="doc-alpha"]').getAttribute('draggable') === 'false', 'strict capabilities exposed drag/drop')
 
   await page.locator('[data-panel-controls="left"] [data-panel-mode="normal"]').click()
@@ -135,7 +136,8 @@ try {
       .__filePaneHarness?.state.leftExpanded === false)
   const compactRect = await pane.boundingBox()
   assert(compactRect && compactRect.width >= 180 && compactRect.height > 500, `compact pane geometry was ${JSON.stringify(compactRect)}`)
-  await page.locator('mn-sidebar-panel .sort-select:not(.kind-select)').selectOption('connectivity')
+  await page.locator('mn-sidebar-panel .view-menu .trigger').click()
+  await page.locator('mn-sidebar-panel .view-menu [data-menu-item-id="sort:connectivity"]').click()
   assert((await state(page)).sort?.criterion === 'connectivity', 'compact control was not pointer-operable')
 
   const unexpectedWarnings = consoleWarnings.filter(value => !value.includes('Lit is in dev mode'))

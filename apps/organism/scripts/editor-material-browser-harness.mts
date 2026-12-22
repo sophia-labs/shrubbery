@@ -362,9 +362,7 @@ try {
     const verticalRuler = getComputedStyle(mount, '::after')
     const toolbarStyle = getComputedStyle(toolbar)
     const toolbarRoot = toolbar.shadowRoot
-    const toolbarShell = toolbarRoot?.querySelector<HTMLElement>('.toolbar-scroll-shell')
-    const toolbarScroller = toolbarRoot?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    const toolbarScrollEnd = toolbarRoot?.querySelector<HTMLElement>('[data-toolbar-scroll="end"]')
+    const toolbarRow = toolbarRoot?.querySelector<HTMLElement>('mn-toolbar.editor-row')
     return {
       rootMaterial: document.documentElement.dataset.editorMaterial,
       hostMaterial: host.getAttribute('editor-material'),
@@ -382,12 +380,9 @@ try {
       verticalRulerHeight: verticalRuler.height,
       toolbarBackground: toolbarStyle.backgroundColor,
       toolbarShadow: toolbarStyle.boxShadow,
-      toolbarOverflows: toolbarShell?.dataset.overflow,
-      toolbarAtStart: toolbarShell?.dataset.atStart,
-      toolbarAtEnd: toolbarShell?.dataset.atEnd,
-      toolbarClientWidth: toolbarScroller?.clientWidth ?? 0,
-      toolbarScrollWidth: toolbarScroller?.scrollWidth ?? 0,
-      toolbarScrollControlDisplay: toolbarScrollEnd ? getComputedStyle(toolbarScrollEnd).display : 'none',
+      toolbarClientWidth: toolbarRow?.clientWidth ?? 0,
+      toolbarScrollWidth: toolbarRow?.scrollWidth ?? 0,
+      toolbarHasMore: Boolean(toolbarRoot?.querySelector('[data-toolbar-more]')),
     }
   })
   assert(
@@ -414,122 +409,16 @@ try {
   assert(classic.toolbarBackground === 'rgb(221, 223, 227)', 'functional toolbar did not adopt classic chrome')
   assert(classic.toolbarShadow !== 'none', 'classic toolbar lost its raised accent edge')
   assert(
-    classic.toolbarOverflows === 'true'
-      && classic.toolbarAtStart === 'true'
-      && classic.toolbarAtEnd === 'false'
-      && classic.toolbarScrollWidth > classic.toolbarClientWidth,
-    'intermediate-width toolbar overflow was not measured honestly',
+    classic.toolbarScrollWidth <= classic.toolbarClientWidth + 1,
+    `the toolbar row is clipped: ${classic.toolbarScrollWidth}px of commands in ${classic.toolbarClientWidth}px`,
   )
-  assert(classic.toolbarScrollControlDisplay === 'flex', 'toolbar overflow has no visible edge affordance')
-
-  const scrollToolbarRight = page.getByRole('button', { name: 'Scroll toolbar right' })
-  const scrollToolbarLeft = page.getByRole('button', { name: 'Scroll toolbar left' })
-  assert(await scrollToolbarRight.isEnabled(), 'right toolbar edge control starts disabled')
-  assert(!(await scrollToolbarLeft.isEnabled()), 'left toolbar edge control starts enabled at the first command')
-  let toolbarScrollClicks = 0
-  while (toolbarScrollClicks < 64) {
-    const before = await page.locator('sh-editor-host').evaluate((host) => {
-      const root = host.shadowRoot?.querySelector('mn-editor-toolbar')?.shadowRoot
-      const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-      const maxScroll = scroller ? Math.max(0, scroller.scrollWidth - scroller.clientWidth) : 0
-      return {
-        geometryAtEnd: Boolean(scroller && scroller.scrollLeft >= maxScroll - 1),
-        scrollLeft: scroller?.scrollLeft ?? 0,
-      }
-    })
-    if (before.geometryAtEnd) break
-    // Font/layout settlement can increase the scroll range just after a smooth
-    // scroll disabled the edge control. Wait for either the new geometry to be
-    // terminal or the control to re-enable; never click a transiently disabled
-    // button and never call that transient state success.
-    if (!(await scrollToolbarRight.isEnabled())) {
-      await page.waitForFunction(() => {
-        const root = document.querySelector('sh-editor-host')?.shadowRoot
-          ?.querySelector('mn-editor-toolbar')?.shadowRoot
-        const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-        const end = root?.querySelector<HTMLElement>('[data-toolbar-scroll="end"]')
-        if (!scroller || !end) return false
-        const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
-        return scroller.scrollLeft >= maxScroll - 1 || !end.hasAttribute('disabled')
-      }, undefined, { timeout: 5_000 })
-      continue
-    }
-    await scrollToolbarRight.click()
-    toolbarScrollClicks += 1
-    let lastScrollLeft = before.scrollLeft
-    let stableSamples = 0
-    let toolbarScrollSettled = false
-    let after = { scrollLeft: before.scrollLeft, maxScroll: 0 }
-    for (let sample = 0; sample < 100; sample += 1) {
-      await page.waitForTimeout(50)
-      after = await page.locator('sh-editor-host').evaluate((host) => {
-        const root = host.shadowRoot?.querySelector('mn-editor-toolbar')?.shadowRoot
-        const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-        if (!scroller) throw new Error('toolbar scroller disappeared after edge-control click')
-        return {
-          scrollLeft: scroller.scrollLeft,
-          maxScroll: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
-        }
-      })
-      if (after.scrollLeft >= after.maxScroll - 1) {
-        toolbarScrollSettled = true
-        break
-      }
-      if (after.scrollLeft > before.scrollLeft + 1) {
-        stableSamples = Math.abs(after.scrollLeft - lastScrollLeft) < 0.25
-          ? stableSamples + 1
-          : 0
-        if (stableSamples >= 3) {
-          toolbarScrollSettled = true
-          break
-        }
-      }
-      lastScrollLeft = after.scrollLeft
-    }
-    assert(
-      toolbarScrollSettled,
-      `toolbar did not settle after scrolling: previous=${before.scrollLeft}, `
-        + `current=${after.scrollLeft}, max=${after.maxScroll}`,
-    )
-  }
-  await page.waitForFunction(() => {
-    const root = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector('mn-editor-toolbar')?.shadowRoot
-    const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    if (!scroller) return false
-    return scroller.scrollLeft >= Math.max(0, scroller.scrollWidth - scroller.clientWidth) - 1
-  }, undefined, { timeout: 10_000 })
-  const toolbarEndState = await page.locator('sh-editor-host').evaluate((host) => {
-    const toolbar = host.shadowRoot?.querySelector('mn-editor-toolbar')
-    const root = toolbar?.shadowRoot
-    const shell = root?.querySelector<HTMLElement>('.toolbar-scroll-shell')
-    const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    const finalControl = root?.querySelector<HTMLElement>('[data-search-open]')
-    const scrollerRect = scroller?.getBoundingClientRect()
-    const finalRect = finalControl?.getBoundingClientRect()
-    return {
-      atEnd: shell?.dataset.atEnd,
-      scrollLeft: scroller?.scrollLeft ?? 0,
-      geometryAtEnd: Boolean(
-        scroller
-        && scroller.scrollLeft >= Math.max(0, scroller.scrollWidth - scroller.clientWidth) - 1
-      ),
-      finalControlVisible: Boolean(
-        scrollerRect
-        && finalRect
-        && finalRect.left >= scrollerRect.left - 1
-        && finalRect.right <= scrollerRect.right + 1
-      ),
-    }
-  })
+  assert(classic.toolbarHasMore, 'toolbar has no More menu')
+  await page.locator('mn-editor-toolbar [data-toolbar-more] button.trigger').click()
   assert(
-    toolbarEndState.atEnd === 'true'
-      && toolbarEndState.geometryAtEnd
-      && toolbarEndState.scrollLeft > 0,
-    'toolbar edge control did not reach the final command group',
+    await page.locator('mn-editor-toolbar [data-toolbar-more] [data-menu-item-id="shortcuts"]').isVisible(),
+    'More did not open',
   )
-  assert(toolbarEndState.finalControlVisible, 'final toolbar commands remain clipped after scrolling')
-  assert(await scrollToolbarLeft.isEnabled(), 'left toolbar edge control did not enable after scrolling')
+  await page.keyboard.press('Escape')
 
   const classicSkinAccents = {
     garden: 'rgb(55, 109, 87)',

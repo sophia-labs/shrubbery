@@ -104,7 +104,9 @@ describe('renderWorkspace Surface production path', () => {
     const header = container.querySelector<HTMLElement>('.surface-pane-header')!
     const trigger = header.querySelector<HTMLButtonElement>('.toc-btn')!
     expect(trigger).not.toBeNull()
-    expect(trigger.textContent).toContain('Intro')
+    // An icon beside the title, not a second copy of it.
+    expect(trigger.getAttribute('aria-label')).toBe('Table of contents')
+    expect(trigger.textContent).not.toContain('Intro')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     // Closed: the panel is not in the DOM at all.
     expect(container.querySelector('.toc-dropdown')).toBeNull()
@@ -141,6 +143,27 @@ describe('renderWorkspace Surface production path', () => {
 
     items[1]!.click()
     expect(navigate.calls).toEqual([{ paneId: primaryId, blockId: 'block-h2' }])
+  })
+
+  it('prints the folder path before the title, and opens a folder of it', async () => {
+    const opened = recorder<{ paneId: string; folderId: string }>()
+    const base = centerOptions(50)
+    const primaryId = base.projection.panes.find(p => p.position === 'primary')!.id
+    const paneFolders = new Map([[primaryId, [{ id: 'folder-methods', label: 'Methods' }]]])
+
+    const container = renderWorkspace(GARDEN_DEFAULT, {
+      surface: true,
+      centerPanes: { ...base, paneFolders, onFolderOpen: opened.fn },
+    })
+    await workspaceSurfaceReady(container)
+
+    const header = container.querySelector<HTMLElement>('.surface-pane-header')!
+    const folder = header.querySelector<HTMLButtonElement>('button[data-pane-folder="folder-methods"]')!
+    expect(folder.textContent).toBe('Methods')
+    expect(folder.closest('.pane-folders')!.nextElementSibling!.classList.contains('pane-title')).toBe(true)
+    expect(header.querySelectorAll('.pane-title')).toHaveLength(1)
+    folder.click()
+    expect(opened.calls).toEqual([{ paneId: primaryId, folderId: 'folder-methods' }])
   })
 
   it('shows no trigger for a pane with no headings', async () => {

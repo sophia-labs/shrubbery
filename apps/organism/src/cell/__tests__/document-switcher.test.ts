@@ -7,12 +7,15 @@ import {
   documentSwitcherActionRows,
   documentSwitcherDocumentsFromSidebar,
   documentSwitcherItems,
+  documentSwitcherMethod,
+  groupDocumentSwitcherResults,
   documentSwitcherSalienceNudgesFromRows,
   documentSwitcherSalienceSparql,
   loadDocumentSwitcherBlocks,
   reciprocalRankFuseDocumentSwitcherBlocks,
   withDocumentSwitcherSalienceNudge,
 } from '../document-switcher.js'
+import { sidebarSectionsFromDocuments } from '../sidebar-documents.js'
 import type { MnDocumentSwitcherBlockItem } from '@shrubbery/components'
 
 const ctx: CommandContext = {
@@ -25,8 +28,8 @@ const ctx: CommandContext = {
 
 const sections: SidebarSection[] = [
   {
-    id: 'documents',
-    label: 'Documents',
+    id: 'tree',
+    label: 'Workspace',
     nodes: [
       {
         id: 'folder-research',
@@ -51,6 +54,34 @@ const sections: SidebarSection[] = [
     nodes: [{ id: 'artifact-a', label: 'Image', kind: 'artifact' }],
   },
 ]
+
+describe('document switcher results', () => {
+  const block = (documentId: string, blockId: string): MnDocumentSwitcherBlockItem => ({
+    kind: 'block', id: `${documentId}:${blockId}`, documentId, blockId, label: documentId,
+  })
+
+  it('finds documents by name in the sections the sidebar really builds', () => {
+    const built = sidebarSectionsFromDocuments(
+      [{ id: 'doc-marsh', label: 'The Salt Marsh', parentId: null, order: 0, readOnly: false, sourceFile: null }],
+      null,
+      [{ name: 'todo', count: 1 }],
+    )
+    expect(documentSwitcherDocumentsFromSidebar(built, 'graph-a').map(item => item.label)).toEqual(['The Salt Marsh'])
+  })
+
+  it('puts a name match first with its passages under it, and keeps each other document together', () => {
+    const names = [{ kind: 'document' as const, id: 'marsh', documentId: 'marsh', label: 'Salt Marsh' }]
+    const grouped = groupDocumentSwitcherResults(names, [block('essay', '1'), block('marsh', '2'), block('log', '3'), block('essay', '4'), block('marsh', '5')])
+    expect(grouped.map(item => item.id)).toEqual(['marsh', 'marsh:2', 'marsh:5', 'essay:1', 'essay:4', 'log:3'])
+  })
+
+  it('claims similar spellings only when the local index answered', () => {
+    expect(documentSwitcherMethod('all', true)).toBe('Matching words and spellings')
+    expect(documentSwitcherMethod('blocks', false)).toBe('Matching the exact text')
+    expect(documentSwitcherMethod('documents', true)).toBe('Matching document names')
+    expect(documentSwitcherMethod('actions', true)).toBe('')
+  })
+})
 
 describe('document switcher shell projection', () => {
   it('flattens sidebar document rows with graph ids and folder paths', () => {

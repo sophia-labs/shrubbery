@@ -48,7 +48,7 @@
   --mn-color-text-quiet:         var(--mn-ref-goo-muted);
   --mn-color-text-danger:        #fb7185;  /* was #f43f5e: 3.88:1 on raised */
   --mn-color-text-warning:       #d97706;
-  --mn-color-text-success:       #469c70;
+  --mn-color-text-success:       #63b08a;
 
   /* ── Borders (dark) ───────────────────────────────────────────────────── */
   --mn-color-border-subtle:  var(--mn-ref-goo-card);
@@ -73,21 +73,21 @@
   /* ── Status quads (dark) ──────────────────────────────────────────────── */
   --mn-color-danger:          #f43f5e;
   --mn-color-danger-strong:   #fda4af;
-  --mn-color-danger-surface:  rgba(244, 63, 94, 0.10);
+  --mn-color-danger-surface:  rgba(60, 6, 20, 0.45);
   --mn-color-danger-border:   rgba(244, 63, 94, 0.25);
   --mn-color-action-danger:   #e11d48;
   --mn-color-on-danger:       #ffffff;
 
   --mn-color-warning:         #d97706;
   --mn-color-warning-strong:  #fbbf24;
-  --mn-color-warning-surface: rgba(217, 119, 6, 0.10);
+  --mn-color-warning-surface: rgba(52, 28, 0, 0.40);
   --mn-color-warning-border:  rgba(217, 119, 6, 0.25);
   --mn-color-action-warning:  #fbbf24;
   --mn-color-on-warning:      #141613;
 
   --mn-color-success:         #469c70;
   --mn-color-success-strong:  #63b08a;
-  --mn-color-success-surface: rgba(70, 156, 112, 0.10);
+  --mn-color-success-surface: rgba(5, 38, 24, 0.40);
   --mn-color-success-border:  rgba(70, 156, 112, 0.25);
 
   --mn-color-info:            #818cf8;
@@ -136,6 +136,9 @@
   /* ── Bottom bar (dark) ────────────────────────────────────────────────── */
   --mn-bottom-bar-bg:     var(--mn-ref-goo-desk);
   --mn-bottom-bar-border: var(--mn-ref-goo-ghost);
+  /* Both inks restated: the light ones (component.css) read 2.06:1 and 2.60:1 here. */
+  --mn-bottom-bar-text:       var(--mn-ref-goo-subhead);
+  --mn-bottom-bar-text-muted: var(--mn-ref-goo-muted);
 
   --mn-shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.16);
   --mn-shadow-sm: 0 2px 5px rgba(0, 0, 0, 0.25), 0 5px 14px rgba(0, 0, 0, 0.14);

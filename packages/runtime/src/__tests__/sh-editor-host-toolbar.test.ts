@@ -292,7 +292,7 @@ describe('sh-editor-host formatting toolbar', () => {
     expect(toolbar?.getAttribute('role')).toBe('toolbar')
     expect(toolbar?.getAttribute('aria-label')).toBe('Editor formatting')
     expect(root.querySelectorAll('mn-toolbar-group')).toHaveLength(5)
-    expect(root.querySelectorAll('mn-toolbar mn-icon-button')).toHaveLength(21)
+    expect(root.querySelectorAll('mn-toolbar mn-icon-button')).toHaveLength(20)
     expect(root.querySelectorAll('mn-button')).toHaveLength(1)
 
     const down = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true })
@@ -442,7 +442,8 @@ describe('sh-editor-host formatting toolbar', () => {
       opened.push(event)
     })
 
-    const shortcutsButton = await shadowButton((await toolbarRoot(h)).querySelector('[data-shortcuts-open]'))
+    const more = (await toolbarRoot(h)).querySelector('[data-toolbar-more]') as HTMLElement
+    const shortcutsButton = more.shadowRoot!.querySelector<HTMLButtonElement>('[data-menu-item-id="shortcuts"]')!
     shortcutsButton.click()
     await h.updateComplete
 

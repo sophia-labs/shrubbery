@@ -7,7 +7,7 @@
  * fields.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -244,7 +244,7 @@ export class MnSearchInput extends SkinAware(LitElement) {
           @blur=${() => this.handleBlur()}
         />
         ${!hasValue && this.shortcut
-          ? html`<span class="shortcut-chip" aria-hidden="true">${this.shortcut}</span>`
+          ? html`<span class="shortcut-chip" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>`
           : nothing}
         ${hasValue
           ? html`

@@ -86,6 +86,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-layout-node-kind="tabs"] button[role="tab"] {
-    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+    transition: color var(--mn-transition-fast), background-color var(--mn-transition-fast), border-color var(--mn-transition-fast);
   }
 }

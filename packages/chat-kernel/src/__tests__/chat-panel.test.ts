@@ -658,7 +658,7 @@ describe('<sh-chat-panel> Garden-style streaming status hint', () => {
       }),
     ]
     await settle(el)
-    expect(el.querySelector('.status-streaming')?.textContent).toBe('Running search_documents...')
+    expect(el.querySelector('.status-streaming')?.textContent).toBe('Searching documents… (search_documents)')
 
     el.messages = [assistantMsg({ id: 'mReply', content: 'partial content', parts: [], isStreaming: true })]
     await settle(el)
@@ -797,7 +797,7 @@ describe('<sh-chat-panel> composer → onSend', () => {
     await settle(el)
 
     const save = el.querySelector('.icon-button[aria-label="Save chat to Garden"]') as HTMLButtonElement
-    const stop = el.querySelector('.icon-button[aria-label="Stop generating"]') as HTMLButtonElement
+    const stop = el.querySelector('.composer .stop-button[aria-label="Stop generating"]') as HTMLButtonElement
     expect(save.disabled).toBe(false)
     expect(stop).not.toBeNull()
 

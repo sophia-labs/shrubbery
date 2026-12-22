@@ -17,6 +17,7 @@ import type {
 import type { Command, CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 import type { OfflineSemanticSearchHit } from '@shrubbery/source'
 import { graphSubject } from '@shrubbery/runtime'
+import { TREE_SECTION_ID } from './sidebar-documents.js'
 import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
 
 const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
@@ -231,7 +232,8 @@ export function documentSwitcherDocumentsFromSidebar(
   }
 
   for (const section of sections) {
-    if (section.id !== 'documents') continue
+    // Documents live in the one tree; there is no section of their own.
+    if (section.id !== TREE_SECTION_ID) continue
     for (const node of section.nodes ?? []) visit(node, [])
   }
 
@@ -250,6 +252,38 @@ export function documentSwitcherItems(
     query,
     sort,
   )
+}
+
+/**
+ * One list, grouped by document: the documents whose names matched come first, each followed by its own passages;
+ * then the other documents' passages, kept together, in the order of each document's best passage. The incoming
+ * order (the sort the person chose) is otherwise preserved.
+ */
+export function groupDocumentSwitcherResults(
+  documents: readonly MnDocumentSwitcherItem[],
+  blocks: readonly MnDocumentSwitcherBlockItem[],
+): MnDocumentSwitcherItem[] {
+  const passages = new Map<string, MnDocumentSwitcherBlockItem[]>()
+  for (const block of blocks) {
+    const group = passages.get(block.documentId)
+    if (group) group.push(block)
+    else passages.set(block.documentId, [block])
+  }
+  const out: MnDocumentSwitcherItem[] = []
+  for (const item of documents) {
+    const documentId = item.documentId ?? item.id
+    out.push(item, ...(passages.get(documentId) ?? []))
+    passages.delete(documentId)
+  }
+  for (const group of passages.values()) out.push(...group)
+  return out
+}
+
+/** How this list was matched, said once above it. `similar` is true only when the local index actually answered. */
+export function documentSwitcherMethod(scope: MnDocumentSwitcherScope, similar: boolean): string {
+  if (scope === 'actions') return ''
+  if (scope === 'documents') return 'Matching document names'
+  return similar ? 'Matching words and spellings' : 'Matching the exact text'
 }
 
 export function documentSwitcherBlocksSparql(graphId: string, query: string): string {

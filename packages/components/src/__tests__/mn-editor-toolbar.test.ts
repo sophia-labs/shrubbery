@@ -29,6 +29,31 @@ async function shadowButton(control: Element | null): Promise<HTMLButtonElement>
   return button!
 }
 
+const ALL_ITEMS = [
+  'font', 'size', 'bold', 'italic', 'strike', 'code', 'highlight', 'footnote', 'citation', 'comment', 'link', 'wire',
+  'clear', 'block', 'table', 'image', 'align', 'history', 'undo', 'redo', 'tts', 'find', 'original',
+]
+
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** Give the element a width (happy-dom does no layout) and let it refit. */
+async function resize(el: MnEditorToolbar, width: number): Promise<void> {
+  Object.defineProperty(el, 'clientWidth', { configurable: true, value: width })
+  ;(el as unknown as { syncOverflow(): void }).syncOverflow()
+  await el.updateComplete
+}
+
+function rowItems(el: MnEditorToolbar): string[] {
+  return Array.from(sr(el).querySelectorAll<HTMLElement>('[data-tb-item]'), (item) => item.dataset.tbItem!)
+}
+
+function moreIds(el: MnEditorToolbar): string[] {
+  const more = sr(el).querySelector('[data-toolbar-more]') as MnDropdownButton
+  return more.entries.flatMap((entry) => ('id' in entry ? [String(entry.id)] : []))
+}
+
 describe('mn-editor-toolbar', () => {
   beforeEach(() => {
     document.body.replaceChildren()
@@ -53,7 +78,7 @@ describe('mn-editor-toolbar', () => {
     expect(customElements.get('mn-editor-toolbar')).toBeDefined()
     expect(sr(el).querySelector('mn-toolbar')).not.toBeNull()
     expect(sr(el).querySelectorAll('mn-toolbar-group')).toHaveLength(5)
-    expect(sr(el).querySelectorAll('mn-toolbar mn-icon-button')).toHaveLength(21)
+    expect(sr(el).querySelectorAll('mn-toolbar mn-icon-button')).toHaveLength(20)
     expect(sr(el).querySelectorAll('mn-button')).toHaveLength(1)
     expect((sr(el).querySelector('[data-font-family-select]') as MnDropdownButton).selectedId).toBe(
       "'Literata Variable', 'Literata', serif",
@@ -72,89 +97,99 @@ describe('mn-editor-toolbar', () => {
     )
   })
 
-  it('makes intermediate-width overflow discoverable and keyboard-operable', async () => {
-    const el = await mountToolbar()
-    const toolbar = sr(el).querySelector('.toolbar-scroll-shell > mn-toolbar') as HTMLElement
-    let scrollLeft = 0
-    const scrollRequests: ScrollToOptions[] = []
-    Object.defineProperties(toolbar, {
-      clientWidth: { configurable: true, value: 400 },
-      scrollWidth: { configurable: true, value: 1_200 },
-      scrollLeft: {
-        configurable: true,
-        get: () => scrollLeft,
-        set: (value: number) => { scrollLeft = value },
-      },
-    })
-    toolbar.scrollBy = ((options?: ScrollToOptions | number, y?: number) => {
-      const request = typeof options === 'number' ? { left: options, top: y } : options ?? {}
-      scrollRequests.push(request)
-      scrollLeft += request.left ?? 0
-      toolbar.dispatchEvent(new Event('scroll'))
-    }) as typeof toolbar.scrollBy
-
-    ;(el as unknown as { syncToolbarOverflow(): void }).syncToolbarOverflow()
-    await el.updateComplete
-    const shell = sr(el).querySelector('.toolbar-scroll-shell') as HTMLElement
-    const start = sr(el).querySelector('[data-toolbar-scroll="start"]')
-    const end = sr(el).querySelector('[data-toolbar-scroll="end"]')
-    expect(shell.dataset.overflow).toBe('true')
-    expect((await shadowButton(start)).disabled).toBe(true)
-    expect((await shadowButton(end)).disabled).toBe(false)
-
-    ;(await shadowButton(end)).click()
-    const scrollRequest = scrollRequests.at(-1)
-    expect(scrollRequest?.left).toBeGreaterThan(0)
-    expect(scrollRequest?.behavior).toMatch(/smooth|auto/)
-
-    scrollLeft = 800
-    ;(el as unknown as { syncToolbarOverflow(): void }).syncToolbarOverflow()
-    await el.updateComplete
-    expect((await shadowButton(start)).disabled).toBe(false)
-    expect((await shadowButton(end)).disabled).toBe(true)
-    expect(shell.dataset.atEnd).toBe('true')
+  it('keeps every command in the row while the width is unmeasured or ample', async () => {
+    const el = await mountToolbar((node) => { node.originalViewAvailable = true })
+    expect(rowItems(el)).toEqual([...ALL_ITEMS.slice(0, -3), 'original', 'tts', 'find'])
+    await resize(el, 2_000)
+    expect(rowItems(el)).toHaveLength(ALL_ITEMS.length)
+    // "More" is always there; with nothing overflowing it holds the shortcut list.
+    expect(moreIds(el)).toEqual(['shortcuts'])
   })
 
-  it('mouse-wheel scrolls the overflowed toolbar horizontally, but does not trap vertical page scroll at the boundaries', async () => {
+  it('moves commands into More by priority as its own width shrinks', async () => {
     const el = await mountToolbar()
-    const toolbar = sr(el).querySelector('.toolbar-scroll-shell > mn-toolbar') as HTMLElement
-    let scrollLeft = 0
-    Object.defineProperties(toolbar, {
-      clientWidth: { configurable: true, value: 400 },
-      scrollWidth: { configurable: true, value: 1_200 },
-      scrollLeft: {
-        configurable: true,
-        get: () => scrollLeft,
-        set: (value: number) => { scrollLeft = value },
-      },
-    })
-    ;(el as unknown as { syncToolbarOverflow(): void }).syncToolbarOverflow()
-    await el.updateComplete
-    const shell = sr(el).querySelector('.toolbar-scroll-shell') as HTMLElement
 
-    function wheel(deltaY: number): WheelEvent {
-      const event = new WheelEvent('wheel', { deltaY, deltaX: 0, cancelable: true, bubbles: true })
-      shell.dispatchEvent(event)
-      return event
+    await resize(el, 660)
+    expect(rowItems(el)).not.toContain('font')
+    expect(rowItems(el)).not.toContain('size')
+    for (const id of ['undo', 'redo', 'wire', 'link', 'comment', 'bold', 'italic', 'block', 'find']) {
+      expect(rowItems(el)).toContain(id)
     }
+    expect(moreIds(el)).toContain('font:')
+    expect(moreIds(el)).toContain('size:')
 
-    // At the very start (scrollLeft=0): scrolling further "up" can't move
-    // the toolbar — must not preventDefault, so the page scrolls instead.
-    const atStart = wheel(-40)
-    expect(atStart.defaultPrevented).toBe(false)
-    expect(scrollLeft).toBe(0)
+    // A split pane: about 370px.
+    await resize(el, 370)
+    expect(rowItems(el).sort()).toEqual(['bold', 'comment', 'italic', 'link', 'redo', 'undo', 'wire'])
+    expect(moreIds(el)).toEqual(expect.arrayContaining(['block:heading1', 'align:right', 'table', 'history', 'tts', 'find']))
 
-    // Mid-range: a real horizontal-scroll gesture, claims the event.
-    const midScroll = wheel(120)
-    expect(midScroll.defaultPrevented).toBe(true)
-    expect(scrollLeft).toBe(120)
+    await resize(el, 230)
+    expect(rowItems(el).sort()).toEqual(['redo', 'undo', 'wire'])
+    expect(moreIds(el)).toEqual(expect.arrayContaining(['bold', 'link', 'comment']))
 
-    // At the end (scrollLeft===maxScroll): scrolling further "down" can't
-    // move the toolbar either — must not preventDefault.
-    scrollLeft = 800 // maxScroll = 1200 - 400
-    const atEnd = wheel(40)
-    expect(atEnd.defaultPrevented).toBe(false)
-    expect(scrollLeft).toBe(800)
+    // Nothing is lost: every command is in the row or in More.
+    const offered = new Set([...rowItems(el), ...moreIds(el).map((id) => id.split(':')[0]!)])
+    for (const id of ALL_ITEMS.filter((item) => item !== 'original')) expect(offered).toContain(id)
+
+    await resize(el, 2_000)
+    expect(rowItems(el)).toContain('font')
+  })
+
+  it('labels overflowed commands with their shortcut and runs them from More', async () => {
+    const el = await mountToolbar()
+    await resize(el, 240)
+    const more = sr(el).querySelector('[data-toolbar-more]') as MnDropdownButton
+    const bold = more.entries.find((entry) => 'id' in entry && entry.id === 'bold') as
+      { label: string; shortcut?: string; checked?: boolean }
+    expect(bold.label).toBe('Bold')
+    expect(bold.shortcut).toMatch(/^(⌘B|Ctrl\+B)$/)
+    expect(bold.checked).toBe(false)
+
+    const seen: string[] = []
+    el.addEventListener('mn-editor-format', (event) => seen.push(`format:${(event as CustomEvent).detail.command}`))
+    el.addEventListener('mn-editor-block-type', (event) => seen.push(`block:${(event as CustomEvent).detail.blockType}`))
+    el.addEventListener('mn-editor-font-family', (event) => seen.push(`font:${(event as CustomEvent).detail.value}`))
+    el.addEventListener('mn-editor-shortcuts-open', () => seen.push('shortcuts'))
+    for (const id of ['bold', 'block:heading2', "font:'Lora', serif", 'shortcuts']) {
+      await more.updateComplete
+      ;Array.from(more.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-menu-item-id]'))
+        .find((item) => item.dataset.menuItemId === id)!.click()
+    }
+    expect(seen).toEqual(['format:bold', 'block:heading2', "font:'Lora', serif", 'shortcuts'])
+  })
+
+  it('is one tab stop, with arrows, Home and End moving within', async () => {
+    const el = await mountToolbar()
+    await resize(el, 370)
+    const row = sr(el).querySelector('mn-toolbar') as HTMLElement
+    const controls = Array.from(row.querySelectorAll('mn-icon-button, mn-button, mn-dropdown-button'))
+    await Promise.all(controls.map((control) => (control as MnDropdownButton).updateComplete))
+    await settle()
+    const buttons = controls.map((control) => control.shadowRoot!.querySelector('button')!)
+    const stops = () => buttons.filter((button) => button.tabIndex === 0)
+    expect(stops()).toEqual([buttons[0]])
+
+    const press = async (key: string): Promise<void> => {
+      stops()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }))
+      await settle()
+    }
+    await press('ArrowRight')
+    expect(stops()).toEqual([buttons[1]])
+    await press('End')
+    expect(stops()).toEqual([buttons.at(-1)])
+    expect(controls.at(-1)!.hasAttribute('data-toolbar-more')).toBe(true)
+    await press('ArrowRight')
+    expect(stops()).toEqual([buttons[0]])
+    await press('ArrowLeft')
+    expect(stops()).toEqual([buttons.at(-1)])
+    await press('Home')
+    expect(stops()).toEqual([buttons[0]])
+  })
+
+  it('keeps the offline badge on one line, so the page below does not move', async () => {
+    const el = await mountToolbar((node) => { node.activationState = 'offline-dirty' })
+    const badge = sr(el).querySelector('[data-document-sync-badge]') as HTMLElement
+    expect(getComputedStyle(badge).whiteSpace).toBe('nowrap')
   })
 
   it('layers a compact primary toolbar over the same editor intents and discloses the full tools', async () => {
@@ -506,7 +541,9 @@ describe('mn-editor-toolbar', () => {
     ;(await shadowButton(sr(el).querySelector('[data-align-command="right"]'))).click()
     ;(await shadowButton(sr(el).querySelector('[data-table-command]'))).click()
     ;(await shadowButton(sr(el).querySelector('[data-image-command]'))).click()
-    ;(await shadowButton(sr(el).querySelector('[data-shortcuts-open]'))).click()
+    const more = sr(el).querySelector('[data-toolbar-more]') as MnDropdownButton
+    await more.updateComplete
+    ;(more.shadowRoot!.querySelector('[data-menu-item-id="shortcuts"]') as HTMLButtonElement).click()
 
     expect(seen).toEqual([
       "font:'Lora', serif",

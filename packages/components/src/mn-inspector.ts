@@ -8,7 +8,7 @@
  * as composed intents.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -657,7 +657,7 @@ export class MnInspector extends SkinAware(LitElement) {
       >
         ${entry.icon ? html`<span class="action-icon">${icon(entry.icon, { size: 14 })}</span>` : nothing}
         <span class="action-label">${entry.label}</span>
-        ${entry.shortcut ? html`<span class="action-shortcut">${entry.shortcut}</span>` : nothing}
+        ${entry.shortcut ? html`<span class="action-shortcut">${formatShortcutLabel(entry.shortcut)}</span>` : nothing}
       </button>
     `
   }

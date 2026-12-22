@@ -14,7 +14,7 @@
  *   `mn-editor-search-input` { value } · `mn-editor-search-keydown` { keyboardEvent } · `mn-editor-search-prev|next|close`
  *     (the find box speaks the editor toolbar's events, so the editor host needs nothing new)
  */
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, localizeShortcutGlyphs } from '@shrubbery/nucleus'
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
 import type { MenuEntry, MenuSelectDetail } from '@shrubbery/nucleus'
@@ -123,7 +123,7 @@ export class MnReaderBar extends LitElement {
         <div class="loc"><slot name="location">${this.status ? html`<span class="status" role="status">${this.status}</span>` : nothing}</slot></div>
         <div class="bar-end">
           <slot name="tools"></slot>
-          <button type="button" class="btn" aria-label=${t('Find')} title=${t('Find (⌘F)')} aria-pressed=${this.findPressed ? 'true' : 'false'} ?disabled=${this.findDisabled}
+          <button type="button" class="btn" aria-label=${t('Find')} title=${localizeShortcutGlyphs(t('Find (⌘F)'))} aria-pressed=${this.findPressed ? 'true' : 'false'} ?disabled=${this.findDisabled}
             data-search-open @click=${() => this.say('rd-bar-find', { open: !this.findPressed })}>${icon('search')}</button>
           <slot name="tools-end"></slot>
           ${this.viewToggle ? html`<span class="sep"></span>

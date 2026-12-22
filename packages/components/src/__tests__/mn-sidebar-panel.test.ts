@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import '../mn-sidebar-panel.js'
+import type { MnDropdownButton } from '../mn-dropdown-button.js'
 import type { MnBadge } from '../mn-badge.js'
 import type {
   MnSidebarActionDetail,
@@ -56,6 +57,21 @@ const sections: readonly MnSidebarSection[] = [
     nodes: [{ id: 'tag-shrubbery', label: 'shrubbery', kind: 'tag', count: 8 }],
   },
 ]
+
+async function menu(el: MnSidebarPanel, selector: string): Promise<MnDropdownButton> {
+  const dropdown = el.shadowRoot!.querySelector(selector) as MnDropdownButton
+  await dropdown.updateComplete
+  return dropdown
+}
+
+/** Open the menu by its trigger and click the entry, as a person does. */
+async function choose(el: MnSidebarPanel, selector: string, id: string): Promise<void> {
+  const dropdown = await menu(el, selector)
+  dropdown.shadowRoot!.querySelector<HTMLButtonElement>('.trigger')!.click()
+  await dropdown.updateComplete
+  dropdown.shadowRoot!.querySelector<HTMLButtonElement>(`[data-menu-item-id="${id}"]`)!.click()
+  await dropdown.updateComplete
+}
 
 describe('mn-sidebar-panel — real custom element', () => {
   beforeAll(() => {
@@ -187,7 +203,7 @@ describe('mn-sidebar-panel — real custom element', () => {
     const input = sr(el).querySelector('.search-input') as HTMLInputElement
     input.value = 'wire'
     input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
-    ;(sr(el).querySelector('[aria-label="New document"]') as HTMLButtonElement).click()
+    await choose(el, '.new-menu', 'new-document')
     ;(sr(el).querySelector('.section-header') as HTMLButtonElement).click()
     ;(sr(el).querySelector('[data-node-id="folder-1"] .expand') as HTMLButtonElement).click()
     const documentRow = sr(el).querySelector('[data-node-id="doc-a"]') as HTMLElement
@@ -274,7 +290,7 @@ describe('mn-sidebar-panel — real custom element', () => {
     row('doc-b').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }))
     row('doc-b').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
     expect(actions.map(({ action, nodeId }) => [action, nodeId])).toEqual([
-      ['rename', 'doc-a'],
+      ['rename', 'doc-b'],
       ['delete', 'doc-b'],
     ])
   })
@@ -467,10 +483,8 @@ describe('mn-sidebar-panel — real custom element', () => {
     expect(paths).toEqual([{ sectionId: 'documents', folderIds: ['folder-1'] }])
     expect(sr(el).querySelectorAll('[data-columns-section="documents"] .column')).toHaveLength(2)
 
-    const sort = sr(el).querySelector('.sort-select') as HTMLSelectElement
-    sort.value = 'connectivity'
-    sort.dispatchEvent(new Event('change', { bubbles: true, composed: true }))
-    ;(sr(el).querySelector('[aria-label="Show folders"]') as HTMLButtonElement).click()
+    await choose(el, '.view-menu', 'sort:connectivity')
+    await choose(el, '.view-menu', 'folders')
     expect(sorts).toEqual([{
       sort: { criterion: 'connectivity', direction: 'desc', foldersFirst: true },
     }])
@@ -519,7 +533,7 @@ describe('mn-sidebar-panel — real custom element', () => {
 
     expect(sr(el).querySelector('[data-status="reconnecting"]')?.textContent).toContain('last synchronized')
     expect(sr(el).querySelector('[data-storage-percent="50"]')).not.toBeNull()
-    expect(sr(el).querySelector('[aria-label="New document"]')).toBeNull()
+    expect(sr(el).querySelector('.new-menu')).toBeNull()
     expect(sr(el).querySelector('[data-node-id="doc-a"]')?.getAttribute('draggable')).toBe('false')
 
     ;(sr(el).querySelector('[data-node-id="doc-a"]') as HTMLElement).click()
@@ -599,7 +613,7 @@ describe('mn-sidebar-panel — real custom element', () => {
     expect(intents.map(intent => intent.id)).toEqual(['doc-book'])
   })
 
-  it('has one kind filter in the toolbar: it asks for the kind, and shows only that kind', async () => {
+  it('has one kind filter, in the View menu: it asks for the kind, and shows only that kind', async () => {
     const groups: MnSidebarGroupingChangeDetail[] = []
     const el = await mount(node => {
       node.sections = [{ id: 'tree', label: 'Workspace', icon: 'folder', nodes: [
@@ -607,15 +621,54 @@ describe('mn-sidebar-panel — real custom element', () => {
       node.capabilities = { group: true, sort: true }
       node.addEventListener('mn-sidebar-grouping-change', event => groups.push((event as CustomEvent<MnSidebarGroupingChangeDetail>).detail))
     })
-    const filter = sr(el).querySelector('.kind-select') as HTMLSelectElement
-    expect(filter.getAttribute('aria-label')).toBe('Show')
-    expect([...filter.options].map(o => o.textContent)).toEqual(['All', 'Documents', 'Files'])
-    expect(sr(el).querySelectorAll('.sidebar-controls button, .sidebar-controls select').length).toBe(4)
-    filter.value = 'files'
-    filter.dispatchEvent(new Event('change', { bubbles: true, composed: true }))
+    const view = await menu(el, '.view-menu')
+    expect([...view.shadowRoot!.querySelectorAll('[data-menu-item-id^="kind:"] .item-label')].map(o => o.textContent))
+      .toEqual(['All', 'Documents', 'Files'])
+    expect(view.shadowRoot!.querySelector('[data-menu-item-id="kind:all"]')!.getAttribute('aria-checked')).toBe('true')
+    await choose(el, '.view-menu', 'kind:files')
     expect(groups.at(-1)).toEqual({ grouping: { separateArtifacts: true, showFolders: true, kind: 'files' } })
     el.grouping = { separateArtifacts: true, showFolders: true, kind: 'files' }
     await el.updateComplete
     expect([...sr(el).querySelectorAll('[data-node-id]')].map(n => n.getAttribute('data-node-id'))).toEqual(['a1'])
+  })
+
+  it('offers every kind of new thing behind one labelled New control, each asking the host', async () => {
+    const actions: string[] = []
+    const escaped: string[] = []
+    const el = await mount(node => {
+      node.capabilities = { createDocument: true, createFolder: true, upload: true, sort: true }
+      node.addEventListener('mn-sidebar-action', event => actions.push((event as CustomEvent<MnSidebarActionDetail>).detail.action))
+    })
+    el.addEventListener('mn-select', () => escaped.push('select'))
+    const create = await menu(el, '.new-menu')
+    expect(create.shadowRoot!.querySelector('.trigger-label')!.textContent).toBe('New')
+    const ids = [...create.shadowRoot!.querySelectorAll<HTMLElement>('[data-menu-item-id]')].map(item => item.dataset.menuItemId!)
+    expect(ids).toEqual(['new-document', 'new-workflow', 'new-whiteboard', 'new-folder', 'upload'])
+    for (const id of ids) await choose(el, '.new-menu', id)
+    expect(actions).toEqual(ids)
+    expect(escaped).toEqual([])
+  })
+})
+
+describe('mn-sidebar-panel — an emptied section says why', () => {
+  const tags: readonly MnSidebarSection[] = [
+    { id: 'tags', label: 'Tags', icon: 'hash', emptyLabel: 'No tags in this graph', nodes: [{ id: 'tag:todo', label: 'todo', kind: 'tag' }] },
+  ]
+  const emptyText = (el: MnSidebarPanel) => sr(el).querySelector('[data-section-id="tags"] .empty')?.textContent?.trim()
+
+  it('says no tag matches the filter, not that the graph has none', async () => {
+    const el = await mount((node) => {
+      node.sections = tags
+      node.searchQuery = 'crab'
+    })
+    expect(emptyText(el)).toBe('No tags match “crab”')
+  })
+
+  it('keeps the section’s own words when it has no entries at all', async () => {
+    const el = await mount((node) => {
+      node.sections = [{ ...tags[0]!, nodes: [] }]
+      node.searchQuery = 'crab'
+    })
+    expect(emptyText(el)).toBe('No tags in this graph')
   })
 })

@@ -1294,6 +1294,14 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror > .tableWrapper {
       position: relative;
     }
+    /* Only while the whole document is empty: never on a blank line within one. */
+    .editor-mount .ProseMirror p.is-editor-empty:first-child::before {
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      pointer-events: none;
+      color: var(--mn-color-text-muted);
+    }
     .editor-mount .ProseMirror > p,
     .editor-mount .ProseMirror > h1,
     .editor-mount .ProseMirror > h2,

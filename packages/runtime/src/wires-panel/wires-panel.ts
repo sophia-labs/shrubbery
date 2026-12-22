@@ -1,4 +1,4 @@
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, getWirePredicateCategory, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type { WireBundle, WireSummary } from '../editor-services/index.js'
@@ -127,6 +127,7 @@ export class ShWiresPanel extends LitElement {
       width: 100%;
       height: 100%;
       min-height: 0;
+      flex: 1 1 auto;
       font-family: var(--mn-font-sans, system-ui, sans-serif);
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #17202a);
@@ -144,6 +145,19 @@ export class ShWiresPanel extends LitElement {
       border-bottom: 1px solid var(--mn-color-border-subtle, #e6e8eb);
       box-sizing: border-box;
       flex: 0 0 auto;
+    }
+
+    /* The open document, named once: every wire below starts or ends here. */
+    .subject {
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 8px 14px 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--mn-color-text-secondary, #394150);
+      font-family: var(--mn-font-serif, Georgia, serif);
+      font-size: var(--mn-text-sm, 0.875rem);
     }
 
     .header-actions {
@@ -305,26 +319,25 @@ export class ShWiresPanel extends LitElement {
     }
 
     .list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
+    /* A wire is a line or two of a list, not a card. */
     .wire-card {
-      display: grid;
-      border: 1px solid var(--mn-color-border-default, #d0d7de);
-      border-radius: var(--mn-radius-lg, 8px);
-      background: var(--mn-color-surface-warm, var(--mn-color-surface-raised, #f6f8fa));
-      padding: 10px;
-      box-sizing: border-box;
-      transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+      position: relative;
+      min-width: 0;
+      padding: 7px 6px;
+      border-radius: var(--mn-radius-default, 6px);
     }
 
-    .wire-card:hover {
-      border-color: var(--mn-color-border-accent, #6aa4ff);
+    .wire-card + .wire-card {
+      border-top: 1px solid var(--mn-color-border-subtle, #e6e8eb);
+    }
+
+    .wire-card:hover,
+    .wire-card:focus-within {
       background: var(--mn-color-surface-hover, #f1f5f9);
     }
 
@@ -332,63 +345,26 @@ export class ShWiresPanel extends LitElement {
       cursor: pointer;
     }
 
-    .wire-card.is-openable:focus-visible {
-      outline: 2px solid var(--mn-color-border-accent, #6aa4ff);
-      outline-offset: 2px;
-    }
-
-    .wire-endpoint {
-      min-width: 0;
-    }
-
-    .endpoint-title-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .flow-label {
-      flex: 0 0 auto;
-      color: var(--mn-color-text-muted, #697386);
-      font-size: var(--mn-text-2xs, 0.625rem);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .endpoint-title {
-      min-width: 0;
-      flex: 1 1 auto;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--mn-color-text-primary, #17202a);
-      font-size: var(--mn-text-sm, 0.875rem);
-      font-weight: 600;
-    }
-
     .relation-line {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       gap: 6px;
       min-width: 0;
-      margin: 6px 0;
+      font-size: var(--mn-text-xs, 0.75rem);
     }
 
     .predicate {
-      display: inline-flex;
-      align-items: center;
+      flex: 0 0 auto;
+      color: var(--mn-color-text-primary, #17202a);
+      font-weight: 650;
+    }
+
+    .relation-object {
       min-width: 0;
-      max-width: 100%;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--mn-color-surface-accent, #e8f0fe);
-      color: var(--mn-color-text-accent, #2557a7);
-      font-size: var(--mn-text-xs, 0.75rem);
-      font-weight: 600;
-      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--mn-color-text-muted, #697386);
     }
 
     .bi {
@@ -397,45 +373,65 @@ export class ShWiresPanel extends LitElement {
       font-size: var(--mn-text-2xs, 0.625rem);
     }
 
-    .snippet {
-      margin: 5px 0 0;
-      padding-left: 8px;
-      border-left: 2px solid var(--mn-color-border-default, #d0d7de);
+    /* The relation's family, as the wire picker names it: a word, always at the right of the relation. */
+    .category {
+      flex: 0 0 auto;
+      margin-left: auto;
+      color: var(--mn-color-text-muted, #697386);
+      font-size: var(--mn-text-2xs, 0.625rem);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .endpoint-title {
+      display: block;
+      max-width: 100%;
+      width: fit-content;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--mn-color-text-primary, #17202a);
+      font-family: var(--mn-font-serif, Georgia, serif);
+      font-size: var(--mn-text-sm, 0.875rem);
+    }
+
+    a.endpoint-title {
+      text-decoration: underline;
+      text-decoration-color: var(--mn-color-border-default, #d0d7de);
+      text-underline-offset: 2px;
+    }
+
+    a.endpoint-title:hover {
+      text-decoration-color: currentColor;
+    }
+
+    a.endpoint-title:focus-visible {
+      outline: 2px solid var(--mn-color-border-accent, #6aa4ff);
+      outline-offset: 2px;
+    }
+
+    .snippet,
+    .from {
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-xs, 0.75rem);
-      font-style: italic;
-      line-height: 1.4;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      quotes: "“" "”" "‘" "’";
+      line-height: 1.5;
     }
 
-    .snippet::before {
-      content: open-quote;
-    }
-
-    .snippet::after {
-      content: close-quote;
-    }
-
-    .snippet.local {
-      border-left-color: var(--mn-color-border-accent, #6aa4ff);
-    }
-
-    .snippet.missing {
-      opacity: 0.65;
-    }
-
+    /* Over the entry's lower right corner, so showing them moves nothing. Hidden by opacity: still in the tab order. */
     .actions {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
       display: flex;
       align-items: center;
-      justify-content: flex-end;
       gap: 2px;
-      flex: 0 0 auto;
+      border-radius: var(--mn-radius-default, 6px);
+      background: var(--mn-color-surface-base, #fff);
       opacity: 0;
-      visibility: hidden;
       pointer-events: none;
       transition: opacity 120ms ease;
     }
@@ -444,7 +440,6 @@ export class ShWiresPanel extends LitElement {
     .wire-card:focus-within .actions,
     .wire-card[data-expanded] .actions {
       opacity: 1;
-      visibility: visible;
       pointer-events: auto;
     }
 
@@ -460,10 +455,11 @@ export class ShWiresPanel extends LitElement {
 
     .context-inline {
       border-top: 1px solid var(--mn-color-border-subtle, #e6e8eb);
-      margin: 2px -10px -10px;
+      margin: 6px 0 36px;
       padding: 10px;
       background: var(--mn-color-surface-base, #fff);
-      border-radius: 0 0 8px 8px;
+      border-radius: var(--mn-radius-default, 6px);
+      cursor: default;
     }
 
     .context-loading,
@@ -539,9 +535,15 @@ export class ShWiresPanel extends LitElement {
 
     @media (max-width: 768px), (hover: none) {
       .actions {
+        position: static;
+        justify-content: flex-end;
+        background: transparent;
         opacity: 1;
-        visibility: visible;
         pointer-events: auto;
+      }
+
+      .context-inline {
+        margin-bottom: 0;
       }
 
       .icon-button,
@@ -646,10 +648,10 @@ export class ShWiresPanel extends LitElement {
     this.openWire(wire)
   }
 
-  private openWireFromKeyboard(event: KeyboardEvent, wire: WireSummary): void {
-    if (event.target !== event.currentTarget || !this.hasCapability('open')) return
-    if (event.key !== 'Enter' && event.key !== ' ') return
+  /** The other document's name is a link: a click and Enter both arrive here. */
+  private openWireFromLink(event: Event, wire: WireSummary): void {
     event.preventDefault()
+    event.stopPropagation()
     this.openWire(wire)
   }
 
@@ -861,31 +863,20 @@ export class ShWiresPanel extends LitElement {
     `
   }
 
-  private renderEndpoint(
-    label: 'here' | 'there',
-    title: string,
-    snippet: string | undefined,
-    blockId: string | undefined,
-    showTitle: boolean,
-    actions: TemplateResult | typeof nothing = nothing,
-  ): TemplateResult | typeof nothing {
-    const text = snippet?.trim() || ''
-    const isDocumentLevel = !blockId?.trim()
-    if (!showTitle && isDocumentLevel && !text && actions === nothing) return nothing
+  /** The end of a wire that is not the open document: its name, and one line of the passage it points at. */
+  private renderOtherEnd(wire: WireSummary): TemplateResult {
+    const self = Boolean(this.localDocumentId) && wire.otherDocumentId === this.localDocumentId
+    const title = self
+      ? t('This document')
+      : wire.otherTitle?.trim() || wire.otherDocumentId || wire.otherIri || ''
+    const passage = wire.otherSnippet?.trim() || ''
     return html`
-      <div class="wire-endpoint" data-wire-endpoint=${label}>
-        ${showTitle
-          ? html`<div class="endpoint-title-row">
-              <span class="flow-label">${t(label)}</span>
-              <strong class="endpoint-title" title=${title}>${title}</strong>
-              ${actions}
-            </div>`
-          : actions}
-        ${isDocumentLevel && !text
-          ? nothing
-          : html`<blockquote class="snippet ${label === 'here' ? 'local' : ''} ${text ? '' : 'missing'}">
-              ${text || (label === 'here' ? t('No here snippet yet') : t('No there snippet yet'))}
-            </blockquote>`}
+      <div class="wire-endpoint" data-wire-endpoint="there">
+        ${this.hasCapability('open')
+          ? html`<a class="endpoint-title" href="#" title=${title}
+              @click=${(event: Event) => this.openWireFromLink(event, wire)}>${title}</a>`
+          : html`<span class="endpoint-title" title=${title}>${title}</span>`}
+        ${passage ? [html`<p class="snippet" title=${passage}>${passage}</p>`] : []}
       </div>
     `
   }
@@ -966,44 +957,43 @@ export class ShWiresPanel extends LitElement {
   }
 
   private renderWire(wire: WireSummary, direction: 'outgoing' | 'incoming'): TemplateResult {
-    const localTitle = this.localDocumentTitle?.trim() || this.localDocumentId?.trim() || 'Current document'
-    const otherTitle = wire.otherTitle?.trim() || wire.otherDocumentId
     const incoming = direction === 'incoming'
-    const firstLabel = incoming ? 'there' : 'here'
-    const firstTitle = incoming ? otherTitle : localTitle
-    const firstSnippet = incoming ? wire.otherSnippet : wire.localSnippet
-    const firstBlockId = incoming ? wire.otherBlockId : wire.localBlockId
-    const secondLabel = incoming ? 'here' : 'there'
-    const secondTitle = incoming ? localTitle : otherTitle
-    const secondSnippet = incoming ? wire.localSnippet : wire.otherSnippet
-    const secondBlockId = incoming ? wire.localBlockId : wire.otherBlockId
-    const showSecondTitle = !this.localDocumentId || wire.otherDocumentId !== this.localDocumentId
     const expanded = this.expandedWireId === wire.id
-    const canOpen = this.hasCapability('open')
-    const actions = this.renderWireActions(wire, direction, expanded)
+    const category = getWirePredicateCategory(wire.predicate)
+    // The open document is named at the head of the panel. Here it is named again only by a passage, and only when
+    // the wire starts or ends at a particular block of it.
+    const atBlock = Boolean(wire.localBlockId?.trim())
+    const passage = atBlock ? wire.localSnippet?.trim() || '' : ''
+    const local = atBlock
+      ? passage ? `“${passage}”` : t('a block in this document')
+      : t('this document')
+    // Each optional part is left out of a list, not bound as `nothing` between the others.
+    const relationParts = [html`<span class="predicate" title=${wire.predicate}>${wire.predicateLabel}</span>`]
+    if (incoming) relationParts.push(html`<span class="relation-object" data-wire-endpoint="here" title=${local}>${local}</span>`)
+    if (wire.bidirectional) relationParts.push(html`<span class="bi">↔ bidirectional</span>`)
+    if (category) relationParts.push(html`<span class="category">${localizeLabel(category)}</span>`)
+    const relation = html`<div class="relation-line">${relationParts}</div>`
+    const lines = incoming ? [this.renderOtherEnd(wire), relation] : [relation, this.renderOtherEnd(wire)]
+    if (!incoming && atBlock) {
+      lines.unshift(html`<p class="from" data-wire-endpoint="here" title=${local}>${t('from')} ${local}</p>`)
+    }
     return html`
       <li
-        class="wire-card ${canOpen ? 'is-openable' : ''}"
+        class="wire-card ${this.hasCapability('open') ? 'is-openable' : ''}"
         data-wire-panel-item
         data-wire-id=${wire.id}
         data-wire-direction=${direction}
-        ?data-wire-panel-open=${canOpen}
+        ?data-wire-panel-open=${this.hasCapability('open')}
         ?data-expanded=${expanded}
-        role=${canOpen ? 'link' : nothing}
-        tabindex=${canOpen ? '0' : nothing}
-        aria-label=${canOpen ? `Open connected document ${otherTitle}` : nothing}
         @click=${(event: MouseEvent) => this.openWireFromCard(event, wire)}
-        @keydown=${(event: KeyboardEvent) => this.openWireFromKeyboard(event, wire)}
         @mouseenter=${() => this.highlightWire(wire)}
         @mouseleave=${() => this.clearHighlight()}
+        @focusin=${() => this.highlightWire(wire)}
+        @focusout=${() => this.clearHighlight()}
       >
-        ${this.renderEndpoint(firstLabel, firstTitle, firstSnippet, firstBlockId, true, actions)}
-        <div class="relation-line">
-          <span class="predicate" title=${wire.predicate}>${wire.predicateLabel}</span>
-          ${wire.bidirectional ? html`<span class="bi">↔ bidirectional</span>` : nothing}
-        </div>
-        ${this.renderEndpoint(secondLabel, secondTitle, secondSnippet, secondBlockId, showSecondTitle)}
+        ${lines}
         ${expanded ? this.renderContext(wire) : nothing}
+        ${this.renderWireActions(wire, direction, expanded)}
       </li>
     `
   }
@@ -1040,6 +1030,7 @@ export class ShWiresPanel extends LitElement {
   override render(): TemplateResult {
     const total = this.outgoingWires.length + this.incomingWires.length
     const ready = this.status === 'ready'
+    const subject = this.localDocumentTitle?.trim() || this.localDocumentId?.trim() || ''
     return html`
       <div class="header">
         <div class="title">
@@ -1079,6 +1070,7 @@ export class ShWiresPanel extends LitElement {
             : nothing}
         </div>
       </div>
+      <p class="subject" ?hidden=${!(ready && total > 0 && subject)} title=${subject}>${subject}</p>
       <div class="body" aria-live="polite">
         ${this.status === 'loading'
           ? html`<div class="state loading" data-wire-panel-state="loading" role="status">

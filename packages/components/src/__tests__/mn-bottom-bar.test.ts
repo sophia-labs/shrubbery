@@ -38,117 +38,16 @@ describe('mn-bottom-bar — real custom element', () => {
     expect(sr(el).querySelector('.right-section')).not.toBeNull()
   })
 
-  it('LEFT panel-mode toggles render; files active by default', async () => {
-    const el = await mount()
-    const toggles = Array.from(
-      sr(el).querySelector('.left-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    // The caption lives in a .toggle-label span (the sibling .toggle-icon glyph
-    // is hidden in Garden and shown icon-only in Emporium); the label text stays
-    // in the DOM for a11y regardless of skin.
-    expect(
-      toggles.map(t => t.querySelector('.toggle-label')!.textContent!.trim()),
-    ).toEqual(['Files', 'Graph', 'Outline'])
-    expect(toggles[0].classList.contains('active')).toBe(true)
-    expect(toggles[0].getAttribute('aria-pressed')).toBe('true')
-    expect(toggles[1].getAttribute('aria-pressed')).toBe('false')
-    expect(toggles[2].getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it('leftPanelMode prop drives the active left toggle (controlled, no store)', async () => {
-    const el = await mount(e => { e.leftPanelMode = 'graph' })
-    const toggles = Array.from(
-      sr(el).querySelector('.left-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(toggles[0].getAttribute('aria-pressed')).toBe('false')
-    expect(toggles[1].getAttribute('aria-pressed')).toBe('true')
-    expect(toggles[1].classList.contains('active')).toBe(true)
-    expect(toggles[2].getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it('leftPanelMode="outline" drives the active left toggle', async () => {
-    const el = await mount(e => { e.leftPanelMode = 'outline' })
-    const toggles = Array.from(
-      sr(el).querySelector('.left-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(toggles[2].getAttribute('aria-pressed')).toBe('true')
-    expect(toggles[2].classList.contains('active')).toBe(true)
-  })
-
-  it('clicking a left mode emits mn-left-mode-change (does NOT self-mutate)', async () => {
-    const el = await mount()
-    let detail: { mode: string } | null = null
-    el.addEventListener('mn-left-mode-change', e => { detail = (e as CustomEvent).detail })
-    const graph = sr(el).querySelector('.left-section')!.querySelectorAll('.toggle-btn')[1] as HTMLButtonElement
-    graph.click()
-    expect(detail).toEqual({ mode: 'graph' })
-    expect(el.leftPanelMode).toBe('files') // controlled: shell owns the state
-  })
-
-  it('clicking the outline toggle emits mn-left-mode-change with mode "outline"', async () => {
-    const el = await mount()
-    let detail: { mode: string } | null = null
-    el.addEventListener('mn-left-mode-change', e => { detail = (e as CustomEvent).detail })
-    const outline = sr(el).querySelector('.left-section')!.querySelectorAll('.toggle-btn')[2] as HTMLButtonElement
-    outline.click()
-    expect(detail).toEqual({ mode: 'outline' })
-  })
-
-  it('RIGHT panel toggles render; chat (Sophia) active by default', async () => {
-    const el = await mount()
-    const toggles = Array.from(
-      sr(el).querySelector('.right-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(
-      toggles.map(t => t.querySelector('.toggle-label')!.textContent!.trim()),
-    ).toEqual(['Sophia', 'Comments', 'Wires', 'Graph'])
-    expect(toggles[0].classList.contains('active')).toBe(true) // 'chat' in default panels
-    expect(toggles[1].classList.contains('active')).toBe(false)
-    expect(toggles[3].classList.contains('active')).toBe(false)
-  })
-
-  it('drops the Sophia toggle where the deployment has no chat (a self-host)', async () => {
-    const el = await mount(e => { e.chatAvailable = false; e.panel = 'comments' })
-    const toggles = Array.from(
-      sr(el).querySelector('.right-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(
-      toggles.map(t => t.querySelector('.toggle-label')!.textContent!.trim()),
-    ).toEqual(['Comments', 'Wires', 'Graph'])
-    expect(toggles[0].classList.contains('active')).toBe(true)
-  })
-
-  it('the compatibility panels prop projects to one active right toggle', async () => {
-    const el = await mount(e => { e.panels = ['comments', 'wires'] })
-    const toggles = Array.from(
-      sr(el).querySelector('.right-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(toggles[0].getAttribute('aria-pressed')).toBe('false') // chat closed
-    expect(toggles[1].getAttribute('aria-pressed')).toBe('false') // comments replaced
-    expect(toggles[2].getAttribute('aria-pressed')).toBe('true')  // most recent selection
-    expect(toggles[3].getAttribute('aria-pressed')).toBe('false')
-    expect(toggles.filter(toggle => toggle.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
-  })
-
-  it('the scalar panel prop controls the selected right toggle', async () => {
-    const el = await mount(e => { e.panel = 'comments' })
-    const toggles = Array.from(
-      sr(el).querySelector('.right-section')!.querySelectorAll('.toggle-btn'),
-    ) as HTMLButtonElement[]
-    expect(toggles[0].getAttribute('aria-pressed')).toBe('false')
-    expect(toggles[1].getAttribute('aria-pressed')).toBe('true')
-    expect(toggles[2].getAttribute('aria-pressed')).toBe('false')
-    expect(toggles[3].getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it('clicking a right panel toggle emits mn-panel-toggle with the panel id', async () => {
-    const el = await mount()
-    const seen: string[] = []
-    el.addEventListener('mn-panel-toggle', e => { seen.push((e as CustomEvent).detail.panel) })
-    const toggles = sr(el).querySelector('.right-section')!.querySelectorAll('.toggle-btn')
-    ;(toggles[1] as HTMLButtonElement).click() // comments
-    ;(toggles[2] as HTMLButtonElement).click() // wires
-    expect(seen).toEqual(['comments', 'wires'])
+  it('carries status only: no pane switches, even with every area bound', async () => {
+    const el = await mount(e => {
+      e.itemCount = 14
+      e.documentStats = { words: 282, characters: 1800 }
+      e.syncState = 'synced'
+      e.sourceStatus = { badges: [] }
+    })
+    expect(sr(el).querySelectorAll('.toggle-btn, [aria-pressed], [role="tab"]').length).toBe(0)
+    expect(Array.from(sr(el).querySelectorAll('button'), b => b.textContent!.replace(/\s+/g, ' ').trim()))
+      .toEqual(['✓Local copy', '×'])
   })
 
   it('the three data areas are INERT slots — empty, no faked counts/stats/presence', async () => {
@@ -554,12 +453,6 @@ describe('mn-bottom-bar — real custom element', () => {
     expect(sr(el).querySelector('.runtime-pill')?.textContent).toBe('hosted')
     expect(sr(el).querySelector('[data-mirror-announcement]')?.getAttribute('aria-live')).toBe('polite')
     expect(sr(el).querySelector('[data-live-status]')?.getAttribute('aria-live')).toBe('off')
-    expect(sr(el).querySelectorAll('.left-section .toggle-btn')).toHaveLength(3)
-    const panels: string[] = []
-    el.addEventListener('mn-panel-toggle', event => panels.push((event as CustomEvent).detail.panel))
-    for (const button of sr(el).querySelectorAll<HTMLButtonElement>('.right-section .toggle-btn')) button.click()
-    expect(panels).toEqual(['chat', 'comments', 'wires', 'graph'])
-    expect(el.panel).toBeUndefined()
     const exports: unknown[] = []
     el.addEventListener('mn-document-export', event => exports.push(event))
     sr(el).querySelector<HTMLButtonElement>('.export-btn')!.click()

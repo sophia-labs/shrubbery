@@ -1029,6 +1029,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .inline-job .row-description {
       margin-top: var(--mn-space-1, 4px);
+      /* A plain sentence, then the exact value on its own line. */
+      white-space: pre-line;
+      overflow-wrap: anywhere;
     }
 
     .endpoint-list {
@@ -1160,6 +1163,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       line-height: 1.45;
       overflow-wrap: anywhere;
+      white-space: pre-line;
     }
 
     .local-ai-status-mark {
@@ -2622,8 +2626,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
   private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string } {
     if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy' }
-    if (actionId === 'export-graph') return { eyebrow: 'Portable archive', icon: 'download' }
-    if (actionId === 'import-graph') return { eyebrow: 'Restore elsewhere', icon: 'upload' }
+    if (actionId === 'export-graph') return { eyebrow: 'For other tools', icon: 'download' }
+    if (actionId === 'import-graph') return { eyebrow: 'From a graph archive', icon: 'upload' }
     return { eyebrow: 'Graph operation', icon: 'database' }
   }
 
@@ -2632,8 +2636,6 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     return this._renderSectionFrame(section, [
       html`<section class="context-card" aria-label=${t('Graph context')}>
         <div class="card-eyebrow">${t('Current graph')}</div>
-        <h3 class="card-heading"><span class="card-icon">${icon('database', { size: 18 })}</span>${t('Graph context')}</h3>
-        ${trimmed(section.description) ? html`<p class="card-copy">${localizeLabel(section.description)}</p>` : nothing}
         ${[this._renderMetrics(section.metrics), this._renderInlineJobs(section.jobs)]}
       </section>`,
       actions.length ? html`<div class="card-grid" data-columns="3" aria-label=${t('Graph operations')}>
@@ -2695,7 +2697,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         'history',
         'history',
         'No restore points yet',
-        'Create a restore point to mark a safe return point before a risky graph change.',
+        'Create a restore point before a risky change to this graph.',
       ),
       this._renderNotes(section.notes),
       this._renderToggles(section.toggles),
@@ -2797,8 +2799,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     return html`
       <section class="local-ai-group" aria-labelledby="local-ai-overview-title">
         <div class="local-ai-group-header">
-          <h3 class="local-ai-group-title" id="local-ai-overview-title">${t('Runtime at a glance')}</h3>
-          <p class="local-ai-group-caption">${t('Live cell state')}</p>
+          <h3 class="local-ai-group-title" id="local-ai-overview-title">${t('localAi.overview')}</h3>
         </div>
         <div class="local-ai-ledger">
           ${metrics.map(metric => html`
@@ -3011,8 +3012,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       this._renderMetrics(section.metrics),
       this._renderToggles(
         section.toggles,
-        'Workspace chrome',
-        'Choose what the shell shows around your documents.',
+        'Panels',
       ),
       this._renderSelects(section.selects, 'Workspace options'),
       this._renderNotes(section.notes),

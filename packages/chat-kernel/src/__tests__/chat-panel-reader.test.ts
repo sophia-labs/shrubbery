@@ -349,8 +349,9 @@ describe('<sh-chat-panel> the pieces the imported reader leans on', () => {
     el.messages = [assistant()]
     await el.updateComplete
     expect(labels(el, '.header-actions-wide .icon-button')).toEqual([
-      'Save chat to Garden', 'Refresh messages', 'Stop generating', 'Expand conversation',
+      'Save chat to Garden', 'Refresh messages', 'Expand conversation',
     ])
+    expect(el.querySelector('.composer [aria-label="Stop generating"]')).not.toBeNull()
 
     el.headerActions = ['refresh', 'popout']
     await el.updateComplete
@@ -362,6 +363,7 @@ describe('<sh-chat-panel> the pieces the imported reader leans on', () => {
     // Nothing left to draw: no empty cluster, no menu trigger that opens onto nothing.
     expect(el.querySelector('.header-right')).toBeNull()
     expect(el.querySelector('.compact-actions-trigger')).toBeNull()
+    expect(el.querySelector('.composer [aria-label="Stop generating"]')).toBeNull()
   })
 
   it('tells assistive technology whether a tool card or a reasoning block is open', async () => {

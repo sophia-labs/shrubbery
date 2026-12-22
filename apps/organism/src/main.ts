@@ -93,7 +93,7 @@ import { ensureActiveChatSession } from './cell/active-chat-session.js'
 import { perfCount, perfSpan } from './cell/perf-marks.js'
 import { projectDocumentStats } from './cell/chrome-controller.js'
 import { createStructureRefresher } from './cell/structure-refresh.js'
-import { chatContextRefs, makeChatArtifactPreviewPort, snapshotBefore, workspaceRoleOf } from './cell/chat-workspace.js'
+import { chatContextRefs, historyStandpoint, makeChatArtifactPreviewPort, workspaceRoleOf } from './cell/chat-workspace.js'
 import {
   callToolFromToolsCall,
   saveConversationToGarden,
@@ -312,7 +312,7 @@ import {
   type WbSidebarNode,
   type WbTarget,
 } from '@shrubbery/runtime'
-import { EDITOR_SHORTCUTS, MNEMO_NS, normalizeWirePredicateUri, PREDICATE_GROUPS } from '@shrubbery/nucleus'
+import { MNEMO_NS, normalizeWirePredicateUri, PREDICATE_GROUPS } from '@shrubbery/nucleus'
 import {
   CommandRegistryImpl,
   DEFAULT_RIGHT_PANEL as SHELL_DEFAULT_RIGHT_PANEL,
@@ -411,6 +411,8 @@ import {
   renderCellErrorPanel,
 } from './cell/default-workspace-ui.js'
 import { WorkspaceFragmentsController } from './cell/workspace-fragments.js'
+import { folderPathOf, type PaneFolder } from './cell/pane-folder-path.js'
+import { installZenExit } from './cell/zen-exit.js'
 import { createSourceObjectService } from './cell/source-object-runtime.js'
 import {
   decorateSidebarSectionsWithSourceState,
@@ -466,8 +468,9 @@ import {
 } from './cell/panel-layout-state.js'
 import { FilePaneController } from './cell/file-pane-controller.js'
 import { FilesClient } from './cell/files-contract.js'
-import { FilesShell, INFO_SHORTCUT } from './cell/files-shell.js'
+import { FilesShell } from './cell/files-shell.js'
 import { mountPlaceNotice, type PlaceNotice } from './cell/place-notice.js'
+import { mountFailureNotice, NOTHING_CHANGED, type FailureNotice, type FailureReport } from './cell/failure-report.js'
 import { filesMenuPresenter } from './cell/files-menu.js'
 import { PHONE_BREAKPOINT_QUERY } from './cell/phone-breakpoint.js'
 import { FILES_SECTION_ACTION, FilesDiscovery, filesSidebarSections, parseEvidenceLink } from './cell/files-route.js'
@@ -475,6 +478,14 @@ import {
   handleLandmarkCycleShortcut,
   handleRegistryDocumentShortcut,
 } from './cell/keyboard-shortcuts.js'
+import { objectMenuEntries } from './cell/object-menu.js'
+import {
+  COMMAND_SHORTCUTS,
+  OPEN_ROW_SHORTCUT,
+  shortcutHelpRows,
+  shouldOpenDocumentSwitcher,
+  shouldOpenShortcutsDialog,
+} from './cell/shell-shortcuts.js'
 import {
   loadSidebarRows,
   loadSidebarTags,
@@ -507,6 +518,8 @@ import {
   documentSwitcherDocumentsFromSidebar,
   documentSwitcherOfflineSemanticItems,
   documentSwitcherItems,
+  documentSwitcherMethod,
+  groupDocumentSwitcherResults,
   documentSwitcherSalienceNudgesFromRows,
   documentSwitcherSalienceSparql,
   loadDocumentSwitcherBlocks,
@@ -1072,9 +1085,21 @@ function ok(msg: string): void {
   statusEl.className = 'ok'
   statusEl.textContent = msg
 }
-function err(msg: string): void {
+/** The `#status` log line only. For a failure that another visible surface already states; otherwise use `report`. */
+function logFailure(line: string): void {
   statusEl.className = 'err'
-  statusEl.textContent = msg
+  statusEl.textContent = line
+}
+let failureNotice: FailureNotice | null = null
+/** A failure the person must see: what happened, whether their work is safe, what to do, and the exact error. */
+function report(failure: FailureReport): void {
+  failureNotice ??= mountFailureNotice(document.body, logFailure)
+  failureNotice.report(failure)
+}
+const LIVE_READ_FAILED = "Couldn't refresh from your workspace."
+/** 'delete folder error' → "Couldn't delete the folder." */
+function fileMutationFailure(errorLabel: string): string {
+  return `Couldn't ${errorLabel.replace(/ error$/, '').replace(' ', ' the ')}.`
 }
 
 function makeEditorImageInserter(contract: OrganismCellContract, graphId: string): EditorImageInserter {
@@ -1086,7 +1111,7 @@ function makeEditorImageInserter(contract: OrganismCellContract, graphId: string
       ok(`uploaded image "${file.name}"`)
       return attrs
     } catch (e) {
-      err(`image upload error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: `Couldn't add the image "${file.name}".`, work: { safe: "Your page was not changed." }, next: "Try adding it again.", error: e, log: 'image upload error' })
       return null
     }
   }
@@ -1340,6 +1365,7 @@ let graphNodeHistoryIndex = -1
  * editor-host). It lasts for this window only.
  */
 let zenMode = false
+let removeZenExit: (() => void) | null = null
 let currentPanelLayout: OrganismPanelLayoutState = readPanelLayoutState(
   panelLayoutStorage,
   panelLayoutStorageKey(currentApp),
@@ -1453,9 +1479,9 @@ async function runMobileFileMutation(
     }
     const result = await mobileFileMutationFlow.run(intent)
     if (result.state === 'success') ok(successLog)
-    else err(`${errorLabel}:\n${mobileFileMutationMessage(result, 'Garden could not complete the operation.')}`)
+    else report({ what: fileMutationFailure(errorLabel), work: 'not-known', next: 'Check the sidebar before you try again.', error: mobileFileMutationMessage(result, 'Garden could not complete the operation.'), log: errorLabel })
   } catch (error) {
-    err(`${errorLabel}:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: fileMutationFailure(errorLabel), work: 'not-known', next: 'Check the sidebar before you try again.', error, log: errorLabel })
   }
 }
 
@@ -1470,10 +1496,13 @@ async function recoverMobileFileOperation(detail: {
   if (result.state === 'success') {
     ok(mobileFileMutationMessage(result, 'The current files now confirm the operation.'))
   } else if (result.state !== 'pending') {
-    err(`file operation ${detail.action}:\n${mobileFileMutationMessage(
-      result,
-      'Garden still could not confirm the operation.',
-    )}`)
+    report({
+      what: "Couldn't confirm that file change.",
+      work: 'not-known',
+      next: 'Check the sidebar before you try again.',
+      error: mobileFileMutationMessage(result, 'Garden still could not confirm the operation.'),
+      log: `file operation ${detail.action}`,
+    })
   }
 }
 
@@ -1748,7 +1777,7 @@ function openWhiteboardLink(graphId: string, link: string): boolean {
       return true
     case 'artifact':
       if (route.graphId !== currentGraphId) {
-        err('that file is in another graph: open that graph first')
+        report({ what: "Couldn't open that file from here.", work: NOTHING_CHANGED, next: "Open the graph that holds it, then open the file.", error: 'that file is in another graph: open that graph first' })
         return true
       }
       openArtifactFromSidebar(route.artifactId, sidebarNodeById(route.artifactId))
@@ -2623,7 +2652,7 @@ function learnBeing(graphId: string, agentIri: string): Promise<BeingRef | null>
 async function openBeingPage(graphId: string, agentIri: string): Promise<void> {
   const ref = await learnBeing(graphId, agentIri)
   if (!ref?.documentId || !ref.stepId) {
-    err('this being has no post in a workflow this workspace knows')
+    report({ what: "Couldn't open that page.", work: NOTHING_CHANGED, next: "Open the workflow it belongs to from the sidebar.", error: 'this being has no post in a workflow this workspace knows' })
     return
   }
   leaveObjectPage()
@@ -2785,7 +2814,7 @@ function documentChoices(): ChoiceItem[] {
 async function embedObjectInDocument(target: { readonly iri: string; readonly graphId?: string | null; readonly label: string; readonly classLabel: string }): Promise<void> {
   const caller = store?.contract.rawMcp
   if (!caller) {
-    err('embedding needs a live cell')
+    report({ what: "Couldn't embed that.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'embedding needs a live cell' })
     return
   }
   const graphId = target.graphId ?? currentGraphId
@@ -2807,7 +2836,7 @@ async function embedObjectInDocument(target: { readonly iri: string; readonly gr
     ok(`embedded ${target.classLabel.toLowerCase()} "${target.label}" in ${title}`)
     if (currentObjectPage?.iri === target.iri) void loadObjectPage(currentObjectPage)
   } catch (error) {
-    err(`could not embed it in ${title}: ${error instanceof Error ? error.message : String(error)}`)
+    report({ what: `Couldn't confirm that it was embedded in ${title}.`, work: 'not-known', next: "Open the document and look before you try again.", error: error, log: `could not embed it in ${title}` })
   }
 }
 
@@ -3054,12 +3083,13 @@ async function syncCurrentExcalidrawRuntime(): Promise<void> {
   }))
   void currentExcalidrawRuntime.ready.catch((error) => {
     if (currentExcalidrawHost === canvas) {
-      err(`Excalidraw scene failed:\n${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "The whiteboard didn't load.", work: 'not-known', next: "Close the whiteboard and open it again before you draw.", error: error, log: 'Excalidraw scene failed' })
     }
   })
 }
 
 type CurrentDocHistorySurface = {
+  readonly beforeMissing?: boolean
   readonly graphId: string
   readonly documentId: string
   readonly status: DocHistoryStatus
@@ -3613,6 +3643,17 @@ function localCommentAuthor(): Pick<DocumentCommentData, 'author' | 'authorId'> 
   }
 }
 
+/** The principals that are this browser's own credential, as gardend records them in a comment's `authorId`. */
+function viewerPrincipals(): readonly string[] {
+  const visitor = activeVisitor()
+  if (visitor) return visitor.fence ? [visitor.fence.account] : []
+  const hosted = hostedSelf()
+  if (hosted) return [hosted, `user:${hosted}`]
+  // A self-host behind Access signs as the email; otherwise the browser holds the owner's key.
+  const email = activeSelfHostSession()?.email
+  return [email || 'owner']
+}
+
 function ensureCommentsPanelVisible(): void {
   if (currentRightPanel === 'comments') return
   transitionRightPanel('comments')
@@ -3620,7 +3661,7 @@ function ensureCommentsPanelVisible(): void {
 
 function installCommentsSource(provider: ProviderHandle): void {
   teardownCommentsSource()
-  currentCommentsSource = createDocumentCommentsSource(provider.doc)
+  currentCommentsSource = createDocumentCommentsSource(provider.doc, { viewerIds: viewerPrincipals })
   stopCommentsSubscription = currentCommentsSource.subscribe((comments) => {
     if (currentHoveredCommentId && !comments.some((comment) => comment.id === currentHoveredCommentId)) {
       currentHoveredCommentId = null
@@ -3745,7 +3786,7 @@ function placeReaderCommentsInText(documentId: string, entries: readonly {
       })),
     },
   }).catch((error: unknown) => {
-    err(`reader comments kept as made (not marked in the text): ${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't mark your reader comments in the text.", work: { safe: "Your comments are kept as you made them." }, next: "Nothing more is needed to keep them.", error: error, log: 'reader comments kept as made (not marked in the text)' })
   })
 }
 
@@ -4086,7 +4127,7 @@ function handleArtifactDownload(detail: ArtifactViewIntentDetail): void {
   const surface = currentArtifactSurface
   if (!surface || detail.graphId !== surface.graphId || detail.artifactId !== surface.artifactId) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
   const activeStore = store
@@ -4104,7 +4145,7 @@ function handleArtifactDownload(detail: ArtifactViewIntentDetail): void {
       ok(`downloaded artifact "${surface.title || surface.artifactId}"`)
     })
     .catch((e) => {
-      err(`artifact download error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'artifact download error' })
     })
 }
 
@@ -4123,7 +4164,7 @@ function handleArtifactEditOpen(detail: ArtifactViewIntentDetail): void {
   const surface = currentArtifactSurfaceForIntent(detail)
   if (!surface) return
   if (artifactSurfaceKind(surface) !== 'image' || surface.status !== 'ready' || !surface.previewUrl) {
-    err(`artifact "${surface.title || surface.artifactId}" is not ready for image editing.`)
+    report({ what: "That image isn't ready to edit.", work: NOTHING_CHANGED, next: "Wait for the preview to load, then open the editor again.", error: `artifact "${surface.title || surface.artifactId}" is not ready for image editing.` })
     return
   }
   currentArtifactSurface = {
@@ -4200,7 +4241,7 @@ async function handleArtifactEditorSave(detail: ArtifactEditorSaveDetail): Promi
       }
       rerenderCurrentSource()
     }
-    err(`artifact revision save error:\n${message}`)
+    report({ what: "Couldn't confirm that your image edit was saved.", work: 'not-known', next: "Keep the editor open and look at the version list before you save again.", error: message, log: 'artifact revision save error' })
   }
 }
 
@@ -4284,7 +4325,7 @@ async function handleArtifactEditorGenerate(detail: ArtifactEditorGenerateDetail
       }
       rerenderCurrentSource()
     }
-    err(`artifact image generation error:\n${errorMessage}`)
+    report({ what: "Couldn't generate the image.", work: { safe: "Your original image was not changed." }, next: "Try again, or change the prompt.", error: errorMessage, log: 'artifact image generation error' })
   } finally {
     if (artifactImageGenerationAbort === abort) artifactImageGenerationAbort = null
   }
@@ -4520,7 +4561,7 @@ async function handleArtifactHistoryRestore(detail: ArtifactHistoryRevisionDetai
       }
       rerenderCurrentSource()
     }
-    err(`artifact restore error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't restore that file version.", work: 'not-known', next: "Open the file and check which version you have before you try again.", error: e, log: 'artifact restore error' })
   }
 }
 
@@ -4662,7 +4703,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
         .map((entry) => normalizeDocumentSnapshot(entry, graphId, documentId))
         .filter((snapshot): snapshot is DocHistorySnapshot => snapshot !== null)
       // A chat change link stands at the version before its turn (no undo button: History is the way back).
-      const olderId = snapshotBefore(snapshots, standBefore) ?? snapshots[0]?.id ?? ''
+      const { olderId, beforeMissing } = historyStandpoint(snapshots, standBefore)
       currentDocHistorySurface = {
         graphId,
         documentId,
@@ -4671,6 +4712,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
         snapshots,
         totalCount: typeof count.count === 'number' ? count.count : snapshots.length,
         olderId,
+        beforeMissing,
         newerId: 'live',
         focusedSide: 'older',
         olderText: '',
@@ -4712,7 +4754,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
 
 function openDocHistory(documentId = openDocId, origin = 'document history', standBefore?: number): void {
   if (!documentId) {
-    err('open a document before opening version history.')
+    report({ what: "Couldn't open version history.", work: NOTHING_CHANGED, next: "Open a document first.", error: 'open a document before opening version history.' })
     return
   }
   if (documentId !== openDocId) {
@@ -4761,7 +4803,7 @@ function handleDocHistorySaveCurrent(): void {
       ok(`saved snapshot for ${surface.documentId}`)
       loadDocHistorySurface(surface.graphId, surface.documentId)
     })
-    .catch((e) => err(`save snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
+    .catch((e) => report({ what: "Couldn't save this version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'save snapshot error' }))
 }
 
 function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
@@ -4785,7 +4827,7 @@ function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
       ok(`bookmarked snapshot ${detail.snapshotId}`)
       loadDocHistorySurface(surface.graphId, surface.documentId)
     })
-    .catch((e) => err(`bookmark snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
+    .catch((e) => report({ what: "Couldn't bookmark that version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'bookmark snapshot error' }))
 }
 
 function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
@@ -4810,7 +4852,7 @@ function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
         ok(`deleted snapshot ${detail.snapshotId}`)
         loadDocHistorySurface(surface.graphId, surface.documentId)
       })
-      .catch((e) => err(`delete snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
+      .catch((e) => report({ what: "Couldn't delete that saved version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'delete snapshot error' }))
   })
 }
 
@@ -4862,7 +4904,7 @@ function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
       .catch((e) => {
         const after = currentDocHistorySurface
         if (after) currentDocHistorySurface = { ...after, restoreBusy: false }
-        err(`restore snapshot error:\n${e instanceof Error ? e.message : String(e)}`)
+        report({ what: "Couldn't restore that version.", work: 'not-known', next: "Read the document before you edit it further.", error: e, log: 'restore snapshot error' })
         rerenderCurrentSource()
       })
   })
@@ -4949,7 +4991,7 @@ async function refreshTagLens(rawName: string): Promise<void> {
       error: e instanceof Error ? e.message : String(e),
     }
     rerenderCurrentSource()
-    err(`tag lens read error for #${name}:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: `Couldn't read the blocks tagged #${name}.`, work: NOTHING_CHANGED, next: "Select the tag again.", error: e, log: `tag lens read error for #${name}` })
   }
 }
 
@@ -4957,7 +4999,7 @@ function handleTagIntent(rawName: string, origin: string): void {
   const name = normalizeTagName(rawName)
   if (!name) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err(`${origin}: open a CELL_LIVE source before selecting #${name}`)
+    report({ what: `Couldn't open the tag #${name}.`, work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then select the tag again.", error: `${origin}: open a CELL_LIVE source before selecting #${name}` })
     return
   }
   switchToTagLens(name)
@@ -4974,7 +5016,7 @@ function openZoteroSourceFromArtifact(
   const key = zoteroKey.trim()
   const sourceArtifactId = artifactId.trim() || artifactIdFromZoteroKey(key)
   if (!sourceArtifactId || !key) {
-    err(`${origin}: Zotero source requires an artifact id or key.`)
+    report({ what: "Couldn't open that Zotero source.", work: NOTHING_CHANGED, next: "Open it from the sidebar.", error: `${origin}: Zotero source requires an artifact id or key.` })
     return
   }
   clearTagLensState()
@@ -5072,7 +5114,7 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
       error: e instanceof Error ? e.message : String(e),
     }
     rerenderCurrentSource()
-    err(`Zotero source read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read that Zotero source.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'Zotero source read error' })
   }
 }
 
@@ -5086,7 +5128,7 @@ async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Pro
   try {
     await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
   } catch (e) {
-    err(`Zotero source materialize error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't finish adding the Zotero source.", work: 'not-known', next: "Check the sidebar before you try again.", error: e, log: 'Zotero source materialize error' })
   }
   handleTagIntent(detail.normalizedTag || detail.tag, 'Zotero source tag')
 }
@@ -5128,7 +5170,7 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
     schedulePendingZoteroPromotionDrain()
     ok(`queued Zotero annotation ${detail.annotationKey} for ${targetDocumentId}`)
   } catch (e) {
-    err(`Zotero annotation promotion error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't finish copying the annotation to your daily note.", work: 'not-known', next: "Open today's note and look before you try again.", error: e, log: 'Zotero annotation promotion error' })
   }
 }
 
@@ -5206,7 +5248,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
           predicate: QUOTES_FROM_PREDICATE,
         })
       } catch (e) {
-        err(`Zotero grounding wire error:\n${e instanceof Error ? e.message : String(e)}`)
+        report({ what: "Couldn't link the annotation to its source.", work: { safe: "The annotation text is in your note." }, next: "Add the link by hand if you need it.", error: e, log: 'Zotero grounding wire error' })
       }
     }
     ok(`promoted Zotero annotation ${promotion.annotationKey} into ${documentId}`)
@@ -5296,7 +5338,7 @@ async function refreshDailyNotes(): Promise<void> {
   } catch (e) {
     if (requestId !== latestDailyNotesRequest || graphId !== currentGraphId || sourceSelect.value !== 'CELL_LIVE') return
     currentDailyNotes = []
-    err(`daily-note projection read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read your daily notes.", work: NOTHING_CHANGED, next: "Reload to try again.", error: e, log: 'daily-note projection read error' })
   }
 }
 
@@ -5318,7 +5360,7 @@ function openDailyNotePopover(anchor: HTMLElement): void {
 async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
   const dateKey = rawDateKey.trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-    err(`daily note date must be YYYY-MM-DD: ${rawDateKey}`)
+    report({ what: "Couldn't open a daily note for that date.", work: NOTHING_CHANGED, next: "Choose the date from the calendar.", error: `daily note date must be YYYY-MM-DD: ${rawDateKey}` })
     return
   }
   const activeStore = liveSidebarMutationStore('open daily note')
@@ -5346,7 +5388,7 @@ async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
     if (result.created) homeActivityStore.markCreated(graphKeyFor(graphId), result.documentId)
     ok(`${result.created ? 'created and opened' : 'opened'} daily note ${dateKey}`)
   } catch (e) {
-    err(`daily-note open error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't open the daily note.", work: 'not-known', next: "Look in the sidebar for the note before you try again.", error: e, log: 'daily-note open error' })
   }
 }
 
@@ -5504,7 +5546,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     currentSidebarStatus = 'error'
     currentSidebarError = e instanceof Error ? e.message : String(e)
     if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
-    err(`sidebar document-list read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't refresh the list of documents.", work: NOTHING_CHANGED, next: "The sidebar may be out of date. Reload to try again.", error: e, log: 'sidebar document-list read error' })
     return false
   } finally {
     endSpan({ rows: sidebarRowsCache?.rows.docs.length ?? 0, source: readFrom })
@@ -5548,7 +5590,7 @@ function refreshSidebarSections(): Promise<boolean> {
 
 function liveSidebarMutationStore(action: string): OrganismSessionStore | null {
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err(`${action}: open a CELL_LIVE source first.`)
+    report({ what: "The workspace isn't connected, so that didn't start.", work: NOTHING_CHANGED, next: "Wait for it to connect, then try again.", error: `${action}: open a CELL_LIVE source first.` })
     return null
   }
   return store
@@ -5720,7 +5762,7 @@ async function handleQuickClipRequest(detail: WorkspaceQuickClipRequestDetail): 
     } else {
       quickClipStatus = 'error'
       quickClipError = error instanceof Error ? error.message : String(error)
-      err(`quick clip error:\n${quickClipError}`)
+      report({ what: "Couldn't finish the clip.", work: 'not-known', next: "Check the sidebar before you clip it again.", error: quickClipError, log: 'quick clip error' })
     }
     if (store === activeStore && currentGraphId === graphId && sourceSelect.value === 'CELL_LIVE') {
       rerenderCurrentSource()
@@ -5852,7 +5894,7 @@ async function runDocumentImport(
       return
     }
     if (result.failed.length > 0) {
-      err(documentUploadSummary(result))
+      report({ what: "Some files weren't imported.", work: { safe: "Your existing documents were not changed." }, next: "Check the sidebar, then import the missing files again.", error: documentUploadSummary(result) })
       return
     }
     if (result.succeeded.length === 1) {
@@ -5863,7 +5905,7 @@ async function runDocumentImport(
     if (e instanceof Error && e.name === 'AbortError') {
       ok('document import cancelled')
     } else {
-      err(`document import error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "The import didn't finish.", work: 'not-known', next: "Some files may have arrived. Check the sidebar before you import again.", error: e, log: 'document import error' })
     }
   } finally {
     window.removeEventListener('keydown', cancelOnEscape)
@@ -5921,7 +5963,7 @@ async function importArtifactAsDocument(
     ok(`imported artifact "${title}" as editable document (${result.documentId})`)
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') ok('artifact import cancelled')
-    else err(`artifact import error:\n${e instanceof Error ? e.message : String(e)}`)
+    else report({ what: "Couldn't turn that file into a document.", work: { safe: "The original file was not changed." }, next: "Check the sidebar before you try again.", error: e, log: 'artifact import error' })
   } finally {
     if (activeDocumentTransferAbort === controller) activeDocumentTransferAbort = null
   }
@@ -6457,7 +6499,7 @@ function handleSidebarNodeDrop(detail: SidebarNodeDropDetail): void {
   const shell = filesShell?.visible() ? filesShell : null
   if (shell && kind !== 'folder') {
     const refusal = shell.explainMove(kind, source.id, parentId)
-    if (refusal) { placeNoticeLazy().say(refusal, 'error'); err(refusal); return }
+    if (refusal) { placeNoticeLazy().say(refusal, 'error'); logFailure(refusal); return }
   }
   if (source.kind === 'artifact') {
     if (!shell) return
@@ -6595,7 +6637,7 @@ async function refreshVisitorOwnership(activeStore: OrganismSessionStore, graphI
     visitorOwned = { graphId, ids }
     if (!before || before.size !== ids.size || [...ids].some(id => !before.has(id))) rerenderCurrentSource()
   } catch (error) {
-    err(`visitor: could not read which notes are yours:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't tell which notes are yours.", work: NOTHING_CHANGED, next: "Reload to try again.", error: error, log: 'visitor: could not read which notes are yours' })
   }
 }
 
@@ -6845,7 +6887,7 @@ function showSidebarNodeMenu(detail: SidebarActionDetail): void {
     selection,
     origin: detail.nodeId ? `sidebar node menu: ${detail.nodeId}` : 'sidebar node menu',
   })
-  const entries = shellCommandRegistry.toMenuEntries(ctx, 'context')
+  const entries = objectMenuEntries(shellCommandRegistry, ctx)
   if (!menuHasEnabledItem(entries)) {
     ok(`sidebar action: node-menu${detail.nodeId ? ` for ${detail.nodeId}` : ''} (no available commands)`)
     return
@@ -6874,7 +6916,7 @@ function showBreadcrumbDocumentMenu(x: number, y: number): void {
     section: 'documents',
   }
   const ctx = buildCommandContext({ selection, origin: 'top-bar breadcrumb menu' })
-  const entries = shellCommandRegistry.toMenuEntries(ctx, 'context')
+  const entries = objectMenuEntries(shellCommandRegistry, ctx)
   if (!menuHasEnabledItem(entries)) {
     ok('breadcrumb action: document-menu (no available commands)')
     return
@@ -6890,54 +6932,53 @@ const RIGHT_PANEL_COMMAND_SPECS = [
     panel: 'chat',
     get label() { return msg('Toggle Chat Panel') },
     icon: 'message-circle',
-    shortcut: 'Mod+Shift+C',
     keywords: ['chat', 'assistant', 'ai', 'panel', 'sidebar'],
   },
   {
     panel: 'wires',
     get label() { return msg('Toggle Wires Panel') },
     icon: 'git-branch',
-    shortcut: 'Mod+Shift+W',
     keywords: ['wires', 'connections', 'graph', 'links', 'panel'],
   },
   {
     panel: 'graph',
     get label() { return msg('Toggle Graph Panel') },
     icon: 'network',
-    shortcut: 'Mod+Shift+G',
+    shortcut: COMMAND_SHORTCUTS['panel.toggle.graph'],
     keywords: ['graph', 'map', 'workspace', 'connections', 'panel'],
   },
   {
     panel: 'comments',
     get label() { return msg('Toggle Comments Panel') },
     icon: 'message-square',
-    shortcut: 'Mod+Shift+.',
     keywords: ['comments', 'annotations', 'notes', 'panel'],
   },
   {
     panel: 'inspector',
     get label() { return msg('Toggle Inspector Panel') },
     icon: 'panel-right',
-    shortcut: 'Mod+Shift+I',
+    shortcut: COMMAND_SHORTCUTS['panel.toggle.inspector'],
     keywords: ['inspector', 'properties', 'details', 'panel'],
   },
 ] as const satisfies ReadonlyArray<{
   readonly panel: PanelId
   readonly label: string
   readonly icon: string
-  readonly shortcut: string
+  readonly shortcut?: string
   readonly keywords: readonly string[]
 }>
 
 shellCommandRegistry.register(
-  RIGHT_PANEL_COMMAND_SPECS.map(({ panel, label, icon, shortcut, keywords }) => ({
+  RIGHT_PANEL_COMMAND_SPECS.map((spec) => {
+    const { panel, label, icon, keywords } = spec
+    return {
     id: `panel.toggle.${panel}`,
     label,
     category: 'View',
     icon,
-    shortcut,
+    ...('shortcut' in spec ? { shortcut: spec.shortcut } : {}),
     keywords,
-    surfaces: ['palette', 'toolbar', 'context', 'shortcut'] as const,
+    surfaces: ['palette', 'toolbar', 'shortcut'] as const,
     // A self-host offers the chat toggle only once its gardend has said it runs a Choreograph.
     ...(SELF_HOST && panel === 'chat' ? { when: () => !chatHidden() } : {}),
     run: (ctx: CommandContext) => {
@@ -6946,7 +6987,8 @@ shellCommandRegistry.register(
         commandOrigin(ctx, `command: panel.toggle.${panel}`),
       )
     },
-  })),
+  }
+  }),
 )
 
 shellCommandRegistry.register([
@@ -6995,7 +7037,7 @@ shellCommandRegistry.register([
     get label() { return msg('Zen Mode') },
     category: 'View',
     icon: 'maximize-2',
-    shortcut: 'Mod+\\',
+    shortcut: COMMAND_SHORTCUTS['view.zen'],
     keywords: ['zen', 'focus', 'distraction', 'writing', 'fullscreen'],
     surfaces: ['palette', 'shortcut'] as const,
     run: () => toggleZenMode(),
@@ -7005,7 +7047,7 @@ shellCommandRegistry.register([
     get label() { return msg('Show Keyboard Shortcuts') },
     category: 'View',
     icon: 'help-circle',
-    shortcut: 'Mod+/',
+    shortcut: COMMAND_SHORTCUTS['view.shortcuts'],
     keywords: ['keyboard', 'shortcuts', 'help', 'commands'],
     surfaces: ['palette', 'shortcut'] as const,
     run: () => {
@@ -7017,7 +7059,7 @@ shellCommandRegistry.register([
     get label() { return msg('New Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'Mod+Alt+N',
+    shortcut: COMMAND_SHORTCUTS['document.new'],
     keywords: ['new', 'create', 'document', 'page'],
     surfaces: ['palette', 'shortcut'] as const,
     when: () => sourceSelect.value === 'CELL_LIVE' && store !== null,
@@ -7038,7 +7080,7 @@ shellCommandRegistry.register([
     get label() { return msg('Open Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'Enter',
+    shortcut: OPEN_ROW_SHORTCUT,
     keywords: ['open', 'document'],
     surfaces: ['palette', 'context'] as const,
     appliesTo: (selection) => selection?.kind === 'document',
@@ -7046,6 +7088,24 @@ shellCommandRegistry.register([
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId) return
       void openCellDocument(documentId)
+    },
+  },
+  {
+    id: 'document.open-split',
+    get label() { return msg('Open in split view') },
+    category: 'Document',
+    icon: 'panel-left',
+    keywords: ['open', 'split', 'beside', 'document'],
+    surfaces: ['context'] as const,
+    appliesTo: (selection) => selection?.kind === 'document',
+    run: (ctx: CommandContext) => {
+      const documentId = selectedDocumentId(ctx.selection)
+      if (!documentId) return
+      prepareDocumentIntent(currentGraphId, documentId, 'intent')
+      void openDocumentFromShell({ graphId: currentGraphId, documentId }, {
+        paneId: centerPanesController.state.activePaneId,
+        placement: 'split',
+      })
     },
   },
   {
@@ -7074,7 +7134,7 @@ shellCommandRegistry.register([
     get label() { return msg('Open Version History') },
     category: 'Document',
     icon: 'clock',
-    shortcut: 'Mod+Shift+H',
+    shortcut: COMMAND_SHORTCUTS['document.history'],
     keywords: ['history', 'versions', 'snapshots', 'restore', 'document'],
     surfaces: ['palette', 'context', 'shortcut'] as const,
     when: (ctx: CommandContext) =>
@@ -7090,7 +7150,7 @@ shellCommandRegistry.register([
     get label() { return msg('Rename Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'F2',
+    shortcut: COMMAND_SHORTCUTS['document.rename'],
     keywords: ['rename', 'title', 'document'],
     surfaces: ['context', 'shortcut'] as const,
     appliesTo: (selection) => selection?.kind === 'document',
@@ -7341,7 +7401,7 @@ shellCommandRegistry.register([
     get label() { return msg('Open Artifact') },
     category: 'Artifact',
     icon: 'diamond',
-    shortcut: 'Enter',
+    shortcut: OPEN_ROW_SHORTCUT,
     keywords: ['open', 'artifact', 'file'],
     surfaces: ['context'] as const,
     appliesTo: (selection) => selection?.kind === 'artifact',
@@ -7381,7 +7441,6 @@ shellCommandRegistry.register([
     get label() { return msg('Show info') },
     category: 'Files',
     icon: 'info',
-    shortcut: INFO_SHORTCUT,
     keywords: ['info', 'get info', 'metadata', 'details', 'properties'],
     surfaces: ['context'] as const,
     appliesTo: (selection) => selection?.kind === 'document' || selection?.kind === 'folder' || selection?.kind === 'artifact',
@@ -7482,6 +7541,8 @@ function refreshDocumentSwitcherRows(): void {
   documentSwitcherEl.actions = []
   const documents = documentSwitcherDocumentsFromSidebar(currentSidebarSections, currentGraphId)
   documentSwitcherEl.items = documentSwitcherItems(documents, query, scope, sort)
+  // Until passages arrive only names have been matched.
+  documentSwitcherEl.method = query.trim() ? documentSwitcherMethod('documents', false) : ''
   if (scope !== 'all' && scope !== 'blocks') return
   if (query.trim().length < 2) return
   if (sourceSelect.value !== 'CELL_LIVE' || !store) return
@@ -7503,12 +7564,11 @@ function refreshDocumentSwitcherRows(): void {
       documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId)
         .map((doc) => [doc.documentId, doc.label] as const),
     )
-    const semanticItems = documentSwitcherEl.semanticEnabled
-      ? documentSwitcherOfflineSemanticItems(
-          activeStore.contract.sourceMirror.semanticSearch(graphId, query, 40) ?? [],
-          graphId,
-        )
-      : []
+    // Null when this device holds no verified copy: then nothing but the exact text is searched.
+    const semanticHits = documentSwitcherEl.semanticEnabled
+      ? activeStore.contract.sourceMirror.semanticSearch(graphId, query, 40)
+      : null
+    const semanticItems = documentSwitcherOfflineSemanticItems(semanticHits ?? [], graphId)
     void loadDocumentSwitcherBlocks(
       activeStore.contract.rest,
       graphId,
@@ -7535,7 +7595,8 @@ function refreshDocumentSwitcherRows(): void {
               left.label.localeCompare(right.label, undefined, { sensitivity: 'base' }) ||
               (left.snippet ?? '').localeCompare(right.snippet ?? '', undefined, { sensitivity: 'base' }))
           : fused
-        documentSwitcherEl.items = [...documentRows, ...blocks]
+        documentSwitcherEl.items = groupDocumentSwitcherResults(documentRows, blocks)
+        documentSwitcherEl.method = documentSwitcherMethod(scope, semanticHits != null)
         documentSwitcherEl.status = 'idle'
         documentSwitcherEl.statusText = documentSwitcherStatusText(scope)
 
@@ -7562,10 +7623,10 @@ function refreshDocumentSwitcherRows(): void {
                 sort,
               )
             : []
-          documentSwitcherEl.items = [
-            ...nudgedDocuments,
-            ...withDocumentSwitcherSalienceNudge(blocks, nudges, sort),
-          ]
+          documentSwitcherEl.items = groupDocumentSwitcherResults(
+            nudgedDocuments,
+            withDocumentSwitcherSalienceNudge(blocks, nudges, sort),
+          )
         } catch {
           // Salience is a nudge, never a blocker: RRF order stays on failure.
         }
@@ -7604,15 +7665,6 @@ function openDocumentSwitcher(
   documentSwitcherEl.selectedIndex = 0
   refreshDocumentSwitcherRows()
   documentSwitcherEl.open = true
-}
-
-function shouldOpenDocumentSwitcher(event: KeyboardEvent): MnDocumentSwitcherScope | null {
-  if (event.defaultPrevented || event.repeat) return null
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return null
-  const key = event.key.toLowerCase()
-  if (key === 'o') return 'all'
-  if (key === 'k') return 'actions'
-  return null
 }
 
 documentSwitcherEl.addEventListener('mn-document-switcher-query-change', ((event: CustomEvent<MnDocumentSwitcherQueryDetail>) => {
@@ -7739,21 +7791,9 @@ document.addEventListener('keydown', (event) => {
     event,
     shellCommandRegistry,
     buildDocumentShortcutContext(),
-    error => err(`keyboard command error:\n${error instanceof Error ? error.message : String(error)}`),
+    error => report({ what: "That keyboard command didn't finish.", work: 'not-known', next: "Check the page, then try it from the menu.", error: error, log: 'keyboard command error' }),
   )
 }, true)
-
-/**
- * App keys that no registry command carries: listeners in this file and in
- * cell/ (the palette's scope key, landmark focus, read-aloud).
- */
-const APP_KEY_SHORTCUTS: readonly MnShortcutCommand[] = [
-  { id: 'keys.palette', get label() { return msg('Command palette') }, category: 'Go', shortcut: 'Mod+K' },
-  { id: 'keys.landmarks', get label() { return msg('Move focus between areas') }, category: 'Go', shortcut: 'F6' },
-  { id: 'keys.tts-toggle', get label() { return msg('Read aloud: play or pause') }, category: 'Read aloud', shortcut: 'Mod+L' },
-  { id: 'keys.tts-start', get label() { return msg('Read aloud from the beginning') }, category: 'Read aloud', shortcut: 'Mod+Shift+L' },
-  { id: 'keys.tts-stop', get label() { return msg('Stop reading aloud') }, category: 'Read aloud', shortcut: 'Mod+Alt+L' },
-]
 
 /**
  * Every shortcut the app has, for the Keyboard Shortcuts page: each registry
@@ -7779,11 +7819,7 @@ function shortcutCommandsFromRegistry(): MnShortcutCommand[] {
       ...(command.keywords ? { keywords: command.keywords } : {}),
       ...(command.disabled || !available.has(command.id) ? { disabled: true } : {}),
     }))
-  const shown = new Set(fromRegistry.map(command => command.shortcut.toLowerCase()))
-  const extra = [...EDITOR_SHORTCUTS, ...APP_KEY_SHORTCUTS]
-    .filter(entry => !shown.has(entry.shortcut.toLowerCase()))
-    .map(entry => ({ id: entry.id, label: entry.label, category: entry.category, shortcut: entry.shortcut }))
-  return [...fromRegistry, ...extra]
+  return shortcutHelpRows(fromRegistry)
 }
 
 function showShortcutsDialog(): void {
@@ -7810,11 +7846,6 @@ function showShortcutsDialog(): void {
  * text editor, and the accelerator that works from anywhere already exists. So
  * this deletes the binding rather than patching its guard.
  */
-function shouldOpenShortcutsDialog(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented) return false
-  return (event.metaKey || event.ctrlKey) && event.key === '/'
-}
-
 document.addEventListener('keydown', (event) => {
   if (!shouldOpenShortcutsDialog(event)) return
   event.preventDefault()
@@ -7899,6 +7930,26 @@ function handleOutlineCommand(detail: OutlinePanelCommandDetail): void {
 // The face renders; the host owns which popup is open and where the headings
 // come from, exactly like outlinePanel above.
 let currentTocOpenPaneId: CenterPaneId | null = null
+
+/** The folders each pane's document is filed under, for the line before its title. */
+function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
+  const byPane = new Map<CenterPaneId, readonly PaneFolder[]>()
+  for (const pane of centerPanesController.projection.panes) {
+    // The tree in hand is the current graph's; say nothing about another graph's folders.
+    if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) continue
+    byPane.set(pane.id, folderPathOf(pane.current.documentId, sidebarNodeById))
+  }
+  return byPane
+}
+
+/** A folder of that path: shown in Files where Files is offered, otherwise opened in the tree. */
+function handlePaneFolderOpen(detail: { readonly folderId: string }): void {
+  if (openFilesRoute({ folderId: detail.folderId })) return
+  for (const folder of folderPathOf(detail.folderId, sidebarNodeById)) setSidebarFolderExpanded(folder.id, true)
+  setSidebarFolderExpanded(detail.folderId, true)
+  currentSidebarSelectedId = detail.folderId
+  rerenderCurrentSource()
+}
 
 function centerPaneHeadings(): ReadonlyMap<CenterPaneId, readonly LiveHeadingOutlineEntry[]> {
   const byPane = new Map<CenterPaneId, readonly LiveHeadingOutlineEntry[]>()
@@ -8289,7 +8340,7 @@ async function refreshWireBundle(): Promise<void> {
   } catch (e) {
     if (requestId !== latestWireBundleRequest || graphId !== currentGraphId || documentId !== activeSurfaceDocumentId()) return
     currentWireBundle = null
-    err(`wire bundle read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read this document's wires.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: e, log: 'wire bundle read error' })
   }
 }
 
@@ -8310,7 +8361,7 @@ async function refreshSalienceBundle(): Promise<void> {
   } catch (e) {
     if (requestId !== latestSalienceBundleRequest || graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = null
-    err(`salience bundle read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read the importance ratings.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: e, log: 'salience bundle read error' })
   }
 }
 
@@ -8607,7 +8658,7 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
   if (!node) return
   if (detail.wireId !== node.wireId) return
   if (!editorClaim) {
-    err(`pinned wire update ignored: no open editor claim for ${detail.wireId}`)
+    report({ what: "Couldn't change that wire.", work: NOTHING_CHANGED, next: "Open the wire's document, then try again.", error: `pinned wire update ignored: no open editor claim for ${detail.wireId}` })
     return
   }
   const source = detail.swap
@@ -8680,7 +8731,7 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
     rerenderCurrentSource()
     void refreshWireBundle()
   } catch (e) {
-    err(`pinned wire update error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't finish changing that wire.", work: 'not-known', next: "Check that the wire is still there. If it is gone, make it again.", error: e, log: 'pinned wire update error' })
   }
 }
 
@@ -8819,7 +8870,7 @@ async function loadPinnedWireNodeContext(detail: WirePinnedWireContextRequestDet
 async function refreshPinnedWireBlock(detail: WirePinnedBlockRefreshDetail | undefined): Promise<void> {
   if (!detail) return
   if (!store) {
-    err(`pinned block refresh ignored: no open cell store for ${detail.blockId}`)
+    report({ what: "Couldn't refresh that pinned block.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: `pinned block refresh ignored: no open cell store for ${detail.blockId}` })
     return
   }
   const graphId = encodeURIComponent(detail.graphId)
@@ -8844,7 +8895,7 @@ async function refreshPinnedWireBlock(detail: WirePinnedBlockRefreshDetail | und
     }
     rerenderCurrentSource()
   } catch (e) {
-    err(`pinned block refresh error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't refresh that pinned block.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'pinned block refresh error' })
   }
 }
 
@@ -8944,7 +8995,7 @@ async function refreshWireFromPanel(detail: WireRefreshRequestDetail | undefined
   const wireId = detail?.wireId?.trim()
   if (!wireId) return
   if (!store) {
-    err(`wire refresh ignored: no open cell store for ${wireId}`)
+    report({ what: "Couldn't refresh that wire.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: `wire refresh ignored: no open cell store for ${wireId}` })
     return
   }
   try {
@@ -8952,13 +9003,13 @@ async function refreshWireFromPanel(detail: WireRefreshRequestDetail | undefined
     clearWireContextState(wireId)
     await refreshWireBundle()
   } catch (e) {
-    err(`wire refresh error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't refresh that wire.", work: 'not-known', next: "Try again.", error: e, log: 'wire refresh error' })
   }
 }
 
 async function refreshAllWiresFromPanel(): Promise<void> {
   if (!store) {
-    err('wire refresh ignored: no open cell store')
+    report({ what: "Couldn't refresh the wires.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'wire refresh ignored: no open cell store' })
     return
   }
   const wires = [
@@ -8976,7 +9027,7 @@ async function refreshAllWiresFromPanel(): Promise<void> {
     wireRadialContextRequestIds.clear()
     await refreshWireBundle()
   } catch (e) {
-    err(`wire refresh-all error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't refresh all the wires.", work: 'not-known', next: "Try again.", error: e, log: 'wire refresh-all error' })
   }
 }
 
@@ -8992,11 +9043,11 @@ async function deleteWireFromPanel(detail: WireDeleteRequestDetail | undefined):
         clearWireContextState(wireId)
         document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
       } catch (e) {
-        err(`wire delete error:\n${e instanceof Error ? e.message : String(e)}`)
+        report({ what: "Couldn't delete that wire.", work: 'not-known', next: "Check the wires list before you try again.", error: e, log: 'wire delete error' })
       }
       return
     }
-    err(`wire delete ignored: no open editor claim for ${wireId}`)
+    report({ what: "Couldn't delete that wire.", work: NOTHING_CHANGED, next: "Open the wire's document, then try again.", error: `wire delete ignored: no open editor claim for ${wireId}` })
     return
   }
   try {
@@ -9004,7 +9055,7 @@ async function deleteWireFromPanel(detail: WireDeleteRequestDetail | undefined):
     clearWireContextState(wireId)
     document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
   } catch (e) {
-    err(`wire delete error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't delete that wire.", work: 'not-known', next: "Check the wires list before you try again.", error: e, log: 'wire delete error' })
   }
 }
 
@@ -9019,7 +9070,7 @@ async function rateSalienceBlock(detail: SalienceRateRequestDetail | undefined):
   if (!blockId || !store || !openDocId) return
   const access = currentSalienceWriteAccess()
   if (!access.writable) {
-    err(`salience rate ignored: ${access.reason}`)
+    report({ what: "Your rating wasn't saved.", work: NOTHING_CHANGED, next: "You can rate blocks where you have write access.", error: `salience rate ignored: ${access.reason}` })
     return
   }
   const graphId = currentGraphId
@@ -9073,7 +9124,7 @@ async function rateSalienceBlock(detail: SalienceRateRequestDetail | undefined):
     if (graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = rollbackSalienceScore(currentSalienceBundle, blockId, checkpoint)
     rerenderCurrentSource()
-    err(`salience rate error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't save your rating.", work: { safe: "Your text was not changed. The rating shown was put back." }, next: "Check the rating, then try again.", error: e, log: 'salience rate error' })
     // A rapid earlier write on this same block may still have reached the
     // cell. Re-read after the immediate block-local rollback so that, when a
     // read path remains available (notably a hosted Viewer-style 403 on PUT),
@@ -9093,7 +9144,7 @@ async function renewSalienceBlock(detail: SalienceRenewRequestDetail | undefined
   if (!blockId || !store || !openDocId) return
   const access = currentSalienceWriteAccess()
   if (!access.writable) {
-    err(`salience renew ignored: ${access.reason}`)
+    report({ what: "The block wasn't marked as still mattering.", work: NOTHING_CHANGED, next: "You can do this where you have write access.", error: `salience renew ignored: ${access.reason}` })
     return
   }
   const graphId = currentGraphId
@@ -9121,7 +9172,7 @@ async function renewSalienceBlock(detail: SalienceRenewRequestDetail | undefined
     if (graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = rollbackSalienceScore(currentSalienceBundle, blockId, checkpoint)
     rerenderCurrentSource()
-    err(`salience renew error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't mark the block as still mattering.", work: { safe: "Your text was not changed." }, next: "Check the block, then try again.", error: e, log: 'salience renew error' })
     await refreshSalienceBundle()
   }
 }
@@ -9793,7 +9844,7 @@ function handleObjectKeepCandidateIntent(intent: Extract<ObjectCardIntent, { kin
   }).then(() => {
     ok(`resolution: kept ${shortOperationId(intent.chosenOperationId)} · ${objectLabelFromKey(intent.objectKey)}`)
   }).catch((error: unknown) => {
-    err(`resolution error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't finish resolving that conflict.", work: 'not-known', next: "Look at the contested item again before you choose.", error: error, log: 'resolution error' })
   })
 }
 
@@ -9836,7 +9887,7 @@ function beginResolution(
   }).then((choice) => {
     if (choice) ok(`resolution: ${choice} · ${objectLabelFromKey(objectKey)}`)
   }).catch((error: unknown) => {
-    err(`resolution error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't finish resolving that conflict.", work: 'not-known', next: "Look at the contested item again before you choose.", error: error, log: 'resolution error' })
   })
 }
 
@@ -9844,12 +9895,12 @@ function handleResolutionMenuSelect(menu: ActiveResolutionMenu, id: string): voi
   if (id === 'copy-key') {
     // navigator.clipboard exists only in secure contexts (HTTPS, localhost); a plain-HTTP LAN page has none.
     if (!navigator.clipboard?.writeText) {
-      err('SourceMirror: copying needs the clipboard, which this browser offers only over HTTPS or on localhost')
+      report({ what: "Couldn't copy the key.", work: NOTHING_CHANGED, next: "Select the key and copy it by hand.", error: 'SourceMirror: copying needs the clipboard, which this browser offers only over HTTPS or on localhost' })
       return
     }
     void navigator.clipboard.writeText(menu.objectKey).then(
       () => ok('copied the object key'),
-      () => err('SourceMirror: could not copy the object key to the clipboard'),
+      () => report({ what: "Couldn't copy the key.", work: NOTHING_CHANGED, next: "Select the key and copy it by hand.", error: 'SourceMirror: could not copy the object key to the clipboard' }),
     )
     return
   }
@@ -10302,6 +10353,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             diffStatus: docHistorySurface.diffStatus,
             diffError: docHistorySurface.diffError ?? null,
             diffStyle: docHistorySurface.diffStyle,
+            beforeMissing: docHistorySurface.beforeMissing ?? false,
             restoreDisabled: docHistorySurface.restoreBusy,
             onCursorChange: handleDocHistoryCursorChange,
             onSaveCurrent: handleDocHistorySaveCurrent,
@@ -10425,6 +10477,8 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             projection: centerPanesController.projection,
             editorHosts: paneEditorHosts,
             paneHeadings: centerPaneHeadings(),
+            paneFolders: centerPaneFolders(),
+            onFolderOpen: handlePaneFolderOpen,
             tocOpenPaneId: currentTocOpenPaneId,
             onTocToggle: handleTocToggle,
             onTocNavigate: handleTocNavigate,
@@ -10572,14 +10626,14 @@ function renderFromEditor(): void {
     const triples = parseNT(nt)
     config = parseTriplesToConfig(triples)
   } catch (e) {
-    err(`parse error (shell left as-is, no faked data):\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read that layout.", work: { safe: "The page is as it was." }, next: "Fix the triples and apply again.", error: e, log: 'parse error (shell left as-is, no faked data)' })
     return
   }
   try {
     const summary = renderConfig(config, app)
     ok(`parsed ${parseNT(nt).length} triples →\n${summary}`)
   } catch (e) {
-    err(`render error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't draw that layout.", work: 'not-known', next: "Reload the page.", error: e, log: 'render error' })
   }
 }
 
@@ -10968,7 +11022,7 @@ function currentParkedWorkOptions(): ParkedWorkOptions | undefined {
     onReapply: (recoveryKeys) => {
       const controller = reapplyControllerFor(currentGraphId)
       if (!controller) {
-        err('SourceMirror: open a CELL_LIVE source first.')
+        report({ what: "Couldn't reapply the parked work.", work: { safe: "Your parked work was not changed." }, next: "Wait for the workspace to connect, then try again.", error: 'SourceMirror: open a CELL_LIVE source first.' })
         return
       }
       void controller.run(recoveryKeys).then((outcome) => {
@@ -11010,7 +11064,7 @@ function openContestedRoute(graphId: string): void {
 async function handleParkedWorkExport(recoveryKey: string | null): Promise<void> {
   const activeStore = store
   if (!activeStore || sourceSelect.value !== 'CELL_LIVE') {
-    err('SourceMirror: open a CELL_LIVE source first.')
+    report({ what: "Couldn't export the parked work.", work: { safe: "Your parked work was not changed." }, next: "Wait for the workspace to connect, then try again.", error: 'SourceMirror: open a CELL_LIVE source first.' })
     return
   }
   const graphId = currentGraphId
@@ -11044,7 +11098,7 @@ async function handleParkedWorkExport(recoveryKey: string | null): Promise<void>
     saveBlob(blob, filename)
     ok(`parked work exported: ${filename}`)
   } catch (error) {
-    err(`parked work export error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't export the parked work.", work: { safe: "Your parked work was not changed." }, next: "Try again.", error: error, log: 'parked work export error' })
   }
 }
 
@@ -11110,7 +11164,7 @@ function handleLifetimeAdopt(): void {
   lifetimeAdoptionBusy = true
   void runtime.adoptNewLife(graphId)
     .catch((error) => {
-      err(`SourceMirror: could not adopt ${graphId}'s current life:\n${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "Couldn't reload this graph.", work: 'not-known', next: "Reload the page before you keep writing.", error: error, log: `SourceMirror: could not adopt ${graphId}'s current life` })
     })
     .finally(() => {
       lifetimeAdoptionBusy = false
@@ -11501,7 +11555,7 @@ function ensureChatClaim(): ChatClaim | null {
     (e) => {
       if (chatClaim !== claim) return
       chatClaim = null
-      err(`chat session create error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't start a chat.", work: { safe: "Your documents were not changed." }, next: "Close the chat panel and open it again.", error: e, log: 'chat session create error' })
     },
   )
   return claim
@@ -11521,7 +11575,7 @@ function renderCellState(
   // Reuse only this session's last real config; never invent one on cold failure.
   if (state.status !== 'ready' && state.read && configState.read) {
     try { renderConfig(configState.read, currentApp) } catch (error) {
-      err(`retained workspace render error: ${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "Couldn't redraw the workspace.", work: 'not-known', next: "Reload the page.", error: error, log: 'retained workspace render error' })
     }
   }
   if (state.status === 'loading') {
@@ -11530,10 +11584,10 @@ function renderCellState(
   }
   if (state.status === 'error') {
     // Surface the REAL error verbatim — no faked fallback config.
-    err(
-      `live-read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
-        `Is a cell running? Start one with:  pnpm gardend:dev`,
-    )
+    const liveReadError = `live-read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
+      `Is a cell running? Start one with:  pnpm gardend:dev`
+    if (state.read) report({ what: LIVE_READ_FAILED, work: 'not-known', next: 'Wait for the connection to return before you rely on what you see.', error: liveReadError })
+    else logFailure(liveReadError)
     // Outside ?debug=1 the #status strip is display:none, so with no prior
     // read this used to paint NOTHING (boot placeholder over a blank page).
     // Paint the honest error panel instead — but never clobber a LIVE
@@ -11547,8 +11601,9 @@ function renderCellState(
     return
   }
   if (state.status === 'ready' && state.read) {
+    failureNotice?.resolve(LIVE_READ_FAILED)
     if (configState.status !== 'ready' || !configState.read) {
-      err(`live config store not ready (NO fallback):\nstatus=${configState.status}${configState.error ? `\n${configState.error}` : ''}`)
+      report({ what: "Couldn't load the workspace layout.", work: NOTHING_CHANGED, next: "Reload the page.", error: `live config store not ready (NO fallback):\nstatus=${configState.status}${configState.error ? `\n${configState.error}` : ''}` })
       return
     }
     const { read } = state
@@ -11566,7 +11621,7 @@ function renderCellState(
         : ''
       ok(`${authority}\nfrom ${read.graphIri}\n${summary}${provenance}`)
     } catch (e) {
-      err(`render error (live config):\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't draw the workspace.", work: 'not-known', next: "Reload the page.", error: e, log: 'render error (live config)' })
     }
   }
 }
@@ -11712,7 +11767,7 @@ function startCellMode(): void {
       },
       // Back in step after a dropped connection: the copy's other readers may have missed changes.
       onResync: () => nextStore.contract.sourceMirror.authorityChanged(graphId),
-      unavailable: error => err(`the tree cannot follow this workspace's changes: ${error instanceof Error ? error.message : String(error)}`),
+      unavailable: error => report({ what: "The sidebar stopped following changes.", work: NOTHING_CHANGED, next: "Reload to see the latest list.", error: error, log: `the tree cannot follow this workspace's changes` }),
     })
     workspaceTree = { tree, store: nextStore, graphId, waitedInVain: false }
     stopWorkspaceFollow = () => {
@@ -11892,7 +11947,7 @@ async function openCellDocument(
   target: CenterPaneOpenTarget = {},
 ): Promise<void> {
   if (!store) {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't open that document.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
   // A document takes the center: an object page open over it gives way (its back door is the document's own).
@@ -11904,13 +11959,13 @@ async function openCellDocument(
     try {
       const first = await firstDocumentId(store, currentGraphId)
       if (!first) {
-        err('no documents in this graph yet — create one in the cell, or type a doc_id.')
+        report({ what: "There is no document to open yet.", work: NOTHING_CHANGED, next: "Create a document from the sidebar.", error: 'no documents in this graph yet — create one in the cell, or type a doc_id.' })
         return
       }
       docId = first
       cellDocId.value = first // reflect the picked doc into the input
     } catch (e) {
-      err(`doc-list read error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't read the list of documents.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'doc-list read error' })
       return
     }
   }
@@ -11988,6 +12043,13 @@ async function openDocumentFromShell(
 function toggleZenMode(): void {
   zenMode = !zenMode
   document.documentElement.toggleAttribute('data-zen', zenMode)
+  removeZenExit?.()
+  removeZenExit = zenMode
+    ? installZenExit(document, () => {
+        exitZenMode()
+        activeEditorHostElement()?.focusEditor() // the button that held focus is gone
+      })
+    : null
   rerenderCurrentSource()
 }
 
@@ -12151,7 +12213,8 @@ function handleChatChangeAction(intent: ChatChangeIntent): void {
       })
       return
     case 'open-history':
-      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before)
+      // A turn whose start is unknown still asked for "before": NaN matches no version, so none is picked for it.
+      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before ?? Number.NaN)
       return
     case 'open-artifact':
       openArtifactFromSidebar(intent.artifactId, sidebarNodeById(intent.artifactId))
@@ -12187,7 +12250,7 @@ function currentChatContextRefs(): string[] {
 function downloadArtifactFromChat(artifactId: string): void {
   const activeStore = store
   if (!activeStore || sourceSelect.value !== 'CELL_LIVE') {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
   const name = sidebarNodeById(artifactId)?.label || artifactId
@@ -12205,7 +12268,7 @@ function downloadArtifactFromChat(artifactId: string): void {
       ok(`downloaded artifact "${name}"`)
     })
     .catch((e) => {
-      err(`artifact download error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'artifact download error' })
     })
 }
 
@@ -12378,11 +12441,14 @@ function renderEmporiumState(state: EmporiumStoreState): void {
   }
   if (state.status === 'error') {
     // Surface the REAL error verbatim — no faked catalogue.
-    err(
-      `live /emporium read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
+    report({
+      what: "Couldn't read the vocabulary catalogue.",
+      work: NOTHING_CHANGED,
+      next: 'Reload to try again.',
+      error: `live /emporium read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
         `Is a current cell running? Start one with:  pnpm gardend:dev\n` +
         `(the release build serves /emporium; the debug build is stale.)`,
-    )
+    })
     return
   }
   if (state.status === 'ready' && state.read) {
@@ -12391,7 +12457,7 @@ function renderEmporiumState(state: EmporiumStoreState): void {
     if (emporiumView.kind === 'pack') {
       const pack = read.packs[emporiumView.name]
       if (!pack) {
-        err(`pack "${emporiumView.name}" not in the live catalogue (no faked data).`)
+        report({ what: "That vocabulary pack isn't in the catalogue.", work: NOTHING_CHANGED, next: "Go back to the catalogue and choose another.", error: `pack "${emporiumView.name}" not in the live catalogue (no faked data).` })
         return
       }
       litRender(
@@ -13560,7 +13626,7 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
   stopHostedAuthRefresh = auth.startAutoRefresh({
-    onError: error => err(`${config.session ? 'Session' : 'Cognito'} token refresh failed; retrying:\n${error instanceof Error ? error.message : String(error)}`),
+    onError: error => report({ what: "Couldn't renew your sign-in. Trying again.", work: 'not-known', next: "If this stays, copy any unsaved text and sign in again.", error: error, log: `${config.session ? 'Session' : 'Cognito'} token refresh failed; retrying` }),
   })
 }
 
@@ -13826,7 +13892,7 @@ async function createHostedWorkspace(): Promise<void> {
   } catch (error) {
     hostedGraphsStatus = 'error'
     hostedGraphsError = error instanceof Error ? error.message : String(error)
-    err(`create workspace error:\n${hostedGraphsError}`)
+    report({ what: "Couldn't finish creating the workspace.", work: 'not-known', next: "Check the workspace list before you create it again.", error: hostedGraphsError, log: 'create workspace error' })
   } finally {
     hostedWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -13885,7 +13951,7 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
   } catch (error) {
     hostedGraphsStatus = 'error'
     hostedGraphsError = error instanceof Error ? error.message : String(error)
-    err(`delete workspace error:\n${hostedGraphsError}`)
+    report({ what: "Couldn't finish deleting the workspace.", work: 'not-known', next: "Check the workspace list before you try again.", error: hostedGraphsError, log: 'delete workspace error' })
   } finally {
     hostedWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -13986,7 +14052,7 @@ async function createSelfHostWorkspace(): Promise<void> {
     }
     selfHostWorkspacesStatus = 'error'
     selfHostWorkspacesError = error instanceof Error ? error.message : String(error)
-    err(`create workspace error:\n${selfHostWorkspacesError}`)
+    report({ what: "Couldn't finish creating the workspace.", work: 'not-known', next: "Check the workspace list before you create it again.", error: selfHostWorkspacesError, log: 'create workspace error' })
   } finally {
     selfHostWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -14093,7 +14159,7 @@ async function bootOrganism(): Promise<void> {
       const message = error instanceof Error ? error.message : String(error)
       document.body.dataset.organismMode = 'error'
       renderCellErrorPanel(hostEl, message, { onRetry: () => window.location.reload() })
-      err(`self-host boot failed:\n${message}`)
+      logFailure(`self-host boot failed:\n${message}`)
     }
     return
   }
@@ -14165,7 +14231,7 @@ async function bootOrganism(): Promise<void> {
       if (landing) {
         showShareLinkLanding(document, landing)
         if (landing.kind === 'joined') ok(`share link: joined ${landing.graphId} as ${landing.role}`)
-        else err(`share link: ${landing.message}`)
+        else logFailure(`share link: ${landing.message}`) // the landing toast says it
       }
     }
 
@@ -14260,7 +14326,7 @@ async function bootOrganism(): Promise<void> {
 // ── Boot: the hosted deployment selects real contracts; local stays a playground. ──
 void bootOrganism().catch(error => {
   document.body.dataset.organismMode = 'error'
-  err(`Organism boot failed:\n${error instanceof Error ? error.message : String(error)}`)
+  report({ what: "Sophia didn't start.", work: 'not-known', next: "Reload the page.", error: error, log: 'Organism boot failed' })
 })
 window.addEventListener('beforeunload', () => {
   deferDepartingReads(window)

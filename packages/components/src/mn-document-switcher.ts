@@ -7,12 +7,13 @@
  * document/block/action rows and receive composed intents for all host work.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, formatShortcutLabel, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import type { MenuEntry, MenuSelectDetail } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-context-menu.js'
 import type { MnContextMenu } from './mn-context-menu.js'
@@ -108,12 +109,17 @@ function itemKey(item: MnDocumentSwitcherItem, index: number): string {
   return item.id || `${item.kind}-${index}`
 }
 
-function badgeFor(item: MnDocumentSwitcherItem): string {
-  if (item.kind === 'document') return 'doc'
-  const source = trimmed(item.matchSource).toLowerCase()
-  if (source === 'both') return 'hybrid'
-  if (source === 'semantic' || source === 'hybrid') return source
-  return 'block'
+function documentIdOf(item: MnDocumentSwitcherItem | undefined): string {
+  if (!item) return ''
+  return item.kind === 'document' ? trimmed(item.documentId) || item.id : item.documentId
+}
+
+/** True when none of the typed words appears in the passage: it is here for resemblance alone. */
+function resemblesOnly(item: MnDocumentSwitcherBlockItem, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return false
+  const text = `${item.label} ${item.snippet ?? ''}`.toLowerCase()
+  return !words.some(word => text.includes(word))
 }
 
 @customElement('mn-document-switcher')
@@ -404,6 +410,11 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       font-size: var(--mn-text-2xs, 11px);
     }
 
+    /* A key is printed as the keyboard has it, not in the chips' capitals. */
+    .badge.shortcut {
+      text-transform: none;
+    }
+
     .sr-only {
       position: absolute;
       width: 1px;
@@ -414,6 +425,23 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       clip: rect(0, 0, 0, 0);
       white-space: nowrap;
       border: 0;
+    }
+
+    .method {
+      margin: 0;
+      padding: var(--mn-space-1, 4px) var(--mn-space-4, 16px);
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-xs, 12px);
+    }
+
+    .group-title {
+      padding: var(--mn-space-2, 8px) var(--mn-space-4, 16px) var(--mn-space-1, 4px);
+      font-weight: var(--mn-font-weight-semibold, 600);
+    }
+
+    .row[data-passage] .row-snippet {
+      color: var(--mn-color-text-primary, #111827);
+      font-size: var(--mn-text-sm, 13px);
     }
 
     :host([data-skin='emporium']) .container {
@@ -462,6 +490,8 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
   @property({ type: Boolean, attribute: 'wire-mode' }) wireMode = false
   @property({ type: String }) status: MnDocumentSwitcherStatus = 'idle'
   @property({ type: String }) statusText = ''
+  /** How the results were matched, stated once for the whole list. */
+  @property({ type: String }) method = ''
   @property({ type: String }) graphId = ''
   @property({ type: Number }) selectedIndex = 0
 
@@ -479,7 +509,23 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
   @query('.input') private inputEl?: HTMLInputElement
   @query('mn-context-menu') private contextMenu?: MnContextMenu
 
+  private _returnFocus: HTMLElement | null = null
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('open') && this.open) this._returnFocus = deepestActiveElement(this.ownerDocument)
+  }
+
+  /** Give the keyboard back to where it was, unless something else has taken it since. */
+  private _restoreFocus(): void {
+    const target = this._returnFocus
+    this._returnFocus = null
+    const active = this.ownerDocument.activeElement
+    if (active && active !== this && active !== this.ownerDocument.body) return
+    if (target?.isConnected) target.focus()
+  }
+
   protected updated(changed: PropertyValues<this>): void {
+    if (changed.has('open') && !this.open) this._restoreFocus()
     if (this._revealSelection) {
       this._revealSelection = false
       this._scrollSelectedRowIntoView()
@@ -551,6 +597,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
   private _close(): void {
     if (this.scope !== 'actions') this._endIntentItem(this.items[this.selectedIndex])
     this.open = false
+    this._restoreFocus()
     this._emit('mn-document-switcher-close', {})
   }
 
@@ -584,11 +631,12 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
 
   private _selectAction(action: MnDocumentSwitcherAction | undefined): void {
     if (!action || action.disabled) return
+    // Close first: a command that opens a dialog must find focus back where it was, to return it there later.
+    this._close()
     this._emit<MnDocumentSwitcherActionDetail>('mn-document-switcher-run-action', {
       actionId: action.id,
       action,
     })
-    this._close()
   }
 
   private _intentItem(item: MnDocumentSwitcherItem | undefined): void {
@@ -682,6 +730,14 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       return
     }
 
+    if (event.key === 'Tab') {
+      containTab(event, event.currentTarget as HTMLElement, this.ownerDocument)
+      return
+    }
+
+    // Enter on a focused button presses that button, not the highlighted row.
+    if (event.key === 'Enter' && event.composedPath()[0] instanceof HTMLButtonElement) return
+
     const length = this._listLength()
     if (length <= 0) return
 
@@ -725,19 +781,18 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
     }
   }
 
-  private _itemIcon(item: MnDocumentSwitcherItem): string {
-    if (item.kind === 'block') return 'hash'
-    return 'file-text'
-  }
-
-  private _renderItem(item: MnDocumentSwitcherItem, index: number): TemplateResult {
+  private _renderItem(item: MnDocumentSwitcherItem, index: number): TemplateResult | TemplateResult[] {
     const selected = index === this.selectedIndex
-    const badge = badgeFor(item)
-    const semanticBadge = badge === 'semantic' || badge === 'hybrid'
-    return html`
+    const passage = item.kind === 'block'
+    // A document is named once: by its own row, or by a heading over its passages.
+    const heading = passage && documentIdOf(this.items[index - 1]) !== item.documentId
+    const row = html`
       <div
         class="row"
         role="option"
+        .id=${`switcher-option-${index}`}
+        ?data-passage=${passage}
+        aria-label=${passage ? `${item.label}: ${item.snippet ?? ''}` : nothing}
         data-selected=${selected ? 'true' : 'false'}
         aria-selected=${selected ? 'true' : 'false'}
         data-item-id=${item.id}
@@ -748,19 +803,17 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
         }}
         @contextmenu=${(event: MouseEvent) => this._openContextMenu(event, item)}
       >
-        <span class="row-icon" aria-hidden="true">${icon(this._itemIcon(item), { size: 16 })}</span>
+        <span class="row-icon" aria-hidden="true">${passage ? nothing : icon('file-text', { size: 16 })}</span>
         <span class="row-content">
-          <span class="row-top">
-            <span class="row-label">${item.label}</span>
-            <span class="badge" data-tone=${semanticBadge ? 'semantic' : 'default'}>${badge}</span>
-          </span>
-          ${item.kind === 'block' && trimmed(item.snippet)
-            ? html`<span class="row-snippet">${item.snippet}</span>`
-            : nothing}
-          ${trimmed(item.path) ? html`<span class="row-path">${item.path}</span>` : nothing}
+          ${item.kind === 'block'
+            ? html`<span class="row-snippet">${trimmed(item.snippet) || item.label}</span>`
+            : html`<span class="row-top"><span class="row-label">${item.label}</span></span>`}
+          ${item.kind === 'document' && trimmed(item.path) ? html`<span class="row-path">${item.path}</span>` : nothing}
+          ${item.kind === 'block' && resemblesOnly(item, this.query) ? html`<span class="row-path">${t('Similar wording')}</span>` : nothing}
         </span>
       </div>
     `
+    return heading ? [html`<div class="group-title" role="presentation">${item.label}</div>`, row] : row
   }
 
   private _renderAction(action: MnDocumentSwitcherAction, index: number): TemplateResult {
@@ -769,6 +822,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       <div
         class="row"
         role="option"
+        .id=${`switcher-option-${index}`}
         data-selected=${selected ? 'true' : 'false'}
         aria-selected=${selected ? 'true' : 'false'}
         data-action-id=${action.id}
@@ -780,7 +834,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
           <span class="row-top">
             <span class="row-label">${action.label}</span>
             ${trimmed(action.category) ? html`<span class="badge">${action.category}</span>` : nothing}
-            ${trimmed(action.shortcut) ? html`<span class="badge">${action.shortcut}</span>` : nothing}
+            ${trimmed(action.shortcut) ? html`<span class="badge shortcut">${formatShortcutLabel(action.shortcut!)}</span>` : nothing}
           </span>
         </span>
       </div>
@@ -851,6 +905,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
         class="container"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         aria-label=${actionsMode ? t('Run a command') : t('Search graph')}
         @keydown=${this._handleKeydown}
       >
@@ -875,6 +930,11 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
             writingsuggestions="false"
             class="input"
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="switcher-results"
+            aria-autocomplete="list"
+            aria-activedescendant=${resultCount > 0 ? `switcher-option-${this.selectedIndex}` : nothing}
             placeholder=${actionsMode ? t('Run a command...') : t('Search graph...')}
             aria-label=${actionsMode ? t('Run a command') : t('Search graph')}
             .value=${this.query}
@@ -906,7 +966,11 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
           </div>
         </div>
 
-        <div class="results" role="listbox" aria-label=${actionsMode ? t('Actions') : t('Search results')}>
+        ${!actionsMode && this.method && resultCount > 0
+          ? html`<p class="method">${localizeLabel(this.method)}</p>`
+          : nothing}
+
+        <div class="results" id="switcher-results" role="listbox" aria-label=${actionsMode ? t('Actions') : t('Search results')}>
           ${resultCount === 0
             ? html`<div class="empty" role="status">${this._emptyText()}</div>`
             : actionsMode
@@ -917,9 +981,9 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
         <div class="hint">
           <span><kbd>Up/Down</kbd> navigate</span>
           <span><kbd>Enter</kbd> ${actionsMode ? 'run' : (this.wireMode ? 'wire' : 'open')}</span>
-          ${!actionsMode && this.wireMode ? html`<span><kbd>Mod+Enter</kbd> open</span>` : nothing}
+          ${!actionsMode && this.wireMode ? html`<span><kbd>${formatShortcutLabel('Mod+Enter')}</kbd> open</span>` : nothing}
           <span><kbd>Esc</kbd> close</span>
-          ${!actionsMode ? html`<span><kbd>Mod+Shift+S</kbd> fuzzy</span>` : nothing}
+          ${!actionsMode ? html`<span><kbd>${formatShortcutLabel('Mod+Shift+S')}</kbd> fuzzy</span>` : nothing}
         </div>
       </section>
       <mn-context-menu @mn-select=${this._handleContextSelect}></mn-context-menu>

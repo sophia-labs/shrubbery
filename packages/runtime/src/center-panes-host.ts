@@ -1,4 +1,4 @@
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
@@ -804,7 +804,7 @@ export class ShCenterPanes extends LitElement {
           title=${eventTitle(pane.capabilities.openDisabledReason, t('Open a document in this pane'))}
           ?disabled=${!pane.capabilities.openDocument}
           @click=${() => this.requestOpen(pane.id, 'active', 'choose-document')}
-        >⌘O</button>
+        >${formatShortcutLabel('Mod+O')}</button>
         ${this.showSplitCommand && pane.active ? html`<button
           class="split-command"
           data-split-command

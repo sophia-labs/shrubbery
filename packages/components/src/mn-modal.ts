@@ -11,6 +11,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
 
 export type MnModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 
@@ -247,7 +248,7 @@ export class MnModal extends SkinAware(LitElement) {
   }
 
   private captureFocus(): void {
-    this.previousFocus = this.ownerDocument.activeElement as HTMLElement | undefined
+    this.previousFocus = deepestActiveElement(this.ownerDocument) ?? undefined
   }
 
   private restoreFocus(): void {
@@ -277,7 +278,9 @@ export class MnModal extends SkinAware(LitElement) {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (!this.open || !this.closeOnEscape || event.key !== 'Escape') return
+    if (!this.open) return
+    if (event.key === 'Tab' && this.dialogElement) containTab(event, this.dialogElement, this.ownerDocument)
+    if (!this.closeOnEscape || event.key !== 'Escape') return
     event.preventDefault()
     this.close()
   }

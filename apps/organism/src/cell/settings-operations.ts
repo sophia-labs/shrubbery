@@ -219,10 +219,10 @@ function operationJob(current: SettingsOperationProgress | null): MnSettingsJob[
 
 function actionDescription(actionId: string): string {
   switch (actionId) {
-    case 'duplicate-graph': return 'Create an independent copy through gardend’s graph duplication job.'
-    case 'export-graph': return 'Export the active graph’s RDF dataset as a downloaded TriG file.'
-    case 'import-graph': return 'Import a Garden graph archive (.tar.gz) into a new graph ID.'
-    case 'import-files': return 'Choose documents and hand them to the existing authenticated Garden import pipeline.'
+    case 'duplicate-graph': return 'Makes an independent copy of this graph.'
+    case 'export-graph': return 'Downloads this graph’s statements as a TriG file for other tools. Attached files are left out, and Import graph cannot read this file.'
+    case 'import-graph': return 'Reads a Garden graph archive (.tar.gz) into a new graph. It cannot read the TriG file that Export graph makes.'
+    case 'import-files': return 'Choose documents to add to this graph.'
     case 'import-obsidian': return 'Import an Obsidian or Logseq vault ZIP; wikilinks become wires.'
     case 'import-notion': return 'Import a Notion Markdown & CSV export ZIP.'
     case 'import-roam': return 'Import a Roam Research JSON export ZIP.'
@@ -349,7 +349,12 @@ export class GardendSettingsOperations {
   }
 
   private fail(error: unknown): void {
-    this.update(error instanceof Error ? error.message : String(error), null, 'failed')
+    // A plain sentence first; the exact error follows, complete.
+    const readOnly = this.current?.id === 'export-graph' || this.current?.id === 'refresh-history'
+    const plain = readOnly
+      ? 'This did not finish. Nothing was changed. You can try again.'
+      : 'This did not finish. Not known whether anything changed. Check before you try again.'
+    this.update(`${plain}\n${error instanceof Error ? error.message : String(error)}`, null, 'failed')
   }
 
   private cancel(detail = 'Cancelled by the user.'): void {
@@ -486,7 +491,12 @@ export class GardendSettingsOperations {
       this.cancel()
       return
     }
-    const newTitle = text(await this.promptValue('New graph title (optional)', ''))
+    const titleAnswer = await this.promptValue('New graph title (optional)', '')
+    if (titleAnswer === null) {
+      this.cancel()
+      return
+    }
+    const newTitle = text(titleAnswer)
     this.update(`Duplicating ${this.graphId} as ${newGraphId}…`, 5)
     const submit = asRecord(await this.json(
       `/graphs/${encodeURIComponent(this.graphId)}/duplicate`,
@@ -531,7 +541,12 @@ export class GardendSettingsOperations {
       this.cancel()
       return
     }
-    const newTitle = text(await this.promptValue('Imported graph title (optional)', ''))
+    const titleAnswer = await this.promptValue('Imported graph title (optional)', '')
+    if (titleAnswer === null) {
+      this.cancel()
+      return
+    }
+    const newTitle = text(titleAnswer)
     this.update(`Uploading ${file.name} as ${newGraphId}…`, 5)
     const submit = await this.submitMultipart('/graphs/import', file, {
       new_graph_id: newGraphId,
@@ -676,6 +691,7 @@ export class GardendSettingsOperations {
         return {
           ...section,
           actions,
+          metrics: [{ id: 'current-graph', label: 'Working on', value: this.graphId }, ...(section.metrics ?? [])],
           jobs: state.current?.sectionId === section.id
             ? operationJob(state.current)
             : [],
@@ -691,7 +707,7 @@ export class GardendSettingsOperations {
           })),
           jobs: state.current?.sectionId === section.id ? operationJob(state.current) : [],
           notes: [
-            'Archive imports run as real gardend jobs. Success is shown only after the terminal job result is readable.',
+            'An import is reported as done only once it has finished.',
             ...(section.notes ?? []),
           ],
         }

@@ -91,6 +91,7 @@ import {
   creditsNoticeFor,
   type ChatCreditsNoticeSource,
 } from '../chat-services/chat-billing.js'
+import { OMIT_PASSAGES } from '../chat-services/chat-service.js'
 import { CANNOT_CONTINUE } from '../chat-services/sobremesa-contract.js'
 import { liveExportSource, importedExportSource, type ConversationExportSource, type MarkdownFile } from '../chat-services/conversation-export.js'
 import { createConversationHomeController, type ConversationHomeController } from '../chat-services/conversation-home-controller.js'
@@ -103,6 +104,9 @@ import { conversationHomeStyles, renderConversationHome, renderImportedReader, r
 import { CHAT_CONTINUE_EVENT, type ConversationHomePorts } from './conversation-home-ports.js'
 import { downloadMarkdownFile } from './download-file.js'
 import type { ChatArtifactPreviewPort } from './chat-artifact-preview.js'
+
+/** What can change which documents are open or where the cursor is. */
+const SCREEN_EVENTS = ['selectionchange', 'pointerup', 'keyup'] as const
 
 /** Generic shell seam for every message-level action the pure kernel emits. */
 export const CHAT_MESSAGE_ACTION_EVENT = 'mn-chat-message-action'
@@ -638,6 +642,17 @@ export class ShChatHost extends LitElement {
 
   private _themeObserver: MutationObserver | null = null
 
+  /** The "With:" line follows what is open on screen, which no store tick reports. */
+  private _contextTimer: ReturnType<typeof setInterval> | null = null
+  private _contextSoon: ReturnType<typeof setTimeout> | null = null
+  private _contextKey = ''
+  private readonly _onScreenMoved = (): void => {
+    this._contextSoon ??= setTimeout(() => {
+      this._contextSoon = null
+      this._syncContext()
+    }, 0)
+  }
+
   @state()
   private historyOpen = false
   /** The "Continue with…" chooser, while there is one. */
@@ -763,6 +778,8 @@ export class ShChatHost extends LitElement {
     this.addEventListener(CHAT_CONTINUE_WITH_EVENT, this._onContinueEvent)
     this.ownerDocument.addEventListener(CHAT_COMPOSE_EVENT, this._onComposeEvent)
     this.ownerDocument.addEventListener('keydown', this._documentKeyDown)
+    for (const type of SCREEN_EVENTS) this.ownerDocument.addEventListener(type, this._onScreenMoved)
+    this._contextTimer = setInterval(() => this._syncContext(), 1_000)
     this._observeAmbientTheme()
     this._reconcileStore()
     this._bindCreditsNotice()
@@ -772,6 +789,11 @@ export class ShChatHost extends LitElement {
     this.removeEventListener(CHAT_CONTINUE_WITH_EVENT, this._onContinueEvent)
     this.ownerDocument.removeEventListener(CHAT_COMPOSE_EVENT, this._onComposeEvent)
     this.ownerDocument.removeEventListener('keydown', this._documentKeyDown)
+    for (const type of SCREEN_EVENTS) this.ownerDocument.removeEventListener(type, this._onScreenMoved)
+    if (this._contextTimer) clearInterval(this._contextTimer)
+    if (this._contextSoon) clearTimeout(this._contextSoon)
+    this._contextTimer = null
+    this._contextSoon = null
     this._leaveTopLayer()
     this._unsub?.()
     this._unsub = null
@@ -886,6 +908,34 @@ export class ShChatHost extends LitElement {
     if (this._boundSession === this.sessionId) return
     this._boundSession = this.sessionId
     store.setSession(this.sessionId)
+  }
+
+  /** Put on the panel what goes with the next message, named as the shell names it. */
+  private _syncContext(): void {
+    const panel = this._panel
+    const store = this._store
+    if (!panel || !store) return
+    const context = store.turnContext()
+    const items = context.refs.map((ref, index) => ({ ref, label: this._contextLabel(ref, index) }))
+    const key = JSON.stringify([items, context.omitted])
+    // A panel that was just made has nothing yet, whatever the last one was given.
+    if (key === this._contextKey && panel.contextItems.length === items.length) return
+    this._contextKey = key
+    panel.contextItems = items
+    panel.contextOmitted = context.omitted
+  }
+
+  /** The first ref is what the model reads as "this document"; `doc#block` is the passage at the cursor. */
+  private _contextLabel(ref: string, index: number): string {
+    if (ref.includes('#')) return 'the passage at your cursor'
+    let name: string | null = null
+    try {
+      name = this.workspace?.changeTitle?.('document', ref)?.trim() || null
+    } catch {
+      name = null
+    }
+    if (index === 0) return name ? `${name} (this document)` : 'this document'
+    return name ?? 'another open document'
   }
 
   private _draftKey(sessionId: string | null): string {
@@ -1110,8 +1160,11 @@ export class ShChatHost extends LitElement {
       onChangeAction: this.workspace?.onChangeAction ? this._handleChangeAction : undefined,
       changeTitle: this.workspace?.changeTitle,
       renderArtifactPreview: this.workspace?.artifactPreview ? this._renderArtifactPreview : undefined,
+      onContextRemove: (ref: string) => store.omitContext(ref.includes('#') ? OMIT_PASSAGES : ref),
+      onContextRestore: () => store.restoreContext(),
       ...panelFaceProps(this.panelFace),
     })
+    this._syncContext()
   }
 
   /** A change link: raised for whoever listens, and handed to the shell. */

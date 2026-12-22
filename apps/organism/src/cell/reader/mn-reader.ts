@@ -18,7 +18,7 @@
  * Other events (bubble, composed), shared with the original viewer so the shell needs nothing new:
  * `mn-editor-original-view-toggle` (the Text side of Original / Text) and `mn-original-viewer-download`.
  */
-import { LocaleController, t as msg } from '@shrubbery/nucleus'
+import { LocaleController, t as msg, localizeShortcutGlyphs, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
@@ -761,7 +761,7 @@ export class MnReader extends LitElement {
     }
     return [
       { id: 'ask', label: `Ask Sophia about this ${this.hereLabel}`, icon: 'bot' },
-      { id: 'find', get label() { return msg('Find…') }, icon: 'search', shortcut: '⌘F' },
+      { id: 'find', get label() { return msg('Find…') }, icon: 'search', shortcut: 'Mod+F' },
       { id: 'contents', get label() { return msg('Contents') }, icon: 'list' },
       { type: 'divider' },
       { id: 'download', get label() { return msg('Download original') }, icon: 'download', disabled: !this.downloadable },
@@ -1012,9 +1012,9 @@ export class MnReader extends LitElement {
         @rd-bar-menu=${(e: CustomEvent<{ id: string }>) => this.onBarMenu(e.detail.id)}>
       <div slot="location" class="loc-slot">${pdf ? this.pdfLocation(pdf) : book ? this.bookLocation(book) : nothing}</div>
       ${pdf ? html`<span slot="tools" class="tools">
-          <button type="button" class="btn" aria-label=${msg('Zoom out')} title=${msg('Zoom out (⌘−)')} ?disabled=${!pdf.ready} @click=${() => this.surface?.zoomBy(1 / 1.15)}>${icon('minus')}</button>
+          <button type="button" class="btn" aria-label=${msg('Zoom out')} title=${localizeShortcutGlyphs(msg('Zoom out (⌘−)'))} ?disabled=${!pdf.ready} @click=${() => this.surface?.zoomBy(1 / 1.15)}>${icon('minus')}</button>
           <button type="button" class="btn zoom" aria-label=${msg('Fit')} title=${msg('Fit and zoom')} aria-haspopup="menu" ?disabled=${!pdf.ready} @click=${() => { this.menu = this.menu === 'fit' ? null : 'fit' }}>${Math.round(pdf.scale * 100)}%</button>
-          <button type="button" class="btn" aria-label=${msg('Zoom in')} title=${msg('Zoom in (⌘+)')} ?disabled=${!pdf.ready} @click=${() => this.surface?.zoomBy(1.15)}>${icon('plus')}</button></span>` : nothing}
+          <button type="button" class="btn" aria-label=${msg('Zoom in')} title=${localizeShortcutGlyphs(msg('Zoom in (⌘+)'))} ?disabled=${!pdf.ready} @click=${() => this.surface?.zoomBy(1.15)}>${icon('plus')}</button></span>` : nothing}
       ${book ? html`<button slot="tools" type="button" class="btn" aria-label=${msg('Type')} title=${msg('Type size, face and width')} aria-pressed=${this.menu === 'type' ? 'true' : 'false'} @click=${() => { this.menu = this.menu === 'type' ? null : 'type' }}>${icon('type')}</button>` : nothing}
       <button slot="tools-end" type="button" class="btn" aria-label=${msg('Notes and highlights')} title=${msg('Notes and highlights, in the comments sidebar')} aria-pressed=${this.notesOpen ? 'true' : 'false'} ?disabled=${!source}
         @click=${() => this.say('reader-notes-toggle', {})}>${icon('margin')}${notes ? html`<span class="count">${notes}</span>` : nothing}</button>
@@ -1245,7 +1245,7 @@ export class MnReader extends LitElement {
       <textarea aria-label=${msg('Note')} placeholder=${msg('Write a note…')} .value=${c.draft}
         @input=${(e: Event) => { this.composer = { ...c, draft: (e.target as HTMLTextAreaElement).value } }}
         @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.saveComposer() } }}></textarea>
-      <div class="row"><span class="grow">⌘↩ to save</span>
+      <div class="row"><span class="grow">${formatShortcutLabel('Mod+Enter')} to save</span>
         <button type="button" class="btn" @click=${() => { this.composer = null }}>${msg('Cancel')}</button>
         <button type="button" class="primary" ?disabled=${!c.draft.trim()} @click=${() => this.saveComposer()}>${c.editing ? msg('Save') : msg('Add note')}</button></div>
     </div>`

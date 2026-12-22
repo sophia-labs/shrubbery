@@ -6,6 +6,7 @@
  * `popover-open` attribute so behavior remains testable and layout-stable.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -218,7 +219,7 @@ export class MnTooltip extends SkinAware(LitElement) {
       <div id=${this.tooltipId} popover="manual" role="tooltip" aria-live="polite">
         <span class="tip-inner">
           <span class="tip-label">${this.label}</span>
-          ${this.shortcut ? html`<span class="tip-shortcut" aria-hidden="true">${this.shortcut}</span>` : nothing}
+          ${this.shortcut ? html`<span class="tip-shortcut" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>` : nothing}
         </span>
       </div>
     `

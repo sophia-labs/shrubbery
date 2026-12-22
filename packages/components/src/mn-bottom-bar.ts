@@ -3,9 +3,9 @@
  *
  * STRUCTURE lifted from garden/frontend/src/components/layout/mn-bottom-bar.ts
  * (READ-ONLY source). Garden's bottom bar supplies three areas:
- *   left-section(panel toggles + item count) |
+ *   left-section(item count) |
  *   center-section(doc stats / selection / block-type) |
- *   right-section(presence + sync + cloud-pill + panel toggles).
+ *   right-section(presence + sync + cloud-pill).
  *
  * What was DROPPED in the lift (this is what makes it backend-free):
  *   - EVERY store import: sessionStore, filesystemStore, globalStatusStore,
@@ -22,27 +22,14 @@
  *   - the block-type dropdown + export (documentStore actions) — not lifted.
  *   - <mn-cloud-mode-pill> (reads runtimeConfig) — not lifted.
  *
- * What was KEPT as REAL chrome (no backend coupling — pure DOM + events):
- *   - the LEFT panel-mode toggles (Files / Graph): a controlled segmented
- *     control. `leftPanelMode` is a PROPERTY; clicking emits `mn-left-mode-change`
- *     (detail.mode) and mutates no store.
- *   - the RIGHT panel toggles (Sophia / Comments / Wires / Graph): controlled toggles.
- *     `panel` is a PROPERTY (the selected surface); clicking emits
- *     `mn-panel-toggle` and the shell applies the legacy select-or-close grammar.
- *     (detail.panel) and mutates no store.
- *
- * This is a REAL @customElement, not a stub-that-pretends: the layout + toggle
- * chrome work; the three data areas are inert, clearly-labeled slots rather than
- * faked data.
+ * NO NAVIGATION: the bar carries status only. Each pane's switch is at the head
+ * of that pane (`sh-pane-tabs` in @shrubbery/runtime).
  *
  * SKIN-AWARE (iteration 3b): mirrors the ambient [data-skin] / [data-theme] onto
  * its own host (SkinAware mixin — pure DOM, no backend) so its shadow CSS lights
- * up `:host([data-skin=emporium])` and consumes the skin density / radius /
- * label-display role tokens. Under Emporium (the "Sophia" skin) the floor sits
- * at the skin's row height with its own section rules; a skin that hides labels
- * (--mn-label-display: none) hides the toggle CAPTIONS — the label text stays in
- * the DOM for a11y, only its display is toggled. Garden keeps its rounded,
- * captioned fern floor. Accent / surface / font colors flow in via the inherited
+ * up `:host([data-skin=emporium])` and consumes the skin density / radius role
+ * tokens. Under Emporium (the "Sophia" skin) the floor sits at the skin's row
+ * height with its own section rules. Garden keeps its rounded fern floor. Accent / surface / font colors flow in via the inherited
  * --mn-* custom properties — no per-skin color code here.
  *
  * Dependencies: lit ONLY. The skin contract with @shrubbery/tokens is the
@@ -536,78 +523,10 @@ export class MnBottomBar extends SkinAware(LitElement) {
       padding-right: var(--mn-space-4, 12px);
     }
 
-    /* ── Panel toggles (real controlled chrome) ── */
-    .panel-toggles {
-      display: flex;
-      flex: 0 0 auto;
-      flex-wrap: wrap;
-      max-width: 100%;
-      box-sizing: border-box;
-      align-items: center;
-      gap: 0;
-      background: var(--mn-color-surface-sunken, #f3f4f6);
-      border: 1px solid var(--mn-color-border-subtle, transparent);
-      /* Surface radius role: Garden rounded, Emporium square. */
-      border-radius: var(--mn-radius-surface, 4px);
-      padding: 2px;
-    }
-    .toggle-btn {
-      display: flex;
-      flex-shrink: 0;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      /* Density role: clamp the toggle height to the skin control height minus
-         the 2px padding wells above/below, so it tightens with the skin
-         (Garden 30px → 24px chip; Emporium 24px → 18px chip). */
-      height: calc(var(--mn-control-height, 22px) - 6px);
-      padding: 0 10px;
-      border: none;
-      /* Control radius role: Garden rounded, Emporium square (0). */
-      border-radius: var(--mn-radius-control, 2px);
-      background: transparent;
-      color: var(--mn-bottom-bar-text-muted, #6b7280);
-      font-size: var(--mn-text-2xs, 11px);
-      font-family: inherit;
-      font-weight: 500;
-      cursor: pointer;
-      transition:
-        background var(--mn-transition-fast, 120ms ease),
-        color var(--mn-transition-fast, 120ms ease),
-        box-shadow var(--mn-transition-fast, 120ms ease);
-      text-transform: uppercase;
-      letter-spacing: var(--mn-tracking-label, 0.04em);
-    }
-    .toggle-btn:hover {
-      color: var(--mn-bottom-bar-text, #111);
-      background: var(--mn-color-surface-hover, transparent);
-    }
-    .toggle-btn.active {
-      color: var(--mn-color-text-primary, #111);
-      background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.08));
-    }
-    .toggle-btn:focus-visible {
-      outline: none;
-      box-shadow: var(--mn-focus-ring, 0 0 0 2px currentColor);
-    }
-    /* The toggle CAPTION — kept in the DOM for a11y / textContent, its DISPLAY
-       follows the skin label flag: 'inline' (Garden) | 'none' (Emporium). In
-       icon-only mode the button collapses to its icon glyph. */
-    .toggle-btn .toggle-label {
-      display: var(--mn-label-display, inline);
-    }
-    .toggle-btn .toggle-icon {
-      display: none;
-      font-size: 12px;
-      line-height: 1;
-    }
-
     /* ── EMPORIUM skin (the "Sophia" skin) overrides ─────────────────────────
        Host carries data-skin=emporium (mirrored by SkinAware). Tightens the
        floor to the row-height density and swaps the section dividers for the
-       skin's rules. The Sophia skin shows its labels (--mn-label-display:
-       inline), so the toggles read like Garden's: caption only, no glyph. */
+       skin's rules. */
     :host([data-skin='emporium']) {
       min-height: var(--mn-row-height, 24px);
       border-top: var(--mn-chrome-rule, 2px solid var(--mn-color-border-strong, #e5e7eb));
@@ -631,27 +550,6 @@ export class MnBottomBar extends SkinAware(LitElement) {
     :host(${BEVELLED}) .right-section {
       border-left: 2px groove var(--mn-98-face, #c0c0c0);
     }
-    :host(${BEVELLED}) .panel-toggles {
-      padding: 3px;
-      border: 0;
-      border-radius: 0;
-      background: var(--mn-98-face, #c0c0c0);
-      box-shadow: var(--mn-98-sunken);
-    }
-    :host(${BEVELLED}) .toggle-btn {
-      color: var(--mn-color-text-primary, #000);
-    }
-    :host(${BEVELLED}) .toggle-btn:hover,
-    :host(${BEVELLED}) .toggle-btn.active {
-      background: var(--mn-98-face, #c0c0c0);
-      color: var(--mn-color-text-primary, #000);
-      box-shadow: var(--mn-98-raised);
-    }
-    :host(${BEVELLED}) .toggle-btn:active,
-    :host(${BEVELLED}) .toggle-btn.active:active {
-      box-shadow: var(--mn-98-sunken);
-      transform: translate(1px, 1px);
-    }
     :host(${BEVELLED}) .runtime-pill {
       border: 0;
       border-radius: 0;
@@ -667,42 +565,16 @@ export class MnBottomBar extends SkinAware(LitElement) {
     :host([data-skin='glass']) .right-section {
       border-color: var(--mn-color-border-default);
     }
-    :host([data-skin='glass']) .panel-toggles,
-    :host([data-skin='glass']) .toggle-btn,
     :host([data-skin='glass']) .runtime-pill {
       border: var(--mn-control-border);
       background: var(--mn-control-background);
       box-shadow: var(--mn-control-shadow);
-    }
-    :host([data-skin='glass']) .toggle-btn:hover,
-    :host([data-skin='glass']) .toggle-btn.active {
-      background: var(--mn-control-background-hover);
-    }
-    :host([data-skin='glass']) .toggle-btn:active,
-    :host([data-skin='glass']) .toggle-btn.active:active {
-      background: var(--mn-control-background-active);
-      box-shadow: var(--mn-control-shadow-active);
     }
   `
 
   /** Reflect collapse state so the layout CSS selectors fire. Chrome-only props. */
   @property({ type: Boolean, reflect: true, attribute: 'left-collapsed' }) leftCollapsed = false
   @property({ type: Boolean, reflect: true, attribute: 'right-collapsed' }) rightCollapsed = false
-
-  /** Active left-rail content mode — CONTROLLED prop (not read from a store). */
-  @property({ type: String, attribute: 'left-panel-mode' }) leftPanelMode: ChromeLeftPanelMode = 'files'
-
-  /** The SELECTED right-rail panel — CONTROLLED prop (not read from a store). */
-  @property({ type: String }) panel: ChromePanelMode | undefined
-
-  /**
-   * Compatibility input for older embedders. The last entry is projected to
-   * the scalar selection; multiple active buttons are no longer possible.
-   */
-  @property({ type: Array }) panels: ChromePanelId[] = ['chat']
-
-  /** False where the deployment has no chat (a self-host): the Sophia toggle is left out. */
-  @property({ type: Boolean, attribute: 'chat-available' }) chatAvailable = true
 
   /** Live data projections supplied by the shell; null keeps the legacy slot. */
   @property({ attribute: false }) itemCount: number | null = null
@@ -788,20 +660,6 @@ export class MnBottomBar extends SkinAware(LitElement) {
 
   private _emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
-  }
-
-  private _setLeftMode(mode: ChromeLeftPanelMode): void {
-    if (this.leftPanelMode === mode) return
-    this._emit('mn-left-mode-change', { mode })
-  }
-
-  private _togglePanel(panel: ChromePanelId): void {
-    this._emit('mn-panel-toggle', { panel })
-  }
-
-  private get _selectedPanel(): ChromePanelMode {
-    if (this.panel !== undefined) return this.panel
-    return this.panels.length > 0 ? this.panels[this.panels.length - 1] : 'none'
   }
 
   private _presenceInitial(person: ChromePresencePerson): string {
@@ -928,29 +786,6 @@ export class MnBottomBar extends SkinAware(LitElement) {
       : null
     return html`
       <div class="left-section" part="left-section">
-        <div class="panel-toggles" role="group" aria-label=${t('Left panel mode')}>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'files' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'files' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('files')}
-            aria-label=${t('Files')}
-            title=${t('Files')}
-          ><span class="toggle-icon" aria-hidden="true">🗂</span><span class="toggle-label">${t('Files')}</span></button>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'graph' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'graph' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('graph')}
-            aria-label=${t('Graph')}
-            title=${t('Graph')}
-          ><span class="toggle-icon" aria-hidden="true">◈</span><span class="toggle-label">${t('Graph')}</span></button>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'outline' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'outline' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('outline')}
-            aria-label=${t('Outline')}
-            title=${t('Outline')}
-          ><span class="toggle-icon" aria-hidden="true">☰</span><span class="toggle-label">${t('Outline')}</span></button>
-        </div>
         <!--
           INERT left-status slot. Garden shows a live item count here (sourced
           from the filesystem). Empty unless a shell binds a count in — never a
@@ -1055,36 +890,6 @@ export class MnBottomBar extends SkinAware(LitElement) {
               ${this.runtimeMode ? html`<span class="runtime-pill">${this.runtimeMode}</span>` : nothing}
             </span>`
           : nothing}
-        <div class="panel-toggles" role="group" aria-label=${t('Right panels')}>
-          ${this.chatAvailable ? html`<button
-            class="toggle-btn ${this._selectedPanel === 'chat' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'chat' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('chat')}
-            aria-label=${t('Toggle Sophia panel')}
-            title=${t('Toggle Sophia panel')}
-          ><span class="toggle-icon" aria-hidden="true">✦</span><span class="toggle-label">Sophia</span></button>` : nothing}
-          <button
-            class="toggle-btn ${this._selectedPanel === 'comments' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'comments' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('comments')}
-            aria-label=${t('Toggle comments panel')}
-            title=${t('Toggle comments panel')}
-          ><span class="toggle-icon" aria-hidden="true">💬</span><span class="toggle-label">${t('Comments')}</span></button>
-          <button
-            class="toggle-btn ${this._selectedPanel === 'wires' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'wires' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('wires')}
-            aria-label=${t('Toggle wires panel')}
-            title=${t('Toggle wires panel')}
-          ><span class="toggle-icon" aria-hidden="true">🔌</span><span class="toggle-label">${t('Wires')}</span></button>
-          <button
-            class="toggle-btn ${this._selectedPanel === 'graph' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'graph' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('graph')}
-            aria-label=${t('Toggle graph panel')}
-            title=${t('Toggle graph panel')}
-          ><span class="toggle-icon" aria-hidden="true">◈</span><span class="toggle-label">${t('Graph')}</span></button>
-        </div>
         ${this.presenceOverflowOpen && overflowPresence.length > 0
           ? this._renderPresenceOverflow(overflowPresence)
           : nothing}

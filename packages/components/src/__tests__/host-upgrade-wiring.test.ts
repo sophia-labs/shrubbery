@@ -167,7 +167,7 @@ describe('WIRING — host upgrades chrome where config names it; panels stay ine
       .filter(el => el.tagName.includes('-') && customElements.get(el.tagName.toLowerCase()))
       .map(el => el.tagName.toLowerCase())
       .sort()
-    expect(upgraded).toEqual(['mn-bottom-bar', 'mn-sidebar-panel', 'mn-top-bar', 'sh-graph-host'])
+    expect(upgraded).toEqual(['mn-bottom-bar', 'mn-sidebar-panel', 'mn-top-bar', 'sh-graph-host', 'sh-pane-tabs'])
     const editor = container.querySelector('mn-document-editor')
     expect(editor).not.toBeNull()
     expect(customElements.get('mn-document-editor')).toBeUndefined()

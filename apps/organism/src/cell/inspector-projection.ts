@@ -7,6 +7,7 @@
  * inactive instead of faking a read.
  */
 
+import { writerByline } from '@shrubbery/nucleus'
 import type { SelectedObject } from '@shrubbery/nucleus'
 import type {
   WbBacklink,
@@ -131,7 +132,7 @@ function commentRelation(comment: WorkspaceComment): WorkspaceInspectorRelationI
   return {
     id: comment.id,
     primary: truncate(comment.text || '(empty comment)', 80),
-    secondary: [comment.author, comment.resolved ? 'resolved' : 'open'].filter(Boolean).join(' - '),
+    secondary: [writerByline(comment), comment.resolved ? 'resolved' : 'open'].filter(Boolean).join(' - '),
     icon: 'message-square',
   }
 }
@@ -209,7 +210,7 @@ export function projectInspectorModel(input: InspectorProjectionInput): Workspac
         kind: 'comment',
         icon: 'message-square',
         title: truncate(comment?.text || 'Comment', 60),
-        typeLabel: comment?.author ? `Comment by ${comment.author}` : 'Comment',
+        typeLabel: comment ? `Comment by ${writerByline(comment)}` : 'Comment',
         chips: [
           { label: 'Graph', value: valueOf(selection, 'graphId') ?? input.graphId ?? '', mono: true },
           { label: 'Document', value: documentId, mono: true },

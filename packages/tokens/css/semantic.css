@@ -42,8 +42,8 @@
   --mn-color-text-accent-strong: var(--mn-ref-goo-book);   /* Stronger accent for headings */
   --mn-color-text-on-accent:     var(--mn-ref-goo-raised);
   --mn-color-text-danger:        var(--mn-ref-carmine-700);
-  --mn-color-text-warning:       var(--mn-ref-ochre-600);
-  --mn-color-text-success:       var(--mn-ref-moss-500);
+  --mn-color-text-warning:       var(--mn-ref-ochre-700);
+  --mn-color-text-success:       var(--mn-ref-moss-700);
   --mn-color-text-title:         var(--mn-ref-goo-book);
   --mn-color-text-quiet:         var(--mn-ref-goo-quiet);
 
@@ -113,16 +113,16 @@
 
   /* ── Focus composites ─────────────────────────────────────────────────── */
   --mn-focus-ring-color: var(--mn-ref-goo-patina);
-  --mn-focus-ring:       0 0 0 1px var(--mn-focus-ring-color), 0 0 0 4px rgb(var(--mn-color-accent-ch) / 0.16);
+  --mn-focus-ring:       0 0 0 2px var(--mn-focus-ring-color), 0 0 0 5px rgb(var(--mn-color-accent-ch) / 0.16);
 
   /* ── Status quads ─────────────────────────────────────────────────────── */
-  --mn-color-success:         var(--mn-ref-moss-500);
-  --mn-color-success-strong:  var(--mn-ref-moss-700);
+  --mn-color-success:         var(--mn-ref-moss-700);
+  --mn-color-success-strong:  var(--mn-ref-moss-800);
   --mn-color-success-surface: var(--mn-ref-moss-50);
   --mn-color-success-border:  var(--mn-ref-moss-200);
 
-  --mn-color-warning:         var(--mn-ref-ochre-600);
-  --mn-color-warning-strong:  var(--mn-ref-ochre-700);
+  --mn-color-warning:         var(--mn-ref-ochre-700);
+  --mn-color-warning-strong:  var(--mn-ref-ochre-800);
   --mn-color-warning-surface: var(--mn-ref-ochre-50);
   --mn-color-warning-border:  var(--mn-ref-ochre-200);
 
@@ -216,6 +216,9 @@
   --mn-font-sans:    'Source Sans 3 Variable', 'Source Sans 3', -apple-system, sans-serif;
   --mn-font-utility: var(--mn-font-sans);
   --mn-font-mono:    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  /* Interface text in pane headers and side editors: whatever the skin's chrome
+     speaks. Declared on the root only, so it follows each skin's --mn-font-chrome. */
+  --mn-font-ui:      var(--mn-font-chrome);
 
   /* ── Typography size scale ────────────────────────────────────────────── */
   --mn-text-2xs: 0.625rem;   /* 10px */

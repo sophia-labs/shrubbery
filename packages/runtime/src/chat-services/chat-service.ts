@@ -310,6 +310,25 @@ export interface HydratedSession {
  * The host-side imperative chat seam. The kernel never imports this — the host
  * (the ChatServiceStore + buildChatKernelOptions) projects it into pure callbacks.
  */
+/** What goes with a message besides its words is read at send time; these are left out of this one. */
+export interface ChatTurnOptions {
+  /** Refs to leave out; see {@link withoutOmittedRefs}. */
+  readonly omitContextRefs?: readonly string[]
+}
+
+/** In `omitContextRefs`: leave out every passage (`doc#block`), wherever the cursor has moved to since. */
+export const OMIT_PASSAGES = '#'
+
+/** The refs that remain: a left-out document takes its passages with it. */
+export function withoutOmittedRefs(refs: readonly string[], omit: readonly string[] | undefined): string[] {
+  if (!omit?.length) return [...refs]
+  const gone = new Set(omit)
+  return refs.filter(ref => {
+    const at = ref.indexOf('#')
+    return !gone.has(ref) && (at < 0 || (!gone.has(OMIT_PASSAGES) && !gone.has(ref.slice(0, at))))
+  })
+}
+
 export interface ChatService {
   /** Imported account history; reading it never changes the active session. */
   readonly archive?: ConversationArchive
@@ -320,7 +339,12 @@ export interface ChatService {
    * ChatEvent[] each tick — see the file header on why per-event folding is
    * wrong). The terminal-event consumer persists the assistant ChatMessage back.
    */
-  startTurn(sessionId: string, userText: string): Promise<ChatTurnHandle>
+  startTurn(sessionId: string, userText: string, options?: ChatTurnOptions): Promise<ChatTurnHandle>
+  /**
+   * What the next message of this conversation would carry besides its words (`contextRefs`: what the
+   * person has open), exactly as it would be sent. Absent, or empty: the words alone are sent.
+   */
+  contextRefs?(sessionId: string): readonly string[]
   /** Cooperatively abort the session's in-flight turn (no-op if idle). */
   abort(sessionId: string): Promise<void>
   /**
@@ -328,7 +352,7 @@ export interface ChatService {
    * `steer`). Optional: a service without it makes the person wait for the reply to finish. The
    * message appears in the conversation's own record once the reply has taken it.
    */
-  steer?(sessionId: string, text: string): Promise<void>
+  steer?(sessionId: string, text: string, options?: ChatTurnOptions): Promise<void>
 
   // ── one driver at a time (all optional: absent on services with no lease) ──
   /** Why this page cannot drive the conversation now; null when it can (or when that is not known yet). */

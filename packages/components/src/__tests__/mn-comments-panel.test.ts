@@ -176,3 +176,36 @@ describe('notes and highlights on an imported document, as Kindle lists them', (
     expect(sr(el).querySelector('.comment-cross')).toBeNull()
   })
 })
+
+describe('who wrote a comment, as far as the engine recorded it', () => {
+  const base = { author: 'Owner', text: 'Worth a citation here.', createdAt: Date.now() }
+
+  it('prints a claimed name as claimed, for the viewer or for the signer, and names the card with the same words', async () => {
+    const el = await mount(node => {
+      node.comments = [
+        { ...base, id: 'mine', claimedAuthor: 'Field reader', forViewer: true, documentPosition: 1 },
+        { ...base, id: 'theirs', author: 'lucy@example.org', claimedAuthor: 'Field reader', documentPosition: 2 },
+        { ...base, id: 'app', agentLabel: 'Reviewer-2', claimedAuthor: 'Field reader', agentApp: 'Claude', forViewer: true, documentPosition: 3 },
+        { ...base, id: 'signed', forViewer: true, documentPosition: 4 },
+        { ...base, id: 'nobody', author: '', documentPosition: 5 },
+      ]
+    })
+    const cards = [...sr(el).querySelectorAll<HTMLElement>('.comment-card')]
+    const bylines = [
+      'Field reader (claimed), for you',
+      'Field reader (claimed), for lucy@example.org',
+      'Reviewer-2 (claimed), via Claude, for you',
+      'Owner',
+      'Writer not recorded',
+    ]
+    expect(cards.map(card => card.querySelector('.comment-author')?.textContent)).toEqual(bylines)
+    expect(cards.map(card => card.getAttribute('aria-label'))).toEqual(bylines.map(byline => `Comment by ${byline}`))
+  })
+
+  it('says no passage was quoted instead of drawing a quotation it does not have', async () => {
+    const el = await mount(node => { node.comments = [{ ...base, id: 'bare' }] })
+    expect(sr(el).querySelector('.comment-quoted-text')).toBeNull()
+    expect(sr(el).querySelector('.comment-no-quote')?.textContent).toBe('No passage quoted')
+    expect(sr(el).textContent).not.toContain('Selected text')
+  })
+})

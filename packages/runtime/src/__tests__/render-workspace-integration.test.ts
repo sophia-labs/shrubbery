@@ -1663,8 +1663,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       const bottom = c.querySelector('mn-bottom-bar') as HTMLElement & {
         leftCollapsed?: boolean
         rightCollapsed?: boolean
-        leftPanelMode?: string
-        panel?: string
         itemCount?: number | null
         documentStats?: unknown
         presence?: unknown[]
@@ -1677,8 +1675,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       expect(top.breadcrumbs).toHaveLength(2)
       expect(bottom.leftCollapsed).toBe(true)
       expect(bottom.rightCollapsed).toBe(true)
-      expect(bottom.leftPanelMode).toBe('graph')
-      expect(bottom.panel).toBe('wires')
       expect(bottom.itemCount).toBe(7)
       expect(bottom.documentStats).toEqual({ words: 21, characters: 99 })
       expect(bottom.presence).toHaveLength(1)

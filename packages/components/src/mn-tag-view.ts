@@ -326,9 +326,9 @@ export class MnTagView extends SkinAware(LitElement) {
           <mn-empty-state
             icon="alert-circle"
             title=${`Could not load #${tagName}`}
-            description=${this.error || t('The tag lens read failed.')}
+            description=${t('tagView.loadFailed')}
             mood="danger"
-          ></mn-empty-state>
+          ><pre slot="description" style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">${this.error || t('The tag lens read failed.')}</pre></mn-empty-state>
         </div>
       `
     }
@@ -339,7 +339,7 @@ export class MnTagView extends SkinAware(LitElement) {
           <mn-empty-state
             icon="hash"
             title=${`No blocks tagged #${tagName}`}
-            description=${t('Tagged blocks will appear here when the workspace projection contains matches.')}
+            description=${t('tagView.addOne', { tag: tagName })}
           ></mn-empty-state>
         </div>
       `

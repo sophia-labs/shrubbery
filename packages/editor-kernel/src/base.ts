@@ -156,6 +156,8 @@ export function baseExtensions(opts: BaseExtensionsOptions = {}): Extensions {
     TableRow,
     TableHeader,
     TableCell,
-    Placeholder,
+    // The invitation on an empty page (drawn by the host's `.is-editor-empty` rule). Nested, because the first block
+    // of an outline is often a list item's own paragraph.
+    Placeholder.configure({ placeholder: 'Write, or type / to add something and [[ to link a page.', includeChildren: true }),
   ]
 }

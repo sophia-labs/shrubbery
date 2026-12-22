@@ -420,10 +420,8 @@ try {
       const editor = editorHost?.getBoundingClientRect()
       if (!topBar || !top || !bottom || !editor) throw new Error('responsive workspace frame is incomplete')
       const editorToolbar = editorHost?.shadowRoot?.querySelector('mn-editor-toolbar')
-      const editorToolbarShell = editorToolbar?.shadowRoot
-        ?.querySelector<HTMLElement>('.toolbar-scroll-shell')
-      const editorToolbarEnd = editorToolbar?.shadowRoot
-        ?.querySelector<HTMLElement>('[data-toolbar-scroll="end"]')
+      const editorToolbarRow = editorToolbar?.shadowRoot
+        ?.querySelector<HTMLElement>('mn-toolbar')
       // The app launcher (.app-switcher) is a top-layer popover; the visible
       // chrome groups are the app title, the per-app toolbar, the crumbs and
       // the actions, left to right.
@@ -449,8 +447,9 @@ try {
         topClientWidth: topBar.clientWidth,
         chromeGroupsOrdered,
         headerChildCount: topBar.parentElement?.childElementCount ?? 0,
-        editorToolbarOverflows: editorToolbarShell?.dataset.overflow,
-        editorToolbarEndDisplay: editorToolbarEnd ? getComputedStyle(editorToolbarEnd).display : 'none',
+        editorToolbarClippedPx: editorToolbarRow
+          ? Math.max(0, editorToolbarRow.scrollWidth - editorToolbarRow.clientWidth)
+          : 0,
         visibleEditorWidth,
         editorHeight: editor.height,
       }
@@ -470,20 +469,9 @@ try {
       `${width}px top-bar chrome collided or retained an out-of-band overlay`,
     )
     assert(
-      geometry.editorToolbarOverflows !== 'true' || geometry.editorToolbarEndDisplay === 'flex',
-      `${width}px editor toolbar clips commands without a visible edge control`,
+      geometry.editorToolbarClippedPx <= 1,
+      `${width}px editor toolbar clips ${geometry.editorToolbarClippedPx}px of commands`,
     )
-    if (width === 1_040) {
-      // At the narrowest surviving three-pane desktop width the editor pane is
-      // still wide enough that the toolbar fits without clipping: it must NOT be
-      // in overflow and the scroll edge-control must stay hidden. (Genuine
-      // toolbar overflow + its edge affordance is exercised directly in the
-      // editor-material harness, where the editor is deliberately narrowed.)
-      assert(
-        geometry.editorToolbarOverflows === 'false' && geometry.editorToolbarEndDisplay === 'none',
-        `1040px narrow-desktop toolbar should fit un-clipped (overflow=${String(geometry.editorToolbarOverflows)}, edge=${geometry.editorToolbarEndDisplay})`,
-      )
-    }
     assert(
       geometry.visibleEditorWidth >= 120 && geometry.editorHeight >= 400,
       `${width}px workspace collapsed its live editor to ${geometry.visibleEditorWidth}×${geometry.editorHeight}`,

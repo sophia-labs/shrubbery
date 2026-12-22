@@ -30,6 +30,16 @@ export interface DocumentCommentData {
   readonly madeIn?: string
   /** What an agent or workflow called itself; gardend signs the entry as the person behind it. */
   readonly claimedAuthor?: string
+  /** The label an agent gave itself (claimed) and the connected app (proven by the door). */
+  readonly agentLabel?: string
+  readonly agentApp?: string
+  /** `service:<id>` when a delegated service wrote on the person's credential. */
+  readonly authorVia?: string
+}
+
+export interface DocumentCommentsOptions {
+  /** The principals this browser is signed in as, as gardend records them in `authorId`. */
+  readonly viewerIds?: () => readonly string[]
 }
 
 function commentAnchor(value: unknown): WorkspaceComment['anchor'] {
@@ -56,10 +66,18 @@ function asYDoc(doc: unknown): Pick<Y.Doc, 'getMap'> {
   return candidate as Pick<Y.Doc, 'getMap'>
 }
 
-function workspaceCommentFromEntry(id: string, data: DocumentCommentData): WorkspaceComment {
+function recorded(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+function workspaceCommentFromEntry(id: string, data: DocumentCommentData, viewerIds: readonly string[]): WorkspaceComment {
+  const claimedAuthor = recorded(data.claimedAuthor)
+  const agentLabel = recorded(data.agentLabel)
+  const agentApp = recorded(data.agentApp)
+  const authorVia = recorded(data.authorVia)
   return {
     id,
-    author: data.author || 'Anonymous',
+    author: data.author || '',
     text: data.text ?? '',
     quotedText: data.quotedText ?? null,
     createdAt: data.createdAt,
@@ -68,7 +86,11 @@ function workspaceCommentFromEntry(id: string, data: DocumentCommentData): Works
     documentPosition: data.documentPosition ?? null,
     blockId: data.blockId ?? null,
     // What the Reader adds, only when an entry carries it (an ordinary comment projects as it always has).
-    ...(typeof data.claimedAuthor === 'string' && data.claimedAuthor.trim() ? { claimedAuthor: data.claimedAuthor.trim() } : {}),
+    ...(claimedAuthor ? { claimedAuthor } : {}),
+    ...(agentLabel ? { agentLabel } : {}),
+    ...(agentApp ? { agentApp } : {}),
+    ...(authorVia ? { authorVia } : {}),
+    ...(viewerIds.includes(data.authorId) ? { forViewer: true } : {}),
     ...(data.kind === 'highlight' ? { kind: 'highlight' as const } : {}),
     ...(typeof data.color === 'string' ? { color: data.color } : {}),
     ...(data.anchor ? { anchor: commentAnchor(data.anchor) } : {}),
@@ -76,22 +98,29 @@ function workspaceCommentFromEntry(id: string, data: DocumentCommentData): Works
   }
 }
 
-export function commentsFromYMap(comments: Y.Map<DocumentCommentData>): readonly WorkspaceComment[] {
-  return Array.from(comments.entries()).map(([id, data]) => workspaceCommentFromEntry(id, data))
+export function commentsFromYMap(
+  comments: Y.Map<DocumentCommentData>,
+  viewerIds: readonly string[] = [],
+): readonly WorkspaceComment[] {
+  return Array.from(comments.entries()).map(([id, data]) => workspaceCommentFromEntry(id, data, viewerIds))
 }
 
-export function createDocumentCommentsSource(doc: unknown): DocumentCommentsSource {
+export function createDocumentCommentsSource(
+  doc: unknown,
+  options: DocumentCommentsOptions = {},
+): DocumentCommentsSource {
   const comments = asYDoc(doc).getMap<DocumentCommentData>('comments')
   const subscribers = new Set<(comments: readonly WorkspaceComment[]) => void>()
+  const read = (): readonly WorkspaceComment[] => commentsFromYMap(comments, options.viewerIds?.() ?? [])
   const notify = (): void => {
-    const snapshot = commentsFromYMap(comments)
+    const snapshot = read()
     for (const subscriber of subscribers) subscriber(snapshot)
   }
   const observer = (): void => notify()
   comments.observe(observer)
 
   return {
-    get: () => commentsFromYMap(comments),
+    get: read,
     subscribe(cb) {
       subscribers.add(cb)
       return () => subscribers.delete(cb)
@@ -102,7 +131,14 @@ export function createDocumentCommentsSource(doc: unknown): DocumentCommentsSour
     update(commentId, patch) {
       const existing = comments.get(commentId)
       if (!existing) return false
-      comments.set(commentId, { ...existing, ...patch })
+      const next: Record<string, unknown> = { ...existing, ...patch }
+      // A claimed name belongs to the words it was given with. New words drop it, as gardend's own signing does.
+      if (patch.text !== undefined && patch.text.trim() !== (existing.text ?? '').trim()) {
+        delete next.claimedAuthor
+        delete next.agentLabel
+        delete next.agentApp
+      }
+      comments.set(commentId, next as unknown as DocumentCommentData)
       return true
     },
     delete(commentId) {

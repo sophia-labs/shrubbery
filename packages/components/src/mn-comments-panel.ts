@@ -7,7 +7,7 @@
  * hover / edit / resolve / delete leave as composed intents.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { LocaleController, claimedWriterName, localeSource, t, formatShortcutLabel, writerByline } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -25,6 +25,12 @@ export interface MnComment {
   readonly resolved?: boolean
   readonly documentPosition?: number | null
   readonly blockId?: string | null
+  /** Who the engine says wrote it (see `writerByline`): names the writer gave itself, the connected app, and so on. */
+  readonly claimedAuthor?: string | null
+  readonly agentLabel?: string | null
+  readonly agentApp?: string | null
+  readonly authorVia?: string | null
+  readonly forViewer?: boolean
   /** A highlight (made over an original in the Reader) has a quote and a colour but no words of its own. */
   readonly kind?: 'comment' | 'highlight' | null
   /** The highlighter's colour name: yellow, green, blue or pink. */
@@ -75,14 +81,6 @@ function formatDate(value: number | Date): string {
   if (hours < 24) return `${hours}h ago`
   if (days < 7) return `${days}d ago`
   return date.toLocaleDateString(localeSource.get())
-}
-
-function osShortcutLabel(): string {
-  const platform =
-    globalThis.navigator?.platform ??
-    globalThis.navigator?.userAgent ??
-    ''
-  return /mac|iphone|ipad|ipod/i.test(platform) ? 'Cmd' : 'Ctrl'
 }
 
 @customElement('mn-comments-panel')
@@ -243,13 +241,18 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-2, 8px);
     }
 
+    /* Wraps, never clips: "(claimed)" and whom it was for are the part that must be read. */
     .comment-author {
       min-width: 0;
-      overflow: hidden;
+      overflow-wrap: anywhere;
       color: var(--mn-color-text-primary, #111827);
       font-weight: 650;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    }
+
+    .comment-no-quote {
+      margin-bottom: var(--mn-space-2, 8px);
+      color: var(--mn-color-text-muted, #6b7280);
+      font-size: var(--mn-text-xs, 12px);
     }
 
     .comment-date {
@@ -476,7 +479,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private renderEmpty(): TemplateResult {
-    const shortcut = this.emptyShortcut ?? `${osShortcutLabel()}+Shift+.`
+    const shortcut = this.emptyShortcut ?? formatShortcutLabel('Mod+Shift+.')
     return html`
       <div class="empty-state">
         <div class="empty-state-icon">${icon('message-square', { size: 48 })}</div>
@@ -498,6 +501,12 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     const editing = this.inlineEditingId === comment.id
     const resolved = comment.resolved === true
     const highlight = comment.kind === 'highlight'
+    const byline = writerByline(comment)
+    // A highlight is named by its writer only when something was recorded beyond the signature.
+    const signHighlight = Boolean(claimedWriterName(comment) || comment.agentApp)
+    const name = highlight
+      ? [t('Highlight'), signHighlight ? byline : null].filter(Boolean).join(', ')
+      : t('Comment by {name}', { name: byline })
     const classes = {
       'comment-card': true,
       hovered: this.hoveredCommentId === comment.id,
@@ -508,6 +517,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
         <article
           class=${classMap(classes)}
           data-comment-id=${comment.id}
+          aria-label=${name}
           data-kind=${highlight ? 'highlight' : 'comment'}
           data-color=${comment.color || nothing}
           data-private="true"
@@ -515,10 +525,13 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
           @mouseenter=${() => this.hoverComment(comment)}
           @mouseleave=${() => this.hoverComment(null)}
         >
-          <div class="comment-quoted-text">${comment.quotedText || t('Selected text...')}</div>
+          ${comment.quotedText
+            ? html`<div class="comment-quoted-text">${comment.quotedText}</div>`
+            : html`<div class="comment-no-quote">${t('No passage quoted')}</div>`}
           ${comment.location ? html`<div class="comment-location" title=${comment.location}>${comment.location}</div>` : nothing}
           <div class="comment-card-header">
-            ${highlight ? html`<span class="comment-kind">${t('Highlight')}</span>` : html`<span class="comment-author">${comment.author}</span>`}
+            ${highlight ? html`<span class="comment-kind">${t('Highlight')}</span>` : nothing}
+            ${!highlight || signHighlight ? html`<span class="comment-author">${byline}</span>` : nothing}
             <span class="comment-date">${formatDate(comment.createdAt)}</span>
           </div>
           ${editing
@@ -535,7 +548,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                   @click=${(event: Event) => event.stopPropagation()}
                   placeholder=${t('Add your comment...')}
                 ></textarea>
-                <div class="comment-edit-hint">${osShortcutLabel()}+Enter to save, Escape to cancel</div>
+                <div class="comment-edit-hint">${formatShortcutLabel('Mod+Enter')} to save, Escape to cancel</div>
               `
             : html`
                 <div

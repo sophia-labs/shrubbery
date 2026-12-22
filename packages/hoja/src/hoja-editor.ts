@@ -1394,17 +1394,20 @@ export class HojaEditor extends LitElement {
     }))
   }
 
+  /** The button is typing `[[`: the same words land in the text, so what is typed next narrows the list.
+   * A selection becomes the query. */
   private requestWikiLinkFromToolbar(): void {
     if (!this.editor || this.disabled || this.readOnly) return
+    this.editor.view.focus()
     this.editor.commands.focus()
+    // Pressed again while the list is open: look again, without typing a second `[[`.
+    if (this.activeWikiLinkRequest) {
+      this.openWikiLinkRequest({ ...this.activeWikiLinkRequest, requestId: ++hojaWikiLinkRequest })
+      return
+    }
     const { from, to } = this.editor.state.selection
     const query = from === to ? '' : this.editor.state.doc.textBetween(from, to, ' ')
-    this.openWikiLinkRequest({
-      requestId: ++hojaWikiLinkRequest,
-      query,
-      matchedText: query,
-      range: { from, to },
-    })
+    this.editor.view.dispatch(this.editor.state.tr.insertText(`[[${query}`, from, to))
   }
 
   private wikiLinkOptionId(index: number): string {

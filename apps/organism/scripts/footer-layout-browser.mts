@@ -90,17 +90,10 @@ try {
       await page.waitForSelector('body[data-footer-layout-ready="true"]', { timeout: 15000 })
       // Geometry runs in the Vite-compiled fixture, avoiding tsx's Node-only
       // nested-function naming helper inside a serialized browser callback.
-      const layout = await page.evaluate(() => (window as unknown as { __footerLayout: { measure(): { overlap: string[]; outside: string[]; viewportOverflow: boolean; mainHeight: number; syncText: string; rightControlCount: number; leftControlCount: number; mirrorAnnouncement: string; liveAnnouncement: string } } }).__footerLayout.measure())
+      const layout = await page.evaluate(() => (window as unknown as { __footerLayout: { measure(): { overlap: string[]; outside: string[]; viewportOverflow: boolean; mainHeight: number; syncText: string; mirrorAnnouncement: string; liveAnnouncement: string } } }).__footerLayout.measure())
       const events: Array<{ name: string; detail: Record<string, string> | null }> = []
       let collapsedWidths: number[] | null = null
       if (!layout.overlap.length && !layout.outside.length && !layout.viewportOverflow) {
-        for (const name of ['Toggle Sophia panel', 'Toggle comments panel', 'Toggle wires panel', 'Toggle graph panel']) await page.getByRole('button', { name, exact: true }).click({ timeout: 2000 })
-        await page.getByRole('button', { name: 'Toggle graph panel', exact: true }).focus()
-        await page.keyboard.press('Enter')
-        if (!scenario.params.leftCollapsed) {
-          await page.getByRole('button', { name: 'Graph', exact: true }).click({ timeout: 2000 })
-          await page.getByRole('button', { name: 'Outline', exact: true }).click({ timeout: 2000 })
-        }
         if (scenario.params.stats) await page.getByRole('button', { name: 'Export document', exact: true }).click({ timeout: 2000 })
         if (scenario.params.labels === 'long') {
           await page.locator('mn-badge[data-source-badge="contested"]').getByRole('button').click({ timeout: 2000 })
@@ -114,11 +107,10 @@ try {
       }
       const screenshot = `${scenario.id}.png`
       await page.screenshot({ path: join(output, screenshot), fullPage: true })
-      const controlsPass = JSON.stringify(events.filter(e => e.name === 'mn-panel-toggle').map(e => e.detail?.panel)) === JSON.stringify(['chat', 'comments', 'wires', 'graph', 'graph'])
-        && (scenario.params.leftCollapsed || JSON.stringify(events.filter(e => e.name === 'mn-left-mode-change').map(e => e.detail?.mode)) === JSON.stringify(['graph', 'outline']))
+      const controlsPass = !events.some(e => e.name === 'mn-panel-toggle' || e.name === 'mn-left-mode-change')
         && (!scenario.params.stats || events.some(e => e.name === 'mn-document-export'))
         && (scenario.params.labels !== 'long' || JSON.stringify(events.filter(e => e.name === 'mn-source-badge-activate').map(e => e.detail?.kind)) === JSON.stringify(['contested', 'parked']))
-      const pass = layout.overlap.length === 0 && layout.outside.length === 0 && !layout.viewportOverflow && layout.mainHeight > 0 && layout.syncText === 'Connected' && layout.rightControlCount === 4 && layout.leftControlCount === (scenario.params.leftCollapsed ? 0 : 3) && layout.mirrorAnnouncement === 'polite' && layout.liveAnnouncement === 'off' && controlsPass && (!collapsedWidths || Math.abs(collapsedWidths[0] - collapsedWidths[1]) <= 0.5) && pageErrors.length === 0
+      const pass = layout.overlap.length === 0 && layout.outside.length === 0 && !layout.viewportOverflow && layout.mainHeight > 0 && layout.syncText === 'Connected' && layout.mirrorAnnouncement === 'polite' && layout.liveAnnouncement === 'off' && controlsPass && (!collapsedWidths || Math.abs(collapsedWidths[0] - collapsedWidths[1]) <= 0.5) && pageErrors.length === 0
       ;(receipt.cases as unknown[]).push({ ...scenario, pass: Boolean(pass), layout, events, collapsedWidths, pageErrors, screenshot })
     } finally { await context.close() }
   }

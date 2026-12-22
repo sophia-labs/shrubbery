@@ -305,7 +305,8 @@ export const wikilinkStyles = `
     text-decoration-color: var(--mn-color-text-accent);
     cursor: pointer;
     border-radius: 2px;
-    padding: 0 2px;
+    /* No side padding: punctuation sits against the link, as against any word. */
+    padding: 0;
     transition: all 0.15s ease;
     white-space: nowrap;
   }

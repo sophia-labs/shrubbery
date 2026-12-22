@@ -71,6 +71,8 @@ function timestamp(value: string | number | Date | null | undefined): number {
   if (value instanceof Date) return value.getTime()
   if (typeof value === 'number') return value
   if (typeof value === 'string') {
+    // gardend writes times as a string of epoch milliseconds, which Date.parse does not read.
+    if (/^\d{12,}$/.test(value)) return Number(value)
     const parsed = Date.parse(value)
     return Number.isFinite(parsed) ? parsed : 0
   }
@@ -93,8 +95,9 @@ function relativeTime(value: string | number | Date): string {
 }
 
 function absoluteTime(value: string | number | Date): string {
-  const date = new Date(timestamp(value))
-  if (!Number.isFinite(date.getTime())) return t('Unknown date')
+  const at = timestamp(value)
+  const date = new Date(at)
+  if (!at || !Number.isFinite(date.getTime())) return t('Unknown date')
   return date.toLocaleString(localeSource.get(), {
     month: 'short',
     day: 'numeric',
@@ -586,6 +589,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   @property({ type: String }) newerText = ''
   @property({ type: String }) diffStatus: MnDocHistoryStatus = 'ready'
   @property({ type: String }) diffError = ''
+  /** A version from before a change was asked for and none is kept: nothing else is selected in its place. */
+  @property({ type: Boolean, attribute: 'before-missing' }) beforeMissing = false
   @property({ type: String }) diffStyle: MnDocHistoryDiffStyle = 'split'
   @property({ type: Boolean, attribute: 'restore-disabled' }) restoreDisabled = false
   @property({ type: Boolean, attribute: 'show-close' }) showClose = true
@@ -813,11 +818,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   private _renderDiff(): TemplateResult {
     if (!this.olderId) {
       return html`
-        <div class="status">
+        <div class="status" role="status">
           <mn-empty-state
             icon="clock"
-            title=${t('Select a snapshot')}
-            description=${t('Choose an older snapshot to compare against the live document.')}
+            title=${this.beforeMissing ? t('No version from before this change') : t('Select a snapshot')}
+            description=${this.beforeMissing
+              ? t('Choose a version from the list to compare it with the live document.')
+              : t('Choose an older snapshot to compare against the live document.')}
           ></mn-empty-state>
         </div>
       `

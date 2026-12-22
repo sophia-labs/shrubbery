@@ -90,3 +90,35 @@ describe('document comments source', () => {
     source.destroy()
   })
 })
+
+describe('who wrote a comment', () => {
+  const entry: DocumentCommentData = {
+    ...baseComment,
+    author: 'Owner',
+    authorId: 'owner',
+    claimedAuthor: 'Field reader',
+    agentLabel: 'Reviewer-2',
+    agentApp: 'Claude',
+  }
+
+  it('carries what the engine recorded, and marks the viewer\'s own credential', () => {
+    const source = createDocumentCommentsSource(new Y.Doc(), { viewerIds: () => ['owner'] })
+    source.set('c', entry)
+    expect(source.get()[0]).toMatchObject({ author: 'Owner', claimedAuthor: 'Field reader', agentLabel: 'Reviewer-2', agentApp: 'Claude', forViewer: true })
+    source.set('other', { ...baseComment, authorId: 'user:someone' })
+    expect(source.get()[1]).not.toHaveProperty('forViewer')
+    source.destroy()
+  })
+
+  it('drops the claimed names when the words are rewritten, and keeps them when they are not', () => {
+    const source = createDocumentCommentsSource(new Y.Doc())
+    source.set('c', entry)
+    source.update('c', { text: entry.text, resolved: true })
+    expect(source.get()[0]).toMatchObject({ claimedAuthor: 'Field reader', agentLabel: 'Reviewer-2' })
+    source.update('c', { text: 'Rewritten here' })
+    expect(source.get()[0]).not.toHaveProperty('claimedAuthor')
+    expect(source.get()[0]).not.toHaveProperty('agentLabel')
+    expect(source.get()[0]).not.toHaveProperty('agentApp')
+    source.destroy()
+  })
+})

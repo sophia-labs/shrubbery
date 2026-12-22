@@ -56,7 +56,22 @@ export function workspaceRoleOf(
 function timeOf(value: string | number | Date): number {
   if (value instanceof Date) return value.getTime()
   if (typeof value === 'number') return value
+  // gardend writes times as a string of epoch milliseconds, which Date.parse does not read.
+  if (/^\d{12,}$/.test(value)) return Number(value)
   return Date.parse(value)
+}
+
+/**
+ * Where History stands when it opens: at the newest version, or, when a change link asked for the version before
+ * then (`standBefore`), at that version and no other. With none kept, nothing is selected and `beforeMissing` says so.
+ */
+export function historyStandpoint(
+  snapshots: readonly { readonly id: string; readonly createdAt: string | number | Date }[],
+  standBefore: number | undefined,
+): { readonly olderId: string; readonly beforeMissing: boolean } {
+  if (standBefore === undefined) return { olderId: snapshots[0]?.id ?? '', beforeMissing: false }
+  const olderId = snapshotBefore(snapshots, standBefore)
+  return { olderId: olderId ?? '', beforeMissing: olderId === null }
 }
 
 /** The newest History version taken before `before` (ms), or null. */

@@ -7,10 +7,11 @@
  */
 
 import { LocaleController, t } from '@shrubbery/nucleus'
-import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
 
 export type MnExportAction =
   | 'close'
@@ -407,6 +408,52 @@ export class MnExportDialog extends SkinAware(LitElement) {
   @property({ type: String, attribute: 'copy-status' }) copyStatus: MnExportCopyStatus = 'idle'
   @property({ attribute: false }) themes: readonly MnExportTheme[] = defaultExportThemes
 
+  private returnFocus: HTMLElement | null = null
+
+  override disconnectedCallback(): void {
+    this.releaseKeyboard()
+    super.disconnectedCallback()
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('open') && this.open) this.returnFocus = deepestActiveElement(this.ownerDocument)
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    if (!changed.has('open')) return
+    if (this.open) {
+      this.ownerDocument.addEventListener('keydown', this.handleKeyDown)
+      this.renderRoot.querySelector<HTMLButtonElement>('.close-button')?.focus()
+    } else if (changed.get('open') === true) {
+      this.releaseKeyboard()
+    }
+  }
+
+  private releaseKeyboard(): void {
+    this.ownerDocument.removeEventListener('keydown', this.handleKeyDown)
+    const target = this.returnFocus
+    this.returnFocus = null
+    if (target?.isConnected) target.focus()
+  }
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this.open) return
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault()
+      this.close()
+      return
+    }
+    const dialog = this.renderRoot.querySelector<HTMLElement>('.dialog')
+    if (dialog) containTab(event, dialog, this.ownerDocument)
+  }
+
+  /** A key pressed in the preview never reaches this document, so Escape is heard there too. */
+  private readonly handlePreviewLoad = (event: Event): void => {
+    (event.target as HTMLIFrameElement).contentDocument?.addEventListener('keydown', (key: KeyboardEvent) => {
+      if (key.key === 'Escape') this.close()
+    })
+  }
+
   private detail(action: MnExportAction, themeId?: string): MnExportActionDetail {
     return {
       action,
@@ -468,7 +515,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
     if (this.error) {
       return html`<div class="error-container" role="alert">${this.error}</div>`
     }
-    return html`<iframe class="preview-iframe" .srcdoc=${this.htmlContent} sandbox="allow-same-origin allow-modals allow-scripts"></iframe>`
+    return html`<iframe class="preview-iframe" title="Export preview" @load=${this.handlePreviewLoad} .srcdoc=${this.htmlContent} sandbox="allow-same-origin allow-modals allow-scripts"></iframe>`
   }
 
   private renderCopyContent(): TemplateResult {
@@ -492,6 +539,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
           class="dialog"
           role="dialog"
           aria-modal="true"
+          tabindex="-1"
           aria-labelledby="export-dialog-title"
           @click=${(event: Event) => event.stopPropagation()}
         >

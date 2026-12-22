@@ -169,33 +169,33 @@ try {
     return { outgoing, incoming }
   })
   assert(JSON.stringify(oriented.outgoing) === JSON.stringify([
-    { label: 'here', title: 'Current document' },
+    { label: 'here', title: null },
     { label: 'there', title: 'Target document' },
   ]), 'outgoing endpoint orientation drifted')
   assert(JSON.stringify(oriented.incoming) === JSON.stringify([
     { label: 'there', title: 'Source document' },
-    { label: 'here', title: 'Current document' },
+    { label: 'here', title: null },
   ]), 'incoming endpoint orientation drifted')
 
   const sparse = panel.locator('[data-wire-id="wire-sparse"]')
-  assert((await sparse.locator('[data-wire-endpoint="here"] .snippet').textContent())?.includes('No here snippet yet'),
-    'block endpoint did not expose its missing snapshot')
+  assert((await sparse.locator('[data-wire-endpoint="here"]').textContent())?.includes('a block in this document'),
+    'a block endpoint with no snapshot did not say it starts at a block')
   assert(await sparse.locator('[data-wire-endpoint="there"] .snippet').count() === 0,
     'document endpoint fabricated a missing-snippet placeholder')
 
   const outgoing = panel.locator('[data-wire-id="wire-out"]')
   const actionsBeforeHover = await outgoing.locator('.actions').evaluate(element => {
     const style = getComputedStyle(element)
-    return { opacity: style.opacity, visibility: style.visibility }
+    return { opacity: style.opacity, pointerEvents: style.pointerEvents }
   })
-  assert(actionsBeforeHover.opacity === '0' && actionsBeforeHover.visibility === 'hidden',
+  assert(actionsBeforeHover.opacity === '0' && actionsBeforeHover.pointerEvents === 'none',
     'desktop actions should remain quiet until hover/focus')
 
   await outgoing.locator('.endpoint-title').first().click()
   await outgoing.hover()
   await outgoing.locator('[data-wire-panel-refresh]').click()
   await outgoing.locator('[data-wire-panel-context]').click()
-  await outgoing.focus()
+  await outgoing.locator('a.endpoint-title').focus()
   await page.keyboard.press('Enter')
   const events = await page.evaluate(() => (window as unknown as {
     __wireBrowserEvents: { open: unknown[]; refresh: unknown[]; context: unknown[]; close: number }

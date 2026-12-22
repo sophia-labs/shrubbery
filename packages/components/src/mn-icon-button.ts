@@ -6,6 +6,7 @@
  * stealing an editor selection.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -299,7 +300,7 @@ export class MnIconButton extends SkinAware(LitElement) {
       </button>
       <div class=${classMap({ tooltip: true, visible: this.tooltipVisible })} role="tooltip">
         <span>${label}</span>
-        ${this.shortcut ? html`<span class="tooltip-shortcut" aria-hidden="true">${this.shortcut}</span>` : nothing}
+        ${this.shortcut ? html`<span class="tooltip-shortcut" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>` : nothing}
       </div>
     `
   }

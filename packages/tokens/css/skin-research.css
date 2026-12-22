@@ -37,7 +37,7 @@
   --mn-color-border-accent:      var(--research-accent-line);
   --mn-color-border-focus:       var(--research-accent);
   --mn-color-surface-accent:     var(--research-accent-soft);
-  --mn-focus-ring-color:         rgb(var(--research-accent-ch) / 0.72);
+  --mn-focus-ring-color:         rgb(var(--research-accent-ch) / 0.85);
   --mn-color-accent-ch:          var(--research-accent-ch);
   --mn-color-info:               var(--research-accent);
   --mn-editor-paper-accent:       #586f93;
@@ -69,11 +69,11 @@
   /* Text - cool ink over paper. */
   --mn-color-text-primary:   #23242b;
   --mn-color-text-secondary: #555d6c;
-  --mn-color-text-tertiary:  #777f8e;
-  --mn-color-text-muted:     #9aa1ad;
+  --mn-color-text-tertiary:  #5d6675;
+  --mn-color-text-muted:     #5d6675;
   --mn-color-text-inverse:   #fffdf8;
   --mn-color-text-title:     #23242b;
-  --mn-color-text-quiet:     #657080;
+  --mn-color-text-quiet:     #5d6675;
 
   /* Borders - parchment rules with a cool strong edge for panes. */
   --mn-color-border-subtle:  #ece6da;
@@ -87,7 +87,7 @@
   --mn-top-bar-bg:         #eef2f7;
   --mn-top-bar-border:     #d6deeb;
   --mn-top-bar-text:       #2f405f;
-  --mn-top-bar-text-muted: #71819b;
+  --mn-top-bar-text-muted: #586780;
   --mn-bottom-bar-bg:      #ebe7de;
   --mn-bottom-bar-border:  #d8d1c4;
 
@@ -162,11 +162,11 @@
 
   --mn-color-text-primary:   #eceff4;
   --mn-color-text-secondary: #b6c0cf;
-  --mn-color-text-tertiary:  #8793a6;
-  --mn-color-text-muted:     #6b7586;
+  --mn-color-text-tertiary:  #98a3b6;
+  --mn-color-text-muted:     #a3adbf;
   --mn-color-text-inverse:   #141821;
   --mn-color-text-title:     #f3f5f8;
-  --mn-color-text-quiet:     #8793a6;
+  --mn-color-text-quiet:     #98a3b6;
 
   --mn-color-border-subtle:  #252c3a;
   --mn-color-border-default: #313949;

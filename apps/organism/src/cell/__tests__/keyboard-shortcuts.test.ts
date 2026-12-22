@@ -204,3 +204,30 @@ describe('F6 landmark cycling', () => {
     }
   })
 })
+
+describe('keys the surface under the keyboard owns', () => {
+  const registry = new CommandRegistryImpl()
+  registry.register([
+    { id: 'document.rename', label: 'Rename', category: 'Document', shortcut: 'F2', surfaces: ['shortcut'], run: () => undefined },
+    { id: 'panel.toggle.graph', label: 'Graph', category: 'View', shortcut: 'Mod+Shift+G', surfaces: ['shortcut'], run: () => undefined },
+  ])
+
+  it('leaves F2 to a focused tree row, so the row is renamed and not the open document', () => {
+    const row = document.body.appendChild(document.createElement('div'))
+    row.setAttribute('role', 'treeitem')
+    const event = dispatchKey(row, { key: 'F2', code: 'F2' }, key => {
+      expect(handleRegistryDocumentShortcut(key, registry, ctx)).toBeNull()
+    })
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('opens the graph panel while typing, but leaves ⇧⌘G to a whiteboard', () => {
+    const chord = { key: 'G', code: 'KeyG', metaKey: true, shiftKey: true }
+    dispatchKey(document.body.appendChild(document.createElement('input')), chord, key => {
+      expect(handleRegistryDocumentShortcut(key, registry, ctx)).toBe('panel.toggle.graph')
+    })
+    dispatchKey(document.body.appendChild(document.createElement('sh-whiteboard')), chord, key => {
+      expect(handleRegistryDocumentShortcut(key, registry, ctx)).toBeNull()
+    })
+  })
+})

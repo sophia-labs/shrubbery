@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from '
 import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { deepestActiveElement } from './modal-focus.js'
 
 export type MnDialogSize = 'sm' | 'md' | 'lg'
 
@@ -233,14 +234,14 @@ export class MnDialog extends SkinAware(LitElement) {
     if (changed.has('open') && this.open) {
       const dialog = this.dialogElement
       if (!dialog) return
-      this.previousFocus = (this.ownerDocument.activeElement as HTMLElement | null) ?? null
+      this.previousFocus = deepestActiveElement(this.ownerDocument)
       this.attachNativeHandlers(dialog)
     }
   }
 
   showModal(): void {
     const dialog = this.requireDialog()
-    this.previousFocus = (this.ownerDocument.activeElement as HTMLElement | null) ?? null
+    this.previousFocus = deepestActiveElement(this.ownerDocument)
     this.attachNativeHandlers(dialog)
     this.callShowModal(dialog)
     this.open = true

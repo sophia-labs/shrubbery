@@ -49,7 +49,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-color-surface-danger': UNDEFINED_ROLE,
   },
   'apps/organism/index.html': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
     '--mn-type-heading-size': TYPOGRAPHY_KNOB,
   },
   'apps/organism/src/cell/agent-studio-editor.ts': {
@@ -57,9 +56,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
   },
   'apps/organism/src/cell/flow-app-frame.ts': {
     '--mn-color-bg': UNDEFINED_ROLE,
-  },
-  'apps/organism/src/cell/grapevine-pane.ts': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
   },
   'apps/organism/src/cell/phanes-control-editor.ts': {
     '--mn-color-bg-default': UNDEFINED_ROLE,
@@ -277,11 +273,7 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-color-text-disabled': UNDEFINED_ROLE,
     '--mn-focus-ring-color-soft': UNDEFINED_ROLE,
     '--mn-font-size-base': TYPOGRAPHY_KNOB,
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
     '--mn-radius-xs': UNDEFINED_ROLE,
-  },
-  'packages/runtime/src/center-panes-host.ts': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
   },
   'packages/runtime/src/editor-host.ts': {
     '--mn-color-marginalia-ink': UNDEFINED_ROLE,

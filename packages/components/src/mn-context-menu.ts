@@ -8,7 +8,7 @@
  * keyboard focus. Selection leaves as a composed event.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -96,7 +96,7 @@ export class MnContextMenu extends SkinAware(LitElement) {
 
     .menu {
       min-width: min(var(--mn-context-menu-min-width, 180px), calc(100vw - 16px));
-      max-width: min(var(--mn-context-menu-max-width, 300px), calc(100vw - 16px));
+      max-width: min(var(--mn-context-menu-max-width, 360px), calc(100vw - 16px));
       max-height: calc(100vh - 16px);
       padding: var(--mn-space-1, 4px);
       overflow-x: hidden;
@@ -520,7 +520,7 @@ export class MnContextMenu extends SkinAware(LitElement) {
                   ? html`<span class="item-icon" aria-hidden="true">${icon(item.icon, { size: 14 })}</span>`
                   : nothing}
                 <span class="item-label">${localizeLabel(item.label)}</span>
-                ${item.shortcut ? html`<span class="item-shortcut">${item.shortcut}</span>` : nothing}
+                ${item.shortcut ? html`<span class="item-shortcut">${formatShortcutLabel(item.shortcut)}</span>` : nothing}
                 ${item.submenu?.length
                   ? html`<span class="submenu-icon" aria-hidden="true">${icon('chevron-right', { size: 14 })}</span>`
                   : nothing}

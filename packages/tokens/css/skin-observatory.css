@@ -52,8 +52,10 @@
   --mn-color-accent:             var(--observatory-accent);
   --mn-color-accent-hover:       var(--observatory-accent-hover);
   --mn-color-accent-active:      var(--observatory-accent-active);
-  --mn-color-text-accent:        var(--observatory-accent-hover);
-  --mn-color-text-accent-strong: var(--mn-ref-azure-300);
+  --mn-color-text-accent:        var(--mn-ref-azure-300);
+  --mn-color-text-accent-strong: var(--mn-ref-azure-200);
+  --mn-color-text-link:          var(--mn-ref-azure-300);
+  --mn-color-text-link-hover:    var(--mn-ref-azure-200);
   --mn-color-border-accent:      var(--observatory-accent);
   --mn-color-border-focus:       var(--observatory-accent-hover);
   --mn-color-surface-accent:     rgb(var(--observatory-accent-ch) / 0.14);
@@ -90,15 +92,15 @@
      ink steps so dashboard figures read first in a scan. */
   --mn-color-text-primary:   var(--mn-ref-ink-900);
   --mn-color-text-secondary: var(--mn-ref-ink-700);
-  --mn-color-text-tertiary:  var(--mn-ref-ink-600);
-  --mn-color-text-muted:     var(--mn-ref-ink-500);
+  --mn-color-text-tertiary:  color-mix(in srgb, var(--mn-ref-ink-600) 40%, var(--mn-ref-ink-700));
+  --mn-color-text-muted:     color-mix(in srgb, var(--mn-ref-ink-600) 40%, var(--mn-ref-ink-700));
   --mn-color-text-inverse:   var(--mn-ref-ink-0);
   --mn-color-text-title:     var(--mn-ref-ink-950);
-  --mn-color-text-quiet:     var(--mn-ref-ink-600);
+  --mn-color-text-quiet:     color-mix(in srgb, var(--mn-ref-ink-600) 40%, var(--mn-ref-ink-700));
   --mn-color-text-on-accent: var(--mn-ref-ink-0);
-  --mn-color-text-danger:    var(--mn-ref-carmine-500);
+  --mn-color-text-danger:    var(--mn-ref-carmine-400);
   --mn-color-text-warning:   var(--mn-ref-ochre-500);
-  --mn-color-text-success:   var(--mn-ref-moss-500);
+  --mn-color-text-success:   var(--mn-ref-moss-400);
 
   /* Borders — instrument-lit: the accent channel at low alpha, not a flat
      neutral gray line. */
@@ -114,7 +116,7 @@
      even when [data-theme=light] is the ambient default). */
   --mn-color-danger:          var(--mn-ref-carmine-500);
   --mn-color-danger-strong:   var(--mn-ref-carmine-300);
-  --mn-color-danger-surface:  rgba(244, 63, 94, 0.10);
+  --mn-color-danger-surface:  rgba(60, 6, 20, 0.45);
   --mn-color-danger-border:   rgba(244, 63, 94, 0.25);
   --mn-color-action-danger:   var(--mn-ref-carmine-600);
   --mn-color-on-danger:       #ffffff;
@@ -128,7 +130,7 @@
 
   --mn-color-success:         var(--mn-ref-moss-500);
   --mn-color-success-strong:  var(--mn-ref-moss-400);
-  --mn-color-success-surface: rgba(70, 156, 112, 0.10);
+  --mn-color-success-surface: rgba(5, 38, 24, 0.40);
   --mn-color-success-border:  rgba(70, 156, 112, 0.25);
 
   --mn-color-info:            var(--mn-ref-indigo-400);
@@ -143,6 +145,8 @@
   --mn-top-bar-text-muted: var(--mn-ref-ink-600);
   --mn-bottom-bar-bg:      var(--mn-ref-ink-50);
   --mn-bottom-bar-border:  rgb(var(--observatory-accent-ch) / 0.22);
+  --mn-bottom-bar-text:       var(--mn-ref-ink-700);
+  --mn-bottom-bar-text-muted: var(--mn-ref-ink-600);
 
   /* Geometry — crisp instrument edges, tighter than Garden, not square. */
   --mn-radius-control: var(--mn-radius-sm);
@@ -226,7 +230,7 @@
   --mn-color-text-primary:   #ffffff;
   --mn-color-text-secondary: var(--mn-ref-ink-800);
   --mn-color-text-tertiary:  var(--mn-ref-ink-700);
-  --mn-color-text-muted:     var(--mn-ref-ink-600);
+  --mn-color-text-muted:     var(--mn-ref-ink-700);
   --mn-color-text-inverse:   #000000;
   --mn-color-text-title:     #ffffff;
   --mn-color-text-quiet:     var(--mn-ref-ink-700);

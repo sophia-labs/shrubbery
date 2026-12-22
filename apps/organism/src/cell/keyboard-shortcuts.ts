@@ -7,12 +7,16 @@
  */
 
 import type { CommandContext, CommandRegistry } from '@shrubbery/nucleus'
+import { COMMAND_SHORTCUTS } from './shell-shortcuts.js'
 
-const DOCUMENT_SHORTCUT_IDS = new Set(['document.new', 'document.rename', 'document.history', 'view.zen'])
+// Every chord in the table except the shortcuts dialog's, which has its own listener (it opens from anywhere).
+const DOCUMENT_SHORTCUT_IDS = new Set(Object.keys(COMMAND_SHORTCUTS).filter(id => id !== 'view.shortcuts'))
 // Chords that mean the same thing while you are typing (zen is toggled from inside the page you are writing on;
 // Version history is opened from inside the note, and its Mod+Shift+H wins over the editor's highlight toggle,
-// which no menu or button documents).
-const TEXT_ENTRY_SHORTCUT_IDS = new Set(['view.zen', 'document.history'])
+// which the Keyboard Shortcuts page therefore does not list). Panels are opened while writing too.
+const TEXT_ENTRY_SHORTCUT_IDS = new Set(['view.zen', 'document.history', 'panel.toggle.graph', 'panel.toggle.inspector'])
+// A focused list row answers F2 itself, for that row and not for the open document.
+const ROW_SELECTOR = '[role="treeitem"], [role="row"][data-key], [data-column-node]'
 const LANDMARK_SELECTOR = '[role="navigation"], [role="main"], [role="complementary"]'
 const MODAL_SELECTOR = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]'
 
@@ -72,6 +76,15 @@ function shortcutMatches(shortcut: string, event: RegistryShortcutEvent): boolea
     || event.code.toLowerCase() === keyToken.toLowerCase()
 }
 
+/** Chords the surface under the keyboard already means something by. */
+function yieldsToSurface(id: string, event: RegistryShortcutEvent): boolean {
+  const path = eventPath(event)
+  if (id === 'document.rename') return path.some(node => node instanceof Element && node.matches(ROW_SELECTOR))
+  // ⇧⌘G ungroups on a whiteboard.
+  return id === 'panel.toggle.graph'
+    && path.some(node => node instanceof Element && node.localName === 'sh-whiteboard')
+}
+
 export function registryDocumentShortcutId(
   event: RegistryShortcutEvent,
   registry: Pick<CommandRegistry, 'available'>,
@@ -84,6 +97,7 @@ export function registryDocumentShortcutId(
     .find(candidate =>
       DOCUMENT_SHORTCUT_IDS.has(candidate.id)
       && (!typing || TEXT_ENTRY_SHORTCUT_IDS.has(candidate.id))
+      && !yieldsToSurface(candidate.id, event)
       && candidate.disabled !== true
       && typeof candidate.shortcut === 'string'
       && shortcutMatches(candidate.shortcut, event))

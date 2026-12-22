@@ -6,15 +6,17 @@
  * data and emits an execute intent; the shell/runtime owns the registry/context.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, ariaKeyShortcuts, formatShortcutLabel, localizeLabel, t, type ShortcutPlatform } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
 import './mn-search-input.js'
 import type { MnSearchInput, MnSearchInputDetail } from './mn-search-input.js'
 
-export type MnShortcutPlatform = 'auto' | 'mac' | 'windows' | 'linux' | 'other'
+export type MnShortcutPlatform = ShortcutPlatform
+export { formatShortcutLabel }
 
 export interface MnShortcutCommand {
   readonly id: string
@@ -34,58 +36,6 @@ export interface MnShortcutRunDetail {
     readonly ctrlKey: boolean
     readonly metaKey: boolean
   }
-}
-
-function currentPlatform(): Exclude<MnShortcutPlatform, 'auto'> {
-  if (typeof navigator === 'undefined') return 'other'
-  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
-    ?? navigator.platform
-    ?? ''
-  const text = platform.toLowerCase()
-  if (text.includes('mac') || text.includes('iphone') || text.includes('ipad')) return 'mac'
-  if (text.includes('win')) return 'windows'
-  if (text.includes('linux')) return 'linux'
-  return 'other'
-}
-
-export function formatShortcutLabel(
-  shortcut: string,
-  platform: MnShortcutPlatform = 'auto',
-): string {
-  const actualPlatform = platform === 'auto' ? currentPlatform() : platform
-  const parts = shortcut
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
-
-  if (actualPlatform === 'mac') {
-    return parts
-      .map((part) => {
-        const key = part.toLowerCase()
-        if (key === 'mod' || key === 'cmd' || key === 'meta') return '⌘'
-        if (key === 'shift') return '⇧'
-        if (key === 'alt' || key === 'option') return '⌥'
-        if (key === 'ctrl' || key === 'control') return '⌃'
-        if (key === 'enter' || key === 'return') return '↵'
-        if (key === 'arrowup') return '↑'
-        if (key === 'arrowdown') return '↓'
-        if (key === 'arrowleft') return '←'
-        if (key === 'arrowright') return '→'
-        return part.length === 1 ? part.toUpperCase() : part
-      })
-      .join('')
-  }
-
-  return parts
-    .map((part) => {
-      const key = part.toLowerCase()
-      if (key === 'mod' || key === 'cmd' || key === 'meta') return 'Ctrl'
-      if (key === 'ctrl' || key === 'control') return 'Ctrl'
-      if (key === 'alt' || key === 'option') return 'Alt'
-      if (key === 'shift') return 'Shift'
-      return part
-    })
-    .join('+')
 }
 
 function normalize(text: string): string {
@@ -318,6 +268,18 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
 
   @query('mn-search-input') private searchInput?: MnSearchInput
 
+  private returnFocus: HTMLElement | null = null
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('open') && this.open) this.returnFocus = deepestActiveElement(this.ownerDocument)
+  }
+
+  private restoreFocus(): void {
+    const target = this.returnFocus
+    this.returnFocus = null
+    if (target?.isConnected) target.focus()
+  }
+
   override connectedCallback(): void {
     super.connectedCallback()
     document.addEventListener('keydown', this.handleDocumentKeydown)
@@ -379,6 +341,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     this.open = false
     this.query = ''
     this.selectedIndex = 0
+    this.restoreFocus()
     this.dispatchEvent(new CustomEvent('mn-close', { bubbles: true, composed: true }))
   }
 
@@ -400,6 +363,12 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       this.close()
       return
     }
+    if (event.key === 'Tab') {
+      const dialog = this.renderRoot.querySelector<HTMLElement>('.dialog')
+      if (dialog) containTab(event, dialog, this.ownerDocument)
+      return
+    }
+    if (event.key === 'Enter' && (event.composedPath()[0] as Element).classList?.contains('close-btn')) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, rows.length - 1))
@@ -433,6 +402,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     this.open = false
     this.query = ''
     this.selectedIndex = 0
+    this.restoreFocus()
     this.dispatchEvent(
       new CustomEvent<MnShortcutRunDetail>('mn-shortcut-run', {
         detail: {
@@ -456,10 +426,11 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         type="button"
         class=${selected ? 'row selected' : 'row'}
         ?disabled=${Boolean(command.disabled)}
-        aria-keyshortcuts=${command.shortcut}
+        aria-keyshortcuts=${ariaKeyShortcuts(command.shortcut, this.platform)}
         aria-current=${selected ? 'true' : 'false'}
         @click=${(event: MouseEvent) => this.run(command, event)}
         @mouseenter=${() => { this.selectedIndex = index }}
+        @focus=${() => { this.selectedIndex = index }}
       >
         <span class="label">${localizeLabel(command.label)}</span>
         <span class="keys"><kbd>${formatShortcutLabel(command.shortcut, this.platform)}</kbd></span>

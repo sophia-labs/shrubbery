@@ -160,7 +160,7 @@ describe('GardendSettingsOperations', () => {
       ['import-notion', false],
       ['import-roam', false],
     ])
-    expect(imports.notes?.join(' ')).toContain('terminal job result')
+    expect(imports.notes?.join(' ')).toContain('only once it has finished')
 
     const graphOps = snapshot.sections.find(section => section.id === 'graph-ops')!
     expect(graphOps.actions?.filter(action => !action.disabled).map(action => action.id)).toEqual([

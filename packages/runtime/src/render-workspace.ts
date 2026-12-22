@@ -36,7 +36,7 @@
  * render-workspace-island.test.ts.)
  */
 
-import { t } from '@shrubbery/nucleus'
+import { t, formatShortcutLabel } from '@shrubbery/nucleus'
 import {
   type AppId,
   DEFAULT_FILE_PANE_GROUPING,
@@ -130,6 +130,8 @@ import './workflow-inspector.js'
 import './workflow-focus.js'
 import { renderFilesPane, type WorkspaceFilesOptions } from './files-pane.js'
 import { mountGraphHost } from './graph-host.js'
+import type { PaneTab, PaneTabSelectDetail } from './pane-tabs.js'
+import './pane-tabs.js'
 import { isPersistentCenter, mountEditorHost, renderCenterSlotAnchor } from './mount.js'
 import './center-panes-host.js'
 import type { CuentaVerbPort } from './despacho/cuenta-verbs.js'
@@ -818,6 +820,8 @@ export interface DocHistoryOptions {
   readonly diffStatus?: DocHistoryStatus | null
   readonly diffError?: string | null
   readonly diffStyle?: DocHistoryDiffStyle | null
+  /** The version before a change was asked for and none is kept. */
+  readonly beforeMissing?: boolean
   readonly restoreDisabled?: boolean
   readonly onCursorChange?: (detail: DocHistoryCursorDetail) => void
   readonly onSaveCurrent?: () => void
@@ -842,6 +846,12 @@ export interface WorkspaceComment {
   readonly authorId?: string | null
   /** The name an agent or workflow gave when it wrote this; `author` is who gardend signed it as. */
   readonly claimedAuthor?: string | null
+  /** The label an agent gave itself (claimed), the connected app (proven) and the delegated service that wrote. */
+  readonly agentLabel?: string | null
+  readonly agentApp?: string | null
+  readonly authorVia?: string | null
+  /** Written with the credential the viewer is signed in with. */
+  readonly forViewer?: boolean
   /** A highlight is a comment without words, made over an original in the Reader. Absent: a comment. */
   readonly kind?: 'comment' | 'highlight' | null
   /** The highlighter's colour name (yellow, green, blue, pink). */
@@ -1369,6 +1379,14 @@ export interface WorkspaceCenterPanesOptions {
   readonly paneHeadings?: ReadonlyMap<CenterPaneId, readonly LiveHeadingOutlineEntry[]>
   /** Which pane's TOC popup is open, if any. Controlled by the host. */
   readonly tocOpenPaneId?: CenterPaneId | null
+  /**
+   * The folders each pane's document is filed under, outermost first, printed
+   * before its title. Supplied by the host (it owns the tree). Absent or empty =
+   * the document is at the top, or its place is not known.
+   */
+  readonly paneFolders?: ReadonlyMap<CenterPaneId, readonly { readonly id: string; readonly label: string }[]>
+  /** Show a folder of that path. Absent = the path is plain text. */
+  readonly onFolderOpen?: (detail: { readonly paneId: CenterPaneId; readonly folderId: string }) => void
   readonly onTocToggle?: (detail: { readonly paneId: CenterPaneId }) => void
   readonly onTocNavigate?: (detail: { readonly paneId: CenterPaneId; readonly blockId: string }) => void
   readonly onOpen?: (detail: CenterPaneOpenIntentDetail) => void
@@ -2597,7 +2615,7 @@ function renderParkedWork(options: ParkedWorkOptions): TemplateResult {
     ${empty
       ? html`<div data-parked-work-empty style="margin-top:var(--mn-space-6);text-align:center;color:var(--mn-color-text-muted);">
           <p style="font-size:var(--mn-text-md);margin:0;">${t('Nothing is parked')}</p>
-          <p style="font-size:var(--mn-text-sm);margin:var(--mn-space-1) 0 0 0;">${t('Every change you made has reached this graph.')}</p>
+          <p style="font-size:var(--mn-text-sm);margin:var(--mn-space-1) 0 0 0;">${t('parked.emptyMeaning')}</p>
         </div>`
       : html`
         <ul data-parked-document-list style="list-style:none;margin:var(--mn-space-4) 0 0 0;padding:0;">
@@ -2674,6 +2692,7 @@ function renderDocHistoryOverlay(docHistory: DocHistoryOptions | null | undefine
         .diffStatus=${docHistory.diffStatus ?? 'idle'}
         .diffError=${docHistory.diffError ?? ''}
         .diffStyle=${docHistory.diffStyle ?? 'split'}
+        .beforeMissing=${docHistory.beforeMissing ?? false}
         .restoreDisabled=${docHistory.restoreDisabled ?? false}
         .showClose=${true}
         @mn-doc-history-cursor-change=${(event: Event) =>
@@ -2810,6 +2829,7 @@ function bodyFor(
   workflowPlan: WorkflowPlanOptions | null = null,
   objectPage: ObjectPageOptions | null = null,
   whiteboardPage: WhiteboardPageOptions | null = null,
+  heads: PaneHeads | null = null,
 ): unknown {
   const configuredSurface = configuredSurfaceOwnsRegion(config, regionId)
   // master §3 Slice 8, WS3 §5.2 — the legacy (non-Surface) render path's own
@@ -2876,6 +2896,7 @@ function bodyFor(
       comments,
       inspector,
       leftPanelMode === 'graph',
+      heads,
     )
   }
   const tag = resolveSurfaceTag(config, regionId)
@@ -2883,9 +2904,10 @@ function bodyFor(
     return mountLiveChatHost(chatHost)
   }
   if (tag === 'mn-sidebar-panel') {
-    if (leftPanelMode === 'graph') return renderGraphPanelAnchor('left')
-    if (leftPanelMode === 'outline') return renderOutlinePanel(outlinePanel)
-    return renderSidebarPanel(sidebar)
+    const body = leftPanelMode === 'graph'
+      ? renderGraphPanelAnchor('left')
+      : leftPanelMode === 'outline' ? renderOutlinePanel(outlinePanel) : renderSidebarPanel(sidebar)
+    return heads ? renderLeftPaneTabs(leftPanelMode, body) : body
   }
   if (tag === 'mn-wires-panel') {
     return mountWiresPanel(wireBundle, wirePanel)
@@ -2930,6 +2952,73 @@ function renderPanelBody(
   return stampPanelBody(tag)
 }
 
+/** What the pane heads need from the shell. Absent (no chrome), panes render bare. */
+interface PaneHeads {
+  readonly chatAvailable: boolean
+  readonly closable: boolean
+}
+
+function paneHeadsFor(
+  chrome: RenderWorkspaceOptions['chrome'] | null,
+  panelLayout: WorkspacePanelLayoutOptions | null,
+): PaneHeads | null {
+  return chrome
+    ? { chatAvailable: chrome.chatAvailable ?? true, closable: !!panelLayout?.onRightCollapsedChange }
+    : null
+}
+
+/** The left pane's head: Files and Outline. The graph has one home, the right pane. */
+function renderLeftPaneTabs(mode: 'files' | 'graph' | 'outline', body: unknown): TemplateResult {
+  const tabs: PaneTab[] = [{ id: 'files', label: t('Files') }, { id: 'outline', label: t('Outline') }]
+  return html`<sh-pane-tabs
+    data-pane="left"
+    .tabs=${tabs}
+    .selected=${mode}
+    .label=${t('Left panel mode')}
+    @sh-pane-tab-select=${(event: CustomEvent<PaneTabSelectDetail>) => {
+      event.currentTarget!.dispatchEvent(new CustomEvent('mn-left-mode-change', {
+        detail: { mode: event.detail.id }, bubbles: true, composed: true,
+      }))
+    }}
+  >${body}</sh-pane-tabs>`
+}
+
+/** The right pane's head. A tab emits the same `mn-panel-toggle` the shell already answers. */
+function renderRightPaneTabs(
+  panel: RightPanelMode,
+  heads: PaneHeads,
+  comments: WorkspaceCommentsOptions | null | undefined,
+  wireBundle: WireBundle | null | undefined,
+  body: unknown,
+): TemplateResult {
+  const toggle = (from: EventTarget, id: string): void => {
+    from.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true }))
+  }
+  const tabs: PaneTab[] = [
+    ...(heads.chatAvailable ? [{ id: 'chat', label: 'Sophia' }] : []),
+    { id: 'comments', label: t('Comments'), count: comments?.comments?.filter(comment => !comment.resolved).length ?? 0 },
+    { id: 'wires', label: t('Wires'), count: wireBundle ? wireBundle.outgoingWires.length + wireBundle.incomingWires.length : 0 },
+    { id: 'graph', label: t('Graph') },
+  ]
+  // Panels reached by command (Inspector) take a tab while they show, so the view always has a name.
+  if (panel === 'inspector') tabs.push({ id: 'inspector', label: t('Inspector') })
+  return html`<sh-pane-tabs
+    data-pane="right"
+    .tabs=${tabs}
+    .selected=${panel}
+    .label=${t('Right panels')}
+    .closable=${heads.closable}
+    @sh-pane-tab-select=${(event: CustomEvent<PaneTabSelectDetail>) => toggle(event.currentTarget!, event.detail.id)}
+    @sh-pane-close=${(event: Event) => {
+      const from = event.currentTarget as HTMLElement
+      const root = from.getRootNode() as Document | ShadowRoot
+      // Toggling the selected panel closes the pane; focus moves to the strip that reopens it.
+      toggle(from, panel)
+      setTimeout(() => root.querySelector<HTMLElement>('[data-panel-restore="right"]')?.focus(), 0)
+    }}
+  >${body}</sh-pane-tabs>`
+}
+
 function renderRightPanel(
   config: WorkspaceConfig,
   panel: RightPanelMode,
@@ -2941,6 +3030,7 @@ function renderRightPanel(
   comments: WorkspaceCommentsOptions | null | undefined,
   inspector: WorkspaceInspectorOptions | null | undefined,
   graphInLeft: boolean,
+  heads: PaneHeads | null = null,
 ): TemplateResult | typeof nothing {
   if (panel === 'none') return nothing
   const tag = resolvePanelTag(config, panel)
@@ -2958,10 +3048,12 @@ function renderRightPanel(
     ? mountLiveChatHost(chatHost)
     : nothing
 
-  return html`<section class="right-panel" data-panel=${panel}>
+  const bodies = html`
     <div class="right-panel-body" ?hidden=${panel === 'chat' && hasLiveChat}>${panelBody}</div>
-    <div class="right-panel-chat-slot" ?hidden=${panel !== 'chat'} aria-hidden=${panel !== 'chat'}>${chatSlot}</div>
-  </section>`
+    <div class="right-panel-chat-slot" ?hidden=${panel !== 'chat'} aria-hidden=${panel !== 'chat'}>${chatSlot}</div>`
+  return html`<section class="right-panel" data-panel=${panel}>${heads
+    ? renderRightPaneTabs(panel, heads, comments, wireBundle, bodies)
+    : bodies}</section>`
 }
 
 /**
@@ -3061,8 +3153,6 @@ function renderChromeSurface(
     return html`<mn-bottom-bar
       .leftCollapsed=${opts.leftCollapsed}
       .rightCollapsed=${opts.rightCollapsed}
-      .leftPanelMode=${opts.chrome.leftPanelMode ?? 'files'}
-      .panel=${rightPanelModeForChrome(opts.chrome) ?? 'chat'}
       .itemCount=${opts.chrome.itemCount ?? null}
       .documentStats=${opts.chrome.documentStats ?? null}
       .documentExportAvailable=${opts.chrome.documentExportAvailable ?? false}
@@ -3070,7 +3160,6 @@ function renderChromeSurface(
       .syncState=${opts.chrome.syncState ?? 'idle'}
       .runtimeMode=${opts.chrome.runtimeMode ?? null}
       .sourceStatus=${opts.chrome.sourceStatus ?? null}
-      .chatAvailable=${opts.chrome.chatAvailable ?? true}
     ></mn-bottom-bar>`
   }
   return stampPanelBody(tag)
@@ -3227,6 +3316,7 @@ function renderSpine(
   workflowPlan: WorkflowPlanOptions | null = null,
   objectPage: ObjectPageOptions | null = null,
   whiteboardPage: WhiteboardPageOptions | null = null,
+  heads: PaneHeads | null = null,
 ): TemplateResult | typeof nothing {
   // ── Plan-derived positions (same 20/75 for GARDEN_DEFAULT, divergent for variants) ──
   const outerSplit = plan.spine.kind === 'split' ? (plan.spine as SplitNode) : null
@@ -3292,6 +3382,7 @@ function renderSpine(
         workflowPlan,
         objectPage,
         whiteboardPage,
+        heads,
       )
       const controls = renderPanelEdgeControls(head.role, panelLayout)
       const landmarkRole = landmarkRoleFor(head.role)
@@ -3342,6 +3433,7 @@ function renderSpine(
       workflowPlan,
       objectPage,
       whiteboardPage,
+      heads,
     )
     const startControls = renderPanelEdgeControls(head.role, panelLayout)
     const landmarkRole = landmarkRoleFor(head.role)
@@ -3587,6 +3679,7 @@ function renderSurfaceComponent(
       : leftMode === 'outline'
         ? renderOutlinePanel(opts.outlinePanel)
         : renderSidebarPanel(opts.sidebar)
+    if (opts.chrome) body = renderLeftPaneTabs(leftMode, body)
   } else if (state.tag === 'mn-chat-panel' && opts.chatHost?.service) {
     body = mountLiveChatHost(opts.chatHost)
   } else if (state.tag === 'mn-wires-panel') {
@@ -3619,11 +3712,15 @@ function renderSurfaceComponent(
           aria-hidden=${state.panelId !== 'chat'}
         >${chatBody}</div>`
     : body
+  const heads = paneHeadsFor(opts.chrome, opts.panelLayout ?? null)
+  const headedRightBody = state.role === 'right' && state.panelId && heads
+    ? renderRightPaneTabs(state.panelId, heads, opts.comments, opts.editorWireBundle, rightBody)
+    : rightBody
   const controls = state.role === 'sidebar' || (state.role === 'right' && (state.panelIndex ?? 0) === 0)
     ? renderPanelEdgeControls(state.role, opts.panelLayout ?? null)
     : nothing
   return state.panelId
-    ? html`<section class="right-panel" data-panel=${state.panelId}>${rightBody}${controls}</section>`
+    ? html`<section class="right-panel" data-panel=${state.panelId}>${headedRightBody}${controls}</section>`
     : [body, controls]
 }
 
@@ -3684,7 +3781,6 @@ function renderSurfaceToc(
   const headings = group.paneHeadings?.get(pane.id) ?? []
   if (headings.length === 0) return nothing
   const open = group.tocOpenPaneId === pane.id
-  const label = headings.find(entry => entry.level === 1)?.text ?? headings[0]!.text
   return html`<div class="toc-wrap" data-toc-wrap=${pane.id}>
     <button
       class="toc-btn"
@@ -3693,7 +3789,7 @@ function renderSurfaceToc(
       aria-expanded=${open ? 'true' : 'false'}
       title=${t('Table of contents')}
       @click=${() => group.onTocToggle?.({ paneId: pane.id })}
-    >${surfaceTocIcon()}<span class="toc-btn-label">${label || 'Untitled'}</span><span aria-hidden="true">▾</span></button>
+    >${surfaceTocIcon()}<span aria-hidden="true">▾</span></button>
     ${open ? html`<div class="toc-dropdown" popover="manual" role="menu">
       ${headings.map(entry => html`<button
         type="button"
@@ -3705,6 +3801,26 @@ function renderSurfaceToc(
       >${entry.text || 'Untitled'}</button>`)}
     </div>` : nothing}
   </div>`
+}
+
+/** Where the pane's document is filed. The title itself follows, once. */
+function renderSurfaceFolderPath(
+  pane: CenterPaneProjection,
+  group: WorkspaceCenterPanesOptions,
+): unknown {
+  const folders = group.paneFolders?.get(pane.id) ?? []
+  if (folders.length === 0) return nothing
+  // Flat templates per folder: the nested-sub-template form silently drops under happy-dom.
+  const open = group.onFolderOpen
+  return html`<span class="pane-folders" role="group" aria-label=${t('Folder path')}>${folders.map(folder => open
+    ? html`<button
+        type="button"
+        class="pane-folder"
+        data-pane-folder=${folder.id}
+        title=${folder.label}
+        @click=${() => open({ paneId: pane.id, folderId: folder.id })}
+      >${folder.label}</button><span class="pane-folder-separator" aria-hidden="true">/</span>`
+    : html`<span class="pane-folder" title=${folder.label}>${folder.label}</span><span class="pane-folder-separator" aria-hidden="true">/</span>`)}</span>`
 }
 
 /** One flat template — the nested-sub-template form silently drops under happy-dom. */
@@ -3775,13 +3891,14 @@ function renderSurfacePaneHeader(
       ?disabled=${!pane.canGoForward}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'forward' })}
     >→</button>
-    ${renderSurfaceToc(pane, group)}
+    ${renderSurfaceFolderPath(pane, group)}
     <button
       class="pane-title"
       type="button"
       title=${pane.title}
       @click=${() => requestSurfacePaneFocus(pane, group, 'pointer')}
     >${pane.title}</button>
+    ${renderSurfaceToc(pane, group)}
     <button
       class="pane-command"
       data-pane-open=${pane.id}
@@ -3789,7 +3906,7 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.openDisabledReason, t('Open a document in this pane'))}
       ?disabled=${!pane.capabilities.openDocument}
       @click=${() => group.onOpen?.({ paneId: pane.id, placement: 'active', reason: 'choose-document', activate: true })}
-    >⌘O</button>
+    >${formatShortcutLabel('Mod+O')}</button>
     ${pane.active ? html`<button
       class="split-command"
       data-split-command
@@ -5334,6 +5451,7 @@ export function renderWorkspaceTemplate(
     workflowPlan,
     objectPage,
     whiteboardPage,
+    paneHeadsFor(chrome, panelLayout),
   )
 
   // `.main` body: with NO rails it is the bare spine (GardenDefault path —

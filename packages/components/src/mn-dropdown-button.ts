@@ -6,6 +6,7 @@
  * selection leaves as a composed `mn-select` event.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -548,7 +549,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
           ? html`<span class="item-icon" aria-hidden="true">${icon(item.icon, { size: 14 })}</span>`
           : nothing}
         <span class="item-label">${item.label}</span>
-        ${item.shortcut ? html`<span class="item-shortcut">${item.shortcut}</span>` : nothing}
+        ${item.shortcut ? html`<span class="item-shortcut">${formatShortcutLabel(item.shortcut)}</span>` : nothing}
         ${item.submenu?.length
           ? html`<span class="submenu-icon" aria-hidden="true">${icon('chevron-right', { size: 14 })}</span>`
           : nothing}

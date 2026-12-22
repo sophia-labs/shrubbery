@@ -140,3 +140,20 @@ describe('mn-doc-history-panel - real custom element', () => {
     expect(refreshes).toBe(1)
   })
 })
+
+describe('the times gardend writes, and a version that is not there', () => {
+  it('reads a string of epoch milliseconds as the time it is', async () => {
+    const at = String(Date.now() - 5 * 60_000)
+    const el = await mount(node => { node.snapshots = [{ id: 's', createdAt: at }] })
+    const row = sr(el).querySelectorAll('.rail-row')[1]!
+    expect(row.querySelector('.row-label')?.textContent?.trim()).toBe('5m ago')
+    expect(row.querySelector('.row-sublabel')?.textContent).toContain(String(new Date(Number(at)).getFullYear()))
+  })
+
+  it('says there is no version from before the change, selects none, and keeps the list', async () => {
+    const el = await mount(node => { node.snapshots = snapshots; node.olderId = ''; node.beforeMissing = true })
+    expect(sr(el).querySelector('mn-empty-state')?.getAttribute('title')).toBe('No version from before this change')
+    expect(sr(el).querySelectorAll('.rail-row')).toHaveLength(3)
+    expect(sr(el).querySelector<HTMLButtonElement>('.restore-button')?.disabled).toBe(true)
+  })
+})

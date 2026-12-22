@@ -479,7 +479,7 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
           },
         ],
       }),
-      section('interface', 'Interface', 'Workspace chrome behavior.', {
+      section('interface', 'Interface', 'Choose what appears around your documents.', {
         toggles: [
           { id: 'panelLabels', get label() { return t('Show panel labels') }, checked: p.panelLabels === true },
           {

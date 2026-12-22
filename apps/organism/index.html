@@ -597,6 +597,8 @@
       }
       #host .right-panel-body[hidden],
       #host .right-panel-chat-slot[hidden] { display: none; }
+      /* The phone and tablet shell has its own navigation; pane heads stay off it. */
+      [data-organism-mobile-shell='true'] sh-pane-tabs::part(head) { display: none; }
       #host .right-panel:last-child {
         border-bottom: 0;
       }
@@ -761,6 +763,60 @@
         opacity: 0.34;
         cursor: not-allowed;
       }
+      /* The folders before the title give way first; the title keeps its words. */
+      #host .surface-pane-header .pane-folders {
+        display: flex;
+        flex: 0 100 auto;
+        min-width: 0;
+        align-items: center;
+        gap: 2px;
+        color: var(--mn-color-text-tertiary, #7a8580);
+        white-space: nowrap;
+      }
+      #host .surface-pane-header .pane-folder {
+        min-width: 0;
+        padding: 0 2px;
+        overflow: hidden;
+        border-radius: 3px;
+        text-overflow: ellipsis;
+      }
+      #host .surface-pane-header button.pane-folder {
+        cursor: pointer;
+      }
+      #host .surface-pane-header button.pane-folder:hover {
+        color: var(--mn-color-text-primary, #28332d);
+        text-decoration: underline;
+      }
+      #host .surface-pane-header button.pane-folder:focus-visible {
+        outline: 2px solid var(--mn-color-border-focus, #4d8768);
+        outline-offset: -1px;
+      }
+      /* The way out of zen (cell/zen-exit.ts): there when the pointer moves or it has focus. */
+      .zen-exit {
+        position: fixed;
+        top: var(--mn-space-3, 12px);
+        right: var(--mn-space-3, 12px);
+        z-index: var(--mn-z-popover, 1100);
+        padding: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
+        border: 1px solid var(--mn-color-border-default, #d0d7de);
+        border-radius: var(--mn-radius-control, 6px);
+        background: var(--mn-color-surface-raised, #fffdf8);
+        color: var(--mn-color-text-secondary, #536159);
+        font: 500 var(--mn-text-xs, 0.75rem)/1.45 var(--mn-font-ui, system-ui, sans-serif);
+        cursor: pointer;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--mn-transition-fast, 120ms ease);
+      }
+      .zen-exit[data-visible],
+      .zen-exit:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .zen-exit:focus-visible {
+        outline: 2px solid var(--mn-color-border-focus, #4d8768);
+        outline-offset: 2px;
+      }
       #host .surface-pane-header .pane-title {
         min-width: 0;
         margin-inline: 2px auto;
@@ -773,6 +829,7 @@
       }
       #host .surface-pane-header .split-command {
         min-width: auto;
+        white-space: nowrap;
         padding-inline: 8px;
         border: 1px solid var(--mn-color-border-subtle, #d9d4c9);
         font-size: 11px;

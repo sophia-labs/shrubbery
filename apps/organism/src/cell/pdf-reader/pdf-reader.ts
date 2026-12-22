@@ -35,7 +35,7 @@
  *
  * Light DOM, one stylesheet injected once, house tokens only.
  */
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, localizeShortcutGlyphs } from '@shrubbery/nucleus'
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { ref } from 'lit/directives/ref.js'
@@ -768,9 +768,9 @@ export class MnPdfReader extends LitElement {
       <button type="button" class="pr-btn" data-action="prev" aria-label=${t('Previous page')} title=${t('Previous page')} ?disabled=${!ready || this.pageNo <= 1} @click=${() => this.goToPage(this.pageNo - 1)}>${ic('up')}</button>
       <button type="button" class="pr-btn" data-action="next" aria-label=${t('Next page')} title=${t('Next page')} ?disabled=${!ready || this.pageNo >= this.pageCount} @click=${() => this.goToPage(this.pageNo + 1)}>${ic('down')}</button>
       <span class="pr-sep"></span>
-      <button type="button" class="pr-btn" data-action="zoom-out" aria-label=${t('Zoom out')} title=${t('Zoom out (⌘−)')} ?disabled=${!ready} @click=${() => this.zoomBy(1 / 1.2)}>${ic('minus')}</button>
+      <button type="button" class="pr-btn" data-action="zoom-out" aria-label=${t('Zoom out')} title=${localizeShortcutGlyphs(t('Zoom out (⌘−)'))} ?disabled=${!ready} @click=${() => this.zoomBy(1 / 1.2)}>${ic('minus')}</button>
       <span class="pr-zoom pr-page" data-zoom aria-live="off">${this.scalePct}%</span>
-      <button type="button" class="pr-btn" data-action="zoom-in" aria-label=${t('Zoom in')} title=${t('Zoom in (⌘+)')} ?disabled=${!ready} @click=${() => this.zoomBy(1.2)}>${ic('plus')}</button>
+      <button type="button" class="pr-btn" data-action="zoom-in" aria-label=${t('Zoom in')} title=${localizeShortcutGlyphs(t('Zoom in (⌘+)'))} ?disabled=${!ready} @click=${() => this.zoomBy(1.2)}>${ic('plus')}</button>
       <select class="pr-fit" aria-label=${t('Fit')} data-fit ?disabled=${!ready}
         @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'page-width' || v === 'page-fit') this.setZoom(v) }}>
         <option value="page-width" ?selected=${this.zoomMode === 'page-width'}>${t('Fit width')}</option>
@@ -778,7 +778,7 @@ export class MnPdfReader extends LitElement {
         <option value="custom" ?selected=${typeof this.zoomMode === 'number'} disabled>${this.scalePct}%</option>
       </select>
       <span class="pr-grow"></span>
-      <button type="button" class="pr-btn" data-action="find" aria-label=${t('Find in document')} title=${t('Find (⌘F)')} aria-pressed=${this.findOpen ? 'true' : 'false'} ?disabled=${!ready}
+      <button type="button" class="pr-btn" data-action="find" aria-label=${t('Find in document')} title=${localizeShortcutGlyphs(t('Find (⌘F)'))} aria-pressed=${this.findOpen ? 'true' : 'false'} ?disabled=${!ready}
         @click=${() => { if (this.findOpen) this.closeFind(); else this.openFind() }}>${ic('search')}<span class="pr-lbl">${t('Find')}</span></button>
       ${has ? html`<span class="pr-sep"></span>
         <button type="button" class="pr-btn" data-action="overlay" aria-pressed=${this.overlay ? 'true' : 'false'} title=${`${this.overlayLabel}: box each value where the page prints it`}

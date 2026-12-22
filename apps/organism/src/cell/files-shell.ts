@@ -118,7 +118,7 @@ interface Status {
 }
 
 /** Finder's Get Info key, in the words of the platform. */
-export const INFO_SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '') ? '⌘I' : 'Ctrl+I'
+export const INFO_SHORTCUT = 'Mod+I'
 
 const NONE: FileCanvasCapabilities = Object.freeze({ place: false, move: false, rename: false, create: false, add: false, remove: false,
   connect: false, openBeside: false })

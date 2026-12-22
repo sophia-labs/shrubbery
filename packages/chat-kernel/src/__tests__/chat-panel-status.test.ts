@@ -134,6 +134,6 @@ describe('the busy label before there is a reply', () => {
       }),
     ]
     await settle(el)
-    expect(status(el)).toBe('Running read_document...')
+    expect(status(el)).toBe('Reading a document… (read_document)')
   })
 })

@@ -6,12 +6,16 @@
  * sole owner of the live editor/search behavior.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, formatShortcutLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { ref } from 'lit/directives/ref.js'
+import { repeat } from 'lit/directives/repeat.js'
+import type { IconName } from './icons.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { PopoverController } from './popover.js'
+import { overflowingItems, type ToolbarFitItem } from './editor-toolbar-overflow.js'
 import type { MenuEntry } from '@shrubbery/nucleus'
 import type { MnDropdownSelectDetail } from './mn-dropdown-button.js'
 import './mn-button.js'
@@ -124,6 +128,34 @@ const DEFAULT_FONT_SIZES: readonly MnEditorFontSize[] = Object.freeze([
   { label: 'XL', value: '24px' },
 ])
 
+/** Catalog shortcuts for the block types that have one. */
+const BLOCK_TYPE_SHORTCUTS: Partial<Record<MnEditorBlockType, string>> = {
+  paragraph: 'Mod+Alt+0',
+  heading1: 'Mod+Alt+1',
+  heading2: 'Mod+Alt+2',
+  heading3: 'Mod+Alt+3',
+  blockquote: 'Mod+Shift+B',
+  codeBlock: 'Mod+Alt+C',
+}
+
+/** Row geometry the fit is computed with; the matching CSS is in `styles`. */
+const ROW_PADDING = 16
+const ROW_GAP = 3.2
+const GROUP_OVERHEAD = 16
+/** The More button where it has not been laid out yet, and the spacer before the trailing controls. */
+const MORE_WIDTH = 54
+const SPACER_WIDTH = 12
+
+/** One command (or one inseparable cluster) of the editor row. */
+interface ToolbarItem extends Omit<ToolbarFitItem, 'width'> {
+  /** Used until the item has been laid out once. */
+  readonly width: number
+  readonly render: () => unknown
+  /** The same command as menu rows, for when it has left the row. */
+  readonly menu: () => MenuEntry[]
+  readonly run: (id: string, modifiers: MnEditorModifierDetail) => void
+}
+
 let editorToolbarInstance = 0
 
 @customElement('mn-editor-toolbar')
@@ -156,120 +188,46 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       display: flex;
       align-items: center;
       gap: 0.2rem;
+      min-width: 0;
       min-height: 2.25rem;
       padding: 0.3rem 0.5rem;
-      overflow-x: auto;
+      /* The row holds only what fits (see syncOverflow); this is the backstop. */
+      overflow: hidden;
       --mn-toolbar-gap: 0.2rem;
     }
 
-    .toolbar-scroll-shell {
+    .toolbar-shell {
       position: relative;
       min-width: 0;
       background: inherit;
     }
 
-    .toolbar-scroll-shell > mn-toolbar {
-      width: 100%;
-      min-width: 0;
-      scrollbar-color: var(--mn-color-border-strong, #b8c0b9) transparent;
-      scrollbar-width: thin;
-      scroll-padding-inline: 2.25rem;
+    /* The reading and original-file bars carry words and few buttons: they wrap. */
+    mn-toolbar.wraps {
+      flex-wrap: wrap;
+      --mn-toolbar-group-wrap: wrap;
     }
 
-    .toolbar-scroll-shell > mn-toolbar::-webkit-scrollbar {
-      height: 4px;
-    }
-
-    .toolbar-scroll-shell > mn-toolbar::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    .toolbar-scroll-shell > mn-toolbar::-webkit-scrollbar-thumb {
-      border-radius: var(--mn-radius-full, 999px);
-      background: var(--mn-color-border-strong, #b8c0b9);
-    }
-
-    /* Overlay fade buttons that float above the scrollable toolbar content
-       rather than reserving their own flanking columns — the toolbar keeps
-       its full width and the controls read as an affordance on top of it,
-       not a separate panel bolted to the side. */
-    .toolbar-scroll-control {
-      display: none;
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      z-index: 1;
+    .tb-item {
+      display: inline-flex;
+      flex: 0 0 auto;
       align-items: center;
-      width: 2.25rem;
-      border: none;
-      color: var(--mn-color-text-secondary, #394150);
-      /* The control IS an <mn-icon-button>, whose clickable <button> lives in
-         shadow DOM and inherits the host's pointer-events. Keep the host
-         interactive so the scroll button genuinely receives clicks; the
-         decorative fade rides a separate non-interactive ::before layer below,
-         so the toolbar content it overlays stays click-through. */
-      pointer-events: auto;
-      opacity: 0;
-      transition: opacity var(--mn-transition-fast, 120ms ease);
+      gap: 0.2rem;
     }
 
-    /* Hidden until the toolbar is actually being interacted with — a scroll
-       affordance you only need while your pointer/focus is there, not a
-       permanent extra layer of chrome on top of the toolbar. The boundary
-       rule below (data-at-start/data-at-end) still wins on specificity, so
-       hovering never reveals an arrow that has nowhere left to scroll. */
-    .toolbar-scroll-shell:hover > .toolbar-scroll-control,
-    .toolbar-scroll-shell:focus-within > .toolbar-scroll-control {
-      opacity: 1;
+    /* The block type keeps the width of its longest name, so nothing after it moves with the caret. */
+    [data-block-select] {
+      min-width: 8.75rem;
     }
 
-    /* Fade/gradient lives here, not on the interactive host, so it can be
-       click-through (pointer-events: none) without disabling the button. */
-    .toolbar-scroll-control::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      pointer-events: none;
+    [data-block-select]::part(trigger) {
+      width: 100%;
+      justify-content: space-between;
     }
 
-    .toolbar-scroll-shell[data-overflow='true'] > .toolbar-scroll-control {
-      display: flex;
-    }
-
-    .toolbar-scroll-control.start {
-      left: 0;
-      justify-content: flex-start;
-      padding-inline-start: 0.15rem;
-    }
-
-    .toolbar-scroll-control.start::before {
-      background: linear-gradient(
-        to right,
-        var(--mn-color-surface-chrome, #edf2ed) 55%,
-        color-mix(in srgb, var(--mn-color-surface-chrome, #edf2ed) 0%, transparent)
-      );
-    }
-
-    .toolbar-scroll-control.end {
-      right: 0;
-      justify-content: flex-end;
-      padding-inline-end: 0.15rem;
-    }
-
-    .toolbar-scroll-control.end::before {
-      background: linear-gradient(
-        to left,
-        var(--mn-color-surface-chrome, #edf2ed) 55%,
-        color-mix(in srgb, var(--mn-color-surface-chrome, #edf2ed) 0%, transparent)
-      );
-    }
-
-    .toolbar-scroll-control[hidden],
-    .toolbar-scroll-shell[data-at-start='true'] > .toolbar-scroll-control.start,
-    .toolbar-scroll-shell[data-at-end='true'] > .toolbar-scroll-control.end {
-      opacity: 0;
-      pointer-events: none;
+    [data-toolbar-more]::part(panel) {
+      max-height: min(70vh, 32rem);
+      overflow-y: auto;
     }
 
     mn-toolbar-group {
@@ -300,12 +258,10 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     }
 
     .original-view-note {
+      flex: 1 1 12rem;
       min-width: 0;
-      overflow: hidden;
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-xs, 0.75rem);
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     [data-read-only-badge],
@@ -318,6 +274,12 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       background: var(--mn-color-surface-subtle, #eef2f0);
       color: var(--mn-color-text-secondary, #394150);
       font-weight: 650;
+    }
+
+    /* A second line here would push the page down when the connection drops. */
+    [data-document-sync-badge] {
+      flex: 0 0 auto;
+      white-space: nowrap;
     }
 
     :host(${BEVELLED}) {
@@ -336,7 +298,6 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       box-shadow: var(--mn-shadow-chrome);
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
-    :host([data-skin='glass']) .toolbar-scroll-control,
     :host([data-skin='glass']) [data-read-only-badge],
     :host([data-skin='glass']) [data-document-sync-badge] {
       border: var(--mn-control-border);
@@ -363,6 +324,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       display: inline-flex;
       flex: 0 0 auto;
       align-items: center;
+      gap: 0.2rem;
     }
 
     .find-bar {
@@ -449,10 +411,6 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         --mn-button-hit-size: var(--mn-touch-target-size, 48px);
       }
 
-      .toolbar-scroll-shell[data-overflow='true'] {
-        grid-template-columns: var(--mn-touch-target-size, 48px) minmax(0, 1fr) var(--mn-touch-target-size, 48px);
-      }
-
       .toolbar-disclosure[data-compact-capable='true'] {
         display: none;
       }
@@ -516,14 +474,10 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         outline-offset: -2px;
       }
 
-      .toolbar-disclosure[data-compact-open='true'] .toolbar-scroll-shell {
+      .toolbar-disclosure[data-compact-open='true'] .toolbar-shell {
         display: block;
         min-height: 0;
         overflow: auto;
-      }
-
-      .toolbar-disclosure[data-compact-open='true'] .toolbar-scroll-control {
-        display: none;
       }
 
       .toolbar-disclosure[data-compact-open='true'] mn-toolbar {
@@ -549,6 +503,10 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         --mn-toolbar-group-wrap: wrap;
         --mn-toolbar-group-label-width: 6.25rem;
         --mn-toolbar-group-rule: none;
+      }
+
+      .toolbar-disclosure[data-compact-open='true'] .search-anchor {
+        flex-wrap: wrap;
       }
 
       .toolbar-disclosure[data-compact-open='true'] .toolbar-spacer {
@@ -616,19 +574,24 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
   @property({ type: String }) readOnlyLabel = ''
   @property({ type: String }) makeEditableError = ''
 
-  @state() private toolbarOverflows = false
-  @state() private toolbarAtStart = true
-  @state() private toolbarAtEnd = true
+  /** Commands that have left the row for "More", by item id. */
+  @state() private hiddenItems: ReadonlySet<string> = new Set()
   @state() private compactToolsOpen = false
 
   private toolbarResizeObserver?: ResizeObserver
-  private observedToolbar?: HTMLElement
   private toolbarMeasureFrame = 0
+  private readonly itemWidths = new Map<string, number>()
+  private measuredWidth = 0
+  /** Extra room found wanting after layout (a skin with wider parts than the estimate). */
+  private fitCorrection = 0
+  private rovingControl?: Element
   private compactMedia?: MediaQueryList
   private readonly compactOverlayId = `editor-formatting-${++editorToolbarInstance}`
 
   private readonly onCompactMediaChange = (event: MediaQueryListEvent): void => {
     if (!event.matches) this.closeCompactTools(false)
+    this.scheduleToolbarMeasure()
+    this.syncRoving()
   }
 
   /**
@@ -639,7 +602,8 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
    * positioning is skipped there.
    */
   private readonly findPopover = new PopoverController(this, {
-    anchor: () => this.renderRoot.querySelector('[data-search-open]'),
+    anchor: () => this.renderRoot.querySelector('[data-search-open]')
+      ?? this.renderRoot.querySelector('[data-toolbar-more]'),
     popover: () => this.renderRoot.querySelector<HTMLElement>('.find-bar'),
     placement: 'bottom-end',
     gap: 4,
@@ -653,7 +617,6 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     if (typeof ResizeObserver !== 'undefined') {
       this.toolbarResizeObserver = new ResizeObserver(() => this.scheduleToolbarMeasure())
       this.toolbarResizeObserver.observe(this)
-      this.observeCurrentToolbar()
     }
     this.scheduleToolbarMeasure()
     void this.ownerDocument.fonts?.ready.then(() => this.scheduleToolbarMeasure())
@@ -669,7 +632,6 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     this.compactMedia = undefined
     this.toolbarResizeObserver?.disconnect()
     this.toolbarResizeObserver = undefined
-    this.observedToolbar = undefined
     if (this.toolbarMeasureFrame) cancelAnimationFrame(this.toolbarMeasureFrame)
     this.toolbarMeasureFrame = 0
     super.disconnectedCallback()
@@ -695,76 +657,115 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         this.findPopover.hide()
       }
     }
-    this.observeCurrentToolbar()
+    // Anything but the fit itself may change how wide the parts are: fit again from scratch.
+    if ([...reactiveChanges.keys()].some((key) => key !== 'hiddenItems')) this.fitCorrection = 0
     this.scheduleToolbarMeasure()
-  }
-
-  private scrollableToolbar(): HTMLElement | null {
-    return this.renderRoot.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-  }
-
-  private observeCurrentToolbar(): void {
-    const toolbar = this.scrollableToolbar() ?? undefined
-    if (toolbar === this.observedToolbar) return
-    if (this.observedToolbar) this.toolbarResizeObserver?.unobserve(this.observedToolbar)
-    this.observedToolbar = toolbar
-    if (toolbar) this.toolbarResizeObserver?.observe(toolbar)
+    this.syncRoving()
   }
 
   private scheduleToolbarMeasure(): void {
     if (this.toolbarMeasureFrame) cancelAnimationFrame(this.toolbarMeasureFrame)
     this.toolbarMeasureFrame = requestAnimationFrame(() => {
       this.toolbarMeasureFrame = 0
-      this.syncToolbarOverflow()
+      this.syncOverflow()
     })
   }
 
-  private syncToolbarOverflow(): void {
-    const toolbar = this.scrollableToolbar()
-    if (!toolbar) {
-      this.toolbarOverflows = false
-      this.toolbarAtStart = true
-      this.toolbarAtEnd = true
+  /** Decide, from the toolbar's own width, what stays in the row. */
+  private syncOverflow(): void {
+    const width = this.clientWidth
+    if (width !== this.measuredWidth) {
+      this.measuredWidth = width
+      this.fitCorrection = 0
+    }
+    // The phone sheet wraps every command, so nothing leaves the row there.
+    if (this.readOnly || this.originalViewActive || this.compactMedia?.matches === true) {
+      this.setHiddenItems(new Set())
       return
     }
-    const maxScroll = Math.max(0, toolbar.scrollWidth - toolbar.clientWidth)
-    const overflows = maxScroll > 1
-    const atStart = !overflows || toolbar.scrollLeft <= 1
-    const atEnd = !overflows || toolbar.scrollLeft >= maxScroll - 1
-    if (this.toolbarOverflows !== overflows) this.toolbarOverflows = overflows
-    if (this.toolbarAtStart !== atStart) this.toolbarAtStart = atStart
-    if (this.toolbarAtEnd !== atEnd) this.toolbarAtEnd = atEnd
+    for (const element of this.renderRoot.querySelectorAll<HTMLElement>('[data-tb-item]')) {
+      if (element.offsetWidth > 0) this.itemWidths.set(element.dataset.tbItem!, element.offsetWidth)
+    }
+    const badge = this.renderRoot.querySelector<HTMLElement>('[data-document-sync-badge]')
+    const hidden = overflowingItems(
+      this.toolbarItems().map((item) => ({ ...item, width: this.itemWidths.get(item.id) ?? item.width })),
+      {
+        width,
+        reserved: ROW_PADDING + SPACER_WIDTH + this.fitCorrection
+          + (this.renderRoot.querySelector<HTMLElement>('[data-toolbar-more]')?.offsetWidth || MORE_WIDTH)
+          + (badge ? (badge.offsetWidth || 160) + ROW_GAP : 0),
+        gap: ROW_GAP,
+        groupOverhead: GROUP_OVERHEAD,
+      },
+    )
+    if (this.setHiddenItems(hidden)) return
+    const row = this.renderRoot.querySelector<HTMLElement>('mn-toolbar.editor-row')
+    const excess = row ? row.scrollWidth - row.clientWidth : 0
+    if (excess > 1 && hidden.size < this.toolbarItems().length) {
+      this.fitCorrection += excess
+      this.scheduleToolbarMeasure()
+    }
   }
 
-  private onToolbarScroll(): void {
-    this.syncToolbarOverflow()
+  private setHiddenItems(next: ReadonlySet<string>): boolean {
+    const same = next.size === this.hiddenItems.size && [...next].every((id) => this.hiddenItems.has(id))
+    if (!same) this.hiddenItems = next
+    return !same
   }
 
-  private onToolbarWheel(event: WheelEvent): void {
-    if (!this.toolbarOverflows) return
-    // Only take over a vertical-dominant wheel gesture (mouse wheel); let
-    // native horizontal trackpad scrolling (deltaX-dominant) pass through.
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-    const toolbar = this.scrollableToolbar()
-    if (!toolbar) return
-    const maxScroll = Math.max(0, toolbar.scrollWidth - toolbar.clientWidth)
-    // Only claim the gesture when it can actually move the toolbar —
-    // otherwise, at the start/end of the scroll range, preventDefault would
-    // trap ordinary vertical page scrolling the moment the pointer rests
-    // over the toolbar instead of just letting it bubble.
-    if (event.deltaY > 0 && toolbar.scrollLeft >= maxScroll - 1) return
-    if (event.deltaY < 0 && toolbar.scrollLeft <= 1) return
+  // ── WAI-ARIA toolbar pattern: one tab stop, arrows within ──────────────────
+
+  private toolbarControls(toolbar: Element): Element[] {
+    // The find panel sits inside the row's markup but floats above it, with its own Tab order.
+    return Array.from(toolbar.querySelectorAll('mn-icon-button, mn-button, mn-dropdown-button'))
+      .filter((control) => !control.closest('.find-bar'))
+  }
+
+  private innerButton(control: Element): HTMLButtonElement | null {
+    return control.shadowRoot?.querySelector('button') ?? null
+  }
+
+  private syncRoving(): void {
+    for (const toolbar of this.renderRoot.querySelectorAll('mn-toolbar, .compact-primary-toolbar')) {
+      const controls = this.toolbarControls(toolbar)
+      void Promise.all(controls.map((control) => (control as LitElement).updateComplete)).then(() => {
+        // In the phone sheet every control stays tabbable (the dialog cycles through them).
+        const sheet = this.compactMedia?.matches === true && toolbar.localName === 'mn-toolbar'
+        const usable = controls.filter((control) => this.innerButton(control)?.disabled === false)
+        const current = this.rovingControl && usable.includes(this.rovingControl) ? this.rovingControl : usable[0]
+        for (const control of controls) {
+          const button = this.innerButton(control)
+          if (button) button.tabIndex = sheet || control === current ? 0 : -1
+        }
+      })
+    }
+  }
+
+  private onToolbarFocusIn(event: FocusEvent): void {
+    const toolbar = event.currentTarget as Element
+    const control = this.toolbarControls(toolbar).find((candidate) => event.composedPath().includes(candidate))
+    if (!control || control === this.rovingControl) return
+    this.rovingControl = control
+    this.syncRoving()
+  }
+
+  private onToolbarKeyDown(event: KeyboardEvent): void {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const path = event.composedPath()
+    // Keys inside an open menu belong to the menu (and, in find, to the field).
+    if (path.some((node) => node instanceof Element && node.getAttribute('role')?.startsWith('menuitem'))) return
+    const usable = this.toolbarControls(event.currentTarget as Element)
+      .filter((control) => this.innerButton(control)?.disabled === false)
+    const index = usable.findIndex((control) => path.includes(control))
+    if (index < 0) return
     event.preventDefault()
-    toolbar.scrollLeft = Math.max(0, Math.min(maxScroll, toolbar.scrollLeft + event.deltaY))
-  }
-
-  private scrollToolbar(direction: -1 | 1): void {
-    const toolbar = this.scrollableToolbar()
-    if (!toolbar) return
-    const distance = Math.max(240, Math.round(toolbar.clientWidth * 0.62)) * direction
-    const reducedMotion = this.ownerDocument.documentElement.hasAttribute('data-reduced-motion')
-      || this.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-    toolbar.scrollBy({ left: distance, behavior: reducedMotion ? 'auto' : 'smooth' })
+    const next = event.key === 'Home' ? 0
+      : event.key === 'End' ? usable.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + usable.length) % usable.length
+    this.rovingControl = usable[next]
+    this.syncRoving()
+    this.innerButton(usable[next]!)?.focus()
   }
 
   focusSearchInput(): void {
@@ -936,7 +937,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     this.emitDetail<MnEditorKeyboardDetail>('mn-editor-replace-keydown', { keyboardEvent: event })
   }
 
-  private emitModifierIntent(type: string, event: MouseEvent): void {
+  private emitModifierIntent(type: string, event: MnEditorModifierDetail): void {
     this.emitDetail<MnEditorModifierDetail>(type, {
       shiftKey: event.shiftKey,
       altKey: event.altKey,
@@ -954,7 +955,13 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
   private renderCompactPrimaryToolbar() {
     const fs = this.formatState
     return html`
-      <div class="compact-primary-toolbar" role="toolbar" aria-label=${t('Common editor actions')}>
+      <div
+        class="compact-primary-toolbar"
+        role="toolbar"
+        aria-label=${t('Common editor actions')}
+        @keydown=${this.onToolbarKeyDown}
+        @focusin=${this.onToolbarFocusIn}
+      >
         <mn-icon-button
           data-compact-history-command="undo"
           .icon=${'undo-2'}
@@ -1003,7 +1010,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     `
   }
 
-  private renderScrollableToolbar(compactCapable: boolean, toolbar: unknown) {
+  private renderAdaptiveToolbar(compactCapable: boolean, toolbar: unknown) {
     return html`
       <div class="toolbar-adaptive-root" data-compact-capable=${String(compactCapable)}>
         <div data-compact-capable=${String(compactCapable)}>${this.renderCompactPrimaryToolbar()}</div>
@@ -1027,48 +1034,21 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
             <span class="compact-sheet-title">${t('Formatting tools')}</span>
             <button class="compact-sheet-done" type="button" @click=${this.closeCompactTools}>${t('Done')}</button>
           </div>
-          <div
-            class="toolbar-scroll-shell"
-            data-overflow=${String(this.toolbarOverflows)}
-            data-at-start=${String(this.toolbarAtStart)}
-            data-at-end=${String(this.toolbarAtEnd)}
-            @wheel=${this.onToolbarWheel}
-          >
-            <mn-icon-button
-              class="toolbar-scroll-control start"
-              data-toolbar-scroll="start"
-              .icon=${'chevron-left'}
-              .label=${t('Scroll toolbar left')}
-              .size=${'sm'}
-              .disabled=${this.toolbarAtStart}
-              .keepFocus=${true}
-              @click=${() => this.scrollToolbar(-1)}
-            ></mn-icon-button>
-            ${toolbar}
-            <mn-icon-button
-              class="toolbar-scroll-control end"
-              data-toolbar-scroll="end"
-              .icon=${'chevron-right'}
-              .label=${t('Scroll toolbar right')}
-              .size=${'sm'}
-              .disabled=${this.toolbarAtEnd}
-              .keepFocus=${true}
-              @click=${() => this.scrollToolbar(1)}
-            ></mn-icon-button>
-          </div>
+          <div class="toolbar-shell">${toolbar}</div>
         </section>
       </div>
     `
   }
 
   private renderOriginalViewToolbar() {
-    return this.renderScrollableToolbar(false, html`
+    return this.renderAdaptiveToolbar(false, html`
       <mn-toolbar
-        class="toolbar"
+        class="toolbar wraps"
         label=${t('Original file tools')}
         variant="compact"
         @mousedown=${this.onToolbarMouseDown}
-        @scroll=${this.onToolbarScroll}
+        @keydown=${this.onToolbarKeyDown}
+        @focusin=${this.onToolbarFocusIn}
       >
         <mn-toolbar-group label=${t('Reader')}>
           <mn-button
@@ -1128,31 +1108,16 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         ? 'Waiting for document authority…'
         : this.readOnlyLabel || 'View Only'
     return html`
-      <div
-        class="toolbar-scroll-shell"
-        data-overflow=${String(this.toolbarOverflows)}
-        data-at-start=${String(this.toolbarAtStart)}
-        data-at-end=${String(this.toolbarAtEnd)}
-        @wheel=${this.onToolbarWheel}
-      >
-        <mn-icon-button
-          class="toolbar-scroll-control start"
-          data-toolbar-scroll="start"
-          .icon=${'chevron-left'}
-          .label=${t('Scroll toolbar left')}
-          .size=${'sm'}
-          .disabled=${this.toolbarAtStart}
-          .keepFocus=${true}
-          @click=${() => this.scrollToolbar(-1)}
-        ></mn-icon-button>
+      <div class="toolbar-shell">
         <mn-toolbar
-          class="toolbar"
+          class="toolbar wraps"
           label=${t('Read-only document tools')}
           variant="compact"
           data-make-editable-status=${this.makeEditableStatus}
           data-make-editable-error=${this.makeEditableError || nothing}
           @mousedown=${this.onToolbarMouseDown}
-          @scroll=${this.onToolbarScroll}
+          @keydown=${this.onToolbarKeyDown}
+          @focusin=${this.onToolbarFocusIn}
         >
           <mn-toolbar-group label=${activationConflict || this.activationPending ? t('Document synchronization') : t('Imported document')}>
             <span
@@ -1202,16 +1167,6 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
             ></mn-icon-button>
           </mn-toolbar-group>
         </mn-toolbar>
-        <mn-icon-button
-          class="toolbar-scroll-control end"
-          data-toolbar-scroll="end"
-          .icon=${'chevron-right'}
-          .label=${t('Scroll toolbar right')}
-          .size=${'sm'}
-          .disabled=${this.toolbarAtEnd}
-          .keepFocus=${true}
-          @click=${() => this.scrollToolbar(1)}
-        ></mn-icon-button>
       </div>
       <p
         data-make-editable-error
@@ -1221,229 +1176,384 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     `
   }
 
+  /** A plain button command: the icon button in the row, a labelled row in "More". */
+  private buttonItem(spec: {
+    readonly id: string
+    readonly attr: string
+    readonly attrValue?: string
+    readonly group?: string
+    readonly priority: number
+    readonly icon: IconName
+    readonly label: string
+    /** Shorter words for the menu, when the button's name carries its own hint. */
+    readonly menuLabel?: string
+    readonly shortcut?: string
+    readonly pressed?: boolean
+    readonly disabled?: boolean
+    readonly run: (modifiers: MnEditorModifierDetail) => void
+  }): ToolbarItem {
+    return {
+      id: spec.id,
+      group: spec.group,
+      priority: spec.priority,
+      width: 28,
+      render: () => {
+        const control = html`<mn-icon-button
+          ${ref((element) => element?.setAttribute(spec.attr, spec.attrValue ?? ''))}
+          .icon=${spec.icon}
+          .label=${spec.label}
+          .size=${'sm'}
+          .shortcut=${spec.shortcut ?? null}
+          .pressed=${spec.pressed ?? false}
+          .disabled=${spec.disabled ?? false}
+          .keepFocus=${true}
+          @click=${(event: MouseEvent) => spec.run(event)}
+        ></mn-icon-button>`
+        return html`<span class="tb-item" data-tb-item=${spec.id}>${control}</span>`
+      },
+      menu: () => [{
+        id: spec.id,
+        label: spec.menuLabel ?? spec.label,
+        icon: spec.icon,
+        ...(spec.shortcut ? { shortcut: formatShortcutLabel(spec.shortcut) } : {}),
+        ...(spec.pressed === undefined ? {} : { checked: spec.pressed }),
+        ...(spec.disabled ? { disabled: true } : {}),
+      }],
+      run: (_id, modifiers) => spec.run(modifiers),
+    }
+  }
+
+  private formatItem(
+    command: MnEditorInlineCommand,
+    priority: number,
+    icon: IconName,
+    label: string,
+    shortcut: string,
+  ): ToolbarItem {
+    return this.buttonItem({
+      id: command,
+      attr: 'data-format-command',
+      attrValue: command,
+      group: 'inline',
+      priority,
+      icon,
+      label,
+      shortcut,
+      pressed: this.formatState[command],
+      run: () => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command }),
+    })
+  }
+
+  private historyItem(command: MnEditorHistoryCommand, priority: number): ToolbarItem {
+    return this.buttonItem({
+      id: command,
+      attr: 'data-history-command',
+      attrValue: command,
+      group: 'history',
+      priority,
+      icon: command === 'undo' ? 'undo-2' : 'redo-2',
+      label: command === 'undo' ? t('Undo') : t('Redo'),
+      shortcut: command === 'undo' ? 'Mod+Z' : 'Mod+Shift+Z',
+      run: () => this.emitDetail<MnEditorHistoryDetail>('mn-editor-history', { command }),
+    })
+  }
+
+  private dropdownItem(spec: {
+    readonly id: 'font' | 'size' | 'block'
+    readonly group: string
+    readonly priority: number
+    readonly width: number
+    readonly heading: string
+    readonly control: () => unknown
+    readonly entries: () => MenuEntry[]
+    readonly shortcut?: (value: string) => string | undefined
+    readonly run: (value: string) => void
+  }): ToolbarItem {
+    return {
+      id: spec.id,
+      group: spec.group,
+      priority: spec.priority,
+      width: spec.width,
+      render: () => html`<span class="tb-item" data-tb-item=${spec.id}>${spec.control()}</span>`,
+      menu: () => [
+        { type: 'header', content: spec.heading },
+        ...spec.entries().map((entry) => {
+          if ('type' in entry) return entry
+          const shortcut = spec.shortcut?.(entry.id)
+          return {
+            ...entry,
+            id: `${spec.id}:${entry.id}`,
+            ...(shortcut ? { shortcut: formatShortcutLabel(shortcut) } : {}),
+          }
+        }),
+      ],
+      run: (id) => spec.run(id.slice(spec.id.length + 1)),
+    }
+  }
+
+  /** Every command of the editor row, in the order the row shows them. */
+  private toolbarItems(): ToolbarItem[] {
+    const align = (['left', 'center', 'right'] as const).map((alignment) => ({
+      alignment,
+      icon: `align-${alignment}` as IconName,
+      label: alignment === 'left' ? t('Align left') : alignment === 'center' ? t('Align center') : t('Align right'),
+      shortcut: alignment === 'center' ? 'Mod+Shift+E' : alignment === 'right' ? 'Mod+Shift+R' : undefined,
+    }))
+    const emitAlign = (alignment: MnEditorTextAlign) =>
+      this.emitDetail<MnEditorAlignDetail>('mn-editor-align', { alignment })
+
+    return [
+      this.dropdownItem({
+        id: 'font',
+        group: 'type',
+        priority: 24,
+        width: 72,
+        heading: t('Font'),
+        entries: () => this.fontFamilyEntries().filter((entry) => !('type' in entry)),
+        run: (value) => this.emitDetail<MnEditorTextStyleDetail>('mn-editor-font-family', { value }),
+        control: () => html`<mn-dropdown-button
+          data-font-family-select
+          .label=${this.fontFamilyLabel()}
+          .entries=${this.fontFamilyEntries()}
+          .selectedId=${this.fontFamily}
+          size="sm"
+          variant="toolbar"
+          @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onFontFamilySelect(event)}
+        ></mn-dropdown-button>`,
+      }),
+      this.dropdownItem({
+        id: 'size',
+        group: 'type',
+        priority: 23,
+        width: 64,
+        heading: t('Size'),
+        entries: () => this.fontSizeEntries(),
+        run: (value) => this.emitDetail<MnEditorTextStyleDetail>('mn-editor-font-size', { value }),
+        control: () => html`<mn-dropdown-button
+          data-font-size-select
+          .label=${this.fontSizeLabel()}
+          .entries=${this.fontSizeEntries()}
+          .selectedId=${this.fontSize}
+          size="sm"
+          variant="toolbar"
+          @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onFontSizeSelect(event)}
+        ></mn-dropdown-button>`,
+      }),
+
+      this.formatItem('bold', 6, 'bold', t('Bold'), 'Mod+B'),
+      this.formatItem('italic', 7, 'italic', t('Italic'), 'Mod+I'),
+      this.formatItem('strike', 11, 'strikethrough', t('Strikethrough'), 'Mod+Shift+S'),
+      this.formatItem('code', 12, 'code', t('Inline code'), 'Mod+E'),
+      this.formatItem('highlight', 10, 'highlight', t('Highlight'), 'Mod+Shift+H'),
+      this.buttonItem({
+        id: 'footnote', attr: 'data-footnote-command', group: 'inline', priority: 13,
+        icon: 'footnote', label: t('Footnote'), shortcut: 'Mod+Shift+F',
+        run: () => this.emitEmpty('mn-editor-footnote-insert'),
+      }),
+      this.buttonItem({
+        id: 'citation', attr: 'data-citation-command', group: 'inline', priority: 14,
+        icon: 'quote', label: 'Citation', shortcut: 'Mod+Shift+C',
+        run: () => this.emitEmpty('mn-editor-citation-open'),
+      }),
+      this.buttonItem({
+        id: 'comment', attr: 'data-comment-command', group: 'inline', priority: 5,
+        icon: 'message-square', label: t('Add comment'), shortcut: 'Mod+Shift+.',
+        run: () => this.emitEmpty('mn-editor-comment-insert'),
+      }),
+      this.buttonItem({
+        id: 'link', attr: 'data-wikilink-command', group: 'inline', priority: 4,
+        icon: 'link', label: t('Wiki link'), shortcut: 'Mod+Shift+K',
+        run: () => this.emitEmpty('mn-editor-wikilink-open'),
+      }),
+      this.buttonItem({
+        id: 'wire', attr: 'data-document-wire-command', group: 'inline', priority: 3,
+        icon: 'wire', label: t('Wire document'),
+        run: (modifiers) => this.emitModifierIntent('mn-editor-document-wire-request', modifiers),
+      }),
+
+      this.buttonItem({
+        id: 'clear', attr: 'data-clear-formatting-command', group: 'block', priority: 18,
+        icon: 'plain-text', label: t('Clear formatting'),
+        run: () => this.emitEmpty('mn-editor-clear-formatting'),
+      }),
+      this.dropdownItem({
+        id: 'block',
+        group: 'block',
+        priority: 8,
+        width: 140,
+        heading: t('Block type'),
+        entries: () => this.blockTypeEntries(),
+        shortcut: (value) => BLOCK_TYPE_SHORTCUTS[value as MnEditorBlockType],
+        run: (value) => this.emitDetail<MnEditorBlockTypeDetail>('mn-editor-block-type', {
+          blockType: value as MnEditorBlockType,
+        }),
+        control: () => html`<mn-dropdown-button
+          data-block-select
+          title=${t('Block type')}
+          .label=${this.blockTypeLabel()}
+          .entries=${this.blockTypeEntries()}
+          .selectedId=${this.blockType}
+          size="sm"
+          variant="toolbar"
+          @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onBlockTypeSelect(event)}
+        ></mn-dropdown-button>`,
+      }),
+      {
+        id: 'table',
+        group: 'block',
+        priority: 15,
+        width: 72,
+        render: () => html`<span class="tb-item" data-tb-item="table"><mn-button
+          data-table-command
+          aria-label=${t('Insert or remove table')}
+          variant="toolbar"
+          size="xs"
+          .icon=${'table'}
+          .label=${t('Table')}
+          .pressed=${this.inTable}
+          .keepFocus=${true}
+          @click=${() => this.emitEmpty('mn-editor-table-toggle')}
+        ></mn-button></span>`,
+        menu: () => [{ id: 'table', label: t('Insert or remove table'), icon: 'table', checked: this.inTable }],
+        run: () => this.emitEmpty('mn-editor-table-toggle'),
+      },
+      this.buttonItem({
+        id: 'image', attr: 'data-image-command', group: 'block', priority: 16,
+        icon: 'image-plus', label: t('Insert image'),
+        run: () => this.emitEmpty('mn-editor-image-insert'),
+      }),
+
+      // The three alignments leave the row together.
+      {
+        id: 'align',
+        group: 'align',
+        priority: 17,
+        width: 91,
+        render: () => html`<span class="tb-item" data-tb-item="align">${align.map((entry) => html`<mn-icon-button
+          data-align-command=${entry.alignment}
+          .icon=${entry.icon}
+          .label=${entry.label}
+          .size=${'sm'}
+          .shortcut=${entry.shortcut ?? null}
+          .pressed=${this.textAlign === entry.alignment}
+          .keepFocus=${true}
+          @click=${() => emitAlign(entry.alignment)}
+        ></mn-icon-button>`)}</span>`,
+        menu: () => align.map((entry) => ({
+          id: `align:${entry.alignment}`,
+          label: entry.label,
+          icon: entry.icon,
+          checked: this.textAlign === entry.alignment,
+          ...(entry.shortcut ? { shortcut: formatShortcutLabel(entry.shortcut) } : {}),
+        })),
+        run: (id) => emitAlign(id.slice('align:'.length) as MnEditorTextAlign),
+      },
+
+      this.buttonItem({
+        id: 'history', attr: 'data-version-history-open', group: 'history', priority: 19,
+        icon: 'clock', label: t('Version history'), shortcut: 'Mod+Shift+H',
+        run: () => this.emitEmpty('mn-editor-history-open'),
+      }),
+      this.historyItem('undo', 1),
+      this.historyItem('redo', 2),
+
+      ...(this.originalViewAvailable
+        ? [this.buttonItem({
+            id: 'original', attr: 'data-original-view-toggle', priority: 21,
+            icon: 'eye', label: t('View Original'),
+            run: () => this.emitEmpty('mn-editor-original-view-toggle'),
+          })]
+        : []),
+      this.buttonItem({
+        id: 'tts', attr: 'data-tts-command', priority: 20,
+        icon: this.ttsStatus === 'idle' ? 'volume-2' : 'stop',
+        label: !this.ttsAvailable
+          ? t('Read aloud unavailable in this browser')
+          : this.ttsStatus === 'idle'
+            ? t('Read aloud from cursor · Shift+click for beginning')
+            : t('Stop reading'),
+        shortcut: this.ttsStatus === 'idle' ? 'Mod+L' : 'Mod+Alt+L',
+        pressed: this.ttsStatus !== 'idle',
+        disabled: !this.ttsAvailable,
+        run: (modifiers) => this.emitModifierIntent('mn-editor-tts-toggle', modifiers),
+      }),
+      this.buttonItem({
+        id: 'find', attr: 'data-search-open', priority: 9,
+        icon: 'search', label: this.searchOpen ? t('Close find') : t('Find in document'),
+        shortcut: 'Mod+F',
+        pressed: this.searchOpen,
+        run: () => this.emitEmpty(this.searchOpen ? 'mn-editor-search-close' : 'mn-editor-search-open'),
+      }),
+    ]
+  }
+
+  /** "More": whatever left the row, under its own name, then the shortcut list (which lives only here). */
+  private moreEntries(items: readonly ToolbarItem[]): MenuEntry[] {
+    const entries: MenuEntry[] = []
+    let group: string | undefined | null = null
+    for (const item of items) {
+      if (!this.hiddenItems.has(item.id)) continue
+      if (group !== null && item.group !== group) entries.push({ type: 'divider' })
+      group = item.group
+      entries.push(...item.menu())
+    }
+    if (entries.length > 0) entries.push({ type: 'divider' })
+    entries.push({
+      id: 'shortcuts',
+      label: t('Keyboard shortcuts'),
+      icon: 'help-circle',
+      shortcut: formatShortcutLabel('Mod+/'),
+    })
+    return entries
+  }
+
+  private onMoreSelect(event: CustomEvent<MnDropdownSelectDetail>): void {
+    // The menu's own event stops here; what leaves the toolbar is the command's intent.
+    event.stopPropagation()
+    const { id, modifiers } = event.detail
+    if (id === 'shortcuts') {
+      this.emitEmpty('mn-editor-shortcuts-open')
+      return
+    }
+    const owner = id.split(':')[0]
+    this.toolbarItems().find((item) => item.id === owner)?.run(id, {
+      shiftKey: modifiers?.shiftKey === true,
+      altKey: modifiers?.altKey === true,
+      metaKey: modifiers?.metaKey === true,
+      ctrlKey: modifiers?.ctrlKey === true,
+    })
+  }
+
   override render() {
     if (this.originalViewActive) return this.renderOriginalViewToolbar()
     if (this.readOnly) return this.renderReadOnlyToolbar()
-    const fs = this.formatState
     const hasResults = this.searchResultCount > 0
+    const items = this.toolbarItems()
+    const shown = items.filter((item) => !this.hiddenItems.has(item.id))
+    const groups = [
+      ['type', t('Type')],
+      ['inline', t('Inline formatting')],
+      ['block', t('Block formatting')],
+      ['align', t('Text alignment')],
+      ['history', t('Edit history')],
+    ] as const
 
-    return this.renderScrollableToolbar(true, html`
+    return this.renderAdaptiveToolbar(true, html`
       <mn-toolbar
-        class="toolbar"
+        class="toolbar editor-row"
         label=${t('Editor formatting')}
         variant="compact"
         @mousedown=${this.onToolbarMouseDown}
-        @scroll=${this.onToolbarScroll}
-        >
-        <mn-toolbar-group label=${t('Type')} divider>
-          <mn-dropdown-button
-            data-font-family-select
-            .label=${this.fontFamilyLabel()}
-            .entries=${this.fontFamilyEntries()}
-            .selectedId=${this.fontFamily}
-            size="sm"
-            variant="toolbar"
-            @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onFontFamilySelect(event)}
-          ></mn-dropdown-button>
-          <mn-dropdown-button
-            data-font-size-select
-            .label=${this.fontSizeLabel()}
-            .entries=${this.fontSizeEntries()}
-            .selectedId=${this.fontSize}
-            size="sm"
-            variant="toolbar"
-            @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onFontSizeSelect(event)}
-          ></mn-dropdown-button>
-        </mn-toolbar-group>
-
-        <mn-toolbar-group label=${t('Inline formatting')} divider>
-          <mn-icon-button
-            data-format-command="bold"
-            .icon=${'bold'}
-            .label=${t('Bold')}
-            .size=${'sm'}
-            .pressed=${fs.bold}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command: 'bold' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-format-command="italic"
-            .icon=${'italic'}
-            .label=${t('Italic')}
-            .size=${'sm'}
-            .pressed=${fs.italic}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command: 'italic' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-format-command="strike"
-            .icon=${'strikethrough'}
-            .label=${t('Strikethrough')}
-            .size=${'sm'}
-            .pressed=${fs.strike}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command: 'strike' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-format-command="code"
-            .icon=${'code'}
-            .label=${t('Inline code')}
-            .size=${'sm'}
-            .pressed=${fs.code}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command: 'code' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-format-command="highlight"
-            .icon=${'highlight'}
-            .label=${t('Highlight')}
-            .size=${'sm'}
-            .pressed=${fs.highlight}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorFormatDetail>('mn-editor-format', { command: 'highlight' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-footnote-command
-            .icon=${'footnote'}
-            .label=${t('Footnote')}
-            .size=${'sm'}
-            .shortcut=${'Mod+Shift+F'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-footnote-insert')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-citation-command
-            .icon=${'quote'}
-            .label=${'Citation'}
-            .size=${'sm'}
-            .shortcut=${'Mod+Shift+C'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-citation-open')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-comment-command
-            .icon=${'message-square'}
-            .label=${t('Add comment')}
-            .size=${'sm'}
-            .shortcut=${'Mod+Shift+.'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-comment-insert')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-wikilink-command
-            .icon=${'link'}
-            .label=${t('Wiki link')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-wikilink-open')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-document-wire-command
-            .icon=${'wire'}
-            .label=${t('Wire document')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${(event: MouseEvent) => this.emitModifierIntent('mn-editor-document-wire-request', event)}
-          ></mn-icon-button>
-        </mn-toolbar-group>
-
-        <mn-toolbar-group label=${t('Block formatting')} divider>
-          <mn-icon-button
-            data-clear-formatting-command
-            .icon=${'plain-text'}
-            .label=${t('Clear formatting')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-clear-formatting')}
-          ></mn-icon-button>
-          <mn-dropdown-button
-            data-block-select
-            title=${t('Block type')}
-            .label=${this.blockTypeLabel()}
-            .entries=${this.blockTypeEntries()}
-            .selectedId=${this.blockType}
-            size="sm"
-            variant="toolbar"
-            @mn-select=${(event: CustomEvent<MnDropdownSelectDetail>) => this.onBlockTypeSelect(event)}
-          ></mn-dropdown-button>
-          <mn-button
-            data-table-command
-            aria-label=${t('Insert or remove table')}
-            variant="toolbar"
-            size="xs"
-            .icon=${'table'}
-            .label=${t('Table')}
-            .pressed=${this.inTable}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-table-toggle')}
-          ></mn-button>
-          <mn-icon-button
-            data-image-command
-            .icon=${'image-plus'}
-            .label=${t('Insert image')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-image-insert')}
-          ></mn-icon-button>
-        </mn-toolbar-group>
-
-        <mn-toolbar-group label=${t('Text alignment')} divider>
-          <mn-icon-button
-            data-align-command="left"
-            .icon=${'align-left'}
-            .label=${t('Align left')}
-            .size=${'sm'}
-            .pressed=${this.textAlign === 'left'}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorAlignDetail>('mn-editor-align', { alignment: 'left' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-align-command="center"
-            .icon=${'align-center'}
-            .label=${t('Align center')}
-            .size=${'sm'}
-            .pressed=${this.textAlign === 'center'}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorAlignDetail>('mn-editor-align', { alignment: 'center' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-align-command="right"
-            .icon=${'align-right'}
-            .label=${t('Align right')}
-            .size=${'sm'}
-            .pressed=${this.textAlign === 'right'}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorAlignDetail>('mn-editor-align', { alignment: 'right' })}
-          ></mn-icon-button>
-        </mn-toolbar-group>
-
-        <mn-toolbar-group label=${t('Edit history')} divider>
-          <mn-icon-button
-            data-version-history-open
-            .icon=${'clock'}
-            .label=${t('Version history')}
-            .shortcut=${'Mod+Shift+H'}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-history-open')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-history-command="undo"
-            .icon=${'undo-2'}
-            .label=${t('Undo')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorHistoryDetail>('mn-editor-history', { command: 'undo' })}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-history-command="redo"
-            .icon=${'redo-2'}
-            .label=${t('Redo')}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitDetail<MnEditorHistoryDetail>('mn-editor-history', { command: 'redo' })}
-          ></mn-icon-button>
-        </mn-toolbar-group>
+        @keydown=${this.onToolbarKeyDown}
+        @focusin=${this.onToolbarFocusIn}
+      >
+        ${repeat(
+          groups.filter(([id]) => shown.some((item) => item.group === id)),
+          ([id]) => id,
+          ([id, label]) => html`<mn-toolbar-group label=${label} divider>
+            ${repeat(shown.filter((item) => item.group === id), (item) => item.id, (item) => item.render())}
+          </mn-toolbar-group>`,
+        )}
 
         <span class="toolbar-spacer" aria-hidden="true"></span>
 
@@ -1463,49 +1573,18 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
           : nothing}
 
         <div class="search-anchor">
-          ${this.originalViewAvailable
-            ? html`<mn-icon-button
-                data-original-view-toggle
-                .icon=${'eye'}
-                .label=${t('View Original')}
-                .size=${'sm'}
-                .keepFocus=${true}
-                @click=${() => this.emitEmpty('mn-editor-original-view-toggle')}
-              ></mn-icon-button>`
-            : nothing}
-          <mn-icon-button
-            data-tts-command
-            .icon=${this.ttsStatus === 'idle' ? 'volume-2' : 'stop'}
-            .label=${!this.ttsAvailable
-              ? t('Read aloud unavailable in this browser')
-              : this.ttsStatus === 'idle'
-                ? t('Read aloud from cursor · Shift+click for beginning')
-                : t('Stop reading')}
-            .shortcut=${this.ttsStatus === 'idle' ? 'Mod+L' : 'Mod+Alt+L'}
-            .size=${'sm'}
-            .pressed=${this.ttsStatus !== 'idle'}
-            .disabled=${!this.ttsAvailable}
-            .keepFocus=${true}
-            @click=${(event: MouseEvent) => this.emitModifierIntent('mn-editor-tts-toggle', event)}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-shortcuts-open
-            .icon=${'help-circle'}
-            .label=${t('Keyboard shortcuts')}
-            .shortcut=${'Mod+/'}
-            .size=${'sm'}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty('mn-editor-shortcuts-open')}
-          ></mn-icon-button>
-          <mn-icon-button
-            data-search-open
-            .icon=${'search'}
-            .label=${this.searchOpen ? t('Close find') : t('Find in document')}
-            .size=${'sm'}
-            .pressed=${this.searchOpen}
-            .keepFocus=${true}
-            @click=${() => this.emitEmpty(this.searchOpen ? 'mn-editor-search-close' : 'mn-editor-search-open')}
-          ></mn-icon-button>
+          ${repeat(shown.filter((item) => item.group === undefined), (item) => item.id, (item) => item.render())}
+          <mn-dropdown-button
+            data-toolbar-more
+            icon-name="more-horizontal"
+            trigger-label=${t('More formatting')}
+            menu-label=${t('More formatting')}
+            .entries=${this.moreEntries(items)}
+            placement="bottom-end"
+            size="sm"
+            variant="toolbar"
+            @mn-select=${this.onMoreSelect}
+          ></mn-dropdown-button>
           ${this.searchOpen
             ? html`
                 <div class="find-bar" popover="manual" data-open="true">
@@ -1587,7 +1666,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
               `
             : nothing}
         </div>
-        </mn-toolbar>
+      </mn-toolbar>
     `)
   }
 }

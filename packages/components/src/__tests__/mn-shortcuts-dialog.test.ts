@@ -49,8 +49,8 @@ describe('mn-shortcuts-dialog', () => {
   })
 
   it('formats shortcuts with platform-specific modifiers', () => {
-    expect(formatShortcutLabel('Mod+Shift+F', 'mac')).toBe('⌘⇧F')
-    expect(formatShortcutLabel('Cmd+Alt+ArrowDown', 'mac')).toBe('⌘⌥↓')
+    expect(formatShortcutLabel('Mod+Shift+F', 'mac')).toBe('⇧⌘F')
+    expect(formatShortcutLabel('Cmd+Alt+ArrowDown', 'mac')).toBe('⌥⌘↓')
     expect(formatShortcutLabel('Mod+Shift+F', 'windows')).toBe('Ctrl+Shift+F')
     expect(formatShortcutLabel('Enter', 'linux')).toBe('Enter')
   })
@@ -72,7 +72,7 @@ describe('mn-shortcuts-dialog', () => {
       'Insert Footnote',
       'Open Document',
     ])
-    expect(sr(el).querySelector('kbd')?.textContent).toBe('⌘⇧C')
+    expect(sr(el).querySelector('kbd')?.textContent).toBe('⇧⌘C')
     expect(sr(el).querySelector<HTMLButtonElement>('.row[disabled]')?.textContent).toContain('Open Document')
   })
 
