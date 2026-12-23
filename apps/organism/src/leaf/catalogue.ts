@@ -49,4 +49,35 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
       }
     },
   },
+  'doc.wires': {
+    title: 'Wires',
+    about: 'What a document is wired to, and what is wired to it.',
+    example: 'document',
+    async load() {
+      const [face, wires, rooms, access, graphs] = await Promise.all([
+        import('@shrubbery/runtime/layout/faces/doc-wires-face'),
+        import('@shrubbery/runtime/editor-services/document-wires'),
+        import('@shrubbery/runtime/collab/editor-room-pool'),
+        import('../cell/document-access.js'),
+        import('./graph-index.js'),
+      ])
+      return {
+        registration: face.createDocWiresFace(),
+        adapters: ({ crdt, mcp, rest, restBase, headers }) => {
+          const pool = new rooms.EditorRoomPool(crdt)
+          return [face.createDocWiresResourceAdapter({
+            wires: wires.createDocumentWires({
+              rest,
+              pool,
+              wire: { delete: async (graphId, wireId) => void await mcp.toolsCall('delete', { graphId, type: 'wires', wireId }) },
+              baseUrl: () => restBase,
+              headers: () => headers,
+            }),
+            graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool),
+            canChange: (graphId, documentId) => access.documentCanBeChanged(rest, graphId, documentId),
+          }) as ResourceAdapter]
+        },
+      }
+    },
+  },
 }

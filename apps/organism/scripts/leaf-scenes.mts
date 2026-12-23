@@ -6,7 +6,7 @@
 import type { Page } from 'playwright'
 import { createDocumentHistoryService, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
 import { createDocumentSnapshotService } from '@shrubbery/runtime/editor-services/document-snapshot-service'
-import type { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
+import { mcpText, type LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 import type { GardendCell } from '../src/cell/spawn-gardend.js'
 
 export const GRAPH = 'marsh-notebook'
@@ -93,6 +93,22 @@ export async function seedMarshHistory(seeded: SeededCell): Promise<void> {
   await writeDocument(mcp, 'questions', 'Why did the pannes near stake seven widen between June and August?')
 }
 
+/** The ids of a document's blocks, in order. */
+export async function blockIds(mcp: LoopbackMcpClient, documentId: string): Promise<string[]> {
+  const answer = mcpText(await mcp.toolsCall('query_blocks', { graphId: GRAPH, documentId }))
+  return [...answer.matchAll(/"block_?[iI]d"\s*:\s*"([^"]+)"/g)].map(([, id]) => id!)
+}
+
+/** The same notebook, with its documents wired to each other. */
+export async function seedMarshWires({ mcp }: SeededCell): Promise<void> {
+  const [year, transect, questions] = await Promise.all(['year', 'transect', 'questions'].map((id) => blockIds(mcp, id)))
+  await mcp.toolsCall('create_wires', { graphId: GRAPH, wires: [
+    { wireId: 'w-bands', sourceDocumentId: 'year', sourceBlockId: year![2], targetDocumentId: 'transect', targetBlockId: transect![0], predicate: 'supports' },
+    { wireId: 'w-pannes', sourceDocumentId: 'questions', sourceBlockId: questions![0], targetDocumentId: 'year', targetBlockId: year![4], predicate: 'contradicts' },
+    { wireId: 'w-reading', sourceDocumentId: 'year', targetDocumentId: 'questions', predicate: 'references' },
+  ] })
+}
+
 const address = (query: Readonly<Record<string, string>>): string => `/leaf.html?${new URLSearchParams({ face: 'doc.history', ...query })}`
 const document = (id: string, graph = GRAPH) => ({ resource: 'document', graph, document: id })
 
@@ -116,6 +132,9 @@ export async function chooseVersion(page: Page, label: string): Promise<void> {
 const history = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
   ({ name, about, url: address(query), width: 900, height: 720, settles: 'ready', ...rest })
 
+const wires = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
+  history(name, about, { face: 'doc.wires', ...query }, { width: 420, ...rest })
+
 const sinceFirstWalk = (page: Page): Promise<void> => chooseVersion(page, 'First walk')
 
 export const LEAF_SCENES: readonly LeafScene[] = [
@@ -133,5 +152,8 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   history('history-unknown-document', 'A document that is not there', document('estuary')),
   history('history-unknown-graph', 'A graph that is not there', document('year', 'heath-notebook'), { settles: 'error' }),
   history('bad-address', 'An address with a mistake in it', { resource: 'document', graph: GRAPH }, { settles: 'error' }),
+  wires('wires', 'What a document is wired to', document('year')),
+  wires('wires-following', 'The wires of the open document', { follow: 'active-document', ...document('year') }),
+  wires('wires-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]
