@@ -12,11 +12,13 @@ import type {
   ResourceLocator,
   ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
+import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { FaceRegistry } from './face-registry.js'
 import { LayoutResourceBroker } from './resource-broker.js'
-import { createLeafHosts, type LeafHosts } from './leaf-host.js'
+import { createLeafHosts, type Disposer, type LeafHosts } from './leaf-host.js'
 import { createWebLeafViewStateStore } from './leaf-view-state.js'
 import { locatorKey } from './resource-key.js'
+import { defineSurfaceLeafElement, type SurfaceLeaf, type SurfaceLeafParent } from './surface-leaf-element.js'
 import {
   LayoutSurfaceController,
   type SurfaceActiveTabChange,
@@ -311,8 +313,9 @@ export function defineWorkspaceSurfaceElement(
   engine?: WorkspaceSurfaceEngineExtension,
 ): void {
   if (customElements.get(tagName)) return
+  defineSurfaceLeafElement()
 
-  class ShWorkspaceSurfaceElement extends HTMLElement implements WorkspaceSurfaceElement {
+  class ShWorkspaceSurfaceElement extends HTMLElement implements WorkspaceSurfaceElement, SurfaceLeafParent {
     private readonly store = new WorkspaceSurfaceBindingStore(
       new Set(catalogue.map((definition) => definition.faceId)),
     )
@@ -323,6 +326,9 @@ export function defineWorkspaceSurfaceElement(
     /** Host-owned resource generation; changes are remount boundaries even for byte-identical descriptors. */
     private engineServiceEpoch = 0
     private controller: LayoutSurfaceController | null = null
+    /** The leaves that stand inside what a leaf of this Surface draws, each with its one-leaf layout. */
+    private readonly leavesWithin = new Map<LayoutSurfaceController, LayoutDocument>()
+    private readonly leavesLeaving = new Map<string, Promise<void>>()
     private hosts: LeafHosts | null = null
     private currentBuild: WorkspaceSurfaceBuild | null = null
     private currentModel: WorkspaceSurfaceModel | null = null
@@ -440,6 +446,47 @@ export function defineWorkspaceSurfaceElement(
       return this.hosts
     }
 
+    mountLeafInto(target: HTMLElement, { id, descriptor }: SurfaceLeaf): Disposer {
+      const now = new Date().toISOString()
+      const layout = createValidatedLayoutDocument({
+        schemaVersion: 1,
+        layoutId: `within:${id}`,
+        scope: 'session',
+        graphId: null,
+        rootNodeId: id,
+        nodes: { [id]: { kind: 'leaf', id, descriptor, descriptorRevision: 0 } },
+        createdAt: now,
+        updatedAt: now,
+      }, { isFaceRegistered: this.registry.toFaceRegistrationPredicate() })
+      if (!layout.ok) throw new Error(`leaf '${id}': ${layout.diagnostics.map(({ message }) => message).join(' ')}`)
+      const controller = new LayoutSurfaceController(target, {
+        registry: this.registry,
+        broker: this.broker,
+        resourceScope: () => this.engineServiceEpoch,
+        leafHosts: () => this.hosts,
+      })
+      let gone = false
+      const show = (): void => {
+        if (gone) return
+        this.leavesWithin.set(controller, layout.doc)
+        controller.setDocument(layout.doc)
+      }
+      // The hosts know a leaf by its id, so one that is still leaving would take the host of the next one with it.
+      const leaving = this.leavesLeaving.get(id)
+      if (leaving) void leaving.then(show)
+      else show()
+      return () => {
+        gone = true
+        this.leavesWithin.delete(controller)
+        const left = Promise.all([leaving, controller.dispose()]).catch((error: unknown) => {
+          console.warn(`[leaf] "${id}" threw as it left`, error)
+        }).then(() => {
+          if (this.leavesLeaving.get(id) === left) this.leavesLeaving.delete(id)
+        })
+        this.leavesLeaving.set(id, left)
+      }
+    }
+
     surfaceDocument(): LayoutDocument | null {
       return this.controller?.currentDocument() ?? this.currentBuild?.document ?? null
     }
@@ -525,6 +572,7 @@ export function defineWorkspaceSurfaceElement(
       if (!model || !controller) return
       const raw = model.build(this.measuredWidth, this.measuredHeight)
       const nextEngineService = raw.engineService ?? null
+      const hadHosts = this.hosts !== null
       if (engine && !Object.is(this.engineServiceHolder.current, nextEngineService)) {
         // A session/auth service change is a hard resource-scope boundary.
         // Retire old warm stores before the interpreter remounts leaves and
@@ -549,6 +597,8 @@ export function defineWorkspaceSurfaceElement(
       // the broker synchronously with this build.
       this.store.setAll(built.bindings, built.document)
       controller.setDocument(built.document)
+      // A new session remounts every leaf, and with it those inside. The first `shell` remounts none, and is news to them.
+      if (!hadHosts && this.hosts) for (const [within, layout] of this.leavesWithin) within.setDocument(layout)
       const epoch = ++this.rebuildEpoch
       void controller.whenReady().then(() => {
         if (epoch !== this.rebuildEpoch || !this.isConnected) return

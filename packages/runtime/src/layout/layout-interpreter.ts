@@ -1004,7 +1004,8 @@ export class LayoutInterpreter {
   private activateLeaf(leafId: string): void {
     const leaf = this.live.get(leafId)
     if (!leaf?.hosted) return
-    if (this.activeLeafId !== leafId) {
+    // A leaf that stands inside this one, or around it, has an interpreter of its own and shares only the hosts.
+    if (this.activeLeafId !== leafId || this.leafHosts()?.activeLeafId() !== leafId) {
       this.activeLeafId = leafId
       leaf.host.activate()
     }
