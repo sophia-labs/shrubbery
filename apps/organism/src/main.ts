@@ -1394,11 +1394,11 @@ function setInspectorSelection(selection: SelectedObject | null): void {
 }
 
 if (import.meta.env.DEV) {
-  // For the browser checks: what the channels hold, to read and never to write, and the way to open something.
+  // For the browser checks: what the channels and the graph index hold, to read and never to write, and the way to open something.
   const { context: { get, subscribe }, navigation } = shellServices
   Object.defineProperty(window, '__shrubberyShell', {
     configurable: true,
-    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation }),
+    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation, graphIndex: () => graphIndex() }),
   })
 }
 

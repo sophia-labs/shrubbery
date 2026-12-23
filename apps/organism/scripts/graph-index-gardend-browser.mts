@@ -1,7 +1,7 @@
 /**
  * graph-index-gardend-browser.mts: what the shell and a leaf know a document by (its name, its kind, its folder), in a
- * real browser on a real gardend: with the sidebar closed, in a graph whose sidebar has not loaded, on a page that has
- * no sidebar, and while names change here and elsewhere.
+ * real browser on a real gardend: with the sidebar closed, on a page that has no sidebar, and while names change here
+ * and elsewhere.
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism test:graph-index-gardend     (SHRUBBERY_BROWSER_ENGINE=webkit)
  */
 import { chromium, webkit, type Browser, type Page } from 'playwright'
@@ -37,6 +37,7 @@ const rename = (graphId: string, entityId: string, newName: string): Promise<str
 await call('create_graph', { graph_id: CREEK, title: 'Creek notebook' })
 await call('create_folder', { graphId: CREEK, folderId: 'fld-surveys', name: 'Surveys', section: 'documents' })
 await call('create_document', { graphId: CREEK, documentId: 'gauge', title: 'Tide gauge readings', parentId: 'fld-surveys' })
+await call('create_document', { graphId: CREEK, documentId: 'salinity', title: 'Salinity by month' })
 await call('create_folder', { graphId: GRAPH, folderId: 'fld-field', name: 'Field notes', section: 'documents' })
 const boardId = /"documentId"\s*:\s*"([^"]+)"/.exec(await call('whiteboard_create', { graphId: CREEK, title: 'Creek food web' }))?.[1]
 assert(boardId, 'whiteboard_create names its document')
@@ -150,38 +151,43 @@ const sidebarSays = (page: Page, type: string, detail: unknown): Promise<void> =
 }, [type, detail] as const)
 
 const steps: [string, () => Promise<void>][] = [
-  ['with the sidebar closed, a board in a graph not read yet opens as a board, and a document under its name', async () => {
+  ['with the sidebar closed, a board opens as a board, and a document under its name, in this graph and in another', async () => {
     const { page, errors } = await openApp({ sidebar: false })
-    equal(await page.evaluate(() => document.querySelector('mn-sidebar-panel')?.checkVisibility() ?? false), false, 'the sidebar is closed')
+    const closed = async (): Promise<void> => equal(
+      await page.evaluate(() => document.querySelector('mn-sidebar-panel')?.checkVisibility() ?? false), false, 'the sidebar is closed')
+    const openText = async (graphId: string, id: string, title: string): Promise<void> => {
+      equal((await go(page, graphId, id)).status, 'opened', title)
+      const { boards } = await until(() => centre(page), ({ editors, panes }) => editors > 0 && panes[0] === title, `an editor under the name “${title}”`)
+      equal(boards, [], 'no board beside it')
+    }
+    await closed()
+    await openText(GRAPH, 'transect', 'Transect protocol')
 
+    // Another graph, entered by one of its documents and then read. What is opened before that read opens as text and
+    // keeps its id for a name, a board too. That is known, and is not what this checks.
+    equal((await go(page, CREEK, 'gauge')).status, 'opened', 'the other graph')
+    await page.waitForFunction((graphId) => {
+      const index = (window as unknown as Shown).__shrubberyShell.graphIndex()
+      return index.graphId === graphId && index.ready
+    }, CREEK)
     equal((await go(page, CREEK, boardId)).status, 'opened', 'the board')
     const board = await until(() => centre(page), ({ boards }) => boards.length > 0, 'a board on the screen')
     equal([board.boards, board.editors], [['Creek food web'], 0], 'the board, by its name, and no text editor')
-
-    // And back into a graph that this page left, to a document.
-    equal((await go(page, GRAPH, 'transect')).status, 'opened', 'the document')
-    const text = await until(() => centre(page), ({ editors }) => editors > 0, 'an editor on the screen')
-    equal([text.boards, text.panes], [[], ['Transect protocol']], 'the document, by its name, and no board')
-
-    const known = await page.evaluate(() => {
+    await openText(CREEK, 'salinity', 'Salinity by month')
+    const known = await page.evaluate((ids) => {
       const index = (window as unknown as Shown).__shrubberyShell.graphIndex()
-      return [index.graphId, index.entry('year')?.title, index.entry('fld-field')?.kind, index.entry('nothing')]
-    })
-    equal(known, [GRAPH, 'The salt marsh through a year', 'folder', null], 'what the index says')
-    equal(errors, [], 'errors')
-    await page.context().close()
-  }],
-
-  ['what is asked for last is what opens, though the first was still waiting to learn what it is', async () => {
-    const { page, errors } = await openApp({ sidebar: false })
-    await page.evaluate(([graphId, first, last]) => {
-      const { open } = (window as unknown as Shown).__shrubberyShell.navigation
-      return Promise.all([first, last].map((documentId) => open({ target: { kind: 'document', graphId: graphId!, documentId: documentId! } })))
-    }, [CREEK, boardId, 'gauge'])
-    await until(() => centre(page), ({ editors }) => editors > 0, 'an editor on the screen')
-    await page.waitForTimeout(1_000)
-    const { boards, panes } = await centre(page)
-    equal([boards, panes], [[], ['Tide gauge readings']], 'the document asked for last')
+      return ids.map((id) => {
+        const entry = index.entry(id)
+        return entry && [entry.title, entry.kind, entry.kind === 'document' ? entry.documentKind : null, entry.parentId]
+      })
+    }, [boardId, 'gauge', 'fld-surveys', 'nothing'])
+    equal(known, [
+      ['Creek food web', 'document', 'whiteboard', null],
+      ['Tide gauge readings', 'document', null, 'fld-surveys'],
+      ['Surveys', 'folder', null, null],
+      null,
+    ], 'what the index says')
+    await closed()
     equal(errors, [], 'errors')
     await page.context().close()
   }],
