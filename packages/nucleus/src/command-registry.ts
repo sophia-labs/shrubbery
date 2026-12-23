@@ -53,6 +53,8 @@ export interface CommandRegistry {
   search(query: string, ctx: CommandContext, surface?: Surface): Command[]
   toMenuEntries(ctx: CommandContext, surface?: Surface): MenuEntry[]
   exec(id: string, ctx: CommandContext): Promise<void>
+  /** Called after commands are added or removed. What a command's `when` says can change without it. */
+  subscribe(listener: () => void): Disposer
 }
 
 function normalize(value: string): string {
@@ -77,6 +79,17 @@ export class CommandRegistryImpl implements CommandRegistry {
   /** By scope and id. An entry is its own object, so a disposer can tell its entry from a later one. */
   private readonly entries = new Map<string, { readonly command: Command }>()
 
+  private readonly listeners = new Set<() => void>()
+
+  subscribe(listener: () => void): Disposer {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  private tell(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+
   register(commandOrCommands: Command | readonly Command[]): Disposer {
     const added = (isCommandList(commandOrCommands) ? commandOrCommands : [commandOrCommands]).map((command) => {
       const key = entryKey(command.id, command.scope)
@@ -84,10 +97,13 @@ export class CommandRegistryImpl implements CommandRegistry {
       this.entries.set(key, entry)
       return [key, entry] as const
     })
+    this.tell()
     return () => {
+      const before = this.entries.size
       for (const [key, entry] of added) {
         if (this.entries.get(key) === entry) this.entries.delete(key)
       }
+      if (this.entries.size !== before) this.tell()
     }
   }
 

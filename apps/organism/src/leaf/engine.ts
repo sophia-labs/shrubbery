@@ -37,14 +37,25 @@ export class SignInNeeded extends Error {
   }
 }
 
+let claimed: string | null | undefined
+
+/** This browser's key, taken out of the address if it came that way. A development page has none. */
+export function claimKey(): string | null {
+  if (claimed !== undefined || !selfHostBuild(import.meta.env)) return claimed ?? null
+  let storage: Storage | null = null
+  try { storage = window.localStorage } catch { /* forbidden: the key works for this load */ }
+  claimed = claimSelfHostKey(
+    new URL(window.location.href),
+    storage,
+    (url) => window.history.replaceState(window.history.state, '', url),
+  )
+  return claimed
+}
+
 async function findTransport(): Promise<LoopbackTransport> {
   // Development: the proxy on this origin knows the cell's port and adds its token.
   if (!selfHostBuild(import.meta.env)) return { mcpUrl: '/cell/mcp', healthUrl: '/cell/health' }
-  const key = claimSelfHostKey(
-    new URL(window.location.href),
-    window.localStorage,
-    (url) => window.history.replaceState(window.history.state, '', url),
-  )
+  const key = claimKey()
   const { origin } = window.location
   if (selfHostSignIn(await readSelfHostDescriptor(), origin) !== 'key') return selfHostTransport(origin, undefined)
   if (!key) throw new SignInNeeded()

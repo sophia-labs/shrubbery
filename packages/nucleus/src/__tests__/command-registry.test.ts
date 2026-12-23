@@ -203,4 +203,18 @@ describe('CommandRegistryImpl', () => {
     expect(registry.get('shared')).toBeUndefined()
     expect(registry.get('shared', 'leaf-1')?.label).toBe('Scoped')
   })
+
+  it('tells when commands come and go, once for each change', () => {
+    const registry = new CommandRegistryImpl()
+    let told = 0
+    const stop = registry.subscribe(() => { told += 1 })
+    const remove = registry.register([makeCommand({ id: 'a', label: 'A' }), makeCommand({ id: 'b', label: 'B' })])
+    expect(told).toBe(1)
+    remove()
+    remove()
+    expect(told).toBe(2)
+    stop()
+    registry.register(makeCommand({ id: 'c', label: 'C' }))
+    expect(told).toBe(2)
+  })
 })

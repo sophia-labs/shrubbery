@@ -26,7 +26,7 @@ import { applySkinTheme } from '@shrubbery/tokens'
 import { presentGardenConfirmation, presentGardenPrompt } from '../cell/garden-dialogs.js'
 import { leafAddress, type LeafAddress } from './address.js'
 import { LEAF_FACES } from './catalogue.js'
-import { findLeafEngine, SignInNeeded, type LeafEngine } from './engine.js'
+import { claimKey, findLeafEngine, SignInNeeded, type LeafEngine } from './engine.js'
 import { renderFrame, renderMessage } from './frame.js'
 import { createAddressViewStateStore } from './view-state.js'
 
@@ -159,7 +159,7 @@ async function openLeaf(address: Extract<LeafAddress, { kind: 'leaf' }>): Promis
     initial: address.viewState,
     location: window.location,
     history: window.history,
-    storage: window.sessionStorage,
+    storage: () => window.sessionStorage,
     onOverflow(overflow) {
       note = overflow ? 'This view is too long for the address, so a copied link will not carry it. It stays in this tab.' : null
       drawFrame()
@@ -212,6 +212,7 @@ async function openLeaf(address: Extract<LeafAddress, { kind: 'leaf' }>): Promis
     document.title = [header?.status, header?.title ?? LEAF_FACES[faceId]!.title].filter(Boolean).join(' · ')
   }
   hosts.subscribeHeaders(drawFrame)
+  commands.subscribe(drawFrame)
   if (subject.kind === 'channel') context.subscribe(subject.channel, drawFrame)
   drawFrame()
 
@@ -261,6 +262,8 @@ async function openLeaf(address: Extract<LeafAddress, { kind: 'leaf' }>): Promis
 }
 
 async function start(): Promise<void> {
+  // Before anything can fail, so that no message is ever shown above an address with a key in it.
+  claimKey()
   const address = leafAddress(new URL(window.location.href))
   const { skin, theme, width, height } = address.appearance
   applySkinTheme({ skin, theme })

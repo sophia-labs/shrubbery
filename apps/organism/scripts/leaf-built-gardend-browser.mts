@@ -57,6 +57,12 @@ try {
   await page.context().close()
   console.log('ok   the built page opens with the key, forgets it from the address, and opens again without it')
 
+  const wrong = await openScene(browser, cell.apiUrl, { ...scene('bad-address'), url: `${scene('history').url.replace('doc.history', 'weather.map')}#key=${cell.token}` })
+  assert(/weather\.map/.test(await pageText(wrong.page)), await pageText(wrong.page))
+  assert(!wrong.page.url().includes(cell.token), 'the key is left in a mistaken address')
+  await wrong.page.context().close()
+  console.log('ok   a mistaken address loses its key too')
+
   const stranger = await openScene(browser, cell.apiUrl, { ...scene('history'), settles: 'error', act: undefined })
   assert(await stranger.page.locator('#message a[href="/"]').count() === 1, await pageText(stranger.page))
   await stranger.page.context().close()

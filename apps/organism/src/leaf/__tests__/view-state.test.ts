@@ -12,7 +12,7 @@ function open(overflows: boolean[] = []) {
     initial: address.viewState,
     location: window.location,
     history: window.history,
-    storage: window.sessionStorage,
+    storage: () => window.sessionStorage,
     onOverflow: (overflow) => overflows.push(overflow),
   })
 }

@@ -119,6 +119,7 @@ interface MountedLeaf {
   readonly resourceScope: string | number | null
   readonly lease: ResourceLease
   readonly view: FaceView
+  readonly leaf: LiveLeaf
   /** `locatorKey` of the resource mounted, which for a follower changes while its descriptor does not. */
   readonly subjectKey: string
 }
@@ -164,6 +165,7 @@ const GRID_ROW_MIN_HEIGHT_PX = 140
 interface MountedGridCell {
   readonly lease: ResourceLease
   readonly view: FaceView
+  readonly leaf: LiveLeaf
   readonly constraints: LeafConstraints
   /** `JSON.stringify({resourceScope, descriptor, subject})` for a FIXED cell's change detection (operations.ts's `grid_set_cells` is a whole-array replace, so cell identity alone cannot detect a content or host-scope change — see `reconcileFixedGridCells`). Always `''` for a collection-derived cell, whose identity IS its `?item` IRI (spec §2.1) — reconciled by id alone inside one binding scope. */
   readonly descriptorSignature: string
@@ -933,32 +935,37 @@ export class LayoutInterpreter {
   }
 
   /** A view has mounted: give it back what was kept, and start answering for it. Call before its first `resize`. */
-  private enter(leafId: string, leaf: Omit<LiveLeaf, 'stateKey'>): void {
+  private enter(leafId: string, entering: Omit<LiveLeaf, 'stateKey'>): LiveLeaf {
     const stateKey = `${this.currentDoc?.layoutId ?? ''}/${leafId}`
+    const leaf = { ...entering, stateKey }
     if (leaf.hosted) {
       const record = this.leafHosts()?.viewState?.read(stateKey) ?? null
       hydrateLeafView(leaf.view, record, leaf.faceId, leaf.subjectKey)
     }
-    this.live.set(leafId, { ...leaf, stateKey })
+    this.live.set(leafId, leaf)
     if (this.activeLeafId === leafId) this.settleActivation()
+    return leaf
   }
 
   /**
    * Dispose one view and its host, which from then on refuses everything.
    * `gone`: the leaf has left the layout, so what was kept for it goes too.
+   * What is kept under `leafId` may by now belong to a later mount, and is then left alone.
    */
-  private async leave(leafId: string, view: FaceView, reason: DisposeReason, gone: boolean): Promise<void> {
-    const leaf = this.live.get(leafId)
-    if (!gone) this.saveViewState(leafId)
-    clearTimeout(this.viewStateTimers.get(leafId))
-    this.viewStateTimers.delete(leafId)
-    this.live.delete(leafId)
-    if (this.activatedViewLeafId === leafId) this.activatedViewLeafId = null
+  private async leave(leafId: string, leaf: LiveLeaf, reason: DisposeReason, gone: boolean): Promise<void> {
+    const mine = this.live.get(leafId) === leaf
+    if (mine) {
+      if (!gone) this.saveViewState(leafId)
+      clearTimeout(this.viewStateTimers.get(leafId))
+      this.viewStateTimers.delete(leafId)
+      this.live.delete(leafId)
+      if (this.activatedViewLeafId === leafId) this.activatedViewLeafId = null
+    }
     try {
-      await view.dispose(reason)
+      await leaf.view.dispose(reason)
     } finally {
-      leaf?.host.dispose()
-      if (gone && leaf?.hosted) this.leafHosts()?.viewState?.remove(leaf.stateKey)
+      leaf.host.dispose()
+      if (mine && gone && leaf.hosted) this.leafHosts()?.viewState?.remove(leaf.stateKey)
     }
   }
 
@@ -1047,8 +1054,9 @@ export class LayoutInterpreter {
       lease.release()
       return false
     }
-    this.mounted.set(existing.leafId, { ...existing, lease, subjectKey: subject.key })
-    this.live.set(existing.leafId, { ...leaf, subjectKey: subject.key })
+    const moved = { ...leaf, subjectKey: subject.key }
+    this.live.set(existing.leafId, moved)
+    this.mounted.set(existing.leafId, { ...existing, lease, leaf: moved, subjectKey: subject.key })
     existing.lease.release()
     return true
   }
@@ -1108,9 +1116,10 @@ export class LayoutInterpreter {
     // face's own contract, `pruneStale`, or `dispose()`'s teardown pass).
     const { host, hosted } = this.openHost(leafId)
     let view: FaceView | undefined
+    let leaf: LiveLeaf
     try {
       view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints, host })
-      this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
+      leaf = this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
       view.resize(box, constraints)
     } catch {
       this.live.delete(leafId)
@@ -1126,7 +1135,7 @@ export class LayoutInterpreter {
       this.renderErrorLeaf(wrapper, 'mount-failed')
       return
     }
-    this.mounted.set(leafId, { leafId, descriptorRevision, resourceScope, lease, view, subjectKey: subject.key })
+    this.mounted.set(leafId, { leafId, descriptorRevision, resourceScope, lease, view, leaf, subjectKey: subject.key })
   }
 
   /** A follower with nothing to follow. Not an error: the page simply has nothing open. */
@@ -1177,7 +1186,7 @@ export class LayoutInterpreter {
     this.mounted.delete(existing.leafId)
     const errors: unknown[] = []
     try {
-      await this.leave(existing.leafId, existing.view, reason, gone)
+      await this.leave(existing.leafId, existing.leaf, reason, gone)
     } catch (caught) {
       errors.push(caught)
     }
@@ -1379,6 +1388,8 @@ export class LayoutInterpreter {
     wrapper: HTMLElement,
     authored: ViewDescriptor,
     subject: Subject = this.resolveSubject(authored),
+    /** Is this cell still to be shown? Its grid can be bound to something else, with a cell of the same id, while it loads. */
+    wanted: () => boolean = () => true,
   ): Promise<MountedGridCell | null> {
     wrapper.replaceChildren()
     wrapper.removeAttribute(ERROR_REASON_ATTR)
@@ -1399,7 +1410,11 @@ export class LayoutInterpreter {
     try {
       lease = await this.broker.acquire(descriptor.resource, verdict.registration.resourceAdapterId)
     } catch {
-      this.renderErrorLeaf(wrapper, 'resource-unavailable')
+      if (wanted()) this.renderErrorLeaf(wrapper, 'resource-unavailable')
+      return null
+    }
+    if (!wanted()) {
+      lease.release()
       return null
     }
 
@@ -1414,25 +1429,27 @@ export class LayoutInterpreter {
     // release it) or releases it itself before returning.
     const { host, hosted } = this.openHost(leafId)
     let view: FaceView | undefined
+    let leaf: LiveLeaf | undefined
     try {
       view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints, host })
-      this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
+      if (!wanted()) throw new Error('overtaken')
+      leaf = this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
       view.resize(measureGridCellBox(wrapper), constraints)
     } catch {
-      this.live.delete(leafId)
+      if (leaf) this.live.delete(leafId)
       if (view) {
         try {
-          await view.dispose('unmountable')
+          await view.dispose(wanted() ? 'unmountable' : 'closed')
         } catch {
           // best-effort — the lease release below is what actually matters here
         }
       }
       host.dispose()
       lease.release()
-      this.renderErrorLeaf(wrapper, 'mount-failed')
+      if (wanted()) this.renderErrorLeaf(wrapper, 'mount-failed')
       return null
     }
-    return { lease, view, constraints, descriptorSignature: '' }
+    return { lease, view, leaf, constraints, descriptorSignature: '' }
   }
 
   /** Mirrors `teardownMountedLeaf` verbatim, scoped to one grid cell's `{lease, view}` pair. */
@@ -1444,7 +1461,7 @@ export class LayoutInterpreter {
   ): Promise<readonly unknown[]> {
     const errors: unknown[] = []
     try {
-      await this.leave(leafId, mount.view, reason, gone)
+      await this.leave(leafId, mount.leaf, reason, gone)
     } catch (caught) {
       errors.push(caught)
     }
@@ -1700,7 +1717,8 @@ export class LayoutInterpreter {
     children: Extract<GridChildrenSource, { kind: 'collection' }>,
     result: GridCollectionQueryResult,
   ): Promise<void> {
-    if (this.grids.get(gridId) !== state || state.collection !== collection) return
+    const bound = (): boolean => this.grids.get(gridId) === state && state.collection === collection
+    if (!bound()) return
     state.outer.removeAttribute(GRID_COLLECTION_TICK_ERROR_ATTR)
 
     // Validate + dedupe identities BEFORE slicing to maxItems (see
@@ -1730,7 +1748,7 @@ export class LayoutInterpreter {
         return
       }
       const descriptor = buildGridCollectionCellDescriptor(children, row, itemIri)
-      const mounted = await this.mountGridCell(leafId, wrapper, descriptor)
+      const mounted = await this.mountGridCell(leafId, wrapper, descriptor, undefined, bound)
       if (!mounted) return
       // The mount's own acquire/mount awaits (inside `mountGridCell`) may
       // have outlived a rebind/dispose that superseded this exact binding
@@ -1740,16 +1758,16 @@ export class LayoutInterpreter {
       // landing after `dispose()`/a rebind had already torn this grid down
       // would silently re-insert into an orphaned `state.cellMounts` Map,
       // leaking its lease forever since nothing will ever prune it again).
-      if (this.grids.get(gridId) !== state || state.collection !== collection) {
+      if (!bound()) {
         await this.teardownGridCell(leafId, mounted, 'closed', false)
-        state.cellWrappers.delete(itemIri)
+        if (state.cellWrappers.get(itemIri) === wrapper) state.cellWrappers.delete(itemIri)
         wrapper.remove()
         return
       }
       state.cellMounts.set(itemIri, mounted)
     })
     await Promise.all(activations)
-    if (this.grids.get(gridId) !== state || state.collection !== collection) return
+    if (!bound()) return
     await this.pruneGridCells(gridId, state, seen)
     this.updateGridCountBadge(state, shown.length, result.totalRowCount)
   }

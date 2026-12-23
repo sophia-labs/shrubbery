@@ -1,5 +1,5 @@
 /** Leaves in a real interpreter with a real page around them: following, activation, view state. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CommandRegistryImpl,
   createContextChannels,
@@ -8,16 +8,18 @@ import {
 } from '@shrubbery/nucleus'
 import type { LayoutDocument, ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { FaceRegistry } from '../face-registry.js'
+import { LayoutInterpreter } from '../layout-interpreter.js'
 import { createLeafHosts, type LeafHost, type LeafHosts } from '../leaf-host.js'
 import { createMemoryLeafViewStateStore, type LeafViewStateStore } from '../leaf-view-state.js'
 import { LayoutResourceBroker } from '../resource-broker.js'
 import { locatorKey } from '../resource-key.js'
 import { LayoutSurfaceController } from '../surface-host.js'
 import { noFaceParams, type FaceRegistration, type FaceView } from '../types.js'
-import { createDocumentAdapter, fixedGridChildren, freshDocument, gridCell, gridNode, leafNode, splitNode } from './fixtures.js'
+import { collectionGridChildren, createBlobAdapter, createDocumentAdapter, createGridCollectionAdapter, fixedGridChildren, freshDocument, gridCell, gridNode, leafNode, splitNode } from './fixtures.js'
 
 const FACE = 'test.follower'
 const doc = (documentId: string) => ({ kind: 'document', graphId: 'g1', documentId }) as const
+const marsh = { kind: 'tag', graphId: 'g1', tagName: 'marsh' } as const
 const following: ViewDescriptor = { schemaVersion: 1, faceId: FACE, resource: { kind: 'channel', channel: 'active-document' } }
 const fixed = (documentId: string): ViewDescriptor => ({ schemaVersion: 1, faceId: FACE, resource: doc(documentId) })
 
@@ -29,7 +31,7 @@ interface Mounted {
   state: unknown
 }
 
-/** A face that says what happened to it. `rebinds` decides whether it can take a new subject in place. */
+/** A face that says what happened to it. `rebinds` decides whether it can take a new subject in place. A document called `breaks` breaks it. */
 function followerFace(options: { readonly rebinds?: boolean } = {}) {
   const mounts: Mounted[] = []
   const registration: FaceRegistration = {
@@ -46,6 +48,10 @@ function followerFace(options: { readonly rebinds?: boolean } = {}) {
       const subject = (from: ViewDescriptor) => (from.resource.kind === 'document' ? from.resource.documentId : from.resource.kind)
       const mounted: Mounted = { host, subjects: [subject(descriptor)], log: [], input, state: undefined }
       mounts.push(mounted)
+      if (mounted.subjects[0] === 'breaks') {
+        host.publish({ selection: marsh })
+        throw new Error('broken')
+      }
       const view: FaceView = {
         focus: () => { input.focus(); return true },
         activated: () => void mounted.log.push('activated'),
@@ -91,7 +97,10 @@ function surface(face: ReturnType<typeof followerFace>, viewState: LeafViewState
   registry.register(face.registration)
   const broker = new LayoutResourceBroker()
   const adapter = createDocumentAdapter()
-  broker.registerAdapter(adapter.adapter)
+  broker.registerAdapter({ ...adapter.adapter, async load(locator) {
+    if (locator.kind === 'document' && locator.documentId === 'lost') throw new Error('document not found: lost')
+    return adapter.adapter.load(locator)
+  } })
   const controller = new LayoutSurfaceController(element, { registry, broker, leafHosts: () => hosts })
   controllers.push(controller)
   controller.setSize(800, 600)
@@ -269,6 +278,121 @@ describe('activation', () => {
     await show(pair(fixed('a'), fixed('b')))
     await controller.currentInterpreter().focus('right')
     expect(hosts.activeLeafId()).toBe('right')
+  })
+})
+
+describe('what a leaf says, once it has gone', () => {
+  it('is withdrawn when its place ends up empty, unavailable or broken', async () => {
+    const face = followerFace()
+    const { show, setActive, shell, wrapper } = surface(face)
+    await setActive('a')
+    await show(pair(fixed('x'), following))
+    const said = () => shell.context.get('selection')
+
+    face.mounts[1].host.publish({ selection: marsh })
+    expect(said()).toEqual(marsh)
+    await setActive(null)
+    expect(wrapper('right').hasAttribute('data-layout-empty-reason')).toBe(true)
+    expect(said()).toBeNull()
+
+    face.mounts[0].host.publish({ selection: marsh })
+    const lost = pair(fixed('lost'), following)
+    await show({ ...lost, nodes: { ...lost.nodes, left: leafNode('left', fixed('lost'), 1) } })
+    expect(wrapper('left').getAttribute('data-layout-error-reason')).toBe('resource-unavailable')
+    expect(said()).toBeNull()
+
+    await setActive('breaks')
+    expect(wrapper('right').getAttribute('data-layout-error-reason')).toBe('mount-failed')
+    expect(said()).toBeNull()
+  })
+})
+
+describe('a grid cell whose mount is overtaken', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  it.each(['mounting', 'loading'] as const)('while it is still %s leaves the cell that replaced it alone', async (stage) => {
+    vi.useFakeTimers()
+    const item = 'urn:test:item'
+    const log: string[] = []
+    const hosts: LeafHost[] = []
+    let arrive = (): void => {}
+    let slow = false
+    const once = async (): Promise<void> => {
+      if (!slow) return
+      slow = false
+      await new Promise<void>((resolve) => { arrive = resolve })
+    }
+    const registry = new FaceRegistry()
+    registry.register({
+      faceId: FACE,
+      persistence: 'persistent-relocatable',
+      resourceAdapterId: 'test.blob-store',
+      accepts: (locator) => locator.kind === 'iri',
+      paramsSchema: noFaceParams,
+      async mount({ target, descriptor, host }) {
+        const name = `mount ${hosts.push(host)}`
+        if (stage === 'mounting') await once()
+        host.publish({ selection: { ...marsh, tagName: name } })
+        const element = document.createElement('p')
+        target.append(element)
+        return {
+          focus: () => true,
+          activated: () => void log.push(`${name} activated`),
+          blur() {},
+          resize() {},
+          serialize: () => descriptor,
+          serializeViewState: () => name,
+          dispose: () => { log.push(`${name} disposed`); element.remove() },
+        }
+      },
+    })
+    const broker = new LayoutResourceBroker()
+    const blobs = createBlobAdapter().adapter
+    broker.registerAdapter({ ...blobs, load: async (locator) => {
+      if (stage === 'loading') await once()
+      return blobs.load(locator)
+    } })
+    const collection = createGridCollectionAdapter()
+    broker.registerAdapter(collection.adapter)
+    const shell: ShellServices = { context: createContextChannels(), navigation: createShellNavigation({}), commands: new CommandRegistryImpl() }
+    const store = createMemoryLeafViewStateStore()
+    const leaves = createLeafHosts({ shell, viewState: store })
+    const interpreter = new LayoutInterpreter(element, { registry, broker, leafHosts: () => leaves, gridCollectionResourceAdapterId: collection.adapter.adapterId })
+    const show = (maxItems: number) => interpreter.reconcile(freshDocument('grid', {
+      grid: gridNode('grid', collectionGridChildren({ itemFaceId: FACE, maxItems, refreshSeconds: 5 })),
+    }), { width: 800, height: 600 })
+
+    await show(10)
+    collection.setRows([{ item }])
+    slow = true
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(slow).toBe(false) // a refresh is mounting the item now
+
+    // Another binding shows the same item. With the first load still under way both wait for it.
+    const second = show(5)
+    if (stage === 'mounting') await second
+    arrive()
+    await second
+    await vi.advanceTimersByTimeAsync(0)
+
+    const newest = `mount ${hosts.length}`
+    expect(log.filter((line) => line.startsWith(newest))).toEqual([])
+    const wrapper = interpreter.gridCellWrapperElement('grid', item)!
+    expect(wrapper.isConnected).toBe(true)
+    expect(wrapper.childElementCount).toBe(1)
+    expect(shell.context.get('selection')).toMatchObject({ tagName: newest })
+    wrapper.dispatchEvent(new Event('pointerdown'))
+    expect(log.at(-1)).toBe(`${newest} activated`)
+    expect(leaves.activeLeafId()).toBe(`grid/${item}`)
+    hosts.at(-1)!.viewStateChanged()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(store.read(`test-layout/grid/${item}`)?.state).toBe(newest)
+
+    await interpreter.dispose()
+    expect(log.filter((line) => line.endsWith('disposed')).sort()).toEqual(hosts.map((_, index) => `mount ${index + 1} disposed`))
+    for (const host of hosts) host.setHeader({ title: 'Still here' })
+    expect(leaves.header(`grid/${item}`)).toBeNull()
+    expect(broker.diagnostics().outstandingLeases).toBe(0)
   })
 })
 

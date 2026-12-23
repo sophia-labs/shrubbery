@@ -35,7 +35,7 @@ function warnings<T>(action: () => T): { readonly result: T; readonly said: stri
 
 describe('leaf view state', () => {
   it('goes round through session storage', () => {
-    const store = createWebLeafViewStateStore(sessionStorage)
+    const store = createWebLeafViewStateStore(() => sessionStorage)
     const record = captureLeafViewState(view({ olderId: 's1', split: true }).faceView, 'f', 'a')!
     store.write('layout/leaf', record)
     const { faceView, given } = view(null)
@@ -49,11 +49,19 @@ describe('leaf view state', () => {
   })
 
   it('reads damaged storage as nothing', () => {
-    const store = createWebLeafViewStateStore(sessionStorage, 'p:')
+    const store = createWebLeafViewStateStore(() => sessionStorage, 'p:')
     for (const text of ['{', 'null', '{"faceId":1}']) {
       sessionStorage.setItem('p:k', text)
       expect(store.read('k')).toBeNull()
     }
+  })
+
+  it('keeps nothing, and breaks nothing, where storage is forbidden', () => {
+    // A browser that forbids storage throws when `sessionStorage` is named, before anything is asked of it.
+    const store = createWebLeafViewStateStore(() => { throw new DOMException('denied', 'SecurityError') })
+    store.write('k', { faceId: 'f', subjectKey: 'a', state: 1 })
+    store.remove('k')
+    expect(store.read('k')).toBeNull()
   })
 
   it('drops what is too large, or not plain JSON, with one warning', () => {

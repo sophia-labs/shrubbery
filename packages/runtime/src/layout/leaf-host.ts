@@ -84,7 +84,7 @@ export interface LeafHosts {
   readonly context: ContextReader
   readonly viewState: LeafViewStateStore | null
   hostFor(leafId: string, hooks: LeafHostHooks): ManagedLeafHost
-  /** This leaf's mount has finished: forget what an earlier host published here and this one did not. */
+  /** This leaf's mount has ended, with a view or without one: forget what an earlier host published here and this one did not. */
   settle(leafId: string): void
   /** The leaf has left the layout. */
   close(leafId: string): void
@@ -208,7 +208,7 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
     arbitrate()
   }
 
-  /** The host whose mount is current, per leaf: a replaced leaf has had several. */
+  /** The live host of each leaf. A replaced leaf has had several, and one that ended up empty or broken has none. */
   const current = new Map<string, object>()
 
   const tellHeader = (leafId: string): void => {
@@ -223,6 +223,8 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
       const disposers = new Set<Disposer>()
       let disposed = false
       current.set(leafId, identity)
+      /** Disposed, or overtaken by a later mount of the same leaf. */
+      const gone = (): boolean => disposed || current.get(leafId) !== identity
 
       const owned = (dispose: Disposer): Disposer => {
         const once = (): void => {
@@ -236,13 +238,13 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
         leafId,
         context: {
           get: (channel) => shell.context.get(channel),
-          subscribe: (channel, listener) => (disposed ? () => {} : owned(shell.context.subscribe(channel, listener))),
+          subscribe: (channel, listener) => (gone() ? () => {} : owned(shell.context.subscribe(channel, listener))),
         },
         navigation: {
-          open: (request) => (disposed ? REFUSING_NAVIGATION.open(request) : shell.navigation.open(request)),
+          open: (request) => (gone() ? REFUSING_NAVIGATION.open(request) : shell.navigation.open(request)),
         },
         publish(publication) {
-          if (disposed) return
+          if (gone()) return
           noticeOutside()
           for (const key of PUBLISHED_KEYS) {
             const value = publication[key]
@@ -259,11 +261,11 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
           arbitrate()
         },
         registerCommands(commands) {
-          if (disposed) return () => {}
+          if (gone()) return () => {}
           return owned(shell.commands.register(commands.map((command) => ({ ...command, scope: leafId }))))
         },
         setHeader(change) {
-          if (disposed) return
+          if (gone()) return
           const before = headers.get(leafId) ?? {}
           const next = { ...before, ...change }
           if (sameContextValue(before, next)) return
@@ -272,19 +274,19 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
         },
         // A person can answer after the leaf that asked has gone. That answer is no longer about anything.
         async confirm(options) {
-          const answer = disposed ? false : await (ui?.()?.confirm(options) ?? false)
-          return answer && !disposed
+          const answer = gone() ? false : await (ui?.()?.confirm(options) ?? false)
+          return answer && !gone()
         },
         async prompt(options) {
-          const answer = disposed ? null : await (ui?.()?.prompt?.(options) ?? null)
-          return disposed ? null : answer
+          const answer = gone() ? null : await (ui?.()?.prompt?.(options) ?? null)
+          return gone() ? null : answer
         },
         pick: async () => null,
         viewStateChanged() {
-          if (!disposed) hooks.viewStateChanged()
+          if (!gone()) hooks.viewStateChanged()
         },
         activate() {
-          if (disposed) return
+          if (gone()) return
           activeLeaf = leafId
           noticeOutside()
           activated.set(leafId, ++clock)
@@ -294,13 +296,16 @@ export function createLeafHosts({ shell, ui, viewState = null }: LeafHostsOption
           if (disposed) return
           disposed = true
           for (const dispose of [...disposers]) dispose()
-          if (current.get(leafId) === identity && headers.delete(leafId)) tellHeader(leafId)
+          if (current.get(leafId) !== identity) return
+          current.delete(leafId)
+          if (headers.delete(leafId)) tellHeader(leafId)
         },
       }
     },
     settle: (leafId) => withdraw(leafId, current.get(leafId)),
     close(leafId) {
       current.delete(leafId)
+      if (headers.delete(leafId)) tellHeader(leafId)
       withdraw(leafId)
       activated.delete(leafId)
       if (activeLeaf === leafId) activeLeaf = null

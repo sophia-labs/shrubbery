@@ -14,7 +14,7 @@ export interface AddressViewStateOptions {
   readonly initial: AddressedViewState | null
   readonly location: Pick<Location, 'href'>
   readonly history: Pick<History, 'state' | 'replaceState'>
-  readonly storage: Storage
+  readonly storage: () => Storage
   /** True while the state is too long for the address. */
   readonly onOverflow: (overflow: boolean) => void
 }

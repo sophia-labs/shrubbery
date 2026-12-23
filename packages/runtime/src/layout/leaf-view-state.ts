@@ -32,8 +32,8 @@ export function createMemoryLeafViewStateStore(): LeafViewStateStore {
   }
 }
 
-/** Over `sessionStorage`. Storage that is full or forbidden costs the state, never the leaf. */
-export function createWebLeafViewStateStore(storage: Storage, prefix = 'shrubbery.leaf-view-state:'): LeafViewStateStore {
+/** Over `sessionStorage`. Storage that is full or forbidden, even to name, costs the state and never the leaf. */
+export function createWebLeafViewStateStore(storage: () => Storage, prefix = 'shrubbery.leaf-view-state:'): LeafViewStateStore {
   const attempt = <T>(action: () => T, otherwise: T): T => {
     try {
       return action()
@@ -42,9 +42,9 @@ export function createWebLeafViewStateStore(storage: Storage, prefix = 'shrubber
     }
   }
   return {
-    read: (key) => attempt(() => leafViewStateRecord(JSON.parse(storage.getItem(prefix + key) ?? 'null')), null),
-    write: (key, record) => attempt(() => storage.setItem(prefix + key, JSON.stringify(record)), undefined),
-    remove: (key) => attempt(() => storage.removeItem(prefix + key), undefined),
+    read: (key) => attempt(() => leafViewStateRecord(JSON.parse(storage().getItem(prefix + key) ?? 'null')), null),
+    write: (key, record) => attempt(() => storage().setItem(prefix + key, JSON.stringify(record)), undefined),
+    remove: (key) => attempt(() => storage().removeItem(prefix + key), undefined),
   }
 }
 

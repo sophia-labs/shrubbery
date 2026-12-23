@@ -537,7 +537,7 @@ export function defineWorkspaceSurfaceElement(
         this.hosts = createLeafHosts({
           shell: raw.shell,
           ui: () => this.currentBuild?.ui ?? null,
-          viewState: createWebLeafViewStateStore(sessionStorage),
+          viewState: createWebLeafViewStateStore(() => sessionStorage),
         })
       }
       const built: WorkspaceSurfaceBuild = {
