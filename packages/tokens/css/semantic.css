@@ -200,6 +200,48 @@
   --mn-chart-mark-radius: 4px;
   --mn-chart-marker-min:  8px;
   --mn-chart-fill-gap:    2px;
+
+  /* ── Graph view: the drawing of a workspace or a document as a network ────
+     Read by mn-graph-three. The stage is the theme's recessed well, so the
+     drawing follows light, dark and skin; the inks are the reference palette's
+     named colours, chosen to read on that well. Dark values are in
+     theme-dark.css. A skin that has its own palette overrides what it needs.
+     Shapes carry the node's kind as well, so no ink has to work alone. */
+  --mn-graph-stage:          var(--mn-color-surface-sunken);
+  --mn-graph-mote:           var(--mn-ref-goo-frame);     /* the dust in the room */
+  --mn-graph-outline:        var(--mn-ref-goo-zinc);      /* the edge drawn round a page */
+  --mn-graph-edge:           var(--mn-ref-goo-tin);       /* a line of the hierarchy */
+  --mn-graph-lit:            var(--mn-ref-goo-amber);     /* the node or line under the pointer */
+  --mn-graph-near:           var(--mn-ref-goo-reed);      /* the two ends of the line under the pointer */
+  --mn-graph-page:           var(--mn-ref-goo-raised);    /* documents, paragraphs */
+  --mn-graph-root:           var(--mn-color-accent);      /* the graph itself */
+  --mn-graph-folder:         var(--mn-ref-goo-lichen);
+  --mn-graph-artifact:       var(--mn-ref-goo-lapis);     /* a file whose text has been read in */
+  --mn-graph-artifact-plain: var(--mn-ref-goo-sea);       /* a file kept as it came */
+  --mn-graph-tag:            var(--mn-ref-goo-bronze);
+  --mn-graph-board:          var(--mn-ref-goo-wheat);
+  --mn-graph-object:         var(--mn-ref-goo-seal);
+  --mn-graph-quiet:          var(--mn-ref-goo-fog);       /* read-only pages, quotations, footnotes, images */
+  --mn-graph-stone:          var(--mn-ref-goo-tin);       /* a kind with no ink of its own */
+  --mn-graph-heading:        var(--mn-ref-goo-patina);
+  --mn-graph-list:           var(--mn-ref-goo-lichen);
+  --mn-graph-list-ordered:   var(--mn-ref-goo-pine);
+  --mn-graph-task:           var(--mn-ref-goo-reed);
+  --mn-graph-task-done:      var(--mn-ref-goo-jade);
+  --mn-graph-code:           var(--mn-ref-goo-zinc);
+  --mn-graph-table:          var(--mn-ref-goo-lapis);
+  --mn-graph-math:           var(--mn-ref-goo-blue);
+  --mn-graph-query:          var(--mn-ref-goo-bronze);
+  /* Wires by the category of their predicate. Five of the eight take the
+     chart's categorical hues, which are already checked on both themes. */
+  --mn-graph-wire-default:     var(--mn-ref-goo-tin);
+  --mn-graph-wire-quantity:    var(--mn-ref-goo-lichen);
+  --mn-graph-wire-quality:     var(--mn-ref-goo-bronze);
+  --mn-graph-wire-relation:    var(--mn-chart-categorical-3);
+  --mn-graph-wire-modality:    var(--mn-chart-categorical-1);
+  --mn-graph-wire-connective:  var(--mn-chart-categorical-4);
+  --mn-graph-wire-disjunctive: var(--mn-chart-categorical-2);
+  --mn-graph-wire-conjunctive: var(--mn-chart-categorical-5);
   /* Numerals wear tabular lining figures wherever they appear (dashboards,
      stat tiles, table cells) — global, not Observatory-only. */
   --mn-font-numeral: var(--mn-font-mono);

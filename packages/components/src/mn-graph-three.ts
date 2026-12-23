@@ -57,15 +57,80 @@ interface EdgeView {
   readonly category: WireCategory
 }
 
+/** Every colour the drawing uses, read from the theme's `--mn-graph-*` tokens. */
 interface Palette {
-  readonly accent: number
-  readonly accentStrong: number
-  readonly border: number
-  readonly surface: number
-  readonly text: string
-  readonly muted: string
-  readonly wire: number
+  readonly stage: number
+  readonly mote: number
+  readonly outline: number
+  readonly edge: number
+  readonly lit: number
+  readonly near: number
+  readonly page: number
+  readonly root: number
+  readonly folder: number
+  readonly artifact: number
+  readonly artifactPlain: number
+  readonly tag: number
+  readonly board: number
+  readonly object: number
+  readonly quiet: number
+  readonly stone: number
+  readonly heading: number
+  readonly list: number
+  readonly listOrdered: number
+  readonly task: number
+  readonly taskDone: number
+  readonly code: number
+  readonly table: number
+  readonly math: number
+  readonly query: number
+  readonly wires: Readonly<Record<WireCategory, number>>
 }
+
+type PaletteInk = Exclude<keyof Palette, 'wires'>
+
+// The fallbacks are the light theme's values, for a page that loads no token sheet.
+const PALETTE_INKS: Readonly<Record<PaletteInk, readonly [token: string, fallback: number]>> = {
+  stage: ['--mn-graph-stage', 0xeee6da],
+  mote: ['--mn-graph-mote', 0x9da3a0],
+  outline: ['--mn-graph-outline', 0x385453],
+  edge: ['--mn-graph-edge', 0x587671],
+  lit: ['--mn-graph-lit', 0xf1b448],
+  near: ['--mn-graph-near', 0x90bfac],
+  page: ['--mn-graph-page', 0xfdfcfb],
+  root: ['--mn-graph-root', 0x295644],
+  folder: ['--mn-graph-folder', 0x5a947e],
+  artifact: ['--mn-graph-artifact', 0x3d6673],
+  artifactPlain: ['--mn-graph-artifact-plain', 0x7fa1a7],
+  tag: ['--mn-graph-tag', 0xc49444],
+  board: ['--mn-graph-board', 0xf2d87b],
+  object: ['--mn-graph-object', 0x9b442e],
+  quiet: ['--mn-graph-quiet', 0xa3b7b0],
+  stone: ['--mn-graph-stone', 0x587671],
+  heading: ['--mn-graph-heading', 0x44675e],
+  list: ['--mn-graph-list', 0x5a947e],
+  listOrdered: ['--mn-graph-list-ordered', 0x25453e],
+  task: ['--mn-graph-task', 0x90bfac],
+  taskDone: ['--mn-graph-task-done', 0x295644],
+  code: ['--mn-graph-code', 0x385453],
+  table: ['--mn-graph-table', 0x3d6673],
+  math: ['--mn-graph-math', 0x1e2e5e],
+  query: ['--mn-graph-query', 0xc49444],
+}
+
+const PALETTE_WIRES: Readonly<Record<WireCategory, readonly [token: string, fallback: number]>> = {
+  default: ['--mn-graph-wire-default', 0x587671],
+  quantity: ['--mn-graph-wire-quantity', 0x5a947e],
+  quality: ['--mn-graph-wire-quality', 0xc49444],
+  relation: ['--mn-graph-wire-relation', 0x7a5fc7],
+  modality: ['--mn-graph-wire-modality', 0x0e7c98],
+  connective: ['--mn-graph-wire-connective', 0x6f7a00],
+  disjunctive: ['--mn-graph-wire-disjunctive', 0xb5512f],
+  conjunctive: ['--mn-graph-wire-conjunctive', 0xa94b98],
+}
+
+/** The attributes on the page's root that choose a theme or a skin. */
+const THEME_ATTRIBUTES = ['data-theme', 'data-skin', 'data-design', 'class', 'style']
 
 export type MnGraphThreeDimension = '2d' | '3d'
 export type MnGraphThreeViewMode = 'workspace' | 'document'
@@ -140,22 +205,6 @@ const WORKSPACE_BASE_RING_RADIUS = 1.3
 const WORKSPACE_RING_RADIUS_STEP = 1.65
 const WORKSPACE_RING_VERTICAL_DROP = 2
 const WORKSPACE_RING_VERTICAL_JITTER = 0.5
-const GARDEN_BACKGROUND = 0x2a3328
-const GARDEN_CREAM = 0xf8faf5
-const GARDEN_PARCHMENT = 0xe8eddf
-const GARDEN_STONE = 0x6b7568
-
-const WIRE_COLORS: Record<WireCategory, number> = {
-  default: 0x8a9180,
-  quantity: 0x7d9b8a,
-  quality: 0xb8937a,
-  relation: 0x9a8bb0,
-  modality: 0x8ba5b8,
-  connective: 0xa3b87a,
-  disjunctive: 0xc49a7c,
-  conjunctive: 0xb88a9a,
-}
-
 const PREDICATE_CATEGORIES: Readonly<Record<string, WireCategory>> = {
   partOf: 'quantity',
   contains: 'quantity',
@@ -530,26 +579,46 @@ function curveFor(
   )
 }
 
-function cssColorToHex(value: string, fallback: number): number {
-  const color = value.trim()
-  if (!color) return fallback
-  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+type Rgba = readonly [red: number, green: number, blue: number, alpha: number]
+
+/**
+ * A colour as the browser computes it: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and
+ * `rgba()` with commas or spaces, and `color(srgb …)`, which is what `color-mix()`
+ * computes to. Channels are 0 to 255. Null for anything else.
+ */
+export function parseCssColor(value: string): Rgba | null {
+  const color = value.trim().toLowerCase()
+  const hex = color.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/)
   if (hex) {
-    const raw = hex[1]
-    const expanded = raw.length === 3 ? raw.split('').map((c) => `${c}${c}`).join('') : raw
-    return Number.parseInt(expanded, 16)
+    const raw = hex[1].length <= 4 ? hex[1].split('').map((c) => `${c}${c}`).join('') : hex[1]
+    const channel = (at: number): number => Number.parseInt(raw.slice(at, at + 2), 16)
+    return [channel(0), channel(2), channel(4), raw.length === 8 ? channel(6) / 255 : 1]
   }
-  const rgb = color.match(/rgba?\(([^)]+)\)/i)
-  if (rgb) {
-    const [r, g, b] = rgb[1].split(',').map((part) => Number.parseFloat(part.trim()))
-    if ([r, g, b].every((n) => Number.isFinite(n))) return (r << 16) + (g << 8) + b
-  }
-  return fallback
+  const fn = color.match(/^(rgba?|color)\(([^)]+)\)$/)
+  if (!fn) return null
+  const srgb = fn[1] === 'color'
+  if (srgb && !/^srgb\s/.test(fn[2].trim())) return null
+  const parts = fn[2].replace(/^\s*srgb\s+/, '').split(/[\s,/]+/).filter(Boolean)
+  if (parts.length < 3) return null
+  // rgb() counts a channel to 255, color(srgb) to 1; a percentage is of the whole either way.
+  const channel = (part: string): number =>
+    part.endsWith('%') ? (Number.parseFloat(part) / 100) * 255 : Number.parseFloat(part) * (srgb ? 255 : 1)
+  const [r, g, b] = parts.slice(0, 3).map(channel)
+  const alpha = parts[3]
+  const a = alpha === undefined ? 1 : alpha.endsWith('%') ? Number.parseFloat(alpha) / 100 : Number.parseFloat(alpha)
+  if (![r, g, b, a].every((n) => Number.isFinite(n))) return null
+  return [r, g, b, Math.min(1, Math.max(0, a))]
 }
 
-function cssColorString(value: string, fallback: string): string {
-  const color = value.trim()
-  return color && !color.startsWith('color-mix(') ? color : fallback
+/** One colour laid over another; the result is opaque when the one beneath is. */
+function over(top: Rgba, beneath: Rgba): Rgba {
+  const a = top[3]
+  return [0, 1, 2].map((at) => top[at] * a + beneath[at] * (1 - a)).concat(1) as unknown as Rgba
+}
+
+function toHex(color: Rgba): number {
+  const byte = (n: number): number => Math.min(255, Math.max(0, Math.round(n)))
+  return (byte(color[0]) << 16) + (byte(color[1]) << 8) + byte(color[2])
 }
 
 // A browser gives a page about sixteen live WebGL contexts and takes the oldest
@@ -595,8 +664,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
       border-radius: var(--mn-radius-surface, 8px);
       background:
-        radial-gradient(circle at 14% 18%, rgba(184, 209, 146, 0.1), transparent 30%),
-        #2a3328;
+        var(--mn-graph-stage, var(--mn-color-surface-sunken, #eee6da));
       box-sizing: border-box;
     }
 
@@ -696,7 +764,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       display: grid;
       place-items: center;
       padding: var(--mn-space-6, 24px);
-      color: #d4e4be;
+      color: var(--mn-color-text-secondary, #385453);
       font-size: var(--mn-text-xs, 12px);
       text-align: center;
       pointer-events: none;
@@ -719,8 +787,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
       border-radius: var(--mn-radius-control, 6px);
-      background: rgba(26, 31, 24, 0.78);
-      color: #d4e4be;
+      background: color-mix(in srgb, var(--mn-color-surface-raised, #fdfcfb) 86%, transparent);
+      color: var(--mn-color-text-secondary, #385453);
       cursor: pointer;
       box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
     }
@@ -742,8 +810,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       justify-content: center;
       gap: 8px;
       padding: 12px;
-      background: #2a3328;
-      color: #f8faf5;
+      background: var(--mn-graph-stage, var(--mn-color-surface-sunken, #eee6da));
+      color: var(--mn-color-text-primary, #202a36);
       font-size: 13px;
       text-align: center;
     }
@@ -754,7 +822,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
     .context-lost button {
       padding: 6px 12px;
-      border: 1px solid rgba(184, 209, 146, 0.52);
+      border: 1px solid var(--mn-color-border-strong, #9da3a0);
       border-radius: var(--mn-radius-control, 6px);
       background: transparent;
       color: inherit;
@@ -767,20 +835,20 @@ export class MnGraphThree extends SkinAware(LitElement) {
       z-index: 8;
       max-width: min(280px, calc(100% - 24px));
       padding: 8px 10px;
-      border: 1px solid rgba(184, 209, 146, 0.42);
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
       border-radius: 7px;
-      background: rgba(26, 31, 24, 0.94);
-      color: #f8faf5;
+      background: var(--mn-color-surface-elevated, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
       font-size: 12px;
       line-height: 1.35;
-      box-shadow: 0 9px 24px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 9px 24px rgba(0, 0, 0, 0.16);
       pointer-events: none;
       transform: translate(12px, 12px);
     }
 
     .tooltip-kind {
       margin-bottom: 2px;
-      color: #b8d192;
+      color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
       letter-spacing: 0.08em;
@@ -792,11 +860,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
       z-index: 9;
       width: min(270px, calc(100% - 16px));
       padding: 14px;
-      border: 1px solid rgba(184, 209, 146, 0.52);
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
       border-radius: 10px;
-      background: rgba(31, 38, 29, 0.97);
-      color: #f8faf5;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.34);
+      background: var(--mn-color-surface-elevated, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.2);
     }
 
     .node-card header {
@@ -808,7 +876,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
 
     .node-card .badge {
-      color: #b8d192;
+      color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
       letter-spacing: 0.08em;
@@ -823,17 +891,17 @@ export class MnGraphThree extends SkinAware(LitElement) {
     .node-card blockquote {
       margin: 10px 0;
       padding-left: 10px;
-      border-left: 2px solid rgba(184, 209, 146, 0.5);
-      color: #d4e4be;
+      border-left: 2px solid var(--mn-color-border-accent, #295644);
+      color: var(--mn-color-text-secondary, #385453);
       font: 12px/1.45 var(--mn-font-prose, Georgia, serif);
     }
 
     .card-close,
     .card-open,
     .edge-nav {
-      border: 1px solid rgba(184, 209, 146, 0.42);
-      background: rgba(90, 104, 88, 0.38);
-      color: #f8faf5;
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
+      background: var(--mn-color-surface-raised, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
       cursor: pointer;
     }
 
@@ -901,6 +969,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _resizeObserver: ResizeObserver | null = null
   private _drawingSize: { width: number; height: number; ratio: number } | null = null
   private _deferred: { rebuild: boolean; recenter: boolean } | null = null
+  private _colors: Palette | null = null
+  private _themeObserver: MutationObserver | null = null
+  private _schemeQuery: MediaQueryList | null = null
   private _raf = 0
   private _viewport: IntersectionObserver | null = null
   private _inView = true
@@ -924,6 +995,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   connectedCallback(): void {
     super.connectedCallback()
     this.ownerDocument.addEventListener('keydown', this._onDocumentKeyDown)
+    this._watchTheme()
     // Put back after a removal released the renderer: draw again.
     if (this.hasUpdated && !this._renderer) {
       void this.updateComplete.then(() => {
@@ -965,6 +1037,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('keydown', this._onDocumentKeyDown)
+    this._unwatchTheme()
     super.disconnectedCallback()
     // A move disconnects and reconnects in one task and keeps its canvas and
     // camera. Only an element that stays out gives up its context.
@@ -982,23 +1055,58 @@ export class MnGraphThree extends SkinAware(LitElement) {
     })
   }
 
+  /**
+   * The palette as this element's place in the page resolves it. Each token is set
+   * as the colour of a hidden probe and read back computed, so that `var()`,
+   * `color-mix()` and translucent values all arrive as plain colours. A translucent
+   * one is laid over the page's base surface, since a WebGL stage has nothing behind it.
+   */
   private _palette(): Palette {
-    const style = getComputedStyle(this)
-    const accent = style.getPropertyValue('--mn-color-accent')
-    const accentStrong = style.getPropertyValue('--mn-color-text-accent-strong')
-    const border = style.getPropertyValue('--mn-color-border-accent')
-    const surface = style.getPropertyValue('--mn-color-surface-raised')
-    const text = style.getPropertyValue('--mn-color-text-primary')
-    const muted = style.getPropertyValue('--mn-color-text-tertiary')
-    return {
-      accent: cssColorToHex(accent, 0x2f7d5f),
-      accentStrong: cssColorToHex(accentStrong, 0x1f553f),
-      border: cssColorToHex(border, 0x89b99f),
-      surface: cssColorToHex(surface, 0xffffff),
-      text: cssColorString(text, '#111827'),
-      muted: cssColorString(muted, '#6b7280'),
-      wire: 0xc99a3a,
+    const probe = this.ownerDocument.createElement('span')
+    probe.hidden = true
+    this.renderRoot.appendChild(probe)
+    const computed = (css: string): Rgba | null => {
+      probe.style.color = ''
+      probe.style.color = css
+      return probe.style.color ? parseCssColor(getComputedStyle(probe).color) : null
     }
+    const paper = over(computed('var(--mn-color-surface-base, #ffffff)') ?? [255, 255, 255, 1], [255, 255, 255, 1])
+    const read = ([token, fallback]: readonly [string, number]): number => {
+      const color = computed(`var(${token}, #${fallback.toString(16).padStart(6, '0')})`)
+      return color ? toHex(over(color, paper)) : fallback
+    }
+    const inks = {} as Record<PaletteInk, number>
+    for (const key of Object.keys(PALETTE_INKS) as PaletteInk[]) inks[key] = read(PALETTE_INKS[key])
+    const wires = {} as Record<WireCategory, number>
+    for (const key of Object.keys(PALETTE_WIRES) as WireCategory[]) wires[key] = read(PALETTE_WIRES[key])
+    probe.remove()
+    return { ...inks, wires }
+  }
+
+  /** Draw again in the new colours when the page changes theme or skin. The camera stays where it is. */
+  private readonly _onThemeChange = (): void => {
+    if (!this._renderer || !this._scene) return
+    if (JSON.stringify(this._palette()) === JSON.stringify(this._colors)) return
+    this._rebuild(false)
+  }
+
+  private _watchTheme(): void {
+    if (this._themeObserver || typeof MutationObserver === 'undefined') return
+    this._themeObserver = new MutationObserver(this._onThemeChange)
+    const root = this.ownerDocument.documentElement
+    this._themeObserver.observe(root, { attributes: true, attributeFilter: THEME_ATTRIBUTES })
+    if (this.ownerDocument.body) {
+      this._themeObserver.observe(this.ownerDocument.body, { attributes: true, attributeFilter: THEME_ATTRIBUTES })
+    }
+    this._schemeQuery = globalThis.matchMedia?.('(prefers-color-scheme: dark)') ?? null
+    this._schemeQuery?.addEventListener('change', this._onThemeChange)
+  }
+
+  private _unwatchTheme(): void {
+    this._themeObserver?.disconnect()
+    this._themeObserver = null
+    this._schemeQuery?.removeEventListener('change', this._onThemeChange)
+    this._schemeQuery = null
   }
 
   private _setHeadless(message: string): void {
@@ -1031,13 +1139,15 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._deferred = null
 
     const palette = this._palette()
+    this._colors = palette
     const initialized = this._ensureRenderer()
     if (!initialized) return
     this._clearScene()
 
     this._scene = new THREE.Scene()
-    this._scene.background = new THREE.Color(GARDEN_BACKGROUND)
-    this._scene.fog = new THREE.Fog(GARDEN_BACKGROUND, 40, 100)
+    this._scene.background = new THREE.Color(palette.stage)
+    this._scene.fog = new THREE.Fog(palette.stage, 40, 100)
+    this._renderer?.setClearColor(palette.stage, 1)
 
     this._scene.add(new THREE.AmbientLight(0xffffff, 1.8))
     const key = new THREE.DirectionalLight(0xffffff, 1.15)
@@ -1046,7 +1156,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const rim = new THREE.DirectionalLight(0xffffff, 0.85)
     rim.position.set(-5, 3, -8)
     this._scene.add(rim)
-    this._createBackgroundTexture()
+    this._createBackgroundTexture(palette)
 
     this._syncControlsForView()
 
@@ -1073,7 +1183,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this._setHeadless('Three.js graph renderer is waiting for WebGL in this environment.')
       return false
     }
-    renderer.setClearColor(GARDEN_BACKGROUND, 1)
+    renderer.setClearColor(this._colors?.stage ?? PALETTE_INKS.stage[1], 1)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.domElement.setAttribute('aria-hidden', 'true')
     this._stage.appendChild(renderer.domElement)
@@ -1142,11 +1252,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
   }
 
-  private _createBackgroundTexture(): void {
+  private _createBackgroundTexture(palette: Palette): void {
     if (!this._scene) return
     const count = 200
     const positions = new Float32Array(count * 3)
     const colors = new Float32Array(count * 3)
+    const stage = new THREE.Color(palette.stage)
+    const mote = new THREE.Color(palette.mote)
     for (let index = 0; index < count; index += 1) {
       const offset = index * 3
       const radius = 15 + random01(index * 13 + 7) * 25
@@ -1155,10 +1267,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
       positions[offset] = radius * Math.sin(phi) * Math.cos(theta)
       positions[offset + 1] = radius * Math.sin(phi) * Math.sin(theta) - 5
       positions[offset + 2] = radius * Math.cos(phi)
-      const brightness = 0.25 + random01(index * 23 + 5) * 0.15
-      colors[offset] = brightness * 0.85
-      colors[offset + 1] = brightness
-      colors[offset + 2] = brightness * 0.75
+      // Each mote sits somewhere between the stage's colour and the mote ink.
+      const strength = 0.55 + random01(index * 23 + 5) * 0.45
+      colors[offset] = stage.r + (mote.r - stage.r) * strength
+      colors[offset + 1] = stage.g + (mote.g - stage.g) * strength
+      colors[offset + 2] = stage.b + (mote.b - stage.b) * strength
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -1189,14 +1302,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const rotation = new THREE.Euler()
     let radius = NODE_RADIUS
     let geometry: THREE.BufferGeometry
-    let color = GARDEN_STONE
+    let color = palette.stone
     let wireframe = false
     let opacity = 1
 
     if (this._dimension() === '2d') {
       return {
         geometry: new THREE.CircleGeometry(radius, 40),
-        color: kind === 'graph' ? palette.accent : GARDEN_PARCHMENT,
+        color: kind === 'graph' ? palette.root : palette.page,
         radius,
         scale,
         rotation,
@@ -1209,7 +1322,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
         geometry = new THREE.TorusGeometry(radius * 0.62, radius * 0.24, 10, 20)
         rotation.x = -Math.PI * 0.35
         rotation.z = random01(hash(node.id) + 50) * 0.3 - 0.15
-        color = 0x9cbd6a
+        color = palette.folder
       } else if (kind === 'artifact') {
         geometry = new THREE.IcosahedronGeometry(radius * 0.8, 0)
         rotation.set(
@@ -1217,86 +1330,86 @@ export class MnGraphThree extends SkinAware(LitElement) {
           random01(hash(node.id) + 53) * Math.PI * 2,
           random01(hash(node.id) + 54) * Math.PI * 2,
         )
-        color = node.documentId || node.ingestedDocumentId ? 0x9cbd6a : 0xb8d192
+        color = node.documentId || node.ingestedDocumentId ? palette.artifact : palette.artifactPlain
       } else if (kind === 'graph') {
         radius = 0.42
         geometry = new THREE.DodecahedronGeometry(radius, 0)
-        color = palette.accent
+        color = palette.root
       } else if (kind === 'tag') {
         geometry = new THREE.TetrahedronGeometry(radius * 0.72, 0)
-        color = 0xd4e4be
+        color = palette.tag
       } else if (kind === 'whiteboard') {
         // A board is a drawn page: a broad, thin panel, tilted a little and warmer than a text document.
         geometry = new THREE.BoxGeometry(radius * 1.6, radius * 0.1, radius * 1.15)
         rotation.y = random01(hash(node.id) + 50) * Math.PI * 0.3 - 0.15
         rotation.x = 0.28
-        color = 0xe3c77d
+        color = palette.board
       } else if (kind === 'object') {
         // A typed object a wire reaches: a faceted gem, not a page.
         geometry = new THREE.OctahedronGeometry(radius * 0.7, 0)
-        color = 0xb69ad0
+        color = palette.object
       } else if (kind === 'read-only-document' || node.readOnly) {
         geometry = new THREE.SphereGeometry(radius * 0.75, 16, 12)
         scale.set(0.9, 0.6, 1)
-        color = 0xd4e4be
+        color = palette.quiet
         opacity = 0.72
       } else {
         geometry = new THREE.BoxGeometry(radius * 1.1, radius * 0.2, radius * 1.4)
         rotation.y = random01(hash(node.id) + 50) * Math.PI * 0.4 - 0.2
         rotation.z = (random01(hash(node.id) + 51) - 0.5) * 0.12
-        color = GARDEN_PARCHMENT
+        color = palette.page
       }
     } else if (kind === 'heading') {
       radius = 0.5
       geometry = new THREE.SphereGeometry(radius, 16, 16)
       scale.set(1, 0.7, 0.6)
-      color = 0xb8d192
+      color = palette.heading
     } else if (kind === 'paragraph') {
       geometry = new THREE.SphereGeometry(radius * 0.8, 12, 12)
       scale.set(1.1, 0.8, 1)
-      color = GARDEN_PARCHMENT
+      color = palette.page
     } else if (kind === 'bullet') {
       geometry = new THREE.SphereGeometry(radius * 0.5, 12, 12)
-      color = 0x9cbd6a
+      color = palette.list
     } else if (kind === 'ordered') {
       geometry = new THREE.SphereGeometry(radius * 0.55, 12, 12)
-      color = 0x7fa647
+      color = palette.listOrdered
     } else if (kind === 'task') {
       geometry = new THREE.OctahedronGeometry(radius * 0.55, 0)
-      color = node.checked ? 0x658538 : 0xb8d192
+      color = node.checked ? palette.taskDone : palette.task
     } else if (kind === 'blockquote') {
       geometry = new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, radius * 0.15, 16)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'code') {
       geometry = new THREE.BoxGeometry(radius, radius * 0.3, radius * 0.7)
-      color = 0x5a6858
+      color = palette.code
     } else if (kind === 'footnote') {
       geometry = new THREE.SphereGeometry(radius * 0.35, 12, 12)
       scale.set(0.8, 1.2, 0.8)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'portal') {
       geometry = new THREE.SphereGeometry(radius * 0.75, 12, 12)
-      color = GARDEN_PARCHMENT
+      color = palette.page
       wireframe = true
       opacity = 0.42
     } else if (kind === 'image') {
       geometry = new THREE.BoxGeometry(radius * 1.15, radius * 0.12, radius * 0.9)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'math') {
       geometry = new THREE.DodecahedronGeometry(radius * 0.65, 0)
-      color = 0x9a8bb0
+      color = palette.math
     } else if (kind === 'table') {
       geometry = new THREE.BoxGeometry(radius * 0.9, radius * 0.18, radius * 0.9)
-      color = 0x8ba5b8
+      color = palette.table
     } else if (kind === 'query') {
       geometry = new THREE.ConeGeometry(radius * 0.55, radius, 8)
-      color = 0xa3b87a
+      color = palette.query
     } else if (kind === 'horizontal-rule') {
       geometry = new THREE.BoxGeometry(radius * 1.3, radius * 0.08, radius * 0.08)
-      color = 0x8a9180
+      color = palette.stone
     } else {
       geometry = new THREE.SphereGeometry(radius * 0.6, 12, 12)
-      color = GARDEN_STONE
+      color = palette.stone
     }
     return { geometry, color, radius, scale, rotation, wireframe, opacity }
   }
@@ -1333,7 +1446,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
         const halo = new THREE.Mesh(
           new THREE.RingGeometry(shape.radius * 1.1, shape.radius * 1.28, 32),
           new THREE.MeshBasicMaterial({
-            color: WIRE_COLORS[wiredCategory],
+            color: palette.wires[wiredCategory],
             transparent: true,
             opacity: 0.55,
             side: THREE.DoubleSide,
@@ -1345,7 +1458,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       if (node.kind === 'document' || node.kind === 'whiteboard' || node.kind === 'code' || node.kind === 'image') {
         hit.add(new THREE.LineSegments(
           new THREE.EdgesGeometry(shape.geometry, 20),
-          new THREE.LineBasicMaterial({ color: 0x2a2f29, transparent: true, opacity: 0.62 }),
+          new THREE.LineBasicMaterial({ color: palette.outline, transparent: true, opacity: 0.62 }),
         ))
       }
       scene.add(group)
@@ -1375,13 +1488,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _buildEdges(positions: Map<string, LayoutPoint>): void {
+    const palette = this._colors ?? this._palette()
     const scene = this._scene!
     const nodes = new Map(resolveNodes(this.nodes, this.edges).map((node) => [node.id, node] as const))
     this.edges.forEach((edge, index) => {
       const curve = curveFor(edge, positions, index, this.viewMode, nodes)
       if (!curve) return
       const category = edge.category ?? wireCategoryForPredicate(edge.predicate)
-      const color = edge.kind === 'wire' ? WIRE_COLORS[category] : GARDEN_STONE
+      const color = edge.kind === 'wire' ? palette.wires[category] : palette.edge
       const material = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
@@ -1820,6 +1934,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _refreshHighlights(): void {
+    const palette = this._colors ?? this._palette()
     const selected = this.selectedNodeId || this._selectedNodeId
     const hoveredEdge = this._edgeViews.find((edge) => edge.id === this._hoveredEdgeId)
     for (const view of this._nodeViews.values()) {
@@ -1827,7 +1942,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       const hovered = view.node.id === this._hoveredNodeId
       const active = view.node.id === selected
       const material = view.hit.material as THREE.MeshToonMaterial
-      material.color.setHex(hovered || active ? GARDEN_CREAM : connected ? 0xd4e4be : view.baseColor)
+      material.color.setHex(hovered || active ? palette.lit : connected ? palette.near : view.baseColor)
       const multiplier = hovered ? 1.15 : active ? 1.22 : connected ? 1.1 : 1
       view.group.scale.copy(view.baseScale).multiplyScalar(multiplier)
       view.label.classList.toggle('selected', hovered || active)
@@ -1835,7 +1950,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     for (const edge of this._edgeViews) {
       const hovered = edge.id === this._hoveredEdgeId
       edge.material.opacity = hovered ? 1 : edge.edge.kind === 'wire' ? 0.55 : 0.48
-      edge.material.color.setHex(hovered ? 0xffffff : edge.edge.kind === 'wire' ? WIRE_COLORS[edge.category] : GARDEN_STONE)
+      edge.material.color.setHex(hovered ? palette.lit : edge.edge.kind === 'wire' ? palette.wires[edge.category] : palette.edge)
     }
   }
 

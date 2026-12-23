@@ -424,9 +424,10 @@ const PRIVATE = /^--(mn-)?(98|glass|emporium|research|greenhouse|observatory|mit
  *  - global by contract — semantic.css/theme-dark.css carry the validated dataviz swatches
  *    and the contested-stance triple for EVERY skin ("GLOBAL, skin-independent"). Light-only
  *    Mithras pins them because theme-dark would otherwise bleed in; a dark-capable skin
- *    inherits both themes' values, which is the contract.
+ *    inherits both themes' values, which is the contract. The graph view's inks are global the
+ *    same way: one set reads on a light well and one on a dark well, whatever the skin.
  */
-const NOT_THIS_SKINS_TO_STATE = /^--mn-(stance-annunciator-|stance-contested-|chart-)/
+const NOT_THIS_SKINS_TO_STATE = /^--mn-(stance-annunciator-|stance-contested-|chart-|graph-)/
 const OTHER_SKINS_OWN_FEATURE = { has: (role: string) => NOT_THIS_SKINS_TO_STATE.test(role) }
 
 function otherSkinRoles(which: 'light' | 'dark'): Set<string> {

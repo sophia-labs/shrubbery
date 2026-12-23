@@ -157,6 +157,31 @@
   --mn-stance-contested-ink:  var(--mn-ref-status-critical-light);
   --mn-stance-contested-edge: var(--mn-ref-status-critical-edge-light);
   --mn-stance-contested-wash: var(--mn-ref-status-critical-wash-light);
+  /* The graph's inks for a light well, for the same reason. */
+  --mn-graph-mote:           var(--mn-ref-goo-frame);
+  --mn-graph-outline:        var(--mn-ref-goo-zinc);
+  --mn-graph-edge:           var(--mn-ref-goo-tin);
+  --mn-graph-lit:            var(--mn-ref-goo-amber);
+  --mn-graph-near:           var(--mn-ref-goo-reed);
+  --mn-graph-page:           var(--mn-ref-goo-raised);
+  --mn-graph-artifact:       var(--mn-ref-goo-lapis);
+  --mn-graph-artifact-plain: var(--mn-ref-goo-sea);
+  --mn-graph-tag:            var(--mn-ref-goo-bronze);
+  --mn-graph-board:          var(--mn-ref-goo-wheat);
+  --mn-graph-object:         var(--mn-ref-goo-seal);
+  --mn-graph-quiet:          var(--mn-ref-goo-fog);
+  --mn-graph-stone:          var(--mn-ref-goo-tin);
+  --mn-graph-heading:        var(--mn-ref-goo-patina);
+  --mn-graph-list-ordered:   var(--mn-ref-goo-pine);
+  --mn-graph-task:           var(--mn-ref-goo-reed);
+  --mn-graph-task-done:      var(--mn-ref-goo-jade);
+  --mn-graph-code:           var(--mn-ref-goo-zinc);
+  --mn-graph-table:          var(--mn-ref-goo-lapis);
+  --mn-graph-math:           var(--mn-ref-goo-blue);
+  --mn-graph-query:          var(--mn-ref-goo-bronze);
+  --mn-graph-wire-default:   var(--mn-ref-goo-tin);
+  --mn-graph-wire-quantity:  var(--mn-ref-goo-lichen);
+  --mn-graph-wire-quality:   var(--mn-ref-goo-bronze);
 
   /* ── Bars: Flow's toolbar is paper with a hairline under it ────────────── */
   --mn-top-bar-height:        40px;

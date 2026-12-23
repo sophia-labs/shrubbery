@@ -258,6 +258,26 @@ async function shots(): Promise<void> {
     await paneTab(p, 'right', 'wires').click(); await sleep(p, 2500); await shot(p, '07c-rail-wires')
     await paneTab(p, 'right', 'graph').click(); await sleep(p, 5000); await shot(p, '07d-rail-graph')
   })
+  // The graph in each theme, in both of its views, and through a change of theme while it is open.
+  await group('07g', async () => {
+    const openGraph = async (settings: Record<string, unknown>, name: string): Promise<Page> => {
+      const p = await docPage({ settings })
+      await paneTab(p, 'right', 'graph').click(); await sleep(p, 5000); await shot(p, `07g-graph-${name}-workspace`)
+      await p.getByRole('button', { name: 'This Document' }).click(); await sleep(p, 4000); await shot(p, `07g-graph-${name}-document`)
+      return p
+    }
+    const p = await openGraph({}, 'light')
+    await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+    await sleep(p, 2500); await shot(p, '07g-graph-light-then-dark')
+    await openGraph({ theme: 'dark' }, 'dark')
+    await openGraph({ skin: 'emporium' }, 'sophia-skin')
+    await openGraph({ skin: 'emporium', theme: 'dark' }, 'sophia-skin-dark')
+    await openGraph({ skin: 'mithras' }, 'mithras')
+    for (const skin of ['glass', '98', 'hotdog-stand']) {
+      const q = await docPage({ settings: { skin } })
+      await paneTab(q, 'right', 'graph').click(); await sleep(q, 5000); await shot(q, `07g-graph-${skin}-workspace`); await close(q)
+    }
+  })
   await group('26', async () => {
     const p = await docPage(); await newMenu(p).click(); await sleep(p); await shot(p, '26-new-menu')
     await p.keyboard.press('Escape'); await sleep(p, 500); await viewMenu(p).click(); await sleep(p); await shot(p, '27-view-menu')

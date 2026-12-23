@@ -8,6 +8,7 @@ import '../mn-graph-three.js'
 import {
   layoutGardenDocument,
   layoutGardenWorkspace,
+  parseCssColor,
   wireCategoryForPredicate,
   type MnGraphThree,
   type MnGraphThreeEdge,
@@ -174,6 +175,34 @@ describe('Garden scene model — deterministic behavior', () => {
   })
 })
 
+describe('parseCssColor — the forms a browser computes a colour to', () => {
+  it('reads hex in three, four, six and eight digits', () => {
+    expect(parseCssColor('#fff')).toEqual([255, 255, 255, 1])
+    expect(parseCssColor('#EEE6DA')).toEqual([238, 230, 218, 1])
+    expect(parseCssColor('#10191b80')?.[3]).toBeCloseTo(0.5, 2)
+    expect(parseCssColor('#0008')?.[3]).toBeCloseTo(0.533, 2)
+  })
+
+  it('reads rgb and rgba with commas, with spaces and with a slash before the alpha', () => {
+    expect(parseCssColor('rgb(238, 230, 218)')).toEqual([238, 230, 218, 1])
+    expect(parseCssColor('rgba(0, 0, 0, 0.26)')).toEqual([0, 0, 0, 0.26])
+    expect(parseCssColor('rgb(30 69 48 / 0.055)')).toEqual([30, 69, 48, 0.055])
+    expect(parseCssColor('rgb(30 69 48 / 50%)')).toEqual([30, 69, 48, 0.5])
+  })
+
+  it('reads color(srgb …), which is what color-mix() computes to', () => {
+    const mixed = parseCssColor('color(srgb 0.5 0.25 1 / 0.4)')!
+    expect(mixed.map((n) => Math.round(n * 100) / 100)).toEqual([127.5, 63.75, 255, 0.4])
+    expect(parseCssColor('color(srgb 1 1 1)')).toEqual([255, 255, 255, 1])
+  })
+
+  it('answers null for what it cannot read, so the caller keeps its own colour', () => {
+    for (const value of ['', 'var(--mn-graph-stage)', 'color-mix(in srgb, red, blue)', 'color(display-p3 1 0 0)', 'rebeccapurple']) {
+      expect(parseCssColor(value), value).toBeNull()
+    }
+  })
+})
+
 describe('mn-graph-three — implementation and skin contract', () => {
   const source = readFileSync(join(process.cwd(), 'src/mn-graph-three.ts'), 'utf8')
   const css = styleText(document.createElement('mn-graph-three'))
@@ -191,10 +220,27 @@ describe('mn-graph-three — implementation and skin contract', () => {
     expect(source).not.toContain('sphereLayout')
   })
 
-  it('keeps chrome skin-aware while preserving the deliberate paper-craft world', () => {
+  it('keeps chrome skin-aware and draws the stage in the theme\'s own colours', () => {
     expect(css).toMatch(/--mn-color-accent/)
     expect(css).toMatch(/--mn-color-border-subtle/)
     expect(css).toMatch(/:host\(\[data-skin=['"]emporium['"]\]\)/)
-    expect(css).toContain('#2a3328')
+    expect(css).toContain('var(--mn-graph-stage')
+    // The old fixed garden greens are gone from the styles and from the scene.
+    for (const old of ['#2a3328', '#d4e4be', '#b8d192', '#f8faf5']) expect(css).not.toContain(old)
+    for (const old of ['0x2a3328', '0xe8eddf', '0x9cbd6a', '0xd4e4be', '0xb8d192']) expect(source).not.toContain(old)
+  })
+
+  it('reads only graph tokens that the token sheets define, in light and with a dark value where the ink must change', () => {
+    const tokens = [...new Set(source.match(/--mn-graph-[a-z-]+/g) ?? [])]
+    expect(tokens.length).toBeGreaterThan(25)
+    const sheet = (name: string): string =>
+      readFileSync(join(process.cwd(), '..', 'tokens', 'css', name), 'utf8')
+    const light = sheet('semantic.css')
+    const dark = sheet('theme-dark.css')
+    for (const token of tokens) expect(light, token).toMatch(new RegExp(`\\n\\s*${token}:`))
+    // The stage and the root follow other roles; the page and the hover ink are named in both sheets.
+    for (const token of ['--mn-graph-page', '--mn-graph-lit', '--mn-graph-outline', '--mn-graph-edge']) {
+      expect(dark, token).toMatch(new RegExp(`\\n\\s*${token}:`))
+    }
   })
 })

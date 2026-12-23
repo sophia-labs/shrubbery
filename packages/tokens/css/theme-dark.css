@@ -148,3 +148,37 @@
   --mn-shadow-chrome: 0 1px 0 rgba(255, 255, 255, 0.035), 0 2px 7px rgba(0, 0, 0, 0.18);
   --mn-shadow-primary: 0 12px 32px rgb(var(--mn-color-accent-ch) / 0.18);
 }
+
+/* ═══ Graph view on a dark well ═══════════════════════════════════════════════
+ * The inks mn-graph-three draws with when its stage is dark. The stage, the
+ * root and five wire hues follow other roles by themselves; these are the inks
+ * that must be lighter to read. They go with the well, not with the theme
+ * alone: Observatory's well is dark in both of its themes.
+ */
+[data-theme="dark"],
+[data-skin="observatory"] {
+  --mn-graph-mote:           var(--mn-ref-goo-ghost);
+  --mn-graph-outline:        var(--mn-ref-goo-roof);
+  --mn-graph-edge:           var(--mn-ref-goo-frame-dark);
+  --mn-graph-lit:            var(--mn-ref-goo-lit);
+  --mn-graph-near:           var(--mn-ref-goo-foam);
+  --mn-graph-page:           var(--mn-ref-goo-parchment);
+  --mn-graph-artifact:       var(--mn-ref-goo-sea);
+  --mn-graph-artifact-plain: var(--mn-ref-goo-sky);
+  --mn-graph-tag:            var(--mn-ref-goo-amber);
+  --mn-graph-board:          var(--mn-ref-goo-light);
+  --mn-graph-object:         var(--mn-ref-goo-rust);
+  --mn-graph-quiet:          var(--mn-ref-goo-muted);
+  --mn-graph-stone:          var(--mn-ref-goo-frame-dark);
+  --mn-graph-heading:        var(--mn-ref-goo-reed);
+  --mn-graph-list-ordered:   var(--mn-ref-goo-tin);
+  --mn-graph-task:           var(--mn-ref-goo-foam);
+  --mn-graph-task-done:      var(--mn-ref-goo-patina);
+  --mn-graph-code:           var(--mn-ref-goo-divider);
+  --mn-graph-table:          var(--mn-ref-goo-sky);
+  --mn-graph-math:           var(--mn-ref-goo-sea);
+  --mn-graph-query:          var(--mn-ref-goo-light);
+  --mn-graph-wire-default:   var(--mn-ref-goo-fog);
+  --mn-graph-wire-quantity:  var(--mn-ref-goo-reed);
+  --mn-graph-wire-quality:   var(--mn-ref-goo-light);
+}
