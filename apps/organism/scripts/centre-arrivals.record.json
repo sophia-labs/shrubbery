@@ -808,18 +808,7 @@
     "artifact>workflow": {
       "channels": {
         "activeDocument": null,
-        "selection": {
-          "artifactId": "art-heron",
-          "fileType": null,
-          "graphId": "centre-arrivals-proof",
-          "ingestedDocumentId": null,
-          "kind": "artifact",
-          "label": "heron.png",
-          "mimeType": "image/png",
-          "parentId": null,
-          "section": "artifacts",
-          "status": "ready"
-        }
+        "selection": null
       },
       "screen": {
         "centre": [
@@ -2062,11 +2051,7 @@
     "document>workflow": {
       "channels": {
         "activeDocument": null,
-        "selection": {
-          "documentId": "doc-marsh",
-          "graphId": "centre-arrivals-proof",
-          "kind": "document"
-        }
+        "selection": null
       },
       "screen": {
         "centre": [
@@ -3286,11 +3271,7 @@
     "home>workflow": {
       "channels": {
         "activeDocument": null,
-        "selection": {
-          "graphId": "centre-arrivals-proof",
-          "kind": "graph",
-          "label": "centre-arrivals-proof"
-        }
+        "selection": null
       },
       "screen": {
         "centre": [
@@ -5326,13 +5307,7 @@
     "zotero>workflow": {
       "channels": {
         "activeDocument": null,
-        "selection": {
-          "artifactId": "zot-TIDES001",
-          "graphId": "centre-arrivals-proof",
-          "kind": "artifact",
-          "label": "zot-TIDES001",
-          "section": "artifacts"
-        }
+        "selection": null
       },
       "screen": {
         "centre": [

@@ -2055,6 +2055,7 @@ function openWorkflowDocument(documentId: string, inputs: Record<string, unknown
 
 function openWorkflowPlan(graphId: string, definition: string, inputs: Record<string, unknown>, documentId: string | null = null, focus: WorkflowFocus | null = null): void {
   retireRivals('workflow')
+  setInspectorSelection(null)
   currentWorkflowPlan = {
     definition,
     documentId,

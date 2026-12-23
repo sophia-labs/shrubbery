@@ -331,6 +331,14 @@ const steps: [string, (page: Page) => Promise<void>][] = [
     await click(page, 'spare-two', { button: 'right' })
     equal(await page.evaluate(() => (window as unknown as Watched).__actions.at(-1)), ['spare-two'], 'with a board open')
   }],
+
+  ['a workflow does not keep the selection of what was open before it', async (page) => {
+    await openRow(page, 'transect')
+    equal((await channel(page, 'selection') as { documentId?: string } | null)?.documentId, 'transect', 'the document is the selection')
+    await click(page, workflowId)
+    await centre(page, 'workflow-plan')
+    equal(await channel(page, 'selection'), null, 'the selection, with the workflow open')
+  }],
 ]
 
 let passed = 0
