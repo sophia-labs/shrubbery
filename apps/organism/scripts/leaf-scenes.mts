@@ -109,10 +109,8 @@ export async function seedMarshWires({ mcp }: SeededCell): Promise<void> {
   ] })
 }
 
-/** One more note, `salt-pannes`, with an open comment, a resolved one, and one that quotes nothing. */
-export async function seedMarshComments({ mcp }: SeededCell): Promise<void> {
-  await mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'salt-pannes', title: 'The salt pannes' })
-  await writeDocument(mcp, 'salt-pannes', 'Pannes form where the tide leaves water behind.', 'Nothing but glasswort grows in the middle.', 'The one near stake seven is the widest.')
+/** Its comments as they are to begin with: an open one, a resolved one, and one that quotes nothing. */
+export async function placeMarshComments(mcp: LoopbackMcpClient): Promise<void> {
   const [first, second] = await blockIds(mcp, 'salt-pannes')
   const comment = (commentId: string, args: Readonly<Record<string, unknown>>) =>
     mcp.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'salt-pannes', commentId, action: 'set', author: 'Field reader', ...args })
@@ -120,6 +118,13 @@ export async function seedMarshComments({ mcp }: SeededCell): Promise<void> {
   await comment('c-grass', { blockId: second, find: 'glasswort', text: 'Name the species.' })
   await comment('c-map', { text: 'This page needs a map.' })
   await mcp.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'salt-pannes', commentId: 'c-grass', action: 'resolve' })
+}
+
+/** One more note, `salt-pannes`, that has been commented on. */
+export async function seedMarshComments({ mcp }: SeededCell): Promise<void> {
+  await mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'salt-pannes', title: 'The salt pannes' })
+  await writeDocument(mcp, 'salt-pannes', 'Pannes form where the tide leaves water behind.', 'Nothing but glasswort grows in the middle.', 'The one near stake seven is the widest.')
+  await placeMarshComments(mcp)
 }
 
 const address = (query: Readonly<Record<string, string>>): string => `/leaf.html?${new URLSearchParams({ face: 'doc.history', ...query })}`
