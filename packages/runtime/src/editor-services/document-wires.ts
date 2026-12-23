@@ -187,7 +187,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
     let timer: ReturnType<typeof setTimeout> | undefined
     const readSoon = (attempt: number): void => {
       clearTimeout(timer)
-      const mine = timer = setTimeout(async () => {
+      const mine = setTimeout(async () => {
         await read(true)
         // Something more was heard during the reading, and will be read for itself.
         if (closed || timer !== mine) return
@@ -195,6 +195,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
         if (heard.size > 0 && attempt + 1 < HEARD_MS.length) readSoon(attempt + 1)
         else heard.clear()
       }, HEARD_MS[attempt])
+      timer = mine
     }
     const onWorkspace = (events: YEvent<YMap<unknown>>[]): void => {
       const about = changedWireIds(events, workspace).filter((wireId) => isBehind(wireId))
@@ -246,7 +247,10 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
     acquire(graphId, documentId) {
       const key = JSON.stringify([graphId, documentId])
       let holding = held.get(key)
-      if (!holding) held.set(key, holding = open(graphId, documentId))
+      if (!holding) {
+        holding = open(graphId, documentId)
+        held.set(key, holding)
+      }
       holding.holders += 1
       const mine = holding
       let released = false

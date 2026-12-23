@@ -135,7 +135,10 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
       showCapabilities()
     }
     const answer = resource.canChange()
-    if (typeof answer === 'boolean') return settle(answer)
+    if (typeof answer === 'boolean') {
+      settle(answer)
+      return
+    }
     answer.then(settle, (error: unknown) => {
       console.warn('[doc.wires] whether these wires may be changed is not known, so nothing that writes is offered', error)
       settle(false)
