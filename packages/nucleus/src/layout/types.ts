@@ -89,6 +89,8 @@ export type ResourceLocator =
   | { readonly kind: 'artifact'; readonly graphId: string; readonly artifactId: string }
   | { readonly kind: 'tag'; readonly graphId: string; readonly tagName: string }
   | { readonly kind: 'wire'; readonly graphId: string; readonly wireId: string }
+  /** A comment lives in its document, and its id is its own only there. */
+  | { readonly kind: 'comment'; readonly graphId: string; readonly documentId: string; readonly commentId: string }
   /**
    * A subject that moves: whatever the named channel holds now
    * (context-channels.ts). The host resolves it; a face never sees one.
@@ -99,7 +101,7 @@ export type ResourceLocator =
 export type ConcreteResourceLocator = Exclude<ResourceLocator, { kind: 'channel' }>
 
 /** The set of legal `ResourceLocator.kind` discriminants (for shape checks). */
-export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag', 'wire', 'channel'] as const
+export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag', 'wire', 'comment', 'channel'] as const
 
 /**
  * A leaf's durable, portable intent: resource + face + face-validated params.
