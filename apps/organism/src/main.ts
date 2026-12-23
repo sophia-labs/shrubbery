@@ -2895,10 +2895,8 @@ function objectPageView(page: CurrentObjectPage): ObjectPageOptions {
 
 /** The documents of this workspace, with the folders they sit in, to choose one to embed an object in. */
 function documentChoices(): ChoiceItem[] {
-  const documents = graphIndex().entries().filter(entry => entry.kind === 'document').map((entry): ChoiceItem => {
-    const path = folderPathOf(entry.id, graphEntry)
-    return { id: entry.id, label: entry.title, ...(path.length ? { sub: path.map(folder => folder.label).join(' / ') } : {}) }
-  })
+  const documents = documentSwitcherDocumentsFromEntries(graphIndex().entries(), currentGraphId)
+    .map(({ id, label, path }): ChoiceItem => ({ id, label, ...(path ? { sub: path } : {}) }))
   return [...documents, ...parkedRows().map(node => ({ id: node.id, label: node.label }))]
 }
 

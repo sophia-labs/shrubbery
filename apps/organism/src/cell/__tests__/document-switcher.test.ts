@@ -94,6 +94,12 @@ describe('document switcher shell projection', () => {
     ])
   })
 
+  it('does not take a document for a folder', () => {
+    const filed = graphIndexEntries({ docs: [doc('essay', 'Essay', null, 1), doc('draft', 'Draft', 'essay', 2)], folders: [], artifacts: [] })
+    expect(filed.find(({ id }) => id === 'draft')?.parentId).toBe('essay')
+    expect(documentSwitcherDocumentsFromEntries(filed, 'graph-a').map(({ id, path }) => [id, path])).toEqual([['essay', null], ['draft', null]])
+  })
+
   it('filters and sorts document switcher items without inventing block rows synchronously', () => {
     const docs = documentSwitcherDocumentsFromEntries(entries, 'graph-a')
 
