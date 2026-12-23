@@ -10678,7 +10678,10 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             onDelete: handleDocHistoryDelete,
             onRestore: (detail) => void handleDocHistoryRestore(detail),
             onRefresh: handleDocHistoryRefresh,
-            onClose: clearDocHistoryState,
+            onClose: () => {
+              clearDocHistoryState()
+              rerenderCurrentSource()
+            },
             onDiffStyleChange: handleDocHistoryDiffStyleChange,
           },
         }

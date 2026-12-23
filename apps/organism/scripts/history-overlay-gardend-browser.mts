@@ -180,6 +180,17 @@ const steps: [string, () => Promise<void>][] = [
     equal(errors, [], 'errors')
     await page.context().close()
   }],
+
+  ['Close takes it off the screen', async () => {
+    const { page, errors } = await appWith('questions')
+    await openHistory(page)
+    await compared(page, /./, 'Live (now)')
+    await page.waitForTimeout(1_000) // nothing else is left to draw
+    await panel(page).getByRole('button', { name: /close/i }).first().click()
+    await panel(page).waitFor({ state: 'detached', timeout: 5_000 })
+    equal(errors, [], 'errors')
+    await page.context().close()
+  }],
 ]
 
 let failed = 0
