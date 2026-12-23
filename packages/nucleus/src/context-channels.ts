@@ -140,6 +140,7 @@ function locatorForSelection(selection: Readonly<Record<string, unknown>>): unkn
     case 'graph': return { kind: 'graph', graphId: selection.graphId }
     case 'artifact': return { kind: 'artifact', graphId: selection.graphId, artifactId: selection.artifactId }
     case 'tag': return { kind: 'tag', graphId: selection.graphId, tagName: selection.tagName }
+    case 'wire': return { kind: 'wire', graphId: selection.graphId, wireId: selection.wireId }
     default: return null
   }
 }

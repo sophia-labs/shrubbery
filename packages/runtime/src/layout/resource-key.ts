@@ -40,6 +40,7 @@ export function locatorKey(locator: ResourceLocator): string {
     case 'iri': return resourceKeyTuple('iri', locator.iri)
     case 'artifact': return resourceKeyTuple('artifact', locator.graphId, locator.artifactId)
     case 'tag': return resourceKeyTuple('tag', locator.graphId, locator.tagName)
+    case 'wire': return resourceKeyTuple('wire', locator.graphId, locator.wireId)
     case 'channel': return resourceKeyTuple('channel', locator.channel)
   }
 }

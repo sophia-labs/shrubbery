@@ -50,6 +50,7 @@ const FIELDS = {
   iri: ['iri'],
   artifact: ['graphId', 'artifactId'],
   tag: ['graphId', 'tagName'],
+  wire: ['graphId', 'wireId'],
 } as const satisfies Record<ConcreteResourceLocator['kind'], readonly string[]>
 
 /** `graphId` is `graph`, `subjectIri` is `subject-iri`. */

@@ -181,6 +181,8 @@ describe('resourceForChannel', () => {
       .toEqual({ kind: 'artifact', graphId: 'g', artifactId: 'zot-1' })
     expect(resourceForChannel('selection', { kind: 'tag', graphId: 'g', tagName: 'marsh', id: 'n1' }))
       .toEqual({ kind: 'tag', graphId: 'g', tagName: 'marsh' })
+    expect(resourceForChannel('selection', { kind: 'wire', graphId: 'g', wireId: 'w1', predicate: 'supports' }))
+      .toEqual({ kind: 'wire', graphId: 'g', wireId: 'w1' })
   })
 
   it('gives null for nothing, for the wrong kind and for a thing no locator names', () => {

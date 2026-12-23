@@ -34,6 +34,7 @@ describe('leafAddress', () => {
     expect(subject('resource=iri&iri=urn%3Ax')).toEqual({ kind: 'iri', iri: 'urn:x' })
     expect(subject('resource=artifact&graph=g&artifact=a')).toEqual({ kind: 'artifact', graphId: 'g', artifactId: 'a' })
     expect(subject('resource=tag&graph=g&tag-name=tides')).toEqual({ kind: 'tag', graphId: 'g', tagName: 'tides' })
+    expect(subject('resource=wire&graph=g&wire=w1')).toEqual({ kind: 'wire', graphId: 'g', wireId: 'w1' })
   })
 
   it('carries params, view state in any script, and the box', () => {
