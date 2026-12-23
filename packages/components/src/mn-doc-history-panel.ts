@@ -275,7 +275,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
 
     .body {
       display: grid;
-      grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+      grid-template-columns: minmax(210px, 300px) minmax(0, 1fr);
       flex: 1 1 auto;
       min-height: 0;
       width: 100%;
@@ -309,6 +309,11 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
+    }
+
+    .rail-buttons {
+      display: flex;
+      gap: 6px;
     }
 
     .cursor-summary {
@@ -407,6 +412,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       display: inline-flex;
       align-items: center;
       gap: 2px;
+    }
+
+    /* With a pointer, a row keeps its width for its name until it is the one in hand. */
+    @media (hover: hover) {
+      .rail-row:not(:hover, :focus-within, [data-focused='true']) .icon-button {
+        display: none;
+      }
     }
 
     .tier {
@@ -632,6 +644,18 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       }
+
+      /* The pair is named again just below, above the comparison. */
+      .cursor-summary {
+        display: none;
+      }
+
+      .rail-header {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding-block: 6px;
+      }
     }
   `
 
@@ -778,7 +802,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
           <span data-side="newer" data-active=${isNewer ? 'true' : 'false'}>${isNewer ? '>' : ''}</span>
         </span>
         <span class="row-body">
-          <span class="row-label">${row.kind === 'manual' ? t('Manual: {label}', { label: row.label }) : row.label}</span>
+          <span class="row-label" title=${row.label}>${row.kind === 'manual' ? t('Manual: {label}', { label: row.label }) : row.label}</span>
           <span class="row-sublabel">${row.sublabel}</span>
         </span>
         <span class="row-actions">
@@ -830,7 +854,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
             <b>${t('Older:')}</b> ${this._rowLabel(this.olderId) || t('Select a snapshot')}<br>
             <b>${t('Newer:')}</b> ${this._rowLabel(this.newerId) || t('Select a snapshot')}
           </span>
-          <span>
+          <span class="rail-buttons">
             <button type="button" class="ghost-button" @click=${() => this._focusSide(this.focusedSide === 'older' ? 'newer' : 'older')}>
               ${this.focusedSide === 'older' ? t('Focus newer') : t('Focus older')}
             </button>

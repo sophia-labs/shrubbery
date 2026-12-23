@@ -4,7 +4,7 @@
  * a leaf alone on a page has neither.
  */
 import { documentSubject, workspaceProjectionGraphIri } from '@shrubbery/runtime/editor-services/sparql-terms'
-import type { LoopbackRestClient } from './gardend-contract.js'
+import type { LoopbackRestClient } from './loopback-rest.js'
 
 export async function documentCanBeChanged(
   rest: Pick<LoopbackRestClient, 'graphs' | 'query'>,

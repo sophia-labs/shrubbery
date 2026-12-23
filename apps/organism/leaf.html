@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-skin="garden" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Leaf</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        font-family: var(--mn-font-chrome, system-ui, sans-serif);
+        color: var(--mn-color-text-primary);
+        background: var(--mn-color-surface-canvas, #f7f6f1);
+      }
+      [hidden] { display: none !important; }
+      #box {
+        display: flex;
+        flex-direction: column;
+        width: var(--leaf-width, 100%);
+        height: var(--leaf-height, 100%);
+        overflow: hidden;
+        background: var(--mn-color-surface-base);
+      }
+      #frame {
+        flex: none;
+        padding: 4px var(--mn-space-2, 8px) 4px var(--mn-space-3, 12px);
+        border-bottom: 1px solid var(--mn-color-border-default);
+        container-type: inline-size;
+        font-size: var(--mn-text-sm, 13px);
+      }
+      #frame .line { display: flex; align-items: center; gap: var(--mn-space-2, 8px); min-height: 32px; }
+      #frame .line > * { flex: none; }
+      #frame .glyph { display: inline-flex; color: var(--mn-color-text-secondary); }
+      #frame h1 { margin: 0; font-size: inherit; font-weight: 600; white-space: nowrap; }
+      #frame .line > .status {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--mn-color-text-secondary);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #frame .line > .space { flex: 1 1 0; }
+      #frame .control {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--mn-radius-sm, 4px);
+        background: transparent;
+        color: var(--mn-color-text-secondary);
+        cursor: pointer;
+      }
+      #frame .control:hover, #frame .control[aria-pressed='true'] {
+        background: var(--mn-color-surface-hover);
+        color: var(--mn-color-text-primary);
+      }
+      #frame .control:focus-visible, #message a:focus-visible {
+        outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+        outline-offset: 1px;
+      }
+      #frame svg { stroke: currentColor; fill: none; }
+      @container (max-width: 480px) {
+        #frame mn-dropdown-button { --mn-label-display: none; }
+      }
+      #frame .fact {
+        margin: 0;
+        padding-bottom: 4px;
+        color: var(--mn-color-text-secondary);
+        font-size: var(--mn-text-xs, 12px);
+        overflow-wrap: anywhere;
+      }
+      #stage { position: relative; flex: 1 1 0; min-height: 0; }
+      #message {
+        max-width: 46rem;
+        padding: var(--mn-space-6, 24px);
+        font-size: var(--mn-text-base, 15px);
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+      }
+      #message h1 { margin: 0 0 12px; font-size: 1.25em; }
+      #message h2 { margin: 24px 0 4px; font-size: 1em; }
+      #message p { margin: 0 0 8px; }
+      #message a { color: var(--mn-color-text-link, var(--mn-color-accent)); }
+      #message code { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 0.92em; }
+    </style>
+  </head>
+  <body data-leaf="loading">
+    <div id="box">
+      <header id="frame"></header>
+      <main id="stage"></main>
+      <main id="message" hidden></main>
+    </div>
+    <script type="module" src="/src/leaf/main.ts"></script>
+  </body>
+</html>

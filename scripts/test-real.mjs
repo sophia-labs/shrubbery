@@ -61,6 +61,10 @@ const SUITES = [
   { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
   // Tags are read from what gardend stores (no browser engine of its own: vitest against a spawned cell).
   { name: 'tags', filter: '@shrubbery/organism', script: 'test:tags-gardend', engines: ['chromium'] },
+  // What Version history is built on, and then the leaf itself, alone at an address with no shell around it.
+  { name: 'document-history', filter: '@shrubbery/organism', script: 'test:history-gardend', engines: ['chromium'] },
+  { name: 'leaf', filter: '@shrubbery/organism', script: 'test:leaf-gardend', engines: ['chromium', 'webkit'] },
+  { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [

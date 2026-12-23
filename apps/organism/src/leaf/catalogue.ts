@@ -1,0 +1,47 @@
+/**
+ * catalogue.ts: the faces a leaf page can mount. This is the only code here that
+ * knows one face from another. Each is loaded when it is asked for.
+ */
+import type { FaceRegistration, ResourceAdapter } from '@shrubbery/runtime/layout/types'
+import type { LeafEngine } from './engine.js'
+
+export interface CataloguedFace {
+  readonly registration: FaceRegistration
+  adapters(engine: LeafEngine): readonly ResourceAdapter[]
+}
+
+export interface CatalogueEntry {
+  readonly title: string
+  readonly about: string
+  /** What its example link names. */
+  readonly example: 'document'
+  load(): Promise<CataloguedFace>
+}
+
+export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
+  'doc.history': {
+    title: 'Version history',
+    about: 'The kept versions of a document, two of them compared, and a way back to either.',
+    example: 'document',
+    async load() {
+      const [face, history, snapshots, rooms, access] = await Promise.all([
+        import('@shrubbery/runtime/layout/faces/doc-history-face'),
+        import('@shrubbery/runtime/editor-services/document-history-service'),
+        import('@shrubbery/runtime/editor-services/document-snapshot-service'),
+        import('@shrubbery/runtime/collab/editor-room-pool'),
+        import('../cell/document-access.js'),
+      ])
+      return {
+        registration: face.createDocHistoryFace({ loadPanel: () => import('@shrubbery/components/doc-history-panel') }),
+        adapters: ({ crdt, mcp, rest, restBase, headers }) => [face.createDocHistoryResourceAdapter({
+          pool: new rooms.EditorRoomPool(crdt),
+          history: history.createDocumentHistoryService({
+            snapshots: snapshots.createDocumentSnapshotService({ resolveBaseUrl: () => restBase, headers: () => ({ ...headers }) }),
+            tools: { callTool: (name, args) => mcp.toolsCall(name, args) },
+          }),
+          canChange: (graphId, documentId) => access.documentCanBeChanged(rest, graphId, documentId),
+        }) as ResourceAdapter],
+      }
+    },
+  },
+}

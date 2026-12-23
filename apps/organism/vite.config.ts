@@ -120,6 +120,8 @@ export default defineConfig({
         ...(process.env.VITE_AUTH?.trim().toLowerCase() === 'session' && process.env.VITE_GATEWAY_BASE_URL?.trim()
           ? { enter: resolve(__dir, 'enter/index.html') }
           : {}),
+        // One leaf at an address (src/leaf/), beside a person's own Sophia. The hosted web has no sign-in for it.
+        ...(process.env.VITE_SHRUBBERY_SELF_HOST?.trim() === '1' ? { leaf: resolve(__dir, 'leaf.html') } : {}),
         observatory: resolve(__dir, 'observatory.html'),
       },
     },
