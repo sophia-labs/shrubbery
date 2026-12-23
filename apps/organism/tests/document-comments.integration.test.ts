@@ -5,11 +5,19 @@
  * connection to the room.
  */
 import { existsSync } from 'node:fs'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket as NodeWebSocket } from 'ws'
 import type * as Y from 'yjs'
+import type { MnCommentsPanel } from '@shrubbery/components/comments-panel'
+import { CommandRegistryImpl, createContextChannels, createShellNavigation, type NavigationRequest } from '@shrubbery/nucleus'
+import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
 import { createDocumentComments, type DocumentComments, type DocumentCommentsService } from '@shrubbery/runtime/editor-services/document-comments'
+import { FaceRegistry } from '@shrubbery/runtime/layout/face-registry'
+import { createDocCommentsFace, createDocCommentsResourceAdapter, type DocCommentsPage, type DocCommentsResourceOptions } from '@shrubbery/runtime/layout/faces/doc-comments-face'
+import { createLeafHosts } from '@shrubbery/runtime/layout/leaf-host'
+import { LayoutResourceBroker } from '@shrubbery/runtime/layout/resource-broker'
+import { LayoutSurfaceController } from '@shrubbery/runtime/layout/surface-host'
 import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
@@ -136,6 +144,172 @@ describe('REAL INTEGRATION: the comments of a document', () => {
     expect(again.comments).not.toBe(first.comments)
     expect(again.comments.draft).toEqual({ commentId: 'h', text: 'Which one, th' })
     expect(again.comments.list[0]).toMatchObject({ id: 'h', text: 'Which one?', resolved: true })
+    again.comments.draft = null
     again.release()
+  })
+
+  describe('the leaf', () => {
+    const closers: (() => Promise<void> | void)[] = []
+    const base = { author: 'Owner', authorId: 'owner', createdAt: 1, updatedAt: 1, resolved: false }
+    afterEach(async () => {
+      for (const close of closers.splice(0).reverse()) await close()
+      const { comments, release } = await open('a')
+      for (const { id } of comments.list) comments.remove(id)
+      comments.draft = null
+      release()
+    })
+
+    /** A page with this one leaf on it, following the open document. */
+    async function mount(documentId: string | null, { page, canChange = () => true }: { page?: DocCommentsPage; canChange?: DocCommentsResourceOptions['canChange'] } = {}) {
+      const stage = document.createElement('div')
+      document.body.append(stage)
+      const context = createContextChannels()
+      const navigations: NavigationRequest[] = []
+      const show = (id: string | null) => context.set('active-document', id === null ? null : { kind: 'document', graphId: GRAPH, documentId: id })
+      const navigation = createShellNavigation({ document(request) {
+        navigations.push(request)
+        return { status: 'opened', leafId: null }
+      } })
+      const hosts = createLeafHosts({ shell: { context, navigation, commands: new CommandRegistryImpl() } })
+      const registry = new FaceRegistry()
+      registry.register(createDocCommentsFace({ loadPanel: () => import('@shrubbery/components/comments-panel') }))
+      registry.seal()
+      const broker = new LayoutResourceBroker()
+      broker.registerAdapter(createDocCommentsResourceAdapter({ comments: service, canChange, ...(page ? { page } : {}) }))
+      show(documentId)
+      const now = new Date().toISOString()
+      const layout = createValidatedLayoutDocument({
+        schemaVersion: 1, layoutId: 'comments', scope: 'session', graphId: null, rootNodeId: 'leaf', createdAt: now, updatedAt: now,
+        nodes: { leaf: { kind: 'leaf', id: 'leaf', descriptorRevision: 0, descriptor: { schemaVersion: 1, faceId: 'doc.comments', resource: { kind: 'channel', channel: 'active-document' } } } },
+      }, { isFaceRegistered: registry.toFaceRegistrationPredicate() })
+      if (!layout.ok) throw new Error(JSON.stringify(layout.diagnostics))
+      const controller = new LayoutSurfaceController(stage, { registry, broker, leafHosts: () => hosts })
+      closers.push(async () => {
+        await controller.dispose()
+        stage.remove()
+      })
+      controller.setSize(420, 700)
+      controller.setDocument(layout.doc)
+      await controller.whenReady()
+      const panel = () => stage.querySelector('mn-comments-panel') as MnCommentsPanel | null
+      const inside = <T extends HTMLElement>(selector: string) => panel()?.shadowRoot?.querySelector<T>(selector) ?? null
+      return {
+        stage, panel, show, context, hosts, navigations, inside,
+        cards: () => [...panel()?.shadowRoot?.querySelectorAll('[data-comment-id]') ?? []].map((card) => card.getAttribute('data-comment-id')),
+        control: (id: string, name: string) => inside(`[data-comment-id="${id}"] ${name}`),
+      }
+    }
+
+    it('shows a document’s comments with nothing else on the page, and takes the next document in the same panel', async () => {
+      const a = await open('a')
+      closers.push(() => a.release())
+      a.comments.set('one', { ...base, text: 'First' })
+      const leaf = await mount('a')
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      const panel = leaf.panel()
+      expect(leaf.hosts.header('leaf')).toMatchObject({ title: 'Comments' })
+      await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'two', action: 'set', text: 'From elsewhere' })
+      await expect.poll(leaf.cards, heard).toEqual(['one', 'two'])
+      leaf.show('b')
+      await expect.poll(leaf.cards, heard).toEqual(['h'])
+      expect(leaf.panel()).toBe(panel)
+      leaf.show(null)
+      await expect.poll(() => leaf.stage.textContent, heard).toBe('Open a document to see its comments.')
+    })
+
+    it('says which comment was chosen, asks for its passage, and says nothing more once it is gone', async () => {
+      const { comments, release } = await open('a')
+      closers.push(release)
+      comments.set('one', { ...base, text: 'First', quotedText: 'low marsh', blockId: 'block-1' })
+      const leaf = await mount('a')
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      leaf.control('one', '.comment-quoted-text')!.click()
+      const at = { commentId: 'one', blockId: 'block-1' }
+      expect(leaf.navigations).toEqual([{ target: { kind: 'document', graphId: GRAPH, documentId: 'a' }, at, origin: 'comments' }])
+      expect(leaf.context.get('selection')).toEqual({ kind: 'comment', graphId: GRAPH, documentId: 'a', ...at })
+      expect(comments.pointed).toBe('one')
+      await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'one', action: 'delete' })
+      await expect.poll(() => leaf.context.get('selection'), heard).toBeNull()
+    })
+
+    it('edits, resolves, reopens and deletes in the room, and tells its page what it deleted', async () => {
+      const { comments, release } = await open('a')
+      closers.push(release)
+      comments.set('one', { ...base, text: 'First' })
+      const deleted: unknown[] = []
+      const leaf = await mount('a', { page: {
+        place: (_graphId, _documentId, list) => list.map((comment) => ({ ...comment, location: 'p. 4' })),
+        otherView: () => 'original',
+        showInOtherView: () => {},
+        deleted: (...what) => deleted.push(what),
+        subscribe: () => () => {},
+      } })
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      expect(leaf.inside('.comment-location')!.textContent).toBe('p. 4')
+      expect(leaf.control('one', '.comment-cross')).not.toBeNull()
+      leaf.control('one', '.comment-text')!.click()
+      await leaf.panel()!.updateComplete
+      const field = leaf.inside<HTMLTextAreaElement>('textarea')!
+      field.value = 'Second'
+      field.dispatchEvent(new Event('input'))
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))
+      expect(comments.entry('one')!.text).toBe('Second')
+      for (const resolved of [true, false]) {
+        await leaf.panel()!.updateComplete
+        leaf.control('one', '.resolve')!.click()
+        expect(comments.entry('one')!.resolved).toBe(resolved)
+      }
+      await leaf.panel()!.updateComplete
+      leaf.control('one', '.delete')!.click()
+      expect(comments.entry('one')).toBeNull()
+      expect(deleted).toEqual([[GRAPH, 'a', 'one', false]])
+    })
+
+    it('keeps words that are being typed through a change from elsewhere, and gives them to the next panel', async () => {
+      const { comments, release } = await open('a')
+      comments.set('one', { ...base, text: 'First' })
+      const leaf = await mount('a')
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      leaf.control('one', '.comment-text')!.click()
+      await leaf.panel()!.updateComplete
+      const field = leaf.inside<HTMLTextAreaElement>('textarea')!
+      field.value = 'First, and'
+      field.dispatchEvent(new Event('input'))
+      await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'two', action: 'set', text: 'From elsewhere' })
+      await expect.poll(leaf.cards, heard).toEqual(['one', 'two'])
+      expect(leaf.inside('textarea')).toBe(field)
+      expect(field.value).toBe('First, and')
+      // Another document and back.
+      leaf.show('b')
+      await expect.poll(leaf.cards, heard).toEqual(['h'])
+      expect(leaf.inside('textarea')).toBeNull()
+      leaf.show('a')
+      await expect.poll(() => leaf.inside<HTMLTextAreaElement>('textarea')?.value, heard).toBe('First, and')
+      // Nobody has the panel or the document open for a while.
+      await closers.pop()!()
+      release()
+      const again = await mount('a')
+      const words = () => again.inside<HTMLTextAreaElement>('textarea')?.value ?? again.control('one', '.comment-text')?.textContent?.trim()
+      await expect.poll(words, heard).toBe('First, and')
+    })
+
+    it('offers nothing that writes until it is known that the person may, or once they may not', async () => {
+      const { comments, release } = await open('a')
+      closers.push(release)
+      comments.set('one', { ...base, text: 'First' })
+      let say!: (answer: boolean) => void
+      const leaf = await mount('a', { canChange: () => new Promise((resolve) => { say = resolve }) })
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      const offered = () => leaf.panel()!.shadowRoot!.querySelectorAll('button').length
+      expect(offered()).toBe(0)
+      say(true)
+      await expect.poll(offered, heard).toBe(2)
+      const refused = await mount('a', { canChange: () => Promise.reject(new Error('not known')) })
+      await expect.poll(refused.cards, heard).toEqual(['one'])
+      expect(refused.inside('button')).toBeNull()
+      // Even if something still asks for it.
+      refused.panel()!.dispatchEvent(new CustomEvent('mn-comment-delete', { detail: { id: 'one' } }))
+      expect(comments.entry('one')).not.toBeNull()
+    })
   })
 })

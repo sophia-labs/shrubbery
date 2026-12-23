@@ -28,6 +28,7 @@
     "./layout/surface": "./src/layout/workspace-surface-element.ts",
     "./layout/surface-host": "./src/layout/surface-host.ts",
     "./layout/types": "./src/layout/types.ts",
+    "./layout/faces/doc-comments-face": "./src/layout/faces/doc-comments-face.ts",
     "./layout/faces/doc-history-face": "./src/layout/faces/doc-history-face.ts",
     "./wires-panel/wires-panel": "./src/wires-panel/wires-panel.ts",
     "./layout/faces/doc-wires-face": "./src/layout/faces/doc-wires-face.ts",

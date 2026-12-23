@@ -1177,6 +1177,7 @@ export const ja = {
   'Open a document in the editor to visualize its structure.': 'エディターでドキュメントを開くと、その構造を表示できます。',
   'Open a document in this pane': 'このパネルでドキュメントを開く',
   'Open a document to inspect its semantic connections.': 'ドキュメントを開くと、意味付きの接続を確認できます。',
+  'Open a document to see its comments.': 'ドキュメントを開くと、コメントを確認できます。',
   'Open a document to see its outline.': 'ドキュメントを開くと、アウトラインを確認できます。',
   'Open a document to see its wires.': 'ドキュメントを開くと、ワイヤーを確認できます。',
   'Open a live cell document to rate salience.': '接続中のセルのドキュメントを開くと、重要度を評価できます。',

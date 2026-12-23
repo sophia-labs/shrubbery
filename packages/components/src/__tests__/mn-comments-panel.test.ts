@@ -208,4 +208,44 @@ describe('who wrote a comment, as far as the engine recorded it', () => {
     expect(sr(el).querySelector('.comment-no-quote')?.textContent).toBe('No passage quoted')
     expect(sr(el).textContent).not.toContain('Selected text')
   })
+
+  it('offers someone who may not write nothing that writes, and still lets them choose', async () => {
+    const el = await mount(element => { element.comments = comments; element.readOnly = true })
+    const chosen: string[] = []
+    el.addEventListener('mn-comment-select', event => chosen.push((event as CustomEvent<MnCommentDetail>).detail.id))
+    expect(sr(el).querySelectorAll('[data-comment-id]')).toHaveLength(3)
+    expect(sr(el).querySelectorAll('button, textarea, .placeholder')).toHaveLength(0)
+    sr(el).querySelector<HTMLElement>('[data-comment-id="comment-first"] .comment-text')!.click()
+    await el.updateComplete
+    expect(chosen).toEqual(['comment-first'])
+    expect(sr(el).querySelector('textarea')).toBeNull()
+
+    el.crossView = 'original'
+    await el.updateComplete
+    expect([...sr(el).querySelectorAll('button')].every(button => button.classList.contains('comment-cross'))).toBe(true)
+    el.crossView = null
+    el.comments = []
+    await el.updateComplete
+    expect(sr(el).querySelector('.empty-state')?.textContent?.trim()).toBe('No comments yet')
+  })
+
+  it('hands its unsaved words to the next panel, and says that comments are on their way', async () => {
+    const el = await mount(element => { element.comments = comments })
+    sr(el).querySelector<HTMLElement>('[data-comment-id="comment-first"] .comment-text')!.click()
+    await el.updateComplete
+    const typed = sr(el).querySelector('textarea')!
+    typed.value = 'Half a thought'
+    typed.dispatchEvent(new Event('input'))
+    expect(el.draft).toEqual({ commentId: 'comment-first', text: 'Half a thought' })
+
+    const next = await mount(element => { element.loading = true })
+    expect(sr(next).textContent).toContain('Loading…')
+    next.comments = comments
+    next.draft = el.draft
+    await next.updateComplete
+    expect(sr(next).querySelector('textarea')?.value).toBe('Half a thought')
+    next.draft = null
+    await next.updateComplete
+    expect(sr(next).querySelector('textarea')).toBeNull()
+  })
 })

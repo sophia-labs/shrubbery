@@ -19,6 +19,7 @@
     "./confirmation-dialog": "./src/mn-confirmation-dialog.ts",
     "./dropdown-button": "./src/mn-dropdown-button.ts",
     "./input-dialog": "./src/mn-input-dialog.ts",
+    "./comments-panel": "./src/mn-comments-panel.ts",
     "./doc-history-panel": "./src/mn-doc-history-panel.ts",
     "./code-block": "./src/mn-code-block.ts",
     "./skin-aware": "./src/skin-aware.ts",

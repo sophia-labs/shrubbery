@@ -60,6 +60,12 @@ export interface MnCommentEditDetail extends MnCommentDetail {
   readonly text: string
 }
 
+/** Words typed on a comment and not yet saved. */
+export interface MnCommentDraft {
+  readonly commentId: string
+  readonly text: string
+}
+
 export interface MnCommentResolveDetail extends MnCommentDetail {
   readonly resolved: boolean
 }
@@ -274,7 +280,11 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       cursor: text;
     }
 
-    .comment-text:hover {
+    .comment-text.fixed {
+      cursor: inherit;
+    }
+
+    .comment-text:not(.fixed):hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
     }
 
@@ -394,8 +404,27 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
    */
   @property({ type: String, attribute: 'cross-view' }) crossView: 'original' | 'text' | null = null
 
+  /** For someone who may not write here: nothing that writes is offered, and a click on the words chooses the comment. */
+  @property({ type: Boolean, attribute: 'read-only' }) readOnly = false
+
+  /** The comments are on their way: an empty list does not yet mean that there are none. */
+  @property({ type: Boolean }) loading = false
+
+  /** Set where the document's text is not on the page: an empty list then does not say how to comment on it. */
+  @property({ type: Boolean }) alone = false
+
   @state() private inlineEditingId: string | null = null
   @state() private inlineEditContent = ''
+
+  /** The words being typed, to put away with the panel and give to the next one. */
+  get draft(): MnCommentDraft | null {
+    return this.inlineEditingId === null ? null : { commentId: this.inlineEditingId, text: this.inlineEditContent }
+  }
+
+  set draft(draft: MnCommentDraft | null) {
+    this.inlineEditingId = draft?.commentId ?? null
+    this.inlineEditContent = draft?.text ?? ''
+  }
 
   private orderedComments(): MnComment[] {
     return [...this.comments].sort((a, b) => {
@@ -416,7 +445,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
 
   private selectComment(comment: MnComment, event: Event): void {
     const target = event.target as HTMLElement | null
-    if (target?.closest?.('textarea,button,.comment-text')) return
+    if (target?.closest?.('textarea,button,.comment-text:not(.fixed)')) return
     this.emit<MnCommentDetail>('mn-comment-select', { id: comment.id, comment })
   }
 
@@ -428,6 +457,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private startInlineEdit(comment: MnComment, event?: Event): void {
+    if (this.readOnly) return
     event?.stopPropagation()
     this.inlineEditingId = comment.id
     this.inlineEditContent = comment.text
@@ -485,9 +515,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       <div class="empty-state">
         <div class="empty-state-icon">${icon('message-square', { size: 48 })}</div>
         <div class="empty-state-title">${t('No comments yet')}</div>
-        <div class="empty-state-description">
+        ${this.readOnly || this.alone ? nothing : html`<div class="empty-state-description">
           Select text or a block, then press ${shortcut} to comment.
-        </div>
+        </div>`}
       </div>
     `
   }
@@ -499,7 +529,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private renderComment(comment: MnComment): TemplateResult {
-    const editing = this.inlineEditingId === comment.id
+    const editing = !this.readOnly && this.inlineEditingId === comment.id
     const resolved = comment.resolved === true
     const highlight = comment.kind === 'highlight'
     const byline = writerByline(comment)
@@ -551,7 +581,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                 ></textarea>
                 <div class="comment-edit-hint">${formatShortcutLabel('Mod+Enter')} to save, Escape to cancel</div>
               `
-            : html`
+            : this.readOnly
+              ? comment.text ? html`<div class="comment-text fixed">${comment.text}</div>` : nothing
+              : html`
                 <div
                   class="comment-text ${comment.text ? '' : 'placeholder'}"
                   @click=${(event: Event) => this.startInlineEdit(comment, event)}
@@ -559,7 +591,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                   ${comment.text || (highlight ? t('Add a note…') : '(Click to add comment...)')}
                 </div>
               `}
-          ${editing
+          ${editing || (this.readOnly && !this.crossView)
             ? nothing
             : html`
                 <div class="comment-actions">
@@ -569,7 +601,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     title=${this.crossView === 'original' ? t('Show it in the original') : t('Show it in the text')}
                     @click=${(event: Event) => this.crossComment(comment, event)}
                   >${this.crossView === 'original' ? t('Show in original') : t('Show in text')}</button>` : nothing}
-                  <button
+                  ${this.readOnly ? nothing : html`<button
                     type="button"
                     class="comment-action-btn resolve"
                     title=${resolved ? 'Reopen' : 'Resolve'}
@@ -586,7 +618,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     @click=${(event: Event) => this.deleteComment(comment, event)}
                   >
                     ${icon('trash', { size: 12 })}
-                  </button>
+                  </button>`}
                 </div>
               `}
         </article>
@@ -599,7 +631,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     const unresolvedCount = ordered.filter((comment) => !comment.resolved).length
     const body =
       ordered.length === 0
-        ? this.renderEmpty()
+        ? this.loading ? html`<div class="empty-state" role="status">${t('Loading…')}</div>` : this.renderEmpty()
         : html`<ol class="comments-list">
             ${repeat(ordered, (comment) => comment.id, (comment) => this.renderComment(comment))}
           </ol>`

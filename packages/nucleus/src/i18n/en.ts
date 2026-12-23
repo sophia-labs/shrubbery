@@ -1175,6 +1175,7 @@ export const en = {
   'Open a document in the editor to visualize its structure.': 'Open a document in the editor to visualize its structure.',
   'Open a document in this pane': 'Open a document in this pane',
   'Open a document to inspect its semantic connections.': 'Open a document to inspect its semantic connections.',
+  'Open a document to see its comments.': 'Open a document to see its comments.',
   'Open a document to see its outline.': 'Open a document to see its outline.',
   'Open a document to see its wires.': 'Open a document to see its wires.',
   'Open a live cell document to rate salience.': 'Open a live cell document to rate salience.',
