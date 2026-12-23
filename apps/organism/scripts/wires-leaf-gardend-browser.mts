@@ -154,11 +154,17 @@ const steps: [string, () => Promise<void>][] = [
     const app = await appWith()
     const { page } = app
     await comes(() => listed(page), YEARS, 'the wires to begin with')
+    // The complete local copy of the graph has come, and nothing more is on its way.
+    await page.waitForTimeout(4_000)
+    let pulls = 0
+    page.on('request', (request) => { if (request.postData()?.includes('source_pull')) pulls += 1 })
     await wire('w-elsewhere', 'questions', 'year')
     await comes(() => listed(page), [...YEARS.slice(0, 6), 'w-elsewhere', ...YEARS.slice(6)], 'with a wire made elsewhere')
     await comes(() => count(page), 7, 'the number on the tab')
     await call('delete', { type: 'wires', wireId: 'w-elsewhere' })
     await comes(() => listed(page), YEARS, 'after it was deleted elsewhere')
+    await page.waitForTimeout(2_500)
+    equal(pulls, 0, 'times the whole graph was pulled for it')
     await done(app)
   }],
 
@@ -255,7 +261,7 @@ const steps: [string, () => Promise<void>][] = [
       const host = document.querySelector('sh-editor-host')!
       const nodes = () => [document.querySelector('sh-chat-host'), document.querySelector('sh-chat-host')?.shadowRoot?.firstElementChild ?? null, document.querySelector('sh-editor-host'), host.shadowRoot!.querySelector('.editor-mount [contenteditable="true"]')]
       const held = nodes()
-      Object.assign(window, { __same: () => nodes().map((node, at) => node === held[at]), __gone: 0 })
+      Object.assign(window, { __same: () => nodes().map((node, at) => node !== null && node === held[at]), __gone: 0 })
       new MutationObserver((records) => {
         for (const { removedNodes } of records) for (const node of removedNodes) {
           if (node instanceof Element && (node.matches('sh-chat-host, sh-editor-host') || node.querySelector('sh-chat-host, sh-editor-host'))) (window as unknown as { __gone: number }).__gone += 1
