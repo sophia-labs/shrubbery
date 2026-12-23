@@ -36,6 +36,15 @@ export {
 } from './graph-index.js'
 
 export {
+  type DocumentWires,
+  type DocumentWiresLease,
+  type DocumentWiresOptions,
+  type DocumentWiresService,
+  createDocumentWires,
+  wireContextOf,
+} from './document-wires.js'
+
+export {
   type WikiLinkSearchService,
   type WikiLinkSearchScope,
   type WikiLinkSuggestionItem,
