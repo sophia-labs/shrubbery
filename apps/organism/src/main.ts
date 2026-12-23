@@ -266,10 +266,6 @@ import {
   withSalienceScore,
   rollbackSalienceScore,
   type WorkspaceComment,
-  type WorkspaceCommentDetail,
-  type WorkspaceCommentEditDetail,
-  type WorkspaceCommentHoverDetail,
-  type WorkspaceCommentResolveDetail,
   type WorkspaceInspectorActionDetail,
   type WorkspaceInspectorRelationOpenDetail,
   type WorkspaceHomeDocument,
@@ -450,6 +446,7 @@ import {
 import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/doc-history-restore.js'
 import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
 import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
+import type { DocCommentsResourceOptions } from '@shrubbery/runtime/layout/faces/doc-comments-face'
 import type { DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
 import { createDocumentWires, type DocumentWires } from '@shrubbery/runtime/editor-services/document-wires'
 import { documentIsReadOnly } from './cell/document-access.js'
@@ -620,9 +617,9 @@ import {
   zoteroKeyFromArtifactId,
 } from './cell/zotero-source.js'
 import {
-  createDocumentCommentsSource,
+  createDocumentComments,
   type DocumentCommentData,
-  type DocumentCommentsSource,
+  type DocumentComments,
 } from '@shrubbery/runtime/editor-services/document-comments'
 import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from './cell/reader/reader-model.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
@@ -1595,15 +1592,12 @@ async function recoverMobileFileOperation(detail: {
 let currentDailyNotes: DailyNoteDocument[] = []
 let currentDailyNotePopover: DailyNotePopoverState | null = null
 let latestDailyNotesRequest = 0
-let currentHoveredCommentId: string | null = null
-let currentCommentsSource: DocumentCommentsSource | null = null
-let stopCommentsSubscription: (() => void) | null = null
 let currentInspectorSelection: SelectedObject | null = null
 
 // ── Semantic edge overlay, slice 1 — selection bus + per-face select emitters ──
-// The three Tier-A couplings (comments→inspector drivesSelection, graph→editor
-// reveals, comments→editor reveals) are lifted out of the imperative handlers
-// below and installed by the edge-interpreter from `config.edges`. The bus is
+// The Tier-A coupling graph→editor (reveals) is lifted out of the imperative
+// handlers below and installed by the edge-interpreter from `config.edges`. The
+// Comments leaf publishes and navigates for itself. The bus is
 // the single reactive selection hub; `inspector.reflect` is ONE ADDITIONAL
 // writer of `currentInspectorSelection` (the ~16 other writers stay). Seeded
 // with the current inspector selection so the `currentInspectorSelection ??
@@ -1634,7 +1628,6 @@ function createFaceSelectEmitter<T>(): FaceSelectEmitter<T> {
     },
   }
 }
-const commentSelectEmitter = createFaceSelectEmitter<WorkspaceCommentDetail>()
 const graphSelectEmitter = createFaceSelectEmitter<GraphPanelNodeSelectDetail>()
 // Slice-2 OPEN emitters — distinct from the SELECT emitters above. A face's open
 // event (graph node-OPEN, sidebar doc-open) is a separate gesture from its select
@@ -3400,9 +3393,17 @@ function setRightPanel(panel: RightPanelMode, origin: string): void {
   ok(`${origin} → rightPanel=${describeRightPanel()}`)
 }
 
+/** What is held of the open document's comments: the count, the marks, the inspector and the Reader. */
+let openComments: { readonly comments: DocumentComments; release(): void } | null = null
+
 function currentDocumentComments(): readonly WorkspaceComment[] {
-  const comments = currentCommentsSource?.get() ?? []
-  const places = openDocId ? readerPlaces.get(`${currentGraphId}:${openDocId}`) : undefined
+  if (!openComments) return []
+  const { graphId, documentId, list } = openComments.comments
+  return placeComments(graphId, documentId, list)
+}
+
+function placeComments(graphId: string, documentId: string, comments: readonly WorkspaceComment[]): readonly WorkspaceComment[] {
+  const places = readerPlaces.get(`${graphId}:${documentId}`)
   if (!places && !comments.some(comment => comment.anchor?.page)) return comments
   // Where each sits in the original (as the Reader placed it, else as it was made), in the original's reading order.
   return comments.map(comment => {
@@ -3428,7 +3429,11 @@ let revealInOriginal: string | null = null
 function showCommentInText(id: string): void {
   const host = activeEditorHostElement()
   if (host?.originalFileView?.active) hostEl.dispatchEvent(new CustomEvent('mn-editor-original-view-toggle', { bubbles: true, composed: true, detail: {} }))
-  // The text view mounts on a later render (a long book takes a while): the mark is scrolled to and lit once it is there.
+  goToCommentMark(id)
+}
+
+/** The text can mount on a later render (a long book takes a while): the mark is scrolled to and lit once it is there. */
+function goToCommentMark(id: string): void {
   let tries = 0
   const attempt = (): void => {
     if (currentLiveEditor()?.setActiveComment(id, { scroll: true }) || ++tries > 50) return
@@ -3450,7 +3455,7 @@ function showCommentInOriginal(id: string): void {
 /** How the document's Reader-made highlights and notes look in its text: their colours. */
 function currentCommentPaint(): ReadonlyMap<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }> | null {
   const paint = new Map<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }>()
-  for (const comment of currentCommentsSource?.get() ?? []) {
+  for (const comment of openComments?.comments.list ?? []) {
     if (comment.resolved || !comment.color || (comment.kind !== 'highlight' && !comment.madeInReader)) continue
     paint.set(comment.id, { kind: comment.kind === 'highlight' ? 'highlight' : 'comment', color: comment.color })
   }
@@ -3786,35 +3791,62 @@ function ensureCommentsPanelVisible(): void {
   transitionRightPanel('comments')
 }
 
-function installCommentsSource(provider: ProviderHandle): void {
-  teardownCommentsSource()
-  currentCommentsSource = createDocumentCommentsSource(provider.doc, { viewerIds: viewerPrincipals })
-  stopCommentsSubscription = currentCommentsSource.subscribe((comments) => {
-    if (currentHoveredCommentId && !comments.some((comment) => comment.id === currentHoveredCommentId)) {
-      currentHoveredCommentId = null
-      currentLiveEditor()?.setActiveComment(null)
-    }
-    rerenderCurrentSource()
-  })
+function dropComments(): void {
+  openComments?.release()
+  openComments = null
 }
 
-function teardownCommentsSource(): void {
-  stopCommentsSubscription?.()
-  stopCommentsSubscription = null
-  currentCommentsSource?.destroy()
-  currentCommentsSource = null
-  currentHoveredCommentId = null
+function takeComments(contract: CellContractOfStore, graphId: string, documentId: string): void {
+  dropComments()
+  const { comments, release } = docCommentsLeafServices(contract).comments.acquire(graphId, documentId)
+  let { list, pointed } = comments
+  const stop = comments.subscribe(() => {
+    if (comments.list === list && comments.pointed === pointed) return
+    if (comments.pointed !== pointed) currentLiveEditor()?.setActiveComment(comments.pointed, { scroll: false })
+    ;({ list, pointed } = comments)
+    rerenderCurrentSource()
+  })
+  openComments = { comments, release() { stop(); release() } }
+}
+
+/** A comment of the open document, chosen: the inspector shows it, and its passage is lit and brought into view. */
+function chooseComment(commentId: string): void {
+  const comments = openComments?.comments
+  if (!comments) return
+  const blockId = comments.list.find(({ id }) => id === commentId)?.blockId
+  comments.point(commentId)
+  setInspectorSelection({
+    kind: 'comment', graphId: comments.graphId, documentId: comments.documentId, commentId, ...(blockId ? { blockId } : {}),
+  })
+  currentLiveEditor()?.setActiveComment(commentId, { scroll: true })
+  rerenderCurrentSource()
+}
+
+/** Go to a comment of the open document, in the view of it that is showing. */
+function goToComment(commentId: string): void {
+  if (!activeEditorHostElement()?.originalFileView?.active) {
+    chooseComment(commentId)
+    return
+  }
+  document.dispatchEvent(new CustomEvent('reader-reveal', { detail: { id: commentId } }))
+  openComments?.comments.point(commentId)
+}
+
+/** A person has deleted a comment, in the panel or in the inspector. */
+function commentDeleted(graphId: string, documentId: string, commentId: string, marked: boolean): void {
+  if (currentInspectorSelection?.kind === 'comment' && currentInspectorSelection.commentId === commentId) {
+    setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
+  }
+  if (marked && graphId === currentGraphId && documentId === openDocId) activeEditorHostElement()?.focusEditor()
 }
 
 function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undefined): void {
   const commentId = detail?.commentId?.trim()
-  if (!detail || !commentId) return
-  const source = currentCommentsSource
-  if (!source) return
+  const comments = openComments?.comments
+  if (!detail || !commentId || !comments) return
   const now = Date.now()
-  const existing = source.commentsMap().get(commentId)
-  const author = localCommentAuthor()
-  const next: DocumentCommentData = existing
+  const existing = comments.entry(commentId)
+  comments.set(commentId, existing
     ? {
         ...existing,
         quotedText: detail.selectedText || existing.quotedText,
@@ -3822,26 +3854,18 @@ function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undef
         updatedAt: now,
       }
     : {
-        ...author,
+        ...localCommentAuthor(),
         text: '',
         quotedText: detail.selectedText,
         createdAt: now,
         updatedAt: now,
         resolved: false,
         documentPosition: detail.from,
-      }
-  currentHoveredCommentId = commentId
-  setInspectorSelection(openDocId
-    ? {
-        kind: 'comment',
-        graphId: currentGraphId,
-        documentId: openDocId,
-        commentId,
-      }
-    : currentInspectorSelection)
-  currentLiveEditor()?.setActiveComment(commentId, { scroll: false })
+      })
+  comments.point(commentId)
+  setInspectorSelection({ kind: 'comment', graphId: comments.graphId, documentId: comments.documentId, commentId })
   ensureCommentsPanelVisible()
-  source.set(commentId, next)
+  rerenderCurrentSource()
   ok(`comment added → rightPanel=${describeRightPanel()}`)
 }
 
@@ -3866,7 +3890,7 @@ function askSophiaAboutReader(detail: ReaderAskDetail | undefined): void {
 }
 
 function handleReaderAnnotate(detail: ReaderAnnotateDetail | undefined): void {
-  const source = currentCommentsSource
+  const source = openComments?.comments
   const documentId = openDocId
   if (!detail || !source || !documentId) return
   const commentId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -3922,7 +3946,7 @@ const readerCommentsPlaced = new Set<string>()
 function placeUnmarkedReaderComments(): void {
   const documentId = openDocId
   if (!documentId || !store) return
-  const unmarked = (currentCommentsSource?.get() ?? []).filter(comment =>
+  const unmarked = (openComments?.comments.list ?? []).filter(comment =>
     comment.madeInReader && !comment.blockId && !comment.resolved && comment.quotedText && !readerCommentsPlaced.has(comment.id))
   if (!unmarked.length) return
   for (const comment of unmarked) readerCommentsPlaced.add(comment.id)
@@ -3937,79 +3961,16 @@ function placeUnmarkedReaderComments(): void {
 }
 
 function handleReaderAnnotationChange(detail: ReaderAnnotationChangeDetail | undefined): void {
-  const source = currentCommentsSource
-  if (!detail || !source) return
-  if (detail.action === 'recolor' && detail.color) source.update(detail.id, { color: detail.color, updatedAt: Date.now() })
-  else if (detail.action === 'edit' && typeof detail.text === 'string') source.update(detail.id, { text: detail.text, updatedAt: Date.now() })
-  else if (detail.action === 'delete') {
-    currentLiveEditor()?.removeComment(detail.id)
-    source.delete(detail.id)
-  }
-}
-
-function handleCommentSelect(detail: WorkspaceCommentDetail): void {
-  // The original is showing: the Reader shows the comment where it sits there.
-  if (activeEditorHostElement()?.originalFileView?.active) {
-    document.dispatchEvent(new CustomEvent('reader-reveal', { detail: { id: detail.id } }))
-    currentHoveredCommentId = detail.id
-    rerenderCurrentSource()
-    return
-  }
-  currentHoveredCommentId = detail.id
-  // The inspector stamp (comments→inspector drivesSelection) AND the editor
-  // scroll (comments→editor reveals) are now installed by the edge-interpreter:
-  // pushing the detail fires commentToSelected → bus publish → inspector.reflect
-  // (writes currentInspectorSelection + rerenders) and → editor.reveal
-  // (setActiveComment(id,{scroll:true})). Net effect is identical for every
-  // REACHABLE state — a comment can only be picked with an open document, and
-  // in that state the old inline stamp and this bus round-trip produce the same
-  // inspector selection + editor scroll. (The one divergent branch — no open
-  // document, where the old code left currentInspectorSelection untouched and the
-  // bus would publish null — is unreachable: there is no comment to select.)
-  commentSelectEmitter.emit(detail)
-}
-
-function handleCommentHover(detail: WorkspaceCommentHoverDetail): void {
-  const nextId = detail.id
-  if (currentHoveredCommentId === nextId) return
-  currentHoveredCommentId = nextId
-  currentLiveEditor()?.setActiveComment(nextId, { scroll: false })
-  rerenderCurrentSource()
-}
-
-function handleCommentEdit(detail: WorkspaceCommentEditDetail): void {
-  // A highlight given words becomes a note on its passage (keeping its colour), as on Kindle.
-  const becomesNote = detail.comment.kind === 'highlight' && detail.text.trim().length > 0
-  currentCommentsSource?.update(detail.id, { text: detail.text, updatedAt: Date.now(), ...(becomesNote ? { kind: 'comment' as const } : {}) })
-}
-
-function handleCommentResolve(detail: WorkspaceCommentResolveDetail): void {
-  currentCommentsSource?.update(detail.id, { resolved: detail.resolved, updatedAt: Date.now() })
-}
-
-function handleCommentDelete(detail: WorkspaceCommentDetail): void {
-  currentLiveEditor()?.removeComment(detail.id)
-  if (currentHoveredCommentId === detail.id) currentHoveredCommentId = null
-  if (currentInspectorSelection?.kind === 'comment' && currentInspectorSelection.commentId === detail.id) {
-    setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
-  }
-  currentCommentsSource?.delete(detail.id)
+  const comments = openComments?.comments
+  if (!detail || !comments) return
+  if (detail.action === 'recolor' && detail.color) comments.update(detail.id, { color: detail.color })
+  else if (detail.action === 'edit' && typeof detail.text === 'string') comments.update(detail.id, { text: detail.text })
+  else if (detail.action === 'delete') comments.remove(detail.id)
 }
 
 function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetail): void {
   if (detail.groupKey === 'comments') {
-    const comment = currentDocumentComments().find((item) => item.id === detail.id)
-    if (!comment || !openDocId) return
-    currentHoveredCommentId = detail.id
-    setInspectorSelection({
-      kind: 'comment',
-      graphId: currentGraphId,
-      documentId: openDocId,
-      commentId: detail.id,
-      ...(comment.blockId ? { blockId: comment.blockId } : {}),
-    })
-    currentLiveEditor()?.setActiveComment(detail.id, { scroll: true })
-    rerenderCurrentSource()
+    if (openComments?.comments.list.some(({ id }) => id === detail.id)) chooseComment(detail.id)
     return
   }
   if (detail.groupKey === 'linked-from') {
@@ -4046,12 +4007,14 @@ function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetai
 function handleInspectorAction(detail: WorkspaceInspectorActionDetail): void {
   const selection = currentInspectorSelection
   if (!selection || selection.kind !== 'comment') return
-  const comment = currentDocumentComments().find((item) => item.id === selection.commentId)
-  if (!comment) return
+  const comments = openComments?.comments
+  const comment = comments?.list.find(({ id }) => id === selection.commentId)
+  if (!comments || !comment) return
   if (detail.id === 'comment.resolve') {
-    handleCommentResolve({ id: comment.id, comment, resolved: !comment.resolved })
+    comments.resolve(comment.id, !comment.resolved)
   } else if (detail.id === 'comment.delete') {
-    handleCommentDelete({ id: comment.id, comment })
+    const { marked } = comments.remove(comment.id)
+    commentDeleted(comments.graphId, comments.documentId, comment.id, marked)
   }
 }
 
@@ -4117,7 +4080,6 @@ function resetOpenDocument(): void {
   setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  currentHoveredCommentId = null
   dropWires()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
@@ -4835,6 +4797,43 @@ function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOp
   return docWiresLeafOf.services
 }
 
+let docCommentsLeafOf: { readonly contract: CellContractOfStore; readonly services: DocCommentsResourceOptions } | null = null
+const commentsPageListeners = new Set<() => void>()
+
+/** What the Comments leaf reads through, and this page with it. One object for each contract, like the ones above. */
+function docCommentsLeafServices(contract: CellContractOfStore): DocCommentsResourceOptions {
+  if (docCommentsLeafOf?.contract !== contract) {
+    docCommentsLeafOf = {
+      contract,
+      services: {
+        comments: createDocumentComments({
+          pool: leafRooms(contract),
+          viewerIds: viewerPrincipals,
+          // A tool can leave a comment on a board, and the page has never shown one.
+          hasText: (_graphId, documentId) => openBoardForPanels()?.documentId !== documentId,
+        }),
+        graphIndexes,
+        // An imported document is kept from changes in its text only: it is commented on like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
+        page: {
+          place: placeComments,
+          otherView: (graphId, documentId) => graphId === currentGraphId && documentId === openDocId ? commentsCrossView() : null,
+          showInOtherView: ({ id, to }) => {
+            if (to === 'text') showCommentInText(id)
+            else showCommentInOriginal(id)
+          },
+          deleted: commentDeleted,
+          subscribe(listener) {
+            commentsPageListeners.add(listener)
+            return () => { commentsPageListeners.delete(listener) }
+          },
+        },
+      },
+    }
+  }
+  return docCommentsLeafOf.services
+}
+
 /** The leaves docked beside the document and under the right panel. They last as long as the page, and are not saved. */
 let companions: Pick<WorkspaceCompanionsOptions, CompanionSlot | 'shares'> = {}
 
@@ -5257,7 +5256,6 @@ function closeOpenDocumentSurface(documentId: string): void {
   if (cellDocId.value.trim() === documentId) cellDocId.value = ''
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  currentHoveredCommentId = null
   setInspectorSelection(null)
   dropWires()
   clearDocHistoryState()
@@ -8627,7 +8625,7 @@ function teardownActiveEditorIntegration(): void {
     editorClaim = null
     return
   }
-  teardownCommentsSource()
+  dropComments()
   activeEditorIntegration.wireModeLifecycle.uninstall()
   activeEditorIntegration.uninstallGlue()
   activeEditorIntegration.unbindShellFeatures()
@@ -8647,7 +8645,7 @@ function installActiveEditorIntegration(claim: EditorClaim | null): void {
   teardownActiveEditorIntegration()
   editorClaim = claim
   const unbindShellFeatures = shellFeatureHost.bindProvider(claim.provider, currentShellContext())
-  installCommentsSource(claim.provider)
+  takeComments(store!.contract, claim.graphId, claim.documentId)
   const uninstallGlue = installWikiLinkPickerGlue({
     getEditor: (): PickerEditorHandle | null => editorHostElementForPane(claim.paneId)?.liveEditor ?? null,
     getAnchorRect: () =>
@@ -9629,26 +9627,6 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
 // SelectedObject that BOTH the inspector reflect and the editor reveal can read.
 
 /**
- * comments face normalizer. Mirrors the exact stamp handleCommentSelect used to
- * write: a `SelectedComment` only when a text document is open, else null. It
- * carries `blockId` when the comment is block-anchored so the reveal can
- * disambiguate. When null, the drivesSelection publish is null (the
- * inspector reflects a cleared selection) — matching the guarded stamp for every
- * reachable state (a comment can only be picked while its document is open).
- */
-function commentToSelected(raw: WorkspaceCommentDetail): SelectedObject | null {
-  const documentId = activeTextDocumentId()
-  if (!documentId) return null
-  return {
-    kind: 'comment',
-    graphId: currentGraphId,
-    documentId,
-    commentId: raw.id,
-    ...(raw.comment.blockId ? { blockId: raw.comment.blockId } : {}),
-  }
-}
-
-/**
  * graph face normalizer. Reads `node.blockId`/`node.kind` (NEVER `node.id`, a
  * local join-key): a portal or block-less node is unrevealable, so it returns
  * null — exactly the `if (!blockId || kind === 'portal') return` guard
@@ -9682,12 +9660,8 @@ const EDGE_FACES: Record<string, FacePort> = {
       rerenderCurrentSource()
     },
   },
-  // Tier-A push source: the comments panel's select event, replayed through a
-  // real emitter, normalized to a SelectedComment.
-  'face:comments': {
-    onSelect: (cb) => commentSelectEmitter.subscribe(cb),
-    normalize: (raw) => commentToSelected(raw as WorkspaceCommentDetail),
-  },
+  // A leaf: it publishes what is chosen in it, and asks the page to go there. Its edges name no port of the page's.
+  'face:comments': {},
   // Tier-A push source with TWO predicates off two events: node-SELECT →
   // SelectedBlock (reveals), and node-OPEN → NavResource (navigatesTo). The two
   // emitters are distinct at the panel, so a select never navigates and an open
@@ -10470,7 +10444,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
     shell: shellServices,
-    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract) } : {}),
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract) } : {}),
     ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
       ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
       : {}),
@@ -10607,17 +10581,8 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(dailyNotes ? { dailyNotes } : {}),
     ...(home ? { home } : {}),
     ...(mobileHome ? { mobileHome } : {}),
-    comments: {
-      comments: currentDocumentComments(),
-      hoveredCommentId: currentHoveredCommentId,
-      onSelect: handleCommentSelect,
-      onHover: handleCommentHover,
-      onEdit: handleCommentEdit,
-      onResolve: handleCommentResolve,
-      onDelete: handleCommentDelete,
-      crossView: commentsCrossView(),
-      onCross: detail => { if (detail.to === 'text') showCommentInText(detail.id); else showCommentInOriginal(detail.id) },
-    },
+    // For the count on the tab. The view itself is the Comments leaf.
+    comments: { comments: currentDocumentComments() },
     inspector: {
       info: filesShellNow?.infoOpen ? {
         model: filesShellNow.infoModel(),
@@ -10870,6 +10835,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   clearCellErrorPanel(hostEl)
   applyOpenDocumentAccess(paneEditorHosts, workspaceSnapshot.editorDocumentAccess ?? null)
   renderWorkspace(config, { container: hostEl, ...workspaceSnapshot, editorCommentPaint: currentCommentPaint(), surface: true })
+  for (const listener of [...commentsPageListeners]) listener()
   // Install the config's selection edges over the real faces + bus, right after
   // the render host builds the panes. Idempotent on reload (disposer runs first).
   installSelectionEdges(config)
@@ -11960,7 +11926,7 @@ function startCellMode(): void {
     currentPinnedWireBlocks = []
     currentPinnedWireBlockContexts = new Map()
     currentPinnedWireNodeContexts = new Map()
-    teardownCommentsSource()
+    dropComments()
     setInspectorSelection(null)
     dropWires()
     currentWireRadialContexts = new Map()
@@ -12198,7 +12164,6 @@ function activateDocumentSurface(
     documentId: docId,
   })
   currentSidebarSelectedId = null
-  currentHoveredCommentId = null
   setInspectorSelection(activeDocumentSelection(currentGraphId, docId))
   currentBlockFocusRequest = focusRequest
   dropWires()
@@ -12374,11 +12339,21 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
     else return navigationRefused('unsupported')
     return navigationOpened()
   }
+  if (at?.commentId && !placement && target.graphId === currentGraphId && openDocId === documentId) {
+    goToComment(at.commentId)
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
   await arrive(() => openDocumentFromShell(
     { graphId: target.graphId, documentId, ...(at?.blockId ? { blockId: at.blockId } : {}) },
     centerPaneTargetOf(placement),
   ))
-  if (openDocId === documentId) return navigationOpened(centerPanesController.state.activePaneId)
+  if (openDocId === documentId) {
+    if (at?.commentId) {
+      goToComment(at.commentId)
+      if (!activeEditorHostElement()?.originalFileView?.active) goToCommentMark(at.commentId)
+    }
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
   const shown = activeSurfaceDocumentId() === documentId || currentZoteroSourceSurface?.artifactId === documentId
   return shown ? navigationOpened() : navigationRefused('not-connected')
 }
@@ -12775,7 +12750,7 @@ function stopCellMode(): void {
   setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  teardownCommentsSource()
+  dropComments()
   setInspectorSelection(null)
   currentPinnedWireDocs = []
   currentPinnedWireNodes = []
