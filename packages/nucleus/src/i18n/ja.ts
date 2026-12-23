@@ -156,6 +156,7 @@ export const ja = {
   'Restore older': '古い方を復元',
   'Restore the selected version': '選択したバージョンを復元',
   'The document as it is': '現在のドキュメント',
+  'The document changed after you opened its history, and it could not be read again. Refresh before you restore.': '履歴を開いた後にドキュメントが変更されましたが、読み直せませんでした。更新してから復元してください。',
   'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.': '履歴を開いた後にドキュメントが変更されました。比較は現在の内容に更新されています。確認してから復元してください。',
   'There is no such graph here, or you may not open it.': 'そのグラフはここにないか、開く権限がありません。',
   'These two versions have the same text.': 'この2つのバージョンの本文は同じです。',

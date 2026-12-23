@@ -15,7 +15,7 @@ export interface ExactRestoreRequest {
   readonly graphId: string
   readonly documentId: string
   readonly snapshotId: string
-  /** The note's revision when its history was opened; a note changed since is refused, not overwritten. */
+  /** The revision the person last saw; a note changed since is refused, not overwritten. Null checks nothing. */
   readonly expectedRevision: number | null
 }
 
@@ -41,9 +41,15 @@ export function toolRecord(raw: unknown): Record<string, unknown> {
 }
 
 export class NoteChangedSinceHistoryOpened extends Error {
-  constructor(readonly expected: number, readonly actual: number) {
-    super(`This note changed since its history was opened (revision ${expected}, now ${actual}). Open the history again to restore.`)
+  constructor(readonly expected: number, readonly actual: number | null) {
+    super(`This note changed since its history was opened (revision ${expected}, now ${actual ?? 'unknown'}). Open the history again to restore.`)
   }
+}
+
+/** The engine's own refusal of a write against a revision that is no longer the stored one. */
+function changedSince(error: unknown): NoteChangedSinceHistoryOpened | null {
+  const conflict = /revision conflict: expected (\d+), actual (\d+)/.exec(error instanceof Error ? error.message : '')
+  return conflict && new NoteChangedSinceHistoryOpened(Number(conflict[1]), Number(conflict[2]))
 }
 
 /**
@@ -60,29 +66,23 @@ export async function restoreSnapshotExactly(
   if (xml === null) return 'unavailable'
 
   const now = toolRecord(await caller.callTool('read_document', { graphId, documentId, format: 'markdown' }))
-  let revision = typeof now.revision === 'number' ? now.revision : null
-  if (request.expectedRevision !== null && revision !== null && revision !== request.expectedRevision) {
+  const revision = typeof now.revision === 'number' ? now.revision : null
+  if (request.expectedRevision !== null && revision !== request.expectedRevision) {
     throw new NoteChangedSinceHistoryOpened(request.expectedRevision, revision)
   }
-  // An XML write onto a note whose only content is an empty block leaves that empty block above the restored
-  // ones (an engine wrinkle the command line works around the same way): clear an empty note's blocks first.
-  const blockCount = typeof now.blockCount === 'number' ? now.blockCount : 0
-  if (String(now.content ?? '').trim() === '' && blockCount > 0) {
-    const ids = toolRecord(await caller.callTool('read_document', { graphId, documentId, format: 'ids_only' }))
-    const blockIds = Array.isArray(ids.blockIds) ? ids.blockIds.filter((id): id is string => typeof id === 'string') : []
-    if (blockIds.length > 0) {
-      await caller.callTool('delete_blocks', { graphId, documentId, blockIds })
-      const after = toolRecord(await caller.callTool('read_document', { graphId, documentId, format: 'markdown' }))
-      revision = typeof after.revision === 'number' ? after.revision : null
-    }
+  // One write and nothing before it, so that the engine's check of the revision covers all that changes. Text typed
+  // into the note and not yet stored has no revision; the engine keeps it beside what this write brings.
+  try {
+    await caller.callTool('write_document', {
+      graphId,
+      documentId,
+      content: xml,
+      format: 'xml',
+      awaitDurable: true,
+      ...(revision !== null ? { expectedRevision: revision } : {}),
+    })
+  } catch (error) {
+    throw changedSince(error) ?? error
   }
-  await caller.callTool('write_document', {
-    graphId,
-    documentId,
-    content: xml,
-    format: 'xml',
-    awaitDurable: true,
-    ...(revision !== null ? { expectedRevision: revision } : {}),
-  })
   return 'xml'
 }

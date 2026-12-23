@@ -36,7 +36,8 @@ export interface DocumentHistoryService {
     readonly graphId: string
     readonly documentId: string
     readonly snapshotId: string
-    readonly expectedRevision: number | null
+    /** The revision of the document the person last saw. */
+    readonly expectedRevision: number
   }): Promise<'restored' | 'unavailable'>
   html(graphId: string, documentId: string, snapshotId: string): Promise<string>
 }

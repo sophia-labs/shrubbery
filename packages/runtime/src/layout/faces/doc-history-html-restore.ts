@@ -14,7 +14,13 @@ const READY_WITHIN_MS = 15_000
 export async function restoreHtmlThroughEditor(
   parent: HTMLElement,
   room: EditorRoomLease,
-  { graphId, documentId, html }: { readonly graphId: string; readonly documentId: string; readonly html: string },
+  { graphId, documentId, html, mayWrite }: {
+    readonly graphId: string
+    readonly documentId: string
+    readonly html: string
+    /** Asked last, because the editor can take long to become ready. False: write nothing. */
+    readonly mayWrite: () => Promise<boolean>
+  },
 ): Promise<void> {
   const state: EditorHostState = {
     ...NULL_EDITOR_HOST_STATE,
@@ -41,7 +47,8 @@ export async function restoreHtmlThroughEditor(
       if (Date.now() > deadline) throw new Error('The editor that restores this older version did not become ready.')
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
-    if (!editor.liveEditor.restoreHtml(html)) throw new Error('The editor refused the content of this older version.')
+    if (!await mayWrite()) return
+    if (!editor.liveEditor?.restoreHtml(html)) throw new Error('The editor refused the content of this older version.')
   } finally {
     editor.remove()
   }

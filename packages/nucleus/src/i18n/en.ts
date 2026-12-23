@@ -154,6 +154,7 @@ export const en = {
   'Restore older': 'Restore older',
   'Restore the selected version': 'Restore the selected version',
   'The document as it is': 'The document as it is',
+  'The document changed after you opened its history, and it could not be read again. Refresh before you restore.': 'The document changed after you opened its history, and it could not be read again. Refresh before you restore.',
   'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.': 'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.',
   'There is no such graph here, or you may not open it.': 'There is no such graph here, or you may not open it.',
   'These two versions have the same text.': 'These two versions have the same text.',

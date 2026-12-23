@@ -3,6 +3,8 @@
  * real gardend. The states are those of leaf-scenes.mts.
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism test:leaf-gardend     (SHRUBBERY_BROWSER_ENGINE=webkit)
  */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { chromium, webkit, type Page } from 'playwright'
 import WebSocket from 'ws'
 import type * as Y from 'yjs'
@@ -147,7 +149,6 @@ const steps: [string, () => Promise<void>][] = [
   }],
 
   ['a version with no stored document goes back through an editor', async () => {
-    // Today's engine stores a document for every version, so the leaf's own way here cannot be walked.
     const { page, errors } = await openScene(browser, server.origin, { ...scene('history'), act: undefined })
     const sources = new URL('../../../packages/runtime/src/', import.meta.url).pathname
     await page.evaluate(`(async () => {
@@ -157,13 +158,64 @@ const steps: [string, () => Promise<void>][] = [
         import('/src/cell/loopback-crdt-backend.ts'),
       ])
       const room = await new EditorRoomPool(new LoopbackCrdtBackend({ mcpUrl: '/cell/mcp' })).acquire({ kind: 'doc', graphId: '${GRAPH}', docId: 'questions' }, 'test')
-      await restoreHtmlThroughEditor(document.body, room, { graphId: '${GRAPH}', documentId: 'questions', html: '<p>Asked first.</p><ul><li><p>And then this.</p></li></ul>' })
+      await restoreHtmlThroughEditor(document.body, room, { graphId: '${GRAPH}', documentId: 'questions', html: '<p>Asked first.</p><ul><li><p>And then this.</p></li></ul>', mayWrite: async () => true })
       window.__room = room
     })()`)
     for (let attempt = 0; ; attempt += 1) {
       const { text } = await cellHistory(server).text(GRAPH, 'questions', 'live')
       if (/Asked first\.[\s\S]*And then this\./.test(text) && !/pannes/.test(text)) break
       assert(attempt < 50, `the document was not replaced: ${text}`)
+      await page.waitForTimeout(200)
+    }
+    equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
+  ['through the editor too, a write that came while it was loading is not overwritten', async () => {
+    // A version as an old engine kept it: its file, without the stored document.
+    const documentId = 'aged'
+    await server.mcp.toolsCall('create_document', { graphId: GRAPH, documentId, title: 'Aged' })
+    await writeDocument(server.mcp, documentId, 'As it was long ago.')
+    const history = cellHistory(server)
+    const [version] = (await history.list(GRAPH, documentId, 1)).snapshots
+    const file = join(server.cell.profileDir, 'graphs', GRAPH, 'documents', documentId, 'history', 'snapshots', `${version!.id}.json`)
+    const { tiptapXml, ...aged } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    assert(tiptapXml, 'the version had a stored document')
+    writeFileSync(file, JSON.stringify(aged))
+    await writeDocument(server.mcp, documentId, 'As it is.')
+
+    const { page, errors } = await openScene(browser, server.origin, { ...scene('history'), url: scene('history').url.replace('=year', `=${documentId}`), act: undefined })
+    await page.evaluate((olderId) => document.querySelector('mn-doc-history-panel')!.dispatchEvent(
+      new CustomEvent('mn-doc-history-cursor-change', { detail: { olderId, newerId: 'live', focusedSide: 'older' } }),
+    ), version!.id)
+    await panel(page).getByText('As it was long ago.').first().waitFor()
+    const confirm = async (): Promise<void> => {
+      await page.evaluate(() => void window.__leaf!.run('history.restore'))
+      await page.locator('mn-confirmation-dialog').getByRole('button', { name: /restore/i }).click()
+    }
+    const live = async (): Promise<string> => (await history.text(GRAPH, documentId, 'live')).text
+
+    // The page's timers stop once the editor is there, so it cannot become ready before the write below has landed.
+    await page.evaluate(() => {
+      const wait = window.setTimeout
+      const held: (() => void)[] = []
+      Object.assign(window, { __release: () => { window.setTimeout = wait; held.splice(0).forEach((run) => run()) } })
+      window.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) =>
+        (document.querySelector('sh-editor-host') ? held.push(run) : wait(run, ms, ...rest))) as typeof window.setTimeout
+    })
+    await confirm()
+    await page.locator('sh-editor-host').waitFor({ state: 'attached' })
+    await writeDocument(server.mcp, documentId, 'Written elsewhere.')
+    await page.evaluate('window.__release()')
+    await page.locator('sh-editor-host').waitFor({ state: 'detached' })
+    await page.waitForTimeout(1_500) // longer than the engine takes to store what an editor writes
+    equal(await live(), 'Written elsewhere.', 'the document after a refused restore')
+    await panel(page).getByText('The document changed after you opened its history.').waitFor()
+    await panel(page).getByText('Written elsewhere.').first().waitFor()
+
+    await confirm()
+    for (let attempt = 0; await live() !== 'As it was long ago.'; attempt += 1) {
+      assert(attempt < 50, `the document was not restored: ${await live()}`)
       await page.waitForTimeout(200)
     }
     equal(errors, [], 'errors')
@@ -204,6 +256,8 @@ const steps: [string, () => Promise<void>][] = [
   ['what is wrong is said in a sentence', async () => {
     const absent = await open('history-unknown-document')
     assert(/This graph has no such document\. \(document not found: estuary\)/.test(await pageText(absent.page)), await pageText(absent.page))
+    equal(await absent.page.getByRole('button', { name: 'Refresh' }).count(), 1, 'a leaf whose first list failed offers Refresh')
+    equal(await absent.page.getByRole('button', { name: 'Commands' }).count(), 1, 'and its commands')
     await absent.page.context().close()
     const listed = JSON.stringify(await server.mcp.toolsCall('list_documents', { graphId: GRAPH }))
     assert(listed.includes('transect') && !listed.includes('estuary'), 'looking for a document made one')

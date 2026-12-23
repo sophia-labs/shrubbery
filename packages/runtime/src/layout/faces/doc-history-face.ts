@@ -17,7 +17,6 @@ import {
   readVersionPair,
   versionTimeInWords,
   type DocumentHistoryService,
-  type DocumentVersionText,
 } from '../../editor-services/document-history-service.js'
 import type {
   DocHistoryCursorDetail,
@@ -125,13 +124,15 @@ type PanelElement = HTMLElement & PanelProperties & { showHeader: boolean }
 const QUIET_MS = 1_000
 
 /** A sentence a person can use, then the engine's own words. */
-function explain(error: unknown): string {
+function explain(error: unknown, changeShown = false): string {
   const exact = (error instanceof Error ? error.message : String(error)).trim()
   const sentence = /graph not found/i.test(exact) ? t('There is no such graph here, or you may not open it.')
     : /document not found/i.test(exact) ? t('This graph has no such document.')
     : /snapshot not found/i.test(exact) ? t('This version is no longer kept.')
     : error instanceof NoteChangedSinceHistoryOpened
-      ? t('The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.')
+      ? changeShown
+        ? t('The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.')
+        : t('The document changed after you opened its history, and it could not be read again. Refresh before you restore.')
       : null
   return sentence ? `${sentence} (${exact})` : exact
 }
@@ -183,7 +184,10 @@ function createDocHistoryView(
     actionError: '',
   }
   let title = documentId
-  /** The document's revision when the person last saw it. A restore is refused if it has moved since. */
+  /**
+   * The revision of the document when its text was last on the screen: null before that, and again once it is known to
+   * be another. A restore names it, and is refused if the document has moved since.
+   */
   let seenRevision: number | null = null
   let disposed = false
   let listRequest = 0
@@ -203,22 +207,19 @@ function createDocHistoryView(
     controls: [{ commandId: 'history.refresh', icon: 'refresh' }],
   })
 
-  const sawLive = (live: DocumentVersionText): void => {
-    seenRevision = live.revision
-    if (live.title) title = live.title
-    showTitle()
-  }
-
-  /** `opened`: the person is looking at the document afresh, even if neither side shows it. */
+  /** `opened`: read the document's title too, when neither side is the document as it is. */
   async function readDiff({ opened = false, silently = false } = {}): Promise<void> {
     const request = ++diffRequest
     const { olderId, newerId } = state
     if (!silently) patch({ diffStatus: olderId ? 'loading' : 'idle', diffError: '' })
     try {
       const pair = olderId ? await readVersionPair(history, graphId, documentId, olderId, newerId) : null
-      const live = pair && newerId === 'live' ? pair.newer : opened ? await history.text(graphId, documentId, 'live') : null
+      const shown = pair && newerId === 'live' ? pair.newer : null
+      const live = shown ?? (opened ? await history.text(graphId, documentId, 'live') : null)
       if (disposed || request !== diffRequest) return
-      if (live) sawLive(live)
+      if (live?.title) title = live.title
+      showTitle()
+      if (shown) seenRevision = shown.revision
       patch({
         olderText: pair?.older.text ?? '',
         newerText: pair?.newer.text ?? '',
@@ -260,6 +261,14 @@ function createDocHistoryView(
     }
   }
 
+  /** What was seen is out of date: the next comparison is with the document as it is. */
+  function turnToLive(): void {
+    seenRevision = null
+    if (state.newerId === 'live') return
+    patch({ newerId: 'live', diffStatus: 'loading' })
+    host.viewStateChanged()
+  }
+
   async function act(work: () => Promise<unknown>): Promise<void> {
     if (disposed || state.readOnly || state.busy) return
     patch({ busy: true, actionError: '' })
@@ -267,8 +276,11 @@ function createDocHistoryView(
       await work()
       await load({ silently: true })
     } catch (error) {
-      patch({ actionError: explain(error) })
-      if (error instanceof NoteChangedSinceHistoryOpened) await load({ silently: true })
+      if (error instanceof NoteChangedSinceHistoryOpened) {
+        turnToLive()
+        await load({ silently: true })
+      }
+      patch({ actionError: explain(error, seenRevision !== null) })
     } finally {
       patch({ busy: false })
     }
@@ -306,7 +318,15 @@ function createDocHistoryView(
   async function restore(): Promise<void> {
     if (!canRestore()) return
     const snapshotId = state.olderId
+    if (seenRevision === null) {
+      patch({ busy: true, actionError: '' })
+      turnToLive()
+      await readDiff()
+      patch({ busy: false })
+    }
     const expectedRevision = seenRevision
+    // Still unread: the comparison says why.
+    if (expectedRevision === null || !canRestore() || state.olderId !== snapshotId) return
     const sure = await host.confirm({
       title: t('Restore Version'),
       message: t('confirm.restoreDocument', { name: title, version: versionInWords(snapshotId) }),
@@ -316,14 +336,23 @@ function createDocHistoryView(
     })
     if (!sure) return
     await act(async () => {
-      if (await history.restore({ graphId, documentId, snapshotId, expectedRevision }) === 'restored') return
-      const { restoreHtmlThroughEditor } = await import('./doc-history-html-restore.js')
-      const html = await history.html(graphId, documentId, snapshotId)
-      const { revision } = await history.text(graphId, documentId, 'live')
-      if (expectedRevision !== null && revision !== null && revision !== expectedRevision) {
-        throw new NoteChangedSinceHistoryOpened(expectedRevision, revision)
+      if (await history.restore({ graphId, documentId, snapshotId, expectedRevision }) === 'unavailable') {
+        const { restoreHtmlThroughEditor } = await import('./doc-history-html-restore.js')
+        const html = await history.html(graphId, documentId, snapshotId)
+        if (disposed) return
+        await restoreHtmlThroughEditor(target, room, {
+          graphId,
+          documentId,
+          html,
+          async mayWrite() {
+            const { revision } = await history.text(graphId, documentId, 'live')
+            if (revision !== expectedRevision) throw new NoteChangedSinceHistoryOpened(expectedRevision, revision)
+            return !disposed
+          },
+        })
       }
-      await restoreHtmlThroughEditor(target, room, { graphId, documentId, html })
+      // The document is now another than the one seen.
+      seenRevision = null
     })
   }
 
@@ -349,7 +378,7 @@ function createDocHistoryView(
   const stopListening = onLiveChange(() => {
     clearTimeout(quiet)
     quiet = setTimeout(() => {
-      if (state.status === 'ready' && !state.busy) void load({ opened: false, silently: true })
+      if (state.status !== 'loading' && !state.busy) void load({ opened: false, silently: true })
     }, QUIET_MS)
   })
 
