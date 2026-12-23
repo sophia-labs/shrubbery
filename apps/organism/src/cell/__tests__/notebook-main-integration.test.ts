@@ -51,8 +51,7 @@ describe('actual main notebook caller composition', () => {
     expect(fragmentRegionsOf(original)).toHaveLength(1)
   })
 
-  it('executes the actual Home handler and clears history/contested/parked routes as well as normal document surfaces', () => {
-    const call = callsNamed(source, 'hostEl.addEventListener').find(call => ts.isStringLiteral(call.arguments[0]) && call.arguments[0].text === 'mn-navigate-home')!
+  it('executes the actual showHome and clears history/contested/parked routes as well as normal document surfaces', () => {
     const clearDocHistoryState = vi.fn(() => { context.currentDocHistorySurface = null })
     const rerenderCurrentSource = vi.fn()
     let filesLeft = 0
@@ -68,7 +67,7 @@ describe('actual main notebook caller composition', () => {
       // main's own table and the functions that carry it out.
       CENTRE_RIVALS, shellServices: { context: createContextChannels() },
     }
-    const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\nconst handler = ${call.arguments[1].getText(source)}; handler();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+    const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\n${functionText('showHome')}\nshowHome()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     runInNewContext(script, context)
     expect(clearDocHistoryState).toHaveBeenCalledTimes(1)
     expect(context.currentDocHistorySurface).toBeNull()

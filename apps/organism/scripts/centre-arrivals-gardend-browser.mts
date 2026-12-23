@@ -11,7 +11,12 @@
  *   ONLY=home,workflow>home ...      (compare only) the pairs whose first or second arrival, or `a>b` key, is named
  *   EXPLORE=1 ...                    print each arrival's snapshot and the controls on screen; touches no record
  *   SHOT_PAIRS='workflow>home' SHOTS_DIR=<dir> ...   also take a picture of those pairs
+ *   WAYS=control ...                 one way only (below); default control,service
  *   CENTRE_ARRIVALS_PORT=5463 · WORKERS=3 (pages at once)
+ *
+ * Every pair is performed two ways, against one record: `control`, by the control or event a person's gesture reaches, and
+ * `service`, by `navigation.open` (nucleus/shell-navigation.ts). The way through the service leaves out the sidebar's own
+ * marks: a click marks its row in the tree itself, and nothing was clicked.
  *
  * Exit 1 on any difference from the record, when an arrival performed alone does not take, or when a channel and the
  * screen disagree.
@@ -25,6 +30,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { PNG } from 'pngjs'
 import { createGraphAndSeedUxConfig, resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
 import { LoopbackMcpClient, mcpText } from '../src/cell/loopback-mcp.js'
+import type { NavigationRequest, ShellNavigation } from '@shrubbery/nucleus'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const appDir = resolve(here, '..')
@@ -36,11 +42,12 @@ const EXPLORE = !!process.env.EXPLORE
 const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null
 const shotPairs = new Set(process.env.SHOT_PAIRS?.split(',') ?? [])
 const shotsDir = process.env.SHOTS_DIR
+const ways = (process.env.WAYS ?? 'control,service').split(',') as Way[]
 const workers = Math.max(1, Number(process.env.WORKERS ?? 3))
 const require_ = createRequire(import.meta.url)
 const seedPath = resolve(dirname(require_.resolve('@shrubbery/nucleus')), 'workspace/__generated__/garden-default.ux.nt')
 
-if (RECORD && only) throw new Error('RECORD=1 writes the whole record: drop ONLY')
+if (RECORD && (only || !ways.includes('control'))) throw new Error('RECORD=1 writes the whole record: drop ONLY and WAYS')
 
 // ── seed: one of each thing ─────────────────────────────────────────────────
 interface Seeded { boardId: string; workflowId: string; objectIri: string }
@@ -110,12 +117,15 @@ async function seed(cell: GardendCell, mcp: LoopbackMcpClient): Promise<Seeded> 
 /** Thrown when the page offers no way to perform an arrival; the pair is recorded as unreachable with this reason. */
 class Unreachable extends Error {}
 
+type Way = 'control' | 'service'
 interface Arrival {
   /** How it is performed: written into the record. */
   readonly via: string
   /** A centre leaf or element that must be on screen after performing it alone. */
   readonly takes: (snapshot: Snapshot) => boolean
   readonly perform: (page: Page) => Promise<void>
+  /** The same arrival, asked of the shell's navigation service. */
+  readonly request: NavigationRequest
 }
 
 async function press(page: Page, selector: string, what: string, options: { button?: 'right' } = {}): Promise<void> {
@@ -127,43 +137,66 @@ async function press(page: Page, selector: string, what: string, options: { butt
     throw new Unreachable(`${what}: ${String(error).split('\n')[0]!.slice(0, 160)}`)
   }
 }
+/** Open it through the service, as code in the page would. A refusal is a failure of the run, never a recorded result. */
+async function openByService(page: Page, request: NavigationRequest): Promise<void> {
+  const outcome = await page.evaluate(
+    asked => (window as unknown as { __shrubberyShell: { navigation: ShellNavigation } }).__shrubberyShell.navigation.open(asked),
+    request,
+  )
+  if (outcome.status !== 'opened') throw new Error(`navigation refused ${JSON.stringify(request.target)}: ${outcome.reason}`)
+}
 const sidebarRow = (id: string) => `mn-sidebar-panel [role="treeitem"][data-node-id="${id}"]`
 
 function arrivals(s: Seeded): Record<string, Arrival> {
   const leafIs = (id: string) => (snapshot: Snapshot): boolean => snapshot.centre.some(leaf => leaf.leaf === id)
-  const clickRow = (id: string, takes: Arrival['takes']): Arrival => ({
-    via: 'click: sidebar row', takes, perform: page => press(page, sidebarRow(id), `sidebar row ${id}`),
+  const place = (name: 'home' | 'files' | 'contested' | 'parked-work', itemId?: string): NavigationRequest =>
+    ({ target: { kind: 'place', place: name, graphId: G, ...(itemId ? { itemId } : {}) } })
+  const clickRow = (id: string, request: NavigationRequest, takes: Arrival['takes']): Arrival => ({
+    via: 'click: sidebar row', takes, request, perform: page => press(page, sidebarRow(id), `sidebar row ${id}`),
   })
   return {
-    document: clickRow('doc-marsh', snapshot => snapshot.centre.some(leaf => leaf.shows.includes('The salt marsh'))),
-    board: clickRow(s.boardId, leafIs('workspace-center-whiteboard')),
-    workflow: clickRow(s.workflowId, leafIs('workspace-center-workflow-plan')),
+    document: clickRow('doc-marsh', { target: { kind: 'document', graphId: G, documentId: 'doc-marsh' } }, snapshot => snapshot.centre.some(leaf => leaf.shows.includes('The salt marsh'))),
+    board: clickRow(s.boardId, { target: { kind: 'document', graphId: G, documentId: s.boardId } }, leafIs('workspace-center-whiteboard')),
+    workflow: clickRow(s.workflowId, {
+      target: { kind: 'document', graphId: G, documentId: s.workflowId }, view: { faceId: 'garden.workflow-plan' },
+    }, leafIs('workspace-center-workflow-plan')),
     object: {
       via: 'event: sh-object-view-intent open-object',
       takes: leafIs('workspace-center-object-page'),
+      request: { target: { kind: 'graph', graphId: G, subjectIri: s.objectIri } },
       perform: page => page.evaluate(([iri, graphId]) => {
         document.dispatchEvent(new CustomEvent('sh-object-view-intent', { detail: { intent: { kind: 'open-object', iri, graphId } } }))
       }, [s.objectIri, G] as const),
     },
-    tag: clickRow('tag:tides', leafIs('workspace-center-tag-lens')),
-    zotero: clickRow('zot-TIDES001', leafIs('workspace-center-zotero')),
+    tag: clickRow('tag:tides', { target: { kind: 'tag', graphId: G, tagName: 'tides' } }, leafIs('workspace-center-tag-lens')),
+    zotero: clickRow('zot-TIDES001', { target: { kind: 'artifact', graphId: G, artifactId: 'zot-TIDES001' } }, leafIs('workspace-center-zotero')),
     artifact: {
       via: 'click: sidebar row menu "Open Artifact"',
       takes: leafIs('workspace-center-artifact'),
+      // The file as the menu's command describes it, which is less than the sidebar's row knows (no file type).
+      request: {
+        target: { kind: 'artifact', graphId: G, artifactId: 'art-heron' },
+        view: {
+          faceId: 'garden.artifact',
+          params: { node: { id: 'art-heron', label: 'heron.png', kind: 'artifact', mimeType: 'image/png', status: 'ready', ingestedDocumentId: null } },
+        },
+      },
       perform: async page => {
         await press(page, sidebarRow('art-heron'), 'sidebar row art-heron', { button: 'right' })
         await press(page, 'mn-context-menu button[data-menu-item-id="artifact.open"]', 'menu item artifact.open')
       },
     },
-    file: clickRow('art-heron', leafIs('workspace-center-files')),
+    file: clickRow('art-heron', place('files', 'art-heron'), leafIs('workspace-center-files')),
     files: {
       via: 'click: sidebar "open Files" action',
       takes: leafIs('workspace-center-files'),
+      request: place('files'),
       perform: page => press(page, 'mn-sidebar-panel [data-action-id="open-files"]', 'open-files action'),
     },
     contested: {
       via: 'click: bottom bar local copy status, then its Contested badge',
       takes: leafIs('workspace-center-contested-table'),
+      request: place('contested'),
       perform: async page => {
         await press(page, 'mn-bottom-bar button[data-source-indicator][data-state="contested"]', 'local copy status')
         await press(page, 'mn-bottom-bar mn-badge[data-source-badge="contested"]', 'contested badge')
@@ -173,6 +206,7 @@ function arrivals(s: Seeded): Record<string, Arrival> {
       // No badge exists without parked work, which takes a deleted-and-recreated graph to make.
       via: 'event: mn-source-badge-activate parked',
       takes: leafIs('workspace-center-parked-work'),
+      request: place('parked-work'),
       perform: async page => {
         await page.locator('mn-bottom-bar').first().evaluate(element => {
           element.dispatchEvent(new CustomEvent('mn-source-badge-activate', { bubbles: true, composed: true, detail: { kind: 'parked' } }))
@@ -182,6 +216,7 @@ function arrivals(s: Seeded): Record<string, Arrival> {
     home: {
       via: 'click: top bar Home',
       takes: snapshot => snapshot.centre.some(leaf => /home/.test(leaf.leaf) || leaf.faces.some(face => /home/.test(face))),
+      request: place('home'),
       perform: page => press(page, 'mn-top-bar [data-app-action="home"]', 'Home button'),
     },
   }
@@ -384,12 +419,12 @@ async function main(): Promise<void> {
 
   const disagreeing: string[] = []
   /** Perform the steps on a fresh page. The reason is the first step that could not be performed. */
-  const run = async (steps: readonly string[], shot: string | null): Promise<Result> => {
+  const run = async (steps: readonly string[], shot: string | null, way: Way = 'control'): Promise<Result> => {
     const page = await freshPage(rows)
     try {
       for (const [index, name] of steps.entries()) {
         try {
-          await table[name]!.perform(page)
+          await (way === 'service' ? openByService(page, table[name]!.request) : table[name]!.perform(page))
         } catch (error) {
           if (!(error instanceof Unreachable)) throw error
           return { unreachable: `${index === steps.length - 1 ? 'second' : 'first'} (${name}): ${error.message}` }
@@ -429,7 +464,14 @@ async function main(): Promise<void> {
     let next = 0
     await Promise.all(Array.from({ length: workers }, async () => { while (next < items.length) await work(items[next++]!) }))
   }
-  await pooled(names.filter(name => wanted(name) || names.some(b => wanted(name, b))), async name => {
+  /** What the two ways share: everything but how it was performed, and the marks a click leaves in the tree. */
+  const withoutMarks = (value: unknown): unknown => {
+    const { via: _, screen, ...rest } = value as { via?: string; screen?: Snapshot }
+    if (!screen) return rest
+    const { sidebarSelected: __, ...seen } = screen
+    return { ...rest, screen: seen }
+  }
+  if (ways.includes('control')) await pooled(names.filter(name => wanted(name) || names.some(b => wanted(name, b))), async name => {
     const result = await run([name], null)
     const took = 'screen' in result && table[name]!.takes(result.screen)
     if (!took) { failed = true; console.log(`FAIL ${name} alone did not take: ${JSON.stringify(result)}`) }
@@ -439,14 +481,26 @@ async function main(): Promise<void> {
   })
   let count = 0
   const wantedPairs = names.flatMap(first => names.filter(second => wanted(first, second)).map(second => [first, second] as const))
-  await pooled(wantedPairs, async ([first, second]) => {
+  if (ways.includes('control')) await pooled(wantedPairs, async ([first, second]) => {
     const key = `${first}>${second}`
     const result = await run([first, second], shotPairs.has(key) ? `${first}-then-${second}` : null)
     pairs[key] = stable(result, seeded)
     compare('pairs', key, pairs[key])
     if (++count % 12 === 0) console.log(`${count}/${wantedPairs.length} pairs, ${Math.round((Date.now() - began) / 1000)} s`)
   })
-  if (record && !only) {
+  // The service way has no record of its own: it is held to the control way's.
+  let byService = 0
+  if (ways.includes('service')) await pooled(wantedPairs, async ([first, second]) => {
+    const key = `${first}>${second}`
+    const result = withoutMarks(stable(await run([first, second], null, 'service'), seeded))
+    const expected = withoutMarks(record ? record.pairs[key] : pairs[key])
+    if (JSON.stringify(result) !== JSON.stringify(expected)) {
+      differing.push(`${key} by service`)
+      console.log(`DIFF pairs ${key} by service\n  record: ${JSON.stringify(expected)}\n  now:    ${JSON.stringify(result)}`)
+    }
+    if (++byService % 12 === 0) console.log(`${byService}/${wantedPairs.length} pairs by service, ${Math.round((Date.now() - began) / 1000)} s`)
+  })
+  if (record && !only && ways.includes('control')) {
     for (const key of Object.keys(record.pairs)) if (!(key in pairs)) differing.push(`${key} (gone)`)
   }
 
@@ -459,10 +513,9 @@ async function main(): Promise<void> {
   if (RECORD) {
     writeFileSync(recordPath, `${JSON.stringify(stable({ alone, pairs }, seeded), null, 2)}\n`)
     console.log(`wrote ${recordPath}`)
-  } else {
-    if (differing.length) { failed = true; console.log(`FAIL ${differing.length} differ from the record: ${differing.join(', ')}`) }
-    else console.log('ok: identical to the record')
   }
+  if (differing.length) { failed = true; console.log(`FAIL ${differing.length} differ from the record: ${differing.join(', ')}`) }
+  else if (!RECORD) console.log(`ok: identical to the record (${count} pairs by control, ${byService} by service)`)
 }
 
 try {

@@ -336,6 +336,9 @@ import {
   createSelectionBus,
   createContextChannels,
   createShellNavigation,
+  type NavigationOutcome,
+  type NavigationRequest,
+  type NavigationTarget,
   type ShellServices,
   type SelectionBus,
   type SelectedObject,
@@ -1333,7 +1336,14 @@ function labelInertPlaceholders(): void {
 /** What this page offers whatever is drawn on it (nucleus/shell-services.ts). Made before boot, for the page's whole life. */
 const shellServices: ShellServices = {
   context: createContextChannels(),
-  navigation: createShellNavigation({}),
+  navigation: createShellNavigation({
+    document: navigateToDocument,
+    iri: navigateToDefinition,
+    graph: navigateToObject,
+    artifact: navigateToArtifact,
+    tag: navigateToTag,
+    place: navigateToPlace,
+  }),
   commands: new CommandRegistryImpl(),
 }
 
@@ -1371,11 +1381,11 @@ function setInspectorSelection(selection: SelectedObject | null): void {
 }
 
 if (import.meta.env.DEV) {
-  // For the browser checks: what the channels hold, to read and never to write.
-  const { get, subscribe } = shellServices.context
+  // For the browser checks: what the channels hold, to read and never to write, and the way to open something.
+  const { context: { get, subscribe }, navigation } = shellServices
   Object.defineProperty(window, '__shrubberyShell', {
     configurable: true,
-    value: Object.freeze({ context: Object.freeze({ get, subscribe }) }),
+    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation }),
   })
 }
 
@@ -12107,6 +12117,108 @@ async function openDocumentFromShell(
   }
 }
 
+// ── Navigation: how this shell shows each kind of thing (nucleus/shell-navigation.ts) ─────────────────────────────
+// The handlers behind `shellServices.navigation`. Each calls an opener synchronously, so a caller reads the new state
+// on its next line, and says afterwards whether the thing is there. Messages to the person stay with the openers.
+type Navigation<K extends NavigationTarget['kind']> = NavigationRequest & { readonly target: Extract<NavigationTarget, { kind: K }> }
+
+/** The faces a caller may ask for by name; ids as in runtime's render-workspace.ts. */
+const NAVIGATION_FACE = {
+  workflowPlan: 'garden.workflow-plan',
+  whiteboard: 'garden.whiteboard',
+  /** `params.node`: the file as the caller knows it. Without it, the sidebar's row describes the file. */
+  artifact: 'garden.artifact',
+  /** `params.zoteroKey`: for a source whose id does not spell its key. */
+  zoteroSource: 'garden.zotero-source',
+} as const
+
+const navigationOpened = (leafId: string | null = null): NavigationOutcome => ({ status: 'opened', leafId })
+const navigationRefused = (reason: Extract<NavigationOutcome, { status: 'refused' }>['reason']): NavigationOutcome => ({ status: 'refused', reason })
+
+/** Run an opener so that whoever follows the channels hears of one change, not of the gap between two documents. */
+function arrive<T>(open: () => T): T {
+  let result!: T
+  shellServices.context.transact(() => { result = open() })
+  return result
+}
+
+/** Leaves are named by their centre pane until the panes are leaves of a layout. */
+function centerPaneTargetOf(placement: NavigationRequest['placement']): CenterPaneOpenTarget {
+  if (placement?.in === 'split') return { paneId: centerPanesController.state.activePaneId, placement: 'split' }
+  if (placement?.in === 'leaf') return { paneId: placement.leafId as CenterPaneId, placement: 'active' }
+  return {}
+}
+
+async function navigateToDocument({ target, at, placement, view }: Navigation<'document'>): Promise<NavigationOutcome> {
+  const documentId = target.documentId.trim()
+  if (!documentId) return navigationRefused('invalid')
+  if (view) {
+    // The caller knows what kind of document it is; the sidebar may not have read it yet.
+    if (target.graphId !== currentGraphId) return navigationRefused('not-connected')
+    if (view.faceId === NAVIGATION_FACE.workflowPlan) {
+      const { inputs = {}, focus = null } = (view.params ?? {}) as { inputs?: Record<string, unknown>; focus?: WorkflowFocus | null }
+      arrive(() => openWorkflowDocument(documentId, inputs, focus))
+    } else if (view.faceId === NAVIGATION_FACE.whiteboard) arrive(() => openWhiteboardDocument(documentId))
+    else return navigationRefused('unsupported')
+    return navigationOpened()
+  }
+  await arrive(() => openDocumentFromShell(
+    { graphId: target.graphId, documentId, ...(at?.blockId ? { blockId: at.blockId } : {}) },
+    centerPaneTargetOf(placement),
+  ))
+  if (openDocId === documentId) return navigationOpened(centerPanesController.state.activePaneId)
+  const shown = activeSurfaceDocumentId() === documentId || currentZoteroSourceSurface?.artifactId === documentId
+  return shown ? navigationOpened() : navigationRefused('not-connected')
+}
+
+/** A workflow named by its definition graph rather than by a document. */
+function navigateToDefinition({ target, view }: Navigation<'iri'>): NavigationOutcome {
+  if (view?.faceId !== NAVIGATION_FACE.workflowPlan) return navigationRefused('unsupported')
+  const { inputs = {} } = (view.params ?? {}) as { inputs?: Record<string, unknown> }
+  arrive(() => openWorkflowPlan(currentGraphId, target.iri, inputs))
+  return navigationOpened()
+}
+
+function navigateToObject({ target, back }: Navigation<'graph'>): NavigationOutcome {
+  const { graphId, subjectIri } = target
+  if (!subjectIri) return navigationRefused('unsupported')
+  arrive(() => openObjectPage(graphId, subjectIri, back ?? null))
+  return navigationOpened()
+}
+
+function navigateToArtifact({ target, view, origin = 'navigation' }: Navigation<'artifact'>): NavigationOutcome {
+  const { graphId, artifactId } = target
+  if (graphId !== currentGraphId) return navigationRefused('not-connected')
+  const { node, zoteroKey } = (view?.params ?? {}) as { node?: SidebarNode; zoteroKey?: string }
+  arrive(() => {
+    if (view?.faceId === NAVIGATION_FACE.zoteroSource) openZoteroSourceFromArtifact(artifactId, zoteroKey, origin)
+    else openArtifactFromSidebar(artifactId, node ?? sidebarNodeById(artifactId))
+  })
+  const shown = currentArtifactSurface?.artifactId === artifactId || currentZoteroSourceSurface?.artifactId === artifactId
+  return shown ? navigationOpened() : navigationRefused('invalid')
+}
+
+function navigateToTag({ target, origin = 'navigation' }: Navigation<'tag'>): NavigationOutcome {
+  if (target.graphId !== currentGraphId) return navigationRefused('not-connected')
+  const name = normalizeTagName(target.tagName)
+  if (!name) return navigationRefused('invalid')
+  arrive(() => handleTagIntent(name, origin))
+  return currentTagLens?.tagName === name ? navigationOpened() : navigationRefused('not-connected')
+}
+
+function navigateToPlace({ target }: Navigation<'place'>): NavigationOutcome {
+  const { graphId, place, folderId = null, itemId } = target
+  if (graphId !== currentGraphId) return navigationRefused('not-connected')
+  switch (place) {
+    case 'files':
+      // Refused by a cell that serves no Files.
+      return arrive(() => openFilesRoute(itemId ? { artifactId: itemId } : { folderId })) ? navigationOpened() : navigationRefused('unsupported')
+    case 'contested': arrive(() => openContestedRoute(graphId)); return navigationOpened()
+    case 'parked-work': arrive(() => openParkedWorkRoute(graphId, itemId ?? null)); return navigationOpened()
+    case 'home': arrive(showHome); return navigationOpened()
+  }
+}
+
 function toggleZenMode(): void {
   zenMode = !zenMode
   document.documentElement.toggleAttribute('data-zen', zenMode)
@@ -13012,7 +13124,7 @@ hostEl.addEventListener('mn-breadcrumb-menu-open', ((event: CustomEvent<{ x?: un
 hostEl.addEventListener('mn-open-shortcuts', () => {
   showShortcutsDialog()
 })
-hostEl.addEventListener('mn-navigate-home', () => {
+function showHome(): void {
   retireRivals('home')
   currentSidebarSelectedId = null
   setInspectorSelection({
@@ -13022,7 +13134,8 @@ hostEl.addEventListener('mn-navigate-home', () => {
   })
   rerenderCurrentSource()
   ok(`home: ${currentGraphId}`)
-})
+}
+hostEl.addEventListener('mn-navigate-home', showHome)
 function settingsFocusReturn(event: Event): HTMLElement | null {
   return event.composedPath().find((candidate): candidate is HTMLElement => (
     candidate instanceof HTMLElement && candidate.isConnected
