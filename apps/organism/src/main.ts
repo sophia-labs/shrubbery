@@ -490,6 +490,7 @@ import { filesMenuPresenter } from './cell/files-menu.js'
 import { PHONE_BREAKPOINT_QUERY } from './cell/phone-breakpoint.js'
 import { FILES_SECTION_ACTION, FilesDiscovery, filesSidebarSections, parseEvidenceLink } from './cell/files-route.js'
 import {
+  focusLandmark,
   handleLandmarkCycleShortcut,
   handleRegistryDocumentShortcut,
 } from './cell/keyboard-shortcuts.js'
@@ -4767,6 +4768,10 @@ function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource']
 function closeCompanion(slot: CompanionSlot): void {
   companions = { ...companions, [slot]: undefined }
   rerenderCurrentSource()
+  // The button that was pressed goes with its leaf: the keys go to what is in the centre, the document if there is one.
+  if (activeEditorHostElement()?.focusEditor()) return
+  const centre = hostEl.querySelector<HTMLElement>('[role="main"]')
+  if (centre) focusLandmark(centre)
 }
 
 function resizeCompanion(slot: CompanionSlot, share: number): void {

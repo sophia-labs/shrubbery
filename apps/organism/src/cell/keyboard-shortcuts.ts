@@ -177,12 +177,16 @@ export function cycleLandmarkFocus(
     ? 0
     : (currentIndex + (reverse ? -1 : 1) + regions.length) % regions.length
   const target = regions[nextIndex] ?? null
-  if (!target) return null
+  if (target) focusLandmark(target)
+  return target
+}
 
+/** Move focus to the first control of a region, or to the region itself when it has none. */
+export function focusLandmark(target: HTMLElement): void {
   const focusable = firstFocusable(target)
   if (focusable) {
     focusable.focus()
-    return target
+    return
   }
 
   const previousTabIndex = target.getAttribute('tabindex')
@@ -195,7 +199,6 @@ export function cycleLandmarkFocus(
   } else {
     target.setAttribute('tabindex', previousTabIndex)
   }
-  return target
 }
 
 export function handleLandmarkCycleShortcut(

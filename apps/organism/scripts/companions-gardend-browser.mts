@@ -308,6 +308,32 @@ const steps: [string, () => Promise<void>][] = [
     await page.context().close()
   }],
 
+  ['closing one gives the keyboard to the document, or to what is there instead', async () => {
+    const { page, errors } = await appWith()
+    for (const slot of ['centre', 'right'] as const) {
+      await dock(page, slot)
+      await panel(page, slot).locator('.rail-row').first().click()
+      await head(page, slot).getByRole('button', { name: 'Close Version history' }).focus()
+      await page.keyboard.press('Enter')
+      await node(page, `companion:${slot}`).waitFor({ state: 'detached' })
+      assert(await editorHasKeys(page), `the editor has the keyboard after closing the ${slot} one, not ${await focusedLeaf(page)}`)
+      await page.keyboard.type(`Typed on from ${slot}.`)
+      assert((await editor(page).innerText()).includes(`Typed on from ${slot}.`), `and takes what is typed: ${await editor(page).innerText()}`)
+    }
+    equal(errors, [], 'errors')
+    await page.context().close()
+
+    const home = await appWith({ document: null })
+    await palette(home.page, 'Version history')
+    await home.page.locator(`mn-document-switcher [data-action-id="${COMMAND.right}"]`).click()
+    await head(home.page, 'right').locator('[data-leaf-close]').focus()
+    await home.page.keyboard.press('Enter')
+    await node(home.page, 'companion:right').waitFor({ state: 'detached' })
+    assert(await home.page.evaluate(() => !!document.activeElement?.closest('[role="main"]')), `with no document open the centre has the keyboard, not ${await focusedLeaf(home.page)}`)
+    equal(home.errors, [], 'errors')
+    await home.page.context().close()
+  }],
+
   ['deleting the document closes the companion that is fixed on it, and opening another does not', async () => {
     await server.mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'driftwood', title: 'Driftwood' })
     await writeDocument(server.mcp, 'driftwood', 'What the tide leaves.')
