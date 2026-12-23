@@ -76,6 +76,9 @@ type WireEntry = Readonly<Record<string, unknown>>
 
 const textOr = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
+/** The projection writes a time without its last zeros: the room's `09.860Z` is `09.86Z` there. */
+const sameMoment = (one: string, other: string): boolean => one === other || Date.parse(one) === Date.parse(other)
+
 /** The engine's `block-context` answer. */
 export function wireContextOf(value: unknown): WireContextData {
   const answer = (value && typeof value === 'object' ? value : {}) as WireEntry
@@ -207,7 +210,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       if (!entry || !isOurs(entry)) return row !== undefined
       if (!row) return true
       const said = textOr(entry.snapshotAt) ?? textOr(entry.createdAt)
-      return said !== null && row.snapshotAt !== undefined && row.snapshotAt !== said
+      return said !== null && row.snapshotAt !== undefined && !sameMoment(row.snapshotAt, said)
     }
 
     const heard = new Set<string>()

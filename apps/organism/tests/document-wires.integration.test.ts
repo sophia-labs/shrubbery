@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket as NodeWebSocket } from 'ws'
+import type * as Y from 'yjs'
 import { CommandRegistryImpl, createContextChannels, createShellNavigation, type NavigationRequest } from '@shrubbery/nucleus'
 import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
@@ -234,6 +235,29 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     await wires.refreshSnapshots(many)
     expect(readings).toBe(1)
     release()
+  })
+
+  it('takes a time that the projection writes shorter for the same time', async () => {
+    await note('timed')
+    await wire('timed', 'timed', 'quiet')
+    const room = pool.acquire({ kind: 'workspace', graphId: GRAPH }, 'the one who sets the time')
+    await room.provider.whenSynced
+    const entry = () => (room.provider.doc as Y.Doc).getMap('wires').get('timed') as Y.Map<unknown> | undefined
+    await expect.poll(() => entry() !== undefined, { timeout: 10_000 }).toBe(true)
+    let readings = 0
+    const counted = createDocumentWires({
+      rest: { query: (graphId, sparql) => { readings += 1; return contract.rest.query(graphId, sparql) } },
+      wire: contract.wire, pool, baseUrl: () => cell.apiUrl, headers: () => ({}), fetch: nodeFetch,
+    })
+    const { wires, release } = counted.acquire(GRAPH, 'timed')
+    await wires.ready
+    entry()!.set('snapshotAt', '2026-12-23T10:00:00.500Z')
+    await expect.poll(() => wires.bundle?.outgoingWires[0]?.snapshotAt, { timeout: 10_000 }).toBe('2026-12-23T10:00:00.5Z')
+    readings = 0
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    expect(readings).toBe(0)
+    release()
+    room.release()
   })
 
   it('asks the engine and not a copy, once the copy is known to be behind', async () => {
