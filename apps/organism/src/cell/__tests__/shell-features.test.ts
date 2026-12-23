@@ -306,6 +306,14 @@ describe('createOrganismShellFeatureHost', () => {
     host.destroy()
   })
 
+  it('names a note beside a file in the breadcrumb, though the sidebar leaves that note out', () => {
+    const shellContext = context(document.createElement('div'), vi.fn(), { graphIndex: indexOf('graph-a', [document_('doc-a', 'Notes on the survey')]) })
+    const host = createOrganismShellFeatureHost()
+    const snapshot = host.workspaceSnapshot(shellContext, { chrome: { activeApp: 'garden' }, sidebar: { sections: [{ id: 'docs', label: 'Docs', nodes: [] }] } })
+    expect(snapshot.chrome?.breadcrumbs?.[1]).toMatchObject({ id: 'doc-a', label: 'Notes on the survey' })
+    host.destroy()
+  })
+
   it('wires controlled presence inspect, exact-tab follow, and real self awareness updates', async () => {
     const root = document.createElement('div')
     const bar = document.createElement('mn-bottom-bar') as MnBottomBar
