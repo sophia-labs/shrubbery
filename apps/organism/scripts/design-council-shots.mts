@@ -424,6 +424,22 @@ async function shots(): Promise<void> {
       await ctx.close()
     }
   })
+  // The version history overlay of the app as it is opened from a document: empty, then with two saved versions compared.
+  await group('12h', async () => {
+    const p = await docPage()
+    const openHistory = async (): Promise<void> => {
+      await p.locator('mn-editor-toolbar [data-toolbar-more]').first().click(); await sleep(p, 500)
+      await p.locator('mn-editor-toolbar [data-menu-item-id="history"]').first().click(); await sleep(p, 4000)
+    }
+    const save = async (): Promise<void> => {
+      await p.locator('mn-doc-history-panel button.ghost-button', { hasText: /save/i }).first().click(); await sleep(p, 4000)
+    }
+    await openHistory(); await shot(p, '12h-history-overlay-first-open')
+    await save(); await p.locator('mn-doc-history-panel button[aria-label="Close history"]').click(); await sleep(p, 1000)
+    await caret(p); await p.keyboard.type(' A sentence added between two saved versions.'); await sleep(p, 6000)
+    await openHistory(); await save(); await shot(p, '12h-history-overlay-two-versions')
+    await p.setViewportSize({ width: 820, height: 900 }); await sleep(p, 1500); await shot(p, '12h-history-overlay-820')
+  })
   await chatShots()
   // Last, because it stops the cell: the workspace with its gardend gone.
   await group('z', async () => {
