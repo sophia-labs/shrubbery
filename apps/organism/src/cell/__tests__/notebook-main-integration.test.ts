@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
-import { GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
+import { createContextChannels, GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
+import { CENTRE_RIVALS } from '../centre-rivals.js'
 import { fragmentRegionsOf } from '../workspace-fragments.js'
 import { withNotebookWorkspaceShell } from '../notebook-workspace-shell.js'
 
@@ -20,6 +21,8 @@ function callsNamed(node: ts.Node, name: string): ts.CallExpression[] {
   visit(node)
   return result
 }
+const functionText = (name: string): string =>
+  source.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === name)!.getText(source)
 const shell = (): WorkspaceConfig => ({ id: 'AgentNotebookWorkspace', label: 'Agent Notebook', renderedByComponent: 'app-shell',
   regions: { 'region-center': { ...GARDEN_DEFAULT.regions['region-center'], childRegion: null, order: 0, docksPanel: [],
     renderedByComponent: 'sh-layout-dashboard', fragmentSurface: 'urn:sophia:ux:surface:agent-notebook:fixture' } },
@@ -62,8 +65,10 @@ describe('actual main notebook caller composition', () => {
       currentParkedWorkRoute: { graphId: 'graph' } as object | null,
       closeOpenDocumentSurface: vi.fn(), clearTagLensState: vi.fn(), clearZoteroSourceState: vi.fn(), clearArtifactSurfaceState: vi.fn(),
       clearDocHistoryState, rerenderCurrentSource, ok: vi.fn(),
+      // main's own table and the functions that carry it out.
+      CENTRE_RIVALS, shellServices: { context: createContextChannels() },
     }
-    const script = ts.transpileModule(`const handler = ${call.arguments[1].getText(source)}; handler();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+    const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\nconst handler = ${call.arguments[1].getText(source)}; handler();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     runInNewContext(script, context)
     expect(clearDocHistoryState).toHaveBeenCalledTimes(1)
     expect(context.currentDocHistorySurface).toBeNull()

@@ -91,6 +91,7 @@ import type {
 import { configEdgesToRelations } from './edge-overlay.js'
 import { ensureActiveChatSession } from './cell/active-chat-session.js'
 import { perfCount, perfSpan } from './cell/perf-marks.js'
+import { CENTRE_RIVALS, type Arrival, type Retirement } from './cell/centre-rivals.js'
 import { projectDocumentStats } from './cell/chrome-controller.js'
 import { createStructureRefresher } from './cell/structure-refresh.js'
 import { chatContextRefs, historyStandpoint, makeChatArtifactPreviewPort, workspaceRoleOf } from './cell/chat-workspace.js'
@@ -1741,14 +1742,7 @@ function closeWhiteboard(): void {
 
 function openWhiteboardDocument(documentId: string): void {
   const graphId = currentGraphId
-  closeWorkflowPlan()
-  leaveObjectPage()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  closeWhiteboard()
-  setOpenDocument(null)
-  teardownEditorClaim()
+  retireRivals('board')
   let lease: CurrentWhiteboard['lease'] = null
   let error: string | null = null
   if (!store) {
@@ -1994,13 +1988,7 @@ function openWorkflowDocument(documentId: string, inputs: Record<string, unknown
 }
 
 function openWorkflowPlan(graphId: string, definition: string, inputs: Record<string, unknown>, documentId: string | null = null, focus: WorkflowFocus | null = null): void {
-  closeWorkflowPlan()
-  leaveObjectPage()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  setOpenDocument(null)
-  teardownEditorClaim()
+  retireRivals('workflow')
   currentWorkflowPlan = {
     definition,
     documentId,
@@ -2775,11 +2763,8 @@ function currentPlaceBack(): { label: string; onBack: () => void } | null {
 
 /** Open one typed object full size in the main pane. */
 function openObjectPage(graphId: string, iri: string, back: CurrentObjectPage['back']): void {
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  clearTagLensState()
-  clearZoteroSourceState()
   // An open board stays open beneath the object page: the page takes the center, and back returns to the board.
-  clearArtifactSurfaceState({ keepBoard: true })
+  retireRivals('object')
   const page: CurrentObjectPage = { graphId, iri, status: 'loading', model: null, usedIn: null, error: null, back }
   currentObjectPage = page
   writeObjectPageToUrl(iri)
@@ -4034,14 +4019,12 @@ function clearZoteroSourceState(): void {
   latestZoteroSourceRequest++
 }
 
-function switchToTagLens(name: string): void {
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
+/** Leave the open document and what its panels hold. The caller says what is selected next. */
+function resetOpenDocument(): void {
   setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
-  setInspectorSelection(null)
   currentWireBundle = null
   currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
@@ -4052,9 +4035,38 @@ function switchToTagLens(name: string): void {
   wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   currentDailyNotePopover = null
-  clearDocHistoryState()
   writeZoomBlockIdToUrl(null)
   teardownEditorClaim()
+}
+
+function retire(what: Retirement): void {
+  switch (what) {
+    case 'close-document': if (openDocId) closeOpenDocumentSurface(openDocId); return
+    case 'reset-document': resetOpenDocument(); return
+    case 'drop-document': setOpenDocument(null); teardownEditorClaim(); return
+    case 'workflow': closeWorkflowPlan(); return
+    case 'object': leaveObjectPage(); return
+    case 'tag': clearTagLensState(); return
+    case 'zotero': clearZoteroSourceState(); return
+    case 'artifact': clearArtifactSurfaceState({ keepBoard: true }); return
+    case 'artifact-and-board': clearArtifactSurfaceState(); return
+    case 'history': clearDocHistoryState(); return
+    case 'contested': currentContestedSurface = null; return
+    case 'parked': currentParkedWorkRoute = null; return
+    case 'files': filesShell?.leave(); return
+  }
+}
+
+/** Everything that gives way to an arrival in the centre, in the table's order, as one change to whoever follows. */
+function retireRivals(arrival: Arrival): void {
+  shellServices.context.transact(() => {
+    for (const what of CENTRE_RIVALS[arrival]) retire(what)
+  })
+}
+
+function switchToTagLens(name: string): void {
+  retireRivals('tag')
+  setInspectorSelection(null)
   currentSidebarSelectedId = `tag:${name}`
   setTagLens({
     tagName: name,
@@ -5072,25 +5084,7 @@ function openZoteroSourceFromArtifact(
     report({ what: "Couldn't open that Zotero source.", work: NOTHING_CHANGED, next: "Open it from the sidebar.", error: `${origin}: Zotero source requires an artifact id or key.` })
     return
   }
-  clearTagLensState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  setOpenDocument(null)
-  currentZoomBlockId = null
-  currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
-  currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
-  currentSalienceBundle = null
-  latestSalienceBundleRequest++
-  salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
-  wireRadialContextRequestIds.clear()
-  currentDailyNotePopover = null
-  writeZoomBlockIdToUrl(null)
-  teardownEditorClaim()
+  retireRivals('zotero')
   currentSidebarSelectedId = sourceArtifactId
   setInspectorSelection({
     kind: 'artifact',
@@ -6504,25 +6498,7 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
     return
   }
   const label = node?.label ?? artifactId
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearDocHistoryState()
-  setOpenDocument(null)
-  currentZoomBlockId = null
-  currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
-  currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
-  currentSalienceBundle = null
-  latestSalienceBundleRequest++
-  salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
-  wireRadialContextRequestIds.clear()
-  currentDailyNotePopover = null
-  writeZoomBlockIdToUrl(null)
-  teardownEditorClaim()
+  retireRivals('artifact')
   currentSidebarSelectedId = artifactId
   setInspectorSelection({
     kind: 'artifact',
@@ -6536,7 +6512,6 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
     status: node?.status ?? null,
     ingestedDocumentId: node?.ingestedDocumentId ?? null,
   })
-  clearArtifactSurfaceState()
   const surface: CurrentArtifactSurface = {
     graphId: currentGraphId,
     artifactId,
@@ -10181,17 +10156,10 @@ function filesVisible(): boolean {
 function openFilesRoute(target: { readonly folderId?: string | null; readonly artifactId?: string }): boolean {
   const shell = bindFilesShell()
   if (!shell?.visible()) return false
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  leaveObjectPage()
   // A workflow plan outlives its document (it is hidden, never closed, while a document is open), and renderConfig yields the
-  // Files route to it: without this the pane opens, is told to leave in the same render, and the click appears to do nothing.
-  closeWorkflowPlan()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  currentContestedSurface = null
-  currentParkedWorkRoute = null
+  // Files route to it: were it left standing, the pane would open, be told to leave in the same render, and the click would
+  // appear to do nothing.
+  retireRivals('files')
   placeReturn = null
   if (target.artifactId) shell.openFile(target.artifactId)
   else shell.openFolder(target.folderId ?? null)
@@ -11140,7 +11108,7 @@ function currentParkedWorkOptions(): ParkedWorkOptions | undefined {
 /** Opens the parked-work centre route for `graphId`, closing the contested
  *  route if it happened to be open (master §2.9 — mutually exclusive). */
 function openParkedWorkRoute(graphId: string, focusRecoveryKey: string | null): void {
-  currentContestedSurface = null
+  retireRivals('parked')
   currentParkedWorkRoute = { graphId, focusRecoveryKey }
   rerenderCurrentSource()
 }
@@ -11153,7 +11121,7 @@ function openParkedWorkRoute(graphId: string, focusRecoveryKey: string | null): 
  *  is inert until a live source is reopened, the same fail-quiet shape
  *  `openParkedWorkRoute`'s own `currentParkedWorkOptions()` already has. */
 function openContestedRoute(graphId: string): void {
-  currentParkedWorkRoute = null
+  retireRivals('contested')
   currentContestedSurface = { graphId, selection: null }
   rerenderCurrentSource()
 }
@@ -11990,11 +11958,9 @@ function activateDocumentSurface(
 ): void {
   if (!store) return
   const previousDocId = openDocId
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
+  retireRivals('document-surface')
   if (previousDocId && previousDocId !== docId) {
-    clearDocHistoryState()
+    retireRivals('another-document')
     clearGraphNodeHistory()
   }
   currentDailyNotePopover = null
@@ -12052,7 +12018,7 @@ async function openCellDocument(
     return
   }
   // A document takes the center: an object page open over it gives way (its back door is the document's own).
-  leaveObjectPage()
+  retireRivals('document')
   const override = (targetDocId ?? cellDocId.value).trim()
   let docId = override
   if (!docId) {
@@ -13047,14 +13013,7 @@ hostEl.addEventListener('mn-open-shortcuts', () => {
   showShortcutsDialog()
 })
 hostEl.addEventListener('mn-navigate-home', () => {
-  filesShell?.leave()
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  currentContestedSurface = null
-  currentParkedWorkRoute = null
+  retireRivals('home')
   currentSidebarSelectedId = null
   setInspectorSelection({
     kind: 'graph',
