@@ -1337,22 +1337,10 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "mn-artifact-view"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
-            "shows": ""
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
           }
         ],
         "query": {},
@@ -1382,22 +1370,10 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "sh-whiteboard"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
-            "shows": ""
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
           }
         ],
         "query": {
@@ -1472,21 +1448,21 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
             ],
-            "leaf": "workspace-center-contested-object",
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
             "shows": ""
           },
           {
             "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
+            "leaf": "center-primary:header",
             "shows": ""
           }
         ],
@@ -1603,22 +1579,10 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "sh-object-view"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
-            "shows": ""
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
           }
         ],
         "query": {
@@ -1669,22 +1633,10 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "mn-tag-view"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
-            "shows": ""
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
           }
         ],
         "query": {},
@@ -1710,21 +1662,9 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "sh-workflow-scene"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
+            "leaf": "workspace-center-workflow-plan",
             "shows": ""
           }
         ],
@@ -1757,22 +1697,10 @@
         "centre": [
           {
             "faces": [
-              "sh-object-card-view"
+              "mn-zotero-source-workbench"
             ],
-            "leaf": "workspace-center-contested-object",
-            "shows": ""
-          },
-          {
-            "faces": [],
-            "leaf": "workspace-center-contested-split",
-            "shows": ""
-          },
-          {
-            "faces": [
-              "sh-sparql-table-view"
-            ],
-            "leaf": "workspace-center-contested-table",
-            "shows": ""
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
           }
         ],
         "query": {},
@@ -3884,9 +3812,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
           }
         ],
         "query": {},
@@ -3915,9 +3845,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
           }
         ],
         "query": {
@@ -3991,9 +3923,23 @@
       "screen": {
         "centre": [
           {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
             "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
           }
         ],
         "query": {},
@@ -4108,9 +4054,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
           }
         ],
         "query": {
@@ -4160,9 +4108,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
           }
         ],
         "query": {},
@@ -4187,9 +4137,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
           }
         ],
         "query": {},
@@ -4220,9 +4172,11 @@
       "screen": {
         "centre": [
           {
-            "faces": [],
-            "leaf": "workspace-center-parked-work",
-            "shows": "Parked work"
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
           }
         ],
         "query": {},

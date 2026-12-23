@@ -30,20 +30,20 @@ export type Arrival =
   | 'document' | 'document-surface' | 'another-document'
 
 export const CENTRE_RIVALS: Readonly<Record<Arrival, readonly Retirement[]>> = {
-  board: ['workflow', 'object', 'tag', 'zotero', 'artifact-and-board', 'drop-document'],
-  workflow: ['workflow', 'object', 'tag', 'zotero', 'artifact-and-board', 'drop-document'],
+  board: ['contested', 'parked', 'workflow', 'object', 'tag', 'zotero', 'artifact-and-board', 'drop-document'],
+  workflow: ['contested', 'parked', 'workflow', 'object', 'tag', 'zotero', 'artifact-and-board', 'drop-document'],
   // A board or a workflow waits beneath the object page: leaving the page goes back to it.
-  object: ['close-document', 'tag', 'zotero', 'artifact'],
+  object: ['contested', 'parked', 'close-document', 'tag', 'zotero', 'artifact'],
   // An object page or workflow beneath a tag lens is hidden while the lens is open.
-  tag: ['zotero', 'artifact-and-board', 'reset-document', 'history'],
-  zotero: ['object', 'workflow', 'tag', 'artifact-and-board', 'history', 'reset-document'],
-  artifact: ['object', 'workflow', 'tag', 'zotero', 'history', 'reset-document', 'artifact-and-board'],
+  tag: ['contested', 'parked', 'zotero', 'artifact-and-board', 'reset-document', 'history'],
+  zotero: ['contested', 'parked', 'object', 'workflow', 'tag', 'artifact-and-board', 'history', 'reset-document'],
+  artifact: ['contested', 'parked', 'object', 'workflow', 'tag', 'zotero', 'history', 'reset-document', 'artifact-and-board'],
   files: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
   document: ['object'],
   // An open workflow is hidden while a document is open.
-  'document-surface': ['tag', 'zotero', 'artifact-and-board'],
+  'document-surface': ['contested', 'parked', 'tag', 'zotero', 'artifact-and-board'],
   'another-document': ['history'],
-  // FAULT, both: they are drawn over everything, and only Files, Home and each other retire them.
+  // Both are drawn over everything, so whatever opens retires them, and each retires the other.
   contested: ['parked'],
   parked: ['contested'],
   home: ['files', 'close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
