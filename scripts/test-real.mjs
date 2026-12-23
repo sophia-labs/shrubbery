@@ -69,6 +69,8 @@ const SUITES = [
   { name: 'history-overlay', filter: '@shrubbery/organism', script: 'test:history-overlay-gardend', engines: ['chromium', 'webkit'] },
   // Deleting the board on screen takes it off the screen.
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
+  // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.
+  { name: 'companions', filter: '@shrubbery/organism', script: 'test:companions-gardend', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [

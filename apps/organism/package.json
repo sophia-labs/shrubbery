@@ -111,6 +111,7 @@
     "test:leaf-gardend": "node --import tsx scripts/leaf-gardend-browser.mts",
     "test:history-overlay-gardend": "node --import tsx scripts/history-overlay-gardend-browser.mts",
     "test:board-delete-gardend": "node --import tsx scripts/board-delete-gardend-browser.mts",
+    "test:companions-gardend": "node --import tsx scripts/companions-gardend-browser.mts",
     "test:leaf-built": "node --import tsx scripts/leaf-built-gardend-browser.mts",
     "test:history-gardend": "vitest run tests/document-history.integration.test.ts",
     "test:tags-gardend": "vitest run tests/tags.integration.test.ts",
