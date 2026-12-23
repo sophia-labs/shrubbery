@@ -1784,6 +1784,11 @@ function activeSurfaceDocumentId(): string | null {
   return openDocId ?? openBoardForPanels()?.documentId ?? null
 }
 
+/** The open text document, by the channel. `active-document` also names an open board, which no editor command can act on. */
+function activeTextDocumentId(): string | null {
+  return openBoardForPanels() ? null : shellServices.context.get('active-document')?.documentId ?? null
+}
+
 /** The board the panels speak of: open, of this graph, and not under a text document or a tag lens. */
 function openBoardForPanels(): CurrentWhiteboard | null {
   if (openDocId || currentTagLens) return null
@@ -3414,8 +3419,8 @@ function currentCommentPaint(): ReadonlyMap<string, { readonly kind: 'comment' |
 }
 
 function currentInspectorInput(): InspectorProjectionInput {
-  const surfaceId = activeSurfaceDocumentId()
-  const selection = currentInspectorSelection ?? activeDocumentSelection(currentGraphId, surfaceId)
+  const surfaceId = shellServices.context.get('active-document')?.documentId ?? null
+  const selection = shellServices.context.get('selection') ?? activeDocumentSelection(currentGraphId, surfaceId)
   const surfaceNode = surfaceId ? sidebarNodeById(surfaceId) : null
   const linkedFrom = currentBacklinks && surfaceId && currentBacklinks.graphId === currentGraphId && currentBacklinks.documentId === surfaceId
     ? currentBacklinks.rows
@@ -3426,7 +3431,7 @@ function currentInspectorInput(): InspectorProjectionInput {
     graphTitle: currentGraphId,
     activeDocumentId: surfaceId,
     // A board has no id worth reading: it is named by its sidebar title.
-    activeDocumentTitle: openDocId ?? surfaceNode?.label ?? surfaceId,
+    activeDocumentTitle: activeTextDocumentId() ?? surfaceNode?.label ?? surfaceId,
     activeDocumentKind: surfaceNode?.documentKind ?? null,
     titleOf: id => sidebarNodeById(id)?.label,
     wireBundle: currentWireBundle,
@@ -6929,9 +6934,9 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
 
 function buildCommandContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    selection: currentInspectorSelection,
+    selection: shellServices.context.get('selection'),
     graphId: currentGraphId,
-    documentId: openDocId,
+    documentId: activeTextDocumentId(),
     rightPanelMode: currentRightPanel,
     posture: 'application',
     ...overrides,
@@ -9484,18 +9489,19 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
 
 /**
  * comments face normalizer. Mirrors the exact stamp handleCommentSelect used to
- * write: a `SelectedComment` only when a document is open (the `if (openDocId)`
- * guard), else null. carries `blockId` when the comment is block-anchored so the
- * reveal can disambiguate. When null, the drivesSelection publish is null (the
+ * write: a `SelectedComment` only when a text document is open, else null. It
+ * carries `blockId` when the comment is block-anchored so the reveal can
+ * disambiguate. When null, the drivesSelection publish is null (the
  * inspector reflects a cleared selection) — matching the guarded stamp for every
  * reachable state (a comment can only be picked while its document is open).
  */
 function commentToSelected(raw: WorkspaceCommentDetail): SelectedObject | null {
-  if (!openDocId) return null
+  const documentId = activeTextDocumentId()
+  if (!documentId) return null
   return {
     kind: 'comment',
     graphId: currentGraphId,
-    documentId: openDocId,
+    documentId,
     commentId: raw.id,
     ...(raw.comment.blockId ? { blockId: raw.comment.blockId } : {}),
   }
