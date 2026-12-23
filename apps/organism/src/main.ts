@@ -333,6 +333,9 @@ import {
   type RightPanelMode,
   type ProviderHandle,
   createSelectionBus,
+  createContextChannels,
+  createShellNavigation,
+  type ShellServices,
   type SelectionBus,
   type SelectedObject,
   type NavResource,
@@ -1326,8 +1329,55 @@ function labelInertPlaceholders(): void {
 // views. The host keys teardown SOLELY on ProviderHandle identity, so layout/focus renders
 // re-emit stable objects and preserve each mounted view's undo history.
 
+/** What this page offers whatever is drawn on it (nucleus/shell-services.ts). Made before boot, for the page's whole life. */
+const shellServices: ShellServices = {
+  context: createContextChannels(),
+  navigation: createShellNavigation({}),
+  commands: new CommandRegistryImpl(),
+}
+
+// Four of the variables below are what the context channels publish. Each is written only by its setter
+// (cell/__tests__/shell-context-writes.test.ts holds this), so a channel cannot fall behind the shell.
 let openDocId: string | null = null
 let currentGraphId = 'organism-dev'
+
+/** `active-document` is what the side panels speak of: the open text document, or else the open board. */
+function publishActiveDocument(): void {
+  const documentId = activeSurfaceDocumentId()
+  shellServices.context.set('active-document', documentId === null ? null : { kind: 'document', graphId: currentGraphId, documentId })
+}
+
+function setOpenDocument(documentId: string | null): void {
+  openDocId = documentId
+  publishActiveDocument()
+}
+
+function setWhiteboard(board: CurrentWhiteboard | null): void {
+  currentWhiteboard = board
+  publishActiveDocument()
+}
+
+/** A tag lens over a board hides it from the side panels, so this too decides the active document. */
+function setTagLens(lens: CurrentTagLens | null): void {
+  currentTagLens = lens
+  publishActiveDocument()
+}
+
+/** What is explicitly selected. Null leaves the active document as the inspector's subject. */
+function setInspectorSelection(selection: SelectedObject | null): void {
+  currentInspectorSelection = selection
+  shellServices.context.set('selection', selection)
+}
+
+if (import.meta.env.DEV) {
+  // For the browser checks: what the channels hold, to read and never to write.
+  const { get, subscribe } = shellServices.context
+  Object.defineProperty(window, '__shrubberyShell', {
+    configurable: true,
+    value: Object.freeze({ context: Object.freeze({ get, subscribe }) }),
+  })
+}
+
 const homeActivityStore = new HomeActivityStore(browserLocalStorage())
 let currentZoomBlockId: string | null = null
 let currentBlockFocusRequest: EditorBlockFocusRequest | null = null
@@ -1682,7 +1732,7 @@ function writeWhiteboardToUrl(documentId: string | null): void {
 function closeWhiteboard(): void {
   const open = currentWhiteboard
   if (!open) return
-  currentWhiteboard = null
+  setWhiteboard(null)
   // The last release destroys the room's provider; what the board still holds must reach the room first.
   flushOpenWhiteboards()
   try { open.lease?.release() } catch { /* the lease is already gone */ }
@@ -1697,7 +1747,7 @@ function openWhiteboardDocument(documentId: string): void {
   clearZoteroSourceState()
   clearArtifactSurfaceState()
   closeWhiteboard()
-  openDocId = null
+  setOpenDocument(null)
   teardownEditorClaim()
   let lease: CurrentWhiteboard['lease'] = null
   let error: string | null = null
@@ -1713,9 +1763,9 @@ function openWhiteboardDocument(documentId: string): void {
       error = cause instanceof Error ? cause.message : String(cause)
     }
   }
-  currentWhiteboard = { graphId, documentId, key: `${graphId}/${documentId}`, lease, error }
+  setWhiteboard({ graphId, documentId, key: `${graphId}/${documentId}`, lease, error })
   currentSidebarSelectedId = documentId
-  currentInspectorSelection = null
+  setInspectorSelection(null)
   writeWhiteboardToUrl(documentId)
   rerenderCurrentSource()
   // The board's wires panel, inspector and graph read the same bundle a document's do.
@@ -1949,7 +1999,7 @@ function openWorkflowPlan(graphId: string, definition: string, inputs: Record<st
   clearTagLensState()
   clearZoteroSourceState()
   clearArtifactSurfaceState()
-  openDocId = null
+  setOpenDocument(null)
   teardownEditorClaim()
   currentWorkflowPlan = {
     definition,
@@ -3613,24 +3663,24 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
   if (node.kind === 'folder' && node.folderId) {
     setSidebarFolderExpanded(node.folderId, !currentSidebarExpandedFolders.has(node.folderId))
     currentSidebarSelectedId = node.folderId
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'folder',
       graphId: node.graphId ?? currentGraphId,
       folderId: node.folderId,
       label: node.label ?? node.folderId,
       parentId: node.parentId ?? null,
       section: node.section === 'artifacts' ? 'artifacts' : 'documents',
-    }
+    })
     rerenderCurrentSource()
     return
   }
   if (node.kind === 'graph') {
     currentSidebarSelectedId = null
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'graph',
       graphId: node.graphId ?? currentGraphId,
       label: node.label ?? node.graphId ?? currentGraphId,
-    }
+    })
     rerenderCurrentSource()
   }
 }
@@ -3707,14 +3757,14 @@ function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undef
         documentPosition: detail.from,
       }
   currentHoveredCommentId = commentId
-  currentInspectorSelection = openDocId
+  setInspectorSelection(openDocId
     ? {
         kind: 'comment',
         graphId: currentGraphId,
         documentId: openDocId,
         commentId,
       }
-    : currentInspectorSelection
+    : currentInspectorSelection)
   currentLiveEditor()?.setActiveComment(commentId, { scroll: false })
   ensureCommentsPanelVisible()
   source.set(commentId, next)
@@ -3867,7 +3917,7 @@ function handleCommentDelete(detail: WorkspaceCommentDetail): void {
   currentLiveEditor()?.removeComment(detail.id)
   if (currentHoveredCommentId === detail.id) currentHoveredCommentId = null
   if (currentInspectorSelection?.kind === 'comment' && currentInspectorSelection.commentId === detail.id) {
-    currentInspectorSelection = activeDocumentSelection(currentGraphId, openDocId)
+    setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
   }
   currentCommentsSource?.delete(detail.id)
 }
@@ -3877,13 +3927,13 @@ function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetai
     const comment = currentDocumentComments().find((item) => item.id === detail.id)
     if (!comment || !openDocId) return
     currentHoveredCommentId = detail.id
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'comment',
       graphId: currentGraphId,
       documentId: openDocId,
       commentId: detail.id,
       ...(comment.blockId ? { blockId: comment.blockId } : {}),
-    }
+    })
     currentLiveEditor()?.setActiveComment(detail.id, { scroll: true })
     rerenderCurrentSource()
     return
@@ -3907,11 +3957,11 @@ function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetai
       openObjectPage(wire.otherGraphId || currentGraphId, wire.otherIri, currentPlaceBack())
       return
     }
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'wire',
       graphId: currentGraphId,
       wireId: detail.id,
-    }
+    })
     rerenderCurrentSource()
   }
 }
@@ -3975,7 +4025,7 @@ function clearGraphNodeHistory(): void {
 }
 
 function clearTagLensState(): void {
-  currentTagLens = null
+  setTagLens(null)
   latestTagLensRequest++
 }
 
@@ -3987,11 +4037,11 @@ function clearZoteroSourceState(): void {
 function switchToTagLens(name: string): void {
   clearZoteroSourceState()
   clearArtifactSurfaceState()
-  openDocId = null
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
-  currentInspectorSelection = null
+  setInspectorSelection(null)
   currentWireBundle = null
   currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
@@ -4006,11 +4056,11 @@ function switchToTagLens(name: string): void {
   writeZoomBlockIdToUrl(null)
   teardownEditorClaim()
   currentSidebarSelectedId = `tag:${name}`
-  currentTagLens = {
+  setTagLens({
     tagName: name,
     status: 'loading',
     blocks: [],
-  }
+  })
 }
 
 function artifactSurfaceKind(surface: CurrentArtifactSurface): ReturnType<typeof artifactKindFromMime> {
@@ -4915,12 +4965,12 @@ function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
 
 function closeOpenDocumentSurface(documentId: string): void {
   if (openDocId !== documentId) return
-  openDocId = null
+  setOpenDocument(null)
   if (cellDocId.value.trim() === documentId) cellDocId.value = ''
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
-  currentInspectorSelection = null
+  setInspectorSelection(null)
   currentWireBundle = null
   currentWireContexts = new Map()
   clearDocHistoryState()
@@ -4941,12 +4991,12 @@ async function refreshTagLens(rawName: string): Promise<void> {
   const name = normalizeTagName(rawName)
   if (!name) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    currentTagLens = {
+    setTagLens({
       tagName: name,
       status: 'error',
       blocks: [],
       error: 'Open a live cell source to read tagged blocks.',
-    }
+    })
     rerenderCurrentSource()
     return
   }
@@ -4954,11 +5004,11 @@ async function refreshTagLens(rawName: string): Promise<void> {
   const requestId = ++latestTagLensRequest
   const graphId = currentGraphId
   currentSidebarSelectedId = `tag:${name}`
-  currentTagLens = {
+  setTagLens({
     tagName: name,
     status: 'loading',
     blocks: currentTagLens?.tagName === name ? currentTagLens.blocks : [],
-  }
+  })
   rerenderCurrentSource()
   try {
     const blocks = await loadTagLensBlocks(store.contract.rest, graphId, name)
@@ -4971,11 +5021,11 @@ async function refreshTagLens(rawName: string): Promise<void> {
       return
     }
     currentSidebarSelectedId = `tag:${name}`
-    currentTagLens = {
+    setTagLens({
       tagName: name,
       status: 'ready',
       blocks,
-    }
+    })
     rerenderCurrentSource()
     ok(`#${name}: ${blocks.length} tagged block${blocks.length === 1 ? '' : 's'}`)
   } catch (e) {
@@ -4987,12 +5037,12 @@ async function refreshTagLens(rawName: string): Promise<void> {
     ) {
       return
     }
-    currentTagLens = {
+    setTagLens({
       tagName: name,
       status: 'error',
       blocks: [],
       error: e instanceof Error ? e.message : String(e),
-    }
+    })
     rerenderCurrentSource()
     report({ what: `Couldn't read the blocks tagged #${name}.`, work: NOTHING_CHANGED, next: "Select the tag again.", error: e, log: `tag lens read error for #${name}` })
   }
@@ -5025,7 +5075,7 @@ function openZoteroSourceFromArtifact(
   clearTagLensState()
   clearArtifactSurfaceState()
   clearDocHistoryState()
-  openDocId = null
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
@@ -5042,13 +5092,13 @@ function openZoteroSourceFromArtifact(
   writeZoomBlockIdToUrl(null)
   teardownEditorClaim()
   currentSidebarSelectedId = sourceArtifactId
-  currentInspectorSelection = {
+  setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
     artifactId: sourceArtifactId,
     label: sourceArtifactId,
     section: 'artifacts',
-  }
+  })
   currentZoteroSourceSurface = {
     graphId: currentGraphId,
     artifactId: sourceArtifactId,
@@ -6207,7 +6257,7 @@ async function moveFolderFromSidebar(
       currentSidebarExpandedFolders.add(folderId)
       if (parentId) currentSidebarExpandedFolders.add(parentId)
       if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = { ...currentInspectorSelection, parentId }
+        setInspectorSelection({ ...currentInspectorSelection, parentId })
       }
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder move could be checked.')
@@ -6236,7 +6286,7 @@ async function renameDocumentFromSidebar(documentId: string, title: string): Pro
         throw new SidebarMutationRejectedError('The workspace changed before the document rename could be checked.')
       }
       if (currentInspectorSelection?.kind === 'document' && currentInspectorSelection.documentId === documentId) {
-        currentInspectorSelection = { ...currentInspectorSelection, title }
+        setInspectorSelection({ ...currentInspectorSelection, title })
         rerenderCurrentSource()
       }
     },
@@ -6296,7 +6346,7 @@ async function renameFolderFromSidebar(folderId: string, name: string): Promise<
         throw new SidebarMutationRejectedError('The workspace changed before the folder rename could be checked.')
       }
       if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = { ...currentInspectorSelection, label: name }
+        setInspectorSelection({ ...currentInspectorSelection, label: name })
         rerenderCurrentSource()
       }
     },
@@ -6326,7 +6376,7 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
       currentSidebarExpandedFolders.delete(folderId)
       if (currentSidebarSelectedId === folderId) currentSidebarSelectedId = null
       if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = null
+        setInspectorSelection(null)
       }
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder deletion could be checked.')
@@ -6457,7 +6507,7 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
   clearTagLensState()
   clearZoteroSourceState()
   clearDocHistoryState()
-  openDocId = null
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
@@ -6474,7 +6524,7 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
   writeZoomBlockIdToUrl(null)
   teardownEditorClaim()
   currentSidebarSelectedId = artifactId
-  currentInspectorSelection = {
+  setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
     artifactId,
@@ -6485,7 +6535,7 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
     fileType: node?.fileType ?? null,
     status: node?.status ?? null,
     ingestedDocumentId: node?.ingestedDocumentId ?? null,
-  }
+  })
   clearArtifactSurfaceState()
   const surface: CurrentArtifactSurface = {
     graphId: currentGraphId,
@@ -6970,7 +7020,7 @@ function showBreadcrumbDocumentMenu(x: number, y: number): void {
   commandMenuEl.show({ x, y }, 'top-left')
 }
 
-const shellCommandRegistry = new CommandRegistryImpl()
+const shellCommandRegistry = shellServices.commands
 const RIGHT_PANEL_COMMAND_SPECS = [
   {
     panel: 'chat',
@@ -7164,7 +7214,7 @@ shellCommandRegistry.register([
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId || ctx.selection?.kind !== 'document') return
       const selection = { ...ctx.selection, documentId }
-      currentInspectorSelection = selection
+      setInspectorSelection(selection)
       if (currentRightPanel !== 'inspector') {
         setRightPanel('inspector', commandOrigin(ctx, 'command: document.inspect'))
       } else {
@@ -7297,7 +7347,7 @@ shellCommandRegistry.register([
       }
       setSidebarFolderExpanded(folderId, true)
       currentSidebarSelectedId = folderId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       rerenderCurrentSource()
       ok(`${commandOrigin(ctx, 'command: folder.open')} -> opened ${folderId}`)
     },
@@ -7315,7 +7365,7 @@ shellCommandRegistry.register([
       if (!folderId) return
       setSidebarFolderExpanded(folderId, true)
       currentSidebarSelectedId = folderId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       rerenderCurrentSource()
       ok(`${commandOrigin(ctx, 'command: folder.expand')} -> expanded ${folderId}`)
     },
@@ -7509,7 +7559,7 @@ shellCommandRegistry.register([
       const artifactId = selectedArtifactId(ctx.selection)
       if (!artifactId) return
       currentSidebarSelectedId = artifactId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       if (currentRightPanel !== 'inspector') {
         setRightPanel('inspector', commandOrigin(ctx, 'command: artifact.inspect'))
       } else {
@@ -9439,7 +9489,7 @@ const EDGE_FACES: Record<string, FacePort> = {
   // other writers (behavior-preserving two-write-path).
   'face:inspector': {
     reflect: (sel) => {
-      currentInspectorSelection = sel
+      setInspectorSelection(sel)
       rerenderCurrentSource()
     },
   },
@@ -10163,6 +10213,8 @@ function renderConfig(config: WorkspaceConfig, app: string | undefined): string 
 }
 
 function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): string {
+  // Boot assigns the graph without a setter: whatever a render shows, the channel names in the same graph.
+  publishActiveDocument()
   const claim = ensureEditorClaim()
   const centerPanesVisible = editorClaims.size > 0 || centerPanesController.state.secondary !== null
   const paneEditorHosts = centerPaneEditorHostOptions()
@@ -11708,7 +11760,7 @@ function startCellMode(): void {
   if (graphKeyFor(graphId) !== currentGraphKey()) {
     store?.contract.documentActivation.cancelPreparation()
     resetQuickClip(true, false)
-    openDocId = null
+    setOpenDocument(null)
     currentZoomBlockId = null
     currentBlockFocusRequest = null
     currentPinnedWireDocs = []
@@ -11717,7 +11769,7 @@ function startCellMode(): void {
     currentPinnedWireBlockContexts = new Map()
     currentPinnedWireNodeContexts = new Map()
     teardownCommentsSource()
-    currentInspectorSelection = null
+    setInspectorSelection(null)
     currentWireBundle = null
     currentWireContexts = new Map()
     currentWireRadialContexts = new Map()
@@ -11754,6 +11806,7 @@ function startCellMode(): void {
     teardownChatClaim()
   }
   currentGraphId = graphId
+  publishActiveDocument()
   if (restoreMuxSession) {
     activateCenterPanesSession(graphId)
     const muxState = centerPanesController.state
@@ -11761,10 +11814,10 @@ function startCellMode(): void {
       ? muxState.primary
       : muxState.secondary
     if (activePane?.current.kind === 'document') {
-      openDocId = activePane.current.documentId
+      setOpenDocument(activePane.current.documentId)
       cellDocId.value = activePane.current.documentId
     } else {
-      openDocId = null
+      setOpenDocument(null)
     }
   }
   stopStoreSubscription?.()
@@ -11946,7 +11999,7 @@ function activateDocumentSurface(
   }
   currentDailyNotePopover = null
   cellDocId.value = docId
-  openDocId = docId
+  setOpenDocument(docId)
   homeActivityStore.markOpened(currentGraphKey(), docId)
   store.contract.documentActivation.rememberNavigation({
     userId: store.contract.auth.userId(),
@@ -11955,7 +12008,7 @@ function activateDocumentSurface(
   })
   currentSidebarSelectedId = null
   currentHoveredCommentId = null
-  currentInspectorSelection = activeDocumentSelection(currentGraphId, docId)
+  setInspectorSelection(activeDocumentSelection(currentGraphId, docId))
   currentBlockFocusRequest = focusRequest
   currentWireBundle = null
   currentWireContexts = new Map()
@@ -12421,11 +12474,11 @@ function stopCellMode(): void {
   configStore = null
   // Leaving cell mode closes any open document + its live editor claim (the live editor
   // only makes sense over a real cell).
-  openDocId = null
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   teardownCommentsSource()
-  currentInspectorSelection = null
+  setInspectorSelection(null)
   currentPinnedWireDocs = []
   currentPinnedWireNodes = []
   currentPinnedWireBlocks = []
@@ -13003,11 +13056,11 @@ hostEl.addEventListener('mn-navigate-home', () => {
   currentContestedSurface = null
   currentParkedWorkRoute = null
   currentSidebarSelectedId = null
-  currentInspectorSelection = {
+  setInspectorSelection({
     kind: 'graph',
     graphId: currentGraphId,
     label: currentGraphId,
-  }
+  })
   rerenderCurrentSource()
   ok(`home: ${currentGraphId}`)
 })

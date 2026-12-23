@@ -55,7 +55,8 @@ describe('actual main notebook caller composition', () => {
     let filesLeft = 0
     const context = {
       filesShell: { leave: () => { filesLeft += 1 } },
-      openDocId: 'doc', currentGraphId: 'graph', currentSidebarSelectedId: 'selected', currentInspectorSelection: null,
+      openDocId: 'doc', currentGraphId: 'graph', currentSidebarSelectedId: 'selected', currentInspectorSelection: null as unknown,
+      setInspectorSelection: (selection: unknown) => { context.currentInspectorSelection = selection },
       currentDocHistorySurface: { documentId: 'doc' } as object | null,
       currentContestedSurface: { graphId: 'graph' } as object | null,
       currentParkedWorkRoute: { graphId: 'graph' } as object | null,
@@ -69,6 +70,7 @@ describe('actual main notebook caller composition', () => {
     expect(context.currentContestedSurface).toBeNull()
     expect(context.currentParkedWorkRoute).toBeNull()
     expect(context.currentSidebarSelectedId).toBeNull()
+    expect(context.currentInspectorSelection).toEqual({ kind: 'graph', graphId: 'graph', label: 'graph' })
     expect(rerenderCurrentSource).toHaveBeenCalledTimes(1)
     expect(filesLeft).toBe(1)                       // Home closes the Files route too
   })

@@ -3,7 +3,8 @@
  * against a real gardend on a throwaway profile (no mocks). For every ordered pair of "arrivals" (LEAF-CONTRACT.md §4.2)
  * it loads a fresh page, performs the first, performs the second, and records the centre leaves, the right panel, the
  * sidebar's selected row and the URL's query. The record beside this file is TODAY's behaviour, bugs included: a
- * refactor of the shell has to leave it identical.
+ * refactor of the shell has to leave it identical. It also records what the shell's context channels hold
+ * (nucleus/context-channels.ts), and fails when `active-document` is not the document or board on screen.
  *
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism run test:centre-arrivals-gardend      compare a run with the record
  *   RECORD=1 ...                                                                      write the record
@@ -12,7 +13,8 @@
  *   SHOT_PAIRS='workflow>home' SHOTS_DIR=<dir> ...   also take a picture of those pairs
  *   CENTRE_ARRIVALS_PORT=5463 · WORKERS=3 (pages at once)
  *
- * Exit 1 on any difference from the record, or when an arrival performed alone does not take.
+ * Exit 1 on any difference from the record, when an arrival performed alone does not take, or when a channel and the
+ * screen disagree.
  */
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -194,6 +196,27 @@ interface Snapshot {
   query: Record<string, string>
 }
 
+/** What the shell's channels hold (`window.__shrubberyShell`, development only). */
+interface Channels { activeDocument: { graphId: string; documentId: string } | null; selection: Record<string, unknown> | null }
+
+function readChannels(): Channels {
+  const { context } = (window as unknown as { __shrubberyShell: { context: { get(channel: string): unknown } } }).__shrubberyShell
+  return { activeDocument: context.get('active-document') as Channels['activeDocument'], selection: context.get('selection') as Channels['selection'] }
+}
+
+/** How `active-document` disagrees with the screen, or null. */
+function disagreement(screen: Snapshot, { activeDocument }: Channels): string | null {
+  const named = activeDocument?.documentId ?? null
+  if (activeDocument && activeDocument.graphId !== G) return `active-document names the graph ${activeDocument.graphId}`
+  // Contested and Parked work are drawn over whatever is open, which only the sidebar still marks.
+  if (screen.centre.some(leaf => /contested|parked-work/.test(leaf.leaf))) {
+    return named === null || screen.sidebarSelected.includes(named) ? null : `active-document is ${named}, which the sidebar does not mark`
+  }
+  // The seed's one text document; an open board is in the URL, and stays there while it waits beneath an object page.
+  const shown = screen.centre.some(leaf => leaf.leaf === 'center-primary') ? 'doc-marsh' : screen.query.wb ?? null
+  return named === shown ? null : `active-document is ${named}, the screen shows ${shown}`
+}
+
 /** Runs in the page. No named inner function survives tsx without `__name`, which the init script provides. */
 function readScreen(): Snapshot {
   const all = (from: Element | Document | ShadowRoot): Element[] => {
@@ -251,18 +274,19 @@ function readScreen(): Snapshot {
 const pending = new WeakMap<Page, Map<object, number>>()
 
 /** The screen once it has stopped changing: the same reading, with nothing in flight, for `quietMs`, after `minMs`. */
-async function settled(page: Page, minMs = 1_200, quietMs = 1_500, maxMs = 45_000): Promise<{ snapshot: Snapshot; still: boolean }> {
+async function settled(page: Page, minMs = 1_200, quietMs = 1_500, maxMs = 45_000): Promise<{ snapshot: Snapshot; channels: Channels; still: boolean }> {
   const started = Date.now()
   let last = ''
   let since = Date.now()
   for (;;) {
     const snapshot = await page.evaluate(readScreen)
-    const text = JSON.stringify(snapshot)
+    const channels = await page.evaluate(readChannels)
+    const text = JSON.stringify([snapshot, channels])
     const loading = [...pending.get(page)!.values()].some(at => Date.now() - at < 10_000)
     if (text !== last || loading) { last = text; since = Date.now() }
     const now = Date.now()
-    if (now - started >= minMs && now - since >= quietMs) return { snapshot, still: true }
-    if (now - started >= maxMs) return { snapshot, still: false }
+    if (now - started >= minMs && now - since >= quietMs) return { snapshot, channels, still: true }
+    if (now - started >= maxMs) return { snapshot, channels, still: false }
     await page.waitForTimeout(150)
   }
 }
@@ -284,7 +308,7 @@ function stable(value: unknown, seeded: Seeded): unknown {
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
-type Result = { screen: Snapshot } | { unreachable: string }
+type Result = { screen: Snapshot; channels: Channels } | { unreachable: string }
 
 let cell: GardendCell | null = null
 let server: ViteDevServer | null = null
@@ -358,6 +382,7 @@ async function main(): Promise<void> {
     : null
   if (!RECORD && !record) throw new Error(`no record at ${recordPath}: run once with RECORD=1`)
 
+  const disagreeing: string[] = []
   /** Perform the steps on a fresh page. The reason is the first step that could not be performed. */
   const run = async (steps: readonly string[], shot: string | null): Promise<Result> => {
     const page = await freshPage(rows)
@@ -369,12 +394,14 @@ async function main(): Promise<void> {
           if (!(error instanceof Unreachable)) throw error
           return { unreachable: `${index === steps.length - 1 ? 'second' : 'first'} (${name}): ${error.message}` }
         }
-        const { snapshot, still } = await settled(page)
+        const { snapshot, channels, still } = await settled(page)
+        const wrong = disagreement(snapshot, channels)
+        if (wrong) disagreeing.push(`${steps.slice(0, index + 1).join('>')}: ${wrong}`)
         if (!still) return { unreachable: `the screen did not stop changing after ${name}` }
         if (index < steps.length - 1 && !table[name]!.takes(snapshot)) return { unreachable: `first (${name}) did not take` }
         if (index === steps.length - 1) {
           if (shot && shotsDir) { mkdirSync(shotsDir, { recursive: true }); await page.screenshot({ path: join(shotsDir, `${shot}.png`) }) }
-          return { screen: snapshot }
+          return { screen: snapshot, channels }
         }
       }
       throw new Error('no steps')
@@ -427,6 +454,8 @@ async function main(): Promise<void> {
   const unreachable = Object.entries(pairs as Record<string, { unreachable?: string }>).filter(([, value]) => value.unreachable).sort(([a], [b]) => a.localeCompare(b))
   console.log(`${count} pairs: ${count - unreachable.length} reached, ${unreachable.length} unreachable`)
   for (const [key, value] of unreachable) console.log(`  unreachable ${key}: ${value.unreachable}`)
+  if (disagreeing.length) { failed = true; console.log(`FAIL channel and screen disagree:\n  ${[...new Set(disagreeing)].sort().join('\n  ')}`) }
+  else console.log('ok: active-document is what the screen shows, after every arrival')
   if (RECORD) {
     writeFileSync(recordPath, `${JSON.stringify(stable({ alone, pairs }, seeded), null, 2)}\n`)
     console.log(`wrote ${recordPath}`)

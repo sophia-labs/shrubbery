@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import ts from 'typescript'
+import { describe, expect, it } from 'vitest'
+
+// The context channels say what is open and what is selected. They are right only if every write of the variables
+// behind them goes through the setter that publishes, so main's source is parsed and any other write is a failure.
+const SETTER_OF: Readonly<Record<string, string>> = {
+  openDocId: 'setOpenDocument',
+  currentWhiteboard: 'setWhiteboard',
+  currentTagLens: 'setTagLens',
+  currentInspectorSelection: 'setInspectorSelection',
+}
+
+const parse = (text: string): ts.SourceFile => ts.createSourceFile('main.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+const main = parse(readFileSync(resolve('src/main.ts'), 'utf8'))
+
+/** The name of the nearest function declaration around a node, or null at module level. */
+function functionAround(node: ts.Node): string | null {
+  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
+    if (ts.isFunctionDeclaration(at)) return at.name?.text ?? null
+  }
+  return null
+}
+
+/** Every write of a published variable outside its setter, as `line: name`. The declaration's first value is not one. */
+function bareWrites(source: ts.SourceFile): string[] {
+  const found: string[] = []
+  const written = (target: ts.Node): void => {
+    if (ts.isIdentifier(target)) {
+      const setter = Object.hasOwn(SETTER_OF, target.text) ? SETTER_OF[target.text] : undefined
+      if (setter && functionAround(target) !== setter) {
+        found.push(`${source.getLineAndCharacterOfPosition(target.getStart(source)).line + 1}: ${target.text}`)
+      }
+      return
+    }
+    // Destructuring: `[openDocId] = …`, `({ id: openDocId } = …)`.
+    if (ts.isArrayLiteralExpression(target)) target.elements.forEach(written)
+    else if (ts.isSpreadElement(target) || ts.isParenthesizedExpression(target)) written(target.expression)
+    else if (ts.isObjectLiteralExpression(target)) {
+      for (const property of target.properties) {
+        if (ts.isPropertyAssignment(property)) written(property.initializer)
+        else if (ts.isShorthandPropertyAssignment(property)) written(property.name)
+        else if (ts.isSpreadAssignment(property)) written(property.expression)
+      }
+    } else if (ts.isBinaryExpression(target)) written(target.left)
+  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isBinaryExpression(node)
+      && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) written(node.left)
+    else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
+      && (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) written(node.operand)
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+describe('the shell writes what its context channels publish through setters', () => {
+  it('has no bare write in main', () => {
+    expect(bareWrites(main)).toEqual([])
+  })
+
+  it('has one setter for each variable, which writes it and publishes', () => {
+    for (const [name, setter] of Object.entries(SETTER_OF)) {
+      const declared = main.statements.filter((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === setter)
+      expect(declared, setter).toHaveLength(1)
+      const body = declared[0].body!.getText(main)
+      expect(body, setter).toContain(`${name} = `)
+      expect(body, setter).toMatch(/publishActiveDocument\(\)|shellServices\.context\.set\('selection'/)
+    }
+  })
+
+  it('sees a bare write in each of its forms, and not a comparison or a local read', () => {
+    expect(bareWrites(parse(`
+      openDocId = 'a'
+      function openThing() { currentTagLens ??= null }
+      const close = () => { currentWhiteboard = null };
+      [openDocId] = ['a'];
+      ({ id: currentInspectorSelection } = { id: null })
+    `))).toEqual(['2: openDocId', '3: currentTagLens', '4: currentWhiteboard', '5: openDocId', '6: currentInspectorSelection'])
+    expect(bareWrites(parse(`
+      let openDocId = null
+      function setOpenDocument(id) { openDocId = id }
+      const same = openDocId === 'a' && { openDocId }
+    `))).toEqual([])
+  })
+})
