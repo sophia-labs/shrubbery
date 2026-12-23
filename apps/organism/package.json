@@ -116,6 +116,7 @@
     "test:companions-gardend": "node --import tsx scripts/companions-gardend-browser.mts",
     "test:leaf-built": "node --import tsx scripts/leaf-built-gardend-browser.mts",
     "test:history-gardend": "vitest run tests/document-history.integration.test.ts",
+    "test:comments-gardend": "vitest run tests/document-comments.integration.test.ts",
     "test:wires-gardend": "vitest run tests/document-wires.integration.test.ts",
     "test:wires-leaf-gardend": "node --import tsx scripts/wires-leaf-gardend-browser.mts",
     "test:tags-gardend": "vitest run tests/tags.integration.test.ts",

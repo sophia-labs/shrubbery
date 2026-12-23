@@ -2,7 +2,7 @@ import { writerByline } from '@shrubbery/nucleus'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import { commentAuthorFor } from '../comment-author.js'
-import { commentsFromYMap, type DocumentCommentData } from '../document-comments.js'
+import { commentsFromYMap, type DocumentCommentData } from '@shrubbery/runtime/editor-services/document-comments'
 
 const nobody = { visitor: null, hosted: null, selfHostEmail: null }
 

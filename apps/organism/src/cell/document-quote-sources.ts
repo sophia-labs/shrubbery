@@ -5,7 +5,7 @@
  * each with the text of the block it sits in, which the matcher uses to choose
  * among repeated passages.
  *
- * The Y types are read by shape, as `document-comments.ts` does, so this never
+ * The Y types are read by shape, as the runtime's `document-comments.ts` does, so this never
  * depends on which copy of yjs created them.
  */
 

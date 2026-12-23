@@ -10,6 +10,7 @@
     "./chat-services/credits-facts": "./src/chat-services/credits-facts.ts",
     "./collab/development-code-editor": "./src/collab/development-code-editor.ts",
     "./collab/editor-room-pool": "./src/collab/editor-room-pool.ts",
+    "./editor-services/document-comments": "./src/editor-services/document-comments.ts",
     "./editor-services/document-history-restore": "./src/editor-services/document-history-restore.ts",
     "./editor-services/document-history-service": "./src/editor-services/document-history-service.ts",
     "./editor-services/document-snapshot-service": "./src/editor-services/document-snapshot-service.ts",

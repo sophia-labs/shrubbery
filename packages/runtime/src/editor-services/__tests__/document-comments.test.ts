@@ -62,8 +62,8 @@ describe('document comments source', () => {
       updatedAt: 1700000001000,
     })
 
-    expect(source.delete('comment-a')).toBe(true)
-    expect(source.delete('comment-a')).toBe(false)
+    expect(source.delete('comment-a')).toEqual({ existed: true, marked: false })
+    expect(source.delete('comment-a')).toEqual({ existed: false, marked: false })
     expect(source.get()).toEqual([])
     expect(snapshots).toEqual([
       ['comment-a:Needs a citation:false'],
@@ -75,6 +75,42 @@ describe('document comments source', () => {
     source.set('comment-b', baseComment)
     expect(snapshots).toHaveLength(3)
     source.destroy()
+  })
+
+  it('takes the mark off the text with the comment, in one change, and leaves every other mark', () => {
+    const doc = new Y.Doc()
+    const text = (...runs: readonly (readonly [string | object, Record<string, unknown>?])[]) => {
+      const made = new Y.XmlText()
+      made.applyDelta(runs.map(([insert, attributes]) => ({ insert, ...(attributes ? { attributes } : {}) })))
+      return made
+    }
+    const element = (name: string, ...children: (Y.XmlElement | Y.XmlText)[]) => {
+      const made = new Y.XmlElement(name)
+      made.insert(0, children)
+      return made
+    }
+    const flat = text(
+      ['The low marsh ', undefined],
+      ['floods', { commentMark: { commentId: 'a' }, bold: {} }],
+      [new Y.XmlElement('hardBreak'), { commentMark: { commentId: 'a' } }],
+      [' every tide', { 'commentMark--x1': { commentId: 'a' }, 'commentMark--x2': { commentId: 'b' } }],
+    )
+    const nested = text(['crabs', { commentMark: { commentId: 'a' } }], [' and mussels', { commentMark: { commentId: 'b' } }])
+    doc.getXmlFragment('content').insert(0, [element('paragraph', flat), element('bulletList', element('listItem', element('paragraph', nested)))])
+    const source = createDocumentCommentsSource(doc)
+    source.set('a', baseComment)
+    let changes = 0
+    doc.on('update', () => { changes += 1 })
+
+    expect(source.delete('a')).toEqual({ existed: true, marked: true })
+    expect(changes).toBe(1)
+    expect(flat.toDelta().map((op: { attributes?: object }) => op.attributes ?? null)).toEqual([
+      null, { bold: {} }, null, { 'commentMark--x2': { commentId: 'b' } },
+    ])
+    expect(nested.toDelta()).toEqual([
+      { insert: 'crabs' }, { insert: ' and mussels', attributes: { commentMark: { commentId: 'b' } } },
+    ])
+    expect(source.delete('a')).toEqual({ existed: false, marked: false })
   })
 
   it('observes external writes to the same comments map', () => {

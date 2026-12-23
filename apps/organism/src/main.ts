@@ -623,7 +623,7 @@ import {
   createDocumentCommentsSource,
   type DocumentCommentData,
   type DocumentCommentsSource,
-} from './cell/document-comments.js'
+} from '@shrubbery/runtime/editor-services/document-comments'
 import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from './cell/reader/reader-model.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
 import { readerAskText } from './cell/reader/ask-text.js'

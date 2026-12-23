@@ -36,6 +36,19 @@ export {
 } from './graph-index.js'
 
 export {
+  type CommentDraft,
+  type DocumentCommentData,
+  type DocumentComments,
+  type DocumentCommentsLease,
+  type DocumentCommentsService,
+  type DocumentCommentsServiceOptions,
+  type DocumentCommentsSource,
+  commentsFromYMap,
+  createDocumentComments,
+  createDocumentCommentsSource,
+} from './document-comments.js'
+
+export {
   type DocumentWires,
   type DocumentWiresLease,
   type DocumentWiresOptions,
