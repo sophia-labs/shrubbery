@@ -29,7 +29,7 @@ export interface NavigationRequest {
   readonly view?: { readonly faceId: string; readonly params?: Readonly<Record<string, unknown>> }
   /** The way back, for a page that shows one. */
   readonly back?: { readonly label: string; onBack(): void } | null
-  /** Where it was asked from, such as 'sidebar tag': for the log, and for the exact text of a refusal. */
+  /** Where it was asked from, such as 'sidebar tag': words for the log and for a refusal, where a handler uses them. Never a branch. */
   readonly origin?: string
 }
 

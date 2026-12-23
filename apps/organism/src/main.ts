@@ -3089,7 +3089,10 @@ function openGraphOfAnotherOwner(graphId: string): boolean {
 
 async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> {
   if (target.kind === 'document') {
-    await shellServices.navigation.open({ target: { kind: 'document', graphId: target.graphId, documentId: target.id } })
+    const outcome = await shellServices.navigation.open({ target: { kind: 'document', graphId: target.graphId, documentId: target.id } })
+    // navigation.open never rejects, and the board says "Linked node opened" unless this does: an opener that threw
+    // must still fail here. (A refusal the opener reported itself resolves, as it did before.)
+    if (outcome.status === 'refused' && outcome.reason === 'invalid') throw new Error('The linked document did not open.')
     return
   }
   if (target.graphId !== currentGraphId) {
@@ -6529,7 +6532,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   prepareDocumentIntent(currentGraphId, detail.id, 'intent')
   // sidebar →navigatesTo→ editor is now installed by the edge-interpreter: the
   // open intent flows through sidebarOpenEmitter → face:sidebar.toResource →
-  // face:editor.navigate → openDocumentFromShell({graphId: currentGraphId,
+  // face:editor.navigate → navigation.open → openDocumentFromShell({graphId: currentGraphId,
   // documentId}). For a same-graph cell-mode sidebar click that is observationally
   // equal to the old openCellDocument(detail.id): openDocumentFromShell's extra
   // sourceSelect.value/cellGraphId.value writes are same-value (DOM setters, no
