@@ -997,7 +997,7 @@ export class LayoutInterpreter {
     wrapper.addEventListener('focusin', () => this.activateLeaf(leafId), true)
     wrapper.addEventListener('focusout', (event) => {
       const next = event.relatedTarget
-      if (this.activatedViewLeafId === leafId && !(next instanceof Node && wrapper.contains(next))) this.settleActivation(leafId)
+      if (this.activatedViewLeafId === leafId && !(next instanceof Node && wrapper.contains(next))) this.settleActivation()
     }, true)
   }
 
@@ -1015,15 +1015,17 @@ export class LayoutInterpreter {
    * Tell the previous view it is no longer the active one, and this one that it
    * is. While DOM focus is still inside the previous leaf that waits: `blur`
    * would take the focus away, and a control pressed in one leaf may be meant to
-   * act on, and leave focus in, another.
+   * act on, and leave focus in, another. A window that is no longer in front
+   * says `focusout` too, but the document keeps its active element, and gives it
+   * the keys again when the person comes back: that focus has not left.
    */
-  private settleActivation(focusLeft?: string): void {
+  private settleActivation(): void {
     const next = this.activeLeafId
     const previous = this.activatedViewLeafId
     if (previous === next) return
     const before = previous === null ? undefined : this.live.get(previous)
     if (before) {
-      if (focusLeft !== previous && before.wrapper.contains(document.activeElement)) return
+      if (before.wrapper.contains(document.activeElement)) return
       void (async () => before.view.blur())()
         .catch((error: unknown) => console.warn(`[leaf] "${before.faceId}" threw on blur`, error))
     }

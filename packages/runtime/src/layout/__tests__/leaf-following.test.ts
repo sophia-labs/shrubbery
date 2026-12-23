@@ -272,6 +272,21 @@ describe('activation', () => {
     expect(right.log.at(-1)).toBe('activated')
   })
 
+  it('a window that goes behind another takes no focus from the leaf that has it', async () => {
+    const face = followerFace()
+    const { show, hosts, wrapper } = surface(face)
+    await show(pair(fixed('a'), fixed('b')))
+    const [left] = face.mounts
+    left.input.focus()
+    wrapper('right').dispatchEvent(new Event('pointerdown'))
+    // What a browser says then: focusout, with the active element still where it was.
+    left.input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }))
+    expect(document.activeElement).toBe(left.input)
+    expect(left.log).not.toContain('blur')
+    left.input.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }))
+    expect(hosts.activeLeafId()).toBe('left')
+  })
+
   it('focus() is activation too', async () => {
     const face = followerFace()
     const { show, hosts, controller } = surface(face)

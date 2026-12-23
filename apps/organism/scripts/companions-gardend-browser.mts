@@ -31,8 +31,14 @@ const browser: Browser = await engine.launch()
 const node = (page: Page, id: string): Locator => page.locator(`sh-workspace-surface [data-layout-node-id="${id}"]`)
 const head = (page: Page, slot: Slot): Locator => node(page, `companion:${slot}:head`)
 const panel = (page: Page, slot: Slot): Locator => node(page, `companion:${slot}`).locator('mn-doc-history-panel')
-const editor = (page: Page): Locator => page.locator('sh-editor-host .editor-mount [contenteditable="true"]')
+const editor = (page: Page): Locator => page.locator('sh-editor-host:not([aria-hidden="true"]) .editor-mount [contenteditable="true"]')
 const composer = (page: Page): Locator => page.locator('sh-chat-panel hoja-editor [contenteditable="true"]')
+
+/** The leaf that has the keyboard, by id; null when nothing has it. */
+const focusedLeaf = (page: Page): Promise<string | null> =>
+  page.evaluate(() => document.activeElement?.closest('[data-layout-node-kind="leaf"]')?.getAttribute('data-layout-node-id') ?? null)
+const editorHasKeys = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.activeElement?.localName === 'sh-editor-host' && !!document.activeElement.shadowRoot?.activeElement)
 
 interface App {
   readonly page: Page
@@ -49,8 +55,8 @@ async function openDocument(page: Page, documentId: string, says: string, graph 
 }
 
 /** The app on the seeded graph, with "The salt marsh through a year" open in its editor. */
-async function appWith({ width = 1440, height = 900 } = {}): Promise<App> {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: 'light' })
+async function appWith({ width = 1440, height = 900, document: opened = 'year' as 'year' | null, inside = browser } = {}): Promise<App> {
+  const context = await inside.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: 'light' })
   const page = await context.newPage()
   const errors: string[] = []
   const sockets: string[] = []
@@ -61,7 +67,7 @@ async function appWith({ width = 1440, height = 900 } = {}): Promise<App> {
   await page.goto(`${server.origin}/g/${GRAPH}`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.body.dataset.organismMode === 'local-cell', undefined, { timeout: 90_000 })
   await page.locator('mn-document-switcher').waitFor({ state: 'attached' })
-  await openDocument(page, 'year', 'A salt marsh is a meadow')
+  if (opened) await openDocument(page, opened, 'A salt marsh is a meadow')
   return { page, errors, sockets }
 }
 
@@ -184,7 +190,40 @@ const docksAndCloses = (slot: Slot): [string, () => Promise<void>] => [
   },
 ]
 
+/**
+ * The window really loses its focus here, so this needs Chromium: Playwright makes every page believe it is in front,
+ * only Chromium's protocol can turn that off, and only the full browser (not its headless shell) then moves the focus
+ * when another page comes to the front.
+ */
+const windowSwitch: [string, () => Promise<void>] = ['with nothing docked, going to another window and back leaves the caret in the document', async () => {
+  const full = await chromium.launch({ channel: 'chromium' })
+  try {
+    const { page, errors } = await appWith({ inside: full })
+    await type(page, ' Its room has synced.')
+    await page.getByRole('tab', { name: 'Outline' }).first().click()
+    await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
+    await page.keyboard.press('End')
+    await page.locator('mn-document-outline [data-outline-command="collapseAll"]').click()
+    assert(await editorHasKeys(page), `the outline's button leaves the caret in the document, not in ${await focusedLeaf(page)}`)
+
+    await (await page.context().newCDPSession(page)).send('Emulation.setFocusEmulationEnabled', { enabled: false })
+    const other = await page.context().newPage()
+    await other.bringToFront()
+    await page.waitForFunction(() => !document.hasFocus())
+    await page.waitForTimeout(300)
+    await page.bringToFront()
+    await page.waitForFunction(() => document.hasFocus())
+    assert(await editorHasKeys(page), `the caret is still in the document, not in ${await focusedLeaf(page)}`)
+    await page.keyboard.type(' Back again.')
+    assert((await editor(page).innerText()).includes('Back again.'), `and what is typed arrives: ${await editor(page).innerText()}`)
+    equal(errors, [], 'errors')
+  } finally {
+    await full.close()
+  }
+}]
+
 const steps: [string, () => Promise<void>][] = [
+  ...(engine === chromium ? [windowSwitch] : []),
   docksAndCloses('centre'),
   docksAndCloses('right'),
 
