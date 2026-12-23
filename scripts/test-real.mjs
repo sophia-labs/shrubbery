@@ -57,6 +57,8 @@ const SUITES = [
   // The tree is the cell's workspace: writes made elsewhere show without a reload, on a graph past source_pull's
   // capacity too, and a reload never draws an older tree after a newer one (Sophia.app, `drama`, 2026-12-09).
   { name: 'sidebar-truth', filter: '@shrubbery/organism', script: 'test:sidebar-truth', engines: ['chromium', 'webkit'] },
+  // What an id is, what it is called and where it sits, known with the sidebar closed and on a page that has none.
+  { name: 'graph-index', filter: '@shrubbery/organism', script: 'test:graph-index-gardend', engines: ['chromium', 'webkit'] },
   // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.
   { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
   // Tags are read from what gardend stores (no browser engine of its own: vitest against a spawned cell).

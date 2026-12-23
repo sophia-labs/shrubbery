@@ -4,6 +4,7 @@
  * picture and for a test.
  */
 import { writeFileSync } from 'node:fs'
+import { createServer as createSocketServer, type AddressInfo } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
@@ -19,6 +20,14 @@ export interface LeafServer extends SeededCell {
   close(): Promise<void>
 }
 
+/** Vite reads port 0 as its own default, so a free one is found first. */
+const freePort = (): Promise<number> => new Promise((found, fail) => {
+  const probe = createSocketServer().once('error', fail).listen(0, '127.0.0.1', () => {
+    const { port } = probe.address() as AddressInfo
+    probe.close(() => found(port))
+  })
+})
+
 /** `port` 0 takes any free one. */
 export async function startLeafServer({ port = 0, liveReload = false } = {}): Promise<LeafServer> {
   const cell = await spawnGardend({ bin: resolveGardendBin(), readyTimeoutMs: 45_000 })
@@ -33,7 +42,7 @@ export async function startLeafServer({ port = 0, liveReload = false } = {}): Pr
     const vite = await createServer({
       root: appDir,
       configFile: resolve(appDir, 'vite.config.ts'),
-      server: { host: '127.0.0.1', port, strictPort: true, ...(liveReload ? {} : { hmr: false }) },
+      server: { host: '127.0.0.1', port: port || await freePort(), strictPort: true, ...(liveReload ? {} : { hmr: false }) },
       logLevel: 'error',
     })
     await vite.listen()
