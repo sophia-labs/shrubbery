@@ -6395,13 +6395,13 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
 function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'tag') {
     const name = detail.id.startsWith('tag:') ? detail.id.slice('tag:'.length) : detail.node.label
-    handleTagIntent(name, 'sidebar tag')
+    void shellServices.navigation.open({ target: { kind: 'tag', graphId: currentGraphId, tagName: name }, origin: 'sidebar tag' })
     return
   }
   if (detail.node.kind === 'folder' && filesVisible()) {
     // Opening a folder opens the place, whatever was born in it (one tree); the tree shows where you are (expanded, not toggled shut).
     setSidebarFolderExpanded(detail.id, true)
-    openFilesRoute({ folderId: detail.id })
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: detail.id } })
     return
   }
   if (detail.node.kind === 'folder') {
@@ -6433,8 +6433,14 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'artifact') {
     // A file opens in the Files pane by its type (PDF original viewer, image preview, else download) when the cell
     // serves Files; Zotero items and cells older than the contract keep the artifact view.
-    if (!detail.id.startsWith('zot-') && filesVisible() && openFilesRoute({ artifactId: detail.id })) return
-    openArtifactFromSidebar(detail.id, detail.node)
+    if (!detail.id.startsWith('zot-') && filesVisible()) {
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, itemId: detail.id } })
+      return
+    }
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: detail.id },
+      view: { faceId: NAVIGATION_FACE.artifact, params: { node: detail.node } },
+    })
     return
   }
   // master §3 Slice 8 (WS3 §5.3 REPAIR, C-D26). A parked row is
@@ -6446,7 +6452,9 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   // would call `prepareDocumentIntent` with `parked:{recoveryKey}` as
   // though it were a real document id (R22).
   if (detail.node.section === 'parked') {
-    openParkedWorkRoute(currentGraphId, parkedRecoveryKeyOf(detail.id))
+    void shellServices.navigation.open({
+      target: { kind: 'place', place: 'parked-work', graphId: currentGraphId, itemId: parkedRecoveryKeyOf(detail.id) },
+    })
     return
   }
   if (detail.node.kind !== 'document') {
@@ -6455,12 +6463,18 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   }
   if (detail.node.documentKind === 'workflow') {
     placeReturn = null
-    openWorkflowDocument(detail.id)
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: currentGraphId, documentId: detail.id },
+      view: { faceId: NAVIGATION_FACE.workflowPlan },
+    })
     return
   }
   if (detail.node.documentKind === 'whiteboard') {
     placeReturn = null
-    openWhiteboardDocument(detail.id)
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: currentGraphId, documentId: detail.id },
+      view: { faceId: NAVIGATION_FACE.whiteboard },
+    })
     return
   }
   currentSidebarSelectedId = null
@@ -7079,7 +7093,7 @@ shellCommandRegistry.register([
     keywords: ['files', 'upload', 'pdf', 'images', 'folder', 'attachments'],
     surfaces: ['palette'] as const,
     when: () => filesVisible(),
-    run: () => { openFilesRoute({ folderId: null }) },
+    run: () => { void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } }) },
   },
   {
     id: 'files.open-folder',
@@ -7092,7 +7106,7 @@ shellCommandRegistry.register([
     when: () => filesVisible(),
     run: (ctx: CommandContext) => {
       const folderId = selectedFolderId(ctx.selection)
-      if (folderId) openFilesRoute({ folderId })
+      if (folderId) void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId } })
     },
   },
   {
@@ -7104,7 +7118,8 @@ shellCommandRegistry.register([
     surfaces: ['palette'] as const,
     when: () => filesVisible(),
     run: () => {
-      if (!openFilesRoute({ folderId: null })) return
+      if (!filesVisible()) return
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } })
       void filesShell?.openTrash()
     },
   },
@@ -7166,7 +7181,7 @@ shellCommandRegistry.register([
     run: (ctx: CommandContext) => {
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId) return
-      void openCellDocument(documentId)
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId } })
     },
   },
   {
@@ -7181,9 +7196,9 @@ shellCommandRegistry.register([
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId) return
       prepareDocumentIntent(currentGraphId, documentId, 'intent')
-      void openDocumentFromShell({ graphId: currentGraphId, documentId }, {
-        paneId: centerPanesController.state.activePaneId,
-        placement: 'split',
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: currentGraphId, documentId },
+        placement: { in: 'split' },
       })
     },
   },
@@ -7326,7 +7341,7 @@ shellCommandRegistry.register([
       // Open Folder opens the place, wherever the folder was born. A cell without Files has only the tree, so there it expands.
       if (filesVisible()) {
         setSidebarFolderExpanded(folderId, true)
-        openFilesRoute({ folderId })
+        void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId } })
         ok(`${commandOrigin(ctx, 'command: folder.open')} -> opened place ${folderId}`)
         return
       }
@@ -7487,13 +7502,17 @@ shellCommandRegistry.register([
     run: (ctx: CommandContext) => {
       const artifactId = selectedArtifactId(ctx.selection)
       if (!artifactId) return
-      openArtifactFromSidebar(artifactId, {
+      const node: SidebarNode = {
         id: artifactId,
         label: selectedArtifactTitle(ctx.selection, artifactId),
         kind: 'artifact',
         mimeType: typeof ctx.selection?.mimeType === 'string' ? ctx.selection.mimeType : null,
         status: typeof ctx.selection?.status === 'string' ? ctx.selection.status : null,
         ingestedDocumentId: typeof ctx.selection?.ingestedDocumentId === 'string' ? ctx.selection.ingestedDocumentId : null,
+      }
+      void shellServices.navigation.open({
+        target: { kind: 'artifact', graphId: currentGraphId, artifactId },
+        view: { faceId: NAVIGATION_FACE.artifact, params: { node } },
       })
     },
   },
@@ -7792,6 +7811,12 @@ documentSwitcherEl.addEventListener('mn-document-switcher-document-intent-end', 
   )
 }) as EventListener)
 
+/** Where the switcher was asked to open: the pane that asked, a new split, or the active pane. */
+function documentSwitcherOpenPlacement(): NonNullable<NavigationRequest['placement']> {
+  if (documentSwitcherPlacement === 'split') return { in: 'split' }
+  return documentSwitcherTargetPaneId ? { in: 'leaf', leafId: documentSwitcherTargetPaneId } : { in: 'active' }
+}
+
 documentSwitcherEl.addEventListener('mn-document-switcher-open-document', ((event: CustomEvent<MnDocumentSwitcherOpenDocumentDetail>) => {
   const detail = event.detail
   prepareDocumentIntent(
@@ -7799,16 +7824,13 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-document', ((even
     detail.documentId,
     'intent',
   )
-  const target = {
-    ...(documentSwitcherTargetPaneId ? { paneId: documentSwitcherTargetPaneId } : {}),
-    placement: documentSwitcherPlacement,
-  } satisfies CenterPaneOpenTarget
+  const placement = documentSwitcherOpenPlacement()
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-  }, target)
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    placement,
+  })
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-open-document-split', ((event: CustomEvent<MnDocumentSwitcherOpenDocumentDetail>) => {
@@ -7820,12 +7842,9 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-document-split', 
   )
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-  }, {
-    paneId: centerPanesController.state.activePaneId,
-    placement: 'split',
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    placement: { in: 'split' },
   })
 }) as EventListener)
 
@@ -7836,17 +7855,14 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-block', ((event: 
     detail.documentId,
     'intent',
   )
-  const target = {
-    ...(documentSwitcherTargetPaneId ? { paneId: documentSwitcherTargetPaneId } : {}),
-    placement: documentSwitcherPlacement,
-  } satisfies CenterPaneOpenTarget
+  const placement = documentSwitcherOpenPlacement()
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-    blockId: detail.blockId,
-  }, target)
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    at: { blockId: detail.blockId },
+    placement,
+  })
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-run-action', ((event: CustomEvent<MnDocumentSwitcherActionDetail>) => {
@@ -8023,7 +8039,10 @@ function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
 
 /** A folder of that path: shown in Files where Files is offered, otherwise opened in the tree. */
 function handlePaneFolderOpen(detail: { readonly folderId: string }): void {
-  if (openFilesRoute({ folderId: detail.folderId })) return
+  if (filesVisible()) {
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: detail.folderId } })
+    return
+  }
   for (const folder of folderPathOf(detail.folderId, sidebarNodeById)) setSidebarFolderExpanded(folder.id, true)
   setSidebarFolderExpanded(detail.folderId, true)
   currentSidebarSelectedId = detail.folderId
@@ -9354,7 +9373,7 @@ function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
     ...projection,
     onNewDocument: () => handleSidebarAction({ action: 'new-document' }),
     onOpenDocument: (document: WorkspaceHomeDocument) => {
-      void openDocumentFromShell({ graphId: document.graphId, documentId: document.documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: document.graphId, documentId: document.documentId } })
     },
     onPinDocument: (document: WorkspaceHomeDocument, pinned: boolean) => {
       homeActivityStore.setPinned(graphKeyFor(document.graphId), document.documentId, pinned)
@@ -10228,7 +10247,13 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   const filesInspector = files ? filesShellNow?.inspector() ?? null : null
   // A document opened out of the place offers the way back, to the same folder with its face, camera and selection kept.
   placeNoticeLazy().back(openDocId && placeReturn && !files && filesShellNow?.visible()
-    ? { label: placeReturn.label, onBack: () => { const target = placeReturn; if (target) openFilesRoute({ folderId: target.folderId }) } }
+    ? {
+        label: placeReturn.label,
+        onBack: () => {
+          const target = placeReturn
+          if (target) void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: target.folderId } })
+        },
+      }
     : null)
   // Preserve the saved notebook fragment on arrival; an explicit shell route
   // uses the ordinary editor center for this view, without writing UX state.
@@ -10380,7 +10405,9 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       onOperationRecovery: detail => { void recoverMobileFileOperation(detail) },
       onSectionAction: ({ sectionId, actionId }) => {
         // The one tree's section is `tree` (filesSidebarSections puts the action there); `artifacts` was the two-tree layout's.
-        if ((sectionId === 'tree' || sectionId === 'artifacts') && actionId === FILES_SECTION_ACTION) openFilesRoute({ folderId: null })
+        if ((sectionId === 'tree' || sectionId === 'artifacts') && actionId === FILES_SECTION_ACTION) {
+          void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } })
+        }
       },
     },
     ...(dailyNotes ? { dailyNotes } : {}),
@@ -11255,7 +11282,7 @@ function handleLifetimeAdopt(): void {
  * §3 Slice 8), so this opens it for real.
  */
 function handleLifetimeViewParked(): void {
-  openParkedWorkRoute(currentGraphId, null)
+  void shellServices.navigation.open({ target: { kind: 'place', place: 'parked-work', graphId: currentGraphId } })
 }
 
 function prepareDocumentIntent(
