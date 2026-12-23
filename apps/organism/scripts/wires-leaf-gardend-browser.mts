@@ -41,13 +41,40 @@ const call = async (name: string, args: Record<string, unknown>): Promise<string
 /** Another client of the engine makes a wire. */
 const wire = (wireId: string, sourceDocumentId: string, targetDocumentId: string, rest: Record<string, unknown> = {}): Promise<string> =>
   call('create_wires', { wires: [{ wireId, sourceDocumentId, targetDocumentId, predicate: 'relatedTo', ...rest }] })
-const engineHas = async (wireId: string, documentId = 'year'): Promise<boolean> => (await call('get_wires', { documentId })).includes(wireId)
+/**
+ * Wait until the engine lists the wire, or no longer does. A change made in the app is kept in the page first and shown
+ * at once from the local copy of the graph; it is sent to the engine after that, and the engine then writes it where
+ * `get_wires` reads. So the list on screen says nothing yet about the engine.
+ */
+const engineComesTo = (has: boolean, wireId: string, message: string, documentId = 'year'): Promise<void> =>
+  comes(async () => (await call('get_wires', { documentId })).includes(wireId), has, `${message}: whether the engine has ${wireId}`)
 
 const [year, transect] = await Promise.all([blockIds(server.mcp, 'year'), blockIds(server.mcp, 'transect')])
 const board = /"documentId"\s*:\s*"([^"]+)"/.exec(await call('whiteboard_create', { title: 'Creek food web' }))![1]!
 await wire('w-board', board, 'transect')
 await wire('w-self', 'year', 'year', { sourceBlockId: year[0], targetBlockId: year[3], predicate: 'qualifies' })
 await wire('w-two-way', 'year', 'transect', { bidirectional: true })
+
+/** The workspace itself, as another client holds it. */
+const room = new LoopbackCrdtBackend({
+  mcpUrl: server.cell.mcpUrl,
+  token: server.cell.token,
+  WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
+  fetchWorkspaceSnapshot: (graphId) => server.mcp.workspaceSnapshot(graphId),
+}).open({ kind: 'workspace', graphId: GRAPH }, undefined)
+await room.whenSynced
+const wiresNow = (): string[] => [...(room.doc as Y.Doc).getMap('wires').keys()]
+const SEEDED = ['w-bands', 'w-reading', 'w-pannes', 'w-board', 'w-self', 'w-two-way']
+await comes(async () => SEEDED.every((id) => wiresNow().includes(id)), true, 'the wires to begin with, in the workspace')
+
+/** Each case begins with the same wires and titles, however the one before it ended. */
+async function putBack(failed: boolean): Promise<void> {
+  // A case that stopped halfway may have left a change on its way to the engine.
+  if (failed) await new Promise((resolve) => setTimeout(resolve, 2_000))
+  for (const wireId of wiresNow()) if (!SEEDED.includes(wireId)) await call('delete', { type: 'wires', wireId })
+  if (failed) await call('rename', { entityType: 'document', entityId: 'questions', newName: 'Open questions' })
+  await comes(async () => wiresNow().filter((id) => !SEEDED.includes(id)), [], 'the wires a case has left behind')
+}
 
 const editor = (page: Page): Locator => page.locator('sh-editor-host:not([aria-hidden="true"]) .editor-mount [contenteditable="true"]')
 const composer = (page: Page): Locator => page.locator('sh-chat-panel hoja-editor [contenteditable="true"]')
@@ -183,7 +210,7 @@ const steps: [string, () => Promise<void>][] = [
       made = (await panel(page).locator('[data-wire-id]').evaluateAll((cards) => cards.map((element) => element.getAttribute('data-wire-id')!))).find((id) => !known.has(id))
       return made !== undefined
     }, true, 'a new wire in the list')
-    assert(await engineHas(made!), 'the engine has the new wire')
+    await engineComesTo(true, made!, 'the new wire')
 
     // Its pinned card is where a wire is changed: here, into one that goes both ways, which is a new wire for the engine.
     await card(page, made!).hover()
@@ -194,14 +221,14 @@ const steps: [string, () => Promise<void>][] = [
       made = (await panel(page).locator('[data-wire-id]').evaluateAll((cards) => cards.map((element) => element.getAttribute('data-wire-id')!))).find((id) => !known.has(id))
       return made !== undefined && await card(page, made).locator('.bi').count() === 1
     }, true, 'the wire going both ways, in the list')
-    assert(await engineHas(made!), 'the engine has the changed wire')
+    await engineComesTo(true, made!, 'the changed wire')
     await page.keyboard.press('Escape')
 
     await card(page, made!).hover()
     await control(page, made!, 'delete').click()
     await comes(() => listed(page), YEARS, 'after deleting it')
     await comes(() => count(page), 6, 'the number on the tab')
-    equal(await engineHas(made!), false, 'the engine still has it')
+    await engineComesTo(false, made!, 'the deleted wire')
     await done(app)
   }],
 
@@ -279,13 +306,6 @@ const steps: [string, () => Promise<void>][] = [
   }],
 
   ['a document whose text is read-only is wired like any other', async () => {
-    const room = new LoopbackCrdtBackend({
-      mcpUrl: server.cell.mcpUrl,
-      token: server.cell.token,
-      WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
-      fetchWorkspaceSnapshot: (graphId) => server.mcp.workspaceSnapshot(graphId),
-    }).open({ kind: 'workspace', graphId: GRAPH }, undefined)
-    await room.whenSynced
     const entry = (room.doc as Y.Doc).getMap<Y.Map<unknown>>('documents').get('questions')!
     const writes = (page: Page) => panel(page).locator('[data-wire-panel-wire-document], [data-wire-panel-refresh-all], [data-wire-panel-refresh], [data-wire-panel-delete]').count()
     const app = await appWith('questions')
@@ -302,7 +322,7 @@ const steps: [string, () => Promise<void>][] = [
       await control(app.page, 'w-of-read-only', 'refresh').click()
       await control(app.page, 'w-of-read-only', 'delete').click()
       await comes(() => listed(app.page), ['Outgoing', 'w-pannes', 'Incoming', 'w-reading'], 'after deleting one')
-      equal(await engineHas('w-of-read-only', 'questions'), false, 'the engine still has it')
+      await engineComesTo(false, 'w-of-read-only', 'the deleted wire', 'questions')
 
       const { page, errors } = await openScene(browser, server.origin, { ...scene('wires'), url: scene('wires').url.replace('=year', '=questions') })
       await comes(() => listed(page), ['Outgoing', 'w-pannes', 'Incoming', 'w-reading'], 'its wires, alone at an address')
@@ -311,7 +331,6 @@ const steps: [string, () => Promise<void>][] = [
       await page.context().close()
     } finally {
       entry.set('readOnly', false)
-      room.destroy()
     }
     await done(app)
   }],
@@ -345,7 +364,7 @@ const steps: [string, () => Promise<void>][] = [
     await card(page, 'w-while-alone').hover()
     await control(page, 'w-while-alone', 'delete').click()
     await comes(() => listed(page), YEARS, 'after deleting it here')
-    equal(await engineHas('w-while-alone'), false, 'the engine still has it')
+    await engineComesTo(false, 'w-while-alone', 'the deleted wire')
     await picture(page, 'wires-alone')
 
     await card(page, 'w-bands').locator('.endpoint-title').click()
@@ -374,8 +393,10 @@ let failed = 0
 const chosen = steps.filter(([name]) => !only || name.includes(only))
 try {
   for (const [name, run] of chosen) {
+    let ended = false
     try {
       await run()
+      ended = true
       console.log(`ok   ${name}`)
     } catch (error) {
       failed += 1
@@ -383,9 +404,12 @@ try {
       const [page] = browser.contexts().at(-1)?.pages() ?? []
       if (page) await picture(page, `failed-${failed}`)
       for (const context of browser.contexts()) await context.close()
+    } finally {
+      await putBack(!ended)
     }
   }
 } finally {
+  room.destroy()
   await browser.close()
   await server.close()
 }
