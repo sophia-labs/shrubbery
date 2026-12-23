@@ -315,7 +315,6 @@ import {
   type WbSidebarNode,
   type WbTarget,
   createGraphIndexes,
-  graphIndexReady,
   type GraphIndex,
   type GraphIndexEntry,
 } from '@shrubbery/runtime'
@@ -1395,11 +1394,11 @@ function setInspectorSelection(selection: SelectedObject | null): void {
 }
 
 if (import.meta.env.DEV) {
-  // For the browser checks: what the channels and the graph index hold, to read and never to write, and the way to open something.
+  // For the browser checks: what the channels hold, to read and never to write, and the way to open something.
   const { context: { get, subscribe }, navigation } = shellServices
   Object.defineProperty(window, '__shrubberyShell', {
     configurable: true,
-    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation, graphIndex: () => graphIndex() }),
+    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation }),
   })
 }
 
@@ -4133,12 +4132,8 @@ function retire(what: Retirement): void {
   }
 }
 
-/** How many times something has come to the centre: one that had to wait looks here to see whether it is still wanted. */
-let centreArrivals = 0
-
 /** Everything that gives way to an arrival in the centre, in the table's order, as one change to whoever follows. */
 function retireRivals(arrival: Arrival): void {
-  centreArrivals += 1
   shellServices.context.transact(() => {
     for (const what of CENTRE_RIVALS[arrival]) retire(what)
   })
@@ -12282,28 +12277,6 @@ function activateDocumentSurface(
   ok(`${origin}: opened document "${docId}" in ${centerPanesController.state.activePaneId}`)
 }
 
-/** How long an opener waits to learn what a document is. The tree's own first read is given WORKSPACE_TREE_READY_MS. */
-const DOCUMENT_KINDS_READY_MS = WORKSPACE_TREE_READY_MS + 1000
-/** The session whose index did not come in that time: its documents open without another wait. */
-let kindsNotReadBy: OrganismSessionStore | null = null
-
-/**
- * A graph just entered has not been read yet, and its index cannot say which document is a board. Wait for it, for a
- * moment. False when something else has come to the centre, or another graph, meanwhile. Call it only when
- * `documentKindsKnown()` is false: an opener that need not wait must finish before its caller's next line.
- */
-async function waitForDocumentKinds(): Promise<boolean> {
-  const arrival = ++centreArrivals
-  const session = store
-  const graphId = currentGraphId
-  if (!await graphIndexReady(graphIndex(), DOCUMENT_KINDS_READY_MS) && store === session) kindsNotReadBy = session
-  return arrival === centreArrivals && currentGraphId === graphId && store !== null
-}
-
-function documentKindsKnown(): boolean {
-  return graphIndex().ready || currentSidebarStatus === 'error' || kindsNotReadBy === store
-}
-
 /**
  * Open a document for the live editor (CELL_LIVE mode): take the #cell-doc-id override,
  * else pick the FIRST doc the cell exposes (the same GRAPH-scoped doc-list SELECT the
@@ -12339,7 +12312,6 @@ async function openCellDocument(
     }
   }
   // A board never loads into the text editor, whichever caller reached here.
-  if (!documentKindsKnown() && !await waitForDocumentKinds()) return
   if (docId && surfaceForDocumentKind(documentKindOf(docId)) === 'board') {
     openWhiteboardDocument(docId)
     return
@@ -12398,17 +12370,16 @@ async function openDocumentFromShell(
     if (!store) cellControls.hidden = false
     startCellMode()
   }
-  if (!documentKindsKnown() && !await waitForDocumentKinds()) return
-  // One change to whoever follows, also for an opener that had to wait.
-  await arrive(async () => {
-    // A board is never opened in the text editor: whichever door it came through (a link, a wire end, a graph node,
-    // a backlink row), the document's kind decides.
-    if (surfaceForDocumentKind(documentKindOf(documentId)) === 'board') openWhiteboardDocument(documentId)
-    else {
-      await openCellDocument(documentId, focusRequest, target)
-      if (detail.blockId) ok(`opened document "${documentId}" from surface action; focusing block "${detail.blockId}"`)
-    }
-  })
+  // A board is never opened in the text editor: whichever door it came through (a link, a wire end, a graph node,
+  // a backlink row), the document's kind decides.
+  if (surfaceForDocumentKind(documentKindOf(documentId)) === 'board') {
+    openWhiteboardDocument(documentId)
+    return
+  }
+  await openCellDocument(documentId, focusRequest, target)
+  if (detail.blockId) {
+    ok(`opened document "${documentId}" from surface action; focusing block "${detail.blockId}"`)
+  }
 }
 
 // ── Navigation: how this shell shows each kind of thing (nucleus/shell-navigation.ts) ─────────────────────────────

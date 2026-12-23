@@ -66,7 +66,7 @@ describe('actual main notebook caller composition', () => {
       leaveObjectPage: vi.fn(), closeWorkflowPlan: vi.fn(),
       clearDocHistoryState, rerenderCurrentSource, ok: vi.fn(),
       // main's own table and the functions that carry it out.
-      CENTRE_RIVALS, centreArrivals: 0, shellServices: { context: createContextChannels() },
+      CENTRE_RIVALS, shellServices: { context: createContextChannels() },
     }
     const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\n${functionText('showHome')}\nshowHome()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     runInNewContext(script, context)
