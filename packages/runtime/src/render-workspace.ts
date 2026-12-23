@@ -145,6 +145,12 @@ import type { FaceRegistry } from './layout/face-registry.js'
 import type { CuentaVerbSeam } from './layout/faces/card-cuenta-face.js'
 import { CARD_OBJECT_FACE_ID } from './layout/faces/card-object-face.js'
 import {
+  createDocCommentsFace,
+  createDocCommentsResourceAdapter,
+  DOC_COMMENTS_FACE_ID,
+  type DocCommentsResourceOptions,
+} from './layout/faces/doc-comments-face.js'
+import {
   createDocHistoryFace,
   createDocHistoryResourceAdapter,
   type DocHistoryResourceOptions,
@@ -1468,6 +1474,8 @@ export interface RenderWorkspaceOptions {
    * is that leaf, and follows the open document by itself. Absent: it is drawn from `editorWireBundle` and `wirePanel`.
    */
   readonly wiresService?: DocWiresResourceOptions
+  /** The same for the Comments leaf and the Comments view. Absent: it is drawn from `comments`, which counts for the tab either way. */
+  readonly commentsService?: DocCommentsResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -2017,6 +2025,8 @@ export interface SurfaceEngineServices {
   readonly history: DocHistoryResourceOptions | null
   /** The Wires leaf's. */
   readonly wires: DocWiresResourceOptions | null
+  /** The Comments leaf's. */
+  readonly comments: DocCommentsResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -2028,6 +2038,7 @@ let engineServicesMemo: {
   readonly t: unknown
   readonly h: unknown
   readonly wi: unknown
+  readonly c: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -2040,6 +2051,7 @@ function engineServicesFor(
   typedObjects: TypedObjectService | null = null,
   history: DocHistoryResourceOptions | null = null,
   wires: DocWiresResourceOptions | null = null,
+  comments: DocCommentsResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -2051,11 +2063,12 @@ function engineServicesFor(
     && engineServicesMemo.t === typedObjects
     && engineServicesMemo.h === history
     && engineServicesMemo.wi === wires
+    && engineServicesMemo.c === comments
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires, comments })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, c: comments, value }
   return value
 }
 
@@ -3723,14 +3736,19 @@ function surfaceEventTitle(disabledReason: string | undefined, fallback: string)
   return disabledReason ? `${fallback} — ${disabledReason}` : fallback
 }
 
-const WIRES_LEAF: SurfaceLeaf = {
-  id: 'workspace-panel:right:wires',
-  descriptor: { schemaVersion: 1, faceId: DOC_WIRES_FACE_ID, resource: { kind: 'channel', channel: 'active-document' } },
-}
+const rightPanelLeaf = (panelId: PanelId, faceId: string): SurfaceLeaf => ({
+  id: `workspace-panel:right:${panelId}`,
+  descriptor: { schemaVersion: 1, faceId, resource: { kind: 'channel', channel: 'active-document' } },
+})
+const WIRES_LEAF = rightPanelLeaf('wires', DOC_WIRES_FACE_ID)
+const COMMENTS_LEAF = rightPanelLeaf('comments', DOC_COMMENTS_FACE_ID)
 
-/** The Wires view is the Wires leaf wherever the page can feed one. */
-function wiresAreALeaf(tag: string, panelId: PanelId | undefined, opts: RenderWorkspaceOptions): boolean {
-  return panelId === 'wires' && tag === 'mn-wires-panel' && opts.shell !== undefined && opts.wiresService !== undefined
+/** The leaf that a view of the right panel is, wherever the page can feed it. Null: the page draws the view itself. */
+function leafOfRightPanel(tag: string, panelId: PanelId | undefined, opts: RenderWorkspaceOptions): SurfaceLeaf | null {
+  if (!opts.shell) return null
+  if (panelId === 'wires' && tag === 'mn-wires-panel' && opts.wiresService) return WIRES_LEAF
+  if (panelId === 'comments' && tag === 'mn-comments-panel' && opts.commentsService) return COMMENTS_LEAF
+  return null
 }
 
 /** With nothing open, the right panel has always shown the panel itself, empty. */
@@ -3739,6 +3757,8 @@ function emptyWiresPanel(): HTMLElement {
   panel.status = 'ready'
   return panel
 }
+
+const emptyCommentsPanel = (): HTMLElement => document.createElement('mn-comments-panel')
 
 function renderSurfaceComponent(
   target: HTMLElement,
@@ -3754,8 +3774,9 @@ function renderSurfaceComponent(
   const opts = state.opts
   const leftMode = opts.chrome?.leftPanelMode ?? 'files'
   let body: unknown
-  if (wiresAreALeaf(state.tag, state.panelId, opts)) {
-    body = html`<sh-surface-leaf .leaf=${WIRES_LEAF}></sh-surface-leaf>`
+  const leaf = leafOfRightPanel(state.tag, state.panelId, opts)
+  if (leaf) {
+    body = html`<sh-surface-leaf .leaf=${leaf}></sh-surface-leaf>`
   } else if (state.panelId) {
     body = renderPanelBody(
       state.tag,
@@ -4389,7 +4410,12 @@ function ensureWorkspaceSurfaceDefined(): void {
     // are the one seam between the closed catalogue and the changing session.
     // Version history is registered here and not in that set, which also decides what a graph-authored dashboard may
     // place: a dashboard must not offer Restore. The shell has already loaded the panel's element.
-    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} }), createDocWiresFace({ emptyElement: emptyWiresPanel })],
+    faces: [
+      ...createFragmentFaceRegistrations(),
+      createDocHistoryFace({ loadPanel: async () => {} }),
+      createDocWiresFace({ emptyElement: emptyWiresPanel }),
+      createDocCommentsFace({ loadPanel: async () => {}, emptyElement: emptyCommentsPanel }),
+    ],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
         run(graphId, sparql, maxRows) {
@@ -4457,6 +4483,13 @@ function ensureWorkspaceSurfaceDefined(): void {
         }
         return service
       })
+      const comments = createDocCommentsResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.comments ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.comments needs a comments service, but the shell supplied no commentsService for this session')
+        }
+        return service
+      })
       return [
         ...createFragmentResourceAdapters(
           delegating,
@@ -4468,6 +4501,7 @@ function ensureWorkspaceSurfaceDefined(): void {
         ),
         history as ResourceAdapter,
         wires as ResourceAdapter,
+        comments as ResourceAdapter,
       ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
@@ -4872,7 +4906,7 @@ function assembleWorkspaceSurface(
     }
     // Keep one stable surface leaf across panel selection so the live chat host
     // can remain mounted in a hidden sibling while another panel is shown.
-    if (wiresAreALeaf(tag, requested, opts) && opts.chatHost?.service) {
+    if (leafOfRightPanel(tag, requested, opts) && opts.chatHost?.service) {
       // The chat's own face and resource: going from one to the other is then no change of leaf, and the chat stays.
       return addLeaf(
         'workspace-panel:right',
@@ -5241,6 +5275,7 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.typedObjectService ?? null,
         currentOptions.historyService ?? null,
         currentOptions.wiresService ?? null,
+        currentOptions.commentsService ?? null,
       )
       const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {
