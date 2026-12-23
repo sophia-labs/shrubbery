@@ -649,6 +649,8 @@ export const ja = {
   'Graph archive': 'グラフのアーカイブ',
   'Graph context': 'グラフの情報',
   'Graph name': 'グラフ名',
+  'The graph drawing was lost.': 'グラフの描画が失われました。',
+  'Redraw graph': 'グラフを再描画',
   'Graph network': 'グラフのネットワーク',
   'Graph nodes': 'グラフのノード',
   'Graph operation': 'グラフの操作',

@@ -647,6 +647,8 @@ export const en = {
   'Graph archive': 'Graph archive',
   'Graph context': 'Graph context',
   'Graph name': 'Graph name',
+  'The graph drawing was lost.': 'The graph drawing was lost.',
+  'Redraw graph': 'Redraw graph',
   'Graph network': 'Graph network',
   'Graph nodes': 'Graph nodes',
   'Graph operation': 'Graph operation',

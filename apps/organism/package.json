@@ -69,6 +69,7 @@
     "test:file-pane-browser": "node --import tsx scripts/file-pane-browser-harness.mts",
     "test:fid004-browser": "node --import tsx scripts/fid004-cold-projection-browser.mts",
     "test:graph-browser": "node --import tsx scripts/graph-browser-harness.mts",
+    "test:graph-context-browser": "node --import tsx scripts/graph-context-browser.mts",
     "test:keyboard-browser": "node --import tsx scripts/keyboard-parity-browser-harness.mts",
     "test:layout-workbench-browser": "node --import tsx scripts/layout-workbench-gardend-browser.mts",
     "test:card-object-browser": "node --import tsx scripts/card-object-browser-harness.mts",

@@ -7,7 +7,8 @@
  * host projects every node, edge, mode and durable selection into properties;
  * the component owns only GPU and ephemeral presentation state and emits user
  * intents. It never reads a store, performs navigation, or talks to a backend.
- * The WebGL renderer/canvas lives for the component's full connected lifetime;
+ * The WebGL renderer/canvas lives for the component's full connected lifetime
+ * (and releases its context when that ends);
  * controlled projection changes dispose and rebuild scene objects in place so
  * layout or data churn cannot reset the context, camera, or OrbitControls.
  *
@@ -551,6 +552,25 @@ function cssColorString(value: string, fallback: string): string {
   return color && !color.startsWith('color-mix(') ? color : fallback
 }
 
+// A browser gives a page about sixteen live WebGL contexts and takes the oldest
+// one away past that. So the probe runs until it first succeeds, once per page,
+// and hands its context straight back.
+let pageHasWebGL = false
+
+function probeWebGL(): boolean {
+  if (pageHasWebGL) return true
+  try {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!context) return false
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    pageHasWebGL = true
+    return true
+  } catch {
+    return false
+  }
+}
+
 @customElement('mn-graph-three')
 export class MnGraphThree extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -712,6 +732,36 @@ export class MnGraphThree extends SkinAware(LitElement) {
       outline: none;
     }
 
+    .context-lost {
+      position: absolute;
+      z-index: 10;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px;
+      background: #2a3328;
+      color: #f8faf5;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .context-lost p {
+      margin: 0;
+    }
+
+    .context-lost button {
+      padding: 6px 12px;
+      border: 1px solid rgba(184, 209, 146, 0.52);
+      border-radius: var(--mn-radius-control, 6px);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
     .node-tooltip {
       position: absolute;
       z-index: 8;
@@ -864,7 +914,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _selectedNodeId = ''
   private _edgePanTimer = 0
   private _sceneSignature = ''
-  private _webGLAvailable: boolean | null = null
+  @state() private _contextLost = false
 
   protected firstUpdated(): void {
     this._sceneSignature = this._currentSceneSignature()
@@ -874,6 +924,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
   connectedCallback(): void {
     super.connectedCallback()
     this.ownerDocument.addEventListener('keydown', this._onDocumentKeyDown)
+    // Put back after a removal released the renderer: draw again.
+    if (this.hasUpdated && !this._renderer) {
+      void this.updateComplete.then(() => {
+        if (this.isConnected && !this._renderer) this._rebuild(true)
+      })
+    }
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -909,22 +965,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('keydown', this._onDocumentKeyDown)
-    this._cleanup()
     super.disconnectedCallback()
-  }
-
-  private _hasWebGL(): boolean {
-    try {
-      const canvas = document.createElement('canvas')
-      return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
-    } catch {
-      return false
-    }
-  }
-
-  private _supportsWebGL(): boolean {
-    if (this._webGLAvailable == null) this._webGLAvailable = this._hasWebGL()
-    return this._webGLAvailable
+    // A move disconnects and reconnects in one task and keeps its canvas and
+    // camera. Only an element that stays out gives up its context.
+    queueMicrotask(() => {
+      if (!this.isConnected) this._cleanup()
+    })
   }
 
   private _currentSceneSignature(): string {
@@ -970,7 +1016,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this._setHeadless('No graph nodes.')
       return
     }
-    if (!this._supportsWebGL()) {
+    if (!probeWebGL()) {
       this._cleanup()
       this._setHeadless('Three.js graph renderer is waiting for WebGL in this environment.')
       return
@@ -1078,7 +1124,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _onPageVisibility = (): void => this._syncDrawing()
 
   private _canDraw(): boolean {
-    return !this._deferred && this._inView && !this.ownerDocument.hidden
+    return !this._contextLost && !this._deferred && this._inView && !this.ownerDocument.hidden
   }
 
   // An offscreen panel may still have a perfectly valid size. Stop the
@@ -1430,6 +1476,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     canvas.addEventListener('pointercancel', this._onPointerUp)
     canvas.addEventListener('dblclick', this._onDoubleClick)
     canvas.addEventListener('mouseleave', this._onPointerLeave)
+    canvas.addEventListener('webglcontextlost', this._onContextLost)
+    canvas.addEventListener('webglcontextrestored', this._onContextRestored)
   }
 
   private _removeEvents(canvas: HTMLCanvasElement): void {
@@ -1439,6 +1487,27 @@ export class MnGraphThree extends SkinAware(LitElement) {
     canvas.removeEventListener('pointercancel', this._onPointerUp)
     canvas.removeEventListener('dblclick', this._onDoubleClick)
     canvas.removeEventListener('mouseleave', this._onPointerLeave)
+    canvas.removeEventListener('webglcontextlost', this._onContextLost)
+    canvas.removeEventListener('webglcontextrestored', this._onContextRestored)
+  }
+
+  // The browser can take a context away (too many on the page, a GPU reset).
+  private _onContextLost = (event: Event): void => {
+    event.preventDefault()
+    this._contextLost = true
+    this._syncDrawing(false)
+  }
+
+  private _onContextRestored = (): void => {
+    this._contextLost = false
+    this._drawingSize = null
+    this._resize(false)
+    this._syncDrawing()
+  }
+
+  private _redraw(): void {
+    this._cleanup()
+    this._rebuild(true)
   }
 
   // The persistent host parks the panel while the user is in Files.
@@ -1920,8 +1989,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
     if (this._renderer) {
       this._removeEvents(this._renderer.domElement)
       this._renderer.domElement.remove()
+      // dispose() frees three's objects but keeps the context until the canvas
+      // is collected; release it now.
       this._renderer.dispose()
+      this._renderer.forceContextLoss()
     }
+    this._contextLost = false
     this._labels?.remove()
     this._labels = null
     this._renderer = null
@@ -2013,6 +2086,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
             </article>`
           : nothing}
         <div class="headless"></div>
+        ${this._contextLost
+          ? html`<div class="context-lost" role="status">
+              <p>${msg('The graph drawing was lost.')}</p>
+              <button type="button" @click=${() => this._redraw()}>${msg('Redraw graph')}</button>
+            </div>`
+          : nothing}
       </div>
     `
   }
