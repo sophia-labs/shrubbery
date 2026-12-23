@@ -6492,6 +6492,12 @@ async function deleteDocumentFromSidebar(documentId: string, title: string): Pro
         throw new SidebarMutationRejectedError('The workspace changed before the document deletion could be checked.')
       }
       if (wasOpen) closeOpenDocumentSurface(documentId)
+      // Closing a document leaves the companion that is fixed on it. Deleting it leaves nothing to restore or save.
+      const fixedOn = companions.centre?.resource
+      if (fixedOn?.kind === 'document' && fixedOn.graphId === graphId && fixedOn.documentId === documentId) {
+        companions = { ...companions, centre: undefined }
+        rerenderCurrentSource()
+      }
       // A board never sets openDocId: it is open if it is the board on screen.
       if (currentWhiteboard?.graphId === graphId && currentWhiteboard.documentId === documentId) closeWhiteboard()
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {

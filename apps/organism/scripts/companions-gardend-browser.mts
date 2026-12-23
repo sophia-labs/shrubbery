@@ -308,6 +308,29 @@ const steps: [string, () => Promise<void>][] = [
     await page.context().close()
   }],
 
+  ['deleting the document closes the companion that is fixed on it, and opening another does not', async () => {
+    await server.mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'driftwood', title: 'Driftwood' })
+    await writeDocument(server.mcp, 'driftwood', 'What the tide leaves.')
+    const { page, errors } = await appWith()
+    await openDocument(page, 'driftwood', 'What the tide leaves.')
+    await dock(page, 'centre')
+    await openDocument(page, 'transect', 'Nine stakes at ten metre intervals')
+    equal(await status(page, 'centre'), 'Driftwood', 'the document of the fixed one, once another is open')
+    // What a gesture on the row asks of the shell: the row's own event.
+    await page.evaluate(() => document.querySelector('mn-sidebar-panel')!.dispatchEvent(new CustomEvent('mn-sidebar-action', {
+      bubbles: true,
+      composed: true,
+      detail: { action: 'delete', nodeId: 'driftwood', node: { id: 'driftwood', label: 'Driftwood', kind: 'document', parentId: null, section: 'documents' } },
+    })))
+    await page.locator('mn-confirmation-dialog').getByRole('button', { name: /delete/i }).click()
+    await node(page, 'companion:centre').waitFor({ state: 'detached', timeout: 20_000 })
+    equal(await head(page, 'centre').count(), 0, 'its head')
+    await page.waitForTimeout(4_000)
+    assert(!JSON.stringify(await server.mcp.toolsCall('list_documents', { graphId: GRAPH })).includes('driftwood'), 'and the document stays deleted')
+    equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
   ['in another graph, the one that follows goes along and the one that was fixed closes', async () => {
     const heath = 'heath-notebook'
     await server.mcp.toolsCall('create_graph', { graph_id: heath, title: 'Heath notebook' })
