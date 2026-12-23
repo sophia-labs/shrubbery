@@ -196,6 +196,8 @@ function locatorKey(locator: ResourceLocator): string {
     case 'query': return JSON.stringify(['query', locator.graphId, locator.queryId, locator.revision ?? null])
     case 'chat': return JSON.stringify(['chat', locator.graphId, locator.sessionId])
     case 'iri': return JSON.stringify(['iri', locator.iri])
+    case 'artifact': return JSON.stringify(['artifact', locator.graphId, locator.artifactId])
+    case 'tag': return JSON.stringify(['tag', locator.graphId, locator.tagName])
   }
 }
 

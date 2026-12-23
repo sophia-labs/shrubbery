@@ -68,9 +68,27 @@ describe('resourceLocatorUsesFocus', () => {
     expect(resourceLocatorUsesFocus({ kind: 'query', graphId: 'g', queryId: NAMED_PLAIN }, options)).toBe(false)
     expect(resourceLocatorUsesFocus({ kind: 'document', graphId: 'g', documentId: 'd' }, options)).toBe(false)
   })
+
+  it('finds no focus in an artifact or tag locator, even one spelled like the placeholder', () => {
+    expect(resourceLocatorUsesFocus({ kind: 'artifact', graphId: 'g', artifactId: '{{focus}}' }, options)).toBe(false)
+    expect(resourceLocatorUsesFocus({ kind: 'tag', graphId: 'g', tagName: '{{focus}}' }, options)).toBe(false)
+  })
 })
 
 describe('bindLayoutFocus', () => {
+  it('leaves artifact and tag leaves as authored, keeping the SAME document', () => {
+    const before = deepFreeze({
+      ...doc(),
+      nodes: {
+        root: { kind: 'split', id: 'root', axis: 'horizontal', startNodeId: 'file', endNodeId: 'tagged', startBasisPoints: 5000 },
+        file: { kind: 'leaf', id: 'file', descriptorRevision: 0, descriptor: { schemaVersion: 1, faceId: 'card.cuenta', resource: { kind: 'artifact', graphId: 'g', artifactId: 'a' } } },
+        tagged: { kind: 'leaf', id: 'tagged', descriptorRevision: 0, descriptor: { schemaVersion: 1, faceId: 'card.cuenta', resource: { kind: 'tag', graphId: 'g', tagName: 't' } } },
+      },
+    } as LayoutDocument)
+    expect(bindLayoutFocus(before, FOCUS, options)).toBe(before)
+    expect(layoutDocumentUsesFocus(before, options)).toBe(false)
+  })
+
   it('substitutes graph/iri subjects and stamps query locators; the result is a NEW frozen document', () => {
     const before = doc()
     const bound = bindLayoutFocus(before, FOCUS, options)

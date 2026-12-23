@@ -84,9 +84,12 @@ export type ResourceLocator =
     }
   | { readonly kind: 'chat'; readonly graphId: string; readonly sessionId: string }
   | { readonly kind: 'iri'; readonly iri: string }
+  /** A file in the graph, Zotero sources (`zot-…`) included. */
+  | { readonly kind: 'artifact'; readonly graphId: string; readonly artifactId: string }
+  | { readonly kind: 'tag'; readonly graphId: string; readonly tagName: string }
 
 /** The set of legal `ResourceLocator.kind` discriminants (for shape checks). */
-export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri'] as const
+export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag'] as const
 
 /**
  * A leaf's durable, portable intent: resource + face + face-validated params.

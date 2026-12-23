@@ -27,6 +27,7 @@ import {
   defaultFaceGridEligibilityPredicate,
   defaultFaceRegistrationPredicate,
   isWellShapedGridChildrenSource,
+  isWellShapedResourceLocator,
   isWellShapedViewDescriptor,
   noParamsAllowed,
   validateLayoutDocument as validateLayoutDocumentRaw,
@@ -1603,5 +1604,35 @@ describe('isWellShapedGridChildrenSource — exported shape floor (mirrors isWel
   it('a query locator built by makeQueryLocator is itself well-shaped', () => {
     const source = makeCollectionChildren({ collection: makeQueryLocator('SELECT ?item WHERE {}', 'g') })
     expect(isWellShapedGridChildrenSource(source)).toBe(true)
+  })
+})
+
+describe('isWellShapedResourceLocator — artifact and tag locators', () => {
+  const artifact = { kind: 'artifact', graphId: 'g', artifactId: 'zot-ABC' } as const
+  const tag = { kind: 'tag', graphId: 'g', tagName: 'marsh' } as const
+
+  it('accepts both, alone and as a leaf resource', () => {
+    for (const resource of [artifact, tag]) {
+      expect(isWellShapedResourceLocator(resource)).toBe(true)
+      expect(isWellShapedViewDescriptor({ schemaVersion: 1, faceId: 'test.face', resource })).toBe(true)
+    }
+  })
+
+  it('rejects a missing or empty identifier, and any extra key', () => {
+    expect(isWellShapedResourceLocator({ kind: 'artifact', graphId: 'g' })).toBe(false)
+    expect(isWellShapedResourceLocator({ ...artifact, artifactId: '' })).toBe(false)
+    expect(isWellShapedResourceLocator({ ...artifact, graphId: '' })).toBe(false)
+    expect(isWellShapedResourceLocator({ ...artifact, title: 'A paper' })).toBe(false)
+    expect(isWellShapedResourceLocator({ kind: 'tag', graphId: 'g' })).toBe(false)
+    expect(isWellShapedResourceLocator({ ...tag, tagName: '' })).toBe(false)
+    expect(isWellShapedResourceLocator({ kind: 'tag', tagName: 'marsh' })).toBe(false)
+    expect(isWellShapedResourceLocator({ ...tag, id: 'n1' })).toBe(false)
+  })
+
+  it('judges the earlier kinds as it did, and has no channel kind', () => {
+    expect(isWellShapedResourceLocator({ kind: 'document', graphId: 'g', documentId: 'd' })).toBe(true)
+    expect(isWellShapedResourceLocator({ kind: 'graph', graphId: 'g' })).toBe(true)
+    expect(isWellShapedResourceLocator({ kind: 'document', graphId: 'g', documentId: 'd', artifactId: 'a' })).toBe(false)
+    expect(isWellShapedResourceLocator({ kind: 'channel', channel: 'active-document' })).toBe(false)
   })
 })

@@ -237,6 +237,8 @@ const RESOURCE_LOCATOR_KEYS: Readonly<Record<(typeof RESOURCE_LOCATOR_KINDS)[num
   query: ['kind', 'graphId', 'queryId', 'revision', 'focus'],
   chat: ['kind', 'graphId', 'sessionId'],
   iri: ['kind', 'iri'],
+  artifact: ['kind', 'graphId', 'artifactId'],
+  tag: ['kind', 'graphId', 'tagName'],
 }
 
 /**
@@ -274,6 +276,10 @@ export function isWellShapedResourceLocator(value: unknown): value is ResourceLo
       return isNonEmptyString(value.graphId) && isNonEmptyString(value.sessionId)
     case 'iri':
       return isNonEmptyString(value.iri)
+    case 'artifact':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.artifactId)
+    case 'tag':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.tagName)
     default:
       return false
   }

@@ -48,6 +48,9 @@ export function resourceLocatorUsesFocus(locator: ResourceLocator, options: Focu
       return isNamedQueryRef(locator.queryId)
         ? options.namedQueryUsesFocus(locator.queryId)
         : queryTextUsesFocus(locator.queryId)
+    // A file or a tag is named outright; a focus IRI has no field to go into.
+    case 'artifact':
+    case 'tag':
     default:
       return false
   }
@@ -62,6 +65,8 @@ function bindLocator(locator: ResourceLocator, focus: string, options: FocusBind
       return { ...locator, iri: focus }
     case 'query':
       return locator.focus === focus ? locator : { ...locator, focus }
+    case 'artifact':
+    case 'tag':
     default:
       return locator
   }
