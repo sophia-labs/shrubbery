@@ -53,6 +53,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
   let rest: LoopbackRestClient
   let pool: EditorRoomPool
   let service: DocumentWiresService
+  const heard: string[] = []
 
   const wire = (wireId: string, sourceDocumentId: string, targetDocumentId: string, predicate = 'supports', rest = {}) =>
     elsewhere.toolsCall('create_wires', { graphId: GRAPH, wires: [{ wireId, sourceDocumentId, targetDocumentId, predicate, ...rest }] })
@@ -77,6 +78,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       pool,
       baseUrl: () => cell.apiUrl,
       headers: () => ({ authorization: `Bearer ${cell.token}` }),
+      changed: (graphId) => heard.push(graphId),
       fetch: nodeFetch,
     })
     await elsewhere.toolsCall('create_graph', { graph_id: GRAPH, title: 'Wired' })
@@ -106,6 +108,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     const held = service.acquire(GRAPH, 'b')
     const other = service.acquire(GRAPH, 'quiet')
     await Promise.all([held.wires.ready, other.wires.ready])
+    heard.length = 0
     let told = 0
     let othersTold = 0
     held.wires.subscribe(() => { told += 1 })
@@ -115,6 +118,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     await expect.poll(() => ids(held.wires), { timeout: 10_000 }).toEqual({ out: ['b-c'], in: ['a-b'] })
     const read = held.wires.bundle!.outgoingWires[0]!.snapshotAt!
     expect(told).toBe(1)
+    expect(heard).toEqual([GRAPH])
 
     const refreshed = await nodeFetch(`${cell.apiUrl}/wires/${GRAPH}/b-c/refresh`, { method: 'POST', headers: { authorization: `Bearer ${cell.token}` } })
     expect(refreshed.ok).toBe(true)

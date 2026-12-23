@@ -130,7 +130,6 @@ import {
   type SalienceRateRequestDetail,
   type SalienceRenewRequestDetail,
   OPEN_DOCUMENT_EVENT,
-  makeScopedWireBundleLoader,
   rdfLoadArgs,
   WIRE_CONTEXT_REQUEST_EVENT,
   WIRE_HIGHLIGHT_BLOCK_EVENT,
@@ -458,6 +457,8 @@ import {
 import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/doc-history-restore.js'
 import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
 import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
+import type { DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
+import { createDocumentWires, type DocumentWires } from '@shrubbery/runtime/editor-services/document-wires'
 import { documentIsReadOnly } from './cell/document-access.js'
 import type { WorkspaceSurfaceElement } from '@shrubbery/runtime/layout/surface'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
@@ -4124,10 +4125,9 @@ function resetOpenDocument(): void {
   currentZoomBlockId = null
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
-  currentWireBundle = null
+  dropWires()
   currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
@@ -4754,6 +4754,26 @@ function docHistoryService(contract: CellContractOfStore): DocumentHistoryServic
   return docHistoryServiceOf.service
 }
 
+/** The rooms of a leaf that reads through this contract. */
+function leafRooms(contract: CellContractOfStore): Pick<EditorRoomPool, 'acquire'> {
+  return {
+    // A follower can ask between a change of contract and the render that brings the new one. The page's one
+    // room pool belongs to the new one by then, and asking it for the old one would close every open room.
+    acquire(room, attachmentId) {
+      if (store?.contract !== contract) throw new Error('This graph has been closed.')
+      return roomPoolFor(contract.crdt).acquire(room, attachmentId)
+    },
+  }
+}
+
+/** This person may not change it, whatever the document itself allows. */
+function documentIsClosedToPerson(graphId: string, documentId: string): boolean {
+  if (hostedViewerGraph(graphId)) return true
+  const visitor = activeVisitor()
+  return visitor !== null
+    && visitorDocumentAccess(graphEntry, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly
+}
+
 let docHistoryLeafOf: { readonly contract: CellContractOfStore; readonly services: DocHistoryResourceOptions } | null = null
 
 /** What the Version history leaf reads through. One object for each contract: a new one remounts every leaf. */
@@ -4763,24 +4783,58 @@ function docHistoryLeafServices(contract: CellContractOfStore): DocHistoryResour
       contract,
       services: {
         history: docHistoryService(contract),
-        pool: {
-          // A follower can ask between a change of contract and the render that brings the new one. The page's one
-          // room pool belongs to the new one by then, and asking it for the old one would close every open room.
-          acquire(room, attachmentId) {
-            if (store?.contract !== contract) throw new Error('This graph has been closed.')
-            return roomPoolFor(contract.crdt).acquire(room, attachmentId)
-          },
-        },
+        pool: leafRooms(contract),
         async canChange(graphId, documentId) {
-          if (hostedViewerGraph(graphId)) return false
-          const visitor = activeVisitor()
-          if (visitor && visitorDocumentAccess(graphEntry, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly) return false
-          return !await documentIsReadOnly(contract.rest, graphId, documentId)
+          return !documentIsClosedToPerson(graphId, documentId) && !await documentIsReadOnly(contract.rest, graphId, documentId)
         },
       },
     }
   }
   return docHistoryLeafOf.services
+}
+
+let docWiresLeafOf: { readonly contract: CellContractOfStore; readonly services: DocWiresResourceOptions } | null = null
+
+const WIRE_FAILURES = {
+  delete: { what: "Couldn't delete that wire.", next: "Check the wires list before you try again.", log: 'wire delete error' },
+  refresh: { what: "Couldn't refresh that wire.", next: "Try again.", log: 'wire refresh error' },
+  'refresh-all': { what: "Couldn't refresh all the wires.", next: "Try again.", log: 'wire refresh-all error' },
+} as const
+
+/** What the Wires leaf reads through, and this page with it. One object for each contract, like the one above. */
+function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOptions {
+  if (docWiresLeafOf?.contract !== contract) {
+    docWiresLeafOf = {
+      contract,
+      services: {
+        wires: createDocumentWires({
+          rest: contract.rest,
+          wire: contract.wire,
+          pool: leafRooms(contract),
+          baseUrl: (graphId) => contract.runtime.graphBaseUrl(graphId),
+          headers: () => cellRequestHeaders(contract),
+          // A wire is no row of the tree, so nothing else tells the local copy that it is behind.
+          changed: (graphId) => contract.sourceMirror.authorityChanged(graphId),
+        }),
+        graphIndexes,
+        canChange(graphId, documentId) {
+          if (documentIsClosedToPerson(graphId, documentId)) return false
+          const entry = graphId === currentGraphId ? graphEntry(documentId) : undefined
+          if (entry?.kind === 'document') return !entry.textReadOnly
+          return documentIsReadOnly(contract.rest, graphId, documentId).then((readOnly) => !readOnly)
+        },
+        page: {
+          failed: (what, error) => report({ ...WIRE_FAILURES[what], work: 'not-known', error }),
+          refreshedAll() {
+            currentWireRadialContexts = new Map()
+            wireRadialContextRequestIds.clear()
+            rerenderCurrentSource()
+          },
+        },
+      },
+    }
+  }
+  return docWiresLeafOf.services
 }
 
 /** The leaves docked beside the document and under the right panel. They last as long as the page, and are not saved. */
@@ -5207,11 +5261,10 @@ function closeOpenDocumentSurface(documentId: string): void {
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
   setInspectorSelection(null)
-  currentWireBundle = null
+  dropWires()
   currentWireContexts = new Map()
   clearDocHistoryState()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
@@ -8440,7 +8493,6 @@ let currentWireContexts = new Map<string, WireContextState>()
 let currentWireRadialContexts = new Map<string, WireRadialContextState>()
 let currentPinnedWireBlockContexts = new Map<string, PinnedWireBlockContextState>()
 let currentPinnedWireNodeContexts = new Map<string, PinnedWireBlockContextState>()
-let latestWireBundleRequest = 0
 let latestSalienceBundleRequest = 0
 let latestSalienceRatingRequest = 0
 let latestWireContextRequest = 0
@@ -8669,34 +8721,58 @@ function teardownEditorClaim(): void {
   editorClaims.clear()
 }
 
+/** What is held of the open document's wires, or the open board's: the gutter, the inspector, the graph and the count. */
+let openWires: { readonly contract: CellContractOfStore; readonly wires: DocumentWires; release(): void } | null = null
+
+function dropWires(): void {
+  openWires?.release()
+  openWires = null
+  currentWireBundle = null
+}
+
+function takeWires(wires: DocumentWires): void {
+  // They have changed since they were first read, whoever did it, and what links here may have changed with them.
+  if (currentWireBundle) {
+    backlinksReader()?.forget(wires.graphId)
+    void refreshBacklinks(wires.graphId, wires.documentId)
+  }
+  currentWireBundle = wires.bundle
+  if (wires.error) {
+    report({ what: "Couldn't read this document's wires.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: wires.error, log: 'wire bundle read error' })
+  } else {
+    rerenderCurrentSource()
+  }
+}
+
 async function refreshWireBundle(): Promise<void> {
   const graphId = currentGraphId
   // The open document, or the open board: a board's wires and backlinks are read like a document's.
   const documentId = activeSurfaceDocumentId()
   if (!store || !documentId) {
-    currentWireBundle = null
+    dropWires()
     currentBacklinks = null
-    currentWireContexts = new Map()
     currentWireRadialContexts = new Map()
-    wireContextRequestIds.clear()
     wireRadialContextRequestIds.clear()
     return
   }
-  const requestId = ++latestWireBundleRequest
   // A wire or a link just changed: ask the cell again rather than reuse what the reader kept.
   backlinksReader()?.forget(graphId)
   void refreshBacklinks(graphId, documentId)
-  try {
-    const loader = makeScopedWireBundleLoader(store.contract.rest, getScope)
-    const bundle = await loader()
-    if (requestId !== latestWireBundleRequest || graphId !== currentGraphId || documentId !== activeSurfaceDocumentId()) return
-    currentWireBundle = bundle
-    rerenderCurrentSource()
-  } catch (e) {
-    if (requestId !== latestWireBundleRequest || graphId !== currentGraphId || documentId !== activeSurfaceDocumentId()) return
-    currentWireBundle = null
-    report({ what: "Couldn't read this document's wires.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: e, log: 'wire bundle read error' })
+  const { contract } = store
+  const held = openWires
+  if (held?.contract === contract && held.wires.graphId === graphId && held.wires.documentId === documentId) {
+    return held.wires.refresh()
   }
+  dropWires()
+  const { wires, release } = docWiresLeafServices(contract).wires.acquire(graphId, documentId)
+  const stop = wires.subscribe(() => takeWires(wires))
+  openWires = { contract, wires, release() { stop(); release() } }
+  if (!wires.bundle && !wires.error) return wires.ready
+  // The Wires panel has read them already. Not taken at once, because taking them draws the page.
+  await wires.ready
+  if (openWires?.wires !== wires) return
+  takeWires(wires)
+  return wires.refresh()
 }
 
 async function refreshSalienceBundle(): Promise<void> {
@@ -10528,7 +10604,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
     shell: shellServices,
-    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract) } : {}),
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract) } : {}),
     ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
       ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
       : {}),
@@ -12032,10 +12108,9 @@ function startCellMode(): void {
     currentPinnedWireNodeContexts = new Map()
     teardownCommentsSource()
     setInspectorSelection(null)
-    currentWireBundle = null
+    dropWires()
     currentWireContexts = new Map()
     currentWireRadialContexts = new Map()
-    latestWireBundleRequest++
     currentSourceMirror = null
     currentLocalCopyAnswers = false
     currentDocumentOutboxSignature = ''
@@ -12274,10 +12349,9 @@ function activateDocumentSurface(
   currentHoveredCommentId = null
   setInspectorSelection(activeDocumentSelection(currentGraphId, docId))
   currentBlockFocusRequest = focusRequest
-  currentWireBundle = null
+  dropWires()
   currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
@@ -12858,10 +12932,9 @@ function stopCellMode(): void {
   currentPinnedWireBlocks = []
   currentPinnedWireBlockContexts = new Map()
   currentPinnedWireNodeContexts = new Map()
-  currentWireBundle = null
+  dropWires()
   currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()

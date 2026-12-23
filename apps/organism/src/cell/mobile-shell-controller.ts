@@ -484,6 +484,10 @@ const MOBILE_CSS = `
   [data-organism-mobile-shell='true'] .main sh-workspace-surface [data-layout-node-kind='leaf'] {
     display: none !important;
   }
+  /* A leaf inside what another one draws is shown or not with it. */
+  [data-organism-mobile-shell='true'] .main sh-workspace-surface sh-surface-leaf [data-layout-node-kind='leaf'] {
+    display: block !important;
+  }
   [data-organism-mobile-shell='true'] .main sh-workspace-surface {
     position: absolute !important;
     inset: 0 !important;

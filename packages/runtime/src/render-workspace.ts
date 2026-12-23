@@ -149,6 +149,13 @@ import {
   createDocHistoryResourceAdapter,
   type DocHistoryResourceOptions,
 } from './layout/faces/doc-history-face.js'
+import {
+  createDocWiresFace,
+  createDocWiresResourceAdapter,
+  DOC_WIRES_FACE_ID,
+  type DocWiresResourceOptions,
+} from './layout/faces/doc-wires-face.js'
+import type { SurfaceLeaf } from './layout/surface-leaf-element.js'
 import type { FilmstripEvidenceService } from './layout/faces/filmstrip-face.js'
 import { SPARQL_BINDINGS_TABLE_FACE_ID } from './layout/faces/sparql-bindings-table-face.js'
 import type { SubjectRowActivateDetail } from './layout/faces/sparql-table-view-element.js'
@@ -190,6 +197,7 @@ import {
 } from './wire-pinned-layer/wire-pinned-layer.js'
 import {
   mountWiresPanel,
+  ShWiresPanel,
   type WireContextMap,
   type WiresPanelMountOptions,
 } from './wires-panel/wires-panel.js'
@@ -1455,6 +1463,11 @@ export interface RenderWorkspaceOptions {
    * new one is a new session to the Surface, and remounts every leaf.
    */
   readonly historyService?: DocHistoryResourceOptions
+  /**
+   * What the Wires leaf reads through, with the same rule. Present, with `shell`: the Wires view of the right panel
+   * is that leaf, and follows the open document by itself. Absent: it is drawn from `editorWireBundle` and `wirePanel`.
+   */
+  readonly wiresService?: DocWiresResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -2002,6 +2015,8 @@ export interface SurfaceEngineServices {
   readonly typedObjects: TypedObjectService | null
   /** The Version history leaf's; null = no engine to keep versions. */
   readonly history: DocHistoryResourceOptions | null
+  /** The Wires leaf's. */
+  readonly wires: DocWiresResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -2012,6 +2027,7 @@ let engineServicesMemo: {
   readonly w: unknown
   readonly t: unknown
   readonly h: unknown
+  readonly wi: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -2023,6 +2039,7 @@ function engineServicesFor(
   witness: string | null = null,
   typedObjects: TypedObjectService | null = null,
   history: DocHistoryResourceOptions | null = null,
+  wires: DocWiresResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -2033,11 +2050,12 @@ function engineServicesFor(
     && engineServicesMemo.w === witness
     && engineServicesMemo.t === typedObjects
     && engineServicesMemo.h === history
+    && engineServicesMemo.wi === wires
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, value }
   return value
 }
 
@@ -3705,6 +3723,23 @@ function surfaceEventTitle(disabledReason: string | undefined, fallback: string)
   return disabledReason ? `${fallback} — ${disabledReason}` : fallback
 }
 
+const WIRES_LEAF: SurfaceLeaf = {
+  id: 'workspace-panel:right:wires',
+  descriptor: { schemaVersion: 1, faceId: DOC_WIRES_FACE_ID, resource: { kind: 'channel', channel: 'active-document' } },
+}
+
+/** The Wires view is the Wires leaf wherever the page can feed one. */
+function wiresAreALeaf(tag: string, panelId: PanelId | undefined, opts: RenderWorkspaceOptions): boolean {
+  return panelId === 'wires' && tag === 'mn-wires-panel' && opts.shell !== undefined && opts.wiresService !== undefined
+}
+
+/** With nothing open, the right panel has always shown the panel itself, empty. */
+function emptyWiresPanel(): HTMLElement {
+  const panel = new ShWiresPanel()
+  panel.status = 'ready'
+  return panel
+}
+
 function renderSurfaceComponent(
   target: HTMLElement,
   state: Extract<WorkspaceSurfaceFaceState, { readonly kind: 'component' }>,
@@ -3719,7 +3754,9 @@ function renderSurfaceComponent(
   const opts = state.opts
   const leftMode = opts.chrome?.leftPanelMode ?? 'files'
   let body: unknown
-  if (state.panelId) {
+  if (wiresAreALeaf(state.tag, state.panelId, opts)) {
+    body = html`<sh-surface-leaf .leaf=${WIRES_LEAF}></sh-surface-leaf>`
+  } else if (state.panelId) {
     body = renderPanelBody(
       state.tag,
       state.panelId,
@@ -4352,7 +4389,7 @@ function ensureWorkspaceSurfaceDefined(): void {
     // are the one seam between the closed catalogue and the changing session.
     // Version history is registered here and not in that set, which also decides what a graph-authored dashboard may
     // place: a dashboard must not offer Restore. The shell has already loaded the panel's element.
-    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} })],
+    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} }), createDocWiresFace({ emptyElement: emptyWiresPanel })],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
         run(graphId, sparql, maxRows) {
@@ -4413,6 +4450,13 @@ function ensureWorkspaceSurfaceDefined(): void {
         }
         return service
       })
+      const wires = createDocWiresResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.wires ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.wires needs a wires service, but the shell supplied no wiresService for this session')
+        }
+        return service
+      })
       return [
         ...createFragmentResourceAdapters(
           delegating,
@@ -4423,6 +4467,7 @@ function ensureWorkspaceSurfaceDefined(): void {
           delegatingTypedObjects,
         ),
         history as ResourceAdapter,
+        wires as ResourceAdapter,
       ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
@@ -4827,6 +4872,15 @@ function assembleWorkspaceSurface(
     }
     // Keep one stable surface leaf across panel selection so the live chat host
     // can remain mounted in a hidden sibling while another panel is shown.
+    if (wiresAreALeaf(tag, requested, opts) && opts.chatHost?.service) {
+      // The chat's own face and resource: going from one to the other is then no change of leaf, and the chat stays.
+      return addLeaf(
+        'workspace-panel:right',
+        componentFaceId('mn-chat-panel'),
+        componentResourceForSurface('mn-chat-panel', 'workspace-panel:right', opts, graphId),
+        { kind: 'component', tag, role: 'right', regionId, panelId: requested, panelIndex: 0, opts, wirePanel },
+      )
+    }
     return componentLeaf('workspace-panel:right', tag, 'right', regionId, requested, 0)
   }
 
@@ -5186,6 +5240,7 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.witness ?? null,
         currentOptions.fragments?.typedObjectService ?? null,
         currentOptions.historyService ?? null,
+        currentOptions.wiresService ?? null,
       )
       const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {

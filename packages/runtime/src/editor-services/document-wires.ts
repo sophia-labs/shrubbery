@@ -59,6 +59,11 @@ export interface DocumentWiresOptions {
   /** Where the engine's own REST routes begin for a graph, and what a request to them carries. */
   readonly baseUrl: (graphId: string) => string
   readonly headers: () => Readonly<Record<string, string>>
+  /**
+   * The room has said that a wire of this graph changed. Called before the wires are read again, for a page whose
+   * `rest` may answer from a copy of the graph, which is now out of date.
+   */
+  readonly changed?: (graphId: string) => void
   readonly fetch?: typeof fetch
 }
 
@@ -106,7 +111,7 @@ interface Held {
 let nextAttachment = 0
 
 export function createDocumentWires(options: DocumentWiresOptions): DocumentWiresService {
-  const { rest, wire, pool, baseUrl, headers } = options
+  const { rest, wire, pool, baseUrl, headers, changed } = options
   const request = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const reader = makeWireBundleService(rest as RestClient)
   const held = new Map<string, Held>()
@@ -136,7 +141,8 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       }
     }
 
-    async function read(): Promise<void> {
+    /** `again`: nobody asked, and a failure they have been told of is not news. */
+    async function read(again = false): Promise<void> {
       const reading = ++latest
       let next: WireBundle | null = null
       let failure: unknown = null
@@ -147,7 +153,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       }
       if (closed || reading !== latest) return
       const nextSignature = next ? JSON.stringify(next) : ''
-      if (!failure && !error && nextSignature === signature) return
+      if (failure ? again && error : !error && nextSignature === signature) return
       bundle = next
       error = failure
       signature = nextSignature
@@ -182,7 +188,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
     const readSoon = (attempt: number): void => {
       clearTimeout(timer)
       const mine = timer = setTimeout(async () => {
-        await read()
+        await read(true)
         // Something more was heard during the reading, and will be read for itself.
         if (closed || timer !== mine) return
         for (const wireId of [...heard]) if (!isBehind(wireId)) heard.delete(wireId)
@@ -194,6 +200,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       const about = changedWireIds(events, workspace).filter((wireId) => isBehind(wireId))
       if (about.length === 0) return
       for (const wireId of about) heard.add(wireId)
+      changed?.(graphId)
       readSoon(0)
     }
     workspace.observeDeep(onWorkspace as Parameters<typeof workspace.observeDeep>[0])
@@ -207,7 +214,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
         get bundle() { return bundle },
         get error() { return error },
         ready,
-        refresh: read,
+        refresh: () => read(),
         async refreshSnapshots(wireIds) {
           for (const wireId of wireIds) {
             await ask(graphId, `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`, 'POST')
