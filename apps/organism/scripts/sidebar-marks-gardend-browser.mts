@@ -32,6 +32,7 @@ const call = async (name: string, args: Record<string, unknown>): Promise<string
   assert(!(result as { isError?: boolean }).isError, `seed ${name}: ${text.slice(0, 400)}`)
   return text
 }
+const OTHER_GRAPH = 'heath-notebook'
 const madeId = (text: string): string => {
   const id = /"documentId"\s*:\s*"([^"]+)"/.exec(text)?.[1]
   assert(id, `no documentId in ${text.slice(0, 300)}`)
@@ -45,6 +46,7 @@ for (const [documentId, title] of [['spare-one', 'Spare stake'], ['spare-two', '
   await call('create_document', { graphId: GRAPH, documentId, title })
   await writeDocument(server.mcp, documentId, title)
 }
+await call('create_graph', { graph_id: OTHER_GRAPH, title: 'Heath notebook' })
 const boardId = madeId(await call('whiteboard_create', { graphId: GRAPH, title: 'Food web' }))
 const workflowId = madeId(await call('workflow_plan_create', { graphId: GRAPH, title: 'Survey the creek' }))
 // The graph is checkpointed into source authority before the object writes (card-object-browser-harness.mts).
@@ -162,6 +164,14 @@ const openObject = (page: Page): Promise<void> => page.evaluate(([iri, graphId])
   document.dispatchEvent(new CustomEvent('sh-object-view-intent', { detail: { intent: { kind: 'open-object', iri, graphId } } }))
 }, [objectIri, GRAPH] as const)
 const centre = (page: Page, leaf: string) => page.locator(`[data-layout-node-id="workspace-center-${leaf}"]`).first().waitFor({ timeout: 20_000 })
+/** Change the graph in the page: the source strip's own graph field and button. The hosted workspace picker runs the same function. */
+const switchGraph = async (page: Page, graphId: string): Promise<void> => {
+  await page.evaluate((id) => {
+    document.querySelector<HTMLInputElement>('#cell-graph-id')!.value = id
+    document.querySelector<HTMLButtonElement>('#cell-refresh-btn')!.click()
+  }, graphId)
+  await page.waitForTimeout(1_500)
+}
 const board = { target: { kind: 'document', graphId: GRAPH, documentId: boardId } } as const
 
 const steps: [string, (page: Page) => Promise<void>][] = [
@@ -338,6 +348,19 @@ const steps: [string, (page: Page) => Promise<void>][] = [
     await click(page, workflowId)
     await centre(page, 'workflow-plan')
     equal(await channel(page, 'selection'), null, 'the selection, with the workflow open')
+  }],
+
+  ['another graph does not open with the workflow or the object page of the last one', async (page) => {
+    for (const [leaf, open] of [['workflow-plan', () => click(page, workflowId)], ['object-page', () => openObject(page)]] as const) {
+      await open()
+      await centre(page, leaf)
+      await switchGraph(page, OTHER_GRAPH)
+      await page.locator('mn-home-view').first().waitFor({ timeout: 20_000 })
+        .catch(() => { throw new Error(`the ${leaf} of ${GRAPH} is still in the centre of ${OTHER_GRAPH}`) })
+      equal(await page.locator(`[data-layout-node-id="workspace-center-${leaf}"]`).count(), 0, leaf)
+      await switchGraph(page, GRAPH)
+      await page.locator(rowOf(workflowId)).first().waitFor({ timeout: 30_000 })
+    }
   }],
 ]
 

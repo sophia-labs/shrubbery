@@ -12055,6 +12055,9 @@ function startCellMode(): void {
     clearTagLensState()
     clearZoteroSourceState()
     clearArtifactSurfaceState()
+    // Both are of the graph being left. What the address names is opened below, in the graph arrived at.
+    closeWorkflowPlan()
+    leaveObjectPage()
     clearDocHistoryState()
     companions = { ...companions, centre: undefined }
     clearGraphNodeHistory()
