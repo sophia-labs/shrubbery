@@ -311,7 +311,8 @@ export interface LiveEditorHandle {
   getActiveBlockId(): string | null
   /** Current caret/selection anchor in viewport coordinates for shell popovers. */
   getOverlayAnchorRect(): EditorOverlayAnchorRect | null
-  restoreHtml(html: string): boolean
+  /** `focus: false` leaves the keyboard where it is. */
+  restoreHtml(html: string, options?: { readonly focus?: boolean }): boolean
   insertWikiLink(attrs: LiveWikiLinkAttrs): boolean
   insertCitation(attrs: LiveCitationAttrs): boolean
   insertWikiLinkAt(range: { from: number; to: number }, attrs: LiveWikiLinkAttrs): boolean
@@ -3716,8 +3717,8 @@ export class ShEditorHost extends LitElement {
       getJSON: (): LiveDocumentJSON => editor.getJSON(),
       getActiveBlockId: (): string | null => this._activeBlockId(),
       getOverlayAnchorRect: (): EditorOverlayAnchorRect | null => this._overlayAnchorRect(),
-      restoreHtml: (html: string): boolean => {
-        editor.commands.focus()
+      restoreHtml: (html, { focus = true } = {}): boolean => {
+        if (focus) editor.commands.focus()
         return editor.commands.setContent(html)
       },
       insertWikiLink: (attrs: LiveWikiLinkAttrs): boolean =>

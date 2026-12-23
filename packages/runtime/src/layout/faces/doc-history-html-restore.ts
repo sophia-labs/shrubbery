@@ -48,7 +48,8 @@ export async function restoreHtmlThroughEditor(
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
     if (!await mayWrite()) return
-    if (!editor.liveEditor?.restoreHtml(html)) throw new Error('The editor refused the content of this older version.')
+    // Nobody sees this editor, and the person may be typing somewhere else.
+    if (!editor.liveEditor?.restoreHtml(html, { focus: false })) throw new Error('The editor refused the content of this older version.')
   } finally {
     editor.remove()
   }

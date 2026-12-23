@@ -5,7 +5,7 @@
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism test:companions-gardend     (SHRUBBERY_BROWSER_ENGINE=webkit)
  *   SHOTS_DIR=<folder>   also write a picture of each arrangement
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, webkit, type Browser, type Locator, type Page } from 'playwright'
 import { cellHistory, GRAPH, writeDocument } from './leaf-scenes.mjs'
@@ -353,6 +353,61 @@ const steps: [string, () => Promise<void>][] = [
     equal(await head(page, 'centre').count(), 0, 'its head')
     await page.waitForTimeout(4_000)
     assert(!JSON.stringify(await server.mcp.toolsCall('list_documents', { graphId: GRAPH })).includes('driftwood'), 'and the document stays deleted')
+    equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
+  // The unseen editor once took the focus: in Safari's engine at once, in Chromium not before it was gone again.
+  ['restoring a version that needs an editor takes no keys from someone who is typing', async () => {
+    // A version as an old engine kept it: its file, without the stored document.
+    const documentId = 'aged'
+    const history = cellHistory(server)
+    await server.mcp.toolsCall('create_document', { graphId: GRAPH, documentId, title: 'Aged' })
+    await writeDocument(server.mcp, documentId, 'As it was long ago.')
+    const [version] = (await history.list(GRAPH, documentId, 1)).snapshots
+    await history.bookmark(GRAPH, documentId, version!.id, 'Long ago')
+    const kept = (await history.list(GRAPH, documentId, 10)).snapshots.find(({ label }) => label?.includes('Long ago'))!
+    const file = join(server.cell.profileDir, 'graphs', GRAPH, 'documents', documentId, 'history', 'snapshots', `${kept.id}.json`)
+    const { tiptapXml, ...aged } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    assert(tiptapXml, 'the version had a stored document')
+    writeFileSync(file, JSON.stringify(aged))
+    await writeDocument(server.mcp, documentId, 'As it is.')
+
+    // Its own page to type on: the other steps read the seeded ones.
+    await server.mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'field-notes', title: 'Field notes' })
+    await writeDocument(server.mcp, 'field-notes', 'Written in the field.')
+
+    const { page, errors } = await appWith()
+    await openDocument(page, documentId, 'As it is.')
+    await dock(page, 'centre')
+    await openDocument(page, 'field-notes', 'Written in the field.')
+    await type(page, ' Now.') // its room has synced
+    await page.evaluate(() => {
+      const seen = { mounted: false, focused: false }
+      Object.assign(window, { __hidden: seen })
+      const hidden = 'sh-editor-host[aria-hidden="true"]'
+      new MutationObserver(() => { seen.mounted ||= !!document.querySelector(hidden) }).observe(document.body, { childList: true, subtree: true })
+      document.addEventListener('focusin', (event) => { seen.focused ||= (event.target as Element).matches(hidden) }, true)
+    })
+    const leaf = panel(page, 'centre')
+    await leaf.locator('.rail-row', { hasText: 'Long ago' }).first().click()
+    await leaf.locator('.diff-line', { hasText: 'As it was long ago.' }).first().waitFor()
+    await leaf.getByRole('button', { name: /restore older/i }).first().click()
+    await page.locator('mn-confirmation-dialog').getByRole('button', { name: /restore/i }).click()
+    await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
+    await page.keyboard.press('End')
+    let typed = ''
+    for (let count = 0; (await history.text(GRAPH, documentId, 'live')).text !== 'As it was long ago.'; count += 1) {
+      assert(count < 200, `the document was not restored: ${(await history.text(GRAPH, documentId, 'live')).text}`)
+      typed += `${count},`
+      await page.keyboard.type(`${count},`, { delay: 20 })
+    }
+    typed += 'end'
+    await page.keyboard.type('end')
+    await page.locator('sh-editor-host[aria-hidden="true"]').waitFor({ state: 'detached' })
+    equal(await page.evaluate(() => (window as unknown as { __hidden: unknown }).__hidden), { mounted: true, focused: false }, 'the editor that restores')
+    assert(await editorHasKeys(page), `the keyboard is where it was, not in ${await focusedLeaf(page)}`)
+    assert((await editor(page).innerText()).includes(typed), `every key arrived: ${typed} in ${await editor(page).innerText()}`)
     equal(errors, [], 'errors')
     await page.context().close()
   }],
