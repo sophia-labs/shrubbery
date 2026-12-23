@@ -448,7 +448,9 @@ import {
   parkedSidebarSection,
   type ParkedWorkModel,
 } from './cell/parked-work.js'
-import { restoreSnapshotExactly, toolRecord } from './cell/doc-history-restore.js'
+import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/doc-history-restore.js'
+import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
+import { createDocumentSnapshotService } from '@shrubbery/runtime/editor-services/document-snapshot-service'
 import {
   resolutionMenuModel,
   pickResolution,
@@ -692,7 +694,6 @@ import {
   fetchArtifactRevisionBlob,
   fetchArtifactRevisionList,
   fetchDocumentSnapshotJson,
-  fetchDocumentSnapshotText,
   fetchDocumentSnapshotVoid,
   graphCellUrl,
   normalizeArtifactRevision,
@@ -4051,6 +4052,7 @@ function clearArtifactSurfaceState(options?: { readonly keepBoard?: boolean }): 
 
 function clearDocHistoryState(): void {
   currentDocHistorySurface = null
+  docHistoryRevision = null
   latestDocHistoryRequest++
   latestDocHistoryDiffRequest++
 }
@@ -4689,15 +4691,30 @@ function liveDocumentTextForHistory(graphId: string, documentId: string): string
   return currentLiveEditor()?.getText() ?? ''
 }
 
-async function readDocHistoryText(surface: CurrentDocHistorySurface, id: 'live' | string): Promise<string> {
-  if (id === 'live') return liveDocumentTextForHistory(surface.graphId, surface.documentId)
-  if (!store || sourceSelect.value !== 'CELL_LIVE') throw new Error('Open a live cell source to read snapshots.')
-  return fetchDocumentSnapshotText(store.contract, surface.graphId, surface.documentId, id, 'text')
+type CellContractOfStore = NonNullable<typeof store>['contract']
+let docHistoryServiceOf: { readonly contract: CellContractOfStore; readonly service: DocumentHistoryService } | null = null
+
+/** The engine's history of documents: both sides of a comparison are read through it, so they are flattened alike. */
+function docHistoryService(contract: CellContractOfStore): DocumentHistoryService {
+  if (docHistoryServiceOf?.contract !== contract) {
+    docHistoryServiceOf = {
+      contract,
+      service: createDocumentHistoryService({
+        snapshots: createDocumentSnapshotService({
+          resolveBaseUrl: (graphId) => contract.runtime.graphBaseUrl(graphId),
+          headers: () => cellRequestHeaders(contract),
+        }),
+        tools: contract.rawMcp,
+      }),
+    }
+  }
+  return docHistoryServiceOf.service
 }
 
-function refreshDocHistoryDiff(): void {
+/** Read the comparison again. Settles when it is on the screen, or when it has failed and the panel says so. */
+function refreshDocHistoryDiff(): Promise<void> {
   const surface = currentDocHistorySurface
-  if (!surface) return
+  if (!surface) return Promise.resolve()
   if (!surface.olderId) {
     currentDocHistorySurface = {
       ...surface,
@@ -4707,18 +4724,18 @@ function refreshDocHistoryDiff(): void {
       diffError: null,
     }
     rerenderCurrentSource()
-    return
+    return Promise.resolve()
   }
 
   const requestId = ++latestDocHistoryDiffRequest
   currentDocHistorySurface = { ...surface, diffStatus: 'loading', diffError: null }
   rerenderCurrentSource()
 
-  void Promise.all([
-    readDocHistoryText(surface, surface.olderId),
-    readDocHistoryText(surface, surface.newerId),
-  ])
-    .then(([olderText, newerText]) => {
+  const read = !store || sourceSelect.value !== 'CELL_LIVE'
+    ? Promise.reject(new Error('Open a live cell source to read snapshots.'))
+    : readVersionPair(docHistoryService(store.contract), surface.graphId, surface.documentId, surface.olderId, surface.newerId)
+  return read
+    .then(({ older, newer }) => {
       const latest = currentDocHistorySurface
       if (
         requestId !== latestDocHistoryDiffRequest ||
@@ -4728,10 +4745,16 @@ function refreshDocHistoryDiff(): void {
         latest.olderId !== surface.olderId ||
         latest.newerId !== surface.newerId
       ) return
+      // The document's own text is on the screen: this is the revision the person has seen.
+      if (surface.newerId === 'live') {
+        docHistoryRevision = typeof newer.revision === 'number'
+          ? { graphId: surface.graphId, documentId: surface.documentId, revision: newer.revision }
+          : null
+      }
       currentDocHistorySurface = {
         ...latest,
-        olderText,
-        newerText,
+        olderText: older.text,
+        newerText: newer.text,
         diffStatus: 'ready',
         diffError: null,
       }
@@ -4780,14 +4803,8 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
 
   const activeStore = store
   const requestId = ++latestDocHistoryRequest
-  // The note's revision as the history opens: a restore refuses to overwrite a note changed since.
+  // Nothing of the document has been read yet: the comparison sets this when it shows the document as it is.
   docHistoryRevision = null
-  void activeStore.contract.rawMcp.callTool('read_document', { graphId, documentId, format: 'markdown', maxChars: 1 })
-    .then((raw) => {
-      const revision = toolRecord(raw).revision
-      if (requestId === latestDocHistoryRequest && typeof revision === 'number') docHistoryRevision = { graphId, documentId, revision }
-    })
-    .catch(() => {})
   currentDocHistorySurface = {
     graphId,
     documentId,
@@ -4842,7 +4859,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
         restoreBusy: false,
       }
       rerenderCurrentSource()
-      if (olderId) refreshDocHistoryDiff()
+      if (olderId) void refreshDocHistoryDiff()
     })
     .catch((e) => {
       if (
@@ -4893,7 +4910,7 @@ function handleDocHistoryCursorChange(detail: DocHistoryCursorDetail): void {
     newerId: detail.newerId,
     focusedSide: detail.focusedSide,
   }
-  refreshDocHistoryDiff()
+  void refreshDocHistoryDiff()
 }
 
 function handleDocHistoryDiffStyleChange(detail: DocHistoryDiffStyleDetail): void {
@@ -4975,58 +4992,99 @@ function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
   })
 }
 
+/**
+ * The revision of the document when its text was last on the screen in History: null before that. A restore names it,
+ * and is refused if the document has moved since.
+ */
 let docHistoryRevision: { readonly graphId: string; readonly documentId: string; readonly revision: number } | null = null
 
-function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
+function seenDocHistoryRevision(surface: CurrentDocHistorySurface): number | null {
+  return docHistoryRevision?.graphId === surface.graphId && docHistoryRevision.documentId === surface.documentId
+    ? docHistoryRevision.revision
+    : null
+}
+
+/** What was seen is out of date, or was never the document as it is: compare with that, and wait until it shows. */
+function turnDocHistoryToLive(): Promise<void> {
+  docHistoryRevision = null
   const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (!surface) return Promise.resolve()
+  currentDocHistorySurface = { ...surface, newerId: 'live' }
+  return refreshDocHistoryDiff()
+}
+
+async function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): Promise<void> {
+  const surface = currentDocHistorySurface
+  if (!surface || surface.restoreBusy || !store || sourceSelect.value !== 'CELL_LIVE') return
+  const activeStore = store
   const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
   const label = snapshot?.label || detail.snapshotId
-  void confirmAction({
+  const sameHistory = (): boolean => {
+    const now = currentDocHistorySurface
+    return !!now && now.graphId === surface.graphId && now.documentId === surface.documentId && store === activeStore
+  }
+  // A restore goes only over text the person has seen. Comparing two versions shows none of it: show it first.
+  if (seenDocHistoryRevision(surface) === null) {
+    currentDocHistorySurface = { ...surface, restoreBusy: true }
+    await turnDocHistoryToLive()
+    if (!sameHistory()) return
+    currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: false }
+    rerenderCurrentSource()
+  }
+  const seen = seenDocHistoryRevision(surface)
+  // Still unread: the comparison says why.
+  if (seen === null) return
+  const confirmed = await confirmAction({
     get title() { return msg('Restore Version') },
     get message() { return msg('confirm.restoreDocument', { name: surface.documentId, version: label }) },
     get confirmText() { return msg('Restore') },
     variant: 'warning',
-  }).then((confirmed) => {
-    if (!confirmed || !store) return
-    const latest = currentDocHistorySurface
-    if (!latest) return
-    currentDocHistorySurface = { ...latest, restoreBusy: true }
-    rerenderCurrentSource()
-    const activeStore = store
-    const seen = docHistoryRevision?.graphId === surface.graphId && docHistoryRevision.documentId === surface.documentId
-      ? docHistoryRevision.revision
-      : null
+  })
+  if (!confirmed || !sameHistory()) return
+  currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: true }
+  rerenderCurrentSource()
+  const history = docHistoryService(activeStore.contract)
+  try {
     // The exact route first (the engine's stored document, block ids and all); the snapshot's HTML into the open
     // editor when this engine keeps no stored document for it.
-    void restoreSnapshotExactly(activeStore.contract.rawMcp, {
+    const route = await restoreSnapshotExactly(activeStore.contract.rawMcp, {
       graphId: surface.graphId,
       documentId: surface.documentId,
       snapshotId: detail.snapshotId,
       expectedRevision: seen,
     })
-      .then(async (route) => {
-        if (route === 'unavailable') {
-          const html = await fetchDocumentSnapshotText(activeStore.contract, surface.graphId, surface.documentId, detail.snapshotId, 'html')
-          const live = currentLiveEditor()
-          if (!live || surface.documentId !== openDocId) {
-            throw new Error('The document editor is not open.')
-          }
-          if (!live.restoreHtml(html)) {
-            throw new Error('The editor rejected the snapshot content.')
-          }
-        }
-        clearDocHistoryState()
-        ok(`restored ${surface.documentId} to ${label}${route === 'xml' ? ' (exact)' : ''}`)
-        rerenderCurrentSource()
-      })
-      .catch((e) => {
-        const after = currentDocHistorySurface
-        if (after) currentDocHistorySurface = { ...after, restoreBusy: false }
-        report({ what: "Couldn't restore that version.", work: 'not-known', next: "Read the document before you edit it further.", error: e, log: 'restore snapshot error' })
-        rerenderCurrentSource()
-      })
-  })
+    if (route === 'unavailable') {
+      const html = await history.html(surface.graphId, surface.documentId, detail.snapshotId)
+      const live = currentLiveEditor()
+      if (!live || surface.documentId !== openDocId) {
+        throw new Error('The document editor is not open.')
+      }
+      // Asked last, because fetching the version takes time.
+      const { revision } = await history.text(surface.graphId, surface.documentId, 'live')
+      if (revision !== seen) throw new NoteChangedSinceHistoryOpened(seen, revision)
+      if (!live.restoreHtml(html)) {
+        throw new Error('The editor rejected the snapshot content.')
+      }
+    }
+    clearDocHistoryState()
+    ok(`restored ${surface.documentId} to ${label}${route === 'xml' ? ' (exact)' : ''}`)
+    rerenderCurrentSource()
+  } catch (e) {
+    if (e instanceof NoteChangedSinceHistoryOpened) {
+      // Nothing was written. Show the document as it is now, so that the next Restore is over text that was seen.
+      if (sameHistory()) {
+        await turnDocHistoryToLive()
+        if (sameHistory()) currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: false }
+      }
+      report({ what: "Didn't restore that version: the document changed after you opened its history.", work: { safe: "Your document was not changed." }, next: "The comparison now shows the document as it is. Look again before you restore.", error: e, log: 'restore snapshot refused' })
+      rerenderCurrentSource()
+      return
+    }
+    const after = currentDocHistorySurface
+    if (after) currentDocHistorySurface = { ...after, restoreBusy: false }
+    report({ what: "Couldn't restore that version.", work: 'not-known', next: "Read the document before you edit it further.", error: e, log: 'restore snapshot error' })
+    rerenderCurrentSource()
+  }
 }
 
 function closeOpenDocumentSurface(documentId: string): void {
@@ -10514,7 +10572,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             onSaveCurrent: handleDocHistorySaveCurrent,
             onBookmark: handleDocHistoryBookmark,
             onDelete: handleDocHistoryDelete,
-            onRestore: handleDocHistoryRestore,
+            onRestore: (detail) => void handleDocHistoryRestore(detail),
             onRefresh: handleDocHistoryRefresh,
             onClose: clearDocHistoryState,
             onDiffStyleChange: handleDocHistoryDiffStyleChange,

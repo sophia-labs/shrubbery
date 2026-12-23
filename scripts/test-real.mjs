@@ -65,6 +65,8 @@ const SUITES = [
   { name: 'document-history', filter: '@shrubbery/organism', script: 'test:history-gardend', engines: ['chromium'] },
   { name: 'leaf', filter: '@shrubbery/organism', script: 'test:leaf-gardend', engines: ['chromium', 'webkit'] },
   { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
+  // The same panel as the app opens it over a document.
+  { name: 'history-overlay', filter: '@shrubbery/organism', script: 'test:history-overlay-gardend', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [
