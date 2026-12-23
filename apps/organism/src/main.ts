@@ -4804,8 +4804,12 @@ function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOp
           pool: leafRooms(contract),
           baseUrl: (graphId) => contract.runtime.graphBaseUrl(graphId),
           headers: () => cellRequestHeaders(contract),
-          // A wire is no row of the tree, so nothing else tells the local copy that it is behind.
-          changed: (graphId) => contract.sourceMirror.authorityChanged(graphId),
+          // The local copy is told nothing: that would pull the whole graph again for each wire. While a change of this
+          // page is on its way to the cell, only the copy shows it.
+          live: {
+            query: (graphId, sparql) =>
+              (contract.sourceMirror.manager(graphId).get().pending > 0 ? contract.rest : contract.restConcrete).query(graphId, sparql),
+          },
         }),
         graphIndexes,
         canChange(graphId, documentId) {
@@ -8718,16 +8722,19 @@ function dropWires(): void {
 
 function takeWires(wires: DocumentWires): void {
   // They have changed since they were first read, whoever did it, and what links here may have changed with them.
-  if (currentWireBundle) {
-    backlinksReader()?.forget(wires.graphId)
-    void refreshBacklinks(wires.graphId, wires.documentId)
-  }
+  if (currentWireBundle && currentWireBundle !== wires.bundle) rereadBacklinks(wires.graphId, wires.documentId)
   currentWireBundle = wires.bundle
   if (wires.error) {
     report({ what: "Couldn't read this document's wires.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: wires.error, log: 'wire bundle read error' })
   } else {
     rerenderCurrentSource()
   }
+}
+
+function rereadBacklinks(graphId: string, documentId: string): void {
+  // A wire or a link just changed: ask the cell again rather than reuse what the reader kept.
+  backlinksReader()?.forget(graphId)
+  void refreshBacklinks(graphId, documentId)
 }
 
 async function refreshWireBundle(): Promise<void> {
@@ -8741,14 +8748,16 @@ async function refreshWireBundle(): Promise<void> {
     wireRadialContextRequestIds.clear()
     return
   }
-  // A wire or a link just changed: ask the cell again rather than reuse what the reader kept.
-  backlinksReader()?.forget(graphId)
-  void refreshBacklinks(graphId, documentId)
   const { contract } = store
   const held = openWires
   if (held?.contract === contract && held.wires.graphId === graphId && held.wires.documentId === documentId) {
-    return held.wires.refresh()
+    const before = held.wires.bundle
+    await held.wires.refresh()
+    // Where the wires did change, `takeWires` has read the backlinks again, unless this was their first reading.
+    if (openWires === held && (before === null || held.wires.bundle === before)) rereadBacklinks(graphId, documentId)
+    return
   }
+  rereadBacklinks(graphId, documentId)
   dropWires()
   const { wires, release } = docWiresLeafServices(contract).wires.acquire(graphId, documentId)
   const stop = wires.subscribe(() => takeWires(wires))

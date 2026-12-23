@@ -18,9 +18,9 @@ import { makeWireBundleService, type WireBundle, type WireSummary } from './wire
 export interface DocumentWires {
   readonly graphId: string
   readonly documentId: string
-  /** Null until they have been read, and after a reading that failed. The same object until something changes. */
+  /** Null until they have been read. A later reading that fails leaves what was read before. The same object until something changes. */
   readonly bundle: WireBundle | null
-  /** Why the last reading failed. */
+  /** Why the last reading failed, once nothing more is tried by itself. */
   readonly error: unknown
   /** Settles when the first reading has ended, well or badly. */
   readonly ready: Promise<void>
@@ -60,10 +60,10 @@ export interface DocumentWiresOptions {
   readonly baseUrl: (graphId: string) => string
   readonly headers: () => Readonly<Record<string, string>>
   /**
-   * The room has said that a wire of this graph changed. Called before the wires are read again, for a page whose
-   * `rest` may answer from a copy of the graph, which is now out of date.
+   * The engine itself, for a page whose `rest` may answer from a copy of the graph. Asked once the room has said, or
+   * this page has done, something that the copy does not hold.
    */
-  readonly changed?: (graphId: string) => void
+  readonly live?: Pick<RestClient, 'query'>
   readonly fetch?: typeof fetch
 }
 
@@ -111,9 +111,12 @@ interface Held {
 let nextAttachment = 0
 
 export function createDocumentWires(options: DocumentWiresOptions): DocumentWiresService {
-  const { rest, wire, pool, baseUrl, headers, changed } = options
+  const { rest, wire, pool, baseUrl, headers, live } = options
   const request = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const reader = makeWireBundleService(rest as RestClient)
+  const liveReader = live ? makeWireBundleService(live as RestClient) : null
+  /** The graphs whose copy is known to lack a change of a wire. */
+  const outdated = new Set<string>()
   const held = new Map<string, Held>()
 
   async function ask(graphId: string, path: string, method: 'GET' | 'POST'): Promise<Response> {
@@ -141,23 +144,44 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       }
     }
 
-    /** `again`: nobody asked, and a failure they have been told of is not news. */
-    async function read(again = false): Promise<void> {
+    const load = async (): Promise<WireBundle> => {
+      if (!liveReader || !outdated.has(graphId)) return reader.loadBundle(graphId, documentId)
+      try {
+        return await liveReader.loadBundle(graphId, documentId)
+      } catch (failure) {
+        // An older list is better than none, and worse than the one that is held.
+        if (bundle) throw failure
+        return reader.loadBundle(graphId, documentId)
+      }
+    }
+
+    /**
+     * `quiet`: nobody asked, and it will be tried again, so a failure is not told. False when it failed, and what was
+     * read before still stands.
+     */
+    async function read(quiet = false): Promise<boolean> {
       const reading = ++latest
       let next: WireBundle | null = null
       let failure: unknown = null
       try {
-        next = await reader.loadBundle(graphId, documentId)
+        next = await load()
       } catch (caught) {
         failure = caught ?? new Error('The wires could not be read.')
       }
-      if (closed || reading !== latest) return
-      const nextSignature = next ? JSON.stringify(next) : ''
-      if (failure ? again && error : !error && nextSignature === signature) return
-      bundle = next
-      error = failure
+      if (closed || reading !== latest) return !failure
+      if (!next) {
+        if (quiet) return false
+        error = failure
+        tell()
+        return false
+      }
+      const nextSignature = JSON.stringify(next)
+      if (nextSignature === signature && !error) return true
+      if (nextSignature !== signature) bundle = next
+      error = null
       signature = nextSignature
       tell()
+      return true
     }
 
     const lease = pool.acquire({ kind: 'workspace', graphId }, `document-wires:${JSON.stringify([graphId, documentId])}#${nextAttachment++}`)
@@ -184,15 +208,27 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
     }
 
     const heard = new Set<string>()
+    /** The first reading, and work on several wires, end with a reading of their own: what is heard meanwhile waits. */
+    let busy = 1
+    const forgetWhatIsRead = (): void => {
+      for (const wireId of [...heard]) if (!isBehind(wireId)) heard.delete(wireId)
+    }
+    const readWhatIsHeard = (): void => {
+      if (closed || busy > 0 || heard.size === 0) return
+      outdated.add(graphId)
+      readSoon(0)
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const readSoon = (attempt: number): void => {
       clearTimeout(timer)
       const mine = setTimeout(async () => {
-        await read(true)
+        if (busy > 0) return
+        const last = attempt + 1 === HEARD_MS.length
+        const done = await read(!last || error !== null)
         // Something more was heard during the reading, and will be read for itself.
         if (closed || timer !== mine) return
-        for (const wireId of [...heard]) if (!isBehind(wireId)) heard.delete(wireId)
-        if (heard.size > 0 && attempt + 1 < HEARD_MS.length) readSoon(attempt + 1)
+        if (done) forgetWhatIsRead()
+        if (heard.size > 0 && !last) readSoon(attempt + 1)
         else heard.clear()
       }, HEARD_MS[attempt])
       timer = mine
@@ -201,12 +237,16 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
       const about = changedWireIds(events, workspace).filter((wireId) => isBehind(wireId))
       if (about.length === 0) return
       for (const wireId of about) heard.add(wireId)
-      changed?.(graphId)
-      readSoon(0)
+      readWhatIsHeard()
     }
     workspace.observeDeep(onWorkspace as Parameters<typeof workspace.observeDeep>[0])
 
-    const ready = read()
+    const restAfter = (): void => {
+      busy -= 1
+      forgetWhatIsRead()
+      readWhatIsHeard()
+    }
+    const ready = read().then(restAfter)
     return {
       holders: 0,
       wires: {
@@ -215,12 +255,18 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
         get bundle() { return bundle },
         get error() { return error },
         ready,
-        refresh: () => read(),
+        refresh: async () => void await read(),
         async refreshSnapshots(wireIds) {
-          for (const wireId of wireIds) {
-            await ask(graphId, `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`, 'POST')
+          busy += 1
+          try {
+            for (const wireId of wireIds) {
+              await ask(graphId, `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`, 'POST')
+              outdated.add(graphId)
+            }
+            await read()
+          } finally {
+            restAfter()
           }
-          await read()
         },
         async remove(wireId) {
           await wire.delete(graphId, wireId)

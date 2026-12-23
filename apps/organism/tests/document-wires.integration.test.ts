@@ -53,7 +53,6 @@ describe('REAL INTEGRATION: the wires of a document', () => {
   let rest: LoopbackRestClient
   let pool: EditorRoomPool
   let service: DocumentWiresService
-  const heard: string[] = []
 
   const wire = (wireId: string, sourceDocumentId: string, targetDocumentId: string, predicate = 'supports', rest = {}) =>
     elsewhere.toolsCall('create_wires', { graphId: GRAPH, wires: [{ wireId, sourceDocumentId, targetDocumentId, predicate, ...rest }] })
@@ -78,7 +77,6 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       pool,
       baseUrl: () => cell.apiUrl,
       headers: () => ({ authorization: `Bearer ${cell.token}` }),
-      changed: (graphId) => heard.push(graphId),
       fetch: nodeFetch,
     })
     await elsewhere.toolsCall('create_graph', { graph_id: GRAPH, title: 'Wired' })
@@ -108,7 +106,6 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     const held = service.acquire(GRAPH, 'b')
     const other = service.acquire(GRAPH, 'quiet')
     await Promise.all([held.wires.ready, other.wires.ready])
-    heard.length = 0
     let told = 0
     let othersTold = 0
     held.wires.subscribe(() => { told += 1 })
@@ -118,7 +115,6 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     await expect.poll(() => ids(held.wires), { timeout: 10_000 }).toEqual({ out: ['b-c'], in: ['a-b'] })
     const read = held.wires.bundle!.outgoingWires[0]!.snapshotAt!
     expect(told).toBe(1)
-    expect(heard).toEqual([GRAPH])
 
     const refreshed = await nodeFetch(`${cell.apiUrl}/wires/${GRAPH}/b-c/refresh`, { method: 'POST', headers: { authorization: `Bearer ${cell.token}` } })
     expect(refreshed.ok).toBe(true)
@@ -173,6 +169,88 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     broken = false
     await wires.refresh()
     expect([ids(wires), wires.error]).toEqual([{ out: ['a-b'], in: ['c-a'] }, null])
+    release()
+  })
+
+  it('keeps what it has read when a later reading fails, and tries again by itself', async () => {
+    let broken = false
+    let readings = 0
+    // Refused for real: the engine is asked about a graph it does not have.
+    const flaky = createDocumentWires({
+      rest: {
+        query(graphId, sparql) {
+          readings += 1
+          return contract.rest.query(broken ? 'no-such-graph' : graphId, sparql)
+        },
+      },
+      wire: contract.wire, pool, baseUrl: () => cell.apiUrl, headers: () => ({ authorization: `Bearer ${cell.token}` }), fetch: nodeFetch,
+    })
+    await wire('goes', 'a', 'quiet')
+    const { wires, release } = flaky.acquire(GRAPH, 'a')
+    await wires.ready
+    const before = wires.bundle!
+    expect(ids(wires)!.out).toContain('goes')
+    const told: unknown[] = []
+    wires.subscribe(() => told.push(wires.error))
+
+    broken = true
+    readings = 0
+    await elsewhere.toolsCall('delete', { graphId: GRAPH, type: 'wires', wireId: 'goes' })
+    await expect.poll(() => readings, { timeout: 10_000 }).toBeGreaterThan(0)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect([wires.bundle === before, wires.error, told]).toEqual([true, null, []])
+    broken = false
+    await expect.poll(() => ids(wires)!.out, { timeout: 10_000 }).not.toContain('goes')
+    expect(told).toEqual([null])
+
+    // Asked for, and failed: that is told, and the list stays.
+    broken = true
+    const now = wires.bundle
+    await wires.refresh()
+    expect([wires.bundle === now, wires.error !== null]).toEqual([true, true])
+    release()
+  })
+
+  it('reads once after refreshing many, and nothing twice when it is opened', async () => {
+    const many = Array.from({ length: 5 }, (_, at) => `many-${at}`)
+    await note('hub')
+    for (const id of many) await wire(id, 'hub', 'quiet')
+    let readings = 0
+    const counted = createDocumentWires({
+      rest: { query: (graphId, sparql) => { readings += 1; return contract.rest.query(graphId, sparql) } },
+      wire: contract.wire, pool, baseUrl: () => cell.apiUrl, headers: () => ({ authorization: `Bearer ${cell.token}` }),
+      // The real requests, further apart than what the room says is waited for.
+      fetch: (async (url: string, init?: RequestInit) => {
+        const answer = await nodeFetch(url, init)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        return answer
+      }) as typeof fetch,
+    })
+    const { wires, release } = counted.acquire(GRAPH, 'hub')
+    await wires.ready
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    expect([ids(wires)!.out.length, readings]).toEqual([5, 1])
+    readings = 0
+    await wires.refreshSnapshots(many)
+    expect(readings).toBe(1)
+    release()
+  })
+
+  it('asks the engine and not a copy, once the copy is known to be behind', async () => {
+    const asked: string[] = []
+    const service = createDocumentWires({
+      rest: { query: (graphId, sparql) => { asked.push('copy'); return contract.rest.query(graphId, sparql) } },
+      live: { query: (graphId, sparql) => { asked.push('engine'); return contract.restConcrete.query(graphId, sparql) } },
+      wire: contract.wire, pool, baseUrl: () => cell.apiUrl, headers: () => ({}), fetch: nodeFetch,
+    })
+    const { wires, release } = service.acquire(GRAPH, 'quiet')
+    await wires.ready
+    await wires.refresh()
+    expect(asked).toEqual(['copy', 'copy'])
+    await wire('beyond-the-copy', 'quiet', 'b')
+    await expect.poll(() => ids(wires)!.out, { timeout: 10_000 }).toContain('beyond-the-copy')
+    expect(asked.slice(2)).not.toContain('copy')
+    await wires.remove('beyond-the-copy')
     release()
   })
 
