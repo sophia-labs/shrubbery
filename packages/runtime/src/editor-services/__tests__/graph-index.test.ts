@@ -13,6 +13,7 @@ describe('the graph index', () => {
     expect([index.ready, index.entry('b'), index.entry('nothing')]).toEqual([true, board, null])
     expect(index.entries()).toEqual([folder, board])
     expect(indexes.index('g')).toBe(index)
+    expect(indexes.acquire('g').index).toBe(index)
     expect(indexes.index('another').ready).toBe(false)
   })
 

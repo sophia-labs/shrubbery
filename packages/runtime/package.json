@@ -15,6 +15,7 @@
     "./editor-services/document-snapshot-service": "./src/editor-services/document-snapshot-service.ts",
     "./editor-services/graph-index": "./src/editor-services/graph-index.ts",
     "./editor-services/sparql-terms": "./src/editor-services/sparql-terms.ts",
+    "./editor-services/tagged-blocks": "./src/editor-services/tagged-blocks.ts",
     "./harness/in-process-crdt-backend": "./src/harness/in-process-crdt-backend.ts",
     "./layout": "./src/layout/index.ts",
     "./layout/face-registry": "./src/layout/face-registry.ts",

@@ -71,8 +71,8 @@ export interface GraphIndexService {
   acquire(graphId: string): GraphIndexLease
 }
 
-/** The writing side, for whoever reads the graph. */
-export interface GraphIndexes {
+/** The writing side, for whoever reads the graph. A lease from it holds nothing: the page reads the graph anyway. */
+export interface GraphIndexes extends GraphIndexService {
   /** The one index of this graph on this page. It outlives the graph being left and opened again. */
   index(graphId: string): GraphIndex
   publish(graphId: string, entries: readonly GraphIndexEntry[]): void
@@ -134,6 +134,7 @@ export function createGraphIndexes(): GraphIndexes {
   }
 
   return {
+    acquire: (graphId) => ({ index: of(graphId).index, release() {} }),
     index: (graphId) => of(graphId).index,
     publish: (graphId, entries) => of(graphId).set(entries),
     clear: (graphId) => held.get(graphId)?.set(null),

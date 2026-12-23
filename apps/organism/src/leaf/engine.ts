@@ -76,7 +76,12 @@ export async function findLeafEngine(): Promise<LeafEngine> {
   return {
     mcp,
     rest,
-    crdt: new LoopbackCrdtBackend({ mcpUrl: transport.mcpUrl, ...(transport.token ? { token: transport.token } : {}) }),
+    crdt: new LoopbackCrdtBackend({
+      mcpUrl: transport.mcpUrl,
+      ...(transport.token ? { token: transport.token } : {}),
+      // The engine lets a page into a workspace room only when it names the graph's incarnation, which this tells it.
+      fetchWorkspaceSnapshot: (graphId) => mcp.workspaceSnapshot(graphId),
+    }),
     restBase: transport.mcpUrl.replace(/\/mcp$/, ''),
     headers: transport.token ? { Authorization: `Bearer ${transport.token}` } : {},
     graphs,

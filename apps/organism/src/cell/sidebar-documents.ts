@@ -8,13 +8,9 @@
  * and no UI package reaches into a cell contract.
  */
 
-import {
-  taggedBlockCounts,
-  taggedBlocksSparql,
-  workspaceProjectionGraphIri,
-  type SidebarNode,
-  type SidebarSection,
-} from '@shrubbery/runtime'
+import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
+import { workspaceProjectionGraphIri } from '@shrubbery/runtime/editor-services/sparql-terms'
+import { taggedBlockCounts, taggedBlocksSparql } from '@shrubbery/runtime/editor-services/tagged-blocks'
 import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 
 interface QueryResult {

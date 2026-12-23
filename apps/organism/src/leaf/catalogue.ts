@@ -24,23 +24,28 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
     about: 'The kept versions of a document, two of them compared, and a way back to either.',
     example: 'document',
     async load() {
-      const [face, history, snapshots, rooms, access] = await Promise.all([
+      const [face, history, snapshots, rooms, access, graphs] = await Promise.all([
         import('@shrubbery/runtime/layout/faces/doc-history-face'),
         import('@shrubbery/runtime/editor-services/document-history-service'),
         import('@shrubbery/runtime/editor-services/document-snapshot-service'),
         import('@shrubbery/runtime/collab/editor-room-pool'),
         import('../cell/document-access.js'),
+        import('./graph-index.js'),
       ])
       return {
         registration: face.createDocHistoryFace({ loadPanel: () => import('@shrubbery/components/doc-history-panel') }),
-        adapters: ({ crdt, mcp, rest, restBase, headers }) => [face.createDocHistoryResourceAdapter({
-          pool: new rooms.EditorRoomPool(crdt),
-          history: history.createDocumentHistoryService({
-            snapshots: snapshots.createDocumentSnapshotService({ resolveBaseUrl: () => restBase, headers: () => ({ ...headers }) }),
-            tools: { callTool: (name, args) => mcp.toolsCall(name, args) },
-          }),
-          canChange: (graphId, documentId) => access.documentCanBeChanged(rest, graphId, documentId),
-        }) as ResourceAdapter],
+        adapters: ({ crdt, mcp, rest, restBase, headers }) => {
+          const pool = new rooms.EditorRoomPool(crdt)
+          return [face.createDocHistoryResourceAdapter({
+            pool,
+            graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool),
+            history: history.createDocumentHistoryService({
+              snapshots: snapshots.createDocumentSnapshotService({ resolveBaseUrl: () => restBase, headers: () => ({ ...headers }) }),
+              tools: { callTool: (name, args) => mcp.toolsCall(name, args) },
+            }),
+            canChange: (graphId, documentId) => access.documentCanBeChanged(rest, graphId, documentId),
+          }) as ResourceAdapter]
+        },
       }
     },
   },

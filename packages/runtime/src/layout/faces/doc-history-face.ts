@@ -18,6 +18,7 @@ import {
   versionTimeInWords,
   type DocumentHistoryService,
 } from '../../editor-services/document-history-service.js'
+import type { GraphIndexLease, GraphIndexService } from '../../editor-services/graph-index.js'
 import type {
   DocHistoryCursorDetail,
   DocHistoryDiffStyle,
@@ -46,6 +47,8 @@ export interface DocHistoryResource {
   readonly documentId: string
   readonly history: DocumentHistoryService
   readonly room: EditorRoomLease
+  /** Names the document, and says when it is renamed. */
+  readonly graph?: GraphIndexLease
   /** Asked at each load. False hides everything that writes. */
   canChange(): Promise<boolean>
   /** The document changed, here or elsewhere. Called for every change, before the engine may have stored it. */
@@ -57,6 +60,8 @@ export interface DocHistoryResourceOptions {
   readonly history: DocumentHistoryService
   /** May the person change this document? Required, so that no page offers a viewer Restore by omission. */
   readonly canChange: (graphId: string, documentId: string) => Promise<boolean>
+  /** Without one, the leaf knows the title only as it was when it last read the document. */
+  readonly graphIndexes?: GraphIndexService
 }
 
 /** A fresh room attachment per load: a reacquired key must not meet the one being released. */
@@ -79,13 +84,14 @@ export function createDocHistoryResourceAdapter(
       const attachment = `${keyOf(locator)}#dh#${nextAttachment++}`
       if (locator.kind !== 'document') throw new Error('unreachable: keyOf refuses every other kind')
       const { graphId, documentId } = locator
-      const { pool, history, canChange } = typeof options === 'function' ? options() : options
+      const { pool, history, canChange, graphIndexes } = typeof options === 'function' ? options() : options
       const room = await pool.acquire({ kind: 'doc', graphId, docId: documentId }, attachment)
       return {
         graphId,
         documentId,
         history,
         room,
+        ...(graphIndexes ? { graph: graphIndexes.acquire(graphId) } : {}),
         canChange: () => canChange(graphId, documentId),
         onLiveChange(listener) {
           // The contract hands a room's document over opaque; in this package it is always Yjs's.
@@ -95,7 +101,10 @@ export function createDocHistoryResourceAdapter(
         },
       }
     },
-    dispose: (value) => value.room.release(),
+    dispose(value) {
+      value.graph?.release()
+      value.room.release()
+    },
   }
 }
 
@@ -158,7 +167,7 @@ function keptView(state: unknown): Partial<KeptView> {
 
 function createDocHistoryView(
   target: HTMLElement,
-  { graphId, documentId, history, room, canChange, onLiveChange }: DocHistoryResource,
+  { graphId, documentId, history, room, graph, canChange, onLiveChange }: DocHistoryResource,
   { snapshotLimit = 200, before }: DocHistoryParams,
   host: LeafHost,
 ) {
@@ -185,7 +194,8 @@ function createDocHistoryView(
     busy: false,
     actionError: '',
   }
-  let title = documentId
+  let titleRead = documentId
+  const title = (): string => graph?.index.entry(documentId)?.title ?? titleRead
   /**
    * The revision of the document when its text was last on the screen: null before that, and again once it is known to
    * be another. A restore names it, and is refused if the document has moved since.
@@ -205,7 +215,7 @@ function createDocHistoryView(
   const showTitle = (): void => host.setHeader({
     title: t('Version history'),
     icon: 'history',
-    status: title,
+    status: title(),
     controls: [{ commandId: 'history.refresh', icon: 'refresh' }],
   })
 
@@ -219,7 +229,7 @@ function createDocHistoryView(
       const shown = pair && newerId === 'live' ? pair.newer : null
       const live = shown ?? (opened ? await history.text(graphId, documentId, 'live') : null)
       if (disposed || request !== diffRequest) return
-      if (live?.title) title = live.title
+      if (live?.title) titleRead = live.title
       showTitle()
       if (shown) seenRevision = shown.revision
       patch({
@@ -331,7 +341,7 @@ function createDocHistoryView(
     if (expectedRevision === null || !canRestore() || state.olderId !== snapshotId) return
     const sure = await host.confirm({
       title: t('Restore Version'),
-      message: t('confirm.restoreDocument', { name: title, version: versionInWords(snapshotId) }),
+      message: t('confirm.restoreDocument', { name: title(), version: versionInWords(snapshotId) }),
       confirmLabel: t('Restore'),
       cancelLabel: t('Cancel'),
       variant: 'danger',
@@ -384,6 +394,13 @@ function createDocHistoryView(
     }, QUIET_MS)
   })
 
+  let titleShown = title()
+  const stopNaming = graph?.index.subscribe(() => {
+    if (title() === titleShown) return
+    titleShown = title()
+    showTitle()
+  })
+
   target.replaceChildren(panel)
   showTitle()
   void load()
@@ -409,6 +426,7 @@ function createDocHistoryView(
       disposed = true
       clearTimeout(quiet)
       stopListening()
+      stopNaming?.()
       panel.remove()
     },
   }
