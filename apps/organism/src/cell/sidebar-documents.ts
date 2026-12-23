@@ -15,6 +15,7 @@ import {
   type SidebarNode,
   type SidebarSection,
 } from '@shrubbery/runtime'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 
 interface QueryResult {
   readonly rows?: ReadonlyArray<Record<string, string>>
@@ -466,7 +467,7 @@ export function sidebarDocumentTree(
   return finalize(roots)
 }
 
-function artifactBadge(artifact: SidebarArtifact): string | null {
+export function artifactBadge(artifact: Pick<SidebarArtifact, 'mimeType' | 'fileType' | 'status'>): string | null {
   if (artifact.status && artifact.status !== 'ready') return artifact.status
   if (artifact.fileType) return artifact.fileType
   const subtype = artifact.mimeType.split('/')[1]?.split(/[+;]/)[0]
@@ -571,66 +572,28 @@ export function sidebarArtifactTree(
   return finalize(roots)
 }
 
-function nodeSection(node: SidebarNode, fallback: 'documents' | 'artifacts'): 'documents' | 'artifacts' {
-  return node.section === 'artifacts' ? 'artifacts' : fallback
-}
-
-export function sidebarFolderOptionsFromSections(sections: readonly SidebarSection[]): SidebarFolderOption[] {
+/** Every folder, to choose one from. A folder inside a Files folder counts as one, whatever it says of itself. */
+export function sidebarFolderOptionsFromEntries(entries: readonly GraphIndexEntry[]): SidebarFolderOption[] {
+  const sectionOf = new Map<string, 'documents' | 'artifacts'>()
   const options: SidebarFolderOption[] = []
-
-  function visit(node: SidebarNode, parentId: string | null, section: 'documents' | 'artifacts'): void {
-    const currentSection = nodeSection(node, section)
-    if (node.kind === 'folder') {
-      options.push({
-        id: node.id,
-        name: node.label || node.id,
-        parentId: node.parentId ?? parentId,
-        section: currentSection,
-      })
-    }
-    for (const child of node.children ?? []) {
-      visit(child, node.kind === 'folder' ? node.id : parentId, currentSection)
-    }
+  for (const entry of entries) {
+    if (entry.kind !== 'folder') continue
+    const section = entry.section === 'artifacts' ? 'artifacts' : sectionOf.get(entry.parentId ?? '') ?? 'documents'
+    sectionOf.set(entry.id, section)
+    options.push({ id: entry.id, name: entry.title || entry.id, parentId: entry.parentId, section })
   }
-
-  for (const section of sections) {
-    const folderSection = section.id === 'artifacts' ? 'artifacts' : 'documents'
-    for (const node of section.nodes ?? []) {
-      visit(node, null, folderSection)
-    }
-  }
-
   return options.sort((a, b) => {
     if (a.section !== b.section) return a.section.localeCompare(b.section)
     return a.name.localeCompare(b.name)
   })
 }
 
-export function sidebarFolderMoveExcludeIds(sections: readonly SidebarSection[], folderId: string): string[] {
+/** Where a folder cannot be moved: itself and every folder under it. */
+export function sidebarFolderMoveExcludeIds(entries: readonly GraphIndexEntry[], folderId: string): string[] {
   const exclude = new Set<string>()
-
-  function collectFolderDescendants(node: SidebarNode): void {
-    for (const child of node.children ?? []) {
-      if (child.kind === 'folder') {
-        exclude.add(child.id)
-        collectFolderDescendants(child)
-      }
-    }
+  for (const entry of entries) {
+    if (entry.kind === 'folder' && (entry.id === folderId || (entry.parentId !== null && exclude.has(entry.parentId)))) exclude.add(entry.id)
   }
-
-  function find(node: SidebarNode): boolean {
-    if (node.id === folderId && node.kind === 'folder') {
-      exclude.add(node.id)
-      collectFolderDescendants(node)
-      return true
-    }
-    return (node.children ?? []).some(find)
-  }
-
-  for (const section of sections) {
-    if ((section.nodes ?? []).some(find)) break
-  }
-
   return [...exclude]
 }
 

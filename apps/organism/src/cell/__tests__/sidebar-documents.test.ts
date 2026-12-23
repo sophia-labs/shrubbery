@@ -10,7 +10,7 @@ import {
   sidebarDocumentListSparql,
   sidebarDocumentTree,
   sidebarFolderMoveExcludeIds,
-  sidebarFolderOptionsFromSections,
+  sidebarFolderOptionsFromEntries,
   sidebarFolderFromRow,
   sidebarFolderListSparql,
   sidebarSectionsFromDocuments,
@@ -18,6 +18,7 @@ import {
   tagListSparql,
   type SidebarDocumentRest,
 } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
 
 describe('sidebar document projection', () => {
   it('parses workspace projection rows into document labels and placement', () => {
@@ -315,35 +316,24 @@ describe('sidebar document projection', () => {
     })
   })
 
-  it('derives move dialog folder options and descendant exclusions from sidebar sections', () => {
-    const sections = sidebarSectionsFromDocuments(
-      [{ id: 'doc-a', label: 'A', parentId: 'folder-child', order: 1, readOnly: false, sourceFile: null }],
-      null,
-      [],
-      [
-        { id: 'folder-root', label: 'Root', parentId: null, order: 1, section: 'documents' },
+  it('derives move dialog folder options and descendant exclusions from the graph index', () => {
+    const entries = graphIndexEntries({
+      docs: [{ id: 'doc-a', label: 'A', parentId: 'folder-child', order: 1, readOnly: false, sourceFile: null }],
+      folders: [
         { id: 'folder-child', label: 'Child', parentId: 'folder-root', order: 2, section: 'documents' },
+        { id: 'folder-root', label: 'Root', parentId: null, order: 1, section: 'documents' },
         { id: 'folder-artifacts', label: 'Media', parentId: null, order: 1, section: 'artifacts' },
       ],
-      new Set(['folder-root', 'folder-artifacts']),
-      [
-        {
-          id: 'artifact-a',
-          label: 'Image',
-          parentId: 'folder-artifacts',
-          order: 1,
-          mimeType: 'image/png',
-          status: 'ready',
-        },
-      ],
-    )
+      artifacts: [{ id: 'artifact-a', label: 'Image', parentId: 'folder-artifacts', order: 1, mimeType: 'image/png', status: 'ready' }],
+    })
 
-    expect(sidebarFolderOptionsFromSections(sections)).toEqual([
+    expect(sidebarFolderOptionsFromEntries(entries)).toEqual([
       { id: 'folder-artifacts', name: 'Media', parentId: null, section: 'artifacts' },
       { id: 'folder-child', name: 'Child', parentId: 'folder-root', section: 'documents' },
       { id: 'folder-root', name: 'Root', parentId: null, section: 'documents' },
     ])
-    expect(sidebarFolderMoveExcludeIds(sections, 'folder-root')).toEqual(['folder-root', 'folder-child'])
+    expect(sidebarFolderMoveExcludeIds(entries, 'folder-root')).toEqual(['folder-root', 'folder-child'])
+    expect(sidebarFolderMoveExcludeIds(entries, 'doc-a')).toEqual([])
   })
 
   it('loads folders, documents, and tags using GRAPH-scoped projection helpers', async () => {

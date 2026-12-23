@@ -13,6 +13,7 @@
     "./editor-services/document-history-restore": "./src/editor-services/document-history-restore.ts",
     "./editor-services/document-history-service": "./src/editor-services/document-history-service.ts",
     "./editor-services/document-snapshot-service": "./src/editor-services/document-snapshot-service.ts",
+    "./editor-services/graph-index": "./src/editor-services/graph-index.ts",
     "./editor-services/sparql-terms": "./src/editor-services/sparql-terms.ts",
     "./harness/in-process-crdt-backend": "./src/harness/in-process-crdt-backend.ts",
     "./layout": "./src/layout/index.ts",

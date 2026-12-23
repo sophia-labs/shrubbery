@@ -314,6 +314,9 @@ import {
   type WbPromoteResult,
   type WbSidebarNode,
   type WbTarget,
+  createGraphIndexes,
+  type GraphIndex,
+  type GraphIndexEntry,
 } from '@shrubbery/runtime'
 import { MNEMO_NS, normalizeWirePredicateUri, PREDICATE_GROUPS } from '@shrubbery/nucleus'
 import {
@@ -506,10 +509,11 @@ import {
   loadSidebarRows,
   loadSidebarTags,
   sidebarFolderMoveExcludeIds,
-  sidebarFolderOptionsFromSections,
-  sidebarSectionsFromRows,
+  sidebarFolderOptionsFromEntries,
   type SidebarRows,
+  type SidebarTag,
 } from './cell/sidebar-documents.js'
+import { graphIndexEntries, sidebarSectionsFromEntries } from './cell/graph-index-rows.js'
 import { createSidebarNodeIndex } from './cell/sidebar-node-index.js'
 import { createCoalescedRunner } from './cell/coalesced-runner.js'
 import { createRenderScheduler, type RenderScheduler } from './cell/render-scheduler.js'
@@ -1296,7 +1300,7 @@ function pickSidebarFolder(opts: FolderPickOptions): Promise<string | null | und
   // One tree: a folder holds anything, so every folder is a destination.
   folderPickerDialogEl.section = 'tree'
   folderPickerDialogEl.excludeIds = [...(opts.excludeIds ?? [])]
-  folderPickerDialogEl.folders = sidebarFolderOptionsFromSections(currentSidebarSections) as MnFolderPickerOption[]
+  folderPickerDialogEl.folders = sidebarFolderOptionsFromEntries(graphIndex().entries()) as MnFolderPickerOption[]
 
   return new Promise((resolve) => {
     function cleanup(): void {
@@ -1464,6 +1468,21 @@ let currentRightPanel: RightPanelMode = currentPanelLayout.rightCollapsed || cur
     ? 'none'
     : initialRightPanel
 let currentLeftPanelMode: LeftPanelMode = 'files'
+/**
+ * What the open graph holds, by id (runtime's graph-index.ts). `publishSidebarRows` is the only writer, so that the
+ * index and the sidebar change together: with each read, each change another client makes, and this page's own changes
+ * as soon as they are in its outbox.
+ */
+const graphIndexes = createGraphIndexes()
+const graphIndex = (): GraphIndex => graphIndexes.index(currentGraphId)
+const graphEntry = (id: string): GraphIndexEntry | null => graphIndex().entry(id)
+/** `whiteboard`, `workflow`, …; undefined for an ordinary document, and for one the index does not have. */
+const documentKindOf = (id: string): string | undefined => {
+  const entry = graphEntry(id)
+  return entry?.kind === 'document' ? entry.documentKind ?? undefined : undefined
+}
+/** The read the index and the sidebar's tree come from: whose it was, and the tags counted with it. */
+let sidebarRead: { readonly store: OrganismSessionStore; readonly graphId: string; readonly tags: readonly SidebarTag[] } | null = null
 let currentSidebarSections: readonly SidebarSection[] = []
 let currentSidebarStatus: 'idle' | 'loading' | 'ready' | 'error' = 'idle'
 let currentSidebarError = ''
@@ -5645,24 +5664,22 @@ function sidebarSectionsWithParkedWork(sections: readonly SidebarSection[], grap
   return parked ? [...sections, parked] : sections
 }
 
-/**
- * The rows the last sidebar read returned, with the store and graph they belong to. Opening a document
- * only moves the highlight, which needs no query: the tree is rebuilt from these rows.
- */
-let sidebarRowsCache: { readonly store: OrganismSessionStore; readonly graphId: string; readonly rows: SidebarRows } | null = null
-
 // A notebook document link is a one-shot navigation after catalog confirmation.
 let requestedNotebook: ReturnType<typeof notebookLink> | undefined
-function commitSidebarSections(sections: readonly SidebarSection[], graphId: string): void {
+/** Draw the sidebar's tree from the index, with the tags last counted. */
+function commitSidebarSections(graphId: string): void {
   // Document-plane pending/parked decoration (master §3 Slice 4). A pure
   // overlay — folders/artifacts/tags pass through unchanged. Every commit site
   // decorates, or every sidebar mutation would silently erase every badge.
   currentSidebarSections = sidebarSectionsWithParkedWork(
-    decorateSidebarSectionsWithSourceState(sections, currentSourceOutboxRecords()),
+    decorateSidebarSectionsWithSourceState(
+      sidebarSectionsFromEntries(graphIndexes.index(graphId).entries(), sidebarRead?.tags ?? [], openDocId, currentSidebarExpandedFolders),
+      currentSourceOutboxRecords(),
+    ),
     graphId,
   )
-  if (requestedNotebook && store && sidebarRowsCache?.store === store && sidebarRowsCache.graphId === graphId) {
-    const id = requestedNotebook(graphId, sidebarRowsCache.rows.docs)
+  if (requestedNotebook && store && sidebarRead?.store === store && sidebarRead.graphId === graphId) {
+    const id = requestedNotebook(graphId, graphIndexes.index(graphId).entries().filter(entry => entry.kind === 'document'))
     if (id) {
       requestedNotebook = null
       const current = store
@@ -5675,16 +5692,34 @@ function commitSidebarSections(sections: readonly SidebarSection[], graphId: str
   }
 }
 
+/** What the graph was just read as: the index has it, and the sidebar is drawn from the index, before anything else runs. */
+function publishSidebarRows(activeStore: OrganismSessionStore, graphId: string, { tags, ...rows }: SidebarRows): void {
+  sidebarRead = { store: activeStore, graphId, tags }
+  graphIndexes.publish(graphId, graphIndexEntries(rows))
+  commitSidebarSections(graphId)
+}
+
+/** The tags last counted for this graph; null when it has not been read with this store. */
+function sidebarTagsRead(activeStore: OrganismSessionStore, graphId: string): readonly SidebarTag[] | null {
+  return sidebarRead?.store === activeStore && sidebarRead.graphId === graphId ? sidebarRead.tags : null
+}
+
+/** The graph is left: neither the sidebar nor the index says anything of it. */
+function clearSidebarTree(): void {
+  currentSidebarSections = []
+  if (sidebarRead) graphIndexes.clear(sidebarRead.graphId)
+  sidebarRead = null
+}
+
 /**
  * Move the active highlight (and the expanded path to it) by rebuilding the tree from the rows already read.
  * False when there is nothing trustworthy to rebuild from (no rows for this store and graph, or the open
  * document is not among them, as for one an agent has just created): the caller then asks the cell.
  */
 function rebuildSidebarSectionsFromCache(): boolean {
-  const cache = sidebarRowsCache
-  if (!cache || cache.store !== store || cache.graphId !== currentGraphId || sourceSelect.value !== 'CELL_LIVE') return false
-  if (openDocId && !cache.rows.docs.some(doc => doc.id === openDocId)) return false
-  commitSidebarSections(sidebarSectionsFromRows(cache.rows, openDocId, currentSidebarExpandedFolders), cache.graphId)
+  if (!store || !sidebarTagsRead(store, currentGraphId) || sourceSelect.value !== 'CELL_LIVE') return false
+  if (openDocId && graphEntry(openDocId)?.kind !== 'document') return false
+  commitSidebarSections(currentGraphId)
   currentSidebarStatus = 'ready'
   currentSidebarError = ''
   return true
@@ -5692,10 +5727,9 @@ function rebuildSidebarSectionsFromCache(): boolean {
 
 async function refreshSidebarSectionsNow(): Promise<boolean> {
   if (!store) {
-    currentSidebarSections = []
+    clearSidebarTree()
     currentSidebarStatus = 'idle'
     currentSidebarError = ''
-    sidebarRowsCache = null
     latestSidebarRequest++
     if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
     if (sourceSelect.value === 'CELL_LIVE') rerenderCurrentSource()
@@ -5723,7 +5757,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     const tree = await readyWorkspaceTree(activeStore, graphId)
     if (stale()) return false
     let rows: SidebarRows
-    const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+    const tagsDrawn = sidebarTagsRead(activeStore, graphId) ?? []
     const treeRows = tree?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
     if (tree && treeRows) {
       readFrom = 'workspace'
@@ -5732,7 +5766,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       const openAtDraw = openDocId
       const expandedAtDraw = currentSidebarExpandedFolders
       drawWorkspaceTree(activeStore, graphId)
-      const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+      const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => tagsDrawn)
       if (stale()) return false
       // The rows as they are now: the workspace may have moved while the tags were counted.
       const now = tree.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? treeRows
@@ -5740,11 +5774,10 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       if (
         openDocId === openAtDraw
         && currentSidebarExpandedFolders === expandedAtDraw
-        && JSON.stringify(tags) === JSON.stringify(drawn?.tags ?? [])
+        && JSON.stringify(tags) === JSON.stringify(tagsDrawn)
         && treeRowsSignature(now) === treeRowsSignature(treeRows)
       ) {
         // Already on screen as drawn above: nothing to draw twice.
-        sidebarRowsCache = { store: activeStore, graphId, rows }
         void refreshVisitorOwnership(activeStore, graphId)
         return true
       }
@@ -5760,9 +5793,8 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       }
     }
     if (stale()) return false
-    sidebarRowsCache = { store: activeStore, graphId, rows }
-    // Built AFTER the answer with the document open NOW, not the one open when the queries began.
-    commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+    // Drawn AFTER the answer with the document open NOW, not the one open when the queries began.
+    publishSidebarRows(activeStore, graphId, rows)
     currentSidebarStatus = 'ready'
     currentSidebarError = ''
     void refreshVisitorOwnership(activeStore, graphId)
@@ -5790,7 +5822,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     report({ what: "Couldn't refresh the list of documents.", work: NOTHING_CHANGED, next: "The sidebar may be out of date. Reload to try again.", error: e, log: 'sidebar document-list read error' })
     return false
   } finally {
-    endSpan({ rows: sidebarRowsCache?.rows.docs.length ?? 0, source: readFrom })
+    endSpan({ rows: graphIndexes.index(graphId).entries().filter(entry => entry.kind === 'document').length, source: readFrom })
   }
 }
 
@@ -5826,12 +5858,11 @@ async function rereadSidebarTags(): Promise<void> {
   const graphId = currentGraphId
   if (!activeStore || sourceSelect.value !== 'CELL_LIVE') return
   const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => null)
-  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+  const drawn = sidebarTagsRead(activeStore, graphId)
   if (!tags || !drawn || store !== activeStore || currentGraphId !== graphId) return
-  if (JSON.stringify(tags) === JSON.stringify(drawn.tags)) return
-  const rows: SidebarRows = { ...drawn, tags }
-  sidebarRowsCache = { store: activeStore, graphId, rows }
-  commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+  if (JSON.stringify(tags) === JSON.stringify(drawn)) return
+  sidebarRead = { store: activeStore, graphId, tags }
+  commitSidebarSections(graphId)
   rerenderCurrentSource()
 }
 
@@ -5844,10 +5875,7 @@ function drawWorkspaceTree(activeStore: OrganismSessionStore, graphId: string): 
   if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return false
   const treeRows = workspaceTreeOf(activeStore, graphId)?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
   if (!treeRows) return false
-  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
-  const rows: SidebarRows = { ...treeRows, tags: drawn?.tags ?? [] }
-  sidebarRowsCache = { store: activeStore, graphId, rows }
-  commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+  publishSidebarRows(activeStore, graphId, { ...treeRows, tags: sidebarTagsRead(activeStore, graphId) ?? [] })
   currentSidebarStatus = 'ready'
   currentSidebarError = ''
   if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
@@ -5932,8 +5960,8 @@ async function sidebarRowsAfterOwnWrite(activeStore: OrganismSessionStore, graph
       new Promise<void>(resolve => setTimeout(resolve, WORKSPACE_TREE_CATCH_UP_MS)),
     ])
   }
-  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
-  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+  const drawn = sidebarTagsRead(activeStore, graphId) ?? []
+  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn)
   const treeRows: WorkspaceTreeRows | null = tree.rows(sourceOutboxRecordsOf(activeStore, graphId))
   return treeRows ? { ...treeRows, tags } : loadSidebarRows(activeStore.contract.rest, graphId)
 }
@@ -5950,8 +5978,7 @@ async function refreshAfterSidebarMutation(activeStore: OrganismSessionStore, gr
     // reads already queued by source-mirror phase notifications, then publish
     // the source+outbox view exactly once.
     latestSidebarRequest += 1
-    sidebarRowsCache = { store: activeStore, graphId, rows }
-    commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+    publishSidebarRows(activeStore, graphId, rows)
     currentSidebarStatus = 'ready'
     currentSidebarError = ''
     await refreshVisitorOwnership(activeStore, graphId)
@@ -7674,7 +7701,7 @@ shellCommandRegistry.register([
         title: `Move "${title}"`,
         currentParentId,
         section,
-        excludeIds: sidebarFolderMoveExcludeIds(currentSidebarSections, folderId),
+        excludeIds: sidebarFolderMoveExcludeIds(graphIndex().entries(), folderId),
       }).then((parentId) => {
         if (parentId === undefined || parentId === currentParentId) return
         void moveFolderFromSidebar(folderId, title, parentId)
@@ -12011,7 +12038,7 @@ function startCellMode(): void {
     currentSalienceBundle = null
     latestSalienceBundleRequest++
     salienceRatingRequestIds.clear()
-    currentSidebarSections = []
+    clearSidebarTree()
     currentSidebarStatus = 'idle'
     currentSidebarError = ''
     currentSidebarSearchQuery = ''
@@ -12820,7 +12847,7 @@ function stopCellMode(): void {
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  currentSidebarSections = []
+  clearSidebarTree()
   currentSidebarStatus = 'idle'
   currentSidebarError = ''
   currentSidebarSearchQuery = ''

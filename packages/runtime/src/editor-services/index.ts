@@ -24,6 +24,19 @@ export {
 } from './navigation-service.js'
 
 export {
+  type GraphArtifactEntry,
+  type GraphDocumentEntry,
+  type GraphFolderEntry,
+  type GraphIndex,
+  type GraphIndexEntry,
+  type GraphIndexes,
+  type GraphIndexLease,
+  type GraphIndexService,
+  createGraphIndexes,
+  graphIndexReady,
+} from './graph-index.js'
+
+export {
   type WikiLinkSearchService,
   type WikiLinkSearchScope,
   type WikiLinkSuggestionItem,
