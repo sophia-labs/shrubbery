@@ -67,6 +67,8 @@ const SUITES = [
   { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
   // The same panel as the app opens it over a document.
   { name: 'history-overlay', filter: '@shrubbery/organism', script: 'test:history-overlay-gardend', engines: ['chromium', 'webkit'] },
+  // Deleting the board on screen takes it off the screen.
+  { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [
