@@ -4816,6 +4816,13 @@ function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOp
         canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
         page: {
           failed: (what, error) => report({ ...WIRE_FAILURES[what], work: 'not-known', error }),
+          // An open board has never been named by its pane.
+          title: (graphId, documentId) => {
+            const { primary, secondary } = centerPanesController.state
+            const pane = [primary, secondary].find((candidate) => candidate?.current.kind === 'document'
+              && candidate.current.graphId === graphId && candidate.current.documentId === documentId)
+            return pane?.current.title ?? (openBoardForPanels()?.documentId === documentId ? 'Whiteboard' : null)
+          },
           refreshedAll() {
             currentWireRadialContexts = new Map()
             wireRadialContextRequestIds.clear()

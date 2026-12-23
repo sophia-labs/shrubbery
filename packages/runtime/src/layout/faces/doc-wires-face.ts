@@ -39,6 +39,8 @@ export interface DocWiresPage {
   failed(what: 'delete' | 'refresh' | 'refresh-all', error: unknown): void
   /** Every wire of the document has been refreshed: what the page kept of their other ends is out of date. */
   refreshedAll(): void
+  /** What the page calls the document, for the moment before the graph's index has been read. */
+  title(graphId: string, documentId: string): string | null
 }
 
 export interface DocWiresResourceOptions {
@@ -79,10 +81,18 @@ export function createDocWiresResourceAdapter(
       if (locator.kind !== 'document') throw new Error(`doc.wires: not a document (kind '${locator.kind}')`)
       const { graphId, documentId } = locator
       const { wires, canChange, graphIndexes, page } = typeof options === 'function' ? options() : options
+      const lease = wires.acquire(graphId, documentId)
+      let graph: GraphIndexLease | undefined
+      try {
+        graph = graphIndexes?.acquire(graphId)
+      } catch (error) {
+        lease.release()
+        throw error
+      }
       return {
-        lease: wires.acquire(graphId, documentId),
+        lease,
         context: wires.context,
-        ...(graphIndexes ? { graph: graphIndexes.acquire(graphId) } : {}),
+        ...(graph ? { graph } : {}),
         ...(page ? { page } : {}),
         canChange: () => canChange(graphId, documentId),
       }
@@ -118,7 +128,9 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
   }
 
   const showTitle = (): void => {
-    const title = resource.graph?.index.entry(wires.documentId)?.title ?? wires.documentId
+    const title = resource.graph?.index.entry(wires.documentId)?.title
+      ?? resource.page?.title(wires.graphId, wires.documentId)
+      ?? wires.documentId
     panel.localDocumentTitle = title
     host.setHeader({ title: t('Wires'), icon: 'link', status: title })
   }

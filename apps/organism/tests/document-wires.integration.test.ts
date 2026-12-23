@@ -11,6 +11,7 @@ import { CommandRegistryImpl, createContextChannels, createShellNavigation, type
 import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
 import { createDocumentWires, type DocumentWires, type DocumentWiresService } from '@shrubbery/runtime/editor-services/document-wires'
+import { createGraphIndexes, type GraphIndexService } from '@shrubbery/runtime/editor-services/graph-index'
 import { FaceRegistry } from '@shrubbery/runtime/layout/face-registry'
 import { createDocWiresFace, createDocWiresResourceAdapter, type DocWiresPage, type DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
 import { createLeafHosts } from '@shrubbery/runtime/layout/leaf-host'
@@ -261,7 +262,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     })
 
     /** A page with this one leaf on it, following the open document. */
-    async function open(documentId: string | null, page?: DocWiresPage, canChange: DocWiresResourceOptions['canChange'] = (graphId) => graphCanBeChanged(rest, graphId)) {
+    async function open(documentId: string | null, page?: DocWiresPage, canChange: DocWiresResourceOptions['canChange'] = (graphId) => graphCanBeChanged(rest, graphId), graphIndexes?: GraphIndexService) {
       const stage = document.createElement('div')
       document.body.append(stage)
       const context = createContextChannels()
@@ -289,6 +290,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       broker.registerAdapter(createDocWiresResourceAdapter({
         wires: service,
         canChange,
+        ...(graphIndexes ? { graphIndexes } : {}),
         ...(page ? { page } : {}),
       }))
       show(documentId)
@@ -412,7 +414,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       await expect.poll(() => alone.control('a-b', 'delete') !== null, soon).toBe(true)
       expect([alone.root().querySelector('[data-wire-panel-wire-document]'), alone.control('a-b', 'pin')]).toEqual([null, null])
 
-      const page: DocWiresPage = { failed() {}, refreshedAll() {} }
+      const page: DocWiresPage = { failed() {}, refreshedAll() {}, title: () => null }
       const shell = await open('a', page)
       await expect.poll(() => shell.root().querySelector('[data-wire-panel-wire-document]') !== null, soon).toBe(true)
 
@@ -427,9 +429,23 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'c' }))).toContain('c-a')
     })
 
+    it('is named by the page until the graph has been read, and lets the wires go when the graph cannot be', async () => {
+      const page: DocWiresPage = { failed() {}, refreshedAll() {}, title: (_graphId, documentId) => `The page's ${documentId}` }
+      const indexes = createGraphIndexes()
+      const leaf = await open('a', page, undefined, indexes)
+      await expect.poll(() => leaf.root().querySelector('.subject')?.textContent, soon).toBe("The page's a")
+      indexes.publish(GRAPH, [{ kind: 'document', id: 'a', title: 'Note a', parentId: null, order: 0, documentKind: null, textReadOnly: false, sourceFile: null }])
+      await expect.poll(() => leaf.root().querySelector('.subject')?.textContent, soon).toBe('Note a')
+
+      const attached = pool.snapshot().attachmentCount
+      const adapter = createDocWiresResourceAdapter({ wires: service, canChange: () => true, graphIndexes: { acquire() { throw new Error('This graph has been closed.') } } })
+      await expect(adapter.load({ kind: 'document', graphId: GRAPH, documentId: 'quiet' })).rejects.toThrow('closed')
+      expect(pool.snapshot().attachmentCount).toBe(attached)
+    })
+
     it('tells the page what failed, or asks the person to read it where there is no page', async () => {
       const failures: string[] = []
-      const shell = await open('b', { failed: (what) => void failures.push(what), refreshedAll() {} })
+      const shell = await open('b', { failed: (what) => void failures.push(what), refreshedAll() {}, title: () => null })
       const alone = await open('b')
       for (const leaf of [shell, alone]) {
         await expect.poll(() => leaf.control('a-b', 'refresh') !== null, soon).toBe(true)
