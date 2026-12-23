@@ -3696,15 +3696,15 @@
         "centre": [
           {
             "faces": [
-              "sh-object-view"
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
             ],
-            "leaf": "workspace-center-object-page",
-            "shows": "Tide gauge handbook"
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
           }
         ],
-        "query": {
-          "object": "<object>"
-        },
+        "query": {},
         "rightPanel": {
           "leaves": [
             "workspace-panel:right sh-pane-tabs"
@@ -4890,10 +4890,12 @@
         "centre": [
           {
             "faces": [
-              "sh-workflow-scene"
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
             ],
-            "leaf": "workspace-center-workflow-plan",
-            "shows": ""
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
           }
         ],
         "query": {},

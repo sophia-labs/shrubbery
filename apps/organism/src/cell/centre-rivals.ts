@@ -47,6 +47,5 @@ export const CENTRE_RIVALS: Readonly<Record<Arrival, readonly Retirement[]>> = {
   // FAULT, both: they are drawn over everything, and only Files, Home and each other retire them.
   contested: ['parked'],
   parked: ['contested'],
-  // FAULT: an open object page or workflow is drawn before Home and stays on screen.
-  home: ['files', 'close-document', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
+  home: ['files', 'close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
 }

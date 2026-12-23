@@ -63,6 +63,7 @@ describe('actual main notebook caller composition', () => {
       currentContestedSurface: { graphId: 'graph' } as object | null,
       currentParkedWorkRoute: { graphId: 'graph' } as object | null,
       closeOpenDocumentSurface: vi.fn(), clearTagLensState: vi.fn(), clearZoteroSourceState: vi.fn(), clearArtifactSurfaceState: vi.fn(),
+      leaveObjectPage: vi.fn(), closeWorkflowPlan: vi.fn(),
       clearDocHistoryState, rerenderCurrentSource, ok: vi.fn(),
       // main's own table and the functions that carry it out.
       CENTRE_RIVALS, shellServices: { context: createContextChannels() },
@@ -77,5 +78,7 @@ describe('actual main notebook caller composition', () => {
     expect(context.currentInspectorSelection).toEqual({ kind: 'graph', graphId: 'graph', label: 'graph' })
     expect(rerenderCurrentSource).toHaveBeenCalledTimes(1)
     expect(filesLeft).toBe(1)                       // Home closes the Files route too
+    expect(context.leaveObjectPage).toHaveBeenCalledTimes(1) // and leaves an object page or a workflow that was open
+    expect(context.closeWorkflowPlan).toHaveBeenCalledTimes(1)
   })
 })

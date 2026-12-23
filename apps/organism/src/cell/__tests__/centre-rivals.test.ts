@@ -36,7 +36,7 @@ const ROWS: Record<Arrival, { readonly retires: string; readonly leaves: readonl
   'another-document': { retires: 'history', leaves: ['workflow', 'contested', 'parked'] },
   contested: { retires: 'parked', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history'] },
   parked: { retires: 'contested', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history'] },
-  home: { retires: 'files close-document tag zotero artifact-and-board history contested parked', leaves: ['object', 'workflow'] },
+  home: { retires: 'files close-document object workflow tag zotero artifact-and-board history contested parked', leaves: [] },
 }
 
 const OPENERS: Record<string, readonly Arrival[]> = {
