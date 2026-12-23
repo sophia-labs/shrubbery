@@ -67,6 +67,23 @@ describe('REAL INTEGRATION — tags', () => {
     expect(await loadTagLensBlocks(contract.rest, GRAPH, 'absent')).toEqual([])
   })
 
+  it('reads the tags of a paragraph inside a table cell, which the editor writes them on', async () => {
+    const graphId = 'nested'
+    await contract.mcp.toolsCall('create_graph', { graph_id: graphId, title: 'Nested' })
+    await contract.mcp.toolsCall('create_document', { graphId, documentId: 'zones', title: 'Zones' })
+    await contract.mcp.toolsCall('write_document', {
+      graphId,
+      documentId: 'zones',
+      // TipTap JSON, as the editor holds it: gardend's XML writer does not keep a table's nesting.
+      tiptapJson: { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [
+        { type: 'paragraph', attrs: { 'data-block-id': 'block-incell', 'data-tags': '["incell"]' }, content: [{ type: 'text', text: 'Daily' }] },
+      ] }] }] }] },
+    })
+    await expect.poll(() => loadSidebarTags(contract.rest, graphId), { timeout: 20_000 }).toEqual([{ name: 'incell', count: 1 }])
+    const [block] = await loadTagLensBlocks(contract.rest, graphId, 'incell')
+    expect(block).toMatchObject({ documentId: 'zones', documentTitle: 'Zones', text: 'Daily' })
+  })
+
   it('offers the used names to # autocomplete', async () => {
     const services = assembleEditorServices(
       contract.rest,

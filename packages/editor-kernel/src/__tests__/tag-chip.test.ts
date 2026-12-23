@@ -192,3 +192,66 @@ describe('TagRecognition input rule', () => {
     expect(editor.getHTML()).toMatch(/Note <span[^>]*>#decision<\/span> then/)
   })
 })
+
+describe('block tag changes', () => {
+  it('tells the host which names changed when a chip is added and when it goes', () => {
+    const changes: string[][] = []
+    const editor = mount({ onBlockTagsChanged: (names) => changes.push([...names]) })
+    editor.commands.setContent('<p data-block-id="block-a">Alpha </p>')
+    setSelectionAtDocEnd(editor)
+    expect(changes).toEqual([])
+
+    editor.commands.insertTagChip({ name: 'tides' })
+    expect(changes).toEqual([['tides']])
+
+    typeText(editor, ' more words')
+    expect(changes).toEqual([['tides']])
+
+    const chipPos = findChipPosition(editor)
+    editor.view.dispatch(editor.state.tr.delete(chipPos, chipPos + 1))
+    expect(changes).toEqual([['tides'], ['tides']])
+  })
+
+  it('says nothing when a blank editor receives its content', () => {
+    const changes: string[][] = []
+    const editor = mount({ onBlockTagsChanged: (names) => changes.push([...names]) })
+    editor.commands.setContent('<p data-block-id="block-a" data-tags=\'["todo"]\'>One</p>')
+    expect(changes).toEqual([])
+  })
+
+  it('tells the host when a second block takes a name and when a tagged block is deleted', () => {
+    const changes: string[][] = []
+    const editor = mount({ onBlockTagsChanged: (names) => changes.push([...names]) })
+    editor.commands.setContent('<p data-block-id="block-a" data-tags=\'["todo"]\'>One</p><p data-block-id="block-b">Two </p>')
+    setSelectionAtDocEnd(editor)
+
+    editor.commands.insertTagChip({ name: 'todo' })
+    expect(changes).toEqual([['todo']])
+
+    editor.view.dispatch(editor.state.tr.delete(0, editor.state.doc.firstChild!.nodeSize))
+    expect(changes).toEqual([['todo'], ['todo']])
+  })
+
+  it('writes a table-cell chip onto the paragraph in the cell, and takes it off again', () => {
+    const editor = mount()
+    editor.commands.setContent('<table><tbody><tr><td><p>Daily </p></td></tr></tbody></table>')
+    const cellParagraph = () => {
+      let found: { attrs: Record<string, unknown>; end: number } | null = null
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'paragraph' && node.textContent.startsWith('Daily')) {
+          found = { attrs: node.attrs, end: pos + node.nodeSize - 1 }
+        }
+      })
+      if (!found) throw new Error('cell paragraph not found')
+      return found as { attrs: Record<string, unknown>; end: number }
+    }
+    editor.commands.setTextSelection(cellParagraph().end)
+
+    typeText(editor, ' #incell ')
+    expect(cellParagraph().attrs['data-tags']).toBe('["incell"]')
+
+    const chipPos = findChipPosition(editor)
+    editor.view.dispatch(editor.state.tr.delete(chipPos, chipPos + 1))
+    expect(cellParagraph().attrs['data-tags']).toBeNull()
+  })
+})

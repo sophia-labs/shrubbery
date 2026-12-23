@@ -5557,6 +5557,47 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
 }
 
 /**
+ * A block's tags changed in an editor. The counts are the engine's projection of the edit, and nothing
+ * acknowledges an edit sent over the document room, so read them again after it has had time to arrive
+ * (measured 0.2 s on a local cell) and once more for a slow one. Changes close together share the reads.
+ * A body edit moves no workspace row, so the local copy still counts itself current and would answer with
+ * the old tags: it is told the cell changed, as the workspace tree tells it for its own changes.
+ */
+const TAG_REREAD_DELAYS_MS = [1000, 4000]
+let tagRereadTimers: number[] = []
+const tagRereadNames = new Set<string>()
+
+function scheduleTagReread(names: readonly string[]): void {
+  for (const name of names) tagRereadNames.add(name)
+  for (const timer of tagRereadTimers) window.clearTimeout(timer)
+  const activeStore = store
+  const graphId = currentGraphId
+  tagRereadTimers = TAG_REREAD_DELAYS_MS.map((delay, index) => window.setTimeout(() => {
+    if (!activeStore || store !== activeStore || currentGraphId !== graphId) return
+    activeStore.contract.sourceMirror.authorityChanged(graphId)
+    const open = currentTagLens?.tagName
+    if (open && tagRereadNames.has(open)) void refreshTagLens(open)
+    if (index === TAG_REREAD_DELAYS_MS.length - 1) tagRereadNames.clear()
+    void rereadSidebarTags()
+  }, delay))
+}
+
+/** The sidebar's tags alone, read again and drawn if they changed. */
+async function rereadSidebarTags(): Promise<void> {
+  const activeStore = store
+  const graphId = currentGraphId
+  if (!activeStore || sourceSelect.value !== 'CELL_LIVE') return
+  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => null)
+  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+  if (!tags || !drawn || store !== activeStore || currentGraphId !== graphId) return
+  if (JSON.stringify(tags) === JSON.stringify(drawn.tags)) return
+  const rows: SidebarRows = { ...drawn, tags }
+  sidebarRowsCache = { store: activeStore, graphId, rows }
+  commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+  rerenderCurrentSource()
+}
+
+/**
  * Draw the tree as the workspace has it now, with the tags last counted. Nothing is asked of the cell, so a
  * change in the workspace is on screen without waiting for any answer (a read in flight, a busy cell).
  * False when the workspace is not this graph's tree yet.
@@ -8191,6 +8232,7 @@ function buildPaneEditorClaim(
     pickObjectEmbed: () => pickTypedObject(claimGraphId),
     isOverlayOpen: () => pickerOverlayOpen,
     onTagClick: ({ name }) => handleTagIntent(name, 'editor tag chip'),
+    onBlockTagsChanged: scheduleTagReread,
   }
   const imageInserter = makeEditorImageInserter(contract, claimGraphId)
   const citationPicker = makeCitationPickerService(contract, claimGraphId)

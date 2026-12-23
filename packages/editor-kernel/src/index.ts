@@ -38,7 +38,7 @@ import {
 import { SlashCommand } from './extensions/slash-command'
 import { Citation, type CitationAttrs } from './extensions/citation'
 import { SourceMetadata } from './extensions/source-metadata'
-import { TagChip, type TagChipClickHandler } from './extensions/tag-chip'
+import { TagChip, type BlockTagsChangedHandler, type TagChipClickHandler } from './extensions/tag-chip'
 import { TagRecognition, type ScheduledTagHandler } from './extensions/tag-recognition'
 import { TagAutocomplete } from './extensions/tag-autocomplete'
 import { BlockTags } from './extensions/block-tags'
@@ -87,6 +87,8 @@ export interface KernelOptions {
   onCitationClick?: (attrs: CitationAttrs) => void
   /** Called when a tag chip is clicked (host handles tag page / daily-note navigation). */
   onTagClick?: TagChipClickHandler
+  /** Called when the set of tags on the document's blocks changes (host re-reads what it shows about tags). */
+  onBlockTagsChanged?: BlockTagsChangedHandler
   /** Called when typed #event/#todo materializes a scheduled date. */
   onScheduledTag?: ScheduledTagHandler
   /** Called when a predicate-margin gloss target is clicked. */
@@ -245,6 +247,7 @@ function kernelRoster(opts: KernelOptions): Extensions {
     SourceMetadata,
     TagChip.configure({
       onTagClick: opts.onTagClick,
+      onBlockTagsChanged: opts.onBlockTagsChanged,
     }),
     TagRecognition.configure({
       getToday: opts.getToday,

@@ -16,9 +16,13 @@ export interface TagChipAttrs {
 
 export type TagChipClickHandler = (attrs: TagChipAttrs) => void
 
+/** The names whose number of carrying blocks changed, by any edit: chip, block, paste, undo or remote. */
+export type BlockTagsChangedHandler = (names: readonly string[]) => void
+
 export interface TagChipOptions {
   HTMLAttributes: Record<string, unknown>
   onTagClick?: TagChipClickHandler
+  onBlockTagsChanged?: BlockTagsChangedHandler
 }
 
 declare module '@tiptap/core' {
@@ -103,13 +107,52 @@ function blockIdentity(node: ProseMirrorNode, index: number): string {
   return typeof id === 'string' && id.length > 0 ? `id:${id}` : `index:${index}`
 }
 
+/**
+ * The blocks that carry a chip's `data-tags`: the outermost node on each branch whose schema has the attribute.
+ * A list item or quote owns the chips inside it; a table has no such attribute, so the paragraph in its cell does.
+ */
+function forEachTagOwner(
+  doc: ProseMirrorNode,
+  visit: (node: ProseMirrorNode, pos: number, identity: string) => void,
+): void {
+  let index = 0
+  doc.descendants((node, pos) => {
+    if (!node.isBlock) return false
+    if (!('data-tags' in node.attrs)) return true
+    visit(node, pos, blockIdentity(node, index++))
+    return false
+  })
+}
+
 function oldChipNamesByBlock(state: EditorState): Map<string, Set<string>> {
   const byBlock = new Map<string, Set<string>>()
-  state.doc.forEach((node, _offset, index) => {
-    if (!node.isBlock) return
-    byBlock.set(blockIdentity(node, index), new Set(collectChipsFromBlock(node).tags))
+  forEachTagOwner(state.doc, (node, _pos, identity) => {
+    byBlock.set(identity, new Set(collectChipsFromBlock(node).tags))
   })
   return byBlock
+}
+
+const tagCountsByDoc = new WeakMap<ProseMirrorNode, ReadonlyMap<string, number>>()
+
+/** How many blocks carry each name, counting every `data-tags` the engine will index. */
+function blockTagCounts(doc: ProseMirrorNode): ReadonlyMap<string, number> {
+  const held = tagCountsByDoc.get(doc)
+  if (held) return held
+  const counts = new Map<string, number>()
+  doc.descendants((node) => {
+    for (const name of new Set(parseBlockTags(node.attrs['data-tags']))) {
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return node.isBlock && !node.isTextblock
+  })
+  tagCountsByDoc.set(doc, counts)
+  return counts
+}
+
+function changedTagNames(before: ProseMirrorNode, after: ProseMirrorNode): string[] {
+  const was = blockTagCounts(before)
+  const is = blockTagCounts(after)
+  return [...new Set([...was.keys(), ...is.keys()])].filter((name) => was.get(name) !== is.get(name))
 }
 
 export const TagChip = Node.create<TagChipOptions>({
@@ -125,6 +168,7 @@ export const TagChip = Node.create<TagChipOptions>({
     return {
       HTMLAttributes: {},
       onTagClick: undefined,
+      onBlockTagsChanged: undefined,
     }
   },
 
@@ -192,6 +236,18 @@ export const TagChip = Node.create<TagChipOptions>({
       new Plugin({
         key: tagChipSyncKey,
 
+        // Once per state update, after every appendTransaction, so the attributes are as they will be sent.
+        view: () => ({
+          update(view, previous) {
+            const changed = extension.options.onBlockTagsChanged
+            if (!changed || previous.doc === view.state.doc) return
+            // A blank document filling up is its content arriving (a room's first sync), not an edit of its tags.
+            if (previous.doc.content.size <= 2) return
+            const names = changedTagNames(previous.doc, view.state.doc)
+            if (names.length > 0) changed(names)
+          },
+        }),
+
         props: {
           handleDOMEvents: {
             click: (view, event) => {
@@ -219,14 +275,12 @@ export const TagChip = Node.create<TagChipOptions>({
           let tr = newState.tr
           let modified = false
 
-          newState.doc.forEach((node, pos, index) => {
-            if (!node.isBlock) return
-
+          forEachTagOwner(newState.doc, (node, pos, identity) => {
             const { tags, expirations } = collectChipsFromBlock(node)
             const chipNames = new Set(tags)
             const existingTags = parseBlockTags(node.attrs['data-tags'])
             const existingExp = parseBlockExpirations(node.attrs['data-tag-expirations'])
-            const oldChipNames = previousChipNames.get(blockIdentity(node, index)) ?? new Set()
+            const oldChipNames = previousChipNames.get(identity) ?? new Set()
 
             const finalTags: string[] = []
             const finalExp: Record<string, string> = {}
