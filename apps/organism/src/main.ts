@@ -3195,6 +3195,8 @@ type CurrentDocHistorySurface = {
   readonly diffError?: string | null
   readonly diffStyle: DocHistoryDiffStyle
   readonly restoreBusy: boolean
+  /** The person may not change this document. True until the engine has said otherwise. */
+  readonly readOnly: boolean
 }
 let currentDocHistorySurface: CurrentDocHistorySurface | null = null
 let latestDocHistoryRequest = 0
@@ -4864,6 +4866,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
       diffError: null,
       diffStyle: 'split',
       restoreBusy: false,
+      readOnly: true,
     }
     rerenderCurrentSource()
     return
@@ -4873,6 +4876,9 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
   const requestId = ++latestDocHistoryRequest
   // Nothing of the document has been read yet: the comparison sets this when it shows the document as it is.
   docHistoryRevision = null
+  // Reading the same document again keeps what was known, so that its buttons do not come and go.
+  const before = currentDocHistorySurface
+  const readOnly = before?.graphId === graphId && before.documentId === documentId ? before.readOnly : true
   currentDocHistorySurface = {
     graphId,
     documentId,
@@ -4889,6 +4895,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
     diffError: null,
     diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
     restoreBusy: false,
+    readOnly,
   }
   rerenderCurrentSource()
 
@@ -4896,8 +4903,9 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
     fetchDocumentSnapshotJson<HostedDocumentSnapshotListResponse>(activeStore.contract, graphId, documentId, '?limit=200'),
     fetchDocumentSnapshotJson<{ count?: number }>(activeStore.contract, graphId, documentId, '/count')
       .catch(() => ({ count: undefined })),
+    docHistoryLeafServices(activeStore.contract).canChange(graphId, documentId),
   ])
-    .then(([list, count]) => {
+    .then(([list, count, mayChange]) => {
       if (
         requestId !== latestDocHistoryRequest ||
         store !== activeStore ||
@@ -4925,6 +4933,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
         diffError: null,
         diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
         restoreBusy: false,
+        readOnly: !mayChange,
       }
       rerenderCurrentSource()
       if (olderId) void refreshDocHistoryDiff()
@@ -4951,6 +4960,7 @@ function loadDocHistorySurface(graphId: string, documentId: string, standBefore?
         diffError: null,
         diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
         restoreBusy: false,
+        readOnly: true,
       }
       rerenderCurrentSource()
     })
@@ -4996,7 +5006,7 @@ function handleDocHistoryRefresh(): void {
 
 function handleDocHistorySaveCurrent(): void {
   const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
   const activeStore = store
   void fetchDocumentSnapshotJson<HostedDocumentSnapshotEntry>(activeStore.contract, surface.graphId, surface.documentId, '', {
     method: 'POST',
@@ -5012,7 +5022,7 @@ function handleDocHistorySaveCurrent(): void {
 
 function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
   const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
   const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
   const label = snapshot?.label || 'Saved version'
   const activeStore = store
@@ -5036,7 +5046,7 @@ function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
 
 function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
   const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
   void confirmAction({
     get title() { return msg('Delete Saved Version') },
     get message() { return msg('Delete this saved version? This cannot be undone.') },
@@ -5083,7 +5093,7 @@ function turnDocHistoryToLive(): Promise<void> {
 
 async function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): Promise<void> {
   const surface = currentDocHistorySurface
-  if (!surface || surface.restoreBusy || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (!surface || surface.readOnly || surface.restoreBusy || !store || sourceSelect.value !== 'CELL_LIVE') return
   const activeStore = store
   const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
   const label = snapshot?.label || detail.snapshotId
@@ -10672,6 +10682,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             diffStyle: docHistorySurface.diffStyle,
             beforeMissing: docHistorySurface.beforeMissing ?? false,
             restoreDisabled: docHistorySurface.restoreBusy,
+            readOnly: docHistorySurface.readOnly,
             onCursorChange: handleDocHistoryCursorChange,
             onSaveCurrent: handleDocHistorySaveCurrent,
             onBookmark: handleDocHistoryBookmark,

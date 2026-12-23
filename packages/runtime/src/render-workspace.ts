@@ -834,6 +834,8 @@ export interface DocHistoryOptions {
   /** The version before a change was asked for and none is kept. */
   readonly beforeMissing?: boolean
   readonly restoreDisabled?: boolean
+  /** Hides everything that writes. */
+  readonly readOnly?: boolean
   readonly onCursorChange?: (detail: DocHistoryCursorDetail) => void
   readonly onSaveCurrent?: () => void
   readonly onBookmark?: (detail: DocHistorySnapshotDetail) => void
@@ -2744,6 +2746,7 @@ function renderDocHistoryOverlay(docHistory: DocHistoryOptions | null | undefine
         .diffStyle=${docHistory.diffStyle ?? 'split'}
         .beforeMissing=${docHistory.beforeMissing ?? false}
         .restoreDisabled=${docHistory.restoreDisabled ?? false}
+        .readOnly=${docHistory.readOnly ?? false}
         .showClose=${true}
         @mn-doc-history-cursor-change=${(event: Event) =>
           docHistory.onCursorChange?.(customDetail<DocHistoryCursorDetail>(event))}

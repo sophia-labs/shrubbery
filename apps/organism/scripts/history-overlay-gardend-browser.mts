@@ -4,6 +4,9 @@
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism test:history-overlay-gardend     (SHRUBBERY_BROWSER_ENGINE=webkit)
  */
 import { chromium, webkit, type Browser, type Page } from 'playwright'
+import WebSocket from 'ws'
+import type * as Y from 'yjs'
+import { LoopbackCrdtBackend } from '../src/cell/loopback-crdt-backend.js'
 import { cellHistory, GRAPH, writeDocument } from './leaf-scenes.mjs'
 import { startLeafServer } from './leaf-server.mjs'
 
@@ -189,6 +192,47 @@ const steps: [string, () => Promise<void>][] = [
     await panel(page).getByRole('button', { name: /close/i }).first().click()
     await panel(page).waitFor({ state: 'detached', timeout: 5_000 })
     equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
+  ['a read-only document offers its versions, and nothing that writes', async () => {
+    const room = new LoopbackCrdtBackend({
+      mcpUrl: server.cell.mcpUrl,
+      token: server.cell.token,
+      WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
+      fetchWorkspaceSnapshot: (graphId) => server.mcp.workspaceSnapshot(graphId),
+    }).open({ kind: 'workspace', graphId: GRAPH }, undefined)
+    await room.whenSynced
+    const entry = (room.doc as Y.Doc).getMap<Y.Map<unknown>>('documents').get('questions')!
+    const { page, errors } = await appWith('questions')
+    const open = async (): Promise<string[]> => {
+      await page.evaluate(() => document.querySelector('mn-document-switcher')!.dispatchEvent(
+        new CustomEvent('mn-document-switcher-run-action', { detail: { actionId: 'document.history' } }),
+      ))
+      await panel(page).locator('.rail-row').first().waitFor({ timeout: 30_000 })
+      await compared(page, /./, 'Live (now)')
+      return panel(page).getByRole('button', { name: /save|restore|delete|bookmark/i }).allInnerTexts()
+    }
+    const close = async (): Promise<void> => {
+      await panel(page).getByRole('button', { name: /close/i }).first().click()
+      await panel(page).waitFor({ state: 'detached' })
+    }
+    assert((await open()).length >= 2, 'a document that can be changed offers Save and Restore')
+    await close()
+    entry.set('readOnly', true)
+    try {
+      // The engine answers from its projection of the workspace, a moment after the workspace changed.
+      for (let attempt = 0, offered = await open(); offered.length > 0; attempt += 1, offered = await open()) {
+        assert(attempt < 20, `still offered: ${offered.join(', ')}`)
+        await close()
+        await page.waitForTimeout(250)
+      }
+      assert(await panel(page).locator('.rail-row').count() >= 2, 'its versions can still be read')
+      equal(errors, [], 'errors')
+    } finally {
+      entry.set('readOnly', false)
+      room.destroy()
+    }
     await page.context().close()
   }],
 ]
