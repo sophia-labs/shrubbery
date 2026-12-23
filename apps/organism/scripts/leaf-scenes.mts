@@ -109,6 +109,19 @@ export async function seedMarshWires({ mcp }: SeededCell): Promise<void> {
   ] })
 }
 
+/** One more note, `salt-pannes`, with an open comment, a resolved one, and one that quotes nothing. */
+export async function seedMarshComments({ mcp }: SeededCell): Promise<void> {
+  await mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'salt-pannes', title: 'The salt pannes' })
+  await writeDocument(mcp, 'salt-pannes', 'Pannes form where the tide leaves water behind.', 'Nothing but glasswort grows in the middle.', 'The one near stake seven is the widest.')
+  const [first, second] = await blockIds(mcp, 'salt-pannes')
+  const comment = (commentId: string, args: Readonly<Record<string, unknown>>) =>
+    mcp.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'salt-pannes', commentId, action: 'set', author: 'Field reader', ...args })
+  await comment('c-water', { blockId: first, find: 'leaves water behind', text: 'For how many days?' })
+  await comment('c-grass', { blockId: second, find: 'glasswort', text: 'Name the species.' })
+  await comment('c-map', { text: 'This page needs a map.' })
+  await mcp.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'salt-pannes', commentId: 'c-grass', action: 'resolve' })
+}
+
 const address = (query: Readonly<Record<string, string>>): string => `/leaf.html?${new URLSearchParams({ face: 'doc.history', ...query })}`
 const document = (id: string, graph = GRAPH) => ({ resource: 'document', graph, document: id })
 
@@ -135,6 +148,9 @@ const history = (name: string, about: string, query: Readonly<Record<string, str
 const wires = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
   history(name, about, { face: 'doc.wires', ...query }, { width: 420, ...rest })
 
+const comments = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
+  history(name, about, { face: 'doc.comments', ...query }, { width: 420, ...rest })
+
 const sinceFirstWalk = (page: Page): Promise<void> => chooseVersion(page, 'First walk')
 
 export const LEAF_SCENES: readonly LeafScene[] = [
@@ -155,5 +171,8 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   wires('wires', 'What a document is wired to', document('year')),
   wires('wires-following', 'The wires of the open document', { follow: 'active-document', ...document('year') }),
   wires('wires-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
+  comments('comments', 'What has been said about a document', document('salt-pannes')),
+  comments('comments-following', 'The comments of the open document', { follow: 'active-document', ...document('salt-pannes') }),
+  comments('comments-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]

@@ -80,4 +80,30 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
       }
     },
   },
+  'doc.comments': {
+    title: 'Comments',
+    about: 'What has been said about a document, and of which passage.',
+    example: 'document',
+    async load() {
+      const [face, comments, rooms, access, graphs] = await Promise.all([
+        import('@shrubbery/runtime/layout/faces/doc-comments-face'),
+        import('@shrubbery/runtime/editor-services/document-comments'),
+        import('@shrubbery/runtime/collab/editor-room-pool'),
+        import('../cell/document-access.js'),
+        import('./graph-index.js'),
+      ])
+      return {
+        registration: face.createDocCommentsFace({ loadPanel: () => import('@shrubbery/components/comments-panel') }),
+        adapters: ({ crdt, mcp, rest }) => {
+          const pool = new rooms.EditorRoomPool(crdt)
+          return [face.createDocCommentsResourceAdapter({
+            // The page has a key and does not know whose it is, so no comment is marked as the reader's own.
+            comments: comments.createDocumentComments({ pool }),
+            graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool),
+            canChange: (graphId) => access.graphCanBeChanged(rest, graphId),
+          }) as ResourceAdapter]
+        },
+      }
+    },
+  },
 }
