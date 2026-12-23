@@ -4748,7 +4748,7 @@ function docHistoryLeafServices(contract: CellContractOfStore): DocHistoryResour
         async canChange(graphId, documentId) {
           if (hostedViewerGraph(graphId)) return false
           const visitor = activeVisitor()
-          if (visitor && visitorDocumentAccess(currentSidebarSections, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly) return false
+          if (visitor && visitorDocumentAccess(graphEntry, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly) return false
           return !await documentIsReadOnly(contract.rest, graphId, documentId)
         },
       },
