@@ -12532,6 +12532,11 @@ function activateCenterPaneLocation(paneId: CenterPaneId, origin: string): void 
   const pane = centerPaneById(paneId)
   if (!pane) return
   if (pane.current.kind === 'home') {
+    // One pane at Home is Home: nothing is open. Beside another pane it is an empty place, and the other's document stays open.
+    if (!centerPanesController.state.secondary) {
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } })
+      return
+    }
     installActiveEditorIntegration(null)
     rerenderCurrentSource()
     return

@@ -68,6 +68,9 @@ const marked = (page: Page): Promise<string[]> => page.evaluate(() =>
   Array.from(document.querySelector('mn-sidebar-panel')!.shadowRoot!.querySelectorAll<HTMLElement>('[role="treeitem"][aria-selected="true"]'))
     .map(row => row.dataset.nodeId!).sort())
 
+const channel = (page: Page, name: string): Promise<unknown> =>
+  page.evaluate(asked => (window as unknown as Watched).__shrubberyShell.context.get(asked), name)
+
 /** What the channel says is open, and the only row marked. */
 async function marks(page: Page, expected: readonly string[], message: string): Promise<void> {
   const deadline = Date.now() + 1_500
@@ -219,6 +222,16 @@ const steps: [string, (page: Page) => Promise<void>][] = [
     }
     await goHome(page)
     await marks(page, [], 'Home after them')
+    await neverWrong(page)
+  }],
+
+  ['the way back from the only document leads to Home, and marks nothing', async (page) => {
+    await openRow(page, 'transect')
+    await watch(page)
+    await page.locator('[data-pane-back="center-primary"]').first().click()
+    await marks(page, [], 'back from the document')
+    await centre(page, 'home')
+    equal(await channel(page, 'active-document'), null, 'what is open')
     await neverWrong(page)
   }],
 
