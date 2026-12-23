@@ -53,41 +53,8 @@ export function workspaceRoleOf(
   return role === 'owner' || role === 'editor' || role === 'viewer' ? role : null
 }
 
-function timeOf(value: string | number | Date): number {
-  if (value instanceof Date) return value.getTime()
-  if (typeof value === 'number') return value
-  // gardend writes times as a string of epoch milliseconds, which Date.parse does not read.
-  if (/^\d{12,}$/.test(value)) return Number(value)
-  return Date.parse(value)
-}
-
-/**
- * Where History stands when it opens: at the newest version, or, when a change link asked for the version before
- * then (`standBefore`), at that version and no other. With none kept, nothing is selected and `beforeMissing` says so.
- */
-export function historyStandpoint(
-  snapshots: readonly { readonly id: string; readonly createdAt: string | number | Date }[],
-  standBefore: number | undefined,
-): { readonly olderId: string; readonly beforeMissing: boolean } {
-  if (standBefore === undefined) return { olderId: snapshots[0]?.id ?? '', beforeMissing: false }
-  const olderId = snapshotBefore(snapshots, standBefore)
-  return { olderId: olderId ?? '', beforeMissing: olderId === null }
-}
-
-/** The newest History version taken before `before` (ms), or null. */
-export function snapshotBefore(
-  snapshots: readonly { readonly id: string; readonly createdAt: string | number | Date }[],
-  before: number | null | undefined,
-): string | null {
-  if (typeof before !== 'number' || !Number.isFinite(before)) return null
-  let best: { id: string; at: number } | null = null
-  for (const snapshot of snapshots) {
-    const at = timeOf(snapshot.createdAt)
-    if (!Number.isFinite(at) || at >= before) continue
-    if (!best || at > best.at) best = { id: snapshot.id, at }
-  }
-  return best?.id ?? null
-}
+/** Moved to `@shrubbery/runtime`, where the Version history leaf uses them too. This path stays for the shell. */
+export { historyStandpoint, snapshotBefore } from '@shrubbery/runtime/editor-services/document-history-service'
 
 export interface ChatArtifactPreviewSource {
   /** The graph the chat is bound to (the artifact's). */

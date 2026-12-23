@@ -49,10 +49,42 @@ describe('mn-doc-history-panel - real custom element', () => {
 
   it('computes a simple controlled line diff without side effects', () => {
     expect(diffHistoryLines('a\nb', 'a\nc\nd')).toEqual([
-      { index: 1, older: 'a', newer: 'a', kind: 'same' },
-      { index: 2, older: 'b', newer: 'c', kind: 'changed' },
-      { index: 3, older: undefined, newer: 'd', kind: 'added' },
+      { olderNo: 1, newerNo: 1, older: 'a', newer: 'a', kind: 'same' },
+      { olderNo: 2, newerNo: 2, older: 'b', newer: 'c', kind: 'changed' },
+      { newerNo: 3, newer: 'd', kind: 'added' },
     ])
+  })
+
+  it('finds a line put in or taken out, and leaves the lines after it alone', () => {
+    const kinds = (older: string, newer: string) => diffHistoryLines(older, newer).map(({ kind }) => kind)
+    expect(kinds('a\nb\nc', 'new\na\nb\nc')).toEqual(['added', 'same', 'same', 'same'])
+    expect(kinds('a\nb\nc\nd', 'a\nc\nD')).toEqual(['same', 'removed', 'same', 'changed'])
+    expect(kinds('', '')).toEqual(['same'])
+  })
+
+  it('pairs lines by position when the texts are too long to compare exactly', () => {
+    const long = (word: string) => Array.from({ length: 2_100 }, (_, index) => `${word} ${index}`).join('\n')
+    const lines = diffHistoryLines(long('a'), long('b'))
+    expect(lines).toHaveLength(2_100)
+    expect(lines.every(({ kind, olderNo, newerNo }) => kind === 'changed' && olderNo === newerNo)).toBe(true)
+  })
+
+  it('in a leaf draws no header; to a reader it offers nothing that writes', async () => {
+    const el = await mount((node) => {
+      node.showHeader = false
+      node.snapshots = snapshots
+      node.olderId = 'snap-day'
+      node.totalCount = 9
+      node.actionError = 'disk full'
+    })
+    expect(sr(el).querySelector<HTMLElement>('.header')?.hidden).toBe(true)
+    expect(sr(el).querySelector('.rail-title')?.textContent).toBe('2 of 9 versions')
+    expect(sr(el).querySelector('[role="alert"]')?.textContent).toBe('disk full')
+    expect(sr(el).querySelectorAll('.rail .icon-button')).toHaveLength(4)
+    el.readOnly = true
+    await el.updateComplete
+    expect(sr(el).querySelectorAll('.rail .icon-button, .restore-button')).toHaveLength(0)
+    expect([...sr(el).querySelectorAll('.rail .ghost-button')].map((button) => button.textContent?.trim())).toEqual(['Focus newer'])
   })
 
   it('renders loading, error, empty, and diff states from controlled props', async () => {

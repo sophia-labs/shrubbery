@@ -1135,7 +1135,7 @@ export class LayoutInterpreter {
     wrapper.setAttribute(EMPTY_REASON_ATTR, 'no-subject')
     const el = document.createElement('div')
     el.dataset.layoutEmpty = 'true'
-    el.style.cssText = 'box-sizing:border-box;padding:24px;font-size:var(--mn-font-size-sm,14px);color:var(--mn-color-text-secondary,inherit);'
+    el.style.cssText = 'box-sizing:border-box;padding:24px;font-size:var(--mn-text-sm,13px);color:var(--mn-color-text-secondary,inherit);'
     el.textContent = registration.emptyText?.() ?? 'Nothing is open.'
     wrapper.appendChild(el)
   }

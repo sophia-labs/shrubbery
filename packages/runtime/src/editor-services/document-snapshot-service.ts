@@ -134,6 +134,18 @@ function normalizeDocumentSnapshot(
   }
 }
 
+/** The engine's own words. It answers a refusal with `{ "ok": false, "error": "…" }`. */
+async function refusal(response: Response, otherwise: string): Promise<Error> {
+  const body = await response.text().catch(() => '')
+  let said: unknown
+  try {
+    said = (JSON.parse(body) as { readonly error?: unknown } | null)?.error
+  } catch {
+    // Not JSON: a proxy answered, or an older engine.
+  }
+  return new Error(typeof said === 'string' && said ? said : body || response.statusText || `${otherwise}: ${response.status}`)
+}
+
 /** Build the real `@shrubbery/runtime` `DocumentSnapshotService` over `transport`. Every method is a real `fetch()` — no caching, no batching, no offline queue. */
 export function createDocumentSnapshotService(
   transport: DocumentSnapshotTransport,
@@ -151,8 +163,7 @@ export function createDocumentSnapshotService(
       cache: init.cache ?? 'no-store',
     })
     if (!response.ok) {
-      const detail = await response.text().catch(() => response.statusText)
-      throw new Error(detail || `snapshot request failed: ${response.status}`)
+      throw await refusal(response, 'snapshot request failed')
     }
     return response.json() as Promise<T>
   }
@@ -160,8 +171,7 @@ export function createDocumentSnapshotService(
   async function requestText(url: string): Promise<string> {
     const response = await fetchImpl(url, { headers: transport.headers(), cache: 'no-store' })
     if (!response.ok) {
-      const detail = await response.text().catch(() => response.statusText)
-      throw new Error(detail || `snapshot read failed: ${response.status}`)
+      throw await refusal(response, 'snapshot read failed')
     }
     return response.text()
   }
@@ -173,8 +183,7 @@ export function createDocumentSnapshotService(
       cache: init.cache ?? 'no-store',
     })
     if (!response.ok) {
-      const detail = await response.text().catch(() => response.statusText)
-      throw new Error(detail || `snapshot request failed: ${response.status}`)
+      throw await refusal(response, 'snapshot request failed')
     }
   }
 

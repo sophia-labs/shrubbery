@@ -212,6 +212,12 @@ export {
 } from './document-snapshot-service.js'
 
 export {
+  createDocumentHistoryService,
+  type DocumentHistoryService,
+  type DocumentVersionText,
+} from './document-history-service.js'
+
+export {
   createWorkspaceCatalogService,
   createAccessGrantService,
   WorkspaceGatewayHttpError,

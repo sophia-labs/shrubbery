@@ -37,18 +37,13 @@
  */
 import '@shrubbery/tokens/tokens.css'
 import { applySkinTheme } from '@shrubbery/tokens'
-// Side-effect import: registers <mn-doc-history-panel> (and every other
-// `@shrubbery/components` custom element) — `doc.history`'s `mount()` cannot
-// import the class itself (`packages/runtime` cannot depend on
-// `@shrubbery/components`; see `doc-history-face.ts`'s own header), so this
-// app-level harness (which already depends on both packages) is what
-// triggers the real registration, exactly like `apps/organism/src/main.ts`'s
-// production entry already does for its own modal-takeover mount.
+// Registers every `@shrubbery/components` element the faces below create by tag name.
 import '@shrubbery/components'
 import type { MnConfirmationDialog, MnInputDialog, MnInputDialogConfirmDetail } from '@shrubbery/components'
 import {
   EditorRoomPool,
   makeQueryBlockService,
+  createDocumentHistoryService,
   createDocumentSnapshotService,
   createWorkspaceCatalogService,
   createAccessGrantService,
@@ -58,6 +53,7 @@ import {
   FaceRegistry,
   LayoutResourceBroker,
   LayoutInterpreter,
+  createLeafHosts,
   createHojaDocumentFace,
   createHojaDocumentResourceAdapter,
   createSophiaHomeFace,
@@ -101,6 +97,7 @@ import {
   type Side,
   type ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
+import { CommandRegistryImpl, createContextChannels, createShellNavigation } from '@shrubbery/nucleus'
 import { LoopbackCrdtBackend } from '../cell/loopback-crdt-backend.js'
 import { LoopbackMcpClient } from '../cell/loopback-mcp.js'
 import { LoopbackRestClient } from '../cell/gardend-contract.js'
@@ -329,15 +326,9 @@ registry.register(createSophiaHomeFace())
 registry.register(createSparqlBindingsTableFace())
 // `doc.history` (Wave 1, north star §2.2/§3) — real from here down; see
 // `doc-history-face.ts`'s own header for the live-vs-derived verdict.
-// `confirmDialog` is the REAL `<mn-confirmation-dialog>` round trip above —
-// REQUIRED (wave1 review r1 WRONG fix): delete/restore both gate on it now.
-registry.register(createDocHistoryFace((options) => harnessConfirm({
-  title: options.title,
-  message: options.message,
-  confirmLabel: options.confirmLabel,
-  cancelLabel: options.cancelLabel,
-  variant: options.variant,
-})))
+// It asks before deleting and restoring through its leaf host, which `leafHosts`
+// below connects to the REAL `<mn-confirmation-dialog>` round trip above.
+registry.register(createDocHistoryFace({ loadPanel: () => import('@shrubbery/components/doc-history-panel') }))
 // `settings.page` (Wave 1, north star §2.2/§3) — see settings-page-face.ts's
 // own header for the "wraps mn-settings-page unchanged" verdict.
 registry.register(createSettingsPageFace())
@@ -423,14 +414,33 @@ broker.registerAdapter(createMediaResourceAdapter(mediaArtifactFetcher))
 // Shares the SAME `pool` as `hoja.document` above — two leaves over the same
 // document resolve to one real EditorRoomPool room regardless of which of
 // the two adapters acquired it first (doc-history-face.ts's own header).
-broker.registerAdapter(createDocHistoryResourceAdapter(pool, snapshotService))
+broker.registerAdapter(createDocHistoryResourceAdapter({
+  pool,
+  history: createDocumentHistoryService({
+    snapshots: snapshotService,
+    tools: { callTool: (name, args) => mcp.toolsCall(name, args) },
+  }),
+  canChange: async () => true,
+}))
 broker.registerAdapter(createSettingsPageResourceAdapter(settingsService))
 // Shares the SAME `pool` a third way (presence-inspector-face.ts's own header).
 broker.registerAdapter(createPresenceInspectorResourceAdapter(pool))
 broker.registerAdapter(createWorkspacePickerResourceAdapter(workspaceCatalogService))
 broker.registerAdapter(createAccessManagerResourceAdapter(accessGrantService))
 
-const interpreter = new LayoutInterpreter(root, { registry, broker })
+const leafHosts = createLeafHosts({
+  shell: { context: createContextChannels(), navigation: createShellNavigation({}), commands: new CommandRegistryImpl() },
+  ui: () => ({
+    confirm: (options) => harnessConfirm({
+      title: options.title ?? '',
+      message: options.message,
+      confirmLabel: options.confirmLabel ?? 'OK',
+      cancelLabel: options.cancelLabel ?? 'Cancel',
+      variant: options.variant,
+    }),
+  }),
+})
+const interpreter = new LayoutInterpreter(root, { registry, broker, leafHosts: () => leafHosts })
 
 // ── descriptor builders ─────────────────────────────────────────────────────
 function documentDescriptor(documentId: string): ViewDescriptor {

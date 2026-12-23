@@ -1,182 +1,109 @@
 /**
- * doc-history-face.ts — the `doc.history` face (Wave 1, north star §2.2/§3:
- * "Elevate the 5 trapped faces... Start with doc-history beside the live
- * document it diffs").
+ * doc-history-face.ts: the Version history leaf. It needs a document and
+ * nothing beside it: no open editor, no overlay, no other leaf.
  *
- * LIVE-VS-DERIVED VERDICT (north star §2.1's open Q4/Q5 for doc-history):
- * DERIVED. `mn-doc-history-panel` itself is a fully controlled, IO-free Lit
- * element (`packages/components/src/mn-doc-history-panel.ts` header: "all IO
- * and restore work are shell-owned props/events") — it never subscribes to
- * anything. Its REAL production data source, `apps/organism/src/main.ts`'s
- * `loadDocHistorySurface`/`refreshDocHistoryDiff`, is a genuine, non-mocked
- * REST round-trip (`GET /v1/documents/{graphId}/{documentId}/snapshots` +
- * `.../count` + `.../{id}/text|html`, `POST`/`DELETE` for
- * save/bookmark/delete) against the real gardend cell — but it is a
- * fetch-on-demand, explicitly-refetchable query (a "Refresh" button, a cursor
- * change re-running the diff), never a subscribed/streaming resource the way
- * `hoja.document`'s Y.Doc room is. That is exactly the north star's own
- * DERIVED definition ("computed/refetchable... history/diff" clusters here
- * by name in §2.1). The data is 100% real, live production data; the
- * RESOURCE SHAPE is derived, not durable-shared.
- *
- * Given that verdict this face's resource adapter is `derived` in spirit —
- * `compute()` hands back an UN-RUN handle (mirrors
- * `query-handle-resource-adapter.ts`'s "the CALLER decides cadence" design),
- * never a resolved snapshot list — but it is registered with `shape:
- * 'durable'` for ONE concrete, load-bearing reason: the "live (now)" side of
- * every diff needs to read the SAME document's CURRENT text, and the only
- * non-duplicative way to do that is to share `hoja.document`'s own
- * `EditorRoomPool` room (design's proven "two leaves on the same document
- * share one exact provider" mechanism) rather than re-deriving Y.Doc text
- * extraction here (which would be exactly the kind of parallel
- * implementation this wave's mount-not-rewrite rule forbids — `Editor.
- * getText()`/`restoreHtml()` already exist on `LiveEditorHandle` and are
- * reused verbatim). A pool room is a durable, ref-counted, shared resource by
- * construction, so this adapter's `load()` acquires one (its OWN pool
- * attachment, namespaced under this face's own `adapterId` — see
- * `resource-broker.ts`'s per-adapter key namespacing) alongside the
- * (stateless, non-cached) `DocumentSnapshotService`. Every snapshot
- * list/diff/save/bookmark/delete call inside `mount()` is still a fresh REST
- * round-trip each time it runs — the DERIVED verdict above describes the
- * SNAPSHOT DATA's own refetch semantics, which nothing about the durable
- * pool-room plumbing changes.
- *
- * WRAPS THE REAL `mn-doc-history-panel` (`@shrubbery/components`) — today
- * mounted ONLY as `render-workspace.ts`'s `position:fixed inset:0
- * z-index:var(--mn-z-modal)` modal takeover (`renderDocHistoryOverlay`). This face is a
- * CHANGE OF MOUNT, not a rewrite: `mount()` below drives the exact same
- * component through the exact same property/event contract
- * `renderDocHistoryOverlay` already uses (this file's own `DocHistory*`
- * types are `render-workspace.ts`'s own re-exported types, a same-package
- * sibling import, not a redeclaration) — just imperatively, inside a leaf
- * wrapper, with `showClose=false` (a leaf has no "close the overlay"
- * concept; closing a LEAF is a shell/chrome `close_leaf` operation this face
- * has no channel to request — design: "chrome is shell-owned"). `packages/
- * runtime` cannot depend on `@shrubbery/components` (see `media-face.ts`'s
- * own header) so, exactly like `render-workspace.ts` itself already does,
- * this file never statically imports the component's class — it creates the
- * element by TAG NAME and drives it through a locally-typed property bag,
- * relying on the SAME real custom-element registration every other consumer
- * of `@shrubbery/components` already triggers.
- *
- * DESTRUCTIVE-ACTION PARITY (wave1 review r1 WRONG fix): the ONE place this
- * used to genuinely fall short of "same mount, same behavior" — production's
- * `main.ts` gates BOTH delete and restore behind `confirmAction(...)`; this
- * file's `mn-doc-history-delete`/`mn-doc-history-restore` handlers used to
- * run the REST call straight off the raw component event, with no
- * confirmation at all. Fixed via a REQUIRED `confirmDialog` dependency (see
- * `createDocHistoryFace`'s own doc comment) — the transport hoist itself
- * (`document-snapshot-service.ts`) is unchanged; only the missing safety
- * rail is added.
+ * Both sides of a comparison are read from the engine through one function
+ * (document-history-service.ts). The document's room is leased only to hear that
+ * it changed. An editor is loaded only to restore a version so old that the
+ * engine keeps no stored document for it.
  */
-import { t } from '@shrubbery/nucleus'
-import type { ResourceLocator, ViewDescriptor } from '@shrubbery/nucleus/layout'
-import type { ReactiveSource } from '@shrubbery/nucleus'
+import { t, type Disposer } from '@shrubbery/nucleus'
+import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
+import type { Doc as YDoc } from 'yjs'
+import type { EditorRoomLease, EditorRoomPool } from '../../collab/editor-room-pool.js'
+import { NoteChangedSinceHistoryOpened } from '../../editor-services/document-history-restore.js'
 import {
-  NULL_EDITOR_HOST_STATE,
-  type EditorHostBinding,
-  type EditorHostState,
-} from '../../editor-host-binding.js'
-import type { ShEditorHost } from '../../editor-host.js'
-// Side-effect import: registers the <sh-editor-host> custom element (the
-// hidden companion host this face mounts for live-text/restore access).
-import '../../editor-host.js'
-import { type EditorRoomLease, type EditorRoomPool } from '../../collab/editor-room-pool.js'
+  historyStandpoint,
+  readVersionPair,
+  versionTimeInWords,
+  type DocumentHistoryService,
+  type DocumentVersionText,
+} from '../../editor-services/document-history-service.js'
 import type {
   DocHistoryCursorDetail,
   DocHistoryDiffStyle,
   DocHistoryDiffStyleDetail,
   DocHistoryFocusedSide,
-  DocHistoryRestoreDetail,
   DocHistorySnapshot,
   DocHistorySnapshotDetail,
   DocHistoryStatus,
 } from '../../render-workspace.js'
-import type { DocumentSnapshotService } from '../../editor-services/document-snapshot-service.js'
-import {
-  closedParamsSchema,
-  type DurableResourceAdapter,
-  type FaceRegistration,
-  type FaceView,
-  type LeafConstraints,
-  type ResourceKey,
-} from '../types.js'
+import type { LeafHost } from '../leaf-host.js'
 import { resourceKeyTuple } from '../resource-key.js'
+import { closedParamsSchema, type DurableResourceAdapter, type FaceRegistration } from '../types.js'
 
 export const DOC_HISTORY_FACE_ID = 'doc.history'
 export const DOC_HISTORY_RESOURCE_ADAPTER_ID = 'doc.history.snapshot-service'
 
 export interface DocHistoryParams {
-  /** Caps `DocumentSnapshotService.list`'s page size; default 200 (organism's own production default). */
+  /** How many versions to list. Default 200. */
   readonly snapshotLimit?: number
+  /** Open at the newest version from before this moment (epoch milliseconds). */
+  readonly before?: number
 }
 
-/** The durable, broker-shared resource `doc.history`'s adapter loads once per (graphId, documentId). */
-export interface DocHistoryRoomResource {
-  readonly roomLease: EditorRoomLease
-  readonly snapshots: DocumentSnapshotService
+export interface DocHistoryResource {
   readonly graphId: string
   readonly documentId: string
+  readonly history: DocumentHistoryService
+  readonly room: EditorRoomLease
+  /** Asked at each load. False hides everything that writes. */
+  canChange(): Promise<boolean>
+  /** The document changed, here or elsewhere. Called for every change, before the engine may have stored it. */
+  onLiveChange(listener: () => void): Disposer
 }
 
-function staticSource<T>(value: T): ReactiveSource<T> {
-  return {
-    get: () => value,
-    subscribe: () => () => {},
-  }
+export interface DocHistoryResourceOptions {
+  readonly pool: EditorRoomPool
+  readonly history: DocumentHistoryService
+  /** May the person change this document? Required, so that no page offers a viewer Restore by omission. */
+  readonly canChange: (graphId: string, documentId: string) => Promise<boolean>
 }
 
-function documentResourceKey(locator: ResourceLocator): ResourceKey {
-  if (locator.kind !== 'document') {
-    throw new Error(`doc.history: resource adapter given a non-document locator (kind '${locator.kind}')`)
-  }
-  return resourceKeyTuple('document', locator.graphId, locator.documentId)
-}
-
-/** Module-level monotonic seq, mirrors `hoja-document-face.ts`'s own `nextHojaAttachmentSeq` — a fresh pool attachment id per `load()`, never the bare canonical key (see that file's header for the reacquire-race this avoids). */
-let nextDocHistoryAttachmentSeq = 0
+/** A fresh room attachment per load: a reacquired key must not meet the one being released. */
+let nextAttachment = 0
 
 export function createDocHistoryResourceAdapter(
-  pool: EditorRoomPool,
-  snapshots: DocumentSnapshotService,
-): DurableResourceAdapter<DocHistoryRoomResource> {
+  { pool, history, canChange }: DocHistoryResourceOptions,
+): DurableResourceAdapter<DocHistoryResource> {
+  const keyOf: DurableResourceAdapter<DocHistoryResource>['resourceKey'] = (locator) => {
+    if (locator.kind !== 'document') throw new Error(`doc.history: not a document (kind '${locator.kind}')`)
+    return resourceKeyTuple('document', locator.graphId, locator.documentId)
+  }
   return {
     adapterId: DOC_HISTORY_RESOURCE_ADAPTER_ID,
     shape: 'durable',
     accepts: (locator) => locator.kind === 'document',
-    resourceKey: documentResourceKey,
+    resourceKey: keyOf,
     async load(locator) {
-      if (locator.kind !== 'document') throw new Error('unreachable: resourceKey already validated the kind')
-      const key = documentResourceKey(locator)
-      const attachmentId = `${key}#dh#${nextDocHistoryAttachmentSeq++}`
-      const roomLease = await pool.acquire({ kind: 'doc', graphId: locator.graphId, docId: locator.documentId }, attachmentId)
-      return { roomLease, snapshots, graphId: locator.graphId, documentId: locator.documentId }
+      const attachment = `${keyOf(locator)}#dh#${nextAttachment++}`
+      if (locator.kind !== 'document') throw new Error('unreachable: keyOf refuses every other kind')
+      const { graphId, documentId } = locator
+      const room = await pool.acquire({ kind: 'doc', graphId, docId: documentId }, attachment)
+      return {
+        graphId,
+        documentId,
+        history,
+        room,
+        canChange: () => canChange(graphId, documentId),
+        onLiveChange(listener) {
+          // The contract hands a room's document over opaque; in this package it is always Yjs's.
+          const doc = room.provider.doc as YDoc
+          doc.on('update', listener)
+          return () => doc.off('update', listener)
+        },
+      }
     },
-    dispose(value) {
-      value.roomLease.release()
-    },
+    dispose: (value) => value.room.release(),
   }
 }
 
-function docHistoryConstraints(): LeafConstraints {
-  // The panel owns its own internal `.rail-list`/`.diff-host` overflow:auto —
-  // 'clip' avoids a redundant outer scrollbar, same reasoning as
-  // hoja-document-face.ts's own constraints.
-  return { minWidth: 320, minHeight: 220, overflow: 'clip' }
-}
-
-function snapshotLimitFromParams(descriptor: ViewDescriptor): number {
-  const params = descriptor.params as DocHistoryParams | undefined
-  const requested = params?.snapshotLimit
-  if (typeof requested !== 'number' || !Number.isFinite(requested)) return 200
-  return Math.max(1, Math.min(500, Math.trunc(requested)))
-}
-
-/** Minimal, mutable controller state for one mounted `doc.history` FaceView — the leaf-scoped analogue of `apps/organism/src/main.ts`'s module-global `currentDocHistorySurface` (necessarily per-instance here: multiple `doc.history` leaves, possibly over different documents, coexist). */
-interface DocHistoryViewState {
+/** What the leaf sets on `<mn-doc-history-panel>`. This package cannot import the class. */
+interface PanelProperties {
   status: DocHistoryStatus
   error: string
   snapshots: readonly DocHistorySnapshot[]
+  totalCount: number | null
   olderId: string
   newerId: string
   focusedSide: DocHistoryFocusedSide
@@ -185,306 +112,317 @@ interface DocHistoryViewState {
   diffStatus: DocHistoryStatus
   diffError: string
   diffStyle: DocHistoryDiffStyle
-  restoreBusy: boolean
+  beforeMissing: boolean
+  readOnly: boolean
+  /** A save, bookmark, delete or restore is under way. */
+  busy: boolean
+  actionError: string
+}
+const PANEL_TAG = 'mn-doc-history-panel'
+type PanelElement = HTMLElement & PanelProperties & { showHeader: boolean }
+
+/** How long a document must be still before it is read again. */
+const QUIET_MS = 1_000
+
+/** A sentence a person can use, then the engine's own words. */
+function explain(error: unknown): string {
+  const exact = (error instanceof Error ? error.message : String(error)).trim()
+  const sentence = /graph not found/i.test(exact) ? t('There is no such graph here, or you may not open it.')
+    : /document not found/i.test(exact) ? t('This graph has no such document.')
+    : /snapshot not found/i.test(exact) ? t('This version is no longer kept.')
+    : error instanceof NoteChangedSinceHistoryOpened
+      ? t('The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.')
+      : null
+  return sentence ? `${sentence} (${exact})` : exact
 }
 
-function initialState(liveText: string): DocHistoryViewState {
+interface KeptView {
+  readonly olderId: string
+  readonly newerId: string
+  readonly diffStyle: DocHistoryDiffStyle
+}
+
+/** Kept state can come from an address someone typed. */
+function keptView(state: unknown): Partial<KeptView> {
+  if (!state || typeof state !== 'object') return {}
+  const { olderId, newerId, diffStyle } = state as Record<string, unknown>
   return {
+    ...(typeof olderId === 'string' && olderId !== 'live' ? { olderId } : {}),
+    ...(typeof newerId === 'string' && newerId ? { newerId } : {}),
+    ...(diffStyle === 'split' || diffStyle === 'unified' ? { diffStyle } : {}),
+  }
+}
+
+function createDocHistoryView(
+  target: HTMLElement,
+  { graphId, documentId, history, room, canChange, onLiveChange }: DocHistoryResource,
+  { snapshotLimit = 200, before }: DocHistoryParams,
+  host: LeafHost,
+) {
+  const panel = document.createElement(PANEL_TAG) as PanelElement
+  panel.style.cssText = 'display:flex;width:100%;height:100%;min-height:0;'
+  panel.showHeader = false
+  panel.setAttribute('aria-busy', 'true')
+
+  let state: PanelProperties = {
     status: 'loading',
     error: '',
     snapshots: [],
+    totalCount: null,
     olderId: '',
     newerId: 'live',
     focusedSide: 'older',
     olderText: '',
-    newerText: liveText,
+    newerText: '',
     diffStatus: 'idle',
     diffError: '',
     diffStyle: 'split',
-    restoreBusy: false,
+    beforeMissing: false,
+    readOnly: true,
+    busy: false,
+    actionError: '',
+  }
+  let title = documentId
+  /** The document's revision when the person last saw it. A restore is refused if it has moved since. */
+  let seenRevision: number | null = null
+  let disposed = false
+  let listRequest = 0
+  let diffRequest = 0
+  let quiet: ReturnType<typeof setTimeout> | undefined
+
+  const patch = (change: Partial<PanelProperties>): void => {
+    state = { ...state, ...change }
+    if (!disposed) Object.assign(panel, change)
+  }
+  Object.assign(panel, state)
+
+  const showTitle = (): void => host.setHeader({
+    title: t('Version history'),
+    icon: 'history',
+    status: title,
+    controls: [{ commandId: 'history.refresh', icon: 'refresh' }],
+  })
+
+  const sawLive = (live: DocumentVersionText): void => {
+    seenRevision = live.revision
+    if (live.title) title = live.title
+    showTitle()
+  }
+
+  /** `opened`: the person is looking at the document afresh, even if neither side shows it. */
+  async function readDiff({ opened = false, silently = false } = {}): Promise<void> {
+    const request = ++diffRequest
+    const { olderId, newerId } = state
+    if (!silently) patch({ diffStatus: olderId ? 'loading' : 'idle', diffError: '' })
+    try {
+      const pair = olderId ? await readVersionPair(history, graphId, documentId, olderId, newerId) : null
+      const live = pair && newerId === 'live' ? pair.newer : opened ? await history.text(graphId, documentId, 'live') : null
+      if (disposed || request !== diffRequest) return
+      if (live) sawLive(live)
+      patch({
+        olderText: pair?.older.text ?? '',
+        newerText: pair?.newer.text ?? '',
+        diffStatus: pair ? 'ready' : 'idle',
+        diffError: '',
+      })
+    } catch (error) {
+      if (!disposed && request === diffRequest) patch({ diffStatus: 'error', diffError: explain(error) })
+    }
+  }
+
+  async function load({ opened = true, silently = false } = {}): Promise<void> {
+    const request = ++listRequest
+    if (!silently) patch({ status: 'loading', error: '' })
+    try {
+      const [{ snapshots, totalCount }, mayChange] = await Promise.all([
+        history.list(graphId, documentId, Math.max(1, Math.min(500, Math.trunc(snapshotLimit)))),
+        canChange(),
+      ])
+      if (disposed || request !== listRequest) return
+      const kept = (id: string): boolean => snapshots.some((snapshot) => snapshot.id === id)
+      const standpoint = historyStandpoint(snapshots, before)
+      const olderId = kept(state.olderId) ? state.olderId : standpoint.olderId
+      patch({
+        status: 'ready',
+        error: '',
+        snapshots,
+        totalCount,
+        olderId,
+        newerId: kept(state.newerId) ? state.newerId : 'live',
+        beforeMissing: !olderId && standpoint.beforeMissing,
+        readOnly: !mayChange,
+      })
+      await readDiff({ opened, silently })
+    } catch (error) {
+      if (!disposed && request === listRequest) patch({ status: 'error', error: explain(error), snapshots: [], totalCount: null })
+    } finally {
+      if (request === listRequest) panel.setAttribute('aria-busy', 'false')
+    }
+  }
+
+  async function act(work: () => Promise<unknown>): Promise<void> {
+    if (disposed || state.readOnly || state.busy) return
+    patch({ busy: true, actionError: '' })
+    try {
+      await work()
+      await load({ silently: true })
+    } catch (error) {
+      patch({ actionError: explain(error) })
+      if (error instanceof NoteChangedSinceHistoryOpened) await load({ silently: true })
+    } finally {
+      patch({ busy: false })
+    }
+  }
+
+  const versionInWords = (snapshotId: string): string => {
+    const version = state.snapshots.find(({ id }) => id === snapshotId)
+    const time = version ? versionTimeInWords(version.createdAt) : null
+    return [version?.label, time].filter(Boolean).join(', ') || t('Unknown date')
+  }
+
+  const save = (): Promise<void> => act(() => history.save(graphId, documentId))
+
+  const bookmark = (snapshotId: string): Promise<void> => act(() => history.bookmark(
+    graphId,
+    documentId,
+    snapshotId,
+    state.snapshots.find(({ id }) => id === snapshotId)?.label || t('Saved version'),
+  ))
+
+  async function remove(snapshotId: string): Promise<void> {
+    if (state.readOnly) return
+    const sure = await host.confirm({
+      title: t('Delete Saved Version'),
+      message: t('Delete the version from {version}? This cannot be undone.', { version: versionInWords(snapshotId) }),
+      confirmLabel: t('Delete'),
+      cancelLabel: t('Cancel'),
+      variant: 'danger',
+    })
+    if (sure) await act(() => history.remove(graphId, documentId, snapshotId))
+  }
+
+  const canRestore = (): boolean => !state.readOnly && !state.busy && state.status === 'ready' && state.olderId !== ''
+
+  async function restore(): Promise<void> {
+    if (!canRestore()) return
+    const snapshotId = state.olderId
+    const expectedRevision = seenRevision
+    const sure = await host.confirm({
+      title: t('Restore Version'),
+      message: t('confirm.restoreDocument', { name: title, version: versionInWords(snapshotId) }),
+      confirmLabel: t('Restore'),
+      cancelLabel: t('Cancel'),
+      variant: 'danger',
+    })
+    if (!sure) return
+    await act(async () => {
+      if (await history.restore({ graphId, documentId, snapshotId, expectedRevision }) === 'restored') return
+      const { restoreHtmlThroughEditor } = await import('./doc-history-html-restore.js')
+      const html = await history.html(graphId, documentId, snapshotId)
+      const { revision } = await history.text(graphId, documentId, 'live')
+      if (expectedRevision !== null && revision !== null && revision !== expectedRevision) {
+        throw new NoteChangedSinceHistoryOpened(expectedRevision, revision)
+      }
+      await restoreHtmlThroughEditor(target, room, { graphId, documentId, html })
+    })
+  }
+
+  const detailOf = <T>(event: Event): T => (event as CustomEvent<T>).detail
+  panel.addEventListener('mn-doc-history-cursor-change', (event) => {
+    const { olderId, newerId, focusedSide } = detailOf<DocHistoryCursorDetail>(event)
+    const moved = olderId !== state.olderId || newerId !== state.newerId
+    patch({ olderId: olderId === 'live' ? '' : olderId, newerId, focusedSide })
+    if (!moved) return
+    host.viewStateChanged()
+    void readDiff()
+  })
+  panel.addEventListener('mn-doc-history-diff-style-change', (event) => {
+    patch({ diffStyle: detailOf<DocHistoryDiffStyleDetail>(event).diffStyle })
+    host.viewStateChanged()
+  })
+  panel.addEventListener('mn-doc-history-refresh', () => void load())
+  panel.addEventListener('mn-doc-history-save-current', () => void save())
+  panel.addEventListener('mn-doc-history-bookmark', (event) => void bookmark(detailOf<DocHistorySnapshotDetail>(event).snapshotId))
+  panel.addEventListener('mn-doc-history-delete', (event) => void remove(detailOf<DocHistorySnapshotDetail>(event).snapshotId))
+  panel.addEventListener('mn-doc-history-restore', () => void restore())
+
+  const stopListening = onLiveChange(() => {
+    clearTimeout(quiet)
+    quiet = setTimeout(() => {
+      if (state.status === 'ready' && !state.busy) void load({ opened: false, silently: true })
+    }, QUIET_MS)
+  })
+
+  target.replaceChildren(panel)
+  showTitle()
+  void load()
+
+  return {
+    save,
+    restore,
+    canRestore,
+    canChange: () => !state.readOnly,
+    refresh: () => load(),
+    focus: () => panel.focus(),
+    kept: () => ({ olderId: state.olderId, newerId: state.newerId, diffStyle: state.diffStyle }),
+    hydrate(value: unknown, sameSubject: boolean): void {
+      const { olderId, newerId, diffStyle } = keptView(value)
+      if (diffStyle) patch({ diffStyle })
+      if (!sameSubject) return
+      patch({ ...(olderId ? { olderId } : {}), ...(newerId ? { newerId } : {}) })
+      // The first load is usually still under way, and takes these up when it ends.
+      if (state.status === 'ready') void load({ silently: true })
+    },
+    dispose(): void {
+      if (disposed) return
+      disposed = true
+      clearTimeout(quiet)
+      stopListening()
+      panel.remove()
+    },
   }
 }
 
-/** The (loosely typed) property/event surface `mn-doc-history-panel` exposes — mirrors `render-workspace.ts`'s `renderDocHistoryOverlay` binding 1:1, kept local because `packages/runtime` cannot statically import `@shrubbery/components`'s class (this file's own header). */
-interface MnDocHistoryPanelElement extends HTMLElement {
-  title: string
-  subtitle: string
-  status: DocHistoryStatus
-  error: string
-  snapshots: readonly DocHistorySnapshot[]
-  olderId: string
-  newerId: string
-  focusedSide: DocHistoryFocusedSide
-  olderText: string
-  newerText: string
-  diffStatus: DocHistoryStatus
-  diffError: string
-  diffStyle: DocHistoryDiffStyle
-  restoreDisabled: boolean
-  showClose: boolean
-}
-
-export interface DocHistoryConfirmOptions {
-  readonly title: string
-  readonly message: string
-  readonly confirmLabel: string
-  readonly cancelLabel: string
-  readonly variant: 'danger' | 'warning'
-}
-
 /**
- * The `doc.history` `FaceRegistration`. `mount()` creates a hidden companion
- * `<sh-editor-host>` bound to the SAME shared `EditorRoomLease.provider` the
- * resource adapter resolved (real read access to the live document's text +
- * a real `restoreHtml()` — never a second, parallel Y.Doc-text-extraction
- * implementation), plus the REAL `<mn-doc-history-panel>` driven off a
- * per-leaf controller that calls the REAL `DocumentSnapshotService` on every
- * user action (cursor change, refresh, save, bookmark, delete, restore).
- *
- * `confirmDialog` is REQUIRED (wave1 review r1 WRONG fix): production's
- * `handleDocHistoryDelete`/`handleDocHistoryRestore` (`apps/organism/src/
- * main.ts`) both gate their destructive action behind `confirmAction(...)`
- * — this face used to skip straight to the REST call on the raw component
- * event, so a leaf-mounted user could delete a saved version or overwrite
- * the live document's contents with zero confirmation. The caller MUST
- * supply a real confirm implementation (the harness backs it with the real
- * `<mn-confirmation-dialog>` element, the same component `confirmAction`
- * itself drives) — mirrors `access-manager-face.ts`'s own required
- * `confirmRemove` for the identical reason.
+ * `loadPanel` registers `<mn-doc-history-panel>`: this package cannot depend on
+ * the one that holds it, and a leaf whose element nobody loaded is a blank box.
  */
-export function createDocHistoryFace(
-  confirmDialog: (options: DocHistoryConfirmOptions) => Promise<boolean>,
-): FaceRegistration {
+export function createDocHistoryFace({ loadPanel }: { readonly loadPanel: () => Promise<unknown> }): FaceRegistration {
   return {
     faceId: DOC_HISTORY_FACE_ID,
-    // Carries real, meaningful local state (which snapshot pair is selected,
-    // diff style, a live hidden EditorView) that a user would not want
-    // silently discarded across a move/swap/focus handoff — the same
-    // reasoning hoja-document-face.ts gives for its own classification.
     persistence: 'persistent-relocatable',
     resourceAdapterId: DOC_HISTORY_RESOURCE_ADAPTER_ID,
     accepts: (locator) => locator.kind === 'document',
-    paramsSchema: closedParamsSchema({ snapshotLimit: { type: 'number', optional: true } }),
-    constraints: docHistoryConstraints,
-    async mount(context) {
-      const { target, descriptor, lease } = context
-      if (descriptor.resource.kind !== 'document') {
-        throw new Error(`doc.history: unexpected resource kind '${descriptor.resource.kind}'`)
-      }
-      const { graphId, documentId } = descriptor.resource
-      const { roomLease, snapshots } = lease.value as DocHistoryRoomResource
-      const limit = snapshotLimitFromParams(descriptor)
-
-      // ── hidden companion editor host: real read access to the live text,
-      // real restore — the SAME `<sh-editor-host>`/`EditorRoomPool` mechanism
-      // hoja-document-face.ts uses for its VISIBLE editor, just never shown.
-      const liveHost = document.createElement('sh-editor-host') as ShEditorHost
-      liveHost.layoutMode = 'contained'
-      liveHost.paneActive = false
-      liveHost.tabIndex = -1
-      liveHost.setAttribute('aria-hidden', 'true')
-      liveHost.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;'
-      const hostState: EditorHostState = {
-        ...NULL_EDITOR_HOST_STATE,
-        centerMode: 'document',
-        graphId,
-        documentId,
-        status: 'ready',
-        provider: roomLease.provider,
-      }
-      const binding: EditorHostBinding = staticSource(hostState)
-      liveHost.binding = binding
-
-      const panel = document.createElement('mn-doc-history-panel') as MnDocHistoryPanelElement
-      panel.style.cssText = 'display:block;width:100%;height:100%;min-height:0;'
-      panel.title = 'Document History'
-      panel.subtitle = documentId
-      panel.showClose = false // no channel to request close_leaf — chrome owns that (design: "chrome is shell-owned")
-
-      const wrapper = document.createElement('div')
-      wrapper.style.cssText = 'position:relative;width:100%;height:100%;min-height:0;'
-      wrapper.append(panel, liveHost)
-      target.replaceChildren(wrapper)
-
-      function liveText(): string {
-        return liveHost.liveEditor?.getText() ?? ''
-      }
-
-      let state: DocHistoryViewState = initialState(liveText())
-      let disposed = false
-      let listRequestSeq = 0
-      let diffRequestSeq = 0
-
-      function render(): void {
-        panel.status = state.status
-        panel.error = state.error
-        panel.snapshots = state.snapshots
-        panel.olderId = state.olderId
-        panel.newerId = state.newerId
-        panel.focusedSide = state.focusedSide
-        panel.olderText = state.olderText
-        panel.newerText = state.newerText
-        panel.diffStatus = state.diffStatus
-        panel.diffError = state.diffError
-        panel.diffStyle = state.diffStyle
-        panel.restoreDisabled = !state.olderId || state.olderId === 'live' || state.restoreBusy
-      }
-
-      async function readCursorText(id: string): Promise<string> {
-        if (id === 'live' || id === '') return liveText()
-        return snapshots.readText(graphId, documentId, id)
-      }
-
-      async function refreshDiff(): Promise<void> {
-        if (disposed) return
-        if (!state.olderId) {
-          state = { ...state, olderText: '', newerText: liveText(), diffStatus: 'idle', diffError: '' }
-          render()
-          return
-        }
-        const requestId = ++diffRequestSeq
-        state = { ...state, diffStatus: 'loading', diffError: '' }
-        render()
-        try {
-          const [olderText, newerText] = await Promise.all([
-            readCursorText(state.olderId),
-            readCursorText(state.newerId),
-          ])
-          if (disposed || requestId !== diffRequestSeq) return
-          state = { ...state, olderText, newerText, diffStatus: 'ready', diffError: '' }
-          render()
-        } catch (error) {
-          if (disposed || requestId !== diffRequestSeq) return
-          state = { ...state, diffStatus: 'error', diffError: error instanceof Error ? error.message : String(error) }
-          render()
-        }
-      }
-
-      async function reload(): Promise<void> {
-        if (disposed) return
-        const requestId = ++listRequestSeq
-        state = { ...state, status: 'loading', error: '' }
-        render()
-        try {
-          const { snapshots: list } = await snapshots.list(graphId, documentId, limit)
-          if (disposed || requestId !== listRequestSeq) return
-          const olderId = list[0]?.id ?? ''
-          state = { ...state, status: 'ready', error: '', snapshots: list, olderId, newerId: 'live' }
-          render()
-          await refreshDiff()
-        } catch (error) {
-          if (disposed || requestId !== listRequestSeq) return
-          state = { ...state, status: 'error', error: error instanceof Error ? error.message : String(error), snapshots: [] }
-          render()
-        }
-      }
-
-      panel.addEventListener('mn-doc-history-cursor-change', (event) => {
-        const detail = (event as CustomEvent<DocHistoryCursorDetail>).detail
-        state = {
-          ...state,
-          olderId: detail.olderId === 'live' ? '' : detail.olderId,
-          newerId: detail.newerId,
-          focusedSide: detail.focusedSide,
-        }
-        render()
-        void refreshDiff()
-      })
-      panel.addEventListener('mn-doc-history-diff-style-change', (event) => {
-        const detail = (event as CustomEvent<DocHistoryDiffStyleDetail>).detail
-        state = { ...state, diffStyle: detail.diffStyle }
-        render()
-      })
-      panel.addEventListener('mn-doc-history-refresh', () => {
-        void reload()
-      })
-      panel.addEventListener('mn-doc-history-save-current', () => {
-        void snapshots.save(graphId, documentId).then(() => reload())
-      })
-      panel.addEventListener('mn-doc-history-bookmark', (event) => {
-        const { snapshotId } = (event as CustomEvent<DocHistorySnapshotDetail>).detail
-        const found = state.snapshots.find((item) => item.id === snapshotId)
-        void snapshots.bookmark(graphId, documentId, snapshotId, found?.label || 'Saved version').then(() => reload())
-      })
-      panel.addEventListener('mn-doc-history-delete', (event) => {
-        const { snapshotId } = (event as CustomEvent<DocHistorySnapshotDetail>).detail
-        // wave1 review r1 WRONG fix: production's `handleDocHistoryDelete`
-        // ALWAYS confirms before deleting a saved version — this face used
-        // to delete immediately on the raw component event. Byte-identical
-        // copy (title/message/confirmLabel/variant) of `apps/organism/src/
-        // main.ts`'s own `confirmAction` call.
-        void confirmDialog({
-          get title() { return t('Delete Saved Version') },
-          get message() { return t('Delete this saved version? This cannot be undone.') },
-          confirmLabel: 'Delete',
-          cancelLabel: 'Cancel',
-          variant: 'danger',
-        }).then((confirmed) => {
-          if (!confirmed) return
-          void snapshots.remove(graphId, documentId, snapshotId).then(() => reload())
-        })
-      })
-      panel.addEventListener('mn-doc-history-restore', (event) => {
-        const { snapshotId } = (event as CustomEvent<DocHistoryRestoreDetail>).detail
-        const found = state.snapshots.find((item) => item.id === snapshotId)
-        const label = found?.label || snapshotId
-        // Same fix, same production precedent: `handleDocHistoryRestore`
-        // ALWAYS confirms before overwriting the live document's contents —
-        // this is the single most destructive action this face exposes.
-        void confirmDialog({
-          get title() { return t('Restore Version') },
-          message: `Restore "${documentId}" to "${label}"? This replaces the current document contents.`,
-          confirmLabel: 'Restore',
-          cancelLabel: 'Cancel',
-          variant: 'warning',
-        }).then((confirmed) => {
-          if (!confirmed) return
-          void performRestore(snapshotId)
-        })
-      })
-      function performRestore(snapshotId: string): void {
-        state = { ...state, restoreBusy: true }
-        render()
-        void snapshots.readHtml(graphId, documentId, snapshotId)
-          .then((html) => {
-            const ok = liveHost.liveEditor?.restoreHtml(html) ?? false
-            if (!ok) throw new Error('the editor rejected the snapshot content')
-            state = { ...state, restoreBusy: false, olderId: '' }
-            render()
-            return refreshDiff()
-          })
-          .catch((error: unknown) => {
-            state = { ...state, restoreBusy: false, diffError: error instanceof Error ? error.message : String(error) }
-            render()
-          })
-      }
-
-      render()
-      void reload()
-
-      const view: FaceView = {
-        focus(_request) {
-          const panelWithFocus = panel as unknown as { focus?: () => void }
-          panelWithFocus.focus?.()
+    follows: ['active-document'],
+    emptyText: () => t('Open a document to see its versions.'),
+    paramsSchema: closedParamsSchema({
+      snapshotLimit: { type: 'number', optional: true },
+      before: { type: 'number', optional: true },
+    }),
+    // The panel scrolls its own list and comparison.
+    constraints: () => ({ minWidth: 320, minHeight: 220, overflow: 'clip' }),
+    async mount({ target, descriptor, lease, host }) {
+      await loadPanel()
+      if (!customElements.get(PANEL_TAG)) throw new Error(`doc.history: loadPanel did not define <${PANEL_TAG}>`)
+      const view = createDocHistoryView(target, lease.value as DocHistoryResource, (descriptor.params ?? {}) as DocHistoryParams, host)
+      const category = t('History')
+      host.registerCommands([
+        { id: 'history.save-version', label: t('Save this version'), icon: 'save', category, surfaces: ['palette', 'toolbar'], when: view.canChange, run: view.save },
+        { id: 'history.restore', label: t('Restore the selected version'), icon: 'rotate-ccw', category, surfaces: ['palette'], when: view.canRestore, run: view.restore },
+        { id: 'history.refresh', label: t('Refresh'), icon: 'refresh', category, surfaces: ['palette', 'toolbar'], run: view.refresh },
+      ])
+      return {
+        focus() {
+          view.focus()
           return true
         },
         blur() {},
-        resize() {
-          // The panel/liveHost both fill 100%/100% via the wrapper's CSS; the
-          // interpreter already sized `target`. MUST NOT write layout state.
-        },
-        serialize(): ViewDescriptor {
-          return descriptor
-        },
-        dispose() {
-          if (disposed) return
-          disposed = true
-          panel.remove()
-          liveHost.remove()
-          wrapper.remove()
-        },
+        resize() {},
+        serialize: (): ViewDescriptor => descriptor,
+        serializeViewState: view.kept,
+        hydrateViewState: (state, { sameSubject }) => view.hydrate(state, sameSubject),
+        dispose: view.dispose,
       }
-      return view
     },
   }
 }
