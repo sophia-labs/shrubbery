@@ -1,12 +1,8 @@
 import { LocaleController, getWirePredicateCategory, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import type { WireBundle, WireSummary } from '../editor-services/index.js'
-import {
-  EMPTY_WIRE_BUNDLE,
-  OPEN_DOCUMENT_EVENT,
-  type OpenDocumentDetail,
-} from '../editor-services/index.js'
+import { OPEN_DOCUMENT_EVENT, type OpenDocumentDetail } from '../editor-services/navigation-service.js'
+import { EMPTY_WIRE_BUNDLE, type WireBundle, type WireSummary } from '../editor-services/wire-bundle-service.js'
 import {
   WIRE_DOCUMENT_REQUEST_EVENT,
   WIRE_HIGHLIGHT_BLOCK_EVENT,
@@ -28,6 +24,12 @@ export const WIRE_CONTEXT_REQUEST_EVENT = 'mn-wire-context-request'
 export const WIRE_REFRESH_REQUEST_EVENT = 'mn-wire-refresh-request'
 export const WIRE_REFRESH_ALL_REQUEST_EVENT = 'mn-wire-refresh-all-request'
 export const WIRE_PANEL_CLOSE_EVENT = 'mn-wire-panel-close'
+/** A wire was chosen, just before its other end is asked for. For whoever mounts the panel, so it does not bubble. */
+export const WIRE_CHOSEN_EVENT = 'mn-wire-chosen'
+
+export interface WireChosenDetail {
+  readonly wireId: string
+}
 
 export type WirePanelStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -638,6 +640,7 @@ export class ShWiresPanel extends LitElement {
       documentId: wire.otherDocumentId,
       ...(wire.otherBlockId ? { blockId: wire.otherBlockId } : {}),
     }
+    this.dispatchEvent(new CustomEvent<WireChosenDetail>(WIRE_CHOSEN_EVENT, { detail: { wireId: wire.id } }))
     this.dispatchEvent(
       new CustomEvent<OpenDocumentDetail>(OPEN_DOCUMENT_EVENT, {
         bubbles: true,

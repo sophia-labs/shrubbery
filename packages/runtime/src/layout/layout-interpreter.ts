@@ -1144,6 +1144,10 @@ export class LayoutInterpreter {
   private renderEmptyLeaf(wrapper: HTMLElement, registration: FaceRegistration): void {
     wrapper.replaceChildren()
     wrapper.setAttribute(EMPTY_REASON_ATTR, 'no-subject')
+    if (registration.emptyElement) {
+      wrapper.appendChild(registration.emptyElement())
+      return
+    }
     const el = document.createElement('div')
     el.dataset.layoutEmpty = 'true'
     el.style.cssText = 'box-sizing:border-box;padding:24px;font-size:var(--mn-text-sm,13px);color:var(--mn-color-text-secondary,inherit);'

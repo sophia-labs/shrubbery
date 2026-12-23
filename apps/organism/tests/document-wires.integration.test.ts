@@ -5,12 +5,23 @@
  */
 import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket as NodeWebSocket } from 'ws'
+import type * as Y from 'yjs'
+import { CommandRegistryImpl, createContextChannels, createShellNavigation, type NavigationRequest } from '@shrubbery/nucleus'
+import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
 import { createDocumentWires, type DocumentWires, type DocumentWiresService } from '@shrubbery/runtime/editor-services/document-wires'
+import { FaceRegistry } from '@shrubbery/runtime/layout/face-registry'
+import { createDocWiresFace, createDocWiresResourceAdapter, type DocWiresPage } from '@shrubbery/runtime/layout/faces/doc-wires-face'
+import { createLeafHosts } from '@shrubbery/runtime/layout/leaf-host'
+import { LayoutResourceBroker } from '@shrubbery/runtime/layout/resource-broker'
+import { LayoutSurfaceController } from '@shrubbery/runtime/layout/surface-host'
+import type { ShWiresPanel } from '@shrubbery/runtime/wires-panel/wires-panel'
+import { documentCanBeChanged } from '../src/cell/document-access.js'
 import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
+import { LoopbackRestClient } from '../src/cell/loopback-rest.js'
 import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
 
 const GARDEN_BIN = resolveGardendBin()
@@ -39,6 +50,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
   let cell: GardendCell
   let contract: GardendContract
   let elsewhere: LoopbackMcpClient
+  let rest: LoopbackRestClient
   let pool: EditorRoomPool
   let service: DocumentWiresService
 
@@ -57,6 +69,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     const transport = { mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1' }
     contract = createGardendContract({ transport, crdtWebSocketPolyfill: NodeWebSocket as never })
     elsewhere = new LoopbackMcpClient(transport)
+    rest = new LoopbackRestClient(elsewhere)
     pool = new EditorRoomPool(contract.crdt)
     service = createDocumentWires({
       rest: contract.rest,
@@ -157,5 +170,142 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     await wires.refresh()
     expect([ids(wires), wires.error]).toEqual([{ out: ['a-b'], in: ['c-a'] }, null])
     release()
+  })
+
+  describe('the leaf', () => {
+    const closers: (() => Promise<void> | void)[] = []
+    afterEach(async () => {
+      for (const close of closers.splice(0).reverse()) await close()
+    })
+
+    /** A page with this one leaf on it, following the open document. */
+    async function open(documentId: string | null, page?: DocWiresPage) {
+      const stage = document.createElement('div')
+      document.body.append(stage)
+      const context = createContextChannels()
+      const navigations: NavigationRequest[] = []
+      const selections: unknown[] = []
+      context.subscribe('selection', () => selections.push(context.get('selection')))
+      const show = (id: string | null) => context.set('active-document', id === null ? null : { kind: 'document', graphId: GRAPH, documentId: id })
+      const navigation = createShellNavigation({
+        document(request) {
+          navigations.push(request)
+          context.set('active-document', request.target)
+          return { status: 'opened', leafId: null }
+        },
+      })
+      const questions: string[] = []
+      const hosts = createLeafHosts({
+        shell: { context, navigation, commands: new CommandRegistryImpl() },
+        ui: () => ({ confirm: async ({ title }) => questions.push(title ?? '') > 0 }),
+      })
+      const registry = new FaceRegistry()
+      registry.register(createDocWiresFace())
+      registry.seal()
+      const broker = new LayoutResourceBroker()
+      broker.registerAdapter(createDocWiresResourceAdapter({
+        wires: service,
+        canChange: (graphId, id) => documentCanBeChanged(rest, graphId, id),
+        ...(page ? { page } : {}),
+      }))
+      show(documentId)
+      const now = new Date().toISOString()
+      const layout = createValidatedLayoutDocument({
+        schemaVersion: 1, layoutId: 'wires', scope: 'session', graphId: null, rootNodeId: 'leaf', createdAt: now, updatedAt: now,
+        nodes: { leaf: { kind: 'leaf', id: 'leaf', descriptorRevision: 0, descriptor: { schemaVersion: 1, faceId: 'doc.wires', resource: { kind: 'channel', channel: 'active-document' } } } },
+      }, { isFaceRegistered: registry.toFaceRegistrationPredicate() })
+      if (!layout.ok) throw new Error(JSON.stringify(layout.diagnostics))
+      const controller = new LayoutSurfaceController(stage, { registry, broker, leafHosts: () => hosts })
+      closers.push(async () => {
+        await controller.dispose()
+        stage.remove()
+      })
+      controller.setSize(420, 700)
+      controller.setDocument(layout.doc)
+      await controller.whenReady()
+      const panel = () => stage.querySelector('sh-wires-panel') as ShWiresPanel | null
+      const root = () => panel()!.shadowRoot!
+      return {
+        stage, panel, show, hosts, navigations, selections, questions,
+        ids: () => [...root().querySelectorAll('[data-wire-id]')].map((card) => card.getAttribute('data-wire-id')),
+        control: (wireId: string, name: string) => root().querySelector<HTMLButtonElement>(`[data-wire-id="${wireId}"] [data-wire-panel-${name}]`),
+        root,
+      }
+    }
+    const soon = { timeout: 10_000 }
+
+    it('shows a document’s wires with nothing else on the page, and takes the next document in the same panel', async () => {
+      await wire('leaf-out', 'a', 'c')
+      const leaf = await open('a')
+      await expect.poll(leaf.ids, soon).toEqual(['a-b', 'leaf-out', 'c-a'])
+      const panel = leaf.panel()
+      expect(panel!.getAttribute('aria-busy')).toBe('false')
+      expect(leaf.hosts.header('leaf')).toMatchObject({ title: 'Wires' })
+      leaf.show('b')
+      await expect.poll(leaf.ids, soon).toEqual(['a-b'])
+      expect(leaf.panel()).toBe(panel)
+      await wire('late', 'c', 'b')
+      await expect.poll(leaf.ids, soon).toEqual(['a-b', 'late'])
+      leaf.show(null)
+      await expect.poll(() => leaf.stage.textContent, soon).toBe('Open a document to see its wires.')
+      expect(pool.snapshot().attachmentCount).toBe(0)
+    })
+
+    it('says which wire was chosen and asks for its other end, and then says nothing more', async () => {
+      const leaf = await open('a')
+      await expect.poll(leaf.ids, soon).toContain('a-b')
+      leaf.root().querySelector<HTMLElement>('[data-wire-id="a-b"] .endpoint-title')!.click()
+      await expect.poll(() => leaf.navigations.length, soon).toBe(1)
+      expect(leaf.navigations[0]).toMatchObject({ target: { kind: 'document', graphId: GRAPH, documentId: 'b' } })
+      await expect.poll(() => leaf.selections, soon).toEqual([{ kind: 'wire', graphId: GRAPH, wireId: 'a-b' }, null])
+    })
+
+    it('opens a wire’s passage, and deletes a wire in the engine', async () => {
+      await wire('to-delete', 'a', 'quiet')
+      const leaf = await open('a')
+      await expect.poll(() => leaf.control('to-delete', 'delete') !== null, soon).toBe(true)
+      leaf.control('to-delete', 'context')!.click()
+      await expect.poll(() => leaf.root().querySelector('.context-inline')?.textContent ?? '', soon).toContain('What quiet says.')
+      leaf.control('to-delete', 'delete')!.click()
+      await expect.poll(leaf.ids, soon).not.toContain('to-delete')
+      expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'quiet' }))).not.toContain('to-delete')
+    })
+
+    it('offers + and the pins only to a page that answers them, and nothing that writes where the document is kept from changes', async () => {
+      const alone = await open('a')
+      await expect.poll(() => alone.control('a-b', 'delete') !== null, soon).toBe(true)
+      expect([alone.root().querySelector('[data-wire-panel-wire-document]'), alone.control('a-b', 'pin')]).toEqual([null, null])
+
+      const page: DocWiresPage = { failed() {}, refreshedAll() {} }
+      const shell = await open('a', page)
+      await expect.poll(() => shell.root().querySelector('[data-wire-panel-wire-document]') !== null, soon).toBe(true)
+
+      const room = pool.acquire({ kind: 'workspace', graphId: GRAPH }, 'the one who locks it')
+      closers.push(() => room.release())
+      await room.provider.whenSynced
+      const entry = (room.provider.doc as Y.Doc).getMap('documents').get('c') as Y.Map<unknown>
+      entry.set('readOnly', true)
+      await expect.poll(() => documentCanBeChanged(rest, GRAPH, 'c'), soon).toBe(false)
+      const kept = await open('c', page)
+      await expect.poll(kept.ids, soon).toContain('c-a')
+      await kept.panel()!.updateComplete
+      expect(kept.root().querySelector('[data-wire-panel-wire-document], [data-wire-panel-refresh-all], [data-wire-panel-refresh], [data-wire-panel-delete]')).toBeNull()
+      expect(kept.control('c-a', 'context')).not.toBeNull()
+      // Not by an event either.
+      kept.panel()!.dispatchEvent(new CustomEvent('mn-wire-delete-request', { detail: { wireId: 'c-a' } }))
+      await service.context({ graphId: GRAPH, documentId: 'c' })
+      expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'c' }))).toContain('c-a')
+    })
+
+    it('tells the page what failed, or asks the person to read it where there is no page', async () => {
+      const failures: string[] = []
+      const shell = await open('b', { failed: (what) => void failures.push(what), refreshedAll() {} })
+      const alone = await open('b')
+      for (const leaf of [shell, alone]) {
+        await expect.poll(() => leaf.control('a-b', 'refresh') !== null, soon).toBe(true)
+        leaf.panel()!.dispatchEvent(new CustomEvent('mn-wire-refresh-request', { detail: { wireId: 'no-such-wire' } }))
+      }
+      await expect.poll(() => [failures, alone.questions], soon).toEqual([['refresh'], ['Could not refresh the wires.']])
+    })
   })
 })

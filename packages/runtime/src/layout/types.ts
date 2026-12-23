@@ -371,6 +371,8 @@ export interface FaceRegistration<D extends ViewDescriptor = ViewDescriptor> {
   readonly follows?: readonly ContextName[]
   /** What an unfilled leaf says when its channel holds nothing. */
   readonly emptyText?: () => string
+  /** Draws that state instead of the words, for a pane that has always looked like itself when it is empty. */
+  readonly emptyElement?: () => HTMLElement
   /**
    * CLOSED params validator — a `ClosedFaceParamsSchema`, constructible only
    * through `closedParamsSchema`/`noFaceParams` (or the explicit,

@@ -28,6 +28,8 @@
     "./layout/surface-host": "./src/layout/surface-host.ts",
     "./layout/types": "./src/layout/types.ts",
     "./layout/faces/doc-history-face": "./src/layout/faces/doc-history-face.ts",
+    "./wires-panel/wires-panel": "./src/wires-panel/wires-panel.ts",
+    "./layout/faces/doc-wires-face": "./src/layout/faces/doc-wires-face.ts",
     "./layout/faces/media-face-internal": "./src/layout/faces/media-face-internal.ts",
     "./layout/sealed-open-face-params-internal": "./src/layout/sealed-open-face-params-internal.ts",
     "./layout/source-object-service-internal": "./src/layout/source-object-service.ts",
