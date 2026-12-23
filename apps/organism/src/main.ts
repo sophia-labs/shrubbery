@@ -1488,6 +1488,7 @@ let currentSidebarSections: readonly SidebarSection[] = []
 let currentSidebarStatus: 'idle' | 'loading' | 'ready' | 'error' = 'idle'
 let currentSidebarError = ''
 let currentSidebarSearchQuery = ''
+/** The one row picked out in the sidebar (its menu, a folder, a place in Files). Whatever arrives in the centre ends it. */
 let currentSidebarSelectedId: string | null = null
 let currentSidebarExpandedFolders = new Set<string>()
 let latestSidebarRequest = 0
@@ -1796,7 +1797,6 @@ function openWhiteboardDocument(documentId: string): void {
     }
   }
   setWhiteboard({ graphId, documentId, key: `${graphId}/${documentId}`, lease, error })
-  currentSidebarSelectedId = documentId
   setInspectorSelection(null)
   writeWhiteboardToUrl(documentId)
   rerenderCurrentSource()
@@ -1810,6 +1810,32 @@ function openWhiteboardDocument(documentId: string): void {
  */
 function activeSurfaceDocumentId(): string | null {
   return openDocId ?? openBoardForPanels()?.documentId ?? null
+}
+
+/**
+ * The sidebar row of what is open: the document or board the channel names, or else what the centre shows in its place.
+ * An object page, Contested and Parked work have no row, and what waits beneath one is marked again when it is back.
+ */
+function openRowId(): string | null {
+  const documentId = activeSurfaceDocumentId()
+  if (documentId !== null) return documentId
+  if (currentContestedSurface?.graphId === currentGraphId || currentParkedWorkRoute?.graphId === currentGraphId) return null
+  if (currentTagLens) return `tag:${currentTagLens.tagName}`
+  if (currentObjectPage) return null
+  return currentZoteroSourceSurface?.artifactId ?? currentArtifactSurface?.artifactId ?? currentWorkflowPlan?.documentId ?? null
+}
+
+/**
+ * The rows the sidebar draws as selected: several, when someone has selected several, and otherwise the one picked out or
+ * the open one. The sidebar is always told, so it never falls back on what was clicked in it. The same rows are the same
+ * array, or every render of the shell would be a change to the sidebar.
+ */
+let drawnSidebarSelection: readonly string[] = []
+function sidebarSelectedIds(chosen: readonly string[]): readonly string[] {
+  const one = currentSidebarSelectedId ?? openRowId()
+  const ids = chosen.length > 1 ? chosen : one === null ? [] : [one]
+  if (ids.length !== drawnSidebarSelection.length || ids.some((id, index) => id !== drawnSidebarSelection[index])) drawnSidebarSelection = ids
+  return drawnSidebarSelection
 }
 
 /** The open text document, by the channel. `active-document` also names an open board, which no editor command can act on. */
@@ -2024,7 +2050,6 @@ function workflowDraftGraph(documentId: string): string {
 
 function openWorkflowDocument(documentId: string, inputs: Record<string, unknown> = {}, focus: WorkflowFocus | null = null): void {
   openWorkflowPlan(currentGraphId, workflowDraftGraph(documentId), inputs, documentId, focus)
-  currentSidebarSelectedId = documentId
   rerenderCurrentSource()
 }
 
@@ -4135,12 +4160,12 @@ function retireRivals(arrival: Arrival): void {
   shellServices.context.transact(() => {
     for (const what of CENTRE_RIVALS[arrival]) retire(what)
   })
+  currentSidebarSelectedId = null
 }
 
 function switchToTagLens(name: string): void {
   retireRivals('tag')
   setInspectorSelection(null)
-  currentSidebarSelectedId = `tag:${name}`
   setTagLens({
     tagName: name,
     status: 'loading',
@@ -5213,7 +5238,6 @@ async function refreshTagLens(rawName: string): Promise<void> {
 
   const requestId = ++latestTagLensRequest
   const graphId = currentGraphId
-  currentSidebarSelectedId = `tag:${name}`
   setTagLens({
     tagName: name,
     status: 'loading',
@@ -5230,7 +5254,6 @@ async function refreshTagLens(rawName: string): Promise<void> {
     ) {
       return
     }
-    currentSidebarSelectedId = `tag:${name}`
     setTagLens({
       tagName: name,
       status: 'ready',
@@ -5283,7 +5306,6 @@ function openZoteroSourceFromArtifact(
     return
   }
   retireRivals('zotero')
-  currentSidebarSelectedId = sourceArtifactId
   setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
@@ -5701,7 +5723,7 @@ function clearSidebarTree(): void {
 }
 
 /**
- * Move the active highlight (and the expanded path to it) by rebuilding the tree from the rows already read.
+ * Open the folders the open document sits in, by rebuilding the tree from the rows already read.
  * False when there is nothing trustworthy to rebuild from (no rows for this store and graph, or the open
  * document is not among them, as for one an agent has just created): the caller then asks the cell.
  */
@@ -6731,7 +6753,6 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
   }
   const label = node?.label ?? artifactId
   retireRivals('artifact')
-  currentSidebarSelectedId = artifactId
   setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
@@ -10575,9 +10596,9 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       // The tree without companions (a reader's text beside its PDF, a person's notes on a file): the file's page reaches them.
       sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : currentSidebarSections, filesShellNow?.visible() === true),
       searchQuery: currentSidebarSearchQuery,
-      activeId: openDocId,
-      selectedId: currentSidebarSelectedId ?? openDocId,
-      selectedIds: filePaneState.selectedIds.length > 0 ? filePaneState.selectedIds : null,
+      activeId: activeSurfaceDocumentId(),
+      selectedId: currentSidebarSelectedId ?? openRowId(),
+      selectedIds: sidebarSelectedIds(filePaneState.selectedIds),
       presentation: currentPanelLayout.leftExpanded ? 'columns' : 'tree',
       sort: filePaneState.sort,
       grouping: filePaneState.grouping,
@@ -12264,8 +12285,8 @@ function activateDocumentSurface(
   } else {
     currentZoomBlockId = readZoomBlockIdFromUrl()
   }
-  // Opening a document only moves the sidebar highlight: rebuild the tree from the rows already read,
-  // before the render below shows it, and ask the cell only when the document is not among them.
+  // Opening a document reads nothing new for the sidebar, it only opens the folders the document is in: rebuild the
+  // tree from the rows already read, before the render below shows it, and ask the cell only when the document is not among them.
   const sidebarRebuilt = rebuildSidebarSectionsFromCache()
   renderCellState(store.getState(), configStore?.get())
   if (!sidebarRebuilt) void refreshSidebarSections()

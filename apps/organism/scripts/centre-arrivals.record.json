@@ -536,9 +536,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "artifact>document": {
@@ -666,9 +664,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "artifact>home": {
@@ -701,9 +697,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "artifact>object": {
@@ -743,9 +737,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "artifact>parked": {
@@ -781,9 +773,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "artifact>tag": {
@@ -1115,9 +1105,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<board>"
-        ]
+        "sidebarSelected": []
       }
     },
     "board>home": {
@@ -1150,9 +1138,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<board>"
-        ]
+        "sidebarSelected": []
       }
     },
     "board>object": {
@@ -1753,8 +1739,7 @@
           ]
         },
         "sidebarSelected": [
-          "art-heron",
-          "doc-marsh"
+          "art-heron"
         ]
       }
     },
@@ -1789,8 +1774,7 @@
           ]
         },
         "sidebarSelected": [
-          "<board>",
-          "doc-marsh"
+          "<board>"
         ]
       }
     },
@@ -1917,8 +1901,7 @@
           ]
         },
         "sidebarSelected": [
-          "art-heron",
-          "doc-marsh"
+          "art-heron"
         ]
       }
     },
@@ -1947,9 +1930,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "doc-marsh"
-        ]
+        "sidebarSelected": []
       }
     },
     "document>home": {
@@ -1982,9 +1963,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "doc-marsh"
-        ]
+        "sidebarSelected": []
       }
     },
     "document>object": {
@@ -2013,9 +1992,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "doc-marsh"
-        ]
+        "sidebarSelected": []
       }
     },
     "document>parked": {
@@ -2078,7 +2055,6 @@
           ]
         },
         "sidebarSelected": [
-          "doc-marsh",
           "tag:tides"
         ]
       }
@@ -2112,8 +2088,7 @@
           ]
         },
         "sidebarSelected": [
-          "<workflow>",
-          "doc-marsh"
+          "<workflow>"
         ]
       }
     },
@@ -2148,7 +2123,6 @@
           ]
         },
         "sidebarSelected": [
-          "doc-marsh",
           "zot-TIDES001"
         ]
       }
@@ -2264,9 +2238,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "file>document": {
@@ -2372,9 +2344,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "file>home": {
@@ -2407,9 +2377,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "file>object": {
@@ -2438,9 +2406,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "file>parked": {
@@ -2465,9 +2431,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "art-heron"
-        ]
+        "sidebarSelected": []
       }
     },
     "file>tag": {
@@ -4304,9 +4268,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "tag:tides"
-        ]
+        "sidebarSelected": []
       }
     },
     "tag>document": {
@@ -4412,9 +4374,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "tag:tides"
-        ]
+        "sidebarSelected": []
       }
     },
     "tag>home": {
@@ -4447,9 +4407,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "tag:tides"
-        ]
+        "sidebarSelected": []
       }
     },
     "tag>object": {
@@ -4478,9 +4436,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "tag:tides"
-        ]
+        "sidebarSelected": []
       }
     },
     "tag>parked": {
@@ -4505,9 +4461,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "tag:tides"
-        ]
+        "sidebarSelected": []
       }
     },
     "tag>tag": {
@@ -4714,9 +4668,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<workflow>"
-        ]
+        "sidebarSelected": []
       }
     },
     "workflow>document": {
@@ -4822,9 +4774,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<workflow>"
-        ]
+        "sidebarSelected": []
       }
     },
     "workflow>home": {
@@ -4857,9 +4807,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<workflow>"
-        ]
+        "sidebarSelected": []
       }
     },
     "workflow>object": {
@@ -4888,9 +4836,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<workflow>"
-        ]
+        "sidebarSelected": []
       }
     },
     "workflow>parked": {
@@ -4915,9 +4861,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "<workflow>"
-        ]
+        "sidebarSelected": []
       }
     },
     "workflow>tag": {
@@ -5130,9 +5074,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "zot-TIDES001"
-        ]
+        "sidebarSelected": []
       }
     },
     "zotero>document": {
@@ -5250,9 +5192,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "zot-TIDES001"
-        ]
+        "sidebarSelected": []
       }
     },
     "zotero>home": {
@@ -5285,9 +5225,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "zot-TIDES001"
-        ]
+        "sidebarSelected": []
       }
     },
     "zotero>object": {
@@ -5322,9 +5260,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "zot-TIDES001"
-        ]
+        "sidebarSelected": []
       }
     },
     "zotero>parked": {
@@ -5355,9 +5291,7 @@
             "chat"
           ]
         },
-        "sidebarSelected": [
-          "zot-TIDES001"
-        ]
+        "sidebarSelected": []
       }
     },
     "zotero>tag": {

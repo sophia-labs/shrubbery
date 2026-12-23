@@ -15,8 +15,8 @@
  *   CENTRE_ARRIVALS_PORT=5463 · WORKERS=3 (pages at once)
  *
  * Every pair is performed two ways, against one record: `control`, by the control or event a person's gesture reaches, and
- * `service`, by `navigation.open` (nucleus/shell-navigation.ts). The way through the service leaves out the sidebar's own
- * marks: a click marks its row in the tree itself, and nothing was clicked.
+ * `service`, by `navigation.open` (nucleus/shell-navigation.ts). The sidebar's marks are the same either way: they are of
+ * what is open, not of what was clicked.
  *
  * Exit 1 on any difference from the record, when an arrival performed alone does not take, or when a channel and the
  * screen disagree.
@@ -464,12 +464,10 @@ async function main(): Promise<void> {
     let next = 0
     await Promise.all(Array.from({ length: workers }, async () => { while (next < items.length) await work(items[next++]!) }))
   }
-  /** What the two ways share: everything but how it was performed, and the marks a click leaves in the tree. */
-  const withoutMarks = (value: unknown): unknown => {
-    const { via: _, screen, ...rest } = value as { via?: string; screen?: Snapshot }
-    if (!screen) return rest
-    const { sidebarSelected: __, ...seen } = screen
-    return { ...rest, screen: seen }
+  /** What the two ways share: everything but how it was performed. */
+  const withoutVia = (value: unknown): unknown => {
+    const { via: _, ...rest } = value as { via?: string }
+    return rest
   }
   if (ways.includes('control')) await pooled(names.filter(name => wanted(name) || names.some(b => wanted(name, b))), async name => {
     const result = await run([name], null)
@@ -492,8 +490,8 @@ async function main(): Promise<void> {
   let byService = 0
   if (ways.includes('service')) await pooled(wantedPairs, async ([first, second]) => {
     const key = `${first}>${second}`
-    const result = withoutMarks(stable(await run([first, second], null, 'service'), seeded))
-    const expected = withoutMarks(record ? record.pairs[key] : pairs[key])
+    const result = withoutVia(stable(await run([first, second], null, 'service'), seeded))
+    const expected = withoutVia(record ? record.pairs[key] : pairs[key])
     if (JSON.stringify(result) !== JSON.stringify(expected)) {
       differing.push(`${key} by service`)
       console.log(`DIFF pairs ${key} by service\n  record: ${JSON.stringify(expected)}\n  now:    ${JSON.stringify(result)}`)

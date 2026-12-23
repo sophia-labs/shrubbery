@@ -596,6 +596,7 @@ export function sidebarFolderMoveExcludeIds(entries: readonly GraphIndexEntry[],
 /**
  * One tree (docs/plans/2026-10-08-one-tree): a folder holds anything. Every folder, whatever `section` it was born in, is
  * placed once; documents and files sit in the folder their parent id names. No reader depends on a folder's section.
+ * The active ids open the folders that hold them. No row says it is the open one: the panel is told that at each render.
  */
 export function sidebarOneTree(
   docs: readonly SidebarDocument[],
@@ -630,14 +631,14 @@ export function sidebarOneTree(
       id: doc.id, label: doc.label || 'Untitled', kind: 'document', icon: documentIcon(doc), parentId: doc.parentId,
       section: 'documents', order: doc.order, documentKind: doc.documentKind ?? null,
       ...(doc.createdAt === undefined ? {} : { createdAt: doc.createdAt }),
-      active: activeId === doc.id, selected: activeId === doc.id, textReadOnly: doc.readOnly, sourceFile: doc.sourceFile, children: [],
+      textReadOnly: doc.readOnly, sourceFile: doc.sourceFile, children: [],
     })
   }
   for (const artifact of artifacts) {
     if (artifact.ingestedDocumentId) continue
     pushChild(artifact.parentId, {
       id: artifact.id, label: artifact.label || artifact.id, kind: 'artifact', icon: 'diamond', parentId: artifact.parentId,
-      section: 'artifacts', order: artifact.order, active: activeArtifactId === artifact.id, selected: activeArtifactId === artifact.id,
+      section: 'artifacts', order: artifact.order,
       badge: artifactBadge(artifact), mimeType: artifact.mimeType, fileType: artifact.fileType ?? null, status: artifact.status,
       ingestedDocumentId: artifact.ingestedDocumentId ?? null, children: [],
     })
@@ -647,12 +648,12 @@ export function sidebarOneTree(
     return sortTreeNodes(nodes).map((node): SidebarNode => {
       if (node.kind === 'document') {
         return { id: node.id, label: node.label, kind: 'document', icon: node.icon, parentId: node.parentId, section: node.section,
-          order: node.order, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }), active: node.active,
-          selected: node.selected, textReadOnly: node.textReadOnly, sourceFile: node.sourceFile, documentKind: node.documentKind ?? null }
+          order: node.order, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }),
+          textReadOnly: node.textReadOnly, sourceFile: node.sourceFile, documentKind: node.documentKind ?? null }
       }
       if (node.kind === 'artifact') {
         return { id: node.id, label: node.label, kind: 'artifact', icon: node.icon, parentId: node.parentId, section: node.section,
-          order: node.order, active: node.active, selected: node.selected, badge: node.badge, mimeType: node.mimeType,
+          order: node.order, badge: node.badge, mimeType: node.mimeType,
           fileType: node.fileType, status: node.status, ingestedDocumentId: node.ingestedDocumentId }
       }
       const children = finalize([...node.children])
@@ -731,7 +732,7 @@ export async function loadSidebarTags(rest: SidebarDocumentRest, graphId: string
   return sidebarTagsFromRows(result.rows ?? [])
 }
 
-/** Build the sections from rows already read: moves the active highlight with no query. */
+/** Build the sections from rows already read, with no query: opens the folders the active document sits in. */
 export function sidebarSectionsFromRows(
   rows: SidebarRows,
   activeId: string | null,

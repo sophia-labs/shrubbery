@@ -57,6 +57,8 @@ const SUITES = [
   // The tree is the cell's workspace: writes made elsewhere show without a reload, on a graph past source_pull's
   // capacity too, and a reload never draws an older tree after a newer one (Sophia.app, `drama`, 2026-12-09).
   { name: 'sidebar-truth', filter: '@shrubbery/organism', script: 'test:sidebar-truth', engines: ['chromium', 'webkit'] },
+  // The row marked as open is what is open, however it was opened; rows selected on purpose stay selected.
+  { name: 'sidebar-marks', filter: '@shrubbery/organism', script: 'test:sidebar-marks-gardend', engines: ['chromium', 'webkit'] },
   // What an id is, what it is called and where it sits, known with the sidebar closed and on a page that has none.
   { name: 'graph-index', filter: '@shrubbery/organism', script: 'test:graph-index-gardend', engines: ['chromium', 'webkit'] },
   // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.

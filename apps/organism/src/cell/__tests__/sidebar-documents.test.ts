@@ -221,8 +221,6 @@ describe('sidebar document projection', () => {
     expect(root?.children?.[0]).toMatchObject({ id: 'folder-child', kind: 'folder', expanded: true })
     expect(root?.children?.[0].children?.[0]).toMatchObject({
       id: 'doc-a',
-      active: true,
-      selected: true,
       textReadOnly: true,
       icon: 'book-open',
       sourceFile: { originalFilename: 'a.pdf' },
@@ -404,8 +402,6 @@ describe('sidebar document projection', () => {
     expect(sections[0].nodes?.[0].children?.[0]).toMatchObject({
       id: 'doc-a',
       label: 'A',
-      active: true,
-      selected: true,
     })
     expect(sections[0].nodes?.find((node) => node.id === 'artifact-a')).toMatchObject({
       id: 'artifact-a',
@@ -444,16 +440,22 @@ describe('sidebar document projection', () => {
     const second = sidebarSectionsFromRows(rows, 'doc-b')
     expect(queries, 'building a tree is not a read').toBe(4)
     const flat = (sections: ReturnType<typeof sidebarSectionsFromRows>) => {
-      const out: Array<{ id: string; active?: boolean }> = []
-      const visit = (nodes: ReadonlyArray<{ id: string; active?: boolean; children?: readonly any[] }>): void => {
-        for (const node of nodes) { out.push({ id: node.id, active: node.active }); visit(node.children ?? []) }
+      const out: Array<{ id: string; expanded?: boolean }> = []
+      const visit = (nodes: ReadonlyArray<{ id: string; expanded?: boolean; children?: readonly any[] }>): void => {
+        for (const node of nodes) {
+          // A row that said so would go on saying it after another document was opened.
+          expect(node).not.toHaveProperty('active')
+          expect(node).not.toHaveProperty('selected')
+          out.push({ id: node.id, expanded: node.expanded })
+          visit(node.children ?? [])
+        }
       }
       visit(sections[0]!.nodes ?? [])
       return out
     }
-    expect(flat(first).filter(n => n.active).map(n => n.id)).toEqual(['doc-a'])
-    expect(flat(second).filter(n => n.active).map(n => n.id)).toEqual(['doc-b'])
-    // Same tree either way: only the highlight (and the expanded path to it) differs.
+    expect(flat(first).find(n => n.id === 'folder-a')?.expanded).toBe(true)
+    expect(flat(second).find(n => n.id === 'folder-a')?.expanded).toBe(false)
+    // Same tree either way: only the opened path to the active document differs.
     expect(flat(first).map(n => n.id).sort()).toEqual(flat(second).map(n => n.id).sort())
   })
 })
