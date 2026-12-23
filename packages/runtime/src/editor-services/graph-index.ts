@@ -140,17 +140,3 @@ export function createGraphIndexes(): GraphIndexes {
     clear: (graphId) => held.get(graphId)?.set(null),
   }
 }
-
-/** True once the index is ready; false if that takes longer than `timeoutMs`. */
-export function graphIndexReady(index: GraphIndex, timeoutMs: number): Promise<boolean> {
-  if (index.ready) return Promise.resolve(true)
-  return new Promise((resolve) => {
-    const settle = (ready: boolean): void => {
-      clearTimeout(timer)
-      stop()
-      resolve(ready)
-    }
-    const timer = setTimeout(() => settle(false), timeoutMs)
-    const stop = index.subscribe(() => { if (index.ready) settle(true) })
-  })
-}

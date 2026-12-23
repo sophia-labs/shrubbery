@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGraphIndexes, graphIndexReady, type GraphDocumentEntry, type GraphFolderEntry } from '../graph-index.js'
+import { createGraphIndexes, type GraphDocumentEntry, type GraphFolderEntry } from '../graph-index.js'
 
 const folder: GraphFolderEntry = { id: 'f', title: 'Marsh', kind: 'folder', parentId: null, order: 1, section: 'documents' }
 const board: GraphDocumentEntry = { id: 'b', title: 'Transects', kind: 'document', documentKind: 'whiteboard', parentId: 'f', order: 2, textReadOnly: false, sourceFile: null }
@@ -49,13 +49,9 @@ describe('the graph index', () => {
     expect(index.entry('f')).toEqual(folder)
   })
 
-  it('can be waited for, but not for ever', async () => {
+  it('gives an id that comes twice the first of its entries', () => {
     const indexes = createGraphIndexes()
-    const index = indexes.index('g')
-    expect(await graphIndexReady(index, 5)).toBe(false)
-    const waiting = graphIndexReady(index, 5_000)
-    indexes.publish('g', [])
-    expect(await waiting).toBe(true)
-    expect(await graphIndexReady(index, 0)).toBe(true)
+    indexes.publish('g', [folder, board, { ...board, title: 'Another', parentId: null }])
+    expect(indexes.index('g').entry('b')).toEqual(board)
   })
 })

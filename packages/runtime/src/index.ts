@@ -422,7 +422,6 @@ export {
   type GraphIndexLease,
   type GraphIndexService,
   createGraphIndexes,
-  graphIndexReady,
   type NavigationService,
   type OpenDocumentDetail,
   type OpenZoteroSourceDetail,

@@ -33,7 +33,6 @@ export {
   type GraphIndexLease,
   type GraphIndexService,
   createGraphIndexes,
-  graphIndexReady,
 } from './graph-index.js'
 
 export {
