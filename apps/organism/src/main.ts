@@ -131,7 +131,6 @@ import {
   type SalienceRenewRequestDetail,
   OPEN_DOCUMENT_EVENT,
   rdfLoadArgs,
-  WIRE_CONTEXT_REQUEST_EVENT,
   WIRE_HIGHLIGHT_BLOCK_EVENT,
   WIRE_PIN_BLOCK_REQUEST_EVENT,
   WIRE_PIN_DOCUMENT_REQUEST_EVENT,
@@ -150,8 +149,6 @@ import {
   WIRE_PINNED_WIRE_MOVE_EVENT,
   WIRE_PINNED_WIRE_OPEN_EVENT,
   WIRE_PINNED_WIRE_UPDATE_REQUEST_EVENT,
-  WIRE_REFRESH_ALL_REQUEST_EVENT,
-  WIRE_REFRESH_REQUEST_EVENT,
   type ShEditorHost,
   type CenterPaneCloseIntentDetail,
   type CenterPaneEditorHostOptions,
@@ -243,9 +240,6 @@ import {
   type ZoteroSourcePromoteAnnotationDetail,
   type WireContextBlock,
   type WireContextData,
-  type WireContextRequestDetail,
-  type WireContextState,
-  type WireDeleteRequestDetail,
   type WirePinBlockRequestDetail,
   type WirePinDocumentRequestDetail,
   type WirePinWireRequestDetail,
@@ -265,7 +259,6 @@ import {
   type WirePinnedWireMoveDetail,
   type WirePinnedWireOpenDetail,
   type WirePinnedWireUpdateRequestDetail,
-  type WireRefreshRequestDetail,
   type WireBundle,
   type SalienceBundle,
   makeScopedSalienceBundleLoader,
@@ -4126,12 +4119,10 @@ function resetOpenDocument(): void {
   currentBlockFocusRequest = null
   currentHoveredCommentId = null
   dropWires()
-  currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   currentDailyNotePopover = null
   writeZoomBlockIdToUrl(null)
@@ -5262,13 +5253,11 @@ function closeOpenDocumentSurface(documentId: string): void {
   currentHoveredCommentId = null
   setInspectorSelection(null)
   dropWires()
-  currentWireContexts = new Map()
   clearDocHistoryState()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   currentDailyNotePopover = null
   clearTagLensState()
@@ -8489,17 +8478,14 @@ let currentWireBundle: WireBundle | null = null
 let currentBacklinks: { readonly graphId: string; readonly documentId: string; readonly rows: readonly WbBacklink[] } | null = null
 let latestBacklinksRequest = 0
 let currentSalienceBundle: SalienceBundle | null = null
-let currentWireContexts = new Map<string, WireContextState>()
 let currentWireRadialContexts = new Map<string, WireRadialContextState>()
 let currentPinnedWireBlockContexts = new Map<string, PinnedWireBlockContextState>()
 let currentPinnedWireNodeContexts = new Map<string, PinnedWireBlockContextState>()
 let latestSalienceBundleRequest = 0
 let latestSalienceRatingRequest = 0
-let latestWireContextRequest = 0
 let latestWireRadialContextRequest = 0
 let latestPinnedWireBlockContextRequest = 0
 let latestPinnedWireNodeContextRequest = 0
-const wireContextRequestIds = new Map<string, number>()
 const wireRadialContextRequestIds = new Map<string, number>()
 const pinnedWireBlockContextRequestIds = new Map<string, number>()
 const pinnedWireNodeContextRequestIds = new Map<string, number>()
@@ -8794,19 +8780,6 @@ async function refreshSalienceBundle(): Promise<void> {
     currentSalienceBundle = null
     report({ what: "Couldn't read the importance ratings.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: e, log: 'salience bundle read error' })
   }
-}
-
-function setWireContextState(wireId: string, state: WireContextState): void {
-  currentWireContexts = new Map(currentWireContexts)
-  currentWireContexts.set(wireId, state)
-  rerenderCurrentSource()
-}
-
-function clearWireContextState(wireId: string): void {
-  if (!currentWireContexts.has(wireId)) return
-  currentWireContexts = new Map(currentWireContexts)
-  currentWireContexts.delete(wireId)
-  rerenderCurrentSource()
 }
 
 function setWireRadialContextState(nodeId: string, state: WireRadialContextState): void {
@@ -9328,43 +9301,6 @@ async function refreshPinnedWireBlock(detail: WirePinnedBlockRefreshDetail | und
   }
 }
 
-async function loadWireContextFromPanel(detail: WireContextRequestDetail | undefined): Promise<void> {
-  if (!detail) return
-  const wireId = detail.wireId.trim()
-  if (!wireId) return
-  if (!store) {
-    setWireContextState(wireId, { status: 'error', get message() { return msg('Open a cell document to load context') } })
-    return
-  }
-
-  const requestId = ++latestWireContextRequest
-  wireContextRequestIds.set(wireId, requestId)
-  setWireContextState(wireId, { status: 'loading' })
-
-  const graphId = encodeURIComponent(detail.graphId)
-  const documentId = encodeURIComponent(detail.documentId)
-  const blockParam = detail.blockId ? `?block_id=${encodeURIComponent(detail.blockId)}` : ''
-  try {
-    const response = await fetch(
-      graphCellUrl(store.contract, detail.graphId, `/documents/${graphId}/${documentId}/block-context${blockParam}`),
-      { headers: cellRequestHeaders(store.contract) },
-    )
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const json = await response.json()
-    if (wireContextRequestIds.get(wireId) !== requestId) return
-    setWireContextState(wireId, {
-      status: 'ready',
-      data: normalizeWireContextEnvelope(json, detail.title),
-    })
-  } catch (e) {
-    if (wireContextRequestIds.get(wireId) !== requestId) return
-    setWireContextState(wireId, {
-      status: 'error',
-      message: e instanceof Error ? e.message : String(e),
-    })
-  }
-}
-
 async function loadWireRadialContext(detail: WireRadialContextRequestDetail | undefined): Promise<void> {
   if (!detail) return
   const nodeId = detail.nodeId.trim()
@@ -9403,88 +9339,6 @@ async function loadWireRadialContext(detail: WireRadialContextRequestDetail | un
       status: 'error',
       message: e instanceof Error ? e.message : String(e),
     })
-  }
-}
-
-async function refreshWireSnapshot(wireId: string): Promise<void> {
-  if (!store) throw new Error('No open cell store')
-  const graphId = currentGraphId
-  const response = await fetch(
-    graphCellUrl(
-      store.contract,
-      graphId,
-      `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`,
-    ),
-    { method: 'POST', headers: cellRequestHeaders(store.contract) },
-  )
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-}
-
-async function refreshWireFromPanel(detail: WireRefreshRequestDetail | undefined): Promise<void> {
-  const wireId = detail?.wireId?.trim()
-  if (!wireId) return
-  if (!store) {
-    report({ what: "Couldn't refresh that wire.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: `wire refresh ignored: no open cell store for ${wireId}` })
-    return
-  }
-  try {
-    await refreshWireSnapshot(wireId)
-    clearWireContextState(wireId)
-    await refreshWireBundle()
-  } catch (e) {
-    report({ what: "Couldn't refresh that wire.", work: 'not-known', next: "Try again.", error: e, log: 'wire refresh error' })
-  }
-}
-
-async function refreshAllWiresFromPanel(): Promise<void> {
-  if (!store) {
-    report({ what: "Couldn't refresh the wires.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'wire refresh ignored: no open cell store' })
-    return
-  }
-  const wires = [
-    ...(currentWireBundle?.outgoingWires ?? []),
-    ...(currentWireBundle?.incomingWires ?? []),
-  ]
-  const wireIds = Array.from(new Set(wires.map((wire) => wire.id).filter(Boolean)))
-  try {
-    for (const wireId of wireIds) {
-      await refreshWireSnapshot(wireId)
-    }
-    currentWireContexts = new Map()
-    currentWireRadialContexts = new Map()
-    wireContextRequestIds.clear()
-    wireRadialContextRequestIds.clear()
-    await refreshWireBundle()
-  } catch (e) {
-    report({ what: "Couldn't refresh all the wires.", work: 'not-known', next: "Try again.", error: e, log: 'wire refresh-all error' })
-  }
-}
-
-async function deleteWireFromPanel(detail: WireDeleteRequestDetail | undefined): Promise<void> {
-  const wireId = detail?.wireId
-  if (!wireId) return
-  if (!editorClaim) {
-    // A board has no editor claim; its wires are deleted through the cell's wire contract all the same.
-    const board = openBoardForPanels()
-    if (board && store) {
-      try {
-        await store.contract.wire.delete(board.graphId, wireId)
-        clearWireContextState(wireId)
-        document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
-      } catch (e) {
-        report({ what: "Couldn't delete that wire.", work: 'not-known', next: "Check the wires list before you try again.", error: e, log: 'wire delete error' })
-      }
-      return
-    }
-    report({ what: "Couldn't delete that wire.", work: NOTHING_CHANGED, next: "Open the wire's document, then try again.", error: `wire delete ignored: no open editor claim for ${wireId}` })
-    return
-  }
-  try {
-    await editorClaim.services.wire.delete(wireId)
-    clearWireContextState(wireId)
-    document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
-  } catch (e) {
-    report({ what: "Couldn't delete that wire.", work: 'not-known', next: "Check the wires list before you try again.", error: e, log: 'wire delete error' })
   }
 }
 
@@ -10930,24 +10784,12 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(!claim && panelBoard
       ? {
           editorWireBundle: currentWireBundle,
-          wirePanelContexts: currentWireContexts,
-          wirePanelLocalContext: {
-            graphId: panelBoard.graphId,
-            documentId: panelBoard.documentId,
-            title: graphEntry(panelBoard.documentId)?.title ?? 'Whiteboard',
-          },
         }
       : {}),
     ...(claim
       ? {
           editorWireBundle: currentWireBundle,
           editorSalienceBundle: currentSalienceBundle,
-          wirePanelContexts: currentWireContexts,
-          wirePanelLocalContext: {
-            graphId: claim.graphId,
-            documentId: claim.documentId,
-            title: centerPaneById(claim.paneId)?.current.title ?? claim.documentId,
-          },
         }
       : {}),
     ...(chat
@@ -12109,7 +11951,6 @@ function startCellMode(): void {
     teardownCommentsSource()
     setInspectorSelection(null)
     dropWires()
-    currentWireContexts = new Map()
     currentWireRadialContexts = new Map()
     currentSourceMirror = null
     currentLocalCopyAnswers = false
@@ -12136,7 +11977,6 @@ function startCellMode(): void {
     clearDocHistoryState()
     companions = { ...companions, centre: undefined }
     clearGraphNodeHistory()
-    wireContextRequestIds.clear()
     wireRadialContextRequestIds.clear()
     pinnedWireBlockContextRequestIds.clear()
     pinnedWireNodeContextRequestIds.clear()
@@ -12350,12 +12190,10 @@ function activateDocumentSurface(
   setInspectorSelection(activeDocumentSelection(currentGraphId, docId))
   currentBlockFocusRequest = focusRequest
   dropWires()
-  currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   if (previousDocId && previousDocId !== docId) {
     currentZoomBlockId = null
@@ -12933,7 +12771,6 @@ function stopCellMode(): void {
   currentPinnedWireBlockContexts = new Map()
   currentPinnedWireNodeContexts = new Map()
   dropWires()
-  currentWireContexts = new Map()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
   latestSalienceBundleRequest++
@@ -12951,7 +12788,6 @@ function stopCellMode(): void {
   clearTagLensState()
   clearZoteroSourceState()
   clearArtifactSurfaceState()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   pinnedWireBlockContextRequestIds.clear()
   pinnedWireNodeContextRequestIds.clear()
@@ -13233,20 +13069,12 @@ document.addEventListener('mn-wire-deleted', () => {
   void refreshWireBundle()
 })
 
-hostEl.addEventListener('mn-wire-delete-request', ((event: CustomEvent<WireDeleteRequestDetail>) => {
-  void deleteWireFromPanel(event.detail)
-}) as EventListener)
-
 hostEl.addEventListener(SALIENCE_RATE_REQUEST_EVENT, ((event: CustomEvent<SalienceRateRequestDetail>) => {
   void rateSalienceBlock(event.detail)
 }) as EventListener)
 
 hostEl.addEventListener(SALIENCE_RENEW_REQUEST_EVENT, ((event: CustomEvent<SalienceRenewRequestDetail>) => {
   void renewSalienceBlock(event.detail)
-}) as EventListener)
-
-hostEl.addEventListener(WIRE_CONTEXT_REQUEST_EVENT, ((event: CustomEvent<WireContextRequestDetail>) => {
-  void loadWireContextFromPanel(event.detail)
 }) as EventListener)
 
 hostEl.addEventListener(WIRE_RADIAL_CONTEXT_REQUEST_EVENT, ((event: CustomEvent<WireRadialContextRequestDetail>) => {
@@ -13319,14 +13147,6 @@ hostEl.addEventListener(WIRE_PINNED_WIRE_UPDATE_REQUEST_EVENT, ((event: CustomEv
   keepTransientPinnedWire(event.detail?.id)
   void updatePinnedWireNode(event.detail)
 }) as EventListener)
-
-hostEl.addEventListener(WIRE_REFRESH_REQUEST_EVENT, ((event: CustomEvent<WireRefreshRequestDetail>) => {
-  void refreshWireFromPanel(event.detail)
-}) as EventListener)
-
-hostEl.addEventListener(WIRE_REFRESH_ALL_REQUEST_EVENT, () => {
-  void refreshAllWiresFromPanel()
-})
 
 // Live re-render as the user edits the triples (only in textarea modes).
 let editTimer: ReturnType<typeof setTimeout> | null = null
