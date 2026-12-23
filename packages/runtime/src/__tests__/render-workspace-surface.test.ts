@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CommandRegistryImpl, createContextChannels, createShellNavigation, GARDEN_DEFAULT } from '@shrubbery/nucleus'
+import { CommandRegistryImpl, createContextChannels, createShellNavigation, GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { createCenterPanesState, focusCenterPane, projectCenterPanes } from '../center-panes-model.js'
 import {
@@ -40,6 +40,35 @@ function centerOptions(
 }
 
 describe('renderWorkspace Surface production path', () => {
+  it('docks one companion in a layout with two regions of its role', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const { 'region-center': centre, 'region-right-rail': right } = GARDEN_DEFAULT.regions
+    const second = (region: typeof centre, id: string, childRegion: string | null): typeof centre =>
+      ({ ...region, id, childRegion, surfaceMode: 'configured', renderedByComponent: 'mn-card', docksPanel: [] })
+    const config: WorkspaceConfig = {
+      ...GARDEN_DEFAULT,
+      regions: {
+        ...GARDEN_DEFAULT.regions,
+        'region-center': { ...centre, childRegion: 'region-center-2' },
+        'region-center-2': { ...second(centre, 'region-center-2', 'region-right-rail'), surfaceRole: 'center' },
+        'region-right-rail': { ...right, childRegion: 'region-right-2' },
+        'region-right-2': { ...second(right, 'region-right-2', null), surfaceRole: 'right' },
+      },
+    }
+    const following: ViewDescriptor = { schemaVersion: 1, faceId: 'doc.history', resource: { kind: 'channel', channel: 'active-document' } }
+    renderWorkspace(config, {
+      container, surface: true, centerPanes: centerOptions(50), chrome: { rightPanel: 'comments' },
+      companions: { centre: following, right: following },
+      shell: { context: createContextChannels(), navigation: createShellNavigation({}), commands: new CommandRegistryImpl() },
+    })
+    await workspaceSurfaceReady(container)
+    for (const id of ['center-primary', 'workspace-region:region-center-2', 'workspace-panel:right', 'workspace-region:region-right-2', 'companion:centre', 'companion:right']) {
+      expect(container.querySelectorAll(`[data-layout-node-id="${id}"]`), id).toHaveLength(1)
+    }
+    container.remove()
+  })
+
   it('docks a companion beside each pane without replacing a leaf of either', async () => {
     const container = document.createElement('div')
     document.body.append(container)

@@ -4832,10 +4832,13 @@ function assembleWorkspaceSurface(
    * leaf ids, so the interpreter keeps every view in it (LAY-007): the editor
    * and the live chat are moved, never remounted.
    */
+  const docked = new Set<CompanionSlot>()
   const withCompanion = (slot: CompanionSlot, paneId: string): string => {
     const companions = opts.companions
     const descriptor = companions?.[slot]
-    if (!companions || !descriptor) return paneId
+    // A layout may have several regions of one role. The first has the companion: there is one of it.
+    if (!companions || !descriptor || docked.has(slot)) return paneId
+    docked.add(slot)
     const leafId = companionLeafId(slot)
     const share = Math.min(9000, Math.max(1000, companions.shares?.[slot] ?? 5000))
     const headId = addLeaf(`${leafId}:head`, SURFACE_FACE.companionHead, surfaceResource(leafId), {
