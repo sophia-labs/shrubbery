@@ -14,7 +14,7 @@ import {
   sidebarFolderFromRow,
   sidebarFolderListSparql,
   sidebarSectionsFromDocuments,
-  sidebarTagFromRow,
+  sidebarTagsFromRows,
   tagListSparql,
   type SidebarDocumentRest,
 } from '../sidebar-documents.js'
@@ -156,15 +156,16 @@ describe('sidebar document projection', () => {
     })
   })
 
-  it('parses workspace projection tag aggregate rows', () => {
+  it('counts the distinct blocks carrying each stored tag name', () => {
+    const block = (id: string) => `<urn:mnemosyne:local:document:doc-a#block-${id}>`
     expect(
-      sidebarTagFromRow({
-        tag: '"Pragma"',
-        count: '"3"^^<http://www.w3.org/2001/XMLSchema#integer>',
-      }),
-    ).toEqual({ name: 'pragma', count: 3 })
-
-    expect(sidebarTagFromRow({ tag: '"bad tag"', count: '"1"' })).toBeNull()
+      sidebarTagsFromRows([
+        { block: block('1'), tags: '"[\\"Pragma\\",\\"tides\\"]"' },
+        { block: block('1'), tags: '"[\\"pragma\\"]"' },
+        { block: block('2'), tags: '"[\\"pragma\\",\\"bad tag\\"]"' },
+        { block: block('3'), tags: '"pragma"' },
+      ]),
+    ).toEqual([{ name: 'pragma', count: 2 }, { name: 'tides', count: 1 }])
   })
 
   it('projects folders, documents, and tags to controlled sidebar sections', () => {
@@ -352,12 +353,10 @@ describe('sidebar document projection', () => {
         calls.push({ graphId, sparql })
         if (sparql === tagListSparql('graph-a')) {
           return {
-            rows: [
-              {
-                tag: '"pragma"',
-                count: '"2"^^<http://www.w3.org/2001/XMLSchema#integer>',
-              },
-            ],
+            rows: ['1', '2'].map((id) => ({
+              block: `<urn:mnemosyne:local:document:doc-a#block-${id}>`,
+              tags: '"[\\"pragma\\"]"',
+            })),
           }
         }
         if (sparql === sidebarArtifactListSparql('graph-a')) {

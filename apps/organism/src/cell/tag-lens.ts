@@ -1,13 +1,20 @@
 /**
  * Tag-lens projection for the Organism shell.
  *
- * This is the shell-side half of the read-only `mn-tag-view` port. It reads a
- * GRAPH-scoped `doc:hasTag` projection from the live cell and shapes rows into
+ * This is the shell-side half of the read-only `mn-tag-view` port. It reads the
+ * blocks carrying one tag (`doc:data-tags`, in each document's projection graph)
+ * from the live cell and shapes rows into
  * the structural block model that runtime forwards to the backend-free
  * component. UI packages do not import this file.
  */
 
-import { workspaceProjectionGraphIri, type TagLensBlock } from '@shrubbery/runtime'
+import {
+  escapeLiteral,
+  normalizeStoredTagName,
+  tagNamesFromTerm,
+  workspaceProjectionGraphIri,
+  type TagLensBlock,
+} from '@shrubbery/runtime'
 
 interface QueryResult {
   readonly rows?: ReadonlyArray<Record<string, string>>
@@ -15,16 +22,6 @@ interface QueryResult {
 
 export interface TagLensRest {
   query(graphId: string, sparql: string): Promise<unknown>
-}
-
-function escapeSparqlLiteral(value: string): string {
-  const escaped = value
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')
-  return `"${escaped}"`
 }
 
 function iriValue(term: string): string {
@@ -93,32 +90,45 @@ function typeName(term: string | undefined): string | null {
 
 export function tagLensBlocksSparql(graphId: string, tagName: string): string {
   const ws = workspaceProjectionGraphIri(graphId)
-  const tag = escapeSparqlLiteral(tagName)
+  // The name as the stored JSON spells it, quotes included, so `tide` does not match `tides`.
+  const quoted = escapeLiteral(JSON.stringify(tagName.trim().replace(/^#/, '').toLowerCase()))
   return [
     'PREFIX doc: <http://mnemosyne.dev/doc#>',
     'PREFIX dcterms: <http://purl.org/dc/terms/>',
-    'SELECT DISTINCT ?block ?docUri ?blockId ?docTitle ?docUpdated ?text ?type ?order ?siblingOrder',
-    `WHERE { GRAPH <${ws}> {`,
-    `  ?block doc:hasTag ${tag} .`,
+    'SELECT DISTINCT ?block ?docUri ?tags ?blockId ?docTitle ?docUpdated ?text ?type ?order ?siblingOrder',
+    'WHERE {',
+    '  GRAPH ?g {',
+    '    ?block doc:data-tags ?tags .',
+    `    FILTER(CONTAINS(LCASE(STR(?tags)), ${quoted}))`,
+    '    OPTIONAL { ?block doc:blockId ?flatBlockId . }',
+    '    OPTIONAL { ?block doc:nodeId ?nodeBlockId . }',
+    '    OPTIONAL { ?block doc:textContent ?text . }',
+    '    OPTIONAL { ?block doc:blockType ?blockType . }',
+    '    OPTIONAL { ?block doc:type ?docType . }',
+    '    OPTIONAL { ?block doc:order ?order . }',
+    '    OPTIONAL { ?block doc:siblingOrder ?siblingOrder . }',
+    '  }',
     '  BIND(IRI(STRBEFORE(STR(?block), "#")) AS ?docUri)',
     '  BIND(STRAFTER(STR(?block), "#block-") AS ?fragmentBlockId)',
-    '  OPTIONAL { ?block doc:blockId ?flatBlockId . }',
-    '  OPTIONAL { ?block doc:nodeId ?nodeBlockId . }',
-    '  OPTIONAL { ?block doc:textContent ?text . }',
-    '  OPTIONAL { ?block doc:blockType ?blockType . }',
-    '  OPTIONAL { ?block doc:type ?docType . }',
-    '  OPTIONAL { ?block doc:order ?order . }',
-    '  OPTIONAL { ?block doc:siblingOrder ?siblingOrder . }',
-    '  ?docUri a doc:TipTapDocument .',
-    '  OPTIONAL { ?docUri dcterms:title ?dctitle . }',
-    '  OPTIONAL { ?docUri doc:title ?doctitle . }',
-    '  OPTIONAL { ?docUri doc:updatedAt ?docUpdated . }',
+    `  GRAPH <${ws}> {`,
+    '    ?docUri a doc:TipTapDocument .',
+    '    OPTIONAL { ?docUri dcterms:title ?dctitle . }',
+    '    OPTIONAL { ?docUri doc:title ?doctitle . }',
+    '    OPTIONAL { ?docUri doc:updatedAt ?docUpdated . }',
+    '  }',
     '  BIND(COALESCE(?flatBlockId, ?nodeBlockId, ?fragmentBlockId) AS ?blockId)',
     '  BIND(COALESCE(?blockType, ?docType) AS ?type)',
     '  BIND(COALESCE(?dctitle, ?doctitle, "Untitled") AS ?docTitle)',
-    '} }',
+    '}',
     'ORDER BY DESC(?docUpdated) ?docUri ?order ?siblingOrder ?blockId',
   ].join('\n')
+}
+
+/** gardend's `doc:updatedAt` is epoch milliseconds; the tag view prints what it is given. */
+function updatedLabel(term: string | undefined): string | null {
+  const text = termText(term)
+  if (!text || !/^\d+$/.test(text)) return text
+  return new Date(Number(text)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 export function tagLensBlockFromRow(row: Record<string, string>): TagLensBlock | null {
@@ -135,7 +145,7 @@ export function tagLensBlockFromRow(row: Record<string, string>): TagLensBlock |
     blockId,
     text,
     type: typeName(row.type),
-    updatedAt: termText(row.docUpdated),
+    updatedAt: updatedLabel(row.docUpdated),
   }
 }
 
@@ -144,10 +154,14 @@ export async function loadTagLensBlocks(
   graphId: string,
   tagName: string,
 ): Promise<TagLensBlock[]> {
-  const result = (await rest.query(graphId, tagLensBlocksSparql(graphId, tagName))) as QueryResult
+  const name = normalizeStoredTagName(tagName)
+  if (!name) return []
+  const result = (await rest.query(graphId, tagLensBlocksSparql(graphId, name))) as QueryResult
   const blocks: TagLensBlock[] = []
   const seen = new Set<string>()
   for (const row of result.rows ?? []) {
+    // The query's CONTAINS is only a prefilter: the parsed array has the last word.
+    if (!tagNamesFromTerm(row.tags).includes(name)) continue
     const block = tagLensBlockFromRow(row)
     if (!block || seen.has(block.id)) continue
     seen.add(block.id)

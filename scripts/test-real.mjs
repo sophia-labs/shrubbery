@@ -59,6 +59,8 @@ const SUITES = [
   { name: 'sidebar-truth', filter: '@shrubbery/organism', script: 'test:sidebar-truth', engines: ['chromium', 'webkit'] },
   // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.
   { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
+  // Tags are read from what gardend stores (no browser engine of its own: vitest against a spawned cell).
+  { name: 'tags', filter: '@shrubbery/organism', script: 'test:tags-gardend', engines: ['chromium'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [

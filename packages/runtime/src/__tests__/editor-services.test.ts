@@ -46,6 +46,7 @@ import {
   wikilinkBlockRowsToItems,
   filterWikiLinkBlocks,
   wikilinkBlocksInTreeOrder,
+  tagNamesFromTerm,
   tagSuggestionListSparql,
   tagSuggestionsFromRows,
   makeWireBundleService,
@@ -499,10 +500,10 @@ describe('TagSearchService — core tags plus GRAPH-scoped observed tags', () =>
     expect(queried).toBe(false)
   })
 
-  it('merges core and observed doc:hasTag values from the named projection graph', async () => {
+  it('merges core tags with the doc:data-tags of each document’s blocks', async () => {
     const store = seedWorkspaceStore(GRAPH_ID, [
-      { id: 'doc-architecture', title: 'Architecture', tags: ['Shrubbery', 'Pragma'] },
-      { id: 'doc-billing', title: 'Billing', tags: ['roadmap'] },
+      { id: 'doc-architecture', title: 'Architecture', blocks: [{ id: 'block-a', text: 'A', tags: ['Shrubbery', 'pragma'] }] },
+      { id: 'doc-billing', title: 'Billing', blocks: [{ id: 'block-b', text: 'B', tags: ['roadmap', 'shrubbery'] }] },
     ])
     const services = assembleEditorServices(
       makeOxigraphRestClient(store),
@@ -520,15 +521,24 @@ describe('TagSearchService — core tags plus GRAPH-scoped observed tags', () =>
 
   it('REGRESSION PROOF: the observed-tag query is GRAPH-scoped', () => {
     const store = seedWorkspaceStore(GRAPH_ID, [
-      { id: 'doc-architecture', title: 'Architecture', tags: ['shrubbery'] },
+      { id: 'doc-architecture', title: 'Architecture', blocks: [{ id: 'block-a', text: 'A', tags: ['shrubbery'] }] },
     ])
     const scoped = queryStore(store, tagSuggestionListSparql(GRAPH_ID))
     expect(tagSuggestionsFromRows(scoped.rows)).toEqual([{ name: 'shrubbery', isCore: false }])
 
     const noGraph = tagSuggestionListSparql(GRAPH_ID)
-      .replace(`GRAPH <${WS}> {`, '')
-      .replace(/}\s*}\s*ORDER BY/, '}\nORDER BY')
+      .replace('GRAPH ?g { ?block doc:data-tags ?tags . }', '?block doc:data-tags ?tags .')
+    expect(noGraph).not.toBe(tagSuggestionListSparql(GRAPH_ID))
     expect(queryStore(store, noGraph).rows).toEqual([])
+  })
+
+  it('reads only a JSON array of strings, keeping names that pass the tag rule', () => {
+    const term = (value: string) => JSON.stringify(value)
+    expect(tagNamesFromTerm(term('["Todo"," #tides ","todo","bad tag"]'))).toEqual(['todo', 'tides'])
+    for (const value of ['todo', '"todo"', '{"todo":1}', '["todo",1]', '[', '']) {
+      expect(tagNamesFromTerm(term(value))).toEqual([])
+    }
+    expect(tagNamesFromTerm(undefined)).toEqual([])
   })
 })
 

@@ -2,13 +2,19 @@
  * Sidebar document/tag projection for the Organism shell.
  *
  * Reads the same GRAPH-scoped workspace projection document list that wikilink
- * search uses, plus a small doc:hasTag aggregate for Garden's sidebar tag list,
+ * search uses, plus the tagged blocks (`doc:data-tags`) behind Garden's tag list,
  * then shapes both into the controlled `mn-sidebar-panel` data model. This
  * stays shell-side: components receive plain props, runtime stays a render host,
  * and no UI package reaches into a cell contract.
  */
 
-import { workspaceProjectionGraphIri, type SidebarNode, type SidebarSection } from '@shrubbery/runtime'
+import {
+  taggedBlockCounts,
+  taggedBlocksSparql,
+  workspaceProjectionGraphIri,
+  type SidebarNode,
+  type SidebarSection,
+} from '@shrubbery/runtime'
 
 interface QueryResult {
   readonly rows?: ReadonlyArray<Record<string, string>>
@@ -109,14 +115,6 @@ function unquoteLiteral(term: string): string {
   return out
 }
 
-function parseCount(term: string | undefined): number | undefined {
-  if (!term) return undefined
-  const match = /^"?(\d+)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
-  if (!match) return undefined
-  const count = Number.parseInt(match[1], 10)
-  return Number.isFinite(count) ? count : undefined
-}
-
 function parseOrder(term: string | undefined): number {
   if (!term) return 0
   const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
@@ -169,11 +167,6 @@ function sourceFileFromRow(row: Record<string, string>): SidebarDocumentSourceFi
     ...(fileType ? { fileType } : {}),
   }
   return Object.keys(sourceFile).length > 0 ? sourceFile : null
-}
-
-function normalizeTagName(term: string): string | null {
-  const name = unquoteLiteral(term).trim().replace(/^#/, '').toLowerCase()
-  return /^[a-z0-9_-]+$/.test(name) ? name : null
 }
 
 export function sidebarDocumentFromRow(row: Record<string, string>): SidebarDocument | null {
@@ -286,25 +279,12 @@ export function sidebarArtifactListSparql(graphId: string): string {
 }
 
 export function tagListSparql(graphId: string): string {
-  const ws = workspaceProjectionGraphIri(graphId)
-  return [
-    'PREFIX doc: <http://mnemosyne.dev/doc#>',
-    'SELECT ?tag (COUNT(DISTINCT ?subject) AS ?count)',
-    `WHERE { GRAPH <${ws}> {`,
-    '  ?subject doc:hasTag ?tag .',
-    '} }',
-    'GROUP BY ?tag',
-    'ORDER BY LCASE(STR(?tag))',
-  ].join('\n')
+  return taggedBlocksSparql(graphId)
 }
 
-export function sidebarTagFromRow(row: Record<string, string>): SidebarTag | null {
-  const name = row.tag ? normalizeTagName(row.tag) : null
-  if (!name) return null
-  return {
-    name,
-    count: parseCount(row.count),
-  }
+/** The used tags, each counted over the distinct blocks that carry it. */
+export function sidebarTagsFromRows(rows: ReadonlyArray<Record<string, string>>): SidebarTag[] {
+  return taggedBlockCounts(rows)
 }
 
 function sidebarSectionsFromTags(tags: readonly SidebarTag[]): SidebarSection {
@@ -782,23 +762,14 @@ export async function loadSidebarRows(rest: SidebarDocumentRest, graphId: string
     const artifact = sidebarArtifactFromRow(row)
     if (artifact) artifacts.push(artifact)
   }
-  const tags: SidebarTag[] = []
-  for (const row of tagResult.rows ?? []) {
-    const tag = sidebarTagFromRow(row)
-    if (tag) tags.push(tag)
-  }
+  const tags = sidebarTagsFromRows(tagResult.rows ?? [])
   return { docs, folders, artifacts, tags }
 }
 
 /** The tags and their counts alone: the one sidebar query left when the tree is read from the workspace itself. */
 export async function loadSidebarTags(rest: SidebarDocumentRest, graphId: string): Promise<SidebarTag[]> {
   const result = (await rest.query(graphId, tagListSparql(graphId))) as QueryResult
-  const tags: SidebarTag[] = []
-  for (const row of result.rows ?? []) {
-    const tag = sidebarTagFromRow(row)
-    if (tag) tags.push(tag)
-  }
-  return tags
+  return sidebarTagsFromRows(result.rows ?? [])
 }
 
 /** Build the sections from rows already read: moves the active highlight with no query. */

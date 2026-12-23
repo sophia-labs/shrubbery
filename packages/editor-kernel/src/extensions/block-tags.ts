@@ -6,9 +6,10 @@
  * on first user edit.
  *
  * The attribute is a JSON-encoded array of lowercase tag strings, e.g.
- * `data-tags='["decision","pragma"]'`. Tags are written by the MCP write
- * tools and the platform RDF materializer reads them as `doc:hasTag`
- * triples. Chip rendering + autocomplete is a separate extension.
+ * `data-tags='["decision","pragma"]'`. The MCP write tools and the tag-chip
+ * plugin write it, and gardend projects it verbatim: one `doc:data-tags`
+ * literal (the JSON string) on the block, in the document's projection graph.
+ * Chip rendering + autocomplete is a separate extension.
  */
 
 import { Extension } from '@tiptap/core'

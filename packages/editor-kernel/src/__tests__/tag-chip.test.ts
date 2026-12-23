@@ -186,5 +186,9 @@ describe('TagRecognition input rule', () => {
     expect(firstBlockAttrs(editor)['data-tags']).toBe('["decision"]')
     expect(firstBlockAttrs(editor)['data-tag-expirations']).toBeNull()
     expect(scheduled).toEqual([])
+    // The chip takes the whole marker, and the space that completed it stays typed.
+    typeText(editor, 'then')
+    expect(editor.state.doc.firstChild?.textContent).toBe('Note  then')
+    expect(editor.getHTML()).toMatch(/Note <span[^>]*>#decision<\/span> then/)
   })
 })

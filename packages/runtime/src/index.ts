@@ -402,6 +402,11 @@ export {
 // shell can do: assembleEditorServices(contract.rest, contract.wire, getScope) →
 // buildKernelOptions(services, scope) → mountEditorHost(binding, kernelOptions).
 export {
+  normalizeStoredTagName,
+  tagNamesFromTerm,
+  taggedBlocksSparql,
+  taggedBlockCounts,
+  escapeLiteral,
   type EditorServices,
   assembleEditorServices,
   buildKernelOptions,

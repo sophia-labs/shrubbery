@@ -997,7 +997,7 @@ describe('picker glue — the full causal chain through SHIPPED code (no mock on
 
   it('tag picker event → real tagSearch → candidate → public tag-chip handle insert', async () => {
     const store = seedWorkspaceStore(GRAPH_ID, [
-      { id: DOC_ID, title: 'Self', tags: ['Shrubbery'] },
+      { id: DOC_ID, title: 'Self', blocks: [{ id: 'block-tagged', text: 'Tagged', tags: ['Shrubbery'] }] },
     ])
     const rest = makeOxigraphRestClient(store)
     const wire = recordingWireWriter()
@@ -1123,7 +1123,7 @@ describe('picker glue — the full causal chain through SHIPPED code (no mock on
 
   it('tag picker Tab inserts literal #name text instead of a chip', async () => {
     const store = seedWorkspaceStore(GRAPH_ID, [
-      { id: DOC_ID, title: 'Self', tags: ['Shrubbery'] },
+      { id: DOC_ID, title: 'Self', blocks: [{ id: 'block-tagged', text: 'Tagged', tags: ['Shrubbery'] }] },
     ])
     const rest = makeOxigraphRestClient(store)
     const wire = recordingWireWriter()

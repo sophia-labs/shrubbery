@@ -8,10 +8,12 @@ import {
 
 describe('tag lens projection', () => {
   it('builds a GRAPH-scoped tag-block query', () => {
-    const sparql = tagLensBlocksSparql('graph-a', 'pragma')
+    const sparql = tagLensBlocksSparql('graph-a', ' #Pragma')
 
     expect(sparql).toContain('GRAPH <urn:mnemosyne:local:graph:graph-a:projection:workspace>')
-    expect(sparql).toContain('?block doc:hasTag "pragma"')
+    expect(sparql).toContain('?block doc:data-tags ?tags .')
+    expect(sparql).toContain('FILTER(CONTAINS(LCASE(STR(?tags)), "\\"pragma\\""))')
+    expect(sparql).not.toContain('hasTag')
     expect(sparql).toContain('BIND(COALESCE(?flatBlockId, ?nodeBlockId, ?fragmentBlockId) AS ?blockId)')
     expect(sparql).toContain('ORDER BY DESC(?docUpdated) ?docUri ?order ?siblingOrder ?blockId')
   })
@@ -36,6 +38,16 @@ describe('tag lens projection', () => {
       type: 'paragraph',
       updatedAt: '2026-06-23T00:00:00Z',
     })
+  })
+
+  it('shows gardend’s epoch-millisecond update time as a date', () => {
+    const block = tagLensBlockFromRow({
+      block: '<urn:mnemosyne:local:document:doc-a#block-block-a>',
+      docUri: '<urn:mnemosyne:local:document:doc-a>',
+      docUpdated: '"1797982080847"',
+    })
+    expect(block?.updatedAt).toContain('2026')
+    expect(block?.updatedAt).not.toContain('1797982080847')
   })
 
   it('parses platform-style document URIs and fragment-derived block ids', () => {
@@ -68,6 +80,7 @@ describe('tag lens projection', () => {
               blockId: '"block-a"',
               docTitle: '"A"',
               text: '"Tagged"',
+              tags: '"[\\"pragma\\"]"',
             },
             {
               block: '<urn:mnemosyne:local:document:doc-a#block-block-a>',
@@ -75,6 +88,14 @@ describe('tag lens projection', () => {
               blockId: '"block-a"',
               docTitle: '"A"',
               text: '"Tagged"',
+              tags: '"[\\"pragma\\"]"',
+            },
+            // Passed the query's text prefilter, but the array does not hold the name.
+            {
+              block: '<urn:mnemosyne:local:document:doc-a#block-block-b>',
+              docUri: '<urn:mnemosyne:local:document:doc-a>',
+              blockId: '"block-b"',
+              tags: '"not json \\"pragma\\""',
             },
           ],
         }

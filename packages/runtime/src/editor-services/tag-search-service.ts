@@ -2,8 +2,8 @@
  * tag-search-service.ts — host-side tag suggestions over the workspace projection.
  *
  * The editor kernel emits only a structural `open-tag-picker` event. This
- * service owns the read side: core Garden tags plus observed `doc:hasTag`
- * values from the current graph's projection.
+ * service owns the read side: core Garden tags plus the tags blocks of the
+ * current graph carry (tagged-blocks.ts).
  */
 
 import type { EditorScope, RestClient } from '@shrubbery/nucleus'
@@ -13,7 +13,7 @@ import {
   mergeTagSources,
   type TagSuggestion,
 } from '@shrubbery/editor-kernel'
-import { workspaceProjectionGraphIri } from './sparql-terms.js'
+import { normalizeStoredTagName, taggedBlockCounts, taggedBlocksSparql } from './tagged-blocks.js'
 
 interface SolutionsResult {
   rows?: Array<Record<string, string>>
@@ -23,51 +23,16 @@ export interface TagSearchService {
   suggest(query: string): Promise<TagSuggestion[]>
 }
 
-function unquoteLiteral(term: string): string {
-  if (term[0] !== '"') return term
-  let out = ''
-  for (let i = 1; i < term.length; i++) {
-    const ch = term[i]
-    if (ch === '\\') {
-      const next = term[i + 1]
-      out +=
-        next === 'n' ? '\n' : next === 'r' ? '\r' : next === 't' ? '\t' : next ?? ''
-      i++
-      continue
-    }
-    if (ch === '"') break
-    out += ch
-  }
-  return out
-}
-
 export function normalizeTagSuggestionName(value: string): string | null {
-  const name = unquoteLiteral(value).trim().replace(/^#/, '').toLowerCase()
-  return /^[a-z0-9_-]+$/.test(name) ? name : null
+  return normalizeStoredTagName(value)
 }
 
 export function tagSuggestionListSparql(graphId: string): string {
-  const ws = workspaceProjectionGraphIri(graphId)
-  return [
-    'PREFIX doc: <http://mnemosyne.dev/doc#>',
-    'SELECT DISTINCT ?tag',
-    `WHERE { GRAPH <${ws}> {`,
-    '  ?subject doc:hasTag ?tag .',
-    '} }',
-    'ORDER BY LCASE(STR(?tag))',
-  ].join('\n')
+  return taggedBlocksSparql(graphId)
 }
 
 export function tagSuggestionsFromRows(rows: readonly Record<string, string>[]): TagSuggestion[] {
-  const tags: TagSuggestion[] = []
-  const seen = new Set<string>()
-  for (const row of rows) {
-    const name = row.tag ? normalizeTagSuggestionName(row.tag) : null
-    if (!name || seen.has(name)) continue
-    seen.add(name)
-    tags.push({ name, isCore: false })
-  }
-  return tags
+  return taggedBlockCounts(rows).map(({ name }) => ({ name, isCore: false }))
 }
 
 export function makeTagSearchService(

@@ -53,6 +53,13 @@ export {
 } from './tag-search-service.js'
 
 export {
+  normalizeStoredTagName,
+  tagNamesFromTerm,
+  taggedBlocksSparql,
+  taggedBlockCounts,
+} from './tagged-blocks.js'
+
+export {
   type WireService,
   type WireCreateParams,
   DEFAULT_WIKILINK_PREDICATE,

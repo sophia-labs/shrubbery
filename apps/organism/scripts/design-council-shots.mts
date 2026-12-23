@@ -31,10 +31,15 @@ let browser: Browser | null = null
 const wl = (id: string, label: string) => `<wikilink targetDocId="${id}" label="${label}"/>`
 const tag = (n: string) => `<tagChip name="${n}"/>`
 /** The bodies below are written as HTML for legibility and sent as TipTap XML, which keeps wiki links and tags. */
-const xml = (h: string) => h
+/** A paragraph's tags are its `data-tags`, which the editor would only write once it had opened the document. */
+const tagged = (h: string) => h.replace(/<p>([\s\S]*?)<\/p>/g, (whole, body: string) => {
+  const names = [...body.matchAll(/<tagChip name="([^"]+)"\/>/g)].map(m => m[1])
+  return names.length ? `<p data-tags='${JSON.stringify(names)}'>${body}</p>` : whole
+})
+const xml = (h: string) => tagged(h)
   .replace(/<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g, '<codeBlock language="$1">$2</codeBlock>')
   .replace(/<h([1-3])>([\s\S]*?)<\/h\1>/g, '<heading level="$1">$2</heading>')
-  .replace(/<(\/?)p>/g, '<$1paragraph>').replace(/<(\/?)ul>/g, '<$1bulletList>').replace(/<(\/?)ol>/g, '<$1orderedList>')
+  .replace(/<p( data-tags='[^']*')?>/g, '<paragraph$1>').replace(/<\/p>/g, '</paragraph>').replace(/<(\/?)ul>/g, '<$1bulletList>').replace(/<(\/?)ol>/g, '<$1orderedList>')
   .replace(/<(\/?)li>/g, '<$1listItem>').replace(/<\/?tbody>/g, '').replace(/<(\/?)tr>/g, '<$1tableRow>')
   .replace(/<(\/?)th>/g, '<$1tableHeader>').replace(/<(\/?)td>/g, '<$1tableCell>')
 

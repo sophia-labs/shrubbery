@@ -103,6 +103,7 @@
     "test:files-quicklook-browser": "node --import tsx scripts/files-quicklook-browser.mts",
     "test:files-after-workflow-gardend": "node --import tsx scripts/files-after-workflow-gardend-browser.mts",
     "test:sidebar-truth": "node --import tsx scripts/sidebar-truth-gardend-browser.mts",
+    "test:tags-gardend": "vitest run tests/tags.integration.test.ts",
     "test:files-info-browser": "node --import tsx scripts/files-info-browser.mts",
     "files:info-local": "node --import tsx scripts/files-info-local.mts",
     "files:quicklook-local": "node --import tsx scripts/files-quicklook-local.mts"
