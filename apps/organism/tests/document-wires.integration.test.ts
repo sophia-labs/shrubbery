@@ -364,6 +364,30 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'quiet' }))).not.toContain('to-delete')
     })
 
+    it('leaves open what the person has opened when the list changes, until its wire goes or another document comes', async () => {
+      await note('long')
+      for (let at = 0; at < 14; at += 1) await wire(`long-${10 + at}`, 'long', 'quiet')
+      const leaf = await open('long')
+      await expect.poll(() => leaf.root().querySelector('[data-wire-panel-show-more]') !== null, soon).toBe(true)
+      const some = leaf.ids().length
+      leaf.root().querySelector<HTMLElement>('[data-wire-panel-show-more]')!.click()
+      await expect.poll(() => leaf.ids().length, soon).toBe(14)
+      expect(some).toBeLessThan(14)
+      leaf.control('long-12', 'context')!.click()
+      const passage = () => leaf.root().querySelector('.context-inline')?.textContent ?? ''
+      await expect.poll(passage, soon).toContain('What quiet says.')
+      await wire('long-30', 'long', 'quiet')
+      await expect.poll(() => leaf.ids().length, soon).toBe(15)
+      expect(passage()).toContain('What quiet says.')
+      await elsewhere.toolsCall('delete', { graphId: GRAPH, type: 'wires', wireId: 'long-12' })
+      await expect.poll(() => leaf.ids().length, soon).toBe(14)
+      expect(passage()).toBe('')
+      leaf.show('a')
+      await expect.poll(leaf.ids, soon).toContain('a-b')
+      leaf.show('long')
+      await expect.poll(() => leaf.ids().length, soon).toBe(some)
+    })
+
     it('offers + and the pins only to a page that answers them, and nothing that writes to someone who may not', async () => {
       const alone = await open('a')
       await expect.poll(() => alone.control('a-b', 'delete') !== null, soon).toBe(true)

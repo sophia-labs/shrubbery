@@ -607,11 +607,18 @@ export class ShWiresPanel extends LitElement {
   private expandedWireId: string | null = null
 
   protected override willUpdate(changed: Map<string, unknown>): void {
-    if (changed.has('bundle')) {
+    // The list of the same document read again leaves what is open in it open. Unnamed, any list may be another one's.
+    if (changed.has('localDocumentId') || changed.has('localGraphId') || (changed.has('bundle') && !this.localDocumentId)) {
       this.showAllOutgoing = false
       this.showAllIncoming = false
       this.expandedWireId = null
     }
+    const open = this.expandedWireId
+    if (open === null) return
+    const gone = ![...this.outgoingWires, ...this.incomingWires].some(({ id }) => id === open)
+    const before = changed.get('wireContexts') as WireContextMap | null | undefined
+    // Its passage was taken away, to be read again when it is next opened.
+    if (gone || (before && this.contextFor(open, before) && !this.contextFor(open))) this.expandedWireId = null
   }
 
   private get safeBundle(): WireBundle {
@@ -835,8 +842,7 @@ export class ShWiresPanel extends LitElement {
     )
   }
 
-  private contextFor(wireId: string): WireContextState | null {
-    const contexts = this.wireContexts
+  private contextFor(wireId: string, contexts = this.wireContexts): WireContextState | null {
     if (!contexts) return null
     const maybeMap = contexts as ReadonlyMap<string, WireContextState>
     if (typeof maybeMap.get === 'function') return maybeMap.get(wireId) ?? null
