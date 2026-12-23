@@ -64,7 +64,8 @@ const MIRRORED_CHROME_EVENTS: readonly string[] = [...new Set([
 /** Phones get the controls that fit and make sense without a live document desk. */
 const MOBILE_CHROME_CONTROLS = Object.freeze(['theme', 'skin', 'settings'])
 
-const ADAPTIVE_BREAKPOINT = '(max-width: 1024px)'
+/** Up to here the shell shows one pane at a time. */
+export const ADAPTIVE_BREAKPOINT = '(max-width: 1024px)'
 const COMPACT_BREAKPOINT = PHONE_BREAKPOINT_QUERY
 const KEYBOARD_THRESHOLD_PX = 150
 const STYLE_ID = 'organism-mobile-shell-styles'

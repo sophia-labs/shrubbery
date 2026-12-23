@@ -695,7 +695,8 @@
       :root[data-zen] #host [data-role="center"][data-surface-part="pane-header"],
       :root[data-zen] #host [data-role="center"][data-surface-part="daily-note-header"],
       :root[data-zen] #host [data-layout-node-kind="split"][data-layout-node-id^="center-"],
-      :root[data-zen] #host [data-layout-divider^="center-"] {
+      :root[data-zen] #host [data-layout-divider^="center-"],
+      :root[data-zen] #host :is([data-layout-node-id^="companion:"], [data-layout-divider^="companion:"]) {
         display: none !important;
       }
       :root[data-zen] #host [data-role="center"]:is([data-surface-part="center-content"], [data-surface-part="center-route"]):not([data-active="false"]) {
@@ -832,6 +833,26 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         cursor: pointer;
+      }
+      /* A companion's head (sh-leaf-head): the leaf's name, then the one fact it gives. */
+      #host sh-leaf-head {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #host .surface-pane-header .leaf-title {
+        flex: none;
+        margin-inline: 6px 0;
+        cursor: default;
+      }
+      #host .surface-pane-header .leaf-status {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin-inline: 6px auto;
+        overflow: hidden;
+        color: var(--mn-color-text-tertiary, #7a8580);
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #host .surface-pane-header .split-command {
         min-width: auto;

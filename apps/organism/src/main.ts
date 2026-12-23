@@ -222,6 +222,8 @@ import {
   type PinnedWireDocument,
   type PinnedWireNode,
   type RenderWorkspaceOptions,
+  type CompanionSlot,
+  type WorkspaceCompanionsOptions,
   type ExcalidrawRuntimeHandle,
   type SidebarActionDetail,
   type SidebarNode,
@@ -450,6 +452,10 @@ import {
 } from './cell/parked-work.js'
 import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/doc-history-restore.js'
 import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
+import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
+import { documentIsReadOnly } from './cell/document-access.js'
+import type { WorkspaceSurfaceElement } from '@shrubbery/runtime/layout/surface'
+import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { createDocumentSnapshotService } from '@shrubbery/runtime/editor-services/document-snapshot-service'
 import {
   resolutionMenuModel,
@@ -777,7 +783,7 @@ import {
   resolveThemePreference,
   readRightPanelOnLaunchPreference,
 } from './cell/settings-service.js'
-import { createOrganismMobileShellFeature } from './cell/mobile-shell-controller.js'
+import { ADAPTIVE_BREAKPOINT, createOrganismMobileShellFeature } from './cell/mobile-shell-controller.js'
 import {
   ORGANISM_ROUTE_VIEWPORT_FRAME_ATTRIBUTE,
   OrganismVisualViewportFrameController,
@@ -4711,6 +4717,63 @@ function docHistoryService(contract: CellContractOfStore): DocumentHistoryServic
   return docHistoryServiceOf.service
 }
 
+let docHistoryLeafOf: { readonly contract: CellContractOfStore; readonly services: DocHistoryResourceOptions } | null = null
+
+/** What the Version history leaf reads through. One object for each contract: a new one remounts every leaf. */
+function docHistoryLeafServices(contract: CellContractOfStore): DocHistoryResourceOptions {
+  if (docHistoryLeafOf?.contract !== contract) {
+    docHistoryLeafOf = {
+      contract,
+      services: {
+        history: docHistoryService(contract),
+        pool: {
+          // A follower can ask between a change of contract and the render that brings the new one. The page's one
+          // room pool belongs to the new one by then, and asking it for the old one would close every open room.
+          acquire(room, attachmentId) {
+            if (store?.contract !== contract) throw new Error('This graph has been closed.')
+            return roomPoolFor(contract.crdt).acquire(room, attachmentId)
+          },
+        },
+        async canChange(graphId, documentId) {
+          if (hostedViewerGraph(graphId)) return false
+          const visitor = activeVisitor()
+          if (visitor && visitorDocumentAccess(currentSidebarSections, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly) return false
+          return !await documentIsReadOnly(contract.rest, graphId, documentId)
+        },
+      },
+    }
+  }
+  return docHistoryLeafOf.services
+}
+
+/** The leaves docked beside the document and under the right panel. They last as long as the page, and are not saved. */
+let companions: Pick<WorkspaceCompanionsOptions, CompanionSlot | 'shares'> = {}
+
+const onePaneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(ADAPTIVE_BREAKPOINT) : null
+
+/** The phone and tablet shell shows one pane at a time, and only the Garden app has a document to stand beside. */
+function canDockCompanion(): boolean {
+  return store !== null && sourceSelect.value === 'CELL_LIVE'
+    && (currentApp === undefined || currentApp === 'garden') && onePaneMedia?.matches !== true
+}
+
+function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource']): void {
+  exitZenMode()
+  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource } }
+  if (slot === 'right' && currentRightPanel === 'none') setRightPanel(defaultRightPanel(), 'companion under the panel')
+  else rerenderCurrentSource()
+}
+
+function closeCompanion(slot: CompanionSlot): void {
+  companions = { ...companions, [slot]: undefined }
+  rerenderCurrentSource()
+}
+
+function resizeCompanion(slot: CompanionSlot, share: number): void {
+  companions = { ...companions, shares: { ...companions.shares, [slot]: share } }
+  rerenderCurrentSource()
+}
+
 /** Read the comparison again. Settles when it is on the screen, or when it has failed and the panel says so. */
 function refreshDocHistoryDiff(): Promise<void> {
   const surface = currentDocHistorySurface
@@ -7002,6 +7065,7 @@ function buildCommandContext(overrides: Partial<CommandContext> = {}): CommandCo
     documentId: activeTextDocumentId(),
     rightPanelMode: currentRightPanel,
     posture: 'application',
+    leafId: hostEl.querySelector<WorkspaceSurfaceElement>('sh-workspace-surface')?.leafHosts()?.activeLeafId() ?? null,
     ...overrides,
   }
 }
@@ -7346,6 +7410,28 @@ shellCommandRegistry.register([
       if (!documentId) return
       openDocHistory(documentId, commandOrigin(ctx, 'command: document.history'))
     },
+  },
+  {
+    id: 'companion.history.centre',
+    get label() { return msg('Version history beside the document') },
+    category: 'View',
+    icon: 'history',
+    keywords: ['history', 'versions', 'snapshots', 'beside', 'split', 'dock'],
+    surfaces: ['palette'] as const,
+    when: (ctx: CommandContext) => canDockCompanion() && Boolean(ctx.documentId),
+    run: ({ documentId }: CommandContext) => {
+      if (documentId) dockCompanion('centre', { kind: 'document', graphId: currentGraphId, documentId })
+    },
+  },
+  {
+    id: 'companion.history.right',
+    get label() { return msg('Version history under the panel') },
+    category: 'View',
+    icon: 'history',
+    keywords: ['history', 'versions', 'snapshots', 'follow', 'panel', 'dock'],
+    surfaces: ['palette'] as const,
+    when: canDockCompanion,
+    run: () => dockCompanion('right', { kind: 'channel', channel: 'active-document' }),
   },
   {
     id: 'document.rename',
@@ -10390,6 +10476,11 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(contested ? { contested } : {}),
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
+    shell: shellServices,
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract) } : {}),
+    ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
+      ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
+      : {}),
     leftCollapsed: zenMode || currentPanelLayout.leftCollapsed,
     rightCollapsed: zenMode || currentPanelLayout.rightCollapsed || currentRightPanel === 'none',
     panelLayout: {
@@ -11909,6 +12000,7 @@ function startCellMode(): void {
     clearZoteroSourceState()
     clearArtifactSurfaceState()
     clearDocHistoryState()
+    companions = { ...companions, centre: undefined }
     clearGraphNodeHistory()
     wireContextRequestIds.clear()
     wireRadialContextRequestIds.clear()
