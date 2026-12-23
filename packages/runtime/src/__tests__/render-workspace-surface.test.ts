@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { GARDEN_DEFAULT } from '@shrubbery/nucleus'
+import { CommandRegistryImpl, createContextChannels, createShellNavigation, GARDEN_DEFAULT } from '@shrubbery/nucleus'
+import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { createCenterPanesState, focusCenterPane, projectCenterPanes } from '../center-panes-model.js'
 import {
   renderWorkspace,
   workspaceSurfaceReady,
   type CenterPaneCloseIntentDetail,
+  type CompanionSlot,
+  type WorkspaceCompanionsOptions,
   type CenterPaneFocusIntentDetail,
   type CenterPaneOpenIntentDetail,
   type CenterPaneResizeIntentDetail,
@@ -37,6 +40,46 @@ function centerOptions(
 }
 
 describe('renderWorkspace Surface production path', () => {
+  it('docks a companion beside each pane without replacing a leaf of either', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const surface = () => container.querySelector<WorkspaceSurfaceElement>('sh-workspace-surface')!
+    const draw = async (companions?: WorkspaceCompanionsOptions) => {
+      renderWorkspace(GARDEN_DEFAULT, {
+        container, surface: true, centerPanes: centerOptions(50), chrome: { rightPanel: 'comments' }, companions,
+        shell: { context: createContextChannels(), navigation: createShellNavigation({}), commands: new CommandRegistryImpl() },
+      })
+      await workspaceSurfaceReady(container)
+      return surface().surfaceDocument()!.nodes
+    }
+    const face = (id: string) => container.querySelector(`[data-layout-node-id="${id}"]`)?.firstElementChild
+    const plain = await draw()
+    const kept = ['center-primary', 'center-secondary', 'workspace-panel:right']
+    const before = kept.map(face)
+    expect(before.every(Boolean)).toBe(true)
+
+    const closed = recorder<CompanionSlot>()
+    const following: ViewDescriptor = { schemaVersion: 1, faceId: 'doc.history', resource: { kind: 'channel', channel: 'active-document' } }
+    const docked = await draw({ centre: following, right: following, shares: { right: 3000 }, onClose: closed.fn })
+    expect(Object.keys(plain).filter(id => !(id in docked))).toEqual([])
+    expect(docked['companion:centre:split']).toMatchObject({
+      kind: 'split', axis: 'horizontal', startNodeId: 'center-root-split', endNodeId: 'companion:centre:frame', startBasisPoints: 5000,
+    })
+    expect(docked['companion:right:split']).toMatchObject({
+      kind: 'split', axis: 'vertical', startNodeId: 'workspace-panel:right', endNodeId: 'companion:right:frame', startBasisPoints: 7000,
+    })
+    expect(kept.map(face)).toEqual(before)
+    expect(kept.every((id, index) => face(id) === before[index])).toBe(true)
+    // Nothing is open, and the leaf says so rather than failing.
+    expect(container.querySelector('[data-layout-node-id="companion:right"]')?.getAttribute('data-layout-empty-reason')).toBe('no-subject')
+
+    container.querySelector<HTMLButtonElement>('[data-leaf-close="companion:right"]')!.click()
+    expect(closed.calls).toEqual(['right'])
+    expect(await draw()).toEqual(plain)
+    expect(kept.every((id, index) => face(id) === before[index])).toBe(true)
+    container.remove()
+  })
+
   it('routes the entire main pane through one recursive LayoutDocument', async () => {
     const close = recorder<CenterPaneCloseIntentDetail>()
     const container = renderWorkspace(GARDEN_DEFAULT, {

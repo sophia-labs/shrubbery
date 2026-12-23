@@ -53,7 +53,7 @@ export interface DocHistoryResource {
 }
 
 export interface DocHistoryResourceOptions {
-  readonly pool: EditorRoomPool
+  readonly pool: Pick<EditorRoomPool, 'acquire'>
   readonly history: DocumentHistoryService
   /** May the person change this document? Required, so that no page offers a viewer Restore by omission. */
   readonly canChange: (graphId: string, documentId: string) => Promise<boolean>
@@ -62,8 +62,9 @@ export interface DocHistoryResourceOptions {
 /** A fresh room attachment per load: a reacquired key must not meet the one being released. */
 let nextAttachment = 0
 
+/** `options` as a function is asked at each load, for a page whose engine can change under it. */
 export function createDocHistoryResourceAdapter(
-  { pool, history, canChange }: DocHistoryResourceOptions,
+  options: DocHistoryResourceOptions | (() => DocHistoryResourceOptions),
 ): DurableResourceAdapter<DocHistoryResource> {
   const keyOf: DurableResourceAdapter<DocHistoryResource>['resourceKey'] = (locator) => {
     if (locator.kind !== 'document') throw new Error(`doc.history: not a document (kind '${locator.kind}')`)
@@ -78,6 +79,7 @@ export function createDocHistoryResourceAdapter(
       const attachment = `${keyOf(locator)}#dh#${nextAttachment++}`
       if (locator.kind !== 'document') throw new Error('unreachable: keyOf refuses every other kind')
       const { graphId, documentId } = locator
+      const { pool, history, canChange } = typeof options === 'function' ? options() : options
       const room = await pool.acquire({ kind: 'doc', graphId, docId: documentId }, attachment)
       return {
         graphId,

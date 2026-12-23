@@ -70,6 +70,8 @@ import {
   resolvePanelTag,
   resolveSurfaceTag,
   rightPanelModeFromPanels,
+  type CommandContext,
+  type CommandRegistry,
   type SplitNode,
   type SurfaceRegionRole,
   selectVtuberControlChannel,
@@ -142,6 +144,11 @@ import { setVegaThemeScopeOverrides } from './editor-services/query-block-vega.j
 import type { FaceRegistry } from './layout/face-registry.js'
 import type { CuentaVerbSeam } from './layout/faces/card-cuenta-face.js'
 import { CARD_OBJECT_FACE_ID } from './layout/faces/card-object-face.js'
+import {
+  createDocHistoryFace,
+  createDocHistoryResourceAdapter,
+  type DocHistoryResourceOptions,
+} from './layout/faces/doc-history-face.js'
 import type { FilmstripEvidenceService } from './layout/faces/filmstrip-face.js'
 import { SPARQL_BINDINGS_TABLE_FACE_ID } from './layout/faces/sparql-bindings-table-face.js'
 import type { SubjectRowActivateDetail } from './layout/faces/sparql-table-view-element.js'
@@ -153,6 +160,7 @@ import {
 } from './layout/fragment-face-set.js'
 import { fragmentNodeId, spliceFragmentDocument } from './layout/fragment-splice.js'
 import { LAYOUT_DASHBOARD_COMPONENT } from './layout/layout-dashboard-host.js'
+import './layout/leaf-head.js'
 import { createQueryTextResolver, NamedQueryRegistry } from './layout/named-query-registry.js'
 import { contestedCardParams, objectLocator, type SourceObjectService } from './layout/source-object-service.js'
 import type { TypedObjectService } from './object-view/typed-object-service.js'
@@ -164,6 +172,7 @@ import type {
   SurfaceDividerPolicy,
   SurfaceRatioChange,
 } from './layout/surface-host.js'
+import type { ResourceAdapter } from './layout/types.js'
 import {
   defineWorkspaceSurfaceElement,
   type WorkspaceBoundFaceDefinition,
@@ -1398,6 +1407,28 @@ export interface WorkspaceCenterPanesOptions {
   readonly onResize?: (detail: CenterPaneResizeIntentDetail) => void
 }
 
+/** `centre` stands beside the centre pane, `right` beneath the right panel. */
+export type CompanionSlot = 'centre' | 'right'
+
+/**
+ * One engine leaf in each of two fixed places, beside what the workspace shows
+ * anyway. Session state: nothing here is saved with a layout. A companion needs
+ * `RenderWorkspaceOptions.shell`, which carries its header and its commands.
+ */
+export interface WorkspaceCompanionsOptions {
+  readonly centre?: ViewDescriptor
+  readonly right?: ViewDescriptor
+  /** The companion's part of the space it shares, in basis points. Default: half. */
+  readonly shares?: Partial<Readonly<Record<CompanionSlot, number>>>
+  /** The shell's command context now, for the buttons in a companion's head. */
+  readonly commandContext?: () => CommandContext
+  readonly onClose?: (slot: CompanionSlot) => void
+  readonly onResize?: (slot: CompanionSlot, share: number) => void
+}
+
+/** The leaf a companion's face is mounted in, for as long as it is docked. */
+export const companionLeafId = (slot: CompanionSlot): string => `companion:${slot}`
+
 /**
  * Transient, NOT-in-config render options. These map the per-tab UI state that
  * garden's app-shell holds in stores onto the general spine. They are inputs to
@@ -1416,6 +1447,12 @@ export interface RenderWorkspaceOptions {
    */
   readonly shell?: ShellServices
   readonly leafUi?: Pick<UiServices, 'confirm' | 'prompt'>
+  readonly companions?: WorkspaceCompanionsOptions
+  /**
+   * What the Version history leaf reads through. One object for each session: a
+   * new one is a new session to the Surface, and remounts every leaf.
+   */
+  readonly historyService?: DocHistoryResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -1961,6 +1998,8 @@ export interface SurfaceEngineServices {
   readonly witness: string | null
   /** `object.card`'s typed-object reader (typed objects D6); null = this session cannot read typed objects. */
   readonly typedObjects: TypedObjectService | null
+  /** The Version history leaf's; null = no engine to keep versions. */
+  readonly history: DocHistoryResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -1970,6 +2009,7 @@ let engineServicesMemo: {
   readonly v: unknown
   readonly w: unknown
   readonly t: unknown
+  readonly h: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -1980,6 +2020,7 @@ function engineServicesFor(
   verbs: CuentaVerbPort | null = null,
   witness: string | null = null,
   typedObjects: TypedObjectService | null = null,
+  history: DocHistoryResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -1989,11 +2030,12 @@ function engineServicesFor(
     && engineServicesMemo.v === verbs
     && engineServicesMemo.w === witness
     && engineServicesMemo.t === typedObjects
+    && engineServicesMemo.h === history
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, value }
   return value
 }
 
@@ -3495,6 +3537,7 @@ const SURFACE_FACE = Object.freeze({
    *  graph — client-local by construction, never authorable from a graph
    *  document, which is why it is a route face and not a fragment. */
   parkedWork: 'garden.parked-work',
+  companionHead: 'garden.companion-head',
 })
 
 type WorkspaceSurfaceFaceState =
@@ -3536,6 +3579,12 @@ type WorkspaceSurfaceFaceState =
       readonly value: WorkspaceFragmentStatusValue
     }
   | { readonly kind: 'parked-work'; readonly value: ParkedWorkOptions }
+  | {
+      readonly kind: 'companion-head'
+      readonly slot: CompanionSlot
+      readonly companions: WorkspaceCompanionsOptions
+      readonly commands: CommandRegistry | null
+    }
 
 /** The honest non-content states a fragment region can render (never a blank pane). */
 interface WorkspaceFragmentStatusValue {
@@ -3549,6 +3598,7 @@ type WorkspaceSurfaceSplitMetadata =
   | { readonly kind: 'right-panel' }
   | { readonly kind: 'center-panes'; readonly group: WorkspaceCenterPanesOptions }
   | { readonly kind: 'fixed-chrome' }
+  | { readonly kind: 'companion'; readonly slot: CompanionSlot; readonly companions: WorkspaceCompanionsOptions }
   | { readonly kind: 'config' }
   | {
       /** A split INSIDE a spliced graph-authored fragment (Stage B/C unification). */
@@ -3988,6 +4038,21 @@ function renderSurfacePaneEditor(
   </div>`
 }
 
+function renderCompanionHead(
+  target: HTMLElement,
+  { slot, companions, commands }: Extract<WorkspaceSurfaceFaceState, { readonly kind: 'companion-head' }>,
+): unknown {
+  target.className = 'split-pane surface-leaf'
+  target.dataset.surfacePart = 'companion-head'
+  return html`<sh-leaf-head
+    .leafId=${companionLeafId(slot)}
+    .hosts=${target.closest<WorkspaceSurfaceElement>(WORKSPACE_SURFACE_TAG)?.leafHosts() ?? null}
+    .commands=${commands}
+    .commandContext=${companions.commandContext ?? null}
+    @sh-leaf-close=${() => companions.onClose?.(slot)}
+  ></sh-leaf-head>`
+}
+
 function renderWorkspaceSurfaceFace(target: HTMLElement, raw: unknown): unknown {
   const state = raw as WorkspaceSurfaceFaceState | undefined
   if (!state) return nothing
@@ -4033,6 +4098,8 @@ function renderWorkspaceSurfaceFace(target: HTMLElement, raw: unknown): unknown 
     case 'parked-work':
       decorateSurfaceTarget(target, { role: 'center', surfacePart: 'center-route' })
       return renderParkedWork(state.value)
+    case 'companion-head':
+      return renderCompanionHead(target, state)
   }
 }
 
@@ -4255,6 +4322,10 @@ function ensureWorkspaceSurfaceDefined(): void {
       faceId: SURFACE_FACE.parkedWork, persistence: 'stamp', minWidth: 320, minHeight: 200,
       accepts: locator => acceptsSurfaceIri(locator, 'parked-work:'),
     },
+    {
+      faceId: SURFACE_FACE.companionHead, persistence: 'stamp', minWidth: 180, minHeight: 32,
+      accepts: locator => acceptsSurfaceIri(locator, 'companion:'),
+    },
   ]
   for (const definition of routeDefinitions) {
     catalogue.push({
@@ -4276,7 +4347,9 @@ function ensureWorkspaceSurfaceDefined(): void {
     // `SurfaceEngineServices` composite — §6.10 — supplied from
     // `opts.fragments.queryService`/`.objectService`); these two delegators
     // are the one seam between the closed catalogue and the changing session.
-    faces: createFragmentFaceRegistrations(),
+    // Version history is registered here and not in that set, which also decides what a graph-authored dashboard may
+    // place: a dashboard must not offer Restore. The shell has already loaded the panel's element.
+    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} })],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
         run(graphId, sparql, maxRows) {
@@ -4330,14 +4403,24 @@ function ensureWorkspaceSurfaceDefined(): void {
           return typed.read(graphId, iri)
         },
       }
-      return createFragmentResourceAdapters(
-        delegating,
-        fragmentQueryResolver,
-        delegatingObjects,
-        delegatingEvidence,
-        delegatingVerbs,
-        delegatingTypedObjects,
-      )
+      const history = createDocHistoryResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.history ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.history needs a history service, but the shell supplied no historyService for this session')
+        }
+        return service
+      })
+      return [
+        ...createFragmentResourceAdapters(
+          delegating,
+          fragmentQueryResolver,
+          delegatingObjects,
+          delegatingEvidence,
+          delegatingVerbs,
+          delegatingTypedObjects,
+        ),
+        history as ResourceAdapter,
+      ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
   })
@@ -4744,9 +4827,34 @@ function assembleWorkspaceSurface(
     return componentLeaf('workspace-panel:right', tag, 'right', regionId, requested, 0)
   }
 
+  /**
+   * A pane with its companion, when there is one. What the pane holds keeps its
+   * leaf ids, so the interpreter keeps every view in it (LAY-007): the editor
+   * and the live chat are moved, never remounted.
+   */
+  const withCompanion = (slot: CompanionSlot, paneId: string): string => {
+    const companions = opts.companions
+    const descriptor = companions?.[slot]
+    if (!companions || !descriptor) return paneId
+    const leafId = companionLeafId(slot)
+    const share = Math.min(9000, Math.max(1000, companions.shares?.[slot] ?? 5000))
+    const headId = addLeaf(`${leafId}:head`, SURFACE_FACE.companionHead, surfaceResource(leafId), {
+      kind: 'companion-head', slot, companions, commands: opts.shell?.commands ?? null,
+    })
+    nodes[leafId] = { kind: 'leaf', id: leafId, descriptor, descriptorRevision: 0 }
+    const frameHeight = slot === 'right' ? height * share / 10000 : height
+    const frameId = addSplit(
+      `${leafId}:frame`, 'vertical', headId, leafId, basisPoints(38 / Math.max(1, frameHeight)), { kind: 'fixed-chrome' },
+    )
+    return addSplit(
+      `${leafId}:split`, slot === 'right' ? 'vertical' : 'horizontal', paneId, frameId, 10000 - share,
+      { kind: 'companion', slot, companions },
+    )
+  }
+
   const regionNode = (regionId: string, role: RegionRole): string => {
-    if (role === 'center') return centerNode(regionId)
-    if (role === 'right') return rightNode(regionId)
+    if (role === 'center') return withCompanion('centre', centerNode(regionId))
+    if (role === 'right') return withCompanion('right', rightNode(regionId))
     const tag = resolveSurfaceTag(config, regionId)
     return tag
       ? componentLeaf(`workspace-region:${regionId}`, tag, role, regionId)
@@ -4852,6 +4960,14 @@ function surfaceDividerPolicy(
     // fragment's ux:layoutJson (see the model's fragment ratio handler).
     return { enabled: true, get label() { return t('Resize layout fragment') }, minBasisPoints: 100, maxBasisPoints: 9900 }
   }
+  if (kind.kind === 'companion') {
+    return {
+      enabled: kind.companions.onResize !== undefined,
+      get label() { return t('Resize the docked pane') },
+      minBasisPoints: 1000,
+      maxBasisPoints: 9000,
+    }
+  }
   if (kind.kind === 'center-panes') {
     return {
       enabled: kind.group.projection.capabilities.resize,
@@ -4898,6 +5014,10 @@ function handleSurfaceRatioChange(
       dividerPercent: change.operation.startBasisPoints / 100,
       source: change.source,
     })
+    return null
+  }
+  if (kind.kind === 'companion') {
+    kind.companions.onResize?.(kind.slot, 10000 - change.operation.startBasisPoints)
     return null
   }
   const panelLayout = metadata.opts.panelLayout
@@ -5059,6 +5179,7 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.verbPort ?? null,
         currentOptions.fragments?.witness ?? null,
         currentOptions.fragments?.typedObjectService ?? null,
+        currentOptions.historyService ?? null,
       )
       const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {
