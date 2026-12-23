@@ -86,3 +86,55 @@ describe('the shell writes what its context channels publish through setters', (
     `))).toEqual([])
   })
 })
+
+// Opening something is `shellServices.navigation.open`. The openers behind it are called only by the navigation
+// handlers, by each other, and by the few places below, each for its reason.
+const OPENER_USERS: Readonly<Record<string, readonly string[]>> = {
+  // `startCellMode` puts back what the URL names. The creators open what they just made, inside their own error handling.
+  openWhiteboardDocument: ['createWhiteboardFromSidebar', 'navigateToDocument', 'openCellDocument', 'openDocumentFromShell', 'startCellMode'],
+  // A being is looked up first; its page is a part of its workflow's.
+  openWorkflowDocument: ['createWorkflowFromSidebar', 'navigateToDocument', 'openBeingPage'],
+  openWorkflowPlan: ['navigateToDefinition', 'openWorkflowDocument', 'startCellMode'],
+  openObjectPage: ['navigateToObject', 'startCellMode'],
+  openArtifactFromSidebar: ['handleArtifactEditorGenerate', 'navigateToArtifact'],
+  openZoteroSourceFromArtifact: ['navigateToArtifact', 'openArtifactFromSidebar', 'openDocumentFromShell'],
+  handleTagIntent: ['navigateToTag'],
+  openFilesRoute: ['navigateToPlace'],
+  openContestedRoute: ['navigateToPlace'],
+  openParkedWorkRoute: ['navigateToPlace'],
+  showHome: ['navigateToPlace'],
+  // A centre pane going back to a document of another graph acts on the pane.
+  openDocumentFromShell: ['activateCenterPaneLocation', 'navigateToDocument'],
+  // Module level: the development rail's button, which opens whichever document comes first. History opens its document,
+  // then itself.
+  openCellDocument: ['(module)', 'createDocumentFromSidebar', 'importArtifactAsDocument', 'openDailyNoteByDate', 'openDocHistory', 'openDocumentFromShell', 'runDocumentImport'],
+}
+
+/** Who mentions each opener, called or handed over: the enclosing functions' names. Its own declaration is not a use. */
+function openerUsers(source: ts.SourceFile): Record<string, string[]> {
+  const users = new Map(Object.keys(OPENER_USERS).map(name => [name, new Set<string>()]))
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && !(ts.isFunctionDeclaration(node.parent) && node.parent.name === node)) {
+      users.get(node.text)?.add(functionAround(node) ?? '(module)')
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return Object.fromEntries([...users].map(([name, by]) => [name, [...by].sort()]))
+}
+
+describe('the shell opens things through its navigation service', () => {
+  it('has no other user of an opener in main', () => {
+    expect(openerUsers(main)).toEqual(OPENER_USERS)
+  })
+
+  it('sees a call and a function handed over', () => {
+    const users = openerUsers(parse(`
+      function showHome() {}
+      function goBack() { void openDocumentFromShell({}) }
+      addEventListener('home', showHome)
+    `))
+    expect(users.openDocumentFromShell).toEqual(['goBack'])
+    expect(users.showHome).toEqual(['(module)'])
+  })
+})

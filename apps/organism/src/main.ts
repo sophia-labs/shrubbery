@@ -2930,10 +2930,16 @@ function onObjectViewIntent(event: Event): void {
   const intent = (event as CustomEvent<{ intent?: ObjectViewIntent }>).detail?.intent
   if (!intent) return
   if (intent.kind === 'open-object') {
-    openObjectPage(intent.graphId ?? currentGraphId, intent.iri, currentPlaceBack())
+    void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: intent.graphId ?? currentGraphId, subjectIri: intent.iri },
+      back: currentPlaceBack(),
+    })
   } else if (intent.kind === 'open-document') {
     leaveObjectPage()
-    void openDocumentFromShell({ graphId: intent.graphId ?? currentGraphId, documentId: intent.documentId, ...(intent.blockId ? { blockId: intent.blockId } : {}) })
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: intent.graphId ?? currentGraphId, documentId: intent.documentId },
+      ...(intent.blockId ? { at: { blockId: intent.blockId } } : {}),
+    })
   } else if (intent.kind === 'open-being') {
     void openBeingPage(intent.graphId ?? currentGraphId, intent.iri)
   } else if (intent.kind === 'embed') {
@@ -5517,7 +5523,9 @@ function commitSidebarSections(sections: readonly SidebarSection[], graphId: str
       requestedNotebook = null
       const current = store
       queueMicrotask(() => {
-        if (store === current && currentGraphId === graphId && openDocId !== id) void openCellDocument(id)
+        if (store === current && currentGraphId === graphId && openDocId !== id) {
+          void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId: id } })
+        }
       })
     }
   }
@@ -8317,7 +8325,10 @@ function buildPaneEditorClaim(
     renderObjectEmbed: makeObjectEmbedRenderer(() => typedObjectReader()),
     pickObjectEmbed: () => pickTypedObject(claimGraphId),
     isOverlayOpen: () => pickerOverlayOpen,
-    onTagClick: ({ name }) => handleTagIntent(name, 'editor tag chip'),
+    onTagClick: ({ name }) => void shellServices.navigation.open({
+      target: { kind: 'tag', graphId: currentGraphId, tagName: name },
+      origin: 'editor tag chip',
+    }),
     onBlockTagsChanged: scheduleTagReread,
   }
   const imageInserter = makeEditorImageInserter(contract, claimGraphId)
@@ -9568,10 +9579,13 @@ const EDGE_FACES: Record<string, FacePort> = {
       }
     },
     // navigatesTo SINK (distinct from reveal): opens a resource as the active
-    // surface via the shell's real open-document entry point. The graph node-open
+    // surface through the shell's navigation service. The graph node-open
     // and sidebar doc-open edges both route here; a NavResource is exactly an
     // OpenDocumentDetail (graphId/documentId + optional blockId).
-    navigate: (resource: NavResource) => void openDocumentFromShell(resource),
+    navigate: ({ graphId, documentId, blockId }: NavResource) => void shellServices.navigation.open({
+      target: { kind: 'document', graphId, documentId },
+      ...(blockId ? { at: { blockId } } : {}),
+    }),
   },
 }
 
@@ -12877,7 +12891,11 @@ window.addEventListener('online', () => {
 })
 
 window.addEventListener(OPEN_DOCUMENT_EVENT, ((event: CustomEvent<OpenDocumentDetail>) => {
-  void openDocumentFromShell(event.detail)
+  const { graphId, documentId, blockId } = event.detail
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId, documentId },
+    ...(blockId ? { at: { blockId } } : {}),
+  })
 }) as EventListener)
 
 window.addEventListener('mn-open-daily-note', ((event: CustomEvent<DailyNoteOpenDetail>) => {
@@ -12888,7 +12906,11 @@ window.addEventListener('mn-open-zotero-source', ((event: CustomEvent<{ artifact
   const key = event.detail?.zoteroKey?.trim() ?? ''
   const artifactId = event.detail?.artifactId?.trim() || artifactIdFromZoteroKey(key)
   if (!artifactId) return
-  openZoteroSourceFromArtifact(artifactId, key || zoteroKeyFromArtifactId(artifactId), 'mn-open-zotero-source')
+  void shellServices.navigation.open({
+    target: { kind: 'artifact', graphId: currentGraphId, artifactId },
+    view: { faceId: NAVIGATION_FACE.zoteroSource, params: { zoteroKey: key || zoteroKeyFromArtifactId(artifactId) } },
+    origin: 'mn-open-zotero-source',
+  })
 }) as EventListener)
 
 document.addEventListener('mn-wire-created', ((event: CustomEvent<BlockWireCreatedDetail>) => {
@@ -13160,10 +13182,10 @@ hostEl.addEventListener('mn-document-export', () => {
 hostEl.addEventListener('mn-source-badge-activate', ((event: CustomEvent<ChromeSourceBadgeActivateDetail>) => {
   const kind = event.detail?.kind
   if (kind === 'contested') {
-    openContestedRoute(currentGraphId)
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'contested', graphId: currentGraphId } })
     ok(`chrome event: mn-source-badge-activate → opened the contested route for ${currentGraphId}`)
   } else if (kind === 'parked') {
-    openParkedWorkRoute(currentGraphId, null)
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'parked-work', graphId: currentGraphId } })
     ok(`chrome event: mn-source-badge-activate → opened the parked-work route for ${currentGraphId}`)
   }
 }) as EventListener)
@@ -13186,7 +13208,9 @@ function showHome(): void {
   rerenderCurrentSource()
   ok(`home: ${currentGraphId}`)
 }
-hostEl.addEventListener('mn-navigate-home', showHome)
+hostEl.addEventListener('mn-navigate-home', () => {
+  void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } })
+})
 function settingsFocusReturn(event: Event): HTMLElement | null {
   return event.composedPath().find((candidate): candidate is HTMLElement => (
     candidate instanceof HTMLElement && candidate.isConnected
