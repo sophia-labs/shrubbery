@@ -164,7 +164,7 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
     mayChange = false
     chosen = null
     contextRequests.clear()
-    setContexts(new Map())
+    setContexts(new Map([...wires.contexts].map(([wireId, data]) => [wireId, { status: 'ready', data }])))
     panel.localGraphId = wires.graphId
     panel.localDocumentId = wires.documentId
     const index = next.graph?.index
@@ -179,6 +179,11 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
     askWhetherItMayChange()
     showTitle()
     showBundle()
+  }
+
+  const forgetContext = (wireId: string): void => {
+    contextRequests.delete(wireId)
+    setContext(wireId, null)
   }
 
   /** `about` is the reading the work was asked of: what became of it is not told over another document. */
@@ -199,12 +204,16 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
 
   async function loadContext({ wireId, graphId, documentId, blockId, title }: WireContextRequestDetail): Promise<void> {
     const request = Symbol(wireId)
+    const about = wires
     contextRequests.set(wireId, request)
     setContext(wireId, { status: 'loading' })
     let state: WireContextState
     try {
       const data = await resource.context({ graphId, documentId, ...(blockId ? { blockId } : {}) })
-      state = { status: 'ready', data: title ? { ...data, wireTitle: title } : data }
+      const kept = title ? { ...data, wireTitle: title } : data
+      // Also when the panel has gone meanwhile: it may come back. Not when the wire was refreshed meanwhile.
+      if (disposed || contextRequests.get(wireId) === request) about.contexts.set(wireId, kept)
+      state = { status: 'ready', data: kept }
     } catch (error) {
       state = { status: 'error', message: words(error) }
     }
@@ -237,12 +246,12 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
   answer<WireDeleteRequestDetail>('mn-wire-delete-request', ({ wireId }) => void change(
     'delete',
     (about) => about.remove(wireId),
-    () => setContext(wireId, null),
+    () => forgetContext(wireId),
   ))
   answer<WireRefreshRequestDetail>(WIRE_REFRESH_REQUEST_EVENT, ({ wireId }) => void change(
     'refresh',
     (about) => about.refreshSnapshots([wireId]),
-    () => setContext(wireId, null),
+    () => forgetContext(wireId),
   ))
   answer(WIRE_REFRESH_ALL_REQUEST_EVENT, () => void change(
     'refresh-all',

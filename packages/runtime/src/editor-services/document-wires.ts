@@ -22,6 +22,8 @@ export interface DocumentWires {
   readonly bundle: WireBundle | null
   /** Why the last reading failed, once nothing more is tried by itself. */
   readonly error: unknown
+  /** The passages read at the other ends, by wire: kept here so that a panel shown again need not read them again. */
+  readonly contexts: Map<string, WireContextData>
   /** Settles when the first reading has ended, well or badly. */
   readonly ready: Promise<void>
   /** Read them again. Never rejects: a failure is `error`. */
@@ -131,6 +133,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
     let signature = ''
     let latest = 0
     let closed = false
+    const contexts = new Map<string, WireContextData>()
     const listeners = new Set<() => void>()
 
     const tell = (): void => {
@@ -254,6 +257,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
         documentId,
         get bundle() { return bundle },
         get error() { return error },
+        contexts,
         ready,
         refresh: async () => void await read(),
         async refreshSnapshots(wireIds) {
@@ -262,6 +266,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
             for (const wireId of wireIds) {
               await ask(graphId, `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`, 'POST')
               outdated.add(graphId)
+              contexts.delete(wireId)
             }
             await read()
           } finally {
@@ -270,6 +275,7 @@ export function createDocumentWires(options: DocumentWiresOptions): DocumentWire
         },
         async remove(wireId) {
           await wire.delete(graphId, wireId)
+          contexts.delete(wireId)
           await read()
         },
         subscribe(listener) {

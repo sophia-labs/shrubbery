@@ -364,6 +364,25 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'quiet' }))).not.toContain('to-delete')
     })
 
+    it('does not read a passage again when the panel comes back while the document is still open', async () => {
+      const held = service.acquire(GRAPH, 'a')
+      closers.push(() => held.release())
+      const first = await open('a')
+      await expect.poll(() => first.control('a-b', 'context') !== null, soon).toBe(true)
+      first.control('a-b', 'context')!.click()
+      await expect.poll(() => first.root().querySelector('.context-inline')?.textContent ?? '', soon).toContain('What b says.')
+      await closers.pop()!()
+      const again = await open('a')
+      await expect.poll(() => again.control('a-b', 'context') !== null, soon).toBe(true)
+      again.control('a-b', 'context')!.click()
+      await again.panel()!.updateComplete
+      // At once: a passage that was asked for would still say that it is loading.
+      expect(again.root().querySelector('.context-inline')!.textContent).toContain('What b says.')
+      // Refreshed, by whoever holds the wires, it is to be read again.
+      await held.wires.refreshSnapshots(['a-b'])
+      expect(held.wires.contexts.has('a-b')).toBe(false)
+    })
+
     it('leaves open what the person has opened when the list changes, until its wire goes or another document comes', async () => {
       await note('long')
       for (let at = 0; at < 14; at += 1) await wire(`long-${10 + at}`, 'long', 'quiet')
