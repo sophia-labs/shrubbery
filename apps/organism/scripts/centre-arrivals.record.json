@@ -1,0 +1,4300 @@
+{
+  "alone": {
+    "artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      },
+      "via": "click: sidebar row menu \"Open Artifact\""
+    },
+    "board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      },
+      "via": "click: sidebar row"
+    },
+    "contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      },
+      "via": "click: bottom bar local copy status, then its Contested badge"
+    },
+    "document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      },
+      "via": "click: sidebar row"
+    },
+    "file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      },
+      "via": "click: sidebar row"
+    },
+    "files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      },
+      "via": "click: sidebar \"open Files\" action"
+    },
+    "home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      },
+      "via": "click: top bar Home"
+    },
+    "object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      },
+      "via": "event: sh-object-view-intent open-object"
+    },
+    "parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      },
+      "via": "event: mn-source-badge-activate parked"
+    },
+    "tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      },
+      "via": "click: sidebar row"
+    },
+    "workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      },
+      "via": "click: sidebar row"
+    },
+    "zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      },
+      "via": "click: sidebar row"
+    }
+  },
+  "pairs": {
+    "artifact>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "artifact>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "artifact>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "artifact>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "artifact>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "artifact>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "board>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "board>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "board>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "board>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>",
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "board>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "board>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "board>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "contested>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "contested>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "contested>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "contested>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "contested>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "contested>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "contested>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "contested>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "contested>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "contested>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "contested>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "contested>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "document>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron",
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>",
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron",
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh",
+          "tag:tides"
+        ]
+      }
+    },
+    "document>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>",
+          "doc-marsh"
+        ]
+      }
+    },
+    "document>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh",
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "file>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "file>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "file>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "file>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "file>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "file>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "files>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "files>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "files>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "files>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "files>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "files>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "files>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "files>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "files>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "files>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "files>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "files>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "home>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "home>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "home>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "home>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "home>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "home>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "home>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "home>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "home>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "home>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "home>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "home>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "object>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "object>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "object>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "object>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "object>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "object>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "object>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "object>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "object>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "object>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "object>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "object>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "parked>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "parked>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "parked>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "parked>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "parked>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "parked>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "parked>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "parked>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "parked>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": []
+      }
+    },
+    "parked>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "parked>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "parked>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "tag>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "tag>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "tag>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "tag>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "tag>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "tag>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "tag>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "workflow>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "workflow>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "workflow>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "workflow>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "workflow>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "workflow>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "workflow>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>artifact": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-artifact-view"
+            ],
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "zotero>board": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-whiteboard"
+            ],
+            "leaf": "workspace-center-whiteboard",
+            "shows": "Shapes"
+          }
+        ],
+        "query": {
+          "wb": "<board>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<board>"
+        ]
+      }
+    },
+    "zotero>contested": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-card-view"
+            ],
+            "leaf": "workspace-center-contested-object",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "workspace-center-contested-split",
+            "shows": ""
+          },
+          {
+            "faces": [
+              "sh-sparql-table-view"
+            ],
+            "leaf": "workspace-center-contested-table",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>document": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-editor-host",
+              "mn-editor-toolbar",
+              "mn-toolbar"
+            ],
+            "leaf": "center-primary",
+            "shows": "The salt marsh"
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:frame",
+            "shows": ""
+          },
+          {
+            "faces": [],
+            "leaf": "center-primary:header",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "doc-marsh"
+        ]
+      }
+    },
+    "zotero>file": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": "heron.png"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "art-heron"
+        ]
+      }
+    },
+    "zotero>files": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-files-canvas",
+              "mn-file-glyph"
+            ],
+            "leaf": "workspace-center-files",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>home": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-home-view",
+              "mn-daily-note-row",
+              "mn-icon-button"
+            ],
+            "leaf": "workspace-center-home",
+            "shows": "Garden"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>object": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-object-view"
+            ],
+            "leaf": "workspace-center-object-page",
+            "shows": "Tide gauge handbook"
+          }
+        ],
+        "query": {
+          "object": "<object>"
+        },
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>parked": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [],
+            "leaf": "workspace-center-parked-work",
+            "shows": "Parked work"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    },
+    "zotero>tag": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-tag-view"
+            ],
+            "leaf": "workspace-center-tag-lens",
+            "shows": "#tides"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "tag:tides"
+        ]
+      }
+    },
+    "zotero>workflow": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "sh-workflow-scene"
+            ],
+            "leaf": "workspace-center-workflow-plan",
+            "shows": ""
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "<workflow>"
+        ]
+      }
+    },
+    "zotero>zotero": {
+      "screen": {
+        "centre": [
+          {
+            "faces": [
+              "mn-zotero-source-workbench"
+            ],
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
+          }
+        ],
+        "query": {},
+        "rightPanel": {
+          "leaves": [
+            "workspace-panel:right sh-pane-tabs"
+          ],
+          "tab": [
+            "chat"
+          ]
+        },
+        "sidebarSelected": [
+          "zot-TIDES001"
+        ]
+      }
+    }
+  }
+}
