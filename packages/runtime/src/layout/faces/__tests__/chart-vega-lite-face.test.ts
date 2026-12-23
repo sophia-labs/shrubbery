@@ -6,6 +6,7 @@
  * the spec surface — no open JSON param"). A real query against a real
  * gardend cell is exercised in chart-vega-lite-face.integration.test.ts.
  */
+import { createDetachedLeafHost } from '../../leaf-host.js'
 import { describe, expect, it } from 'vitest'
 import { createAsyncStore } from '@shrubbery/nucleus'
 import type {
@@ -312,6 +313,7 @@ describe('chart.vega-lite — mounted face re-themes on a root data-theme flip (
       descriptor: descriptor as never,
       lease,
       constraints: { minWidth: 240, minHeight: 180, overflow: 'clip' },
+      host: createDetachedLeafHost(),
     })
     try {
       await whenEmbedded(1)

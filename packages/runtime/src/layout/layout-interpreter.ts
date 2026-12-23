@@ -22,6 +22,10 @@
  * `descriptorRevision`), a host resource-scope rotation (session/service
  * identity changed), or the leaf's outright removal triggers
  * dispose+reacquire+remount.
+ *
+ * A leaf whose resource is a CHANNEL follows whatever that channel holds. This
+ * file resolves it, at every reconcile, to the concrete locator the face, the
+ * broker and the adapter are handed; a different one is a remount, as above.
  */
 import { setPollInterval } from '../activity/poll-gate.js'
 import {
@@ -41,10 +45,15 @@ import {
   type LeafSizeConstraints,
   type ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
+import { resourceForChannel } from '@shrubbery/nucleus'
 import type { FaceRegistry } from './face-registry.js'
+import { createDetachedLeafHost, type LeafHosts, type ManagedLeafHost } from './leaf-host.js'
+import { captureLeafViewState, hydrateLeafView } from './leaf-view-state.js'
+import { locatorKey } from './resource-key.js'
 import {
   DEFAULT_LEAF_CONSTRAINTS,
   type DisposeReason,
+  type FaceRegistration,
   type FaceView,
   type FocusReason,
   type GridCollectionQueryHandle,
@@ -79,6 +88,12 @@ export interface LayoutInterpreterOptions {
    */
   readonly gridCollectionResourceAdapterId?: string
   readonly onTabActivate?: (request: TabActivateRequest) => void
+  /**
+   * The page around these leaves: channels, hosts and kept view state. Read at
+   * each use, because a surface may be made before its page has said. Without
+   * it every leaf gets a detached host and every follower is empty.
+   */
+  readonly leafHosts?: () => LeafHosts | null
 }
 
 export interface TabActivateRequest {
@@ -104,9 +119,33 @@ interface MountedLeaf {
   readonly resourceScope: string | number | null
   readonly lease: ResourceLease
   readonly view: FaceView
+  /** `locatorKey` of the resource mounted, which for a follower changes while its descriptor does not. */
+  readonly subjectKey: string
 }
 
+/** What a leaf's descriptor names now. `descriptor` is null when it follows a channel with nothing this face can show. */
+interface Subject {
+  readonly descriptor: ViewDescriptor | null
+  readonly key: string
+}
+
+/** A mounted leaf or grid cell as its host sees it. */
+interface LiveLeaf {
+  readonly host: ManagedLeafHost
+  /** False on a page with no shell, where activation and view state do nothing. */
+  readonly hosted: boolean
+  readonly wrapper: HTMLElement
+  readonly view: FaceView
+  readonly faceId: string
+  readonly subjectKey: string
+  readonly stateKey: string
+}
+
+const NO_SUBJECT_KEY = 'no-subject'
+const VIEW_STATE_DEBOUNCE_MS = 150
+
 const ERROR_REASON_ATTR = 'data-layout-error-reason'
+const EMPTY_REASON_ATTR = 'data-layout-empty-reason'
 
 // ── grid renderer internals (Wave 2 x Lane B spec
 // plans/surface-wave2-laneb-slice-20260716.md §3) ───────────────────────────
@@ -126,7 +165,7 @@ interface MountedGridCell {
   readonly lease: ResourceLease
   readonly view: FaceView
   readonly constraints: LeafConstraints
-  /** `JSON.stringify({resourceScope, descriptor})` for a FIXED cell's change detection (operations.ts's `grid_set_cells` is a whole-array replace, so cell identity alone cannot detect a content or host-scope change — see `reconcileFixedGridCells`). Always `''` for a collection-derived cell, whose identity IS its `?item` IRI (spec §2.1) — reconciled by id alone inside one binding scope. */
+  /** `JSON.stringify({resourceScope, descriptor, subject})` for a FIXED cell's change detection (operations.ts's `grid_set_cells` is a whole-array replace, so cell identity alone cannot detect a content or host-scope change — see `reconcileFixedGridCells`). Always `''` for a collection-derived cell, whose identity IS its `?item` IRI (spec §2.1) — reconciled by id alone inside one binding scope. */
   readonly descriptorSignature: string
 }
 
@@ -192,6 +231,11 @@ interface GridRuntimeState {
   readonly resizeObserver: ResizeObserver | null
   /** Non-null only while `children.kind === 'collection'` and a lease is currently held. */
   collection: GridCollectionRuntimeState | null
+}
+
+/** A grid cell is a leaf to its host. `/` keeps it apart from a leaf node of the same id. */
+function gridCellLeafId(gridId: string, cellId: string): string {
+  return `${gridId}/${cellId}`
 }
 
 /** A cell wrapper's OWN measured box — never root-absolute (unlike a leaf/split wrapper's solver-provided `PixelBox`): a grid cell's position/size comes from CSS grid track layout, not the Phase-1 solver (design §2.3's opaque-box treatment). Real faces ignore `x`/`y` and fill via `:host{width:100%;height:100%}` (see stat-scalar-view-element.ts etc.), so `{x:0,y:0}` is honest, not a stand-in for unavailable data. */
@@ -281,6 +325,15 @@ export class LayoutInterpreter {
   private readonly splitWrappers = new Map<string, HTMLElement>()
   private readonly tabsWrappers = new Map<string, HTMLElement>()
   private readonly mounted = new Map<string, MountedLeaf>()
+  /** Every mounted leaf by id, and every mounted grid cell by `${gridId}/${cellId}`. */
+  private readonly live = new Map<string, LiveLeaf>()
+  private readonly leafHosts: () => LeafHosts | null
+  private readonly viewStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** The leaf the person is working in, and the one whose VIEW has been told so (see `settleActivation`). */
+  private activeLeafId: string | null = null
+  private activatedViewLeafId: string | null = null
+  /** The document being, or last, reconciled. */
+  private currentDoc: LayoutDocument | null = null
   private readonly grids = new Map<string, GridRuntimeState>()
 
   private lastValidPlan: LayoutPlan | null = null
@@ -306,6 +359,7 @@ export class LayoutInterpreter {
     this.resourceScope = options.resourceScope ?? (() => null)
     this.gridCollectionResourceAdapterId = options.gridCollectionResourceAdapterId
     this.onTabActivate = options.onTabActivate
+    this.leafHosts = options.leafHosts ?? (() => null)
     // The registry backs BOTH the P2 mount-time gate (`FaceRegistry.validate`)
     // and Phase 1's own document-validity gate — see face-registry.ts's
     // `toFaceRegistrationPredicate` doc comment.
@@ -350,14 +404,15 @@ export class LayoutInterpreter {
       this.lastDiagnostics = solved.diagnostics
       return { ok: false, diagnostics: solved.diagnostics }
     }
+    this.currentDoc = document
 
     const visitedLeaves = new Set<string>()
     const visitedSplits = new Set<string>()
     const visitedGrids = new Set<string>()
     const visitedTabs = new Set<string>()
     await this.reconcileNode(document, solved.plan.root, full, visitedLeaves, visitedSplits, visitedGrids, visitedTabs, focusedLeafIdBefore)
-    await this.pruneStale(visitedLeaves, visitedSplits)
-    await this.pruneStaleGrids(visitedGrids)
+    await this.pruneStale(document, visitedLeaves, visitedSplits)
+    await this.pruneStaleGrids(document, visitedGrids)
     this.pruneStaleTabs(visitedTabs)
     if (this.pendingTabFocusNodeId) {
       const button = this.findTabButton(this.pendingTabFocusNodeId)
@@ -375,7 +430,9 @@ export class LayoutInterpreter {
   async focus(leafId: string, reason: FocusReason = 'programmatic'): Promise<boolean> {
     const existing = this.mounted.get(leafId)
     if (!existing) return false
-    return Boolean(await existing.view.focus({ reason }))
+    const focused = Boolean(await existing.view.focus({ reason }))
+    if (focused && this.mounted.get(leafId) === existing) this.activateLeaf(leafId)
+    return focused
   }
 
   /**
@@ -527,9 +584,10 @@ export class LayoutInterpreter {
     const errors: unknown[] = []
     for (const existing of Array.from(this.mounted.values())) {
       errors.push(...(await this.teardownMountedLeaf(existing, 'shell-teardown')))
+      this.closeHost(existing.leafId)
     }
-    for (const state of Array.from(this.grids.values())) {
-      errors.push(...(await this.teardownGrid(state)))
+    for (const [gridId, state] of Array.from(this.grids.entries())) {
+      errors.push(...(await this.teardownGrid(gridId, state, false)))
     }
     for (const wrapper of this.leafWrappers.values()) wrapper.remove()
     for (const wrapper of this.splitWrappers.values()) wrapper.remove()
@@ -541,6 +599,7 @@ export class LayoutInterpreter {
     this.grids.clear()
     this.lastValidPlan = null
     this.lastDoc = null
+    this.currentDoc = null
     if (errors.length > 0) {
       throw new AggregateError(errors, 'LayoutInterpreter.dispose: one or more FaceView.dispose() calls threw')
     }
@@ -652,12 +711,14 @@ export class LayoutInterpreter {
     wrapper.style.overflow = constraints.overflow === 'clip' ? 'hidden' : 'auto'
 
     const resourceScope = this.resourceScope()
+    const subject = this.resolveSubject(docNode.descriptor)
     const existing = this.mounted.get(planNode.id)
-    if (
-      existing
+    const sameLeaf = existing
       && existing.descriptorRevision === docNode.descriptorRevision
       && existing.resourceScope === resourceScope
-    ) {
+    // Only a follower's subject can differ here: a fixed one changes with the revision.
+    const moved = docNode.descriptor.resource.kind === 'channel' && existing?.subjectKey !== subject.key
+    if (sameLeaf && (!moved || await this.rebindLeaf(existing, subject))) {
       // LAY-007 — same leaf id, descriptor revision, and host resource scope:
       // PRESERVE the view.
       existing.view.resize(planNode.allocation, constraints)
@@ -669,6 +730,7 @@ export class LayoutInterpreter {
       planNode.id,
       wrapper,
       docNode.descriptor,
+      subject,
       docNode.descriptorRevision,
       resourceScope,
       planNode.allocation,
@@ -825,6 +887,7 @@ export class LayoutInterpreter {
       // split-wrapper append order. Leaf wrappers are untouched (default
       // `auto`) since they host the real interactive FaceView content.
       if (kind === 'split') el.style.pointerEvents = 'none'
+      else this.watchActivation(el, nodeId)
       store.set(nodeId, el)
     }
     if (el.parentElement !== this.root) this.root.appendChild(el)
@@ -852,10 +915,157 @@ export class LayoutInterpreter {
     else el.removeAttribute('data-layout-constrained')
   }
 
-  private async mountLeaf(
+  // ── hosts: subject, activation, view state ─────────────────────────────
+
+  private resolveSubject(descriptor: ViewDescriptor): Subject {
+    const { resource } = descriptor
+    if (resource.kind !== 'channel') return { descriptor, key: locatorKey(resource) }
+    const value = this.leafHosts()?.context.get(resource.channel) ?? null
+    const concrete = resourceForChannel(resource.channel, value)
+    if (!concrete || !this.registry.accepts(descriptor.faceId, concrete)) return { descriptor: null, key: NO_SUBJECT_KEY }
+    return { descriptor: { ...descriptor, resource: concrete }, key: locatorKey(concrete) }
+  }
+
+  private openHost(leafId: string): { readonly host: ManagedLeafHost; readonly hosted: boolean } {
+    const hosts = this.leafHosts()
+    if (!hosts) return { host: createDetachedLeafHost(leafId), hosted: false }
+    return { host: hosts.hostFor(leafId, { viewStateChanged: () => this.saveViewStateSoon(leafId) }), hosted: true }
+  }
+
+  /** A view has mounted: give it back what was kept, and start answering for it. Call before its first `resize`. */
+  private enter(leafId: string, leaf: Omit<LiveLeaf, 'stateKey'>): void {
+    const stateKey = `${this.currentDoc?.layoutId ?? ''}/${leafId}`
+    if (leaf.hosted) {
+      const record = this.leafHosts()?.viewState?.read(stateKey) ?? null
+      hydrateLeafView(leaf.view, record, leaf.faceId, leaf.subjectKey)
+    }
+    this.live.set(leafId, { ...leaf, stateKey })
+    if (this.activeLeafId === leafId) this.settleActivation()
+  }
+
+  /**
+   * Dispose one view and its host, which from then on refuses everything.
+   * `gone`: the leaf has left the layout, so what was kept for it goes too.
+   */
+  private async leave(leafId: string, view: FaceView, reason: DisposeReason, gone: boolean): Promise<void> {
+    const leaf = this.live.get(leafId)
+    if (!gone) this.saveViewState(leafId)
+    clearTimeout(this.viewStateTimers.get(leafId))
+    this.viewStateTimers.delete(leafId)
+    this.live.delete(leafId)
+    if (this.activatedViewLeafId === leafId) this.activatedViewLeafId = null
+    try {
+      await view.dispose(reason)
+    } finally {
+      leaf?.host.dispose()
+      if (gone && leaf?.hosted) this.leafHosts()?.viewState?.remove(leaf.stateKey)
+    }
+  }
+
+  /** The leaf is no longer drawn: its channels pass to another. */
+  private closeHost(leafId: string): void {
+    this.leafHosts()?.close(leafId)
+    if (this.activeLeafId === leafId) this.activeLeafId = null
+  }
+
+  private saveViewStateSoon(leafId: string): void {
+    if (this.viewStateTimers.has(leafId)) clearTimeout(this.viewStateTimers.get(leafId))
+    this.viewStateTimers.set(leafId, setTimeout(() => {
+      this.viewStateTimers.delete(leafId)
+      this.saveViewState(leafId)
+    }, VIEW_STATE_DEBOUNCE_MS))
+  }
+
+  private saveViewState(leafId: string): void {
+    const leaf = this.live.get(leafId)
+    const store = leaf?.hosted ? this.leafHosts()?.viewState : null
+    if (!leaf || !store) return
+    const record = captureLeafViewState(leaf.view, leaf.faceId, leaf.subjectKey)
+    if (record) store.write(leaf.stateKey, record)
+  }
+
+  private watchActivation(wrapper: HTMLElement, leafId: string): void {
+    // Capturing, so a face that stops these events is still seen to be in use.
+    wrapper.addEventListener('pointerdown', () => this.activateLeaf(leafId), true)
+    wrapper.addEventListener('focusin', () => this.activateLeaf(leafId), true)
+    wrapper.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget
+      if (this.activatedViewLeafId === leafId && !(next instanceof Node && wrapper.contains(next))) this.settleActivation(leafId)
+    }, true)
+  }
+
+  private activateLeaf(leafId: string): void {
+    const leaf = this.live.get(leafId)
+    if (!leaf?.hosted) return
+    if (this.activeLeafId !== leafId) {
+      this.activeLeafId = leafId
+      leaf.host.activate()
+    }
+    this.settleActivation()
+  }
+
+  /**
+   * Tell the previous view it is no longer the active one, and this one that it
+   * is. While DOM focus is still inside the previous leaf that waits: `blur`
+   * would take the focus away, and a control pressed in one leaf may be meant to
+   * act on, and leave focus in, another.
+   */
+  private settleActivation(focusLeft?: string): void {
+    const next = this.activeLeafId
+    const previous = this.activatedViewLeafId
+    if (previous === next) return
+    const before = previous === null ? undefined : this.live.get(previous)
+    if (before) {
+      if (focusLeft !== previous && before.wrapper.contains(document.activeElement)) return
+      void (async () => before.view.blur())()
+        .catch((error: unknown) => console.warn(`[leaf] "${before.faceId}" threw on blur`, error))
+    }
+    this.activatedViewLeafId = next !== null && this.live.has(next) ? next : null
+    if (this.activatedViewLeafId !== null) this.live.get(this.activatedViewLeafId)?.view.activated?.()
+  }
+
+  /** Offer a follower its new subject in place. False: it must be remounted. */
+  private async rebindLeaf(existing: MountedLeaf, subject: Subject): Promise<boolean> {
+    const { view } = existing
+    const leaf = this.live.get(existing.leafId)
+    const registration = subject.descriptor && this.registry.get(subject.descriptor.faceId)
+    if (!view.rebind || !subject.descriptor || !registration || !leaf) return false
+    this.saveViewState(existing.leafId)
+    let lease: ResourceLease
+    try {
+      lease = await this.broker.acquire(subject.descriptor.resource, registration.resourceAdapterId)
+    } catch {
+      return false // the remount will meet the same refusal, and draw it
+    }
+    let taken = false
+    try {
+      taken = await view.rebind(lease, subject.descriptor)
+    } catch (error) {
+      console.warn(`[leaf] "${leaf.faceId}" threw on rebind`, error)
+    }
+    if (!taken) {
+      lease.release()
+      return false
+    }
+    this.mounted.set(existing.leafId, { ...existing, lease, subjectKey: subject.key })
+    this.live.set(existing.leafId, { ...leaf, subjectKey: subject.key })
+    existing.lease.release()
+    return true
+  }
+
+  private async mountLeaf(...args: Parameters<LayoutInterpreter['mountLeafView']>): Promise<void> {
+    try {
+      await this.mountLeafView(...args)
+    } finally {
+      this.leafHosts()?.settle(args[0])
+    }
+  }
+
+  private async mountLeafView(
     leafId: string,
     wrapper: HTMLElement,
-    descriptor: ViewDescriptor,
+    authored: ViewDescriptor,
+    subject: Subject,
     descriptorRevision: number,
     resourceScope: string | number | null,
     box: PixelBox,
@@ -863,10 +1073,16 @@ export class LayoutInterpreter {
   ): Promise<void> {
     wrapper.replaceChildren()
     wrapper.removeAttribute(ERROR_REASON_ATTR)
+    wrapper.removeAttribute(EMPTY_REASON_ATTR)
 
-    const verdict = this.registry.validate(descriptor)
+    const verdict = this.registry.validate(authored)
     if (!verdict.ok) {
       this.renderErrorLeaf(wrapper, verdict.reason)
+      return
+    }
+    const { descriptor } = subject
+    if (!descriptor) {
+      this.renderEmptyLeaf(wrapper, verdict.registration)
       return
     }
 
@@ -890,11 +1106,14 @@ export class LayoutInterpreter {
     // live and nothing tracking it yet — that used to leak the lease
     // forever (no `this.mounted` entry ⇒ nothing to compare against for the
     // face's own contract, `pruneStale`, or `dispose()`'s teardown pass).
+    const { host, hosted } = this.openHost(leafId)
     let view: FaceView | undefined
     try {
-      view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints })
+      view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints, host })
+      this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
       view.resize(box, constraints)
     } catch {
+      this.live.delete(leafId)
       if (view) {
         try {
           await view.dispose('unmountable')
@@ -902,11 +1121,23 @@ export class LayoutInterpreter {
           // best-effort — the lease release below is what actually matters here
         }
       }
+      host.dispose()
       lease.release()
       this.renderErrorLeaf(wrapper, 'mount-failed')
       return
     }
-    this.mounted.set(leafId, { leafId, descriptorRevision, resourceScope, lease, view })
+    this.mounted.set(leafId, { leafId, descriptorRevision, resourceScope, lease, view, subjectKey: subject.key })
+  }
+
+  /** A follower with nothing to follow. Not an error: the page simply has nothing open. */
+  private renderEmptyLeaf(wrapper: HTMLElement, registration: FaceRegistration): void {
+    wrapper.replaceChildren()
+    wrapper.setAttribute(EMPTY_REASON_ATTR, 'no-subject')
+    const el = document.createElement('div')
+    el.dataset.layoutEmpty = 'true'
+    el.style.cssText = 'box-sizing:border-box;padding:24px;font-size:var(--mn-font-size-sm,14px);color:var(--mn-color-text-secondary,inherit);'
+    el.textContent = registration.emptyText?.() ?? 'Nothing is open.'
+    wrapper.appendChild(el)
   }
 
   private renderErrorLeaf(wrapper: HTMLElement, reason: string): void {
@@ -942,11 +1173,11 @@ export class LayoutInterpreter {
    * to silently swallow a real dispose-time error AND abort the caller's
    * loop after `this.mounted.delete` had already run.
    */
-  private async teardownMountedLeaf(existing: MountedLeaf, reason: DisposeReason): Promise<readonly unknown[]> {
+  private async teardownMountedLeaf(existing: MountedLeaf, reason: DisposeReason, gone = false): Promise<readonly unknown[]> {
     this.mounted.delete(existing.leafId)
     const errors: unknown[] = []
     try {
-      await existing.view.dispose(reason)
+      await this.leave(existing.leafId, existing.view, reason, gone)
     } catch (caught) {
       errors.push(caught)
     }
@@ -958,14 +1189,16 @@ export class LayoutInterpreter {
     return errors
   }
 
-  private async pruneStale(visitedLeaves: ReadonlySet<string>, visitedSplits: ReadonlySet<string>): Promise<void> {
+  private async pruneStale(doc: LayoutDocument, visitedLeaves: ReadonlySet<string>, visitedSplits: ReadonlySet<string>): Promise<void> {
     const errors: unknown[] = []
     for (const [leafId, wrapper] of Array.from(this.leafWrappers.entries())) {
       if (visitedLeaves.has(leafId)) continue
       const existing = this.mounted.get(leafId)
       if (existing) {
-        errors.push(...(await this.teardownMountedLeaf(existing, 'closed')))
+        // A leaf in a tab that is not showing is still in the layout, and will want its state again.
+        errors.push(...(await this.teardownMountedLeaf(existing, 'closed', !doc.nodes[leafId])))
       }
+      this.closeHost(leafId)
       wrapper.remove()
       this.leafWrappers.delete(leafId)
     }
@@ -1022,7 +1255,7 @@ export class LayoutInterpreter {
       this.teardownGridCollectionBinding(state)
       state.outer.removeAttribute(GRID_ERROR_REASON_ATTR)
       state.outer.removeAttribute(GRID_COLLECTION_TICK_ERROR_ATTR)
-      await this.reconcileFixedGridCells(state, node.children.cells)
+      await this.reconcileFixedGridCells(gridId, state, node.children.cells)
       return
     }
     await this.reconcileCollectionGrid(gridId, state, node.children)
@@ -1105,11 +1338,12 @@ export class LayoutInterpreter {
   }
 
   /** Create (once) or fetch one cell's wrapper element, parented inside the grid's INTERIOR container, with the reflow column-span hint applied (fixed cells only — spec §2.1). */
-  private ensureGridCellWrapper(state: GridRuntimeState, cellId: string, span: 1 | 2 | 3 | undefined): HTMLElement {
+  private ensureGridCellWrapper(gridId: string, state: GridRuntimeState, cellId: string, span: 1 | 2 | 3 | undefined): HTMLElement {
     let el = state.cellWrappers.get(cellId)
     if (!el) {
       el = document.createElement('div')
       el.setAttribute(GRID_CELL_ID_ATTR, cellId)
+      this.watchActivation(el, gridCellLeafId(gridId, cellId))
       state.cellWrappers.set(cellId, el)
     }
     el.style.gridColumn = span && span > 1 ? `span ${span}` : ''
@@ -1132,16 +1366,32 @@ export class LayoutInterpreter {
    * `constraints` is instead resolved fresh from the registration, exactly
    * once validation has already named it.
    */
-  private async mountGridCell(
+  private async mountGridCell(...args: Parameters<LayoutInterpreter['mountGridCellView']>): Promise<MountedGridCell | null> {
+    try {
+      return await this.mountGridCellView(...args)
+    } finally {
+      this.leafHosts()?.settle(args[0])
+    }
+  }
+
+  private async mountGridCellView(
+    leafId: string,
     wrapper: HTMLElement,
-    descriptor: ViewDescriptor,
+    authored: ViewDescriptor,
+    subject: Subject = this.resolveSubject(authored),
   ): Promise<MountedGridCell | null> {
     wrapper.replaceChildren()
     wrapper.removeAttribute(ERROR_REASON_ATTR)
+    wrapper.removeAttribute(EMPTY_REASON_ATTR)
 
-    const verdict = this.registry.validate(descriptor)
+    const verdict = this.registry.validate(authored)
     if (!verdict.ok) {
       this.renderErrorLeaf(wrapper, verdict.reason)
+      return null
+    }
+    const { descriptor } = subject
+    if (!descriptor) {
+      this.renderEmptyLeaf(wrapper, verdict.registration)
       return null
     }
 
@@ -1162,11 +1412,14 @@ export class LayoutInterpreter {
     // retention leak"): every exit path from here on either ends with the
     // lease returned (so the caller records it and a later teardown will
     // release it) or releases it itself before returning.
+    const { host, hosted } = this.openHost(leafId)
     let view: FaceView | undefined
     try {
-      view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints })
+      view = await verdict.registration.mount({ target: wrapper, descriptor, lease, constraints, host })
+      this.enter(leafId, { host, hosted, wrapper, view, faceId: descriptor.faceId, subjectKey: subject.key })
       view.resize(measureGridCellBox(wrapper), constraints)
     } catch {
+      this.live.delete(leafId)
       if (view) {
         try {
           await view.dispose('unmountable')
@@ -1174,6 +1427,7 @@ export class LayoutInterpreter {
           // best-effort — the lease release below is what actually matters here
         }
       }
+      host.dispose()
       lease.release()
       this.renderErrorLeaf(wrapper, 'mount-failed')
       return null
@@ -1182,10 +1436,15 @@ export class LayoutInterpreter {
   }
 
   /** Mirrors `teardownMountedLeaf` verbatim, scoped to one grid cell's `{lease, view}` pair. */
-  private async teardownGridCell(mount: MountedGridCell, reason: DisposeReason): Promise<readonly unknown[]> {
+  private async teardownGridCell(
+    leafId: string,
+    mount: MountedGridCell,
+    reason: DisposeReason,
+    gone: boolean,
+  ): Promise<readonly unknown[]> {
     const errors: unknown[] = []
     try {
-      await mount.view.dispose(reason)
+      await this.leave(leafId, mount.view, reason, gone)
     } catch (caught) {
       errors.push(caught)
     }
@@ -1198,15 +1457,16 @@ export class LayoutInterpreter {
   }
 
   /** Tear down every cell NOT in `keepIds` — mirrors `pruneStale`'s leaf pass, scoped to one grid. */
-  private async pruneGridCells(state: GridRuntimeState, keepIds: ReadonlySet<string>): Promise<void> {
+  private async pruneGridCells(gridId: string, state: GridRuntimeState, keepIds: ReadonlySet<string>): Promise<void> {
     const errors: unknown[] = []
     for (const [cellId, wrapper] of Array.from(state.cellWrappers.entries())) {
       if (keepIds.has(cellId)) continue
       const existing = state.cellMounts.get(cellId)
       if (existing) {
         state.cellMounts.delete(cellId)
-        errors.push(...(await this.teardownGridCell(existing, 'closed')))
+        errors.push(...(await this.teardownGridCell(gridCellLeafId(gridId, cellId), existing, 'closed', true)))
       }
+      this.closeHost(gridCellLeafId(gridId, cellId))
       wrapper.remove()
       state.cellWrappers.delete(cellId)
     }
@@ -1228,13 +1488,15 @@ export class LayoutInterpreter {
    * (hidden — fixed sources have no `maxItems` truncation concept) and
    * `pruneGridCells` for any id that fell out of `cells` entirely.
    */
-  private async reconcileFixedGridCells(state: GridRuntimeState, cells: readonly GridCell[]): Promise<void> {
+  private async reconcileFixedGridCells(gridId: string, state: GridRuntimeState, cells: readonly GridCell[]): Promise<void> {
     const seen = new Set<string>()
     const resourceScope = this.resourceScope()
     const activations = cells.map(async (cell) => {
       seen.add(cell.id)
-      const signature = JSON.stringify({ resourceScope, descriptor: cell.descriptor })
-      const wrapper = this.ensureGridCellWrapper(state, cell.id, cell.span)
+      const subject = this.resolveSubject(cell.descriptor)
+      const signature = JSON.stringify({ resourceScope, descriptor: cell.descriptor, subject: subject.key })
+      const leafId = gridCellLeafId(gridId, cell.id)
+      const wrapper = this.ensureGridCellWrapper(gridId, state, cell.id, cell.span)
       const existing = state.cellMounts.get(cell.id)
       if (existing && existing.descriptorSignature === signature) {
         existing.view.resize(measureGridCellBox(wrapper), existing.constraints)
@@ -1242,15 +1504,15 @@ export class LayoutInterpreter {
       }
       if (existing) {
         state.cellMounts.delete(cell.id)
-        await this.teardownGridCell(existing, 'replaced')
+        await this.teardownGridCell(leafId, existing, 'replaced', false)
       }
-      const mounted = await this.mountGridCell(wrapper, cell.descriptor)
+      const mounted = await this.mountGridCell(leafId, wrapper, cell.descriptor, subject)
       if (mounted) {
         state.cellMounts.set(cell.id, { ...mounted, descriptorSignature: signature })
       }
     })
     await Promise.all(activations)
-    await this.pruneGridCells(state, seen)
+    await this.pruneGridCells(gridId, state, seen)
     this.updateGridCountBadge(state, cells.length, cells.length)
   }
 
@@ -1323,7 +1585,7 @@ export class LayoutInterpreter {
     }
 
     this.teardownGridCollectionBinding(state)
-    await this.pruneGridCells(state, new Set())
+    await this.pruneGridCells(gridId, state, new Set())
     state.outer.removeAttribute(GRID_ERROR_REASON_ATTR)
     state.outer.removeAttribute(GRID_COLLECTION_TICK_ERROR_ATTR)
 
@@ -1457,7 +1719,8 @@ export class LayoutInterpreter {
     const seen = new Set<string>()
     const activations = shown.map(async ({ row, itemIri }) => {
       seen.add(itemIri)
-      const wrapper = this.ensureGridCellWrapper(state, itemIri, undefined)
+      const leafId = gridCellLeafId(gridId, itemIri)
+      const wrapper = this.ensureGridCellWrapper(gridId, state, itemIri, undefined)
       const existing = state.cellMounts.get(itemIri)
       if (existing) {
         // Reconcile-by-id (design §2.1): the SAME item IRI keeps its
@@ -1467,7 +1730,7 @@ export class LayoutInterpreter {
         return
       }
       const descriptor = buildGridCollectionCellDescriptor(children, row, itemIri)
-      const mounted = await this.mountGridCell(wrapper, descriptor)
+      const mounted = await this.mountGridCell(leafId, wrapper, descriptor)
       if (!mounted) return
       // The mount's own acquire/mount awaits (inside `mountGridCell`) may
       // have outlived a rebind/dispose that superseded this exact binding
@@ -1478,7 +1741,7 @@ export class LayoutInterpreter {
       // would silently re-insert into an orphaned `state.cellMounts` Map,
       // leaking its lease forever since nothing will ever prune it again).
       if (this.grids.get(gridId) !== state || state.collection !== collection) {
-        await this.teardownGridCell(mounted, 'closed')
+        await this.teardownGridCell(leafId, mounted, 'closed', false)
         state.cellWrappers.delete(itemIri)
         wrapper.remove()
         return
@@ -1487,28 +1750,29 @@ export class LayoutInterpreter {
     })
     await Promise.all(activations)
     if (this.grids.get(gridId) !== state || state.collection !== collection) return
-    await this.pruneGridCells(state, seen)
+    await this.pruneGridCells(gridId, state, seen)
     this.updateGridCountBadge(state, shown.length, result.totalRowCount)
   }
 
   /** Tear down every cell + the collection binding (if any) for one grid — the FULL teardown `dispose()`/`pruneStaleGrids` share. */
-  private async teardownGrid(state: GridRuntimeState): Promise<readonly unknown[]> {
+  private async teardownGrid(gridId: string, state: GridRuntimeState, gone: boolean): Promise<readonly unknown[]> {
     const errors: unknown[] = []
     for (const [cellId, mount] of Array.from(state.cellMounts.entries())) {
       state.cellMounts.delete(cellId)
-      errors.push(...(await this.teardownGridCell(mount, 'closed')))
+      errors.push(...(await this.teardownGridCell(gridCellLeafId(gridId, cellId), mount, 'closed', gone)))
     }
+    for (const cellId of state.cellWrappers.keys()) this.closeHost(gridCellLeafId(gridId, cellId))
     this.teardownGridCollectionBinding(state)
     state.resizeObserver?.disconnect()
     return errors
   }
 
   /** Tear down every grid NOT in `visitedGrids` — mirrors `pruneStale`'s leaf/split pass, one node kind up. */
-  private async pruneStaleGrids(visitedGrids: ReadonlySet<string>): Promise<void> {
+  private async pruneStaleGrids(doc: LayoutDocument, visitedGrids: ReadonlySet<string>): Promise<void> {
     const errors: unknown[] = []
     for (const [gridId, state] of Array.from(this.grids.entries())) {
       if (visitedGrids.has(gridId)) continue
-      errors.push(...(await this.teardownGrid(state)))
+      errors.push(...(await this.teardownGrid(gridId, state, !doc.nodes[gridId])))
       state.outer.remove()
       this.grids.delete(gridId)
     }

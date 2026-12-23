@@ -45,6 +45,7 @@ import {
 import {
   LayoutResourceBroker,
   SEELE_CONTEXT_ADAPTER_ID,
+  createDetachedLeafHost,
   createSeeleContextFace,
   createSeeleContextResourceAdapter,
   type HojaDocumentContentPort,
@@ -201,6 +202,7 @@ async function mountContextPane(controller: SeeleWorkbenchController): Promise<S
     descriptor: contextDescriptor(),
     lease,
     constraints: { minWidth: 0, minHeight: 0, overflow: 'clip' },
+    host: createDetachedLeafHost(),
   })
   disposers.push(async () => {
     await view.dispose('closed')

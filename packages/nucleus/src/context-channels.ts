@@ -9,8 +9,8 @@
  * Pure module: no component imports.
  */
 
-import type { ResourceLocator } from './layout/types.js'
-import { isWellShapedResourceLocator } from './layout/validate.js'
+import type { ConcreteResourceLocator, ResourceLocator } from './layout/types.js'
+import { contextNameOf, isWellShapedResourceLocator } from './layout/validate.js'
 import type { SelectedObject } from './selection.js'
 
 export interface ContextValues {
@@ -41,18 +41,19 @@ export interface ContextChannels extends ContextReader {
 /** A listener that keeps writing what it listens to would otherwise never end. */
 const MAX_ROUNDS = 20
 
-function sameJson(left: unknown, right: unknown): boolean {
+/** Whether two channel values say the same thing: equal as plain JSON. */
+export function sameContextValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
   if (Array.isArray(left) || Array.isArray(right)) {
     return Array.isArray(left) && Array.isArray(right) && left.length === right.length
-      && left.every((item, index) => sameJson(item, right[index]))
+      && left.every((item, index) => sameContextValue(item, right[index]))
   }
   const a = left as Record<string, unknown>
   const b = right as Record<string, unknown>
   // As in JSON, a key holding undefined is an absent key.
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  return [...keys].every((key) => sameJson(
+  return [...keys].every((key) => sameContextValue(
     Object.hasOwn(a, key) ? a[key] : undefined,
     Object.hasOwn(b, key) ? b[key] : undefined,
   ))
@@ -76,7 +77,7 @@ export function createContextChannels(
     try {
       for (let round = 1; pending.size > 0; round += 1) {
         const changed = [...pending]
-          .filter(([channel, before]) => !sameJson(before, read(channel)))
+          .filter(([channel, before]) => !sameContextValue(before, read(channel)))
           .map(([channel]) => [channel, read(channel)] as const)
         pending = new Map()
         if (changed.length > 0 && round > MAX_ROUNDS) {
@@ -115,7 +116,7 @@ export function createContextChannels(
     },
     set<N extends ContextName>(channel: ChannelId<N>, value: ContextValues[N]): void {
       const before = read(channel)
-      if (sameJson(before, value)) return
+      if (sameContextValue(before, value)) return
       if (!pending.has(channel)) pending.set(channel, before)
       values.set(channel, value)
       deliver()
@@ -147,14 +148,14 @@ function locatorForSelection(selection: Readonly<Record<string, unknown>>): unkn
  * The concrete resource a channel's value names, carrying only the locator's own
  * fields. Null when the channel holds nothing, or nothing a locator can name.
  */
-export function resourceForChannel(channel: ChannelId, value: unknown): ResourceLocator | null {
+export function resourceForChannel(channel: ChannelId, value: unknown): ConcreteResourceLocator | null {
   if (typeof value !== 'object' || value === null) return null
   const record = value as Readonly<Record<string, unknown>>
-  const name = channel.split('/', 1)[0] as ContextName
+  const name = contextNameOf(channel)
   let candidate: unknown = null
   if (name === 'selection') candidate = locatorForSelection(record)
   else if (name === 'active-document' && record.kind === 'document') {
     candidate = { kind: 'document', graphId: record.graphId, documentId: record.documentId }
   }
-  return isWellShapedResourceLocator(candidate) ? candidate : null
+  return isWellShapedResourceLocator(candidate) && candidate.kind !== 'channel' ? candidate : null
 }

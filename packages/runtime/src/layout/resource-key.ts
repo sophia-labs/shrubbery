@@ -24,6 +24,22 @@
  * real value (JSON has no `undefined`, so leaving it as-is would silently
  * drop the array slot instead of encoding its absence).
  */
+import type { ResourceLocator } from '@shrubbery/nucleus/layout'
+
 export function resourceKeyTuple(tag: string, ...parts: ReadonlyArray<string | undefined>): string {
   return JSON.stringify([tag, ...parts.map((part) => part ?? null)])
+}
+
+/** The one definition of "the same resource", for anything holding a locator and no adapter. */
+export function locatorKey(locator: ResourceLocator): string {
+  switch (locator.kind) {
+    case 'document': return resourceKeyTuple('document', locator.graphId, locator.documentId)
+    case 'graph': return resourceKeyTuple('graph', locator.graphId, locator.subjectIri)
+    case 'query': return resourceKeyTuple('query', locator.graphId, locator.queryId, locator.revision, locator.focus)
+    case 'chat': return resourceKeyTuple('chat', locator.graphId, locator.sessionId)
+    case 'iri': return resourceKeyTuple('iri', locator.iri)
+    case 'artifact': return resourceKeyTuple('artifact', locator.graphId, locator.artifactId)
+    case 'tag': return resourceKeyTuple('tag', locator.graphId, locator.tagName)
+    case 'channel': return resourceKeyTuple('channel', locator.channel)
+  }
 }

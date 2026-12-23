@@ -413,7 +413,7 @@ function presentGardenConfirmation(opts: ConfirmOpts): Promise<boolean> {
   dialog.confirmText = opts.confirmLabel ?? 'Confirm'
   dialog.secondaryConfirmText = ''
   dialog.cancelText = opts.cancelLabel ?? 'Cancel'
-  dialog.variant = 'default'
+  dialog.variant = opts.variant ?? 'default'
   dialog.loading = false
   document.body.appendChild(dialog)
 

@@ -7,6 +7,7 @@
  * by the production workspace Surface; harnesses can migrate to it without
  * copying another pointer/keyboard implementation.
  */
+import type { ChannelId } from '@shrubbery/nucleus'
 import {
   applyOperation,
   type Axis,
@@ -15,9 +16,11 @@ import {
   type LayoutPlanNode,
   type LayoutSplitNode,
   type LayoutTabsNode,
+  type ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
 import type { FaceRegistry } from './face-registry.js'
 import { LayoutInterpreter } from './layout-interpreter.js'
+import type { Disposer, LeafHosts } from './leaf-host.js'
 import type { ResourceBroker } from './types.js'
 import type { TabActivateRequest } from './layout-interpreter.js'
 
@@ -62,6 +65,8 @@ export interface LayoutSurfaceControllerOptions {
   readonly onRatioChange?: (change: SurfaceRatioChange) => void
   readonly onSizeChange?: (width: number, height: number) => void
   readonly onActiveTabChange?: (change: SurfaceActiveTabChange) => void
+  /** See `LayoutInterpreterOptions.leafHosts`. This controller also reconciles when a followed channel changes. */
+  readonly leafHosts?: () => LeafHosts | null
 }
 
 export interface SurfaceActiveTabChange {
@@ -127,7 +132,10 @@ export class LayoutSurfaceController {
   private readonly onRatioChange: LayoutSurfaceControllerOptions['onRatioChange']
   private readonly onSizeChange: LayoutSurfaceControllerOptions['onSizeChange']
   private readonly onActiveTabChange: LayoutSurfaceControllerOptions['onActiveTabChange']
+  private readonly leafHosts: () => LeafHosts | null
   private readonly resizeObserver: ResizeObserver | null
+  /** One subscription per channel the current document names. */
+  private readonly followed = new Map<ChannelId, Disposer>()
 
   private document: LayoutDocument | null = null
   private width = 0
@@ -147,6 +155,7 @@ export class LayoutSurfaceController {
     this.onRatioChange = options.onRatioChange
     this.onSizeChange = options.onSizeChange
     this.onActiveTabChange = options.onActiveTabChange
+    this.leafHosts = options.leafHosts ?? (() => null)
 
     this.contentRoot = document.createElement('div')
     this.contentRoot.dataset.layoutSurfaceContent = 'true'
@@ -167,6 +176,7 @@ export class LayoutSurfaceController {
       resourceScope: options.resourceScope,
       gridCollectionResourceAdapterId: options.gridCollectionResourceAdapterId,
       onTabActivate: (request) => this.applyActiveTab(request),
+      leafHosts: this.leafHosts,
     })
     // LayoutInterpreter establishes `position:relative` for ordinary roots.
     // Here the root is the content layer of an overlay stack, so restore the
@@ -188,7 +198,30 @@ export class LayoutSurfaceController {
   setDocument(next: LayoutDocument): void {
     if (this.disposed) return
     this.document = next
+    this.followChannels(next)
     this.requestReconcile()
+  }
+
+  private followChannels(document: LayoutDocument): void {
+    const context = this.leafHosts()?.context
+    const named = new Set<ChannelId>()
+    const note = ({ resource }: ViewDescriptor): void => {
+      if (resource.kind === 'channel') named.add(resource.channel)
+    }
+    for (const node of Object.values(document.nodes)) {
+      if (node.kind === 'leaf') note(node.descriptor)
+      else if (node.kind === 'grid' && node.children.kind === 'fixed') node.children.cells.forEach((cell) => note(cell.descriptor))
+    }
+    for (const [channel, stop] of this.followed) {
+      if (named.has(channel)) continue
+      stop()
+      this.followed.delete(channel)
+    }
+    for (const channel of named) {
+      if (context && !this.followed.has(channel)) {
+        this.followed.set(channel, context.subscribe(channel, () => this.requestReconcile()))
+      }
+    }
   }
 
   currentDocument(): LayoutDocument | null {
@@ -467,6 +500,8 @@ export class LayoutSurfaceController {
     if (this.disposePromise) return this.disposePromise
     this.disposed = true
     this.resizeObserver?.disconnect()
+    for (const stop of this.followed.values()) stop()
+    this.followed.clear()
     this.disposePromise = this.finishDispose()
     return this.disposePromise
   }

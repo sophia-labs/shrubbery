@@ -18,6 +18,7 @@
  * params schema, and the `accepts(resource)` guard.
  */
 import {
+  contextNameOf,
   isWellShapedViewDescriptor,
   type FaceGridEligibilityPredicate,
   type FaceRegistrationPredicate,
@@ -150,7 +151,8 @@ export class FaceRegistry {
   /**
    * The full P2 gate a descriptor must clear before its face may mount:
    * well-shaped (Phase 1) → registered faceId → that face's own closed
-   * params schema → that face's `accepts(resource)` guard. Order matters for
+   * params schema → that face's `accepts(resource)` guard (for a channel, that
+   * face's `follows`). Order matters for
    * the reported reason but not for the security property — a descriptor
    * failing ANY step is rejected.
    */
@@ -165,7 +167,14 @@ export class FaceRegistry {
     if (!registration.paramsSchema(descriptor.params)) {
       return { ok: false, reason: 'invalid-params' }
     }
-    if (!registration.accepts(descriptor.resource)) {
+    const { resource } = descriptor
+    if (resource.kind === 'channel') {
+      // Nothing to put to `accepts` yet. The interpreter does so with each resource the channel names.
+      const name = contextNameOf(resource.channel)
+      if (name === null || !registration.follows?.includes(name)) return { ok: false, reason: 'resource-rejected' }
+      return { ok: true, registration }
+    }
+    if (!registration.accepts(resource)) {
       return { ok: false, reason: 'resource-rejected' }
     }
     return { ok: true, registration }

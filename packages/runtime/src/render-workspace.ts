@@ -73,7 +73,9 @@ import {
   type SplitNode,
   type SurfaceRegionRole,
   selectVtuberControlChannel,
+  type ShellServices,
   stampPanelBody,
+  type UiServices,
   type VtuberControlChannel,
   type VtuberControlOverlay,
   type WorkspaceConfig,
@@ -1408,6 +1410,12 @@ export interface RenderWorkspaceOptions {
    * available for embedders during migration; Organism enables Surface.
    */
   readonly surface?: boolean
+  /**
+   * The page's services and dialogs, for the leaves of the Surface. One object
+   * each for the life of the page. Absent: every leaf has a detached host.
+   */
+  readonly shell?: ShellServices
+  readonly leafUi?: Pick<UiServices, 'confirm' | 'prompt'>
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -5052,7 +5060,7 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.witness ?? null,
         currentOptions.fragments?.typedObjectService ?? null,
       )
-      const built = { ...raw, engineService }
+      const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {
         return { ...built, bindings: stableBindings }
       }

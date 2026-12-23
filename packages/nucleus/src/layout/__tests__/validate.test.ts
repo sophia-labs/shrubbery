@@ -1629,10 +1629,16 @@ describe('isWellShapedResourceLocator — artifact and tag locators', () => {
     expect(isWellShapedResourceLocator({ ...tag, id: 'n1' })).toBe(false)
   })
 
-  it('judges the earlier kinds as it did, and has no channel kind', () => {
+  it('judges the earlier kinds as it did', () => {
     expect(isWellShapedResourceLocator({ kind: 'document', graphId: 'g', documentId: 'd' })).toBe(true)
     expect(isWellShapedResourceLocator({ kind: 'graph', graphId: 'g' })).toBe(true)
     expect(isWellShapedResourceLocator({ kind: 'document', graphId: 'g', documentId: 'd', artifactId: 'a' })).toBe(false)
-    expect(isWellShapedResourceLocator({ kind: 'channel', channel: 'active-document' })).toBe(false)
+  })
+
+  it('takes a channel by a name it knows, with or without a suffix', () => {
+    const at = (channel: unknown) => isWellShapedResourceLocator({ kind: 'channel', channel })
+    expect(['active-document', 'selection', 'active-document/left', 'selection/a/b'].map(at)).toEqual([true, true, true, true])
+    expect(['', 'weather', 'active-document/', '/left', 'toString', 3, undefined].map(at)).toEqual(Array(7).fill(false))
+    expect(isWellShapedResourceLocator({ kind: 'channel', channel: 'selection', graphId: 'g' })).toBe(false)
   })
 })

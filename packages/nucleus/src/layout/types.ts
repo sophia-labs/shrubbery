@@ -27,6 +27,7 @@
  * across JSON, Yjs, RDF decimals, and DOM percentages (design §2.2). Pixel
  * allocation is NEVER stored — see solver.ts.
  */
+import type { ChannelId } from '../context-channels.js'
 
 /**
  * Split-divider orientation, named by LAYOUT FLOW direction (not divider
@@ -87,9 +88,17 @@ export type ResourceLocator =
   /** A file in the graph, Zotero sources (`zot-…`) included. */
   | { readonly kind: 'artifact'; readonly graphId: string; readonly artifactId: string }
   | { readonly kind: 'tag'; readonly graphId: string; readonly tagName: string }
+  /**
+   * A subject that moves: whatever the named channel holds now
+   * (context-channels.ts). The host resolves it; a face never sees one.
+   */
+  | { readonly kind: 'channel'; readonly channel: ChannelId }
+
+/** A locator that names one resource outright, which is what every face and adapter is handed. */
+export type ConcreteResourceLocator = Exclude<ResourceLocator, { kind: 'channel' }>
 
 /** The set of legal `ResourceLocator.kind` discriminants (for shape checks). */
-export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag'] as const
+export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag', 'channel'] as const
 
 /**
  * A leaf's durable, portable intent: resource + face + face-validated params.
