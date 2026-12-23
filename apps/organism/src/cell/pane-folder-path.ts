@@ -1,13 +1,13 @@
-/** The folders a tree node is filed under, outermost first. */
+/** The folders something is filed under, outermost first. */
 export interface PaneFolder {
   readonly id: string
   readonly label: string
 }
 
-type TreeLookup = (id: string) => { readonly label: string; readonly parentId?: string | null } | null
+type TreeLookup = (id: string) => { readonly title: string; readonly parentId?: string | null } | null
 
 /**
- * Walk up from a document through the tree the shell holds. A parent the tree
+ * Walk up from a document through the graph's index. A parent the index
  * does not have ends the walk: the path says only what is known.
  */
 export function folderPathOf(nodeId: string, lookup: TreeLookup): readonly PaneFolder[] {
@@ -18,7 +18,7 @@ export function folderPathOf(nodeId: string, lookup: TreeLookup): readonly PaneF
     seen.add(parentId)
     const folder = lookup(parentId)
     if (!folder) break
-    path.unshift({ id: parentId, label: folder.label })
+    path.unshift({ id: parentId, label: folder.title })
     parentId = folder.parentId
   }
   return path

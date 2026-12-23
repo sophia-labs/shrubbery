@@ -9,6 +9,7 @@
  */
 
 import type { AppId } from '@shrubbery/nucleus'
+import type { GraphIndex } from '@shrubbery/runtime/editor-services/graph-index'
 
 export type OrganismSourceMode =
   | 'GARDEN_DEFAULT'
@@ -33,12 +34,15 @@ export interface ShellContext<TContract = unknown> {
   readonly contract: TContract | null
   /** Defensive URL copy, so later history mutations cannot stale-mutate a hook. */
   readonly location: URL
+  /** What the graph holds, by id. Null in a harness that reads no graph. */
+  readonly graphIndex: GraphIndex | null
   /** Request the existing authoritative Organism render path. */
   readonly rerender: () => void
 }
 
 export interface CreateShellContextOptions<TContract = unknown>
-  extends Omit<ShellContext<TContract>, 'location'> {
+  extends Omit<ShellContext<TContract>, 'location' | 'graphIndex'> {
+  readonly graphIndex?: GraphIndex
   readonly location: Pick<Location, 'href'> | URL
 }
 
@@ -57,6 +61,7 @@ export function createShellContext<TContract = unknown>(
     deploymentMode: options.deploymentMode,
     contract: options.contract,
     location,
+    graphIndex: options.graphIndex ?? null,
     rerender: options.rerender,
   })
 }

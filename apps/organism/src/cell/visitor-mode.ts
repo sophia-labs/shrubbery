@@ -10,7 +10,8 @@
  * `createdBy`, written by gardend only): {@link ownedDocumentIds}.
  */
 
-import type { SidebarActionDetail, SidebarNode, SidebarNodeDropDetail, SidebarSection } from '@shrubbery/runtime'
+import type { SidebarActionDetail, SidebarNodeDropDetail } from '@shrubbery/runtime'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 
 /** Where a signed-in account may write (gardend's `tools/list` `_meta["sophia.writeFence"]`). */
 export interface VisitorFence {
@@ -99,33 +100,19 @@ export function readAccountIdToken(
   return null
 }
 
-function findNode(nodes: readonly SidebarNode[], id: string): SidebarNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const child = node.children?.length ? findNode(node.children, id) : null
-    if (child) return child
-  }
-  return null
-}
+/** The graph's index, by id. */
+export type VisitorEntryLookup = (id: string) => Pick<GraphIndexEntry, 'kind' | 'parentId'> | null
 
-export function sidebarNodeIn(sections: readonly SidebarSection[], id: string): SidebarNode | null {
-  for (const section of sections) {
-    const node = findNode(section.nodes ?? [], id)
-    if (node) return node
-  }
-  return null
-}
-
-/** True when `parentId` is the fence's folder or a folder below it (by the tree the shell shows). */
+/** True when `parentId` is the fence's folder or a folder below it (by the graph's index). */
 export function parentInFence(
-  sections: readonly SidebarSection[],
+  entry: VisitorEntryLookup,
   parentId: string | null | undefined,
   fence: VisitorFence,
 ): boolean {
   let current = parentId ?? null
   for (let depth = 0; depth < 64 && current; depth += 1) {
     if (current === fence.folderId) return true
-    current = sidebarNodeIn(sections, current)?.parentId ?? null
+    current = entry(current)?.parentId ?? null
   }
   return false
 }
@@ -155,7 +142,7 @@ export function ownedDocumentIds(workspace: unknown, account: string): Set<strin
 
 /** The visitor's own document (`owned`, from gardend), inside its fence, in this workspace. */
 export function visitorOwns(
-  sections: readonly SidebarSection[],
+  entry: VisitorEntryLookup,
   graphId: string,
   documentId: string,
   visitor: VisitorState | null,
@@ -163,21 +150,21 @@ export function visitorOwns(
 ): boolean {
   const fence = visitor?.fence
   if (!fence || fence.graphId !== graphId || !owned.has(documentId)) return false
-  const node = sidebarNodeIn(sections, documentId)
+  const node = entry(documentId)
   if (!node || node.kind !== 'document') return false
-  return parentInFence(sections, node.parentId, fence)
+  return parentInFence(entry, node.parentId, fence)
 }
 
 /** What the editor may do with the open document, for a visitor. */
 export function visitorDocumentAccess(
-  sections: readonly SidebarSection[],
+  entry: VisitorEntryLookup,
   graphId: string,
   documentId: string,
   visitor: VisitorState,
   folderLabel: string,
   owned: ReadonlySet<string>,
 ): { readonly readOnly: boolean; readonly makeEditable: false; readonly readOnlyLabel: string } {
-  const own = visitorOwns(sections, graphId, documentId, visitor, owned)
+  const own = visitorOwns(entry, graphId, documentId, visitor, owned)
   const label = visitor.fence
     ? visitor.fence.graphId === graphId
       ? `View only · you write your own notes in ${folderLabel}`
@@ -194,13 +181,13 @@ export function visitorDocumentAccess(
  */
 export function visitorSidebarRefusal(
   detail: SidebarActionDetail,
-  sections: readonly SidebarSection[],
+  entry: VisitorEntryLookup,
   graphId: string,
   visitor: VisitorState,
   folderLabel: string,
   owned: ReadonlySet<string>,
 ): string | null {
-  const own = (id: string | undefined): boolean => Boolean(id) && visitorOwns(sections, graphId, id!, visitor, owned)
+  const own = (id: string | undefined): boolean => Boolean(id) && visitorOwns(entry, graphId, id!, visitor, owned)
   switch (detail.action) {
     case 'refresh':
       return null
@@ -230,14 +217,14 @@ export function visitorSidebarRefusal(
 /** A drag a visitor may make: its own document, onto a place inside its fence. */
 export function visitorDropRefusal(
   detail: SidebarNodeDropDetail,
-  sections: readonly SidebarSection[],
+  entry: VisitorEntryLookup,
   graphId: string,
   visitor: VisitorState,
   targetParentId: string | null,
   owned: ReadonlySet<string>,
 ): string | null {
-  if (!visitorOwns(sections, graphId, detail.sourceId, visitor, owned)) return 'You can move only your own notes.'
-  if (!visitor.fence || !parentInFence(sections, targetParentId, visitor.fence)) {
+  if (!visitorOwns(entry, graphId, detail.sourceId, visitor, owned)) return 'You can move only your own notes.'
+  if (!visitor.fence || !parentInFence(entry, targetParentId, visitor.fence)) {
     return 'Your notes stay in the visitors\' folder.'
   }
   return null

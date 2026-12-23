@@ -8,6 +8,16 @@ import {
   ORGANISM_APPEARANCE_CHANGE_EVENT,
 } from '../shell-features.js'
 import { createShellContext } from '../shell-context.js'
+import { createGraphIndexes, type GraphIndex, type GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
+
+function indexOf(graphId: string, entries: readonly GraphIndexEntry[]): GraphIndex {
+  const indexes = createGraphIndexes()
+  indexes.publish(graphId, entries)
+  return indexes.index(graphId)
+}
+const document_ = (id: string, title: string): GraphIndexEntry & { kind: 'document' } => (
+  { id, title, kind: 'document', documentKind: null, parentId: null, order: 1, textReadOnly: false, sourceFile: null }
+)
 
 function context(
   host: HTMLElement,
@@ -16,6 +26,7 @@ function context(
     graphId?: string
     documentId?: string | null
     toolsCall?: (name: string, args: Record<string, unknown>) => Promise<unknown>
+    graphIndex?: GraphIndex
   } = {},
 ) {
   return createShellContext({
@@ -35,6 +46,7 @@ function context(
       ...(options.toolsCall ? { mcp: { toolsCall: options.toolsCall } } : {}),
     },
     location: new URL('http://localhost/'),
+    ...(options.graphIndex ? { graphIndex: options.graphIndex } : {}),
     rerender,
   })
 }
@@ -251,7 +263,7 @@ describe('createOrganismShellFeatureHost', () => {
     editor.liveEditor = { getText: () => 'One two three' }
     root.appendChild(editor)
     const rerender = vi.fn()
-    const shellContext = context(root, rerender)
+    const shellContext = context(root, rerender, { graphIndex: indexOf('graph-a', [document_('doc-a', 'Living Map')]) })
     const awareness = new Awareness()
     const provider: ProviderHandle = {
       doc: {},
@@ -390,25 +402,22 @@ describe('createOrganismShellFeatureHost', () => {
     root.appendChild(editor)
     const rerender = vi.fn()
     const toolsCall = vi.fn(async () => ({ success: true, readOnly: false }))
-    const shellContext = context(root, rerender, { toolsCall })
+    const shellContext = context(root, rerender, {
+      toolsCall,
+      graphIndex: indexOf('graph-a', [{
+        ...document_('doc-a', 'Imported Paper'),
+        // An import's TEXT is read-only; its row moves like any other.
+        textReadOnly: true,
+        sourceFile: {
+          storageKey: 'local://artifacts/paper/original/paper.pdf',
+          originalFilename: 'paper.pdf',
+          mimeType: 'application/pdf',
+          fileType: 'pdf',
+        },
+      }]),
+    })
     const host = createOrganismShellFeatureHost()
-    const base = {
-      sidebar: {
-        sections: [{ id: 'documents', label: 'Documents', nodes: [{
-          id: 'doc-a',
-          label: 'Imported Paper',
-          kind: 'document' as const,
-          // An import's TEXT is read-only; its row moves like any other.
-          textReadOnly: true,
-          sourceFile: {
-            storageKey: 'local://artifacts/paper/original/paper.pdf',
-            originalFilename: 'paper.pdf',
-            mimeType: 'application/pdf',
-            fileType: 'pdf',
-          },
-        }] }],
-      },
-    }
+    const base = {}
 
     const first = host.workspaceSnapshot(shellContext, base)
     host.afterWorkspaceRender(shellContext, first)
@@ -425,12 +434,12 @@ describe('createOrganismShellFeatureHost', () => {
     const after = host.workspaceSnapshot(shellContext, base)
     expect(after.editorDocumentAccess).toMatchObject({ readOnly: false, makeEditableStatus: 'idle' })
 
-    const otherGraph = context(root, rerender, { graphId: 'graph-b', toolsCall })
-    const isolated = host.workspaceSnapshot(otherGraph, {
-      sidebar: { sections: [{ id: 'documents', label: 'Documents', nodes: [{
-        id: 'doc-a', label: 'Same ID, no source', kind: 'document', textReadOnly: true,
-      }] }] },
+    const otherGraph = context(root, rerender, {
+      graphId: 'graph-b',
+      toolsCall,
+      graphIndex: indexOf('graph-b', [{ ...document_('doc-a', 'Same ID, no source'), textReadOnly: true }]),
     })
+    const isolated = host.workspaceSnapshot(otherGraph, {})
     host.afterWorkspaceRender(otherGraph, isolated)
     expect(isolated.editorDocumentAccess).toMatchObject({ readOnly: true })
     expect(editor.originalFileView).toMatchObject({ available: false })

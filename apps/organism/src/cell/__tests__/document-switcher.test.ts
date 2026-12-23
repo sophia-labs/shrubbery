@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { CommandRegistryImpl, type CommandContext } from '@shrubbery/nucleus'
-import type { SidebarSection } from '@shrubbery/runtime'
 import {
   documentSwitcherBlockItemsFromRows,
   documentSwitcherBlocksSparql,
   documentSwitcherActionRows,
-  documentSwitcherDocumentsFromSidebar,
+  documentSwitcherDocumentsFromEntries,
   documentSwitcherItems,
   documentSwitcherMethod,
   groupDocumentSwitcherResults,
@@ -15,7 +14,7 @@ import {
   reciprocalRankFuseDocumentSwitcherBlocks,
   withDocumentSwitcherSalienceNudge,
 } from '../document-switcher.js'
-import { sidebarSectionsFromDocuments } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
 import type { MnDocumentSwitcherBlockItem } from '@shrubbery/components'
 
 const ctx: CommandContext = {
@@ -26,47 +25,19 @@ const ctx: CommandContext = {
   posture: 'application',
 }
 
-const sections: SidebarSection[] = [
-  {
-    id: 'tree',
-    label: 'Workspace',
-    nodes: [
-      {
-        id: 'folder-research',
-        label: 'Research',
-        kind: 'folder',
-        children: [
-          { id: 'doc-alpha', label: 'Alpha Notes', kind: 'document' },
-          {
-            id: 'folder-deep',
-            label: 'Deep',
-            kind: 'folder',
-            children: [{ id: 'doc-beta', label: 'Beta Plan', kind: 'document' }],
-          },
-        ],
-      },
-      { id: 'doc-root', label: 'Root Doc', kind: 'document' },
-    ],
-  },
-  {
-    id: 'artifacts',
-    label: 'Artifacts',
-    nodes: [{ id: 'artifact-a', label: 'Image', kind: 'artifact' }],
-  },
-]
+const doc = (id: string, label: string, parentId: string | null, order: number) => ({ id, label, parentId, order, readOnly: false, sourceFile: null })
+const entries = graphIndexEntries({
+  docs: [doc('doc-root', 'Root Doc', null, 3), doc('doc-alpha', 'Alpha Notes', 'folder-research', 1), doc('doc-beta', 'Beta Plan', 'folder-deep', 1)],
+  folders: [
+    { id: 'folder-research', label: 'Research', parentId: null, order: 1, section: 'documents' },
+    { id: 'folder-deep', label: 'Deep', parentId: 'folder-research', order: 2, section: 'documents' },
+  ],
+  artifacts: [{ id: 'artifact-a', label: 'Image', parentId: null, order: 1, mimeType: 'image/png', status: 'ready' }],
+})
 
 describe('document switcher results', () => {
   const block = (documentId: string, blockId: string): MnDocumentSwitcherBlockItem => ({
     kind: 'block', id: `${documentId}:${blockId}`, documentId, blockId, label: documentId,
-  })
-
-  it('finds documents by name in the sections the sidebar really builds', () => {
-    const built = sidebarSectionsFromDocuments(
-      [{ id: 'doc-marsh', label: 'The Salt Marsh', parentId: null, order: 0, readOnly: false, sourceFile: null }],
-      null,
-      [{ name: 'todo', count: 1 }],
-    )
-    expect(documentSwitcherDocumentsFromSidebar(built, 'graph-a').map(item => item.label)).toEqual(['The Salt Marsh'])
   })
 
   it('puts a name match first with its passages under it, and keeps each other document together', () => {
@@ -91,17 +62,8 @@ describe('document switcher results', () => {
 })
 
 describe('document switcher shell projection', () => {
-  it('flattens sidebar document rows with graph ids and folder paths', () => {
-    expect(documentSwitcherDocumentsFromSidebar(sections, 'graph-a')).toEqual([
-      {
-        kind: 'document',
-        id: 'doc-alpha',
-        documentId: 'doc-alpha',
-        graphId: 'graph-a',
-        label: 'Alpha Notes',
-        path: 'Research',
-        readOnly: false,
-      },
+  it('lists the documents of the graph index with graph ids and folder paths', () => {
+    expect(documentSwitcherDocumentsFromEntries(entries, 'graph-a')).toEqual([
       {
         kind: 'document',
         id: 'doc-beta',
@@ -109,6 +71,15 @@ describe('document switcher shell projection', () => {
         graphId: 'graph-a',
         label: 'Beta Plan',
         path: 'Research / Deep',
+        readOnly: false,
+      },
+      {
+        kind: 'document',
+        id: 'doc-alpha',
+        documentId: 'doc-alpha',
+        graphId: 'graph-a',
+        label: 'Alpha Notes',
+        path: 'Research',
         readOnly: false,
       },
       {
@@ -124,7 +95,7 @@ describe('document switcher shell projection', () => {
   })
 
   it('filters and sorts document switcher items without inventing block rows synchronously', () => {
-    const docs = documentSwitcherDocumentsFromSidebar(sections, 'graph-a')
+    const docs = documentSwitcherDocumentsFromEntries(entries, 'graph-a')
 
     expect(documentSwitcherItems(docs, 'plan', 'all', 'smart').map((item) => item.id)).toEqual(['doc-beta'])
     expect(documentSwitcherItems(docs, 'research', 'documents', 'smart').map((item) => item.id)).toEqual([

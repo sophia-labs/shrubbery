@@ -13,6 +13,8 @@ import type { FilesPageSection, WorkspaceFilesOptions } from '@shrubbery/runtime
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarDocument, type SidebarFolder } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import type { NtRow } from './support/sparql-bindings.js'
 import { contractFor, mcpFor, startFilesContractServer, type FilesContractServer } from './support/files-contract-server.js'
 
@@ -23,6 +25,7 @@ const OPA = 'ds-ede0a2dfc224c765'
 let server: FilesContractServer
 let client: FilesClient
 let sections: FilePaneSection[]
+let entries: GraphIndexEntry[] = []
 let shell: FilesShell
 let advert: FilesAdvert | null
 let writable = true
@@ -36,9 +39,10 @@ async function refresh(): Promise<void> {
     order: Number(a.order), mimeType: String(a.mimeType), status: String(a.status), fileType: String(a.fileType) }))
   const docs: SidebarDocument[] = [...server.documents.values()].map(d => ({ id: d.id, label: d.title, parentId: d.parentId, order: d.order, readOnly: false, sourceFile: null }))
   sections = sidebarSectionsFromDocuments(docs, null, [], folders, new Set(folders.map(f => f.id)), artifacts) as FilePaneSection[]
+  entries = graphIndexEntries({ docs, folders, artifacts })
   shell.bind(binding())
 }
-const binding = (): FilesShellBinding => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable, advert, sections })
+const binding = (): FilesShellBinding => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable, advert, sections, entries })
 const settle = async (ms = 120) => { await new Promise(r => setTimeout(r, ms)) }
 const page = () => shell.options()!.page!
 const section = (id: string): FilesPageSection | undefined => page().sections.find(s => s.id === id)
@@ -54,6 +58,7 @@ beforeEach(async () => {
   client = new FilesClient(contractFor(server), mcpFor(server))
   advert = readFilesAdvert({ files: { version: 1, maxUploadBytes: 52_428_800, anyFolder: true } })
   sections = []
+  entries = []
   shell = new FilesShell({ client, refresh, onChange: () => {}, menu: () => {}, notesDebounceMs: 20, evidenceTiming: { activeMs: 25, idleMs: 60_000 } })
   server.folders.set('fld-sheets', { id: 'fld-sheets', name: 'Datasheets', parentId: null, section: 'artifacts', order: 1 })
   await upload('ti-opa2134_DS.pdf', OPA, 'application/pdf')

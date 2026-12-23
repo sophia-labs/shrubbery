@@ -20,7 +20,8 @@ import type {
   MnSettingsToggleChangeDetail,
 } from '@shrubbery/components'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
-import type { EditorPdfSourceLocation, RenderWorkspaceOptions, SidebarNode } from '@shrubbery/runtime'
+import type { EditorPdfSourceLocation, RenderWorkspaceOptions } from '@shrubbery/runtime'
+import type { GraphDocumentEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { purgeHostedChatWindows, purgeRideChatState } from '@shrubbery/runtime'
 import {
   applyEditorMaterial,
@@ -170,25 +171,6 @@ function browserStorage(): Storage | null {
   } catch {
     return null
   }
-}
-
-
-function findNode(nodes: readonly SidebarNode[], id: string): SidebarNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const nested = findNode(node.children ?? [], id)
-    if (nested) return nested
-  }
-  return null
-}
-
-function documentTitle(options: Readonly<RenderWorkspaceOptions>, documentId: string | null): string | null {
-  if (!documentId) return null
-  for (const section of options.sidebar?.sections ?? []) {
-    const node = findNode(section.nodes ?? [], documentId)
-    if (node) return node.label
-  }
-  return null
 }
 
 function editorText(context: ShellContext<unknown>): string | null {
@@ -572,7 +554,7 @@ function chromeFeature<TContract>(): ShellFeature<TContract> {
       const projection = ensure(context).snapshot({
         graphId: context.graphId,
         documentId: context.documentId,
-        documentTitle: documentTitle(snapshot, context.documentId),
+        documentTitle: (context.documentId && context.graphIndex?.entry(context.documentId)?.title) || null,
         sidebarSections: snapshot.sidebar?.sections,
         editorText: editorText(context as ShellContext<unknown>),
       })
@@ -746,7 +728,6 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
   let listeningRoot: HTMLElement | null = null
   let assignedHost: OriginalHost | null = null
   let renderQueued = false
-  let latestSnapshot: Readonly<RenderWorkspaceOptions> | null = null
   let mutationScope = ''
   let makeEditableStatus: 'idle' | 'saving' | 'error' = 'idle'
   let makeEditableError = ''
@@ -876,18 +857,13 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
     if (detail?.graphId === latestContext?.graphId && detail?.documentId === latestContext?.documentId
       && typeof detail?.pageNumber === 'number') void controller?.selectPage(detail.pageNumber)
   }
-  const currentDocumentNode = (): SidebarNode | null => {
-    const documentId = latestContext?.documentId
-    if (!documentId) return null
-    for (const section of latestSnapshot?.sidebar?.sections ?? []) {
-      const node = findNode(section.nodes ?? [], documentId)
-      if (node?.kind === 'document') return node
-    }
-    return null
+  const currentDocument = (): GraphDocumentEntry | null => {
+    const entry = latestContext?.documentId ? latestContext.graphIndex?.entry(latestContext.documentId) : null
+    return entry?.kind === 'document' ? entry : null
   }
   const onMakeEditable = (): void => {
     const context = latestContext
-    const node = currentDocumentNode()
+    const node = currentDocument()
     if (!context?.documentId || !node?.textReadOnly || makeEditableStatus === 'saving') return
     const mcp = (context.contract as ImportedDocumentContract | null)?.mcp
     if (!mcp || typeof mcp.toolsCall !== 'function') {
@@ -970,8 +946,7 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
     },
     workspaceSnapshot(context, snapshot) {
       latestContext = context
-      latestSnapshot = snapshot
-      const node = currentDocumentNode()
+      const node = currentDocument()
       const scope = context.documentId ? `${context.graphId}\u0000${context.documentId}` : ''
       if (scope !== mutationScope) {
         mutationScope = scope
@@ -1048,7 +1023,6 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
       assignedHost = null
       listeningRoot = null
       latestContext = null
-      latestSnapshot = null
       mutationScope = ''
       makeEditableStatus = 'idle'
       makeEditableError = ''

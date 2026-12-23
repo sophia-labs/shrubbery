@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { folderPathOf } from '../pane-folder-path.js'
 
 const tree = new Map([
-  ['doc', { label: 'Transect protocol', parentId: 'methods' }],
-  ['methods', { label: 'Methods', parentId: 'field' }],
-  ['field', { label: 'Field notes', parentId: null }],
-  ['loose', { label: 'Open questions', parentId: null }],
-  ['orphan', { label: 'Orphan', parentId: 'gone' }],
-  ['a', { label: 'A', parentId: 'b' }],
-  ['b', { label: 'B', parentId: 'a' }],
+  ['doc', { title: 'Transect protocol', parentId: 'methods' }],
+  ['methods', { title: 'Methods', parentId: 'field' }],
+  ['field', { title: 'Field notes', parentId: null }],
+  ['loose', { title: 'Open questions', parentId: null }],
+  ['orphan', { title: 'Orphan', parentId: 'gone' }],
+  ['a', { title: 'A', parentId: 'b' }],
+  ['b', { title: 'B', parentId: 'a' }],
 ])
 const lookup = (id: string) => tree.get(id) ?? null
 

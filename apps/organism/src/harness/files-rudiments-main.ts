@@ -18,6 +18,8 @@ import { filesMenuPresenter } from '../cell/files-menu.js'
 import { PHONE_BREAKPOINT_QUERY } from '../cell/phone-breakpoint.js'
 import { FILES_SECTION_ACTION, FilesDiscovery, filesSidebarSections, parseEvidenceLink } from '../cell/files-route.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarDocument, type SidebarFolder } from '../cell/sidebar-documents.js'
+import { graphIndexEntries } from '../cell/graph-index-rows.js'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { mountPlaceNotice } from '../cell/place-notice.js'
 
 const params = new URLSearchParams(window.location.search)
@@ -48,6 +50,7 @@ const mcp = {
 
 const client = new FilesClient(contract, mcp)
 let sections: readonly FilePaneSection[] = []
+let entries: readonly GraphIndexEntry[] = []
 let seeded = false
 let scheduled = false
 const schedule = () => {
@@ -66,6 +69,7 @@ async function refresh(): Promise<void> {
   const docs: SidebarDocument[] = (listing.documents ?? []).map(d => ({ id: String(d.id), label: String(d.label ?? d.title ?? d.id),
     parentId: typeof d.parentId === 'string' ? d.parentId : null, order: Number(d.order ?? 0), readOnly: false, sourceFile: null }))
   sections = sidebarSectionsFromDocuments(docs, null, [], folders, new Set(folders.map(f => f.id)), artifacts)
+  entries = graphIndexEntries({ docs, folders, artifacts })
   bind()
   // `?connections=seed` draws a few connections between the files by name, once (the canvas browser script and the local view).
   if (params.get('connections') === 'seed' && !seeded && artifacts.length) {
@@ -115,7 +119,7 @@ function bind(): FilesShell {
   const state = discovery.state(client, GRAPH)
   const ready = state.status === 'ready' ? state : null
   shell.bind({ graphId: GRAPH, ownerId: 'owner-1', graphIncarnation: ready?.graphIncarnation ?? '', writable: WRITABLE,
-    advert: ready?.advert ?? null, sections, phone: phoneMedia.matches && !FORCE_PANE })
+    advert: ready?.advert ?? null, sections, entries, phone: phoneMedia.matches && !FORCE_PANE })
   const link = parseEvidenceLink(window.location)
   if (link && shell.visible() && handledLink !== window.location.hash) { handledLink = window.location.hash; shell.openEvidence(link.artifactId, link.id) }
   return shell

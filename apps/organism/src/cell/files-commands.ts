@@ -11,7 +11,7 @@
  * the emptied folders, children first, never with a cascade (a cascade delete is not undoable, §6). Undo rebuilds the
  * folders with their own ids and restores the files into them.
  */
-import type { FilePaneNode, FilePaneSection } from '@shrubbery/nucleus'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { FilesContractError, type FilesArtifact, type FilesClient } from './files-contract.js'
 import { formatFileSize, planUploads } from './files-policy.js'
 import { randomUUID } from '@shrubbery/nucleus/web-crypto'
@@ -82,24 +82,16 @@ export function filesTreeFromListing(folders: readonly unknown[], artifacts: rea
   return treeOf(entries)
 }
 
-/** From the shell's sidebar sections: the one tree (and the two legacy sections, when a host still builds them). */
-export function filesTreeFromSections(sections: readonly FilePaneSection[]): FilesTreeView {
-  const entries: FilesTreeEntry[] = []
-  const visit = (nodes: readonly FilePaneNode[], parentId: string | null) => {
-    for (const node of nodes) {
-      if (node.kind === 'folder') {
-        entries.push({ kind: 'folder', id: node.id, label: node.label, parentId, section: node.section === 'artifacts' ? 'artifacts' : 'documents' })
-        visit(node.children ?? [], node.id)
-      } else if (node.kind === 'artifact') {
-        entries.push({ kind: 'artifact', id: node.id, label: node.label, parentId,
-          mimeType: (node as { mimeType?: string | null }).mimeType ?? null, fileType: (node as { fileType?: string | null }).fileType ?? null })
-      } else if (node.kind === 'document' || node.kind === undefined) {
-        entries.push({ kind: 'document', id: node.id, label: node.label, parentId })
-      }
-    }
-  }
-  for (const section of sections) if (section.id === 'tree' || section.id === 'documents' || section.id === 'artifacts') visit(section.nodes ?? [], null)
-  return treeOf(entries)
+/** From the graph's index: everything in the one tree. */
+export function filesTreeFromEntries(entries: readonly GraphIndexEntry[]): FilesTreeView {
+  return treeOf(entries.map((entry): FilesTreeEntry => ({
+    kind: entry.kind,
+    id: entry.id,
+    label: entry.title,
+    parentId: entry.parentId,
+    ...(entry.kind === 'folder' ? { section: entry.section } : {}),
+    ...(entry.kind === 'artifact' ? { mimeType: entry.mimeType, fileType: entry.fileType } : {}),
+  })))
 }
 
 export interface FilesCommandResult {

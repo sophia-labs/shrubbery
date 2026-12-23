@@ -2,7 +2,7 @@
  * Shell-side projection for the global document switcher.
  *
  * The controlled `mn-document-switcher` stays pure UI. This file owns the
- * Organism-specific shaping of sidebar documents and command-registry commands
+ * Organism-specific shaping of the graph's documents and command-registry commands
  * into rows the component can render.
  */
 
@@ -17,8 +17,8 @@ import type {
 import type { Command, CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 import type { OfflineSemanticSearchHit } from '@shrubbery/source'
 import { graphSubject } from '@shrubbery/runtime'
-import { TREE_SECTION_ID } from './sidebar-documents.js'
-import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
+import { folderPathOf } from './pane-folder-path.js'
 
 const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
@@ -206,38 +206,21 @@ function sortBlocks(
   return out
 }
 
-export function documentSwitcherDocumentsFromSidebar(
-  sections: readonly SidebarSection[],
+export function documentSwitcherDocumentsFromEntries(
+  entries: readonly GraphIndexEntry[],
   graphId: string,
 ): MnDocumentSwitcherDocumentItem[] {
-  const documents: MnDocumentSwitcherDocumentItem[] = []
-
-  function visit(node: SidebarNode, parents: readonly string[]): void {
-    const pathParts = [...parents]
-    if (node.kind === 'folder') pathParts.push(title(node.label, node.id))
-
-    if (node.kind === 'document' || node.kind === undefined) {
-      documents.push({
-        kind: 'document',
-        id: node.id,
-        documentId: node.id,
-        graphId,
-        label: title(node.label, node.id),
-        path: pathParts.join(' / ') || null,
-        readOnly: Boolean(node.readOnly),
-      })
-    }
-
-    for (const child of node.children ?? []) visit(child, pathParts)
-  }
-
-  for (const section of sections) {
-    // Documents live in the one tree; there is no section of their own.
-    if (section.id !== TREE_SECTION_ID) continue
-    for (const node of section.nodes ?? []) visit(node, [])
-  }
-
-  return documents
+  const folders = new Map(entries.filter((entry) => entry.kind === 'folder').map((entry) => [entry.id, entry]))
+  return entries.filter((entry) => entry.kind === 'document').map((entry) => ({
+    kind: 'document',
+    id: entry.id,
+    documentId: entry.id,
+    graphId,
+    label: title(entry.title, entry.id),
+    path: folderPathOf(entry.id, (id) => (id === entry.id ? entry : folders.get(id) ?? null))
+      .map((folder) => title(folder.label, folder.id)).join(' / ') || null,
+    readOnly: false,
+  }))
 }
 
 export function documentSwitcherItems(

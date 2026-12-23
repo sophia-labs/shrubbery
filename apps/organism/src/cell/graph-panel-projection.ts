@@ -8,6 +8,10 @@ import type {
   WireBundle,
   WireSummary,
 } from '@shrubbery/runtime'
+import type { FilePaneSourceState } from '@shrubbery/nucleus'
+import type { GraphIndex } from '@shrubbery/runtime/editor-services/graph-index'
+import { sidebarNodeOfEntry } from './graph-index-rows.js'
+import { decorateSidebarNode } from './source-status.js'
 import { type WireBoardFields, wireEndOf } from './whiteboard-navigation.js'
 
 export interface DocumentGraphProjection {
@@ -219,6 +223,9 @@ export function projectDocumentGraph(input: DocumentGraphProjectionInput): Docum
 // stays pure and testable: `graphId === currentGraphId` decides local-vs-remote
 // node ids and which edges anchor to the workspace root.
 
+/** An entry says its own section, so this one's id is never read. */
+const WORKSPACE_SECTION: SidebarSection = { id: 'tree', label: 'Workspace' }
+
 export function graphPanelDocumentNodeId(graphId: string, documentId: string, currentGraphId: string): string {
   return graphId === currentGraphId ? `doc:${documentId}` : `doc:${graphId}:${documentId}`
 }
@@ -316,6 +323,26 @@ export function projectSidebarNodeToGraphPanel(
   })
   for (const child of node.children ?? []) {
     projectSidebarNodeToGraphPanel(section, child, graphNodeId, nodes, edges, seenEdges, currentGraphId)
+  }
+}
+
+/** Every folder, document and file of the graph, each in its folder. `states`: what this page has not sent, or has parked. */
+export function projectGraphIndexToGraphPanel(
+  index: GraphIndex,
+  rootNodeId: string,
+  nodes: Map<string, GraphPanelNode>,
+  edges: GraphPanelEdge[],
+  seenEdges: Set<string>,
+  states: ReadonlyMap<string, FilePaneSourceState>,
+): void {
+  for (const entry of index.entries()) {
+    const parent = entry.parentId === null || entry.parentId === entry.id ? null : index.entry(entry.parentId)
+    projectSidebarNodeToGraphPanel(
+      WORKSPACE_SECTION,
+      decorateSidebarNode(sidebarNodeOfEntry(entry), states),
+      parent?.kind === 'folder' ? graphPanelNodeIdForSidebarNode(WORKSPACE_SECTION, sidebarNodeOfEntry(parent), index.graphId) : rootNodeId,
+      nodes, edges, seenEdges, index.graphId,
+    )
   }
 }
 

@@ -26,8 +26,9 @@ import type {
   FilesCanvasCommand, FilesCanvasHostInput, FilesPanePreview, FilesPaneRow, FilesPaneTrash, FilesPaneTrashItem, WorkspaceFilesOptions,
   WorkspaceFileInfoModel, WorkspaceInspectorModel,
 } from '@shrubbery/runtime'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { type FilesAdvert, type FilesClient, type FilesTrashItem } from './files-contract.js'
-import { FilesCommands, filesTreeFromSections, type FilesCommandResult, type FilesEntryKind, type FilesTreeEntry } from './files-commands.js'
+import { FilesCommands, filesTreeFromEntries, type FilesCommandResult, type FilesEntryKind, type FilesTreeEntry } from './files-commands.js'
 import { FALLBACK_RELATIONS, FilesWires, customPredicate, humanize, type FileWire } from './files-connections.js'
 import { FilesLayoutController, FolderViewHttpPort, defaultFolderView, type FilesLayoutSnapshot } from './files-layout.js'
 import { FilesPreviewController, type FilesPreviewDeps, type FilesPreviewState } from './files-preview.js'
@@ -55,8 +56,10 @@ export interface FilesShellBinding {
   readonly writable: boolean
   /** The cell's Files advert; null hides the pane. */
   readonly advert: FilesAdvert | null
-  /** The sidebar's sections: the Files tree is its `artifacts` section. */
+  /** The sidebar's sections, to draw. */
   readonly sections: readonly FilePaneSection[]
+  /** The graph's index entries: what an id is, what it is called and where it sits. */
+  readonly entries: readonly GraphIndexEntry[]
   /** At the shell's phone breakpoint (`PHONE_BREAKPOINT_QUERY`): Files is hidden on phones in this release (Vera, 10-06). */
   readonly phone?: boolean
 }
@@ -283,7 +286,7 @@ export class FilesShell {
     if (!this.commands || graphChanged || this.commandsGraph !== commandsKey) {
       this.commandsGraph = commandsKey
       this.commands = new FilesCommands({
-        client: this.deps.client, graphId: binding.graphId, tree: () => filesTreeFromSections(this.binding?.sections ?? []),
+        client: this.deps.client, graphId: binding.graphId, tree: () => filesTreeFromEntries(this.binding?.entries ?? []),
         refresh: () => this.deps.refresh(), maxUploadBytes: binding.advert.maxUploadBytes,
         support: () => ({ anyFolder: this.binding?.advert?.anyFolder === true, documentTrash: this.binding?.advert?.documentTrash === true }),
         newId: kind => this.id(kind),
@@ -650,7 +653,7 @@ export class FilesShell {
     return b && parsed ? { ownerId: b.ownerId, graphId: b.graphId, graphIncarnation: this.incarnation(), kind: parsed.kind, id: parsed.id } : null
   }
 
-  private tree() { return filesTreeFromSections(this.binding?.sections ?? []) }
+  private tree() { return filesTreeFromEntries(this.binding?.entries ?? []) }
 
   private entryOf(file: WorkspaceFileRef): FilesTreeEntry | null {
     return this.tree().get(file.kind, file.id)

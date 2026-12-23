@@ -8,10 +8,15 @@ import {
   addGraphPanelWireEndNode,
   graphPanelNodeIdForSidebarNode,
   projectDocumentGraph,
+  projectGraphIndexToGraphPanel,
   projectSidebarNodeToGraphPanel,
   pushNodeHistory,
   upsertGraphPanelNode,
 } from '../graph-panel-projection.js'
+import { createGraphIndexes } from '@shrubbery/runtime/editor-services/graph-index'
+import { graphIndexEntries } from '../graph-index-rows.js'
+import { sidebarSectionsFromRows, type SidebarRows } from '../sidebar-documents.js'
+import { decorateSidebarNode } from '../source-status.js'
 
 function block(markup: string): HTMLElement {
   const host = document.createElement('div')
@@ -145,6 +150,35 @@ describe('workspace graph projection', () => {
     expect(nodes.get('doc:d1')).toMatchObject({ kind: 'read-only-document', documentId: 'd1', readOnly: true })
     expect(edges).toContainEqual(expect.objectContaining({ from: 'graph:g', to: 'folder:documents:f1', predicate: 'contains' }))
     expect(edges).toContainEqual(expect.objectContaining({ from: 'folder:documents:f1', to: 'doc:d1', predicate: 'contains' }))
+  })
+
+  it('makes of the graph index what it makes of the sidebar tree', () => {
+    const rows: SidebarRows = {
+      docs: [
+        { id: 'note', label: 'Tides', parentId: 'deep', order: 2, readOnly: false, sourceFile: null },
+        { id: 'board', label: 'Transects', parentId: 'marsh', order: 1, readOnly: false, sourceFile: null, documentKind: 'whiteboard' },
+        { id: 'scan', label: 'Survey', parentId: 'gone', order: 3, readOnly: true, sourceFile: null },
+      ],
+      folders: [
+        { id: 'deep', label: 'Deep', parentId: 'marsh', order: 5, section: 'documents' },
+        { id: 'marsh', label: 'Marsh', parentId: null, order: 8, section: 'artifacts' },
+      ],
+      artifacts: [{ id: 'photo', label: 'Creek.png', parentId: 'deep', order: 1, mimeType: 'image/png', status: 'processing' }],
+      tags: [],
+    }
+    const states = new Map([['note', 'pending' as const]])
+    const fromTree = { nodes: new Map<string, GraphPanelNode>(), edges: [] as GraphPanelEdge[] }
+    const tree = sidebarSectionsFromRows(rows, null)[0]!
+    for (const node of tree.nodes ?? []) {
+      projectSidebarNodeToGraphPanel(tree, decorateSidebarNode(node, states), 'graph:g', fromTree.nodes, fromTree.edges, new Set(), 'g')
+    }
+    const indexes = createGraphIndexes()
+    indexes.publish('g', graphIndexEntries(rows))
+    const fromIndex = { nodes: new Map<string, GraphPanelNode>(), edges: [] as GraphPanelEdge[] }
+    projectGraphIndexToGraphPanel(indexes.index('g'), 'graph:g', fromIndex.nodes, fromIndex.edges, new Set(), states)
+    expect(fromIndex.nodes.size).toBe(6)
+    expect([...fromIndex.nodes.values()]).toEqual([...fromTree.nodes.values()])
+    expect(fromIndex.edges).toEqual(fromTree.edges)
   })
 
   it('anchors local document nodes to the root but leaves cross-graph nodes unrooted', () => {

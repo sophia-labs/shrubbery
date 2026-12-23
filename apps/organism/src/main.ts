@@ -390,6 +390,7 @@ import {
   addGraphPanelEdge,
   addGraphPanelWireEndNode,
   projectDocumentGraph,
+  projectGraphIndexToGraphPanel,
   projectSidebarNodeToGraphPanel,
   pushNodeHistory,
   upsertGraphPanelNode,
@@ -428,6 +429,7 @@ import { installZenExit } from './cell/zen-exit.js'
 import { createSourceObjectService } from './cell/source-object-runtime.js'
 import {
   decorateSidebarSectionsWithSourceState,
+  documentSourceStates,
   sourceMirrorRefreshDecision,
   sourceStatusModel,
 } from './cell/source-status.js'
@@ -510,17 +512,16 @@ import {
   loadSidebarTags,
   sidebarFolderMoveExcludeIds,
   sidebarFolderOptionsFromEntries,
+  TREE_SECTION_ID,
   type SidebarRows,
   type SidebarTag,
 } from './cell/sidebar-documents.js'
-import { graphIndexEntries, sidebarSectionsFromEntries } from './cell/graph-index-rows.js'
-import { createSidebarNodeIndex } from './cell/sidebar-node-index.js'
+import { graphIndexEntries, sidebarNodeOfEntry, sidebarSectionsFromEntries } from './cell/graph-index-rows.js'
 import { createCoalescedRunner } from './cell/coalesced-runner.js'
 import { createRenderScheduler, type RenderScheduler } from './cell/render-scheduler.js'
 import { resolveSidebarDrop } from './cell/sidebar-drop.js'
 import {
   ownedDocumentIds,
-  sidebarNodeIn,
   visitorDocumentAccess,
   visitorDropRefusal,
   visitorSidebarRefusal,
@@ -537,7 +538,7 @@ import {
 } from './cell/viewer-mode.js'
 import {
   documentSwitcherActionRows,
-  documentSwitcherDocumentsFromSidebar,
+  documentSwitcherDocumentsFromEntries,
   documentSwitcherOfflineSemanticItems,
   documentSwitcherItems,
   documentSwitcherMethod,
@@ -1824,7 +1825,7 @@ function openBoardForPanels(): CurrentWhiteboard | null {
 }
 
 function whiteboardPageView(open: CurrentWhiteboard): WhiteboardPageOptions {
-  const readOnly = hostedViewerGraph(open.graphId) || sidebarNodeById(open.documentId)?.readOnly === true
+  const readOnly = hostedViewerGraph(open.graphId)
   // A read-only board is passed no editing options: it can be looked at, followed and read, never drawn on or wired.
   const editing: Partial<WhiteboardPageOptions> = readOnly
     ? {}
@@ -1837,7 +1838,7 @@ function whiteboardPageView(open: CurrentWhiteboard): WhiteboardPageOptions {
   return {
     graphId: open.graphId,
     documentId: open.documentId,
-    title: sidebarNodeById(open.documentId)?.label ?? 'Whiteboard',
+    title: graphEntry(open.documentId)?.title ?? 'Whiteboard',
     status: open.error ? 'error' : 'ready',
     error: open.error,
     provider: open.lease?.provider ?? null,
@@ -1878,8 +1879,7 @@ function openWhiteboardLink(graphId: string, link: string): boolean {
 /** A dragged sidebar node as a card target: a document (a board among them), never a folder, file or tag. */
 function whiteboardTargetOfSidebarNode(graphId: string, node: WbSidebarNode): WbTarget | null {
   if (node.kind !== 'document' || node.section === 'parked') return null
-  const found = sidebarNodeById(node.id)
-  return { kind: 'document', graphId, documentId: node.id, title: found?.label ?? node.id, documentKind: found?.documentKind ?? null }
+  return { kind: 'document', graphId, documentId: node.id, title: graphEntry(node.id)?.title ?? node.id, documentKind: documentKindOf(node.id) ?? null }
 }
 
 /** `Link to…` and `Add a card…`: choose a document of this graph (never the board itself) or a typed object. */
@@ -1892,7 +1892,7 @@ async function pickWhiteboardLink(request: WbPickLinkRequest): Promise<WbTarget 
         .map(choice => ({
           ...choice,
           id: `document:${choice.id}`,
-          tag: sidebarNodeById(choice.id)?.documentKind === 'whiteboard' ? 'board' : 'document',
+          tag: documentKindOf(choice.id) === 'whiteboard' ? 'board' : 'document',
         }))
   const hits = request.accept === 'document' || !reader
     ? Promise.resolve([] as Awaited<ReturnType<TypedObjectReader['search']>>)
@@ -1909,8 +1909,7 @@ async function pickWhiteboardLink(request: WbPickLinkRequest): Promise<WbTarget 
   if (!picked) return null
   if (picked.startsWith('document:')) {
     const documentId = picked.slice('document:'.length)
-    const node = sidebarNodeById(documentId)
-    return { kind: 'document', graphId: request.graphId, documentId, title: node?.label ?? documentId, documentKind: node?.documentKind ?? null }
+    return { kind: 'document', graphId: request.graphId, documentId, title: graphEntry(documentId)?.title ?? documentId, documentKind: documentKindOf(documentId) ?? null }
   }
   const iri = picked.slice('object:'.length)
   const hit = (await hits).find(candidate => candidate.iri === iri)
@@ -2298,7 +2297,7 @@ async function publishWorkflowFindings(state: CurrentWorkflowPlan, destination: 
   }
   setPublish({ status: 'publishing', message: null })
   const documents = [...new Set(state.findings.map((finding) => finding.documentId))]
-  const where = documents.length === 1 ? (sidebarNodeById(documents[0]!)?.label ?? documents[0]) : `${documents.length} documents`
+  const where = documents.length === 1 ? (graphEntry(documents[0]!)?.title ?? documents[0]) : `${documents.length} documents`
   if (state.documentId) {
     // A workflow document publishes through gardend in one go: all of a document's comments in one transaction, and
     // a wf:Publication in the workflow's authoring graph.
@@ -2394,8 +2393,8 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     for (const problem of mine) unclaimed.splice(unclaimed.indexOf(problem), 1)
     return mine
   }
-  const documentTitle = state.documentId ? (sidebarNodeById(state.documentId)?.label ?? null) : null
-  const titleOf = (documentId: string | null): string | null => (documentId ? (sidebarNodeById(documentId)?.label ?? null) : null)
+  const documentTitle = state.documentId ? (graphEntry(state.documentId)?.title ?? null) : null
+  const titleOf = (documentId: string | null): string | null => (documentId ? (graphEntry(documentId)?.title ?? null) : null)
   const phases = (sketch?.phases ?? []).map((phase, index) => ({ iri: phase.iri, title: phase.title, order: index + 1 }))
   const steps = (sketch?.steps ?? []).map((step) => {
     const phase = phases.find((p) => p.iri === step.phase)
@@ -2549,7 +2548,7 @@ function workflowDocumentTitles(
   }
   const titles: Record<string, string> = {}
   for (const id of ids) {
-    const label = sidebarNodeById(id)?.label
+    const label = graphEntry(id)?.title
     if (label) titles[id] = label
   }
   return titles
@@ -2701,7 +2700,7 @@ async function refreshBacklinks(graphId: string, documentId: string): Promise<vo
 
 /** Open the source of a "Linked from" row: a board opens as a board, a document at the block. */
 function openBacklinkRow(row: WbBacklink): void {
-  const opening = openingOfBacklink(row, id => sidebarNodeById(id)?.documentKind)
+  const opening = openingOfBacklink(row, documentKindOf)
   leaveObjectPage()
   if (opening.surface === 'board') {
     void shellServices.navigation.open({
@@ -2801,7 +2800,7 @@ function currentPlaceBack(): { label: string; onBack: () => void } | null {
     const documentId = openDocId
     const graphId = currentGraphId
     return {
-      label: sidebarNodeById(documentId)?.label ?? 'the document',
+      label: graphEntry(documentId)?.title ?? 'the document',
       onBack: () => void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } }),
     }
   }
@@ -2810,7 +2809,7 @@ function currentPlaceBack(): { label: string; onBack: () => void } | null {
     // The board waits beneath the object page (its room stays leased): back is just leaving the page.
     const { graphId, documentId } = board
     return {
-      label: sidebarNodeById(documentId)?.label ?? 'the board',
+      label: graphEntry(documentId)?.title ?? 'the board',
       onBack: () => {
         if (currentWhiteboard?.documentId === documentId && currentWhiteboard.graphId === graphId) closeObjectPage()
         else void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } })
@@ -2867,8 +2866,8 @@ async function loadObjectPage(page: CurrentObjectPage): Promise<void> {
     const documents = await reader.usedIn(page.graphId, page.iri)
     // Boards that link to the object, hold it as a card or draw an arrow to it; unread, they are simply absent.
     const boards = await backlinksReader()?.read({ graphId: page.graphId, iri: page.iri }).catch((): readonly WbBacklink[] => []) ?? []
-    page.usedIn = usedInWithBoards(documents, boards, id => sidebarNodeById(id)?.label)
-      .map((usage) => ({ ...usage, title: usage.title ?? sidebarNodeById(usage.documentId)?.label ?? null }))
+    page.usedIn = usedInWithBoards(documents, boards, id => graphEntry(id)?.title)
+      .map((usage) => ({ ...usage, title: usage.title ?? graphEntry(usage.documentId)?.title ?? null }))
   } catch (error) {
     console.warn('[object] where it is used is unread', error)
     page.usedIn = []
@@ -2879,7 +2878,7 @@ async function loadObjectPage(page: CurrentObjectPage): Promise<void> {
 function objectPageView(page: CurrentObjectPage): ObjectPageOptions {
   const titles: Record<string, string> = {}
   for (const documentId of [page.model?.roles.document?.documentId, ...(page.usedIn ?? []).map((u) => u.documentId)]) {
-    const label = documentId ? sidebarNodeById(documentId)?.label : null
+    const label = documentId ? graphEntry(documentId)?.title : null
     if (documentId && label) titles[documentId] = label
   }
   return {
@@ -2896,15 +2895,16 @@ function objectPageView(page: CurrentObjectPage): ObjectPageOptions {
 
 /** The documents of this workspace, with the folders they sit in, to choose one to embed an object in. */
 function documentChoices(): ChoiceItem[] {
-  const out: ChoiceItem[] = []
-  const walk = (nodes: readonly SidebarNode[], path: readonly string[]): void => {
-    for (const node of nodes) {
-      if (node.kind === 'document') out.push({ id: node.id, label: node.label, ...(path.length ? { sub: path.join(' / ') } : {}) })
-      if (node.children?.length) walk(node.children, node.kind === 'folder' ? [...path, node.label] : path)
-    }
-  }
-  for (const section of currentSidebarSections) walk(section.nodes ?? [], [])
-  return out
+  const documents = graphIndex().entries().filter(entry => entry.kind === 'document').map((entry): ChoiceItem => {
+    const path = folderPathOf(entry.id, graphEntry)
+    return { id: entry.id, label: entry.title, ...(path.length ? { sub: path.map(folder => folder.label).join(' / ') } : {}) }
+  })
+  return [...documents, ...parkedRows().map(node => ({ id: node.id, label: node.label }))]
+}
+
+/** The sidebar's parked copies of documents. They are not in the graph, so not in its index. */
+function parkedRows(): readonly SidebarNode[] {
+  return currentSidebarSections.find(section => section.id === 'parked')?.nodes ?? []
 }
 
 /** "Embed in a document…": choose a document, and append an objectEmbed block holding a reference to the object. */
@@ -2922,7 +2922,7 @@ async function embedObjectInDocument(target: { readonly iri: string; readonly gr
     items: documentChoices(),
   })
   if (!documentId) return
-  const title = sidebarNodeById(documentId)?.label ?? documentId
+  const title = graphEntry(documentId)?.title ?? documentId
   try {
     await caller.callTool('insert_blocks', {
       graphId,
@@ -3062,37 +3062,25 @@ function teardownExcalidrawRuntime(): void {
 }
 
 function excalidrawWorkspaceNodes(): readonly ExcalidrawWorkspaceNode[] {
-  const nodes: ExcalidrawWorkspaceNode[] = []
-  const visit = (entries: readonly SidebarNode[]): void => {
-    for (const node of entries) {
-      if (node.kind === 'document' || node.kind === 'artifact') {
-        nodes.push({
-          kind: node.kind,
-          id: node.id,
-          title: node.label,
-          graphId: currentGraphId,
-          mimeType: node.mimeType,
-          wireDocumentId: node.kind === 'artifact' ? node.ingestedDocumentId : node.id,
-        })
-      }
-      if (node.children?.length) visit(node.children)
-    }
-  }
-  for (const section of currentSidebarSections) visit(section.nodes ?? [])
-  return nodes
-}
-
-const sidebarNodeIndex = createSidebarNodeIndex<SidebarNode>()
-
-function sidebarNodeById(id: string): SidebarNode | null {
-  return sidebarNodeIndex.find(currentSidebarSections, id)
+  const graphId = currentGraphId
+  const nodes = graphIndex().entries().flatMap((entry): ExcalidrawWorkspaceNode[] => entry.kind === 'folder' ? [] : [{
+    kind: entry.kind,
+    id: entry.id,
+    title: entry.title,
+    graphId,
+    mimeType: entry.kind === 'artifact' ? entry.mimeType : undefined,
+    wireDocumentId: entry.kind === 'artifact' ? null : entry.id,
+  }])
+  return [...nodes, ...parkedRows().map((node): ExcalidrawWorkspaceNode => (
+    { kind: 'document', id: node.id, title: node.label, graphId, mimeType: undefined, wireDocumentId: node.id }
+  ))]
 }
 
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__shrubberySurfaceTestimony', {
     configurable: true,
     value: (nodeId: string) => ({
-      label: sidebarNodeById(nodeId)?.label ?? '',
+      label: graphEntry(nodeId)?.title ?? '',
       status: currentSidebarStatus,
       error: currentSidebarError,
     }),
@@ -3132,7 +3120,8 @@ async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> 
     if (!store) cellControls.hidden = false
     startCellMode()
   }
-  const node: SidebarNode = sidebarNodeById(target.id) ?? {
+  const entry = graphEntry(target.id)
+  const node: SidebarNode = entry ? sidebarNodeOfEntry(entry) : {
     id: target.id,
     label: target.id,
     kind: 'artifact',
@@ -3453,7 +3442,7 @@ function currentCommentPaint(): ReadonlyMap<string, { readonly kind: 'comment' |
 function currentInspectorInput(): InspectorProjectionInput {
   const surfaceId = shellServices.context.get('active-document')?.documentId ?? null
   const selection = shellServices.context.get('selection') ?? activeDocumentSelection(currentGraphId, surfaceId)
-  const surfaceNode = surfaceId ? sidebarNodeById(surfaceId) : null
+  const surfaceTitle = surfaceId ? graphEntry(surfaceId)?.title : undefined
   const linkedFrom = currentBacklinks && surfaceId && currentBacklinks.graphId === currentGraphId && currentBacklinks.documentId === surfaceId
     ? currentBacklinks.rows
     : undefined
@@ -3462,10 +3451,10 @@ function currentInspectorInput(): InspectorProjectionInput {
     graphId: currentGraphId,
     graphTitle: currentGraphId,
     activeDocumentId: surfaceId,
-    // A board has no id worth reading: it is named by its sidebar title.
-    activeDocumentTitle: activeTextDocumentId() ?? surfaceNode?.label ?? surfaceId,
-    activeDocumentKind: surfaceNode?.documentKind ?? null,
-    titleOf: id => sidebarNodeById(id)?.label,
+    // A board has no id worth reading: it is named by its title.
+    activeDocumentTitle: activeTextDocumentId() ?? surfaceTitle ?? surfaceId,
+    activeDocumentKind: (surfaceId ? documentKindOf(surfaceId) : null) ?? null,
+    titleOf: id => graphEntry(id)?.title,
     wireBundle: currentWireBundle,
     comments: currentDocumentComments(),
     ...(linkedFrom ? { backlinks: linkedFrom } : {}),
@@ -3521,7 +3510,10 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
     graphId: currentGraphId,
   })
 
+  projectGraphIndexToGraphPanel(graphIndex(), rootNodeId, nodes, edges, seenEdges, documentSourceStates(currentSourceOutboxRecords()))
+  // The tags and the parked copies are no part of the graph's index.
   for (const section of currentSidebarSections) {
+    if (section.id === TREE_SECTION_ID) continue
     for (const node of section.nodes ?? []) {
       projectSidebarNodeToGraphPanel(section, node, rootNodeId, nodes, edges, seenEdges, currentGraphId)
     }
@@ -3529,7 +3521,6 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
 
   const surfaceDocId = activeSurfaceDocumentId()
   if (surfaceDocId) {
-    const surfaceNode = sidebarNodeById(surfaceDocId)
     const localDocumentNodeId = addGraphPanelDocumentNode(
       nodes,
       edges,
@@ -3539,7 +3530,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
       surfaceDocId,
       currentGraphId,
       surfaceDocId,
-      surfaceNode?.documentKind === 'whiteboard' ? 'Open board' : 'Open document',
+      documentKindOf(surfaceDocId) === 'whiteboard' ? 'Open board' : 'Open document',
     )
     for (const wire of currentWireBundle?.outgoingWires ?? []) {
       const otherNodeId = addGraphPanelWireEndNode(nodes, edges, seenEdges, rootNodeId, wire, currentGraphId)
@@ -6325,7 +6316,7 @@ async function createDocumentFromSidebar(
     },
     isReflected: () => Boolean(
       createdDocumentId
-      && sidebarNodeById(createdDocumentId)?.label === title,
+      && graphEntry(createdDocumentId)?.title === title,
     ),
     reflectedMessage: `${title} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
@@ -6352,7 +6343,7 @@ async function createWorkflowFromSidebar(title: string, parentId: string | null 
       openWorkflowDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
-    isReflected: () => Boolean(createdDocumentId && sidebarNodeById(createdDocumentId)?.label === title),
+    isReflected: () => Boolean(createdDocumentId && graphEntry(createdDocumentId)?.title === title),
     reflectedMessage: `${title} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
   }, `created workflow "${title}"`, 'create workflow error')
@@ -6378,7 +6369,7 @@ async function createWhiteboardFromSidebar(title: string, parentId: string | nul
       openWhiteboardDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
-    isReflected: () => Boolean(createdDocumentId && sidebarNodeById(createdDocumentId)?.label === title),
+    isReflected: () => Boolean(createdDocumentId && graphEntry(createdDocumentId)?.title === title),
     reflectedMessage: `${title} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
   }, `created whiteboard "${title}"`, 'create whiteboard error')
@@ -6411,7 +6402,7 @@ async function createFolderFromSidebar(
     },
     isReflected: () => Boolean(
       createdFolderId
-      && sidebarNodeById(createdFolderId)?.label === name,
+      && graphEntry(createdFolderId)?.title === name,
     ),
     reflectedMessage: `${name} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${name} in the refreshed file list.`,
@@ -6444,7 +6435,7 @@ async function moveDocumentFromSidebar(
         throw new SidebarMutationRejectedError('The workspace changed before the document move could be checked.')
       }
     },
-    isReflected: () => (sidebarNodeById(documentId)?.parentId ?? null) === parentId,
+    isReflected: () => (graphEntry(documentId)?.parentId ?? null) === parentId,
     reflectedMessage: `${title} is in the selected location.`,
     notReflectedMessage: `Garden did not return ${title} in the selected location.`,
   }, `moved document "${title}" (${documentId})`, 'move document error')
@@ -6478,7 +6469,7 @@ async function moveFolderFromSidebar(
         throw new SidebarMutationRejectedError('The workspace changed before the folder move could be checked.')
       }
     },
-    isReflected: () => (sidebarNodeById(folderId)?.parentId ?? null) === parentId,
+    isReflected: () => (graphEntry(folderId)?.parentId ?? null) === parentId,
     reflectedMessage: `${label} is in the selected location.`,
     notReflectedMessage: `Garden did not return ${label} in the selected location.`,
   }, `moved folder "${label}" (${folderId})`, 'move folder error')
@@ -6505,7 +6496,7 @@ async function renameDocumentFromSidebar(documentId: string, title: string): Pro
         rerenderCurrentSource()
       }
     },
-    isReflected: () => sidebarNodeById(documentId)?.label === title,
+    isReflected: () => graphEntry(documentId)?.title === title,
     reflectedMessage: `${title} is the current document name.`,
     notReflectedMessage: `Garden did not return ${title} as the current document name.`,
   }, `renamed document "${documentId}" -> "${title}"`, 'rename document error')
@@ -6546,7 +6537,7 @@ async function deleteDocumentFromSidebar(documentId: string, title: string): Pro
         throw new SidebarMutationRejectedError('The workspace changed before the document deletion could be checked.')
       }
     },
-    isReflected: () => sidebarNodeById(documentId) === null,
+    isReflected: () => graphEntry(documentId) === null,
     reflectedMessage: `${title} is no longer in the current files.`,
     notReflectedMessage: `${title} is still present in the refreshed file list.`,
   }, `deleted document "${title}" (${documentId})`, 'delete document error')
@@ -6573,7 +6564,7 @@ async function renameFolderFromSidebar(folderId: string, name: string): Promise<
         rerenderCurrentSource()
       }
     },
-    isReflected: () => sidebarNodeById(folderId)?.label === name,
+    isReflected: () => graphEntry(folderId)?.title === name,
     reflectedMessage: `${name} is the current folder name.`,
     notReflectedMessage: `Garden did not return ${name} as the current folder name.`,
   }, `renamed folder "${folderId}" -> "${name}"`, 'rename folder error')
@@ -6605,7 +6596,7 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
         throw new SidebarMutationRejectedError('The workspace changed before the folder deletion could be checked.')
       }
     },
-    isReflected: () => sidebarNodeById(folderId) === null,
+    isReflected: () => graphEntry(folderId) === null,
     reflectedMessage: `${label} is no longer in the current files.`,
     notReflectedMessage: `${label} is still present in the refreshed file list.`,
   }, `deleted folder "${label}" (${folderId})`, 'delete folder error')
@@ -6796,7 +6787,7 @@ function handleSidebarNodeDrop(detail: SidebarNodeDropDetail): void {
   const { source, parentId, order } = mutation
   const visitor = activeVisitor()
   if (visitor) {
-    const refusal = visitorDropRefusal(detail, currentSidebarSections, currentGraphId, visitor, parentId, visitorOwnedIds())
+    const refusal = visitorDropRefusal(detail, graphEntry, currentGraphId, visitor, parentId, visitorOwnedIds())
     if (refusal) { placeNoticeLazy().say(refusal, 'info'); ok(`visitor: ${refusal}`); return }
   }
   if (hostedViewerGraph()) {
@@ -6957,7 +6948,7 @@ async function refreshVisitorOwnership(activeStore: OrganismSessionStore, graphI
 function visitorFolderLabel(visitor: VisitorState): string {
   const folderId = visitor.fence?.folderId
     ?? activeSelfHostSession()?.descriptor.public?.visitorFolders.find(folder => folder.graphId === currentGraphId)?.folderId
-  const label = folderId ? sidebarNodeIn(currentSidebarSections, folderId)?.label : null
+  const label = folderId ? graphEntry(folderId)?.title : null
   return label ? `“${label}”` : 'the visitors\' folder'
 }
 
@@ -6970,7 +6961,7 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
   }
   const visitor = activeVisitor()
   if (visitor) {
-    const refusal = visitorSidebarRefusal(detail, currentSidebarSections, currentGraphId, visitor, visitorFolderLabel(visitor), visitorOwnedIds())
+    const refusal = visitorSidebarRefusal(detail, graphEntry, currentGraphId, visitor, visitorFolderLabel(visitor), visitorOwnedIds())
     if (refusal) {
       placeNoticeLazy().say(refusal, 'info')
       ok(`visitor: ${refusal}`)
@@ -7121,14 +7112,14 @@ function buildCommandContext(overrides: Partial<CommandContext> = {}): CommandCo
 /** F2 always targets Garden's active document, never a transient inspector object. */
 function buildDocumentShortcutContext(): CommandContext {
   const documentId = openDocId
-  const node = documentId ? sidebarNodeById(documentId) : null
+  const node = documentId ? graphEntry(documentId) : null
   return buildCommandContext({
     selection: documentId
       ? {
           kind: 'document',
           graphId: currentGraphId,
           documentId,
-          title: node?.label ?? documentId,
+          title: node?.title ?? documentId,
           parentId: node?.parentId ?? null,
           section: 'documents',
         }
@@ -7219,12 +7210,12 @@ function showSidebarNodeMenu(detail: SidebarActionDetail): void {
 
 function showBreadcrumbDocumentMenu(x: number, y: number): void {
   if (!openDocId) return
-  const node = sidebarNodeById(openDocId)
+  const node = graphEntry(openDocId)
   const selection: SelectedObject = {
     kind: 'document',
     graphId: currentGraphId,
     documentId: openDocId,
-    title: node?.label ?? openDocId,
+    title: node?.title ?? openDocId,
     parentId: node?.parentId ?? null,
     section: 'documents',
   }
@@ -7879,7 +7870,7 @@ function refreshDocumentSwitcherRows(): void {
   }
 
   documentSwitcherEl.actions = []
-  const documents = documentSwitcherDocumentsFromSidebar(currentSidebarSections, currentGraphId)
+  const documents = documentSwitcherDocumentsFromEntries(graphIndex().entries(), currentGraphId)
   documentSwitcherEl.items = documentSwitcherItems(documents, query, scope, sort)
   // Until passages arrive only names have been matched.
   documentSwitcherEl.method = query.trim() ? documentSwitcherMethod('documents', false) : ''
@@ -7901,7 +7892,7 @@ function refreshDocumentSwitcherRows(): void {
       documentSwitcherEl.sort !== sort
     ) return
     const titleByDocumentId = new Map(
-      documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId)
+      documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId)
         .map((doc) => [doc.documentId, doc.label] as const),
     )
     // Null when this device holds no verified copy: then nothing but the exact text is searched.
@@ -7925,7 +7916,7 @@ function refreshDocumentSwitcherRows(): void {
           documentSwitcherEl.scope !== scope ||
           documentSwitcherEl.sort !== sort
         if (isStale()) return
-        const freshDocuments = documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId)
+        const freshDocuments = documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId)
         const documentRows = scope === 'all'
           ? documentSwitcherItems(freshDocuments, query, 'documents', sort)
           : []
@@ -7957,7 +7948,7 @@ function refreshDocumentSwitcherRows(): void {
           if (nudges.size === 0) return
           const nudgedDocuments = scope === 'all'
             ? documentSwitcherItems(
-                documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId),
+                documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId),
                 query,
                 'documents',
                 sort,
@@ -8274,7 +8265,7 @@ function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
   for (const pane of centerPanesController.projection.panes) {
     // The tree in hand is the current graph's; say nothing about another graph's folders.
     if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) continue
-    byPane.set(pane.id, folderPathOf(pane.current.documentId, sidebarNodeById))
+    byPane.set(pane.id, folderPathOf(pane.current.documentId, graphEntry))
   }
   return byPane
 }
@@ -8285,7 +8276,7 @@ function handlePaneFolderOpen(detail: { readonly folderId: string }): void {
     void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: detail.folderId } })
     return
   }
-  for (const folder of folderPathOf(detail.folderId, sidebarNodeById)) setSidebarFolderExpanded(folder.id, true)
+  for (const folder of folderPathOf(detail.folderId, graphEntry)) setSidebarFolderExpanded(folder.id, true)
   setSidebarFolderExpanded(detail.folderId, true)
   currentSidebarSelectedId = detail.folderId
   rerenderCurrentSource()
@@ -8876,7 +8867,7 @@ function pinQuickWire(detail: BlockWireCreatedDetail | undefined): void {
   if (!detail || !pin || !currentGraphId) return
   closeTransientPinnedWire()
   const titleOf = (end: { documentId: string; title: string }): string =>
-    end.title.trim() || sidebarNodeById(end.documentId)?.label || end.documentId
+    end.title.trim() || graphEntry(end.documentId)?.title || end.documentId
   pinWireNode({
     wireId: detail.wireId,
     graphId: currentGraphId,
@@ -9519,21 +9510,12 @@ async function renewSalienceBlock(detail: SalienceRenewRequestDetail | undefined
   }
 }
 
-function homeDocumentsFromSidebar(): HomeDocumentSource[] {
-  const documents: HomeDocumentSource[] = []
-  const visit = (nodes: readonly SidebarNode[]): void => {
-    for (const node of nodes) {
-      if (node.kind === 'document') documents.push({
-        id: node.id,
-        title: node.label,
-        readOnly: node.textReadOnly,
-        createdAt: node.createdAt,
-      })
-      if (node.children?.length) visit(node.children)
-    }
-  }
-  for (const section of currentSidebarSections) visit(section.nodes ?? [])
-  return documents
+function homeDocuments(): HomeDocumentSource[] {
+  return [
+    ...graphIndex().entries().filter(entry => entry.kind === 'document')
+      .map(entry => ({ id: entry.id, title: entry.title, readOnly: entry.textReadOnly, createdAt: entry.createdAt })),
+    ...parkedRows().map(node => ({ id: node.id, title: node.label })),
+  ]
 }
 
 function currentGraphTitle(): string {
@@ -9574,7 +9556,7 @@ function visitorPaneDocumentAccess(claim: EditorClaim): EditorDocumentAccess | n
   const visitor = activeVisitor()
   if (!visitor) return null
   return {
-    ...visitorDocumentAccess(currentSidebarSections, claim.graphId, claim.documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(claim.graphId)),
+    ...visitorDocumentAccess(graphEntry, claim.graphId, claim.documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(claim.graphId)),
     salienceWritable: false,
     salienceWriteReason: 'Visitors read the ratings.',
   }
@@ -9600,7 +9582,7 @@ function salienceEditorDocumentAccess(): EditorDocumentAccess {
 }
 
 function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
-  const projection = homeActivityStore.project(currentGraphId, homeDocumentsFromSidebar(), { storageKey: currentGraphKey() })
+  const projection = homeActivityStore.project(currentGraphId, homeDocuments(), { storageKey: currentGraphKey() })
   return {
     status: currentSidebarStatus === 'error'
       ? 'error'
@@ -10400,6 +10382,7 @@ function bindFilesShell(): FilesShell | null {
     writable: hosted ? graph?.role === 'owner' || graph?.role === 'editor' : true,
     advert: ready?.advert ?? null,
     sections: currentSidebarSections,
+    entries: graphIndex().entries(),
     phone: filesPhoneMedia?.matches === true,
   })
   // A deep link to an assertion (`#evidence=<claim id>`) opens the file in the reader at that assertion, once.
@@ -10855,7 +10838,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
           wirePanelLocalContext: {
             graphId: panelBoard.graphId,
             documentId: panelBoard.documentId,
-            title: sidebarNodeById(panelBoard.documentId)?.label ?? 'Whiteboard',
+            title: graphEntry(panelBoard.documentId)?.title ?? 'Whiteboard',
           },
         }
       : {}),
@@ -10912,7 +10895,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         ...featuredSnapshot,
         editorDocumentAccess: {
           ...(featuredSnapshot.editorDocumentAccess ?? { readOnly: false }),
-          ...visitorDocumentAccess(currentSidebarSections, currentGraphId, openDocId, visitor, visitorFolderLabel(visitor), visitorOwnedIds()),
+          ...visitorDocumentAccess(graphEntry, currentGraphId, openDocId, visitor, visitorFolderLabel(visitor), visitorOwnedIds()),
           salienceWritable: false,
           salienceWriteReason: 'Visitors read the ratings.',
         },
@@ -11349,8 +11332,8 @@ async function refreshParkedWork(graphId: string): Promise<void> {
     recoveries: userId => activeStore.contract.documentActivation.userRecoveries(userId),
     operations: () => activeStore.contract.sourceMirror.parkedOperations(graphId),
     mirror: activeStore.contract.sourceMirror.manager(graphId).get(),
-    titleFor: documentId => sidebarNodeById(documentId)?.label ?? null,
-    documentExists: documentId => sidebarNodeById(documentId) !== null,
+    titleFor: documentId => graphEntry(documentId)?.title ?? null,
+    documentExists: documentId => graphEntry(documentId) !== null,
   })
   if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return
   currentParkedWork = model
@@ -11445,7 +11428,7 @@ async function handleParkedWorkExport(recoveryKey: string | null): Promise<void>
       documents,
       operations,
       recoveryKey,
-      documentId => sidebarNodeById(documentId)?.label ?? null,
+      documentId => graphEntry(documentId)?.title ?? null,
     )
     const previousLife8 = (mirror.graphIncarnation ?? '').slice(0, 8)
     const documentId = recoveryKey === null
@@ -11646,6 +11629,7 @@ function currentShellContext(
     deploymentMode: deploymentConfig.mode,
     contract: store?.contract ?? deploymentContract,
     location,
+    graphIndex: graphIndex(),
     rerender: rerenderCurrentSource,
   })
 }
@@ -12222,7 +12206,7 @@ function centerPaneLocationForDocument(graphId: string, documentId: string): Cen
     kind: 'document',
     graphId,
     documentId,
-    title: sidebarNodeById(documentId)?.label ?? documentId,
+    title: graphEntry(documentId)?.title ?? documentId,
   }
 }
 
@@ -12328,7 +12312,7 @@ async function openCellDocument(
     }
   }
   // A board never loads into the text editor, whichever caller reached here.
-  if (docId && surfaceForDocumentKind(sidebarNodeById(docId)?.documentKind) === 'board') {
+  if (docId && surfaceForDocumentKind(documentKindOf(docId)) === 'board') {
     openWhiteboardDocument(docId)
     return
   }
@@ -12388,7 +12372,7 @@ async function openDocumentFromShell(
   }
   // A board is never opened in the text editor: whichever door it came through (a link, a wire end, a graph node,
   // a backlink row), the document's kind decides.
-  if (surfaceForDocumentKind(sidebarNodeById(documentId)?.documentKind) === 'board') {
+  if (surfaceForDocumentKind(documentKindOf(documentId)) === 'board') {
     openWhiteboardDocument(documentId)
     return
   }
@@ -12473,7 +12457,10 @@ function navigateToArtifact({ target, view, origin = 'navigation' }: Navigation<
   const { node, zoteroKey } = (view?.params ?? {}) as { node?: SidebarNode; zoteroKey?: string }
   arrive(() => {
     if (view?.faceId === NAVIGATION_FACE.zoteroSource) openZoteroSourceFromArtifact(artifactId, zoteroKey, origin)
-    else openArtifactFromSidebar(artifactId, node ?? sidebarNodeById(artifactId))
+    else {
+      const entry = graphEntry(artifactId)
+      openArtifactFromSidebar(artifactId, node ?? (entry && sidebarNodeOfEntry(entry)))
+    }
   })
   const shown = currentArtifactSurface?.artifactId === artifactId || currentZoteroSourceSurface?.artifactId === artifactId
   return shown ? navigationOpened() : navigationRefused('invalid')
@@ -12636,7 +12623,7 @@ const chatCredits: ChatHostCredits = {
  */
 const chatWorkspace: ChatHostWorkspace = {
   onChangeAction: intent => handleChatChangeAction(intent),
-  changeTitle: (_subject, id) => sidebarNodeById(id)?.label ?? null,
+  changeTitle: (_subject, id) => graphEntry(id)?.title ?? null,
   artifactPreview: makeChatArtifactPreviewPort({
     graphId: () => currentGraphId,
     read: (artifactId, signal) => {
@@ -12656,7 +12643,10 @@ const chatWorkspace: ChatHostWorkspace = {
         activeStore.contract, roomPoolFor(activeStore.contract.crdt), currentGraphId, artifactId, invalidate, unavailable,
       )
     },
-    knownMimeType: artifactId => sidebarNodeById(artifactId)?.mimeType ?? null,
+    knownMimeType: artifactId => {
+      const entry = graphEntry(artifactId)
+      return entry?.kind === 'artifact' ? entry.mimeType : null
+    },
     download: artifactId => downloadArtifactFromChat(artifactId),
   }),
 }
@@ -12711,7 +12701,7 @@ function downloadArtifactFromChat(artifactId: string): void {
     report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
-  const name = sidebarNodeById(artifactId)?.label || artifactId
+  const name = graphEntry(artifactId)?.title || artifactId
   void fetchArtifactBlob(activeStore.contract, currentGraphId, artifactId)
     .then((blob) => {
       const url = URL.createObjectURL(blob)
@@ -13385,7 +13375,7 @@ hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknow
 }) as EventListener)
 hostEl.addEventListener('mn-document-export', () => {
   if (!openDocId) return
-  openDocumentExport(openDocId, sidebarNodeById(openDocId)?.label ?? openDocId)
+  openDocumentExport(openDocId, graphEntry(openDocId)?.title ?? openDocId)
 })
 // The bottom-bar mirror badges' destination (build bundle review finding 4,
 // 2026-07-31) — contested opens the contested centre route, parked opens

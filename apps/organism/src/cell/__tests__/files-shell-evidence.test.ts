@@ -9,11 +9,14 @@ import type { FilePaneSection } from '@shrubbery/nucleus'
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarFolder } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { contractFor, mcpFor, startFilesContractServer, type FilesContractServer, type ServedDatasheet } from './support/files-contract-server.js'
 
 let server: FilesContractServer
 let client: FilesClient
 let sections: FilePaneSection[]
+let entries: GraphIndexEntry[] = []
 let shell: FilesShell
 let advert: FilesAdvert | null
 
@@ -25,9 +28,10 @@ async function refresh(): Promise<void> {
   const artifacts: SidebarArtifact[] = listing.artifacts.map(a => ({ id: String(a.id), label: String(a.label), parentId: (a.parentId as string | null) ?? null,
     order: Number(a.order), mimeType: String(a.mimeType), status: String(a.status), fileType: String(a.fileType) }))
   sections = sidebarSectionsFromDocuments([], null, [], folders, new Set(), artifacts) as FilePaneSection[]
+  entries = graphIndexEntries({ docs: [], folders, artifacts })
   shell.bind(binding())
 }
-const binding = (): FilesShellBinding => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections })
+const binding = (): FilesShellBinding => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections, entries })
 const settle = async (ms = 120) => { await new Promise(r => setTimeout(r, ms)) }
 const queries = () => server.requests.filter(r => r.tool === 'sparql_query')
 /** A place asks two batched queries at once: the records, and the lists (each sheet's family). */
@@ -60,6 +64,7 @@ beforeEach(async () => {
   client = new FilesClient(contractFor(server), mcpFor(server))
   advert = readFilesAdvert({ files: { version: 1, maxUploadBytes: 52_428_800 } })
   sections = []
+  entries = []
   shell = new FilesShell({ client, refresh, onChange: () => {}, menu: () => {}, newId: (() => { let n = 0; return (kind: string) => `${kind}-${++n}` })(),
     evidenceTiming: { activeMs: 25, idleMs: 60_000 } })
   await refresh()
