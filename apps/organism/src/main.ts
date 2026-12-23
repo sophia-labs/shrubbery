@@ -1826,17 +1826,17 @@ function openWhiteboardLink(graphId: string, link: string): boolean {
   const route = routeWhiteboardLink(graphId, link)
   switch (route.kind) {
     case 'document':
-      void openDocumentFromShell({ graphId: route.graphId, documentId: route.documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: route.graphId, documentId: route.documentId } })
       return true
     case 'object':
-      openObjectPage(route.graphId, route.iri, currentPlaceBack())
+      void shellServices.navigation.open({ target: { kind: 'graph', graphId: route.graphId, subjectIri: route.iri }, back: currentPlaceBack() })
       return true
     case 'artifact':
       if (route.graphId !== currentGraphId) {
         report({ what: "Couldn't open that file from here.", work: NOTHING_CHANGED, next: "Open the graph that holds it, then open the file.", error: 'that file is in another graph: open that graph first' })
         return true
       }
-      openArtifactFromSidebar(route.artifactId, sidebarNodeById(route.artifactId))
+      void shellServices.navigation.open({ target: { kind: 'artifact', graphId: route.graphId, artifactId: route.artifactId } })
       return true
     default:
       return false
@@ -2474,13 +2474,19 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     onStop: () => void stopWorkflowRun(state),
     onPublish: (destination) => void publishWorkflowFindings(state, destination),
     onOpenDocument: (target) => {
-      void openDocumentFromShell({ graphId: state.graphId, documentId: target.documentId, ...(target.blockId ? { blockId: target.blockId } : {}) })
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: state.graphId, documentId: target.documentId },
+        ...(target.blockId ? { at: { blockId: target.blockId } } : {}),
+      })
     },
     graphId: state.graphId,
     unfitSittings: (state.typing?.unfitSittings ?? []).map((u) => ({ step: stepIdOf(u.step), sitting: u.sitting, violations: u.violations })),
     beings,
     cast,
-    onOpenObject: (target) => openObjectPage(target.graphId ?? state.graphId, target.iri, workflowBack(state)),
+    onOpenObject: (target) => void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: target.graphId ?? state.graphId, subjectIri: target.iri },
+      back: workflowBack(state),
+    }),
     onEmbedObject: (target) => void embedObjectInDocument({ ...target, graphId: target.graphId ?? state.graphId }),
   }
 }
@@ -2666,10 +2672,16 @@ function openBacklinkRow(row: WbBacklink): void {
   const opening = openingOfBacklink(row, id => sidebarNodeById(id)?.documentKind)
   leaveObjectPage()
   if (opening.surface === 'board') {
-    openWhiteboardDocument(opening.documentId)
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: currentGraphId, documentId: opening.documentId },
+      view: { faceId: NAVIGATION_FACE.whiteboard },
+    })
     return
   }
-  void openDocumentFromShell({ graphId: currentGraphId, documentId: opening.documentId, ...(opening.blockId ? { blockId: opening.blockId } : {}) })
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: currentGraphId, documentId: opening.documentId },
+    ...(opening.blockId ? { at: { blockId: opening.blockId } } : {}),
+  })
 }
 
 // ── The cast (world-UX slice A, 2026-10-21): who a being is, and the door to its page in its workflow ──────────────────────────
@@ -2748,12 +2760,18 @@ function workflowBack(state: CurrentWorkflowPlan): { label: string; onBack: () =
 function currentPlaceBack(): { label: string; onBack: () => void } | null {
   if (currentObjectPage) {
     const from = currentObjectPage
-    return { label: from.model?.title ?? 'the object', onBack: () => openObjectPage(from.graphId, from.iri, from.back) }
+    return {
+      label: from.model?.title ?? 'the object',
+      onBack: () => void shellServices.navigation.open({ target: { kind: 'graph', graphId: from.graphId, subjectIri: from.iri }, back: from.back }),
+    }
   }
   if (openDocId) {
     const documentId = openDocId
     const graphId = currentGraphId
-    return { label: sidebarNodeById(documentId)?.label ?? 'the document', onBack: () => void openDocumentFromShell({ graphId, documentId }) }
+    return {
+      label: sidebarNodeById(documentId)?.label ?? 'the document',
+      onBack: () => void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } }),
+    }
   }
   const board = openBoardForPanels()
   if (board) {
@@ -2763,7 +2781,7 @@ function currentPlaceBack(): { label: string; onBack: () => void } | null {
       label: sidebarNodeById(documentId)?.label ?? 'the board',
       onBack: () => {
         if (currentWhiteboard?.documentId === documentId && currentWhiteboard.graphId === graphId) closeObjectPage()
-        else void openDocumentFromShell({ graphId, documentId })
+        else void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } })
       },
     }
   }
@@ -3060,7 +3078,7 @@ function openGraphOfAnotherOwner(graphId: string): boolean {
 
 async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> {
   if (target.kind === 'document') {
-    await openDocumentFromShell({ graphId: target.graphId, documentId: target.id })
+    await shellServices.navigation.open({ target: { kind: 'document', graphId: target.graphId, documentId: target.id } })
     return
   }
   if (target.graphId !== currentGraphId) {
@@ -3073,12 +3091,15 @@ async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> 
     if (!store) cellControls.hidden = false
     startCellMode()
   }
-  const node = sidebarNodeById(target.id)
-  openArtifactFromSidebar(target.id, node ?? {
+  const node: SidebarNode = sidebarNodeById(target.id) ?? {
     id: target.id,
     label: target.id,
     kind: 'artifact',
     section: 'artifacts',
+  }
+  void shellServices.navigation.open({
+    target: { kind: 'artifact', graphId: target.graphId, artifactId: target.id },
+    view: { faceId: NAVIGATION_FACE.artifact, params: { node } },
   })
 }
 
@@ -3626,19 +3647,21 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
     return
   }
   if (node.kind === 'object' && node.id.startsWith('object:')) {
-    openObjectPage(node.graphId || currentGraphId, node.id.slice('object:'.length), currentPlaceBack())
+    void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: node.graphId || currentGraphId, subjectIri: node.id.slice('object:'.length) },
+      back: currentPlaceBack(),
+    })
     return
   }
   if ((node.kind === 'document' || node.kind === 'read-only-document' || node.kind === 'whiteboard' || node.kind === 'portal') && node.documentId) {
     // graph →navigatesTo→ editor is now installed by the edge-interpreter: the
     // open detail flows through graphOpenEmitter → face:graph.toResource → the
-    // identical `openDocumentFromShell({graphId: node.graphId ?? currentGraphId,
-    // documentId: node.documentId})` (byte-identical to the old direct call).
+    // same `navigation.open` a direct call would make.
     graphOpenEmitter.emit(detail)
     return
   }
   if (node.kind === 'artifact' && node.artifactId) {
-    openArtifactFromSidebar(node.artifactId, {
+    const file: SidebarNode = {
       id: node.artifactId,
       label: node.label ?? node.artifactId,
       kind: 'artifact',
@@ -3648,11 +3671,15 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
       fileType: node.fileType ?? null,
       status: node.status ?? null,
       ingestedDocumentId: node.ingestedDocumentId ?? null,
+    }
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: node.artifactId },
+      view: { faceId: NAVIGATION_FACE.artifact, params: { node: file } },
     })
     return
   }
   if (node.kind === 'tag' && node.tagName) {
-    handleTagIntent(node.tagName, 'graph panel')
+    void shellServices.navigation.open({ target: { kind: 'tag', graphId: currentGraphId, tagName: node.tagName }, origin: 'graph panel' })
     return
   }
   if (node.kind === 'folder' && node.folderId) {
@@ -3940,7 +3967,7 @@ function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetai
   }
   if (detail.groupKey === 'drawn-on') {
     const boardId = detail.id.startsWith('board:') ? detail.id.slice('board:'.length) : ''
-    if (boardId) void openDocumentFromShell({ graphId: currentGraphId, documentId: boardId })
+    if (boardId) void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId: boardId } })
     return
   }
   if (detail.groupKey === 'wires' || detail.groupKey === 'backlinks') {
@@ -3949,7 +3976,10 @@ function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetai
       | undefined
     // A wire that reaches an object opens the object's page.
     if (wire?.otherIri && !wire.otherDocumentId) {
-      openObjectPage(wire.otherGraphId || currentGraphId, wire.otherIri, currentPlaceBack())
+      void shellServices.navigation.open({
+        target: { kind: 'graph', graphId: wire.otherGraphId || currentGraphId, subjectIri: wire.otherIri },
+        back: currentPlaceBack(),
+      })
       return
     }
     setInspectorSelection({
@@ -4226,7 +4256,7 @@ function handleArtifactDownload(detail: ArtifactViewIntentDetail): void {
 
 function handleArtifactOpenDocument(detail: ArtifactViewOpenDocumentDetail): void {
   if (!detail.documentId) return
-  void openCellDocument(detail.documentId)
+  void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId: detail.documentId } })
 }
 
 function currentArtifactSurfaceForIntent(detail: ArtifactViewIntentDetail): CurrentArtifactSurface | null {
@@ -5187,14 +5217,16 @@ async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Pro
   } catch (e) {
     report({ what: "Couldn't finish adding the Zotero source.", work: 'not-known', next: "Check the sidebar before you try again.", error: e, log: 'Zotero source materialize error' })
   }
-  handleTagIntent(detail.normalizedTag || detail.tag, 'Zotero source tag')
+  void shellServices.navigation.open({
+    target: { kind: 'tag', graphId: currentGraphId, tagName: detail.normalizedTag || detail.tag },
+    origin: 'Zotero source tag',
+  })
 }
 
 function handleZoteroSourceOpenDocument(detail: ZoteroSourceOpenDocumentDetail): void {
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-    ...(detail.wire.otherBlockId ? { blockId: detail.wire.otherBlockId } : {}),
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    ...(detail.wire.otherBlockId ? { at: { blockId: detail.wire.otherBlockId } } : {}),
   })
 }
 
@@ -8691,27 +8723,22 @@ function pinWireBlock(detail: WirePinBlockRequestDetail | undefined): void {
 
 function openPinnedWireDocument(detail: WirePinnedDocOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-  })
+  void shellServices.navigation.open({ target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId } })
 }
 
 function openPinnedWireBlock(detail: WirePinnedBlockOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-    blockId: detail.blockId,
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId },
+    at: { blockId: detail.blockId },
   })
 }
 
 function openPinnedWireNode(detail: WirePinnedWireOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-    ...(detail.blockId ? { blockId: detail.blockId } : {}),
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId },
+    ...(detail.blockId ? { at: { blockId: detail.blockId } } : {}),
   })
 }
 
@@ -12530,10 +12557,9 @@ function handleChatHeaderAction(detail: ChatHeaderActionDetail): void {
 function handleTagLensOpenBlock(detail: TagLensOpenBlockDetail): void {
   const documentId = detail.documentId.trim()
   if (!documentId) return
-  void openDocumentFromShell({
-    graphId: currentGraphId,
-    documentId,
-    ...(detail.blockId ? { blockId: detail.blockId } : {}),
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: currentGraphId, documentId },
+    ...(detail.blockId ? { at: { blockId: detail.blockId } } : {}),
   })
 }
 
