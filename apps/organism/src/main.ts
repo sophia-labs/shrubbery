@@ -12359,10 +12359,9 @@ function handleCenterPaneResize(detail: CenterPaneResizeIntentDetail): void {
 }
 
 function handleChatSurfaceAction(action: ChatSurfaceActionIntent): void {
-  void openDocumentFromShell({
-    graphId: currentGraphId,
-    documentId: action.documentId,
-    blockId: action.blockId ?? undefined,
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: currentGraphId, documentId: action.documentId },
+    ...(action.blockId ? { at: { blockId: action.blockId } } : {}),
   })
 }
 
@@ -12383,7 +12382,7 @@ const chatConversationHome: ConversationHomePorts = {
     targets: () => chatSaveTargets(),
     save: request => saveChatConversation(request),
     open: ({ workspaceId, documentId }) => {
-      void openDocumentFromShell({ graphId: workspaceId, documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: workspaceId, documentId } })
     },
   },
 }
@@ -12439,10 +12438,9 @@ const chatWorkspace: ChatHostWorkspace = {
 function handleChatChangeAction(intent: ChatChangeIntent): void {
   switch (intent.type) {
     case 'open-document':
-      void openDocumentFromShell({
-        graphId: currentGraphId,
-        documentId: intent.documentId,
-        ...(intent.blockId ? { blockId: intent.blockId } : {}),
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: currentGraphId, documentId: intent.documentId },
+        ...(intent.blockId ? { at: { blockId: intent.blockId } } : {}),
       })
       return
     case 'open-history':
@@ -12450,7 +12448,7 @@ function handleChatChangeAction(intent: ChatChangeIntent): void {
       openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before ?? Number.NaN)
       return
     case 'open-artifact':
-      openArtifactFromSidebar(intent.artifactId, sidebarNodeById(intent.artifactId))
+      void shellServices.navigation.open({ target: { kind: 'artifact', graphId: currentGraphId, artifactId: intent.artifactId } })
       if (intent.revisions) handleArtifactHistoryOpen({ graphId: currentGraphId, artifactId: intent.artifactId })
       return
   }
