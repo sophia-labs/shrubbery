@@ -7,18 +7,17 @@ import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket as NodeWebSocket } from 'ws'
-import type * as Y from 'yjs'
 import { CommandRegistryImpl, createContextChannels, createShellNavigation, type NavigationRequest } from '@shrubbery/nucleus'
 import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
 import { createDocumentWires, type DocumentWires, type DocumentWiresService } from '@shrubbery/runtime/editor-services/document-wires'
 import { FaceRegistry } from '@shrubbery/runtime/layout/face-registry'
-import { createDocWiresFace, createDocWiresResourceAdapter, type DocWiresPage } from '@shrubbery/runtime/layout/faces/doc-wires-face'
+import { createDocWiresFace, createDocWiresResourceAdapter, type DocWiresPage, type DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
 import { createLeafHosts } from '@shrubbery/runtime/layout/leaf-host'
 import { LayoutResourceBroker } from '@shrubbery/runtime/layout/resource-broker'
 import { LayoutSurfaceController } from '@shrubbery/runtime/layout/surface-host'
 import type { ShWiresPanel } from '@shrubbery/runtime/wires-panel/wires-panel'
-import { documentCanBeChanged } from '../src/cell/document-access.js'
+import { graphCanBeChanged } from '../src/cell/document-access.js'
 import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 import { LoopbackRestClient } from '../src/cell/loopback-rest.js'
@@ -261,7 +260,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
     })
 
     /** A page with this one leaf on it, following the open document. */
-    async function open(documentId: string | null, page?: DocWiresPage) {
+    async function open(documentId: string | null, page?: DocWiresPage, canChange: DocWiresResourceOptions['canChange'] = (graphId) => graphCanBeChanged(rest, graphId)) {
       const stage = document.createElement('div')
       document.body.append(stage)
       const context = createContextChannels()
@@ -287,7 +286,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       const broker = new LayoutResourceBroker()
       broker.registerAdapter(createDocWiresResourceAdapter({
         wires: service,
-        canChange: (graphId, id) => documentCanBeChanged(rest, graphId, id),
+        canChange,
         ...(page ? { page } : {}),
       }))
       show(documentId)
@@ -353,7 +352,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       expect(JSON.stringify(await elsewhere.toolsCall('get_wires', { graphId: GRAPH, documentId: 'quiet' }))).not.toContain('to-delete')
     })
 
-    it('offers + and the pins only to a page that answers them, and nothing that writes where the document is kept from changes', async () => {
+    it('offers + and the pins only to a page that answers them, and nothing that writes to someone who may not', async () => {
       const alone = await open('a')
       await expect.poll(() => alone.control('a-b', 'delete') !== null, soon).toBe(true)
       expect([alone.root().querySelector('[data-wire-panel-wire-document]'), alone.control('a-b', 'pin')]).toEqual([null, null])
@@ -362,13 +361,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       const shell = await open('a', page)
       await expect.poll(() => shell.root().querySelector('[data-wire-panel-wire-document]') !== null, soon).toBe(true)
 
-      const room = pool.acquire({ kind: 'workspace', graphId: GRAPH }, 'the one who locks it')
-      closers.push(() => room.release())
-      await room.provider.whenSynced
-      const entry = (room.provider.doc as Y.Doc).getMap('documents').get('c') as Y.Map<unknown>
-      entry.set('readOnly', true)
-      await expect.poll(() => documentCanBeChanged(rest, GRAPH, 'c'), soon).toBe(false)
-      const kept = await open('c', page)
+      const kept = await open('c', page, () => false)
       await expect.poll(kept.ids, soon).toContain('c-a')
       await kept.panel()!.updateComplete
       expect(kept.root().querySelector('[data-wire-panel-wire-document], [data-wire-panel-refresh-all], [data-wire-panel-refresh], [data-wire-panel-delete]')).toBeNull()

@@ -4812,12 +4812,8 @@ function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOp
           },
         }),
         graphIndexes,
-        canChange(graphId, documentId) {
-          if (documentIsClosedToPerson(graphId, documentId)) return false
-          const entry = graphId === currentGraphId ? graphEntry(documentId) : undefined
-          if (entry?.kind === 'document') return !entry.textReadOnly
-          return documentIsReadOnly(contract.rest, graphId, documentId).then((readOnly) => !readOnly)
-        },
+        // An imported document is kept from changes in its text only: it is wired like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
         page: {
           failed: (what, error) => report({ ...WIRE_FAILURES[what], work: 'not-known', error }),
           refreshedAll() {

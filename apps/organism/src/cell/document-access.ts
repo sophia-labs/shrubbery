@@ -18,11 +18,17 @@ export async function documentIsReadOnly(rest: Pick<RestClient, 'query'>, graphI
   return (rows ?? []).some((row) => /^"?(true|1)\b/.test(row.readOnly ?? ''))
 }
 
+/** This person may write in the graph. What is kept from changes in it, a document's text above all, is another matter. */
+export async function graphCanBeChanged(rest: Pick<LoopbackRestClient, 'graphs'>, graphId: string): Promise<boolean> {
+  const { graphs } = await rest.graphs()
+  return graphs.find((graph) => graph.graphId === graphId)?.role !== 'viewer'
+}
+
 export async function documentCanBeChanged(
   rest: Pick<LoopbackRestClient, 'graphs' | 'query'>,
   graphId: string,
   documentId: string,
 ): Promise<boolean> {
-  const [{ graphs }, readOnly] = await Promise.all([rest.graphs(), documentIsReadOnly(rest, graphId, documentId)])
-  return !readOnly && graphs.find((graph) => graph.graphId === graphId)?.role !== 'viewer'
+  const [writes, readOnly] = await Promise.all([graphCanBeChanged(rest, graphId), documentIsReadOnly(rest, graphId, documentId)])
+  return writes && !readOnly
 }

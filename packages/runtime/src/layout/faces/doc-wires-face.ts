@@ -45,6 +45,7 @@ export interface DocWiresResourceOptions {
   readonly wires: DocumentWiresService
   /**
    * May the person change the wires of this document? Required, so that no page offers a viewer Delete by omission.
+   * A document whose text is read-only is wired like any other, so that alone is no reason to say no.
    * An answer known at once is given at once; until a promised one comes, nothing that writes is offered.
    */
   readonly canChange: (graphId: string, documentId: string) => boolean | Promise<boolean>

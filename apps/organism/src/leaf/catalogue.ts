@@ -74,7 +74,7 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
               headers: () => headers,
             }),
             graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool),
-            canChange: (graphId, documentId) => access.documentCanBeChanged(rest, graphId, documentId),
+            canChange: (graphId) => access.graphCanBeChanged(rest, graphId),
           }) as ResourceAdapter]
         },
       }

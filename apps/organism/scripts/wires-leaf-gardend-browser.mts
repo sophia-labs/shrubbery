@@ -272,7 +272,7 @@ const steps: [string, () => Promise<void>][] = [
     await done(app)
   }],
 
-  ['a read-only document offers nothing that writes', async () => {
+  ['a document whose text is read-only is wired like any other', async () => {
     const room = new LoopbackCrdtBackend({
       mcpUrl: server.cell.mcpUrl,
       token: server.cell.token,
@@ -284,16 +284,23 @@ const steps: [string, () => Promise<void>][] = [
     const writes = (page: Page) => panel(page).locator('[data-wire-panel-wire-document], [data-wire-panel-refresh-all], [data-wire-panel-refresh], [data-wire-panel-delete]').count()
     const app = await appWith('questions')
     try {
-      await comes(async () => await writes(app.page) > 0, true, 'what writes is offered on a document that can be changed')
       entry.set('readOnly', true)
-      await comes(() => writes(app.page), 0, 'what writes, on a document that has become read-only while it was shown')
-      equal(await listed(app.page), ['Outgoing', 'w-pannes', 'Incoming', 'w-reading'], 'its wires can still be read')
-      assert(await control(app.page, 'w-pannes', 'context').count() > 0, 'and their passages')
+      await comes(() => app.page.locator('sh-editor-host:not([aria-hidden="true"]) .editor-mount [contenteditable="true"]').count(), 0, 'its text can be edited')
+      // Time for the page to have asked again whether it may be changed.
+      await app.page.waitForTimeout(2_000)
+      // Two wires with refresh and delete, and the two buttons above them.
+      await comes(() => writes(app.page), 6, 'what writes is offered')
       await picture(app.page, 'wires-read-only')
+      await wire('w-of-read-only', 'questions', 'transect')
+      await card(app.page, 'w-of-read-only').hover()
+      await control(app.page, 'w-of-read-only', 'refresh').click()
+      await control(app.page, 'w-of-read-only', 'delete').click()
+      await comes(() => listed(app.page), ['Outgoing', 'w-pannes', 'Incoming', 'w-reading'], 'after deleting one')
+      equal(await engineHas('w-of-read-only', 'questions'), false, 'the engine still has it')
 
       const { page, errors } = await openScene(browser, server.origin, { ...scene('wires'), url: scene('wires').url.replace('=year', '=questions') })
       await comes(() => listed(page), ['Outgoing', 'w-pannes', 'Incoming', 'w-reading'], 'its wires, alone at an address')
-      await comes(() => writes(page), 0, 'what writes, alone at an address')
+      await comes(() => writes(page), 5, 'what writes, alone at an address, where + is not offered')
       equal(errors, [], 'errors')
       await page.context().close()
     } finally {
