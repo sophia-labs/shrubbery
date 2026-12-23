@@ -3479,15 +3479,13 @@
         "centre": [
           {
             "faces": [
-              "sh-object-view"
+              "mn-artifact-view"
             ],
-            "leaf": "workspace-center-object-page",
-            "shows": "Tide gauge handbook"
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
           }
         ],
-        "query": {
-          "object": "<object>"
-        },
+        "query": {},
         "rightPanel": {
           "leaves": [
             "workspace-panel:right sh-pane-tabs"
@@ -3847,15 +3845,13 @@
         "centre": [
           {
             "faces": [
-              "sh-object-view"
+              "mn-zotero-source-workbench"
             ],
-            "leaf": "workspace-center-object-page",
-            "shows": "Tide gauge handbook"
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
           }
         ],
-        "query": {
-          "object": "<object>"
-        },
+        "query": {},
         "rightPanel": {
           "leaves": [
             "workspace-panel:right sh-pane-tabs"
@@ -4673,10 +4669,10 @@
         "centre": [
           {
             "faces": [
-              "sh-workflow-scene"
+              "mn-artifact-view"
             ],
-            "leaf": "workspace-center-workflow-plan",
-            "shows": ""
+            "leaf": "workspace-center-artifact",
+            "shows": "heron.png"
           }
         ],
         "query": {},
@@ -5043,10 +5039,10 @@
         "centre": [
           {
             "faces": [
-              "sh-workflow-scene"
+              "mn-zotero-source-workbench"
             ],
-            "leaf": "workspace-center-workflow-plan",
-            "shows": ""
+            "leaf": "workspace-center-zotero",
+            "shows": "TIDES001"
           }
         ],
         "query": {},

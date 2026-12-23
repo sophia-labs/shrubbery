@@ -36,9 +36,8 @@ export const CENTRE_RIVALS: Readonly<Record<Arrival, readonly Retirement[]>> = {
   object: ['close-document', 'tag', 'zotero', 'artifact'],
   // An object page or workflow beneath a tag lens is hidden while the lens is open.
   tag: ['zotero', 'artifact-and-board', 'reset-document', 'history'],
-  // FAULT, both: an open object page or workflow is drawn before these and stays on screen.
-  zotero: ['tag', 'artifact-and-board', 'history', 'reset-document'],
-  artifact: ['tag', 'zotero', 'history', 'reset-document', 'artifact-and-board'],
+  zotero: ['object', 'workflow', 'tag', 'artifact-and-board', 'history', 'reset-document'],
+  artifact: ['object', 'workflow', 'tag', 'zotero', 'history', 'reset-document', 'artifact-and-board'],
   files: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
   document: ['object'],
   // An open workflow is hidden while a document is open.
