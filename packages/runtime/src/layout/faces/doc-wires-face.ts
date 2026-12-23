@@ -214,13 +214,14 @@ function createDocWiresView(target: HTMLElement, first: DocWiresResource, host: 
   async function open({ graphId, documentId, blockId }: OpenDocumentDetail): Promise<void> {
     const wireId = chosen
     if (wireId) host.publish({ selection: { kind: 'wire', graphId: wires.graphId, wireId } })
-    const outcome = await host.navigation.open({
+    await host.navigation.open({
       target: { kind: 'document', graphId, documentId },
       ...(blockId ? { at: { blockId } } : {}),
       origin: 'wires',
     })
-    // The person is at its other end now, and what is selected is what is there.
-    if (outcome.status === 'opened' && chosen === wireId) host.publish({ selection: null })
+    // The person is at its other end now, and what is selected is what is there. Or they have been refused, and are
+    // where they were, where it is not selected either.
+    if (chosen === wireId) host.publish({ selection: null })
   }
 
   /** Answered here, so it goes no further. */

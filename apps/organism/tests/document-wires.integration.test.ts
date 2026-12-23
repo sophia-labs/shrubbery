@@ -255,6 +255,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
 
   describe('the leaf', () => {
     const closers: (() => Promise<void> | void)[] = []
+    let refused: string | null = null
     afterEach(async () => {
       for (const close of closers.splice(0).reverse()) await close()
     })
@@ -271,6 +272,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       const navigation = createShellNavigation({
         document(request) {
           navigations.push(request)
+          if (request.target.documentId === refused) return { status: 'refused', reason: 'not-found' }
           context.set('active-document', request.target)
           return { status: 'opened', leafId: null }
         },
@@ -307,7 +309,7 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       const panel = () => stage.querySelector('sh-wires-panel') as ShWiresPanel | null
       const root = () => panel()!.shadowRoot!
       return {
-        stage, panel, show, hosts, navigations, selections, questions,
+        stage, panel, show, context, hosts, navigations, selections, questions,
         ids: () => [...root().querySelectorAll('[data-wire-id]')].map((card) => card.getAttribute('data-wire-id')),
         control: (wireId: string, name: string) => root().querySelector<HTMLButtonElement>(`[data-wire-id="${wireId}"] [data-wire-panel-${name}]`),
         root,
@@ -339,6 +341,16 @@ describe('REAL INTEGRATION: the wires of a document', () => {
       await expect.poll(() => leaf.navigations.length, soon).toBe(1)
       expect(leaf.navigations[0]).toMatchObject({ target: { kind: 'document', graphId: GRAPH, documentId: 'b' } })
       await expect.poll(() => leaf.selections, soon).toEqual([{ kind: 'wire', graphId: GRAPH, wireId: 'a-b' }, null])
+    })
+
+    it('does not go on naming a wire whose other end could not be opened', async () => {
+      const leaf = await open('a')
+      closers.push(() => { refused = null })
+      refused = 'b'
+      await expect.poll(leaf.ids, soon).toContain('a-b')
+      leaf.root().querySelector<HTMLElement>('[data-wire-id="a-b"] .endpoint-title')!.click()
+      await expect.poll(() => leaf.selections, soon).toEqual([{ kind: 'wire', graphId: GRAPH, wireId: 'a-b' }, null])
+      expect(leaf.context.get('active-document')).toMatchObject({ documentId: 'a' })
     })
 
     it('opens a wire’s passage, and deletes a wire in the engine', async () => {
