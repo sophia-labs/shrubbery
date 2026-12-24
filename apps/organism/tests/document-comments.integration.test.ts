@@ -100,29 +100,30 @@ describe('REAL INTEGRATION: the comments of a document', () => {
     let told = 0
     comments.subscribe(() => { told += 1 })
 
-    await comment(doc, 'a', 'c1', 'every tide')
-    await expect.poll(() => ids(comments), heard).toEqual(['c1'])
+    await comment(doc, 'a', 'on-tide', 'every tide')
+    await expect.poll(() => ids(comments), heard).toEqual(['on-tide'])
     expect(told).toBeGreaterThan(0)
     expect(comments.list[0]).toMatchObject({ text: 'On every tide', quotedText: 'every tide', resolved: false, forViewer: true })
     expect(comments.list).toBe(comments.list)
-    await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'c1', action: 'resolve' })
+    await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'on-tide', action: 'resolve' })
     await expect.poll(() => comments.list[0]?.resolved, heard).toBe(true)
 
-    await comment(doc, 'a', 'c2', 'saltier')
-    await expect.poll(() => marked(doc, 'c2'), heard).toEqual(['saltier'])
-    comments.point('c2')
-    await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'c2', action: 'delete' })
-    await expect.poll(() => ids(comments), heard).toEqual(['c1'])
+    await comment(doc, 'a', 'on-panne', 'saltier')
+    await expect.poll(() => marked(doc, 'on-panne'), heard).toEqual(['saltier'])
+    comments.point('on-panne')
+    await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'on-panne', action: 'delete' })
+    await expect.poll(() => ids(comments), heard).toEqual(['on-tide'])
     expect(comments.pointed).toBeNull()
-    await expect.poll(() => marked(doc, 'c2'), heard).toEqual([])
+    await expect.poll(() => marked(doc, 'on-panne'), heard).toEqual([])
 
-    expect(marked(doc, 'c1')).toEqual(['every tide'])
-    expect(comments.remove('c1')).toEqual({ existed: true, marked: true })
-    // Read by the engine, so it is the room that holds it and not only this copy.
-    await expect.poll(async () => {
-      const read = JSON.stringify(await elsewhere.toolsCall('read_document', { graphId: GRAPH, documentId: 'a', format: 'xml' }))
-      return read.includes('every tide') && !/commentMark|c1/.test(read)
-    }, heard).toBe(true)
+    expect(marked(doc, 'on-tide')).toEqual(['every tide'])
+    // Read by the engine, so it is the room that holds it and not only this copy. Its answer carries block ids of
+    // random hex, so what is looked for is an id that hex cannot spell.
+    const read = async () => JSON.stringify(await elsewhere.toolsCall('read_document', { graphId: GRAPH, documentId: 'a', format: 'xml' }))
+    await expect.poll(read, heard).toContain('on-tide')
+    expect(comments.remove('on-tide')).toEqual({ existed: true, marked: true })
+    await expect.poll(read, heard).not.toMatch(/commentMark|on-tide/)
+    expect(await read()).toContain('every tide')
     release()
     room.release()
   })
