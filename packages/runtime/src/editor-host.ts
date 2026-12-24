@@ -123,7 +123,7 @@ export interface EditorStructureChangeDetail {
   readonly activeBlockId: string | null
   /**
    * A cheap fingerprint of this editor's heading list (id, level, text of each).
-   * Consumers that only render headings (the pane-header TOC, the outline panel)
+   * Consumers that only render headings (the pane-header TOC)
    * re-render when it differs from the last one they saw from this editor, not on
    * every keystroke. Computed once per transaction by the heading observer sync.
    */

@@ -74,6 +74,9 @@ const SUITES = [
   // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.
   { name: 'document-wires', filter: '@shrubbery/organism', script: 'test:wires-gardend', engines: ['chromium'] },
   { name: 'wires-leaf', filter: '@shrubbery/organism', script: 'test:wires-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // The headings of a document as its room has them, and the panel that shows them: in the app, elsewhere in it, and alone.
+  { name: 'document-outline', filter: '@shrubbery/organism', script: 'test:outline-gardend', engines: ['chromium'] },
+  { name: 'outline-leaf', filter: '@shrubbery/organism', script: 'test:outline-leaf-gardend', engines: ['chromium', 'webkit'] },
   // Deleting the board on screen takes it off the screen.
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
   // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.

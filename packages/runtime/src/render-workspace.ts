@@ -150,6 +150,12 @@ import {
   type DocHistoryResourceOptions,
 } from './layout/faces/doc-history-face.js'
 import {
+  createDocOutlineFace,
+  createDocOutlineResourceAdapter,
+  DOC_OUTLINE_FACE_ID,
+  type DocOutlineResourceOptions,
+} from './layout/faces/doc-outline-face.js'
+import {
   createDocWiresFace,
   createDocWiresResourceAdapter,
   DOC_WIRES_FACE_ID,
@@ -1468,6 +1474,8 @@ export interface RenderWorkspaceOptions {
    * is that leaf, and follows the open document by itself. Absent: it is drawn from `editorWireBundle` and `wirePanel`.
    */
   readonly wiresService?: DocWiresResourceOptions
+  /** The same for the Outline leaf and the Outline view of the left panel. Absent: it is drawn from `outlinePanel`. */
+  readonly outlineService?: DocOutlineResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -2017,6 +2025,8 @@ export interface SurfaceEngineServices {
   readonly history: DocHistoryResourceOptions | null
   /** The Wires leaf's. */
   readonly wires: DocWiresResourceOptions | null
+  /** The Outline leaf's. */
+  readonly outline: DocOutlineResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -2028,6 +2038,7 @@ let engineServicesMemo: {
   readonly t: unknown
   readonly h: unknown
   readonly wi: unknown
+  readonly ol: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -2040,6 +2051,7 @@ function engineServicesFor(
   typedObjects: TypedObjectService | null = null,
   history: DocHistoryResourceOptions | null = null,
   wires: DocWiresResourceOptions | null = null,
+  outline: DocOutlineResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -2051,11 +2063,12 @@ function engineServicesFor(
     && engineServicesMemo.t === typedObjects
     && engineServicesMemo.h === history
     && engineServicesMemo.wi === wires
+    && engineServicesMemo.ol === outline
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires, outline })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, ol: outline, value }
   return value
 }
 
@@ -3740,6 +3753,11 @@ function emptyWiresPanel(): HTMLElement {
   return panel
 }
 
+const OUTLINE_LEAF: SurfaceLeaf = {
+  id: 'workspace-panel:left:outline',
+  descriptor: { schemaVersion: 1, faceId: DOC_OUTLINE_FACE_ID, resource: { kind: 'channel', channel: 'active-document' } },
+}
+
 function renderSurfaceComponent(
   target: HTMLElement,
   state: Extract<WorkspaceSurfaceFaceState, { readonly kind: 'component' }>,
@@ -3775,7 +3793,9 @@ function renderSurfaceComponent(
     body = leftMode === 'graph'
       ? renderGraphPanelAnchor('left')
       : leftMode === 'outline'
-        ? renderOutlinePanel(opts.outlinePanel)
+        ? opts.shell && opts.outlineService
+          ? html`<sh-surface-leaf .leaf=${OUTLINE_LEAF}></sh-surface-leaf>`
+          : renderOutlinePanel(opts.outlinePanel)
         : renderSidebarPanel(opts.sidebar)
     if (opts.chrome) body = renderLeftPaneTabs(leftMode, body)
   } else if (state.tag === 'mn-chat-panel' && opts.chatHost?.service) {
@@ -4389,7 +4409,7 @@ function ensureWorkspaceSurfaceDefined(): void {
     // are the one seam between the closed catalogue and the changing session.
     // Version history is registered here and not in that set, which also decides what a graph-authored dashboard may
     // place: a dashboard must not offer Restore. The shell has already loaded the panel's element.
-    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} }), createDocWiresFace({ emptyElement: emptyWiresPanel })],
+    faces: [...createFragmentFaceRegistrations(), createDocHistoryFace({ loadPanel: async () => {} }), createDocWiresFace({ emptyElement: emptyWiresPanel }), createDocOutlineFace({ loadPanel: async () => {}, emptyElement: () => document.createElement('mn-document-outline') })],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
         run(graphId, sparql, maxRows) {
@@ -4457,6 +4477,13 @@ function ensureWorkspaceSurfaceDefined(): void {
         }
         return service
       })
+      const outline = createDocOutlineResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.outline ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.outline needs an outline service, but the shell supplied no outlineService for this session')
+        }
+        return service
+      })
       return [
         ...createFragmentResourceAdapters(
           delegating,
@@ -4468,6 +4495,7 @@ function ensureWorkspaceSurfaceDefined(): void {
         ),
         history as ResourceAdapter,
         wires as ResourceAdapter,
+        outline as ResourceAdapter,
       ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
@@ -5241,6 +5269,7 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.typedObjectService ?? null,
         currentOptions.historyService ?? null,
         currentOptions.wiresService ?? null,
+        currentOptions.outlineService ?? null,
       )
       const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {

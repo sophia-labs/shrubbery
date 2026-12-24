@@ -28,12 +28,11 @@ class VirtualTimers implements StructureRefreshTimers {
   get size(): number { return this.pending.size }
 }
 
-function harness(opts: { graph?: boolean; outline?: boolean } = {}) {
+function harness(opts: { graph?: boolean } = {}) {
   const timers = new VirtualTimers()
   const calls = { full: 0, stats: 0 }
   const refresher = createStructureRefresher({
     graphWantsRefresh: () => opts.graph === true,
-    outlineWantsRefresh: () => opts.outline === true,
     fullRender: () => { calls.full += 1 },
     refreshStats: () => { calls.stats += 1 },
   }, timers)
@@ -68,12 +67,12 @@ describe('createStructureRefresher', () => {
     expect(calls).toEqual({ full: 1, stats: 0 })
   })
 
-  it('selection events are ignored unless the outline or graph panel is open, then render at once', () => {
+  it('selection events are ignored unless the graph panel is open, then render at once', () => {
     const closed = harness()
     closed.refresher.handle('selection', false)
     expect(closed.timers.size).toBe(0)
 
-    const open = harness({ outline: true })
+    const open = harness({ graph: true })
     open.refresher.handle('selection', false)
     open.timers.advance(0)
     expect(open.calls).toEqual({ full: 1, stats: 0 })
