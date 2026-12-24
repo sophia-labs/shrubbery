@@ -12397,10 +12397,11 @@ function centerPaneTargetOf(placement: NavigationRequest['placement']): CenterPa
 
 /**
  * The document is already in the active editor: go to the block there, and open nothing again. False when it is not, when
- * its version history lies over it, or when it has no such block.
+ * Contested or Parked work is drawn over it, which opening it closes, or when it has no such block.
  */
 function revealInOpenDocument(graphId: string, documentId: string, blockId: string): boolean {
-  return graphId === currentGraphId && documentId === openDocId && !currentDocHistorySurface
+  return graphId === currentGraphId && documentId === openDocId
+    && !currentContestedSurface && !currentParkedWorkRoute
     && editorClaim?.graphId === graphId && editorClaim.documentId === documentId
     && currentLiveEditor()?.focusBlock(blockId) === true
 }
