@@ -105,15 +105,13 @@ describe('REAL INTEGRATION: the outline of a document', () => {
       }
     }
 
-    it('shows the headings with nothing else on the page, follows in the same panel, and publishes nothing', async () => {
+    it('shows the headings with nothing else on the page, follows the open document, and publishes nothing', async () => {
       const leaf = await open('a')
       await expect.poll(leaf.texts, soon).toEqual(['One', 'Two bold'])
       expect(leaf.commands()).toEqual([])
       expect(leaf.hosts.header('leaf')).toMatchObject({ title: 'Outline', status: '2 headings' })
-      const panel = leaf.panel()
       leaf.show('plain')
       await expect.poll(() => leaf.panel().shadowRoot!.querySelector('mn-empty-state')?.getAttribute('title'), soon).toBe('No headings yet')
-      expect(leaf.panel()).toBe(panel)
       expect(leaf.context.get('active-document')).toMatchObject({ documentId: 'plain' })
       expect(leaf.context.get('selection')).toBeNull()
       leaf.show(null)

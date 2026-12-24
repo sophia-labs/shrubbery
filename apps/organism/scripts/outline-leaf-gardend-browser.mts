@@ -135,7 +135,7 @@ const steps: [string, () => Promise<void>][] = [
     await done(app)
   }],
 
-  ['it follows the open document in one panel, never blank between two, and is itself for a board or for nothing', async () => {
+  ['it follows the open document, with no frame that lacks the panel or says what is not so, and is itself for a board or for nothing', async () => {
     const app = await appWith(null)
     const { page } = app
     await outline(page).getByText('No document open').waitFor()
@@ -144,23 +144,24 @@ const steps: [string, () => Promise<void>][] = [
     await show(page, 'guide')
     await comes(() => headings(outline(page)), HEADINGS, 'the first document')
     await page.evaluate(() => {
-      const held = document.querySelector('mn-document-outline')
-      Object.assign(window, { __panel: held, __without: 0 })
+      const frames: string[] = []
+      Object.assign(window, { __frames: frames })
       const look = (): void => {
-        if (!document.querySelector('mn-document-outline')) (window as unknown as { __without: number }).__without += 1
+        const root = document.querySelector('mn-document-outline')?.shadowRoot
+        const now = `${root?.querySelectorAll('[data-outline-command]').length ?? 'no panel'}: ${root?.querySelector('mn-empty-state')?.getAttribute('title') ?? root?.querySelectorAll('[data-heading-id]').length}`
+        if (frames.at(-1) !== now) frames.push(now)
         requestAnimationFrame(look)
       }
       look()
-    })
-    const samePanel = (): Promise<unknown> => page.evaluate(() => {
-      const { __panel, __without } = window as unknown as { __panel: Element; __without: number }
-      return [document.querySelector('mn-document-outline') === __panel, __without]
     })
     await show(page, 'year')
     await outline(page).getByText('No headings yet').waitFor()
     await show(page, 'guide')
     await comes(() => headings(outline(page)), HEADINGS, 'the first document again')
-    equal(await samePanel(), [true, 0], 'the same panel throughout, and the frames without one')
+    const frames = await page.evaluate(() => (window as unknown as { __frames: string[] }).__frames)
+    // `9: 0` is the panel with its commands while the headings are still being read.
+    const wrong = frames.filter((frame) => !['9: 6', '9: No headings yet', '9: 0'].includes(frame))
+    equal(wrong, [], `frames without the panel or its commands, or saying what is not so, among ${frames.join(' | ')}`)
     await show(page, board)
     await outline(page).getByText('No document open').waitFor()
     await comes(() => commands(outline(page), true), [], 'the commands for a board')

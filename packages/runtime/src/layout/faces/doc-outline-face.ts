@@ -6,11 +6,12 @@
  * and which one the person is at is read from the `active-block` channel. The
  * commands above the list act on an editor, so they are there only where a page
  * says that it has one, and those that write only for a person who may write.
+ *
+ * It has no `rebind`: when the open document changes the panel is mounted again, and the frames are the same as with one.
  */
 import { t, type Disposer } from '@shrubbery/nucleus'
-import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import type { LiveOutlinerCommand } from '../../editor-host.js'
-import type { DocumentOutline, DocumentOutlineLease, DocumentOutlineService, OutlineHeading } from '../../editor-services/document-outline.js'
+import type { DocumentOutlineLease, DocumentOutlineService, OutlineHeading } from '../../editor-services/document-outline.js'
 import type { LeafHost } from '../leaf-host.js'
 import { resourceKeyTuple } from '../resource-key.js'
 import { noFaceParams, type DurableResourceAdapter, type FaceRegistration } from '../types.js'
@@ -78,21 +79,19 @@ export function createDocOutlineResourceAdapter(
   }
 }
 
-function createDocOutlineView(target: HTMLElement, first: DocOutlineResource, host: LeafHost) {
+function createDocOutlineView(target: HTMLElement, { lease: { outline }, page }: DocOutlineResource, host: LeafHost) {
   const panel = document.createElement(PANEL_TAG) as OutlinePanel
-  let page = first.page
-  let outline: DocumentOutline = first.lease.outline
-  let stops: Disposer[] = []
+  const { graphId, documentId } = outline
   let disposed = false
 
   const showPlace = (): void => {
     const at = host.context.get('active-block')
-    const here = at?.graphId === outline.graphId && at.documentId === outline.documentId
+    const here = at?.graphId === graphId && at.documentId === documentId
     panel.activeHeadingId = here ? outline.headingOf(at.blockId, panel.headings) : null
   }
 
   const show = (): void => {
-    const { graphId, documentId, ready, hasText } = outline
+    const { ready, hasText } = outline
     const editor = page?.editor(graphId, documentId) ?? null
     panel.documentOpen = hasText
     panel.loading = !ready
@@ -108,18 +107,6 @@ function createDocOutlineView(target: HTMLElement, first: DocOutlineResource, ho
     showPlace()
   }
 
-  const attach = (next: DocOutlineResource): void => {
-    for (const stop of stops) stop()
-    page = next.page
-    outline = next.lease.outline
-    stops = [
-      outline.subscribe(show),
-      host.context.subscribe('active-block', showPlace),
-      ...(page ? [page.subscribe(show)] : []),
-    ]
-    show()
-  }
-
   /** Answered here, so it goes no further. */
   const answer = <T>(name: string, handle: (detail: T) => void): void => {
     panel.addEventListener(name, (event) => {
@@ -128,7 +115,6 @@ function createDocOutlineView(target: HTMLElement, first: DocOutlineResource, ho
     })
   }
   answer<{ blockId: string }>('mn-outline-navigate', ({ blockId }) => {
-    const { graphId, documentId } = outline
     void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at: { blockId }, origin: 'outline' })
   })
   answer<{ command: LiveOutlinerCommand }>('mn-outline-command', ({ command }) => {
@@ -137,11 +123,15 @@ function createDocOutlineView(target: HTMLElement, first: DocOutlineResource, ho
     if (!panel.commandsDisabled && panel.commands.includes(command)) page?.run(command)
   })
 
-  attach(first)
+  const stops: Disposer[] = [
+    outline.subscribe(show),
+    host.context.subscribe('active-block', showPlace),
+    ...(page ? [page.subscribe(show)] : []),
+  ]
+  show()
   target.replaceChildren(panel)
 
   return {
-    attach,
     focus(): boolean {
       const root = panel.shadowRoot
       const heading = root?.querySelector<HTMLElement>('[aria-current="true"]') ?? root?.querySelector<HTMLElement>('[data-heading-id]')
@@ -178,18 +168,12 @@ export function createDocOutlineFace(
     async mount({ target, descriptor, lease, host }) {
       await loadPanel()
       if (!customElements.get(PANEL_TAG)) throw new Error(`doc.outline: loadPanel did not define <${PANEL_TAG}>`)
-      let shown: ViewDescriptor = descriptor
       const view = createDocOutlineView(target, lease.value as DocOutlineResource, host)
       return {
         focus: view.focus,
         blur() {},
         resize() {},
-        serialize: () => shown,
-        rebind(next, moved) {
-          shown = moved
-          view.attach(next.value as DocOutlineResource)
-          return true
-        },
+        serialize: () => descriptor,
         dispose: view.dispose,
       }
     },
