@@ -271,6 +271,8 @@ const steps: [string, () => Promise<void>][] = [
     await comes(() => channels(page), { document: 'salt-pannes', selection: 'c-water' }, 'what is selected')
     await card(page, 'c-water').locator('.delete').click()
     await comes(() => listed(page), BEGIN.slice(1), 'after deleting it')
+    // The next card has moved up under the pointer, and lights its own passage if the browser says so.
+    await away(page)
     await comes(() => highlights(page), { all: ['c-grass'], lit: [] }, 'the highlights')
     await comes(marksInRoom, ['c-grass'], 'the marks in the room')
     equal(entries.has('c-water'), false, 'the comment in the room')
