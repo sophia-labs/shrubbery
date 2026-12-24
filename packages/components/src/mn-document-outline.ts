@@ -150,6 +150,8 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
   @property({ type: Boolean, attribute: 'document-open' }) documentOpen = false
   /** The headings are still being read: an empty list says nothing yet. */
   @property({ type: Boolean }) loading = false
+  /** Why they cannot be read, in a sentence. */
+  @property() problem = ''
   /** The commands that are offered. None: there is no toolbar. */
   @property({ attribute: false }) commands: readonly MnOutlineCommand[] = ALL_COMMANDS
   /** The commands have no editor to act on now. */
@@ -201,6 +203,13 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
       `
     }
     if (this.headings.length === 0) {
+      if (this.problem) {
+        return html`
+          <div class="empty-state">
+            <mn-empty-state icon="file-text" title=${this.problem}></mn-empty-state>
+          </div>
+        `
+      }
       if (this.loading) return nothing
       return html`
         <div class="empty-state">

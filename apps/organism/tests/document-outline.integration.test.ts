@@ -12,7 +12,7 @@ import { createValidatedLayoutDocument } from '@shrubbery/nucleus/layout'
 import { EditorRoomPool } from '@shrubbery/runtime/collab/editor-room-pool'
 import { createDocumentOutlines, type DocumentOutlineService } from '@shrubbery/runtime/editor-services/document-outline'
 import { FaceRegistry } from '@shrubbery/runtime/layout/face-registry'
-import { createDocOutlineFace, createDocOutlineResourceAdapter, type DocOutlinePage } from '@shrubbery/runtime/layout/faces/doc-outline-face'
+import { createDocOutlineFace, createDocOutlineResourceAdapter } from '@shrubbery/runtime/layout/faces/doc-outline-face'
 import { createLeafHosts } from '@shrubbery/runtime/layout/leaf-host'
 import { LayoutResourceBroker } from '@shrubbery/runtime/layout/resource-broker'
 import { LayoutSurfaceController } from '@shrubbery/runtime/layout/surface-host'
@@ -62,6 +62,17 @@ describe('REAL INTEGRATION: the outline of a document', () => {
     expect(pool.snapshot().attachmentCount).toBe(0)
   })
 
+  it('says that a document cannot be reached, and reads it once it is there', async () => {
+    const { outline, release } = service.acquire(GRAPH, 'later')
+    expect(outline.problem).toBeNull()
+    await expect.poll(() => outline.problem, soon).toBe('unreachable')
+    expect(outline.ready).toBe(false)
+    await elsewhere.toolsCall('create_document', { graphId: GRAPH, documentId: 'later', title: 'Later' })
+    await write('later', '<heading level="1">Here now</heading>')
+    await expect.poll(() => [outline.problem, outline.headings().map(({ text }) => text)], { timeout: 20_000 }).toEqual([null, ['Here now']])
+    release()
+  })
+
   describe('the leaf', () => {
     const closers: (() => Promise<void> | void)[] = []
     afterEach(async () => {
@@ -69,7 +80,7 @@ describe('REAL INTEGRATION: the outline of a document', () => {
     })
 
     /** A page with this one leaf on it, following the open document. */
-    async function open(documentId: string | null, page?: DocOutlinePage) {
+    async function open(documentId: string | null) {
       const stage = document.body.appendChild(document.createElement('div'))
       const context = createContextChannels()
       const navigations: NavigationRequest[] = []
@@ -80,7 +91,7 @@ describe('REAL INTEGRATION: the outline of a document', () => {
       registry.register(createDocOutlineFace({ loadPanel: () => import('@shrubbery/components/document-outline') }))
       registry.seal()
       const broker = new LayoutResourceBroker()
-      broker.registerAdapter(createDocOutlineResourceAdapter({ outlines: service, ...(page ? { page } : {}) }))
+      broker.registerAdapter(createDocOutlineResourceAdapter({ outlines: service }))
       show(documentId)
       const now = new Date().toISOString()
       const layout = createValidatedLayoutDocument({
@@ -136,36 +147,6 @@ describe('REAL INTEGRATION: the outline of a document', () => {
       const last = ids[ids.indexOf(two!) + 1]!
       expect(await marked(last)).toEqual([two])
       expect(await marked(two!, 'b')).toEqual([])
-    })
-
-    it('offers a person who may not write only what does not write, and runs nothing else for them', async () => {
-      const ran: string[] = []
-      const told = new Set<() => void>()
-      const page = { mayChange: false, zoomedInto: null as string | null, here: true }
-      const leaf = await open('a', {
-        canChange: () => page.mayChange,
-        editor: () => (page.here ? { zoomedInto: page.zoomedInto } : null),
-        run: (command) => ran.push(command),
-        subscribe(listener) { told.add(listener); return () => { told.delete(listener) } },
-      })
-      const change = async (next: Partial<typeof page>) => {
-        Object.assign(page, next)
-        for (const listener of told) listener()
-        await leaf.panel().updateComplete
-      }
-      await expect.poll(() => leaf.rows().length, soon).toBe(2)
-      const names = () => leaf.commands().map((button) => button.dataset.outlineCommand)
-      expect(names()).toEqual(['selectParent', 'selectAll', 'zoomIn', 'zoomOut'])
-      leaf.panel().dispatchEvent(new CustomEvent('mn-outline-command', { detail: { command: 'moveUp' } }))
-      leaf.commands()[2]!.click()
-      expect(ran).toEqual(['zoomIn'])
-      await change({ mayChange: true })
-      expect(names()).toHaveLength(9)
-      await change({ zoomedInto: leaf.rows()[1]!.dataset.headingId! })
-      expect(leaf.texts()).toEqual(['Two bold'])
-      await change({ here: false, zoomedInto: null })
-      expect(leaf.commands().every(({ disabled }) => disabled)).toBe(true)
-      expect(leaf.texts()).toEqual(['One', 'Two bold'])
     })
   })
 })

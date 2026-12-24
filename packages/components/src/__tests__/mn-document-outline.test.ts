@@ -117,6 +117,10 @@ describe('mn-document-outline — controlled left-rail outline panel', () => {
       node.loading = true
     })
     expect(sr(el).querySelector('mn-empty-state')).toBeNull()
+    el.problem = 'It is not there.'
+    await el.updateComplete
+    expect(sr(el).querySelector('mn-empty-state')!.getAttribute('title')).toBe('It is not there.')
+    el.problem = ''
     el.loading = false
     el.headings = [{ id: 'h1', level: 1, text: 'One' }]
     await el.updateComplete

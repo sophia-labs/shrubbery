@@ -26,6 +26,7 @@ interface OutlinePanel extends HTMLElement {
   activeHeadingId: string | null
   documentOpen: boolean
   loading: boolean
+  problem: string
   commands: readonly LiveOutlinerCommand[]
   commandsDisabled: boolean
 }
@@ -91,11 +92,14 @@ function createDocOutlineView(target: HTMLElement, { lease: { outline }, page }:
   }
 
   const show = (): void => {
-    const { ready, hasText } = outline
+    const { ready, hasText, problem } = outline
     const editor = page?.editor(graphId, documentId) ?? null
     panel.documentOpen = hasText
     panel.loading = !ready
-    panel.setAttribute('aria-busy', String(!ready))
+    panel.problem = problem === 'missing' ? t('This graph has no such document.')
+      : problem === 'unreachable' ? t('This document cannot be reached now.')
+      : ''
+    panel.setAttribute('aria-busy', String(!ready && problem === null))
     panel.headings = ready ? outline.headings(editor?.zoomedInto) : []
     panel.commands = !page ? [] : !hasText || page.canChange(graphId, documentId) ? ALL : LOOKS
     panel.commandsDisabled = !editor
@@ -115,7 +119,7 @@ function createDocOutlineView(target: HTMLElement, { lease: { outline }, page }:
     })
   }
   answer<{ blockId: string }>('mn-outline-navigate', ({ blockId }) => {
-    void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at: { blockId }, origin: 'outline' })
+    void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at: { blockId, caret: true }, origin: 'outline' })
   })
   answer<{ command: LiveOutlinerCommand }>('mn-outline-command', ({ command }) => {
     // Asked again: the answer may have changed since the buttons were drawn.

@@ -85,16 +85,20 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
     about: 'The headings of a document, in order.',
     example: 'document',
     async load() {
-      const [face, outlines, rooms] = await Promise.all([
+      const [face, outlines, rooms, graphs] = await Promise.all([
         import('@shrubbery/runtime/layout/faces/doc-outline-face'),
         import('@shrubbery/runtime/editor-services/document-outline'),
         import('@shrubbery/runtime/collab/editor-room-pool'),
+        import('./graph-index.js'),
       ])
       return {
         registration: face.createDocOutlineFace({ loadPanel: () => import('@shrubbery/components/document-outline') }),
-        adapters: ({ crdt }) => [face.createDocOutlineResourceAdapter({
-          outlines: outlines.createDocumentOutlines({ pool: new rooms.EditorRoomPool(crdt) }),
-        }) as ResourceAdapter],
+        adapters: ({ crdt, mcp, rest }) => {
+          const pool = new rooms.EditorRoomPool(crdt)
+          return [face.createDocOutlineResourceAdapter({
+            outlines: outlines.createDocumentOutlines({ pool, graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool) }),
+          }) as ResourceAdapter]
+        },
       }
     },
   },

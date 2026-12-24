@@ -173,5 +173,6 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   outline('outline', 'The headings of a document', document('guide')),
   outline('outline-following', 'The headings of the open document', { follow: 'active-document', ...document('guide') }),
   outline('outline-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
+  outline('outline-unknown-document', 'A document that is not there', document('estuary')),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]

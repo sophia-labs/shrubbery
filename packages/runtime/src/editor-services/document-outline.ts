@@ -11,6 +11,7 @@
 import type { Disposer } from '@shrubbery/nucleus'
 import type { Doc as YDoc, XmlElement as YXmlElement, XmlFragment as YXmlFragment, XmlText as YXmlText, YEvent } from 'yjs'
 import type { EditorRoomPool } from '../collab/editor-room-pool.js'
+import type { GraphIndexLease, GraphIndexService } from './graph-index.js'
 
 export interface OutlineHeading {
   readonly id: string
@@ -25,6 +26,11 @@ export interface DocumentOutline {
   readonly hasText: boolean
   /** The room, or a copy of it that can be trusted, has been read: no headings means that there are none. */
   readonly ready: boolean
+  /**
+   * Why it is not ready, once its room has refused: the graph has no such document, or it cannot be reached now. The
+   * room is asked again and again, so either can pass.
+   */
+  readonly problem: 'missing' | 'unreachable' | null
   /**
    * The headings in order. `within`: only those of this block and of what is indented under it, for an editor that is
    * zoomed into it. The same array until something in it changes.
@@ -48,6 +54,8 @@ export interface DocumentOutlineService {
 
 export interface DocumentOutlineOptions {
   readonly pool: Pick<EditorRoomPool, 'acquire'>
+  /** What the graph holds, asked only when a room refuses. Without it, a document that is missing is one that cannot be reached. */
+  readonly graphIndexes?: GraphIndexService
   /** False for what has no text, such as a board: its room is not opened. */
   readonly hasText?: (graphId: string, documentId: string) => boolean
 }
@@ -131,7 +139,7 @@ interface Held {
 /** A fresh room attachment per opening: a reacquired key must not meet the one being released. */
 let nextAttachment = 0
 
-export function createDocumentOutlines({ pool, hasText }: DocumentOutlineOptions): DocumentOutlineService {
+export function createDocumentOutlines({ pool, graphIndexes, hasText }: DocumentOutlineOptions): DocumentOutlineService {
   const held = new Map<string, Held>()
 
   function open(key: string, graphId: string, documentId: string): Held {
@@ -144,6 +152,9 @@ export function createDocumentOutlines({ pool, hasText }: DocumentOutlineOptions
     let signature = JSON.stringify(blocks)
     const lists = new Map<string | null, { readonly of: readonly Block[]; readonly list: readonly OutlineHeading[] }>()
     let ready = !lease
+    let refused = false
+    let graph: GraphIndexLease | null = null
+    let stopNaming: Disposer | undefined
     let closed = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const listeners = new Set<() => void>()
@@ -176,10 +187,23 @@ export function createDocumentOutlines({ pool, hasText }: DocumentOutlineOptions
       }, PAUSE_MS)
     }
     content?.observeDeep(onChange as Parameters<typeof content.observeDeep>[0])
+    const letGraphGo = (): void => {
+      stopNaming?.()
+      graph?.release()
+      graph = null
+    }
+    const stopWatching = lease?.provider.lifecycle.subscribe(({ connection }) => {
+      if (connection !== 'disconnected' || refused || ready || closed) return
+      refused = true
+      graph = graphIndexes?.acquire(graphId) ?? null
+      stopNaming = graph?.index.subscribe(tell)
+      tell()
+    })
     // It never rejects: a room that cannot be reached goes on trying, and is not ready.
     void lease?.provider.whenRenderable.then(() => {
       if (closed) return
       ready = true
+      letGraphGo()
       read()
       tell()
     })
@@ -191,6 +215,10 @@ export function createDocumentOutlines({ pool, hasText }: DocumentOutlineOptions
         documentId,
         hasText: lease !== null,
         get ready() { return ready },
+        get problem() {
+          if (ready || !refused) return null
+          return graph?.index.ready && graph.index.entry(documentId)?.kind !== 'document' ? 'missing' : 'unreachable'
+        },
         headings(within = null) {
           const last = lists.get(within)
           if (last?.of === blocks) return last.list
@@ -216,6 +244,8 @@ export function createDocumentOutlines({ pool, hasText }: DocumentOutlineOptions
         clearTimeout(timer)
         listeners.clear()
         content?.unobserveDeep(onChange as Parameters<typeof content.unobserveDeep>[0])
+        stopWatching?.()
+        letGraphGo()
         lease?.release()
       },
     }
