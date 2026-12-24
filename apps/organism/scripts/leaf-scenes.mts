@@ -127,6 +127,18 @@ export async function seedMarshComments({ mcp }: SeededCell): Promise<void> {
   await placeMarshComments(mcp)
 }
 
+const GUIDE: readonly (readonly [level: number, heading: string, paragraphs: number])[] = [
+  [1, 'Before you go', 6], [2, 'Tides', 6], [2, 'What to carry', 6], [1, 'On the marsh', 6], [2, 'Walking the transect', 6], [1, 'Afterwards', 12],
+]
+
+/** A document long enough to scroll, with headings of two levels. */
+export async function seedMarshGuide({ mcp }: SeededCell): Promise<void> {
+  await mcp.toolsCall('create_document', { graphId: GRAPH, documentId: 'guide', title: 'Field guide' })
+  const content = GUIDE.map(([level, heading, count]) => `<heading level="${level}">${heading}</heading>${
+    paragraphs(...Array.from({ length: count }, (_, at) => `${heading}, note ${at + 1}. Low water leaves the creek banks soft, and the way back is slower than the way out.`))}`).join('')
+  await mcp.toolsCall('write_document', { graphId: GRAPH, documentId: 'guide', content, format: 'xml', awaitDurable: true })
+}
+
 const address = (query: Readonly<Record<string, string>>): string => `/leaf.html?${new URLSearchParams({ face: 'doc.history', ...query })}`
 const document = (id: string, graph = GRAPH) => ({ resource: 'document', graph, document: id })
 
@@ -155,6 +167,8 @@ const wires = (name: string, about: string, query: Readonly<Record<string, strin
 
 const comments = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
   history(name, about, { face: 'doc.comments', ...query }, { width: 420, ...rest })
+const outline = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
+  history(name, about, { face: 'doc.outline', ...query }, { width: 320, ...rest })
 
 const sinceFirstWalk = (page: Page): Promise<void> => chooseVersion(page, 'First walk')
 
@@ -180,5 +194,9 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   comments('comments-following', 'The comments of the open document', { follow: 'active-document', ...document('salt-pannes') }),
   comments('comments-unknown-document', 'A document that is not there', document('estuary')),
   comments('comments-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
+  outline('outline', 'The headings of a document', document('guide')),
+  outline('outline-following', 'The headings of the open document', { follow: 'active-document', ...document('guide') }),
+  outline('outline-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
+  outline('outline-unknown-document', 'A document that is not there', document('estuary')),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]

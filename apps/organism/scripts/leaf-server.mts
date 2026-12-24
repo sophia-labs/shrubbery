@@ -11,7 +11,7 @@ import type { Browser, Page } from 'playwright'
 import { createServer } from 'vite'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend } from '../src/cell/spawn-gardend.js'
-import { GRAPH, seedMarshComments, seedMarshHistory, seedMarshWires, type LeafScene, type SeededCell } from './leaf-scenes.mjs'
+import { GRAPH, seedMarshComments, seedMarshGuide, seedMarshHistory, seedMarshWires, type LeafScene, type SeededCell } from './leaf-scenes.mjs'
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -36,6 +36,7 @@ export async function startLeafServer({ port = 0, liveReload = false } = {}): Pr
     await seedMarshHistory({ cell, mcp })
     await seedMarshWires({ cell, mcp })
     await seedMarshComments({ cell, mcp })
+    await seedMarshGuide({ cell, mcp })
     // Vite's proxy to the cell reads this. It lives and goes with the profile.
     const manifest = join(cell.profileDir, 'leaf-loopback.json')
     writeFileSync(manifest, JSON.stringify({ apiUrl: cell.apiUrl, mcpUrl: cell.mcpUrl, token: cell.token, port: cell.manifest.port, graphId: GRAPH }))

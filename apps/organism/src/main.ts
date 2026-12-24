@@ -203,8 +203,6 @@ import {
   type GraphPanelEdgeSelectDetail,
   type GraphPanelViewMode,
   type GraphPanelViewModeChangeDetail,
-  type OutlinePanelCommandDetail,
-  type OutlinePanelNavigateDetail,
   type OpenDocumentDetail,
   type ArtifactEditorGenerateDetail,
   type ArtifactEditorSaveDetail,
@@ -447,7 +445,9 @@ import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/do
 import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
 import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
 import type { DocCommentsResourceOptions } from '@shrubbery/runtime/layout/faces/doc-comments-face'
+import type { DocOutlineResourceOptions } from '@shrubbery/runtime/layout/faces/doc-outline-face'
 import type { DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
+import { createDocumentOutlines } from '@shrubbery/runtime/editor-services/document-outline'
 import { createDocumentWires, type DocumentWires } from '@shrubbery/runtime/editor-services/document-wires'
 import { documentIsReadOnly } from './cell/document-access.js'
 import type { WorkspaceSurfaceElement } from '@shrubbery/runtime/layout/surface'
@@ -1359,7 +1359,25 @@ let currentGraphId = 'organism-dev'
 /** `active-document` is what the side panels speak of: the open text document, or else the open board. */
 function publishActiveDocument(): void {
   const documentId = activeSurfaceDocumentId()
-  shellServices.context.set('active-document', documentId === null ? null : { kind: 'document', graphId: currentGraphId, documentId })
+  shellServices.context.transact(() => {
+    shellServices.context.set('active-document', documentId === null ? null : { kind: 'document', graphId: currentGraphId, documentId })
+    const block = shellServices.context.get('active-block')
+    if (block && (block.graphId !== currentGraphId || block.documentId !== documentId)) shellServices.context.set('active-block', null)
+  })
+}
+
+/** `active-block` is the heading that the active editor has scrolled to: what the outline has always marked. */
+function publishActiveBlock(): void {
+  const documentId = shellServices.context.get('active-document')?.documentId ?? null
+  const blockId = documentId === null ? null : liveEditorOfDocument(currentGraphId, documentId)?.getCurrentHeadingId() ?? null
+  shellServices.context.set('active-block', documentId === null || blockId === null ? null : { kind: 'block', graphId: currentGraphId, documentId, blockId })
+}
+
+let activeBlockPause: ReturnType<typeof setTimeout> | undefined
+/** On a pause: scrolling through a document passes many headings. */
+function publishActiveBlockSoon(): void {
+  clearTimeout(activeBlockPause)
+  activeBlockPause = setTimeout(publishActiveBlock, 100)
 }
 
 function setOpenDocument(documentId: string | null): void {
@@ -3436,7 +3454,7 @@ function showCommentInText(id: string): void {
 function goToCommentMark(id: string): void {
   let tries = 0
   const attempt = (): void => {
-    if (currentLiveEditor()?.setActiveComment(id, { scroll: true }) || ++tries > 50) return
+    if ((openDocId && liveEditorOfDocument(currentGraphId, openDocId)?.setActiveComment(id, { scroll: true })) || ++tries > 50) return
     window.setTimeout(attempt, 150)
   }
   window.setTimeout(attempt, 150)
@@ -3803,7 +3821,7 @@ function takeComments(contract: CellContractOfStore, graphId: string, documentId
   let { list, pointed } = comments
   const stop = comments.subscribe(() => {
     if (comments.list === list && comments.pointed === pointed) return
-    if (comments.pointed !== pointed) currentLiveEditor()?.setActiveComment(comments.pointed, { scroll: false })
+    if (comments.pointed !== pointed) liveEditorOfDocument(graphId, documentId)?.setActiveComment(comments.pointed, { scroll: false })
     // Whoever deleted it: what is gone is not selected.
     const selected = currentInspectorSelection
     const isIt = ({ id }: WorkspaceComment): boolean => selected?.kind === 'comment' && id === selected.commentId
@@ -3822,7 +3840,7 @@ function chooseComment(commentId: string, at?: string): void {
   const blockId = at ?? comments?.list.find(({ id }) => id === commentId)?.blockId
   comments?.point(commentId)
   setInspectorSelection({ kind: 'comment', graphId: currentGraphId, documentId: openDocId, commentId, ...(blockId ? { blockId } : {}) })
-  currentLiveEditor()?.setActiveComment(commentId, { scroll: true })
+  liveEditorOfDocument(currentGraphId, openDocId)?.setActiveComment(commentId, { scroll: true })
   rerenderCurrentSource()
 }
 
@@ -4833,6 +4851,52 @@ function docCommentsLeafServices(contract: CellContractOfStore): DocCommentsReso
     }
   }
   return docCommentsLeafOf.services
+}
+
+let docOutlineLeafOf: { readonly contract: CellContractOfStore; readonly services: DocOutlineResourceOptions } | null = null
+const outlinePageListeners = new Set<() => void>()
+
+/** Which editor is active, what it is zoomed into, or whether its document may be changed can be another now. */
+function tellOutlinePage(): void {
+  for (const listener of [...outlinePageListeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[outline] a listener of the page threw', error)
+    }
+  }
+}
+
+/** What the Outline leaf reads through. One object for each contract, like the ones above. */
+function docOutlineLeafServices(contract: CellContractOfStore): DocOutlineResourceOptions {
+  if (docOutlineLeafOf?.contract !== contract) {
+    docOutlineLeafOf = {
+      contract,
+      services: {
+        outlines: createDocumentOutlines({
+          pool: leafRooms(contract),
+          graphIndexes,
+          hasText: (_graphId, documentId) => openBoardForPanels()?.documentId !== documentId,
+        }),
+        page: {
+          canChange(graphId, documentId) {
+            const entry = graphId === currentGraphId ? graphEntry(documentId) : undefined
+            return entry?.kind === 'document' && !entry.textReadOnly && !documentIsClosedToPerson(graphId, documentId)
+          },
+          editor(graphId, documentId) {
+            const live = liveEditorOfDocument(graphId, documentId)
+            return live && { zoomedInto: live.getZoomSnapshot().blockId }
+          },
+          run: (command) => currentLiveEditor()?.runOutlinerCommand(command),
+          subscribe(listener) {
+            outlinePageListeners.add(listener)
+            return () => { outlinePageListeners.delete(listener) }
+          },
+        },
+      },
+    }
+  }
+  return docOutlineLeafOf.services
 }
 
 /** The leaves docked beside the document and under the right panel. They last as long as the page, and are not saved. */
@@ -8303,28 +8367,16 @@ function currentLiveEditor(): ShEditorHost['liveEditor'] {
   return activeEditorHostElement()?.liveEditor ?? null
 }
 
-function currentOutlinePanelOptions(): RenderWorkspaceOptions['outlinePanel'] {
-  const live = currentLiveEditor()
-  return {
-    documentOpen: live != null,
-    headings: live?.getHeadings() ?? [],
-    activeHeadingId: live?.getCurrentHeadingId() ?? null,
-    onNavigate: handleOutlineNavigate,
-    onCommand: handleOutlineCommand,
-  }
-}
-
-function handleOutlineNavigate(detail: OutlinePanelNavigateDetail): void {
-  currentLiveEditor()?.focusBlock(detail.blockId)
-}
-
-function handleOutlineCommand(detail: OutlinePanelCommandDetail): void {
-  currentLiveEditor()?.runOutlinerCommand(detail.command)
+/** The active editor, when it shows this document. For a moment after a switch it still shows the last one. */
+function liveEditorOfDocument(graphId: string, documentId: string): ShEditorHost['liveEditor'] {
+  return editorClaim?.graphId === graphId && editorClaim.documentId === documentId
+    ? activeEditorHostElement()?.liveEditorOf(editorClaim.provider) ?? null
+    : null
 }
 
 // ── Pane-header mini table of contents ───────────────────────────────────────
 // The face renders; the host owns which popup is open and where the headings
-// come from, exactly like outlinePanel above.
+// come from.
 let currentTocOpenPaneId: CenterPaneId | null = null
 
 /** The folders each pane's document is filed under, for the line before its title. */
@@ -8407,13 +8459,12 @@ document.addEventListener('pointerdown', (event: PointerEvent) => {
 })
 
 // A structure change is typing, a caret move or a mount. The shell only follows
-// typing through the heading list (TOC trigger, outline panel), the graph panel
+// typing through the heading list (TOC trigger), the graph panel
 // and the bottom-bar word count, so a full render runs only when the headings
 // changed (or the graph panel is open); otherwise just the count is refreshed.
 const editorHeadingsChanged = createHeadingsChangeGate()
 const structureRefresher = createStructureRefresher({
   graphWantsRefresh: () => currentGraphPanelViewMode === 'document' && currentRightPanel === 'graph',
-  outlineWantsRefresh: () => currentLeftPanelMode === 'outline',
   fullRender: () => rerenderCurrentSource(),
   refreshStats: () => {
     const bar = hostEl.querySelector('mn-bottom-bar') as { documentStats?: unknown } | null
@@ -8429,15 +8480,11 @@ document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<Ed
   // even those that end up not rendering.
   const headingsChanged = editorHeadingsChanged(event)
   structureRefresher.handle(event.detail?.reason ?? 'transaction', headingsChanged)
+  if (event.detail?.reason === 'mounted') tellOutlinePage()
 }) as EventListener)
 
-// Scroll-position heading highlight — decoupled from EDITOR_STRUCTURE_CHANGE_EVENT
-// (which only fires on edits/selection) so the outline panel's active entry
-// tracks pure scrolling too. Only worth a rerender while the panel is visible.
-document.addEventListener(EDITOR_HEADING_IN_VIEW_EVENT, (() => {
-  if (currentLeftPanelMode !== 'outline') return
-  rerenderCurrentSource()
-}) as EventListener)
+// Scroll position, which EDITOR_STRUCTURE_CHANGE_EVENT (edits and selection) says nothing of.
+document.addEventListener(EDITOR_HEADING_IN_VIEW_EVENT, publishActiveBlockSoon)
 
 /** Reads state AT CALL TIME so the assembled bundle tracks the open doc. */
 const getScope = (): EditorScope => {
@@ -10445,7 +10492,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
     shell: shellServices,
-    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract) } : {}),
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract), outlineService: docOutlineLeafServices(store.contract) } : {}),
     ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
       ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
       : {}),
@@ -10599,7 +10646,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       workflow: objectPage ? null : workflowPlan,
     },
     graphPanel: currentGraphPanelOptions(),
-    outlinePanel: currentOutlinePanelOptions(),
     ...(docHistorySurface
       ? {
           docHistory: {
@@ -10837,6 +10883,8 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   applyOpenDocumentAccess(paneEditorHosts, workspaceSnapshot.editorDocumentAccess ?? null)
   renderWorkspace(config, { container: hostEl, ...workspaceSnapshot, editorCommentPaint: currentCommentPaint(), surface: true })
   for (const listener of [...commentsPageListeners]) listener()
+  publishActiveBlock()
+  tellOutlinePage()
   // Install the config's selection edges over the real faces + bus, right after
   // the render host builds the panes. Idempotent on reload (disposer runs first).
   installSelectionEdges(config)
@@ -12327,6 +12375,19 @@ function centerPaneTargetOf(placement: NavigationRequest['placement']): CenterPa
   return {}
 }
 
+/**
+ * The document is already in the active editor: go to the block there, and open nothing again. False when it is not, when
+ * Contested or Parked work is drawn over it, which opening it closes, or when the editor has nothing to show for it.
+ */
+function revealInOpenDocument(graphId: string, documentId: string, blockId: string, caret: boolean): boolean {
+  if (graphId !== currentGraphId || documentId !== openDocId || currentContestedSurface || currentParkedWorkRoute) return false
+  if (!liveEditorOfDocument(graphId, documentId)?.revealBlock(blockId, { caret })) return false
+  // As opening it does: the document is the inspector's subject again.
+  setInspectorSelection(activeDocumentSelection(graphId, documentId))
+  rerenderCurrentSource()
+  return true
+}
+
 async function navigateToDocument({ target, at, placement, view }: Navigation<'document'>): Promise<NavigationOutcome> {
   const documentId = target.documentId.trim()
   if (!documentId) return navigationRefused('invalid')
@@ -12344,6 +12405,9 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
   if (at?.commentId && !placement && target.graphId === currentGraphId && openDocId === documentId
     && !currentContestedSurface && !currentParkedWorkRoute) {
     goToComment(at.commentId, at.blockId)
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
+  if (at?.blockId && !placement && revealInOpenDocument(target.graphId, documentId, at.blockId, at.caret === true)) {
     return navigationOpened(centerPanesController.state.activePaneId)
   }
   await arrive(() => openDocumentFromShell(
@@ -12938,6 +13002,7 @@ cellPoll.addEventListener('change', () => {
 hostEl.addEventListener('mn-zoom-change', ((event: CustomEvent<{ blockId: string | null }>) => {
   currentZoomBlockId = event.detail?.blockId ?? null
   writeZoomBlockIdToUrl(currentZoomBlockId)
+  tellOutlinePage()
 }) as EventListener)
 
 hostEl.addEventListener('mn-editor-comment-inserted', ((event: CustomEvent<EditorCommentInsertedDetail>) => {

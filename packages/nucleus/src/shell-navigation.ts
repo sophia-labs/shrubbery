@@ -21,8 +21,11 @@ export type NavigationTarget =
 
 export interface NavigationRequest {
   readonly target: NavigationTarget
-  /** Where within it. On something already open, this is a reveal. */
-  readonly at?: { readonly blockId?: string; readonly commentId?: string }
+  /**
+   * Where within it. On something already open, this is a reveal: the keyboard and the caret stay where they are.
+   * `caret` asks for both at the block, where an editor already shows it.
+   */
+  readonly at?: { readonly blockId?: string; readonly commentId?: string; readonly caret?: boolean }
   /** A hint. The host may use another place, and says which. */
   readonly placement?: { readonly in: 'active' | 'split' } | { readonly in: 'leaf'; readonly leafId: string }
   /** Ask for one face rather than the one the resolver would choose. */

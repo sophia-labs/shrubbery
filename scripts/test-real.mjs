@@ -77,6 +77,9 @@ const SUITES = [
   // The comments of a document as its room has them, and the panel that shows them: in the app, and alone.
   { name: 'document-comments', filter: '@shrubbery/organism', script: 'test:comments-gardend', engines: ['chromium'] },
   { name: 'comments-leaf', filter: '@shrubbery/organism', script: 'test:comments-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // The headings of a document as its room has them, and the panel that shows them: in the app, elsewhere in it, and alone.
+  { name: 'document-outline', filter: '@shrubbery/organism', script: 'test:outline-gardend', engines: ['chromium'] },
+  { name: 'outline-leaf', filter: '@shrubbery/organism', script: 'test:outline-leaf-gardend', engines: ['chromium', 'webkit'] },
   // Deleting the board on screen takes it off the screen.
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
   // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.

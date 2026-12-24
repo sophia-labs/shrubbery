@@ -120,6 +120,8 @@
     "test:comments-leaf-gardend": "node --import tsx scripts/comments-leaf-gardend-browser.mts",
     "test:wires-gardend": "vitest run tests/document-wires.integration.test.ts",
     "test:wires-leaf-gardend": "node --import tsx scripts/wires-leaf-gardend-browser.mts",
+    "test:outline-gardend": "vitest run tests/document-outline.integration.test.ts",
+    "test:outline-leaf-gardend": "node --import tsx scripts/outline-leaf-gardend-browser.mts",
     "test:tags-gardend": "vitest run tests/tags.integration.test.ts",
     "test:files-info-browser": "node --import tsx scripts/files-info-browser.mts",
     "files:info-local": "node --import tsx scripts/files-info-local.mts",

@@ -165,6 +165,7 @@ export const en = {
   'Open Zotero, spreadsheet or RDF files. No workspace slot needed.': 'Open Zotero, spreadsheet or RDF files. No workspace slot needed.',
   'Try a study': 'Try a study',
   'Hamlet': 'Hamlet',
+  '{count} headings': { one: '{count} heading', other: '{count} headings' },
   '{count} versions': { one: '{count} version', other: '{count} versions' },
   '{shown} of {count} versions': '{shown} of {count} versions',
   '“The point” or “the question”?': '“The point” or “the question”?',

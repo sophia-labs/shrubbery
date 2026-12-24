@@ -11,7 +11,7 @@ import { chromium, webkit } from 'playwright'
 import { build } from 'vite'
 import { LoopbackMcpClient, mcpText } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend } from '../src/cell/spawn-gardend.js'
-import { GRAPH, LEAF_SCENES, seedMarshComments, seedMarshHistory } from './leaf-scenes.mjs'
+import { GRAPH, LEAF_SCENES, seedMarshComments, seedMarshGuide, seedMarshHistory } from './leaf-scenes.mjs'
 import { openScene, pageText } from './leaf-server.mjs'
 
 function assert(value: unknown, message: string): asserts value {
@@ -76,6 +76,7 @@ try {
   const owner = new LoopbackMcpClient({ mcpUrl: open.mcpUrl, healthUrl: `${open.apiUrl}/health`, token: open.token, origin: 'http://127.0.0.1' })
   await seedMarshHistory({ cell: open, mcp: owner })
   await seedMarshComments({ cell: open, mcp: owner })
+  await seedMarshGuide({ cell: open, mcp: owner })
   const visit = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await visit.goto(`${open.apiUrl}/g/${GRAPH}`)
   await visit.locator('body[data-self-host-visitor="anonymous"][data-organism-mode="local-cell"]').waitFor({ timeout: 60_000 })
@@ -92,8 +93,15 @@ try {
   for (const name of ['Resolve comment', 'Reopen comment', 'Delete comment']) {
     assert(await visit.getByText(name).count() === 0, `a visitor is offered "${name}" in the inspector`)
   }
-  await visit.context().close()
   console.log('ok   a visitor to a public Sophia reads the comments, and is offered nothing that writes, in the panel or in the inspector')
+  await visit.locator('mn-sidebar-panel [role="treeitem"][data-node-id="guide"]').click()
+  await visit.locator('sh-pane-tabs[data-pane="left"] [data-tab="outline"]').click()
+  await visit.locator('mn-document-outline [data-heading-id]').nth(5).waitFor({ timeout: 30_000 })
+  await visit.locator('mn-document-outline [data-outline-command="zoomIn"]').waitFor()
+  const offered = await visit.locator('mn-document-outline [data-outline-command]').evaluateAll((all) => all.map((button) => button.getAttribute('data-outline-command')))
+  assert(offered.join() === 'selectParent,selectAll,zoomIn,zoomOut', `a visitor is offered: ${offered.join()}`)
+  await visit.context().close()
+  console.log('ok   a visitor to a public Sophia reads the outline, and is offered nothing that writes')
 } catch (error) {
   failed = true
   console.log(`FAIL ${(error as Error).stack}`)

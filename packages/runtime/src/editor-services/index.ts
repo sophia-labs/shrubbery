@@ -49,6 +49,15 @@ export {
 } from './document-comments.js'
 
 export {
+  type DocumentOutline,
+  type DocumentOutlineLease,
+  type DocumentOutlineOptions,
+  type DocumentOutlineService,
+  type OutlineHeading,
+  createDocumentOutlines,
+} from './document-outline.js'
+
+export {
   type DocumentWires,
   type DocumentWiresLease,
   type DocumentWiresOptions,
