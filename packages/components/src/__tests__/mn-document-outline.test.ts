@@ -95,6 +95,34 @@ describe('mn-document-outline — controlled left-rail outline panel', () => {
     expect(commandDetails).toEqual([{ command: 'zoomIn' }, { command: 'collapseAll' }])
   })
 
+  it('offers only the commands it is given, and no toolbar for none', async () => {
+    const el = await mount((node) => {
+      node.documentOpen = true
+      node.commands = ['zoomOut', 'selectAll']
+    })
+    const offered = () => [...sr(el).querySelectorAll('[data-outline-command]')].map((button) => button.getAttribute('data-outline-command'))
+    expect(offered()).toEqual(['selectAll', 'zoomOut'])
+    el.commandsDisabled = true
+    await el.updateComplete
+    expect((sr(el).querySelector('[data-outline-command]') as HTMLElement & { disabled: boolean }).disabled).toBe(true)
+    el.commands = []
+    await el.updateComplete
+    expect(offered()).toEqual([])
+    expect(sr(el).querySelector('[role="toolbar"]')!.hasAttribute('hidden')).toBe(true)
+  })
+
+  it('does not say that there are no headings while they are being read', async () => {
+    const el = await mount((node) => {
+      node.documentOpen = true
+      node.loading = true
+    })
+    expect(sr(el).querySelector('mn-empty-state')).toBeNull()
+    el.loading = false
+    el.headings = [{ id: 'h1', level: 1, text: 'One' }]
+    await el.updateComplete
+    expect(sr(el).querySelector('[data-heading-id]')?.textContent).toBe('One')
+  })
+
   it('disables the command buttons when no document is open', async () => {
     const el = await mount()
     const first = sr(el).querySelector('[data-outline-command="zoomIn"]') as HTMLElement & { disabled: boolean }
