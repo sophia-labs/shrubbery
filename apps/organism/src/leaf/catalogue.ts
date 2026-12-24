@@ -96,10 +96,11 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
         registration: face.createDocCommentsFace({ loadPanel: () => import('@shrubbery/components/comments-panel') }),
         adapters: ({ crdt, mcp, rest }) => {
           const pool = new rooms.EditorRoomPool(crdt)
+          const graphIndexes = graphs.createLeafGraphIndexes({ rest, mcp }, pool)
           return [face.createDocCommentsResourceAdapter({
             // The page has a key and does not know whose it is, so no comment is marked as the reader's own.
-            comments: comments.createDocumentComments({ pool }),
-            graphIndexes: graphs.createLeafGraphIndexes({ rest, mcp }, pool),
+            comments: comments.createDocumentComments({ pool, graphIndexes }),
+            graphIndexes,
             canChange: (graphId) => access.graphCanBeChanged(rest, graphId),
           }) as ResourceAdapter]
         },

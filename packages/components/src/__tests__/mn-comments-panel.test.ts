@@ -248,4 +248,29 @@ describe('who wrote a comment, as far as the engine recorded it', () => {
     await next.updateComplete
     expect(sr(next).querySelector('textarea')).toBeNull()
   })
+
+  it('does not save one document\'s words when the field of another goes off the page', async () => {
+    const el = await mount(element => { element.comments = [comments[0]!] })
+    const saved: unknown[] = []
+    el.addEventListener('mn-comment-edit', event => saved.push((event as CustomEvent).detail))
+    el.draft = { commentId: comments[0]!.id, text: 'Typed on one' }
+    await el.updateComplete
+    const left = sr(el).querySelector('textarea')!
+    el.comments = [comments[1]!]
+    el.draft = { commentId: comments[1]!.id, text: 'Typed on the other' }
+    left.dispatchEvent(new FocusEvent('blur'))
+    await el.updateComplete
+    expect(saved).toEqual([])
+    expect(sr(el).querySelector('textarea')?.value).toBe('Typed on the other')
+    sr(el).querySelector('textarea')!.dispatchEvent(new FocusEvent('blur'))
+    expect(saved).toMatchObject([{ id: comments[1]!.id, text: 'Typed on the other' }])
+  })
+
+  it('says why there is nothing to list, before it says that anything is on its way', async () => {
+    const el = await mount(element => { element.loading = true; element.problem = 'This graph has no such document.' })
+    expect(sr(el).querySelector('[role="status"]')?.textContent).toBe('This graph has no such document.')
+    el.problem = ''
+    await el.updateComplete
+    expect(sr(el).querySelector('[role="status"]')?.textContent).toBe('Loading…')
+  })
 })

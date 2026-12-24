@@ -160,6 +160,7 @@ export const ja = {
   'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.': '履歴を開いた後にドキュメントが変更されました。比較は現在の内容に更新されています。確認してから復元してください。',
   'There is no such graph here, or you may not open it.': 'そのグラフはここにないか、開く権限がありません。',
   'These two versions have the same text.': 'この2つのバージョンの本文は同じです。',
+  'This document cannot be reached now.': 'このドキュメントには今アクセスできません。',
   'This graph has no such document.': 'このグラフにそのドキュメントはありません。',
   'This version is no longer kept.': 'このバージョンはもう保存されていません。',
   'Work in this browser': 'ブラウザーで読む',

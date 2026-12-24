@@ -178,6 +178,7 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   wires('wires-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
   comments('comments', 'What has been said about a document', document('salt-pannes')),
   comments('comments-following', 'The comments of the open document', { follow: 'active-document', ...document('salt-pannes') }),
+  comments('comments-unknown-document', 'A document that is not there', document('estuary')),
   comments('comments-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]

@@ -100,7 +100,33 @@ const channels = (page: Page): Promise<{ document: string | null; selection: unk
   const selection = context.get('selection')
   return { document: (context.get('active-document')?.documentId ?? null) as string | null, selection: selection?.commentId ?? selection?.kind ?? null }
 })
+/** Work in the panel without choosing anything: a press on the empty part under its list. */
+async function pressBelow(page: Page): Promise<void> {
+  const { x, y, width, height } = (await panel(page).boundingBox())!
+  await page.mouse.click(x + width / 2, y + height - 12)
+}
+/** Turn the right panel by a command, so that nothing is clicked and no field is left by a click. */
+const turn = (page: Page, to: string): Promise<void> => page.evaluate((id) => {
+  document.querySelector('sh-pane-tabs[data-pane="right"]')!.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true }))
+}, to)
+/** The words of a comment in the panel, in its field or as text. Read in one step: the panel can come between two. */
+const words = (page: Page, commentId: string): Promise<{ typing: boolean; text: string } | null> => card(page, commentId).evaluateAll(([shown]) => {
+  const open = shown?.querySelector('textarea')
+  return shown ? { typing: open != null, text: open?.value ?? shown.querySelector('.comment-text')?.textContent?.trim() ?? '' } : null
+})
 const away = (page: Page): Promise<void> => page.mouse.move(700, 5)
+
+/** Where a word of the third paragraph is on the screen. */
+const middleOf = (page: Page, word: string): Promise<[number, number]> => editor(page).locator('p').nth(2).evaluate((paragraph, wanted) => {
+  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
+  let text = walker.nextNode() as Text | null
+  while (text && !text.data.includes(wanted)) text = walker.nextNode() as Text | null
+  const range = document.createRange()
+  range.setStart(text!, text!.data.indexOf(wanted))
+  range.setEnd(text!, text!.data.indexOf(wanted) + wanted.length)
+  const { x, y, width, height } = range.getBoundingClientRect()
+  return [x + width / 2, y + height / 2]
+}, word)
 
 interface App {
   readonly page: Page
@@ -234,7 +260,7 @@ const steps: [string, () => Promise<void>][] = [
     await done(app)
   }],
 
-  ['deleting in the panel leaves no highlight, here, in the room or after a reload, and undo does not bring one back', async () => {
+  ['deleting in the panel leaves no highlight, here, in the room or after a reload, and undoing what was typed before does not bring one back', async () => {
     const app = await appWith()
     const { page } = app
     await editor(page).locator('p').last().click()
@@ -291,7 +317,7 @@ const steps: [string, () => Promise<void>][] = [
     await comes(() => channels(page), { document: 'long', selection: 'c-far' }, 'what is open and selected')
     await away(page)
     await comes(async () => [(await highlights(page)).lit, await lit(page)], [[], []], 'what is lit once the pointer has left')
-    await page.evaluate(() => document.querySelector('sh-pane-tabs[data-pane="right"]')!.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: 'inspector' }, bubbles: true, composed: true })))
+    await turn(page, 'inspector')
     await comes(async () => (await channels(page)).selection, 'c-far', 'it stays selected when the panel has gone')
     await done(app)
   }],
@@ -300,17 +326,7 @@ const steps: [string, () => Promise<void>][] = [
     const app = await appWith('salt-pannes', 'chat')
     const { page } = app
     await comes(() => count(page), 2, 'the number on the tab while the chat shows')
-    const word = await editor(page).locator('p').nth(2).evaluate((paragraph) => {
-      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
-      let text = walker.nextNode() as Text | null
-      while (text && !text.data.includes('widest')) text = walker.nextNode() as Text | null
-      const range = document.createRange()
-      range.setStart(text!, text!.data.indexOf('widest'))
-      range.setEnd(text!, text!.data.indexOf('widest') + 'widest'.length)
-      const { x, y, width, height } = range.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2 }
-    })
-    await page.mouse.dblclick(word.x, word.y)
+    await page.mouse.dblclick(...await middleOf(page, 'widest'))
     await page.locator('sh-editor-host mn-editor-toolbar').getByRole('button', { name: 'Add comment' }).first().click()
     await comes(async () => (await listed(page)).length, 4, 'comments in the panel')
     const made = (await listed(page)).find((id) => !BEGIN.includes(id))!
@@ -365,16 +381,144 @@ const steps: [string, () => Promise<void>][] = [
     await page.keyboard.type(' then?')
     equal(await field(page).inputValue(), 'For how many days? And then?', 'the words, still being typed')
     equal(await field(page).evaluate((element) => element === (window as unknown as { __field: Element }).__field), true, 'the same field')
-    // By the keyboard or a command, so nothing has been clicked that would end the typing first.
-    const turn = (to: string) => page.evaluate((id) => document.querySelector('sh-pane-tabs[data-pane="right"]')!.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true })), to)
-    await turn('chat')
+    await turn(page, 'chat')
     await composer(page).waitFor()
-    await turn('comments')
+    await turn(page, 'comments')
     // Some browsers leave a field that goes off the page, which saves its words; in the others it is still open.
-    // Read in one step: the panel can come between asking for the field and asking for the words.
-    const words = () => card(page, 'c-water').evaluateAll(([shown]) =>
-      shown?.querySelector('textarea')?.value ?? shown?.querySelector('.comment-text')?.textContent?.trim() ?? null)
-    await comes(words, 'For how many days? And then?', 'the words after the chat')
+    await comes(async () => (await words(page, 'c-water'))?.text, 'For how many days? And then?', 'the words after the chat')
+    await done(app)
+  }],
+
+  ['words begun on two documents both wait, unsaved, while the person goes from one to the other', async () => {
+    const app = await appWith()
+    const { page } = app
+    const begin = async (commentId: string, more: string) => {
+      await card(page, commentId).locator('.comment-text').click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(more)
+    }
+    const far = async () => /How far is it\?[^"\\]*/.exec(await call('read_document', { documentId: 'long', format: 'json' }))?.[0]
+    const farBefore = await far()
+    await comes(() => listed(page), BEGIN, 'the first document')
+    await begin('c-water', ' Half')
+    await show(page, 'long')
+    await comes(() => listed(page), ['c-far'], 'the second document')
+    equal(await words(page, 'c-far'), { typing: false, text: 'How far is it?' }, 'the second document, to begin with')
+    await begin('c-far', ' In steps')
+    for (const round of [1, 2]) {
+      await show(page, 'salt-pannes')
+      await comes(() => words(page, 'c-water'), { typing: true, text: 'For how many days? Half' }, `the first, returned to ${round}`)
+      await show(page, 'long')
+      await comes(() => words(page, 'c-far'), { typing: true, text: 'How far is it? In steps' }, `the second, returned to ${round}`)
+    }
+    await page.waitForTimeout(1_000)
+    equal(await inRoom('c-water', 'text')(), ['For how many days?'], 'the first in the room')
+    equal(await far(), farBefore, 'the second in the engine')
+    await field(page).focus()
+    await page.keyboard.press('Escape')
+    await show(page, 'salt-pannes')
+    await comes(() => words(page, 'c-water'), { typing: true, text: 'For how many days? Half' }, 'the first, once the second was given up')
+    await field(page).focus()
+    await page.keyboard.press('Control+Enter')
+    await comes(inRoom('c-water', 'text'), ['For how many days? Half'], 'the first in the room once it is saved')
+    await done(app)
+  }],
+
+  ['a choice is over once something else is selected: working in the panel does not bring it back', async () => {
+    const app = await appWith()
+    const { page } = app
+    await card(page, 'c-water').locator('.comment-quoted-text').click()
+    await comes(async () => (await channels(page)).selection, 'c-water', 'what is selected')
+    await page.mouse.dblclick(...await middleOf(page, 'widest'))
+    await page.locator('sh-editor-host mn-editor-toolbar').getByRole('button', { name: 'Add comment' }).first().click()
+    await comes(async () => (await listed(page)).length, 4, 'comments in the panel')
+    const made = (await listed(page)).find((id) => !BEGIN.includes(id))!
+    await comes(async () => (await channels(page)).selection, made, 'what is selected once one was added')
+    await card(page, made).locator('.comment-text').click()
+    await page.keyboard.type('Measured')
+    equal((await channels(page)).selection, made, 'what is selected while words are typed on it')
+    await page.keyboard.press('Control+Enter')
+    await pressBelow(page)
+    await page.waitForTimeout(300)
+    equal((await channels(page)).selection, made, 'what is selected after more work in the panel')
+    await done(app)
+  }],
+
+  ['a comment that is chosen here and deleted elsewhere is not selected any more', async () => {
+    const app = await appWith()
+    const { page } = app
+    await card(page, 'c-water').locator('.comment-quoted-text').click()
+    await comes(async () => (await channels(page)).selection, 'c-water', 'what is selected')
+    await comment('c-water', { action: 'delete' })
+    await comes(() => listed(page), BEGIN.slice(1), 'after a tool deleted it')
+    await comes(() => channels(page), { document: 'salt-pannes', selection: 'document' }, 'what is selected')
+    await pressBelow(page)
+    await page.waitForTimeout(300)
+    equal(await channels(page), { document: 'salt-pannes', selection: 'document' }, 'what is selected after a press in the panel')
+    await done(app)
+  }],
+
+  ['no moment of a switch pairs a document with a comment of another, whatever is pressed meanwhile', async () => {
+    const app = await appWith()
+    const { page } = app
+    await page.evaluate(() => {
+      const { context } = (window as unknown as { __shrubberyShell: { context: { get(name: string): Record<string, unknown> | null; subscribe(name: string, listener: () => void): unknown } } }).__shrubberyShell
+      const said: unknown[] = []
+      const note = () => {
+        const selection = context.get('selection')
+        said.push([context.get('active-document')?.documentId ?? null, selection?.documentId ?? null, selection?.commentId ?? null])
+      }
+      for (const name of ['active-document', 'selection']) context.subscribe(name, note)
+      Object.assign(window, { __said: said })
+    })
+    const first: Record<string, string> = { 'salt-pannes': 'c-water', long: 'c-far' }
+    let from = 'salt-pannes'
+    for (const [to, press] of [['long', false], ['salt-pannes', true], ['long', true], ['salt-pannes', false]] as const) {
+      await comes(async () => (await listed(page))[0], first[from], `the comments of ${from}`)
+      await card(page, first[from]!).locator('.comment-quoted-text').click()
+      await comes(() => channels(page), { document: from, selection: first[from] }, `the choice on ${from}`)
+      // The press is made in the same breath as the switch, and at each frame until the panel has turned.
+      await page.evaluate(([graphId, documentId, commentId, pressing]) => {
+        const shown = document.querySelector('mn-comments-panel')!
+        const pressIt = () => { if (pressing) shown.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })) }
+        document.querySelector('mn-document-switcher')!.dispatchEvent(new CustomEvent('mn-document-switcher-open-document', { detail: { graphId, documentId } }))
+        pressIt()
+        return new Promise<void>((resolve) => {
+          const frame = () => {
+            pressIt()
+            if (shown.shadowRoot!.querySelector(`[data-comment-id="${commentId}"]`)) resolve()
+            else requestAnimationFrame(frame)
+          }
+          frame()
+        })
+      }, [GRAPH, to, first[to]!, press] as const)
+      await page.waitForTimeout(300)
+      equal(await channels(page), { document: to, selection: 'document' }, `what is selected on ${to}`)
+      from = to
+    }
+    const said = await page.evaluate(() => (window as unknown as { __said: [string | null, string | null, string | null][] }).__said)
+    assert(said.filter(([, , commentId]) => commentId).length >= 4, `the choices were heard: ${JSON.stringify(said)}`)
+    equal(said.filter(([document, of]) => of !== null && of !== document), [], 'an open document paired with what is of another')
+    await done(app)
+  }],
+
+  ['with Contested or Parked work over the document, choosing a comment closes it and shows the passage', async () => {
+    const app = await appWith('long')
+    const { page } = app
+    await comes(() => listed(page), ['c-far'], 'the comments')
+    const seen = () => page.locator('sh-editor-host:not([aria-hidden="true"]) .comment-mark[data-comment-id="c-far"]').evaluateAll(([mark]) => {
+      const box = mark?.getBoundingClientRect()
+      return box !== undefined && box.height > 0 && box.top > 0 && box.bottom < innerHeight
+    })
+    for (const place of ['contested', 'parked-work']) {
+      await page.evaluate(([graphId, name]) => {
+        void (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): Promise<unknown> } } }).__shrubberyShell.navigation.open({ target: { kind: 'place', place: name, graphId } })
+      }, [GRAPH, place] as const)
+      await editor(page).waitFor({ state: 'detached' })
+      await card(page, 'c-far').locator('.comment-quoted-text').click()
+      await comes(seen, true, `the passage is in view, over it ${place}`)
+      await comes(() => channels(page), { document: 'long', selection: 'c-far' }, `what is selected, over it ${place}`)
+    }
     await done(app)
   }],
 
@@ -404,37 +548,6 @@ const steps: [string, () => Promise<void>][] = [
       workspace.destroy()
     }
     await done(app)
-  }],
-
-  ['someone who may not write is shown the comments and offered nothing that writes', async () => {
-    // The real face on the real room, on a page whose rule says no. No engine here signs anyone in as a viewer.
-    const { page, errors } = await openScene(browser, server.origin, scene('comments'))
-    await page.evaluate(async (graphId) => {
-      const { findLeafEngine } = await import('/src/leaf/engine.ts' as string) as typeof import('../src/leaf/engine.js')
-      const { EditorRoomPool } = await import('/@id/@shrubbery/runtime/collab/editor-room-pool' as string) as typeof import('@shrubbery/runtime/collab/editor-room-pool')
-      const { createDocumentComments } = await import('/@id/@shrubbery/runtime/editor-services/document-comments' as string) as typeof import('@shrubbery/runtime/editor-services/document-comments')
-      const { createDocCommentsFace, createDocCommentsResourceAdapter } = await import('/@id/@shrubbery/runtime/layout/faces/doc-comments-face' as string) as typeof import('@shrubbery/runtime/layout/faces/doc-comments-face')
-      const { createDetachedLeafHost } = await import('/@id/@shrubbery/runtime/layout/leaf-host' as string) as typeof import('@shrubbery/runtime/layout/leaf-host')
-      const adapter = createDocCommentsResourceAdapter({
-        comments: createDocumentComments({ pool: new EditorRoomPool((await findLeafEngine()).crdt) }),
-        canChange: async () => false,
-      })
-      const resource = { kind: 'document', graphId, documentId: 'salt-pannes' } as const
-      const value = await adapter.load(resource)
-      const target = document.createElement('div')
-      target.id = 'closed'
-      document.body.replaceChildren(target)
-      await createDocCommentsFace({ loadPanel: async () => {} }).mount({
-        target, descriptor: { schemaVersion: 1, faceId: 'doc.comments', resource }, lease: { value }, host: createDetachedLeafHost(),
-      } as never)
-    }, GRAPH)
-    await comes(() => listed(page), BEGIN, 'the comments')
-    equal(await panel(page).locator('button, textarea').count(), 0, 'what writes')
-    await card(page, 'c-water').locator('.comment-text').click()
-    await page.waitForTimeout(300)
-    equal(await field(page).count(), 0, 'fields after a click on the words')
-    equal(errors, [], 'errors')
-    await page.context().close()
   }],
 
   ['alone at an address, with no editor and no sidebar, it lists the comments and hears what is done elsewhere', async () => {
@@ -467,6 +580,15 @@ const steps: [string, () => Promise<void>][] = [
       { target: { kind: 'document', graphId: GRAPH, documentId: 'salt-pannes' }, at: { commentId: 'c-water', blockId: entries.get('c-water')!.blockId } },
     ], 'what it asked the page to show')
     equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
+  ['alone, a document that is not there is said not to be, and is not made', async () => {
+    const { page } = await openScene(browser, server.origin, scene('comments-unknown-document'))
+    await panel(page).getByText('This graph has no such document.').waitFor()
+    equal(await panel(page).getAttribute('aria-busy'), 'false', 'whether it is still loading')
+    await picture(page, 'comments-unknown-document')
+    assert(!(await call('list_documents', {})).includes('estuary'), 'looking for a document made one')
     await page.context().close()
   }],
 

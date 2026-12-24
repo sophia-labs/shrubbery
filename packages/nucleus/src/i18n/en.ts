@@ -158,6 +158,7 @@ export const en = {
   'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.': 'The document changed after you opened its history. The comparison now shows it as it is. Look again before you restore.',
   'There is no such graph here, or you may not open it.': 'There is no such graph here, or you may not open it.',
   'These two versions have the same text.': 'These two versions have the same text.',
+  'This document cannot be reached now.': 'This document cannot be reached now.',
   'This graph has no such document.': 'This graph has no such document.',
   'This version is no longer kept.': 'This version is no longer kept.',
   'Work in this browser': 'Work in this browser',

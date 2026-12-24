@@ -12,6 +12,7 @@ import type { Disposer, ReactiveSource } from '@shrubbery/nucleus'
 import type { Doc as YDoc, Map as YMap, XmlElement as YXmlElement, XmlFragment as YXmlFragment, XmlText as YXmlText } from 'yjs'
 import type { EditorRoomPool } from '../collab/editor-room-pool.js'
 import type { WorkspaceComment } from '../render-workspace.js'
+import type { GraphIndexLease, GraphIndexService } from './graph-index.js'
 
 export interface DocumentCommentData {
   readonly text: string
@@ -180,7 +181,8 @@ export function createDocumentCommentsSource(
       return true
     },
     delete(commentId) {
-      // Not an edit of the text, so the editor's undo does not bring back a mark whose comment is gone.
+      // Not an edit of the text, so undo does not reverse it. Undoing an earlier edit of the same passage puts the passage
+      // back as it was, though, and the mark with it.
       return room.transact(() => {
         const existed = comments.has(commentId)
         comments.delete(commentId)
@@ -208,6 +210,11 @@ export interface DocumentComments {
   readonly list: readonly WorkspaceComment[]
   /** The room, or a copy of it that can be trusted, has been read: an empty list means that there are none. */
   readonly ready: boolean
+  /**
+   * Why there is nothing to read: the room was refused, and `missing` when the graph is known to have no such document.
+   * It goes on trying, and comes to be null once it is read.
+   */
+  readonly problem: 'missing' | 'unreachable' | null
   /** The comment that is pointed at, in a list or in the text: whoever draws either lights it. */
   readonly pointed: string | null
   point(commentId: string | null): void
@@ -222,7 +229,7 @@ export interface DocumentComments {
   resolve(commentId: string, resolved: boolean): boolean
   /** Delete a comment, and the mark of its passage. */
   remove(commentId: string): DeletedComment
-  /** Called after each change of `list`, `ready` or `pointed`. */
+  /** Called after each change of `list`, `ready`, `problem` or `pointed`. */
   subscribe(listener: () => void): Disposer
 }
 
@@ -240,6 +247,8 @@ export interface DocumentCommentsServiceOptions extends DocumentCommentsOptions 
   readonly pool: Pick<EditorRoomPool, 'acquire'>
   /** False for what has no text to comment on, such as a board: it has no comments, and its room is not opened. */
   readonly hasText?: (graphId: string, documentId: string) => boolean
+  /** Tells a document that is not there from one that cannot be reached. It is asked only once a room has been refused. */
+  readonly graphIndexes?: GraphIndexService
 }
 
 interface Held {
@@ -251,7 +260,7 @@ interface Held {
 /** A fresh room attachment per opening: a reacquired key must not meet the one being released. */
 let nextAttachment = 0
 
-export function createDocumentComments({ pool, viewerIds, hasText }: DocumentCommentsServiceOptions): DocumentCommentsService {
+export function createDocumentComments({ pool, viewerIds, hasText, graphIndexes }: DocumentCommentsServiceOptions): DocumentCommentsService {
   const held = new Map<string, Held>()
   const drafts = new Map<string, CommentDraft>()
 
@@ -295,10 +304,26 @@ export function createDocumentComments({ pool, viewerIds, hasText }: DocumentCom
       if (pointed !== null && !next.some(({ id }) => id === pointed)) pointed = null
       tell()
     })
+    let refused = false
+    let graph: GraphIndexLease | null = null
+    let stopNaming: Disposer | undefined
+    const letGraphGo = (): void => {
+      stopNaming?.()
+      graph?.release()
+      graph = null
+    }
+    const stopWatching = lease?.provider.lifecycle.subscribe(({ connection }) => {
+      if (connection !== 'disconnected' || refused || ready || closed) return
+      refused = true
+      graph = graphIndexes?.acquire(graphId) ?? null
+      stopNaming = graph?.index.subscribe(tell)
+      tell()
+    })
     // It never rejects: a room that cannot be reached goes on trying, and is not ready.
     void lease?.provider.whenRenderable.then(() => {
       if (closed) return
       ready = true
+      letGraphGo()
       tell()
     })
     return {
@@ -316,6 +341,10 @@ export function createDocumentComments({ pool, viewerIds, hasText }: DocumentCom
           return list
         },
         get ready() { return ready },
+        get problem() {
+          if (ready || !refused) return null
+          return graph?.index.ready && graph.index.entry(documentId)?.kind !== 'document' ? 'missing' : 'unreachable'
+        },
         get pointed() { return pointed },
         point,
         get draft() { return drafts.get(key) ?? null },
@@ -342,6 +371,8 @@ export function createDocumentComments({ pool, viewerIds, hasText }: DocumentCom
       close() {
         closed = true
         listeners.clear()
+        stopWatching?.()
+        letGraphGo()
         source?.destroy()
         lease?.release()
       },

@@ -164,6 +164,7 @@ describe('organism inspector projection', () => {
       'comment.resolve',
       'comment.delete',
     ])
+    expect(projectInspectorActions({ ...input, commentsClosed: true })).toEqual([])
   })
 
   it('marks relations inactive when the selected object is outside the loaded document', () => {

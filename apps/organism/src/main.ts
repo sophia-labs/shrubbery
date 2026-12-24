@@ -3480,6 +3480,7 @@ function currentInspectorInput(): InspectorProjectionInput {
     titleOf: id => graphEntry(id)?.title,
     wireBundle: currentWireBundle,
     comments: currentDocumentComments(),
+    commentsClosed: openComments !== null && documentIsClosedToPerson(openComments.comments.graphId, openComments.comments.documentId),
     ...(linkedFrom ? { backlinks: linkedFrom } : {}),
   }
 }
@@ -3803,6 +3804,10 @@ function takeComments(contract: CellContractOfStore, graphId: string, documentId
   const stop = comments.subscribe(() => {
     if (comments.list === list && comments.pointed === pointed) return
     if (comments.pointed !== pointed) currentLiveEditor()?.setActiveComment(comments.pointed, { scroll: false })
+    // Whoever deleted it: what is gone is not selected.
+    const selected = currentInspectorSelection
+    const isIt = ({ id }: WorkspaceComment): boolean => selected?.kind === 'comment' && id === selected.commentId
+    if (list.some(isIt) && !comments.list.some(isIt)) setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
     ;({ list, pointed } = comments)
     rerenderCurrentSource()
   })
@@ -3810,22 +3815,21 @@ function takeComments(contract: CellContractOfStore, graphId: string, documentId
 }
 
 /** A comment of the open document, chosen: the inspector shows it, and its passage is lit and brought into view. */
-function chooseComment(commentId: string): void {
-  const comments = openComments?.comments
-  if (!comments) return
-  const blockId = comments.list.find(({ id }) => id === commentId)?.blockId
-  comments.point(commentId)
-  setInspectorSelection({
-    kind: 'comment', graphId: comments.graphId, documentId: comments.documentId, commentId, ...(blockId ? { blockId } : {}),
-  })
+function chooseComment(commentId: string, at?: string): void {
+  if (!openDocId) return
+  // Just after the document was opened, its comments are still on their way, or are still those of the last one.
+  const comments = openComments?.comments.documentId === openDocId ? openComments.comments : null
+  const blockId = at ?? comments?.list.find(({ id }) => id === commentId)?.blockId
+  comments?.point(commentId)
+  setInspectorSelection({ kind: 'comment', graphId: currentGraphId, documentId: openDocId, commentId, ...(blockId ? { blockId } : {}) })
   currentLiveEditor()?.setActiveComment(commentId, { scroll: true })
   rerenderCurrentSource()
 }
 
 /** Go to a comment of the open document, in the view of it that is showing. */
-function goToComment(commentId: string): void {
+function goToComment(commentId: string, at?: string): void {
   if (!activeEditorHostElement()?.originalFileView?.active) {
-    chooseComment(commentId)
+    chooseComment(commentId, at)
     return
   }
   document.dispatchEvent(new CustomEvent('reader-reveal', { detail: { id: commentId } }))
@@ -3833,10 +3837,7 @@ function goToComment(commentId: string): void {
 }
 
 /** A person has deleted a comment, in the panel or in the inspector. */
-function commentDeleted(graphId: string, documentId: string, commentId: string, marked: boolean): void {
-  if (currentInspectorSelection?.kind === 'comment' && currentInspectorSelection.commentId === commentId) {
-    setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
-  }
+function commentDeleted(graphId: string, documentId: string, _commentId: string, marked: boolean): void {
   if (marked && graphId === currentGraphId && documentId === openDocId) activeEditorHostElement()?.focusEditor()
 }
 
@@ -4009,7 +4010,7 @@ function handleInspectorAction(detail: WorkspaceInspectorActionDetail): void {
   if (!selection || selection.kind !== 'comment') return
   const comments = openComments?.comments
   const comment = comments?.list.find(({ id }) => id === selection.commentId)
-  if (!comments || !comment) return
+  if (!comments || !comment || documentIsClosedToPerson(comments.graphId, comments.documentId)) return
   if (detail.id === 'comment.resolve') {
     comments.resolve(comment.id, !comment.resolved)
   } else if (detail.id === 'comment.delete') {
@@ -12339,8 +12340,10 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
     else return navigationRefused('unsupported')
     return navigationOpened()
   }
-  if (at?.commentId && !placement && target.graphId === currentGraphId && openDocId === documentId) {
-    goToComment(at.commentId)
+  // Contested or Parked work drawn over the document is closed by opening it.
+  if (at?.commentId && !placement && target.graphId === currentGraphId && openDocId === documentId
+    && !currentContestedSurface && !currentParkedWorkRoute) {
+    goToComment(at.commentId, at.blockId)
     return navigationOpened(centerPanesController.state.activePaneId)
   }
   await arrive(() => openDocumentFromShell(
@@ -12349,7 +12352,7 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
   ))
   if (openDocId === documentId) {
     if (at?.commentId) {
-      goToComment(at.commentId)
+      goToComment(at.commentId, at.blockId)
       if (!activeEditorHostElement()?.originalFileView?.active) goToCommentMark(at.commentId)
     }
     return navigationOpened(centerPanesController.state.activePaneId)

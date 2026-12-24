@@ -410,6 +410,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   /** The comments are on their way: an empty list does not yet mean that there are none. */
   @property({ type: Boolean }) loading = false
 
+  /** Why there are no comments to list, in words. It is shown in place of an empty list. */
+  @property() problem = ''
+
   /** Set where the document's text is not on the page: an empty list then does not say how to comment on it. */
   @property({ type: Boolean }) alone = false
 
@@ -575,7 +578,10 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     this.inlineEditContent = (event.target as HTMLTextAreaElement).value
                   }}
                   @keydown=${(event: KeyboardEvent) => this.handleInlineEditKeydown(event)}
-                  @blur=${() => this.saveInlineEdit()}
+                  @blur=${() => {
+                    // A field that goes off the page can be left after another document's words have taken its place.
+                    if (this.inlineEditingId === comment.id) this.saveInlineEdit()
+                  }}
                   @click=${(event: Event) => event.stopPropagation()}
                   placeholder=${t('Add your comment...')}
                 ></textarea>
@@ -631,7 +637,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     const unresolvedCount = ordered.filter((comment) => !comment.resolved).length
     const body =
       ordered.length === 0
-        ? this.loading ? html`<div class="empty-state" role="status">${t('Loading…')}</div>` : this.renderEmpty()
+        ? this.problem || this.loading
+          ? html`<div class="empty-state" role="status">${this.problem || t('Loading…')}</div>`
+          : this.renderEmpty()
         : html`<ol class="comments-list">
             ${repeat(ordered, (comment) => comment.id, (comment) => this.renderComment(comment))}
           </ol>`

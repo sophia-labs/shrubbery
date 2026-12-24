@@ -149,6 +149,17 @@ describe('REAL INTEGRATION: the comments of a document', () => {
     again.release()
   })
 
+  it('says that a document cannot be reached, and reads it once it is there', async () => {
+    const { comments, release } = service.acquire(GRAPH, 'later')
+    expect(comments.problem).toBeNull()
+    await expect.poll(() => comments.problem, heard).toBe('unreachable')
+    expect(comments.ready).toBe(false)
+    await elsewhere.toolsCall('create_document', { graphId: GRAPH, documentId: 'later', title: 'Later' })
+    await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'later', commentId: 'here', action: 'set', text: 'Here now' })
+    await expect.poll(() => [comments.ready, comments.problem, ids(comments)], { timeout: 20_000 }).toEqual([true, null, ['here']])
+    release()
+  })
+
   describe('the leaf', () => {
     const closers: (() => Promise<void> | void)[] = []
     const base = { author: 'Owner', authorId: 'owner', createdAt: 1, updatedAt: 1, resolved: false }
@@ -227,7 +238,7 @@ describe('REAL INTEGRATION: the comments of a document', () => {
       leaf.control('one', '.comment-quoted-text')!.click()
       const at = { commentId: 'one', blockId: 'block-1' }
       expect(leaf.navigations).toEqual([{ target: { kind: 'document', graphId: GRAPH, documentId: 'a' }, at, origin: 'comments' }])
-      expect(leaf.context.get('selection')).toEqual({ kind: 'comment', graphId: GRAPH, documentId: 'a', ...at })
+      await expect.poll(() => leaf.context.get('selection'), heard).toEqual({ kind: 'comment', graphId: GRAPH, documentId: 'a', ...at })
       expect(comments.pointed).toBe('one')
       await elsewhere.toolsCall('edit_comment', { graphId: GRAPH, documentId: 'a', commentId: 'one', action: 'delete' })
       await expect.poll(() => leaf.context.get('selection'), heard).toBeNull()
@@ -292,6 +303,29 @@ describe('REAL INTEGRATION: the comments of a document', () => {
       const again = await mount('a')
       const words = () => again.inside<HTMLTextAreaElement>('textarea')?.value ?? again.control('one', '.comment-text')?.textContent?.trim()
       await expect.poll(words, heard).toBe('First, and')
+    })
+
+    it('stops offering what writes when the page learns that the person may not', async () => {
+      const { comments, release } = await open('a')
+      closers.push(release)
+      comments.set('one', { ...base, text: 'First' })
+      let may = true
+      const drawn = new Set<() => void>()
+      const leaf = await mount('a', { canChange: () => may, page: {
+        place: (_graphId, _documentId, list) => list,
+        otherView: () => null,
+        showInOtherView: () => {},
+        deleted: () => {},
+        subscribe: (listener) => { drawn.add(listener); return () => { drawn.delete(listener) } },
+      } })
+      await expect.poll(leaf.cards, heard).toEqual(['one'])
+      const offered = () => leaf.panel()!.shadowRoot!.querySelectorAll('button').length
+      expect(offered()).toBe(2)
+      may = false
+      for (const listener of drawn) listener()
+      await expect.poll(offered, heard).toBe(0)
+      leaf.panel()!.dispatchEvent(new CustomEvent('mn-comment-delete', { detail: { id: 'one' } }))
+      expect(comments.entry('one')).not.toBeNull()
     })
 
     it('offers nothing that writes until it is known that the person may, or once they may not', async () => {

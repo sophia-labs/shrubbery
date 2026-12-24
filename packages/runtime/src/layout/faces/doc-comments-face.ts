@@ -7,7 +7,7 @@
  * the page. A page that shows the same document lights the passage of the
  * comment that is pointed at, which it hears from the same reading.
  */
-import { t, type Disposer, type SelectedObject } from '@shrubbery/nucleus'
+import { sameContextValue, t, type Disposer, type SelectedObject } from '@shrubbery/nucleus'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import type { CommentDraft, DocumentComments, DocumentCommentsLease, DocumentCommentsService } from '../../editor-services/document-comments.js'
 import type { GraphIndexLease, GraphIndexService } from '../../editor-services/graph-index.js'
@@ -34,6 +34,7 @@ interface CommentsPanel extends HTMLElement {
   crossView: 'original' | 'text' | null
   readOnly: boolean
   loading: boolean
+  problem: string
   alone: boolean
   draft: CommentDraft | null
 }
@@ -47,7 +48,7 @@ export interface DocCommentsPage {
   showInOtherView(detail: WorkspaceCommentCrossDetail): void
   /** The person has deleted a comment here. `marked`: its passage was marked in the text. */
   deleted(graphId: string, documentId: string, commentId: string, marked: boolean): void
-  /** Called when an answer of `place` or `otherView` may have changed. */
+  /** Called when an answer of `place`, `otherView` or `canChange` may have changed. */
   subscribe(listener: () => void): Disposer
 }
 
@@ -59,7 +60,7 @@ export interface DocCommentsResourceOptions {
    * An answer known at once is given at once; until a promised one comes, nothing that writes is offered.
    */
   readonly canChange: (graphId: string, documentId: string) => boolean | Promise<boolean>
-  /** Names the document, says when it is renamed, and when to ask `canChange` again. */
+  /** Names the document, says when it is renamed, and when to ask `canChange` again, as `page` does. */
   readonly graphIndexes?: GraphIndexService
   readonly page?: DocCommentsPage
 }
@@ -116,21 +117,33 @@ function createDocCommentsView(target: HTMLElement, first: DocCommentsResource, 
   let stops: Disposer[] = []
   let mayChange = false
   let asked = 0
-  let chosen: string | null = null
+  let choices = 0
+  /** The comment chosen here, as the selection channel has it from this leaf. */
+  let chosen: Extract<SelectedObject, { kind: 'comment' }> | null = null
   let disposed = false
 
+  const choice = (next: typeof chosen): void => {
+    if (chosen === next) return
+    chosen = next
+    host.publish({ selection: next })
+  }
+  /** Once something else is selected, the choice made here is over. Kept, it would come back at the next press in this leaf. */
+  const heedSelection = (): void => {
+    if (chosen && !sameContextValue(host.context.get('selection'), chosen)) choice(null)
+  }
+
   const show = (): void => {
-    const { graphId, documentId, list, ready, pointed } = comments
-    // A page with the document on it has always shown a list not yet read as an empty one.
+    const { graphId, documentId, list, ready, pointed, problem } = comments
+    // A page with the document on it says itself what has become of it, and has always shown a list not yet read as an empty one.
     panel.loading = !ready && !resource.page
-    panel.setAttribute('aria-busy', String(!ready))
+    panel.problem = problem === null || resource.page ? ''
+      : problem === 'missing' ? t('This graph has no such document.')
+      : t('This document cannot be reached now.')
+    panel.setAttribute('aria-busy', String(!ready && problem === null))
     panel.comments = resource.page?.place(graphId, documentId, list) ?? list
     panel.crossView = resource.page?.otherView(graphId, documentId) ?? null
     panel.hoveredCommentId = pointed
-    if (chosen !== null && ready && !list.some(({ id }) => id === chosen)) {
-      chosen = null
-      host.publish({ selection: null })
-    }
+    if (chosen && ready && !list.some(({ id }) => id === chosen?.commentId)) choice(null)
   }
 
   const showTitle = (): void => {
@@ -165,12 +178,15 @@ function createDocCommentsView(target: HTMLElement, first: DocCommentsResource, 
     comments = next.lease.comments
     mayChange = false
     panel.readOnly = true
-    chosen = null
     panel.alone = !next.page
     const index = next.graph?.index
     stops = [
       comments.subscribe(show),
-      ...(next.page ? [next.page.subscribe(show)] : []),
+      ...(next.page ? [next.page.subscribe(() => {
+        show()
+        // Whose graph this is, and as whom it is read, can be learnt after the document has been drawn.
+        askWhetherItMayChange()
+      })] : []),
       ...(index ? [index.subscribe(() => {
         showTitle()
         askWhetherItMayChange()
@@ -185,13 +201,18 @@ function createDocCommentsView(target: HTMLElement, first: DocCommentsResource, 
   function choose({ id, comment }: WorkspaceCommentDetail): void {
     const { graphId, documentId } = comments
     const at = { commentId: id, ...(comment.blockId ? { blockId: comment.blockId } : {}) }
+    const from = comments
+    const request = ++choices
     comments.point(id)
-    // The page shows the passage, and arriving there can select the document: what is chosen is said after that.
-    void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at, origin: 'comments' })
-    // While the original shows, the comment is found on it, and the text that it could be selected in is not there.
-    if (resource.page?.otherView(graphId, documentId) === 'text') return
-    chosen = id
-    host.publish({ selection: { kind: 'comment', graphId, documentId, ...at } satisfies SelectedObject })
+    // The page shows the passage, and arriving there can select the document: what is chosen is said after that. It may
+    // take a turn of the page that puts this leaf away, and then it is the page that says it.
+    void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at, origin: 'comments' }).then(() => {
+      if (disposed || request !== choices || comments !== from) return
+      // While the original shows, the comment is found on it, and the text that it could be selected in is not there.
+      if (resource.page?.otherView(graphId, documentId) === 'text') return
+      choice({ kind: 'comment', graphId, documentId, ...at })
+      heedSelection()
+    })
   }
 
   /** Answered here, so it goes no further. */
@@ -217,13 +238,14 @@ function createDocCommentsView(target: HTMLElement, first: DocCommentsResource, 
     resource.page?.deleted(graphId, documentId, id, marked)
   })
 
+  host.context.subscribe('selection', heedSelection)
   attach(first)
   target.replaceChildren(panel)
 
   return {
     attach(next: DocCommentsResource): void {
       comments.draft = panel.draft
-      if (chosen !== null) host.publish({ selection: null })
+      choice(null)
       attach(next)
     },
     focus(): boolean {

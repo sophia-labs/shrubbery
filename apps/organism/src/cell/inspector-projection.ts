@@ -31,6 +31,8 @@ export interface InspectorProjectionInput {
   readonly activeDocumentTitle?: string | null
   readonly wireBundle?: WireBundle | null
   readonly comments?: readonly WorkspaceComment[]
+  /** The person may only read the document those comments are on: no action is offered on one. */
+  readonly commentsClosed?: boolean
   /** The active document's `documentKind` (a board is `whiteboard`), so the inspector can name it. */
   readonly activeDocumentKind?: string | null
   /** The sidebar title of a document, for "from board {title}" on a wire. */
@@ -332,7 +334,7 @@ export function projectInspectorModel(input: InspectorProjectionInput): Workspac
 
 export function projectInspectorActions(input: InspectorProjectionInput): readonly WorkspaceInspectorAction[] {
   const selection = input.selection
-  if (!selection || selection.kind !== 'comment') return []
+  if (!selection || selection.kind !== 'comment' || input.commentsClosed) return []
   const commentId = valueOf(selection, 'commentId')
   const comment = commentId ? (input.comments ?? []).find((item) => item.id === commentId) : null
   if (!comment) return []
