@@ -250,7 +250,7 @@ const steps: [string, () => Promise<void>][] = [
     equal(entries.has('c-water'), false, 'the comment in the room')
     await comes(() => channels(page), { document: 'salt-pannes', selection: 'document' }, 'what is selected once it has gone')
     await comes(() => editor(page).evaluate((element) => element === (element.getRootNode() as ShadowRoot).activeElement), true, 'the editor has the keyboard')
-    await page.keyboard.press('Control+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await comes(async () => (await editor(page).innerText()).includes('So far.'), false, 'the typing has been undone')
     equal(await allHighlights(page), ['c-grass'], 'the highlights after undo')
     await load(page, 'salt-pannes')
@@ -371,7 +371,10 @@ const steps: [string, () => Promise<void>][] = [
     await composer(page).waitFor()
     await turn('comments')
     // Some browsers leave a field that goes off the page, which saves its words; in the others it is still open.
-    await comes(async () => await field(page).count() ? field(page).inputValue() : (await card(page, 'c-water').locator('.comment-text').innerText()).trim(), 'For how many days? And then?', 'the words after the chat')
+    // Read in one step: the panel can come between asking for the field and asking for the words.
+    const words = () => card(page, 'c-water').evaluateAll(([shown]) =>
+      shown?.querySelector('textarea')?.value ?? shown?.querySelector('.comment-text')?.textContent?.trim() ?? null)
+    await comes(words, 'For how many days? And then?', 'the words after the chat')
     await done(app)
   }],
 
