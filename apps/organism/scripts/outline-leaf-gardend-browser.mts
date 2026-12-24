@@ -308,23 +308,29 @@ const steps: [string, () => Promise<void>][] = [
     const { page } = app
     const blockId = headingNamed('On the marsh').getAttribute('data-block-id')!
     const heading = editor(page).locator('h1', { hasText: 'On the marsh' })
-    /** Open the place, and go to the block `after` it is drawn or in the same breath. */
-    const over = (place: string, after: boolean): Promise<[string, boolean]> => page.evaluate(async ([graphId, place, blockId, after]) => {
+    /** Ask for these one after another in the same breath. The answers are left on the page, where they can be asked for. */
+    const ask = (...requests: unknown[]): Promise<void> => page.evaluate((all) => {
       const { navigation } = (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): Promise<{ status: string }> } } }).__shrubberyShell
-      const editorShown = (): boolean => document.querySelector('sh-editor-host:not([aria-hidden="true"])') !== null
-      void navigation.open({ target: { kind: 'place', place, graphId } })
-      if (after) while (editorShown()) await new Promise(requestAnimationFrame)
-      const covered = !editorShown()
-      return [(await navigation.open({ target: { kind: 'document', graphId, documentId: 'guide' }, at: { blockId } })).status, covered]
-    }, [GRAPH, place, blockId, after] as const)
+      const answers: string[] = []
+      Object.assign(window, { __answers: answers })
+      all.forEach((request, at) => { void navigation.open(request).then(({ status }) => { answers[at] = status }) })
+    }, requests)
+    const answers = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __answers: string[] }).__answers)
+    const toBlock = { target: { kind: 'document', graphId: GRAPH, documentId: 'guide' }, at: { blockId } }
     await comes(() => headings(outline(page)), HEADINGS, 'the headings')
     for (const place of ['contested', 'parked-work']) {
-      for (const after of [true, false]) {
-        equal(await over(place, after), ['opened', after], `the answer, and whether ${place} was drawn`)
+      for (const drawn of [true, false]) {
+        const toPlace = { target: { kind: 'place', place, graphId: GRAPH } }
+        if (drawn) {
+          await ask(toPlace)
+          await editor(page).waitFor({ state: 'detached' })
+          await ask(toBlock)
+        } else await ask(toPlace, toBlock)
+        await comes(answers, drawn ? ['opened'] : ['opened', 'opened'], `the answers, ${place} drawn: ${drawn}`)
         // Long enough for a place that was left open to be drawn over the document.
         await page.waitForTimeout(500)
-        await comes(() => heading.count(), 1, `the document is on screen again, ${place} drawn: ${after}`, 5_000)
-        await comes(() => inView(heading), true, `the block is in view, ${place} drawn: ${after}`)
+        await comes(() => heading.count(), 1, `the document is on screen again, ${place} drawn: ${drawn}`, 5_000)
+        await comes(() => inView(heading), true, `the block is in view, ${place} drawn: ${drawn}`)
       }
     }
     await done(app)

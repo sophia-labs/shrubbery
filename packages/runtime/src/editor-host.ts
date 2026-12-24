@@ -4927,7 +4927,7 @@ export class ShEditorHost extends LitElement {
   }
 
   /** The live editor, when it is of this provider's document. While another is opening, the last one may still be here. */
-  liveEditorOf(provider: ProviderHandle): LiveEditorHandle | null {
+  liveEditorOf(provider: NonNullable<EditorHostState['provider']>): LiveEditorHandle | null {
     return this._editorProvider === provider ? this._editorHandle : null
   }
 
