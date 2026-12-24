@@ -245,7 +245,7 @@ const RESOURCE_LOCATOR_KEYS: Readonly<Record<(typeof RESOURCE_LOCATOR_KINDS)[num
 }
 
 /** Every channel name a locator may follow. A layout naming another is refused, not left empty. */
-const CONTEXT_NAMES: Readonly<Record<ContextName, true>> = { 'active-document': true, selection: true }
+const CONTEXT_NAMES: Readonly<Record<ContextName, true>> = { 'active-document': true, selection: true, 'active-block': true }
 
 /** The base name of a channel id ('active-document/left' is an 'active-document'), or null when it is not one. */
 export function contextNameOf(channel: string): ContextName | null {

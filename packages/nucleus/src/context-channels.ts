@@ -16,6 +16,8 @@ import type { SelectedObject } from './selection.js'
 export interface ContextValues {
   'active-document': Extract<ResourceLocator, { kind: 'document' }> | null
   selection: SelectedObject | null
+  /** Where the person is within the active document. Written on a pause. No locator names a block yet, so no leaf can follow it: it is read. */
+  'active-block': { readonly kind: 'block'; readonly graphId: string; readonly documentId: string; readonly blockId: string } | null
 }
 export type ContextName = keyof ContextValues
 /** A bare name is the shell's channel. A suffix names a second, independent one: 'active-document/left'. */

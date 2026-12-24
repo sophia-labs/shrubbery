@@ -188,6 +188,7 @@ describe('resourceForChannel', () => {
   it('gives null for nothing, for the wrong kind and for a thing no locator names', () => {
     expect(resourceForChannel('active-document', null)).toBeNull()
     expect(resourceForChannel('active-document', { kind: 'graph', graphId: 'g' })).toBeNull()
+    expect(resourceForChannel('active-block', { kind: 'block', graphId: 'g', documentId: 'd', blockId: 'b' })).toBeNull()
     expect(resourceForChannel('selection', { kind: 'comment', commentId: 'c' })).toBeNull()
     expect(resourceForChannel('selection', { kind: 'document', graphId: 'g', documentId: '' })).toBeNull()
   })
