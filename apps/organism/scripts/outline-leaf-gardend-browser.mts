@@ -261,7 +261,8 @@ const steps: [string, () => Promise<void>][] = [
 
     // The outline's own way asks for the caret, and its pulse ends too.
     equal(await go(page, { blockId: id, caret: true }), 'opened', 'the answer with the caret')
-    equal(await caretBlock(page), 'Walking the transect', 'the block the caret is in when it is asked for')
+    // The editor takes the keyboard in the next frame.
+    await comes(() => caretBlock(page), 'Walking the transect', 'the block the caret is in when it is asked for')
     await comes(() => pulsing(page), [id], 'the block that pulses')
     await comes(() => pulsing(page), [], 'that pulse is over', 3_000)
     await done(app)
@@ -302,19 +303,30 @@ const steps: [string, () => Promise<void>][] = [
     await done(app)
   }],
 
-  ['with Contested open over the document, going to a block of it closes Contested', async () => {
+  ['with Contested or Parked work over the document, going to a block of it closes them, drawn already or not', async () => {
     const app = await appWith()
     const { page } = app
+    const blockId = headingNamed('On the marsh').getAttribute('data-block-id')!
+    const heading = editor(page).locator('h1', { hasText: 'On the marsh' })
+    /** Open the place, and go to the block `after` it is drawn or in the same breath. */
+    const over = (place: string, after: boolean): Promise<[string, boolean]> => page.evaluate(async ([graphId, place, blockId, after]) => {
+      const { navigation } = (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): Promise<{ status: string }> } } }).__shrubberyShell
+      const editorShown = (): boolean => document.querySelector('sh-editor-host:not([aria-hidden="true"])') !== null
+      void navigation.open({ target: { kind: 'place', place, graphId } })
+      if (after) while (editorShown()) await new Promise(requestAnimationFrame)
+      const covered = !editorShown()
+      return [(await navigation.open({ target: { kind: 'document', graphId, documentId: 'guide' }, at: { blockId } })).status, covered]
+    }, [GRAPH, place, blockId, after] as const)
     await comes(() => headings(outline(page)), HEADINGS, 'the headings')
-    const contested = page.locator('[data-layout-node-id="workspace-center-contested-table"]')
-    await page.evaluate((graphId) => {
-      void (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): unknown } } }).__shrubberyShell.navigation.open({ target: { kind: 'place', place: 'contested', graphId } })
-    }, GRAPH)
-    await contested.waitFor()
-    equal((await channel(page, 'active-document'))?.documentId, 'guide', 'the document is still open beneath')
-    equal(await go(page, { blockId: headingNamed('On the marsh').getAttribute('data-block-id')! }), 'opened', 'the answer')
-    await contested.waitFor({ state: 'detached', timeout: 10_000 })
-    await comes(() => inView(editor(page).locator('h1', { hasText: 'On the marsh' })), true, 'the block is in view')
+    for (const place of ['contested', 'parked-work']) {
+      for (const after of [true, false]) {
+        equal(await over(place, after), ['opened', after], `the answer, and whether ${place} was drawn`)
+        // Long enough for a place that was left open to be drawn over the document.
+        await page.waitForTimeout(500)
+        await comes(() => heading.count(), 1, `the document is on screen again, ${place} drawn: ${after}`, 5_000)
+        await comes(() => inView(heading), true, `the block is in view, ${place} drawn: ${after}`)
+      }
+    }
     await done(app)
   }],
 
