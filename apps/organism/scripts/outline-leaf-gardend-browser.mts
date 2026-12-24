@@ -57,6 +57,11 @@ function reword(from: string, to: string): void {
   const text = headingNamed(from).get(0) as Y.XmlText
   ;(guide.doc as Y.Doc).transact(() => { text.delete(0, text.length); text.insert(0, to) })
 }
+// A second document with headings, so that a switch has two sets of them to confuse.
+await call('create_document', { documentId: 'kit', title: 'Kit list' })
+await call('write_document', { documentId: 'kit', format: 'xml', awaitDurable: true, content: `<heading level="1">Boots</heading>${'<paragraph>Waxed the night before.</paragraph>'.repeat(20)}<heading level="1">Rope</heading>${'<paragraph>Ten metres of it.</paragraph>'.repeat(20)}` })
+const idsOf = async (documentId: string): Promise<string[]> =>
+  [...(await call('read_document', { documentId, format: 'xml' })).matchAll(/data-block-id=\\?"([^"\\]+)/g)].map(([, id]) => id!)
 const board = /"documentId"\s*:\s*"([^"]+)"/.exec(await call('whiteboard_create', { title: 'Creek food web' }))![1]!
 
 const editor = (page: Page): Locator => page.locator('sh-editor-host:not([aria-hidden="true"]) .editor-mount [contenteditable]').first()
@@ -75,6 +80,27 @@ const caretBlock = (page: Page): Promise<string | null> => page.evaluate(() => {
   const { view } = (document.activeElement as unknown as { _editor: { view: { state: { selection: { $from: { parent: { textContent: string } } } } } } })._editor
   return view.state.selection.$from.parent.textContent
 })
+
+/** Ask the page to go to a block, as every caller but the outline does. */
+const go = (page: Page, at: { blockId: string; caret?: boolean }, documentId = 'guide'): Promise<string> => page.evaluate(async ([graphId, documentId, at]) => {
+  const { navigation } = (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): Promise<{ status: string }> } } }).__shrubberyShell
+  return (await navigation.open({ target: { kind: 'document', graphId, documentId }, at })).status
+}, [GRAPH, documentId, at] as const)
+const pulsing = (page: Page): Promise<(string | null)[]> => editor(page).locator('[data-wire-highlighted="true"]').evaluateAll((all) => all.map((block) => block.getAttribute('data-block-id')))
+const caretAt = (page: Page): Promise<number> => page.evaluate(() =>
+  (document.querySelector('sh-editor-host:not([aria-hidden="true"])') as unknown as { _editor: { state: { selection: { from: number } } } })._editor.state.selection.from)
+const inView = (block: Locator): Promise<boolean> => block.evaluate((element) => {
+  const { top, bottom } = element.getBoundingClientRect()
+  return bottom > top && top > 0 && bottom < innerHeight
+})
+/** The first section under one folded heading, or as it was. */
+function foldFirstSection(on: boolean): void {
+  const [from, to] = [blocks().indexOf(headingNamed('Before you go')), blocks().indexOf(headingNamed('On the marsh'))]
+  ;(guide.doc as Y.Doc).transact(() => {
+    for (const block of blocks().slice(from + 1, to)) block.setAttribute('indent', (on ? 1 : 0) as unknown as string)
+    headingNamed('Before you go').setAttribute('collapsed', on as unknown as string)
+  })
+}
 
 interface App {
   readonly page: Page
@@ -177,14 +203,9 @@ const steps: [string, () => Promise<void>][] = [
     reword('Tides and wind', 'Tides')
     await comes(() => headings(outline(page)), HEADINGS, 'with its own again')
     // Everything from the second heading to the next of the first level goes under the first, which is folded.
-    const [from, to] = [blocks().indexOf(headingNamed('Before you go')), blocks().indexOf(headingNamed('On the marsh'))]
-    const fold = (on: boolean): void => (guide.doc as Y.Doc).transact(() => {
-      for (const block of blocks().slice(from + 1, to)) block.setAttribute('indent', (on ? 1 : 0) as unknown as string)
-      headingNamed('Before you go').setAttribute('collapsed', on as unknown as string)
-    })
-    fold(true)
+    foldFirstSection(true)
     await comes(() => headings(outline(page)), ['Before you go', ...HEADINGS.slice(3)], 'with a section folded')
-    fold(false)
+    foldFirstSection(false)
     await comes(() => headings(outline(page)), HEADINGS, 'unfolded')
 
     await editor(page).locator('p').first().click()
@@ -214,6 +235,113 @@ const steps: [string, () => Promise<void>][] = [
     }), true, 'it is in view')
     equal((await channel(page, 'active-document'))?.documentId, 'guide', 'the open document')
     equal(await page.evaluate(() => document.querySelector('sh-editor-host')!.shadowRoot!.querySelector('.ProseMirror') === (window as unknown as { __editor: Element }).__editor), true, 'the same editor')
+    await done(app)
+  }],
+
+  ['anyone else who goes to a block of the open document scrolls to it and leaves the keyboard and the caret alone', async () => {
+    const app = await appWith()
+    const { page } = app
+    await comes(() => headings(outline(page)), HEADINGS, 'the headings')
+    await editor(page).locator('p').nth(1).click()
+    const caret = await caretAt(page)
+    await page.evaluate(() => {
+      const field = Object.assign(document.createElement('textarea'), { id: 'elsewhere' })
+      field.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9'
+      document.body.append(field)
+      field.focus()
+    })
+    const id = headingNamed('Walking the transect').getAttribute('data-block-id')!
+    equal(await go(page, { blockId: id }), 'opened', 'the answer')
+    await comes(() => pulsing(page), [id], 'the block that pulses')
+    await comes(() => inView(editor(page).locator('h2', { hasText: 'Walking the transect' })), true, 'it is in view')
+    await page.keyboard.type('still here')
+    equal(await page.locator('#elsewhere').inputValue(), 'still here', 'what was typed where the keyboard was')
+    equal(await caretAt(page), caret, 'the caret')
+    await comes(() => pulsing(page), [], 'the pulse is over', 3_000)
+
+    // The outline's own way asks for the caret, and its pulse ends too.
+    equal(await go(page, { blockId: id, caret: true }), 'opened', 'the answer with the caret')
+    equal(await caretBlock(page), 'Walking the transect', 'the block the caret is in when it is asked for')
+    await comes(() => pulsing(page), [id], 'the block that pulses')
+    await comes(() => pulsing(page), [], 'that pulse is over', 3_000)
+    await done(app)
+  }],
+
+  ['a block that is folded away is shown by the heading it is under, never with the caret', async () => {
+    const app = await appWith()
+    const { page } = app
+    await comes(() => headings(outline(page)), HEADINGS, 'the headings')
+    await editor(page).locator('h1', { hasText: 'Afterwards' }).click()
+    const caret = await caretBlock(page)
+    equal(caret, 'Afterwards', 'the block the caret is in')
+    const hidden = headingNamed('Tides').getAttribute('data-block-id')!
+    const above = headingNamed('Before you go').getAttribute('data-block-id')!
+    foldFirstSection(true)
+    await comes(() => headings(outline(page)), ['Before you go', ...HEADINGS.slice(3)], 'folded')
+    for (const asked of [false, true]) {
+      equal(await go(page, { blockId: hidden, caret: asked }), 'opened', `the answer, caret ${asked}`)
+      await comes(() => pulsing(page), [above], `the block that pulses, caret ${asked}`)
+      equal(await caretBlock(page), caret, `the block the caret is in, caret ${asked}`)
+      await comes(() => pulsing(page), [], 'the pulse is over', 3_000)
+    }
+    await comes(() => inView(editor(page).locator('h1', { hasText: 'Before you go' })), true, 'the heading is in view')
+    foldFirstSection(false)
+    await comes(() => headings(outline(page)), HEADINGS, 'unfolded')
+    await done(app)
+  }],
+
+  ['going to a block makes its document the inspector\'s subject again', async () => {
+    const app = await appWith()
+    const { page } = app
+    await leftTab(page, 'files').click()
+    await page.locator('mn-sidebar-panel [role="treeitem"][data-node-id="year"]').click({ button: 'right' })
+    await page.locator('mn-context-menu [data-menu-item-id="document.inspect"]').click()
+    await comes(async () => (await channel(page, 'selection'))?.documentId, 'year', 'what is inspected')
+    await go(page, { blockId: headingNamed('Tides').getAttribute('data-block-id')! })
+    await comes(() => channel(page, 'selection'), { kind: 'document', graphId: GRAPH, documentId: 'guide' }, 'what is inspected after')
+    await done(app)
+  }],
+
+  ['with Contested open over the document, going to a block of it closes Contested', async () => {
+    const app = await appWith()
+    const { page } = app
+    await comes(() => headings(outline(page)), HEADINGS, 'the headings')
+    const contested = page.locator('[data-layout-node-id="workspace-center-contested-table"]')
+    await page.evaluate((graphId) => {
+      void (window as unknown as { __shrubberyShell: { navigation: { open(request: unknown): unknown } } }).__shrubberyShell.navigation.open({ target: { kind: 'place', place: 'contested', graphId } })
+    }, GRAPH)
+    await contested.waitFor()
+    equal((await channel(page, 'active-document'))?.documentId, 'guide', 'the document is still open beneath')
+    equal(await go(page, { blockId: headingNamed('On the marsh').getAttribute('data-block-id')! }), 'opened', 'the answer')
+    await contested.waitFor({ state: 'detached', timeout: 10_000 })
+    await comes(() => inView(editor(page).locator('h1', { hasText: 'On the marsh' })), true, 'the block is in view')
+    await done(app)
+  }],
+
+  ['no value of the active block names a document that does not have it, however the documents are switched', async () => {
+    const app = await appWith()
+    const { page } = app
+    const known: Record<string, string[]> = { guide: await idsOf('guide'), kit: await idsOf('kit'), year: await idsOf('year') }
+    assert(known.guide!.length > 20 && known.kit!.length > 20, `the blocks could be read: ${JSON.stringify(known)}`)
+    await page.evaluate(() => {
+      const { context } = (window as unknown as { __shrubberyShell: { context: { get(name: string): unknown; subscribe(name: string, listener: () => void): unknown } } }).__shrubberyShell
+      const heard: unknown[] = []
+      Object.assign(window, { __heard: heard })
+      context.subscribe('active-block', () => heard.push(context.get('active-block')))
+    })
+    const current = async (documentId: string, text: string): Promise<void> => {
+      await editor(page).locator('h1', { hasText: text }).evaluate((element) => element.scrollIntoView({ block: 'start' }))
+      await comes(async () => (await channel(page, 'active-block'))?.documentId, documentId, `a current heading in ${documentId}`)
+    }
+    await current('guide', 'On the marsh')
+    for (const [documentId, text] of [['kit', 'Rope'], ['guide', 'On the marsh'], ['kit', 'Rope'], ['year', null], ['guide', 'Afterwards']] as const) {
+      await show(page, documentId)
+      await page.waitForTimeout(400)
+      if (text) await current(documentId, text)
+    }
+    const heard = await page.evaluate(() => (window as unknown as { __heard: ({ documentId: string; blockId: string } | null)[] }).__heard)
+    assert(heard.length >= 6, `the channel was heard: ${JSON.stringify(heard)}`)
+    equal(heard.filter((value) => value && !known[value.documentId]?.includes(value.blockId)), [], 'values that pair a document with a block it does not have')
     await done(app)
   }],
 
@@ -289,6 +417,15 @@ const steps: [string, () => Promise<void>][] = [
       await comes(() => commands(outline(app.page)), ['selectParent', 'selectAll', 'zoomIn', 'zoomOut'], 'the commands')
       await comes(() => headings(outline(app.page)), HEADINGS, 'the headings')
       await picture(app.page, 'outline-read-only')
+      // Nor is one run that is asked for past the buttons.
+      const before = blocks().map((block) => block.getAttribute('data-block-id'))
+      await editor(app.page).locator('h1', { hasText: 'On the marsh' }).click()
+      await outline(app.page).evaluate((panel) => {
+        for (const command of ['moveUp', 'collapseAll']) panel.dispatchEvent(new CustomEvent('mn-outline-command', { detail: { command }, bubbles: true, composed: true }))
+      })
+      await app.page.waitForTimeout(500)
+      equal(blocks().map((block) => block.getAttribute('data-block-id')), before, 'the order of the blocks')
+      equal(blocks().filter((block) => Boolean(block.getAttribute('collapsed'))).length, 0, 'folded blocks')
     } finally {
       entry.set('readOnly', false)
     }
@@ -318,9 +455,18 @@ const steps: [string, () => Promise<void>][] = [
     await comes(() => headings(panel), HEADINGS, 'the words put back')
     await panel.locator('[data-heading-id]').nth(3).click()
     equal(await page.evaluate(() => window.__leaf!.navigations.map(({ target, at }) => ({ target, at }))), [
-      { target: { kind: 'document', graphId: GRAPH, documentId: 'guide' }, at: { blockId: headingNamed('On the marsh').getAttribute('data-block-id') } },
+      { target: { kind: 'document', graphId: GRAPH, documentId: 'guide' }, at: { blockId: headingNamed('On the marsh').getAttribute('data-block-id'), caret: true } },
     ], 'what it asked the page to go to')
     equal(errors, [], 'errors')
+    await page.context().close()
+  }],
+
+  ['alone, for a document that is not there, it says so and makes none', async () => {
+    const { page } = await openScene(browser, server.origin, scene('outline-unknown-document'))
+    await page.locator('mn-document-outline').getByText('This graph has no such document.').waitFor()
+    equal(await page.locator('mn-document-outline').getAttribute('aria-busy'), 'false', 'whether it is still loading')
+    await picture(page, 'outline-unknown-document')
+    assert(!(await call('list_documents', {})).includes('estuary'), 'looking for a document made one')
     await page.context().close()
   }],
 

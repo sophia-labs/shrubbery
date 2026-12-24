@@ -71,6 +71,7 @@ import {
   createLiveCollabEditor,
   editorSemanticStyles,
   liveHeadingOutline,
+  liveRevealTarget,
   liveZoomSnapshot,
   type EditorKernelOptions,
   type LiveCitationAttrs,
@@ -334,6 +335,12 @@ export interface LiveEditorHandle {
   getOrderedBlockElements(): HTMLElement[]
   /** Focus the editor selection on a stable block id (graph → editor sync). */
   focusBlock(blockId: string): boolean
+  /**
+   * Show a block as an arrival does: scroll to it and pulse. The keyboard and the caret stay where they are, unless
+   * `caret` asks for them there. For a block that is folded away, the nearest one above it that can be seen, and never
+   * the caret. False when there is nothing to show: no such block, or the editor is zoomed into another part.
+   */
+  revealBlock(blockId: string, options?: { readonly caret?: boolean }): boolean
   /** The document's headings in order, for table-of-contents style navigation. */
   getHeadings(): LiveHeadingOutlineEntry[]
   /** The topmost-in-view heading's block id, or null (no headings / not scrolled to one yet). */
@@ -342,6 +349,9 @@ export interface LiveEditorHandle {
   runOutlinerCommand(command: LiveOutlinerCommand): void
   destroy(): void
 }
+
+/** How long the block that someone arrived at is highlighted. */
+const ARRIVAL_PULSE_MS = 950
 
 /** Re-exported so consumers can name what `getJSON()` returns without importing the collab plane. */
 export type { LiveDocumentJSON }
@@ -3755,6 +3765,13 @@ export class ShEditorHost extends LitElement {
       getBlockElement: (blockId: string): HTMLElement | null => this._blockElement(blockId),
       getOrderedBlockElements: (): HTMLElement[] => this._orderedBlockElements(),
       focusBlock: (blockId: string): boolean => this._focusEditorBlock(blockId),
+      revealBlock: (blockId: string, options?: { readonly caret?: boolean }): boolean => {
+        const shown = liveRevealTarget(editor as never, new Set(this._blockIdCandidates(blockId)))
+        if (!shown) return false
+        if (options?.caret && shown.itself) return this._focusEditorBlock(shown.blockId)
+        this._focusBlockWithRetry(shown.blockId)
+        return true
+      },
       getHeadings: (): LiveHeadingOutlineEntry[] => liveHeadingOutline(editor as never),
       getCurrentHeadingId: (): string | null => this._currentHeadingId,
       runOutlinerCommand: (command: LiveOutlinerCommand): void => this._runOutlinerCommand(command),
@@ -4018,7 +4035,7 @@ export class ShEditorHost extends LitElement {
     editor.commands.focus()
     this._blockElement(blockId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     // An arrival: the caller navigated us here, so it gets the pulse.
-    this._setWireHighlight(blockId, 'arrival')
+    this._pulseBlock(blockId)
     return true
   }
 
@@ -4818,10 +4835,20 @@ export class ShEditorHost extends LitElement {
     const blockId = request?.blockId?.trim()
     if (!request || !blockId || this._lastFocusRequestToken === request.token) return
     this._lastFocusRequestToken = request.token
-    this._focusBlockWithRetry(blockId, request.durationMs ?? 950)
+    this._focusBlockWithRetry(blockId, request.durationMs)
   }
 
-  private _focusBlockWithRetry(blockId: string, durationMs: number): void {
+  /** Highlight a block as an arrival, for a moment. */
+  private _pulseBlock(blockId: string, durationMs = ARRIVAL_PULSE_MS): void {
+    this._setWireHighlight(blockId, 'arrival')
+    if (this._blockFocusHighlightTimer) clearTimeout(this._blockFocusHighlightTimer)
+    this._blockFocusHighlightTimer = setTimeout(() => {
+      if (this._highlightedWireBlockId === blockId) this._setWireHighlight(null)
+      this._blockFocusHighlightTimer = null
+    }, Math.max(200, durationMs))
+  }
+
+  private _focusBlockWithRetry(blockId: string, durationMs = ARRIVAL_PULSE_MS): void {
     const token = ++this._blockFocusRetryToken
     const maxAttempts = 14
     const retryDelayMs = 120
@@ -4830,13 +4857,7 @@ export class ShEditorHost extends LitElement {
       const blockEl = this._findBlockElement(blockId)
       if (blockEl) {
         blockEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        const focusedId = blockEl.getAttribute('data-block-id') ?? blockId
-        this._setWireHighlight(focusedId, 'arrival')
-        if (this._blockFocusHighlightTimer) clearTimeout(this._blockFocusHighlightTimer)
-        this._blockFocusHighlightTimer = setTimeout(() => {
-          if (this._highlightedWireBlockId === focusedId) this._setWireHighlight(null)
-          this._blockFocusHighlightTimer = null
-        }, Math.max(200, durationMs))
+        this._pulseBlock(blockEl.getAttribute('data-block-id') ?? blockId, durationMs)
         return
       }
       if (attempt < maxAttempts) {
@@ -4903,6 +4924,11 @@ export class ShEditorHost extends LitElement {
    */
   get liveEditor(): LiveEditorHandle | null {
     return this._editorHandle
+  }
+
+  /** The live editor, when it is of this provider's document. While another is opening, the last one may still be here. */
+  liveEditorOf(provider: ProviderHandle): LiveEditorHandle | null {
+    return this._editorProvider === provider ? this._editorHandle : null
   }
 
   /** Focus the pane's live ProseMirror view without exposing the raw editor. */

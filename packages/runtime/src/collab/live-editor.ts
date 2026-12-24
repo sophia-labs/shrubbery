@@ -50,7 +50,11 @@ import { acquireRoomHistory, createViewUndoAdapter } from './room-history.js'
 import {
   blockIndexById,
   getAncestorsByBlockId,
+  blockIdOf,
+  blockIndexAtPos,
+  findParentIndex,
   getHeadingOutline,
+  getHiddenIndexSet,
   getOutlinerBlocks,
   getZoomedBlockId,
   kernelCoreExtensionOptions,
@@ -253,6 +257,34 @@ export function liveHeadingOutline(editor: Pick<Editor, 'state'>): LiveHeadingOu
   if (!zoomBlockId) return getHeadingOutline(editor.state.doc)
   const zoomRootIndex = blockIndexById(getOutlinerBlocks(editor.state.doc), zoomBlockId)
   return getHeadingOutline(editor.state.doc, zoomRootIndex === -1 ? undefined : zoomRootIndex)
+}
+
+/**
+ * The block to show for one of `ids`: itself, or the nearest block above it that can be seen when it is folded away.
+ * Null when the document does not have it, or when the editor is zoomed into another part.
+ */
+export function liveRevealTarget(
+  editor: Pick<Editor, 'state'>,
+  ids: ReadonlySet<string>,
+): { readonly blockId: string; readonly itself: boolean } | null {
+  let found: { readonly pos: number; readonly blockId: string } | null = null
+  editor.state.doc.descendants((node, pos) => {
+    const id: unknown = node.attrs['data-block-id']
+    if (found === null && typeof id === 'string' && ids.has(id)) found = { pos, blockId: id }
+    return found === null
+  })
+  if (found === null) return null
+  const { pos, blockId } = found as { readonly pos: number; readonly blockId: string }
+  const blocks = getOutlinerBlocks(editor.state.doc)
+  const zoomedInto = getZoomedBlockId(editor.state)
+  const zoomRoot = zoomedInto ? blockIndexById(blocks, zoomedInto) : -1
+  const hidden = getHiddenIndexSet(blocks, zoomRoot === -1 ? undefined : zoomRoot)
+  let index = blockIndexAtPos(blocks, pos)
+  // A block the outliner does not know, such as code, is hidden by neither.
+  if (!hidden.has(index)) return { blockId, itself: true }
+  while (index !== -1 && hidden.has(index)) index = findParentIndex(blocks, index)
+  const above = index === -1 ? null : blockIdOf(blocks[index].node)
+  return above ? { blockId: above, itself: false } : null
 }
 
 /** The Y.XmlFragment field name Collaboration binds to (matches garden). */

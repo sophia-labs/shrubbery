@@ -1372,7 +1372,7 @@ function publishActiveDocument(): void {
 /** `active-block` is the heading that the active editor has scrolled to: what the outline has always marked. */
 function publishActiveBlock(): void {
   const documentId = shellServices.context.get('active-document')?.documentId ?? null
-  const blockId = documentId !== null && editorClaim?.documentId === documentId ? currentLiveEditor()?.getCurrentHeadingId() ?? null : null
+  const blockId = documentId === null ? null : liveEditorOfDocument(currentGraphId, documentId)?.getCurrentHeadingId() ?? null
   shellServices.context.set('active-block', documentId === null || blockId === null ? null : { kind: 'block', graphId: currentGraphId, documentId, blockId })
 }
 
@@ -4858,7 +4858,13 @@ const outlinePageListeners = new Set<() => void>()
 
 /** Which editor is active, what it is zoomed into, or whether its document may be changed can be another now. */
 function tellOutlinePage(): void {
-  for (const listener of [...outlinePageListeners]) listener()
+  for (const listener of [...outlinePageListeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[outline] a listener of the page threw', error)
+    }
+  }
 }
 
 /** What the Outline leaf reads through. One object for each contract, like the ones above. */
@@ -4869,6 +4875,7 @@ function docOutlineLeafServices(contract: CellContractOfStore): DocOutlineResour
       services: {
         outlines: createDocumentOutlines({
           pool: leafRooms(contract),
+          graphIndexes,
           hasText: (_graphId, documentId) => openBoardForPanels()?.documentId !== documentId,
         }),
         page: {
@@ -4877,7 +4884,7 @@ function docOutlineLeafServices(contract: CellContractOfStore): DocOutlineResour
             return entry?.kind === 'document' && !entry.textReadOnly && !documentIsClosedToPerson(graphId, documentId)
           },
           editor(graphId, documentId) {
-            const live = editorClaim?.graphId === graphId && editorClaim.documentId === documentId ? currentLiveEditor() : null
+            const live = liveEditorOfDocument(graphId, documentId)
             return live && { zoomedInto: live.getZoomSnapshot().blockId }
           },
           run: (command) => currentLiveEditor()?.runOutlinerCommand(command),
@@ -8359,6 +8366,13 @@ function applyZoomBlockIdToLiveHost(blockId: string | null): void {
 
 function currentLiveEditor(): ShEditorHost['liveEditor'] {
   return activeEditorHostElement()?.liveEditor ?? null
+}
+
+/** The active editor, when it shows this document. For a moment after a switch it still shows the last one. */
+function liveEditorOfDocument(graphId: string, documentId: string): ShEditorHost['liveEditor'] {
+  return editorClaim?.graphId === graphId && editorClaim.documentId === documentId
+    ? activeEditorHostElement()?.liveEditorOf(editorClaim.provider) ?? null
+    : null
 }
 
 // ── Pane-header mini table of contents ───────────────────────────────────────
@@ -12397,13 +12411,15 @@ function centerPaneTargetOf(placement: NavigationRequest['placement']): CenterPa
 
 /**
  * The document is already in the active editor: go to the block there, and open nothing again. False when it is not, when
- * Contested or Parked work is drawn over it, which opening it closes, or when it has no such block.
+ * Contested or Parked work is drawn over it, which opening it closes, or when the editor has nothing to show for it.
  */
-function revealInOpenDocument(graphId: string, documentId: string, blockId: string): boolean {
-  return graphId === currentGraphId && documentId === openDocId
-    && !currentContestedSurface && !currentParkedWorkRoute
-    && editorClaim?.graphId === graphId && editorClaim.documentId === documentId
-    && currentLiveEditor()?.focusBlock(blockId) === true
+function revealInOpenDocument(graphId: string, documentId: string, blockId: string, caret: boolean): boolean {
+  if (graphId !== currentGraphId || documentId !== openDocId || currentContestedSurface || currentParkedWorkRoute) return false
+  if (!liveEditorOfDocument(graphId, documentId)?.revealBlock(blockId, { caret })) return false
+  // As opening it does: the document is the inspector's subject again.
+  setInspectorSelection(activeDocumentSelection(graphId, documentId))
+  rerenderCurrentSource()
+  return true
 }
 
 async function navigateToDocument({ target, at, placement, view }: Navigation<'document'>): Promise<NavigationOutcome> {
@@ -12419,7 +12435,7 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
     else return navigationRefused('unsupported')
     return navigationOpened()
   }
-  if (at?.blockId && !placement && revealInOpenDocument(target.graphId, documentId, at.blockId)) {
+  if (at?.blockId && !placement && revealInOpenDocument(target.graphId, documentId, at.blockId, at.caret === true)) {
     return navigationOpened(centerPanesController.state.activePaneId)
   }
   await arrive(() => openDocumentFromShell(

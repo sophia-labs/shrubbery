@@ -3,7 +3,7 @@
  * the self-host build, served by gardend at its own origin, opened with the key.
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism test:leaf-built     (SHRUBBERY_BROWSER_ENGINE=webkit)
  */
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +11,7 @@ import { chromium, webkit } from 'playwright'
 import { build } from 'vite'
 import { LoopbackMcpClient, mcpText } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend } from '../src/cell/spawn-gardend.js'
-import { GRAPH, LEAF_SCENES, seedMarshHistory } from './leaf-scenes.mjs'
+import { GRAPH, LEAF_SCENES, seedMarshGuide, seedMarshHistory } from './leaf-scenes.mjs'
 import { openScene, pageText } from './leaf-server.mjs'
 
 function assert(value: unknown, message: string): asserts value {
@@ -67,6 +67,26 @@ try {
   assert(await stranger.page.locator('#message a[href="/"]').count() === 1, await pageText(stranger.page))
   await stranger.page.context().close()
   console.log('ok   with no key it says where to sign in')
+
+  // A public Sophia, read by someone who brings no key: gardend serves the app and admits them to look.
+  const publicConfig = join(ui, 'public-config.json')
+  writeFileSync(publicConfig, JSON.stringify({ graphs: [GRAPH], rateLimit: { perMinute: 60_000, burst: 10_000 } }))
+  const open = await spawnGardend({ bin: resolveGardendBin(), readyTimeoutMs: 45_000, env: { GARDEN_UI_DIR: ui, GARDEN_PUBLIC_CONFIG: publicConfig } })
+  closers.push(() => open.kill())
+  const owner = new LoopbackMcpClient({ mcpUrl: open.mcpUrl, healthUrl: `${open.apiUrl}/health`, token: open.token, origin: 'http://127.0.0.1' })
+  await seedMarshHistory({ cell: open, mcp: owner })
+  await seedMarshGuide({ cell: open, mcp: owner })
+  const visit = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  await visit.goto(`${open.apiUrl}/g/${GRAPH}`)
+  await visit.locator('body[data-self-host-visitor="anonymous"][data-organism-mode="local-cell"]').waitFor({ timeout: 60_000 })
+  await visit.locator('mn-sidebar-panel [role="treeitem"][data-node-id="guide"]').click()
+  await visit.locator('sh-pane-tabs[data-pane="left"] [data-tab="outline"]').click()
+  await visit.locator('mn-document-outline [data-heading-id]').nth(5).waitFor({ timeout: 30_000 })
+  await visit.locator('mn-document-outline [data-outline-command="zoomIn"]').waitFor()
+  const offered = await visit.locator('mn-document-outline [data-outline-command]').evaluateAll((all) => all.map((button) => button.getAttribute('data-outline-command')))
+  assert(offered.join() === 'selectParent,selectAll,zoomIn,zoomOut', `a visitor is offered: ${offered.join()}`)
+  await visit.context().close()
+  console.log('ok   a visitor to a public Sophia reads the outline, and is offered nothing that writes')
 } catch (error) {
   failed = true
   console.log(`FAIL ${(error as Error).stack}`)
