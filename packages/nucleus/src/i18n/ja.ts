@@ -166,6 +166,7 @@ export const ja = {
   'Open Zotero, spreadsheet or RDF files. No workspace slot needed.': 'Zotero、表計算、RDF のファイルを開けます。ワークスペース枠は使いません。',
   'Try a study': '例を開いて調べる',
   'Hamlet': 'ハムレット',
+  '{count} headings': { other: '{count}件の見出し' },
   '{count} versions': { other: '{count}件のバージョン' },
   '{shown} of {count} versions': '{count}件中{shown}件のバージョン',
   '“The point” or “the question”?': '「the point」か「the question」か？',

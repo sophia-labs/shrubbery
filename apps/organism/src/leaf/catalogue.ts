@@ -80,4 +80,22 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
       }
     },
   },
+  'doc.outline': {
+    title: 'Outline',
+    about: 'The headings of a document, in order.',
+    example: 'document',
+    async load() {
+      const [face, outlines, rooms] = await Promise.all([
+        import('@shrubbery/runtime/layout/faces/doc-outline-face'),
+        import('@shrubbery/runtime/editor-services/document-outline'),
+        import('@shrubbery/runtime/collab/editor-room-pool'),
+      ])
+      return {
+        registration: face.createDocOutlineFace({ loadPanel: () => import('@shrubbery/components/document-outline') }),
+        adapters: ({ crdt }) => [face.createDocOutlineResourceAdapter({
+          outlines: outlines.createDocumentOutlines({ pool: new rooms.EditorRoomPool(crdt) }),
+        }) as ResourceAdapter],
+      }
+    },
+  },
 }
