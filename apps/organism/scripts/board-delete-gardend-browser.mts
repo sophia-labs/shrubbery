@@ -50,7 +50,13 @@ try {
   await page.locator('sh-whiteboard').first().waitFor({ state: 'detached', timeout: 20_000 })
   await page.waitForFunction(() => !new URL(location.href).searchParams.has('wb'), undefined, { timeout: 10_000 })
   await page.locator('mn-sidebar-panel').getByText('Food web').first().waitFor({ state: 'detached', timeout: 20_000 })
-  assert(!(await workspace()).includes(boardId), 'the engine no longer lists the board')
+  // The page takes the deletion into its local copy, draws it, and sends it to the engine after that. So the row
+  // can be gone a moment before the engine has been told.
+  const told = Date.now() + 10_000
+  while ((await workspace()).includes(boardId)) {
+    assert(Date.now() < told, 'the engine no longer lists the board')
+    await page.waitForTimeout(20)
+  }
   // Closing a board sends what it still held to its room. That must not bring a deleted board back.
   await page.waitForTimeout(4_000)
   assert(!(await workspace()).includes(boardId), 'the engine still does not list the board, four seconds on')
