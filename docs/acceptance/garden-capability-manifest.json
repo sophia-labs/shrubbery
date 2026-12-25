@@ -1227,7 +1227,7 @@
       "domain": "graph",
       "title": "Selection inspector, relations and context-sensitive actions",
       "oracle": {"paths": ["frontend/src/components/inspector-panel.ts", "frontend/src/lib/inspector-projection.ts"], "signals": ["selected object", "Relations", "Actions"]},
-      "target": {"paths": ["packages/components/src/mn-inspector.ts", "packages/components/src/mn-relations.ts", "apps/organism/src/cell/inspector-projection.ts"], "surfaces": ["Inspector panel"], "support": "required"},
+      "target": {"paths": ["packages/components/src/mn-inspector.ts", "packages/components/src/mn-relations.ts", "packages/runtime/src/layout/faces/inspector-projection.ts", "packages/runtime/src/layout/faces/inspector-face.ts"], "surfaces": ["Inspector panel"], "support": "required"},
       "contracts": ["MCP:sparql_query object relations", "nucleus:command registry selection gates"],
       "tier": "T2-local-cell",
       "modes": ["local-cell"],
