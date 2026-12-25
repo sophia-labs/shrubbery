@@ -2,15 +2,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { installCommand, resolveConfig } from '../src/config.ts'
-import { BROCHURES } from '../src/content.ts'
-import { bodyHtml, escapeHtml } from '../src/page.ts'
+import { BROCHURES, DESKTOP_VERSION, HERO, PAGES } from '../src/content.ts'
+import { MOVED, SECTIONS } from '../src/front.ts'
+import { bodyHtml as render, escapeHtml, headHtml } from '../src/page.ts'
+import { SOURCE_URLS } from '../src/sources.ts'
 import { APP_DIR, SCRIPT_FILE, checkInstallScript, readPin, sha256 } from '../scripts/install-script.ts'
 
+/** Most of what follows is about the software, which is on /tools/. */
+const bodyHtml = (config: Parameters<typeof render>[0], script: Parameters<typeof render>[1]) => render(config, script, 'tools')
 const rawConfig = JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8'))
 
 it('keeps the public page intact on HTML navigations without changing asset caching', () => {
   const rules = readFileSync(join(APP_DIR, 'public', '_headers'), 'utf8').trim().split(/\n\n+/)
-  for (const path of ['/', '/index.html']) {
+  for (const path of ['/', '/index.html', '/tools/', '/tools/index.html']) {
     const block = rules.find(rule => rule.startsWith(path + '\n'))
     expect(block).toContain('Cache-Control: public, max-age=0, must-revalidate, no-transform')
   }
@@ -42,13 +46,20 @@ describe('the config', () => {
     expect(installCommand(config)).toBe('curl -fsSL https://example.org/i.sh | sh')
   })
 
-  it('leaves the license line off by default', () => {
+  it('names the licenses the repositories carry, in the colophon and not in the footer', () => {
     const config = resolveConfig(rawConfig)
     expect(config.licenseLine).toBeNull()
-    const html = bodyHtml(config, checkInstallScript())
-    expect(html).not.toMatch(/licen[cs]e/i)
-    expect(html).not.toContain('PolyForm')
-    expect(html).not.toMatch(/\bMIT\b/)
+    const front = render(config, checkInstallScript())
+    expect(readFileSync(join(APP_DIR, '../../LICENSE'), 'utf8')).toContain('# PolyForm Noncommercial License 1.0.0')
+    expect(readFileSync(join(APP_DIR, '../../NOTICE.md'), 'utf8')).toContain('Copyright Veronica Chambers')
+    expect(front).toContain(`<a href="${config.links.license}">PolyForm Noncommercial 1.0.0</a>`)
+    expect(front).toContain('Copyright Veronica Chambers')
+    expect(front).not.toContain('class="license"')
+  })
+
+  it('prints a contact only when one is configured', () => {
+    expect(render(resolveConfig(rawConfig), checkInstallScript())).not.toContain('mailto:')
+    expect(render(resolveConfig(rawConfig, { SITE_CONTACT_EMAIL: 'desk@example.org' }), checkInstallScript())).toContain('mailto:desk@example.org')
   })
 
   it('prints a license line only when one is configured', () => {
@@ -72,44 +83,122 @@ describe('the page without script', () => {
     expect(html).toContain('href="/install.sh"')
   })
 
-  it('separates the no-account examples, shared workspaces and local tools', () => {
-    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'nietzsche', 'letters', 'mentions', 'garden'] as const) {
-      expect(html).toContain(`href="${escapeHtml(config.links[target]!)}"`)
-    }
-    expect(html).toContain('No account needed')
-    expect(html).toContain('Account required')
-    expect(html).toContain('local release is separate')
-    expect(html).toContain('Keep the evidence.')
-    expect(html).toContain('Which date does the catalogue use?')
-    expect(new URL(config.links.claims!).searchParams.get('example')).toBe('claims')
-    expect(html).toContain('href="/Sophia-reader.zip"')
-    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'nietzsche', 'letters', 'mentions'] as const) {
-      const href = new URL(config.links[target]!)
-      expect(href.origin).toBe(config.origin)
-      expect(href.pathname).toBe('/try/')
-    }
-    expect(new URL(config.links.nietzsche!).searchParams.get('example')).toBe('nietzsche')
-    expect(html).toContain('Share a copy')
-    expect(html).toContain('Save to Garden')
-    expect(html).toContain('In this tab')
-    expect(html).toContain('on a private device')
-    expect(html).not.toMatch(/pricing|uptime|free trial/i)
-    expect(html.indexOf('No account needed')).toBeLessThan(html.indexOf('id="install"'))
+  it('has its commands on the tools page and none on the front page', () => {
+    const front = render(config, script)
+    expect(front).not.toContain('mn-code-block')
+    expect(front).not.toContain(escapeHtml(installCommand(config)))
+  })
+})
+
+describe('the front page', () => {
+  const config = resolveConfig(rawConfig)
+  const script = checkInstallScript()
+  const html = render(config, script)
+  const words = html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+
+  it('opens with the approved headline, the two ways in and the state of the download', () => {
+    const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('</section>'))
+    expect(hero).toContain('>Footnotes <em>you can query.</em></h1>')
+    expect(hero).toContain(escapeHtml(HERO.lede))
+    expect(hero).toContain(`<a href="${config.links.reader}" class="primary">Try it in this tab`)
+    expect(hero).toContain(`<a href="${config.links.desktop}" class="secondary">Download the desktop app</a>`)
+    expect(hero).toContain('not yet signed')
+    expect(hero).toContain('<a href="#offline">Work offline</a>')
+    expect(config.links.desktop!.endsWith('app-v' + DESKTOP_VERSION)).toBe(true)
   })
 
-  it('uses the same printed readings and dates as the live investigations', async () => {
+  it('numbers its sections and lists the same headings in the contents', () => {
+    const contents = html.slice(html.indexOf('aria-label="Contents"'), html.indexOf('</nav>', html.indexOf('aria-label="Contents"')))
+    for (const [i, [id, title]] of SECTIONS.entries()) {
+      expect(html).toContain(`<h2 id="${id}-title">${title}</h2>`)
+      expect(contents).toContain(`<a href="#${id}"><span class="number">§ ${i + 1}</span> <span>${title}</span></a>`)
+    }
+  })
+
+  it('links every example in the reader, the offline copy and Garden', () => {
+    for (const target of ['reader', 'hamlet', 'odyssey', 'passages', 'darwin', 'claims', 'nietzsche', 'letters', 'mentions'] as const) {
+      expect(html).toContain(`href="${escapeHtml(config.links[target]!)}"`)
+      const href = new URL(config.links[target]!)
+      expect(href.origin + href.pathname).toBe(config.origin + '/try/')
+    }
+    expect(html).toContain(`href="${config.links.garden}"`)
+    expect(html).toContain('href="/Sophia-reader.zip"')
+    expect(html).not.toContain('href="null"')
+    const isolated = render({ ...config, links: Object.fromEntries(Object.keys(config.links).map((key) => [key, null])) as unknown as typeof config.links }, script)
+    expect(isolated).not.toContain('garden.sophia-labs.com')
+    expect(isolated).not.toContain('href="null"')
+  })
+
+  it('prints the readings, dates and paths of the reader’s own records', async () => {
     const { quartos } = await import('../../organism/src/explorer/quartos.ts')
     const { sources } = await import('../../organism/src/explorer/darwin-sources.ts')
-    const words = html.replace(/<[^>]*>/g, '')
-    for (const record of quartos) expect(words).toContain(escapeHtml(record.text))
+    const { titleStudy } = await import('../../organism/src/explorer/title-study.ts')
+    const { odyssey } = await import('../../organism/src/explorer/odyssey.ts')
+    for (const record of quartos) {
+      expect(words).toContain(escapeHtml(record.text))
+      expect(words).toContain(record.locator)
+    }
     for (const entry of sources.slice(0, 2)) expect(words).toContain(entry.date)
+    expect(sources[2].citation).toContain('5 September [1857]')
+    expect(words).toContain('5 September [1857]')
+    // "three shortest paths ... one by way of Hooker, two by way of Lyell"; with mentions, one, through letter 2299.
     expect(html).toContain('3 paths through the correspondence')
-    expect(html).toContain('via Joseph Dalton Hooker')
+    expect(html.match(/via Joseph Dalton Hooker/g)).toHaveLength(1)
+    expect(html.match(/via Charles Lyell/g)).toHaveLength(2)
     expect(html).toContain('Letter 2299 mentions Charles Darwin')
-    expect(html).not.toContain('href="null"')
-    const isolated = bodyHtml({ ...config, links: { ...config.links, garden: null, reader: null, hamlet: null, odyssey: null, passages: null, darwin: null, claims: null, nietzsche: null, letters: null, mentions: null } }, script)
-    expect(isolated).not.toContain('garden.sophia-labs.com')
-    expect(isolated).toContain('install-command')
+    // The cover and the inner heading have the words; the title page between them does not.
+    const titles = titleStudy().terms.map(([, text]) => text).filter((text) => text.startsWith('Die Geburt'))
+    expect(titles).toEqual(['Die Geburt der Tragödie aus dem Geiste der Musik', 'Die Geburt der Tragödie. Oder: Griechenthum und Pessimismus'])
+    const years = (JSON.parse(odyssey) as { publisher: string, issued: { 'date-parts': number[][] } }[]).map((book) => `${book.publisher}, ${book.issued['date-parts'][0][0]}`)
+    for (const edition of years) expect(words).toContain(edition)
+    for (const url of SOURCE_URLS) expect(html).toContain(`href="${escapeHtml(url)}"`)
+  })
+
+  it('states the limits the reader enforces', async () => {
+    const { limit } = await import('../../organism/src/explorer/collection.ts')
+    const source = (name: string) => readFileSync(join(APP_DIR, '../organism/src/explorer', name), 'utf8')
+    expect(limit).toBe(120000)
+    expect(source('inputs.ts')).toContain('file.size > 16000000')
+    expect(source('inputs.ts')).toContain("Choose one or two files.")
+    expect(source('collection.ts')).toContain('data.length > 40000')
+    expect(source('collection.ts')).toContain('text.length > 32000')
+    expect(source('variants.ts')).toContain('left.length > 1600')
+    expect(source('view.js')).toContain('Query stopped after 16 seconds')
+    for (const stated of ['16 MB each', '120,000 in total', '40,000 records', '32,000 characters', '1,600 words', 'after 16 seconds']) expect(words).toContain(stated)
+  })
+
+  it('keeps the admission about the engine in its plain words, on both pages', () => {
+    for (const page of [html, render(config, script, 'tools')]) {
+      expect(page).toContain('can overwrite an existing document when it retries a failed creation')
+      expect(page).toContain(`href="${config.links.repair}"`)
+    }
+  })
+
+  it('still resolves every anchor it had before the tools moved', () => {
+    const tools = render(config, script, 'tools')
+    const before = ['main', 'cases', 'collections', 'offline', 'install', 'next', 'components', 'services', ...BROCHURES.map(({ id }) => id)]
+    for (const id of before) expect(html.split(`id="${id}"`), id).toHaveLength(2)
+    for (const id of MOVED) {
+      expect(html, id).toContain(`href="/tools/#${id}"`)
+      expect(tools.split(`id="${id}"`), id).toHaveLength(2)
+    }
+  })
+
+  it('gives each page its own title, description and canonical address', () => {
+    for (const page of ['front', 'tools'] as const) {
+      const head = headHtml(config, page)
+      expect(head).toContain(`<title>${PAGES[page].title}</title>`)
+      expect(head).toContain(`rel="canonical" href="${config.origin}${PAGES[page].path}"`)
+    }
+  })
+
+  it('has no empty or repeated id and no broken fragment on either page', () => {
+    for (const page of ['front', 'tools'] as const) {
+      const body = render(config, script, page)
+      const ids = [...body.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1])
+      expect(new Set(ids).size).toBe(ids.length)
+      for (const m of body.matchAll(/href="#([^"]+)"/g)) expect(ids).toContain(m[1])
+    }
   })
 })
 
@@ -130,7 +219,6 @@ describe('the brochures', () => {
 
   it('offers the desktop app as a download, unsigned and said so', () => {
     const html = bodyHtml(resolveConfig(rawConfig), script)
-    expect(html).toContain('Sophia, the desktop app')
     expect(html).toContain(`href="${rawConfig.links.desktop}"`)
     expect(html).toContain('Download Sophia 0.1.0')
     expect(html).toContain('unsigned')
@@ -162,10 +250,6 @@ describe('the brochures', () => {
     expect(html.match(/class="badge"/g)?.length).toBe(BROCHURES.filter((x) => x.group === 'service').length)
   })
 
-  it('links each brochure to a configured link, and every anchor in the nav exists', () => {
-    const html = bodyHtml(resolveConfig(rawConfig), script)
-    for (const m of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${m[1]}"`)
-  })
 })
 
 describe('Grapevine', () => {
@@ -206,6 +290,6 @@ describe('Grapevine, what you bring', () => {
     const none = bodyHtml(resolveConfig(rawConfig), script)
     expect(none).not.toContain('class="needs"')
     const some = bodyHtml(resolveConfig({ ...rawConfig, requirements: { grapevine: 'A requirements line.' } }), script)
-    expect(some).toContain('<p class="needs"><span class="state-label">Needs</span> A requirements line.</p>')
+    expect(some).toContain('<dt>Needs</dt><dd class="needs">A requirements line.</dd>')
   })
 })

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { APP_DIR, checkInstallScript } from '../scripts/install-script.ts'
 import { resolveConfig } from '../src/config.ts'
 import { bodyHtml, headHtml } from '../src/page.ts'
+import { NIGHT_PLATES, PLATES, plate } from '../src/plates.ts'
 
 const repo = resolve(APP_DIR, '../..')
 const read = (rel: string) => readFileSync(join(repo, rel))
@@ -34,32 +35,36 @@ describe('The engraved edition', () => {
 
   it('reserves the exact dimensions of each plate without script and prioritizes only the frontispiece', () => {
     const images = body.match(/<img\b[^>]+src="\/plates\/[^"]+\.webp"[^>]*>/g) ?? []
-    const names = Object.entries(register)
-      .filter(([, entry]) => Object.keys(entry.files).some(file => file.startsWith(`${site}/plates/`)))
-      .map(([name]) => name)
-    expect(names).toContain('keeper')
-    expect(images).toHaveLength(names.length)
-    for (const name of names) {
-      const tag = images.find(image => image.includes(`src="/plates/${name}.webp"`))
+    expect(images).toHaveLength(PLATES.length + NIGHT_PLATES.length)
+    for (const tag of images) {
+      const name = /src="\/plates\/([^"]+)\.webp"/.exec(tag)![1]
       const [w, h] = register[name].sheet
       expect(tag, name).toContain(`width="${w}" height="${h}"`)
       expect(tag).toContain('alt=""')
-      if (name === 'keeper') {
-        expect(tag).toContain('fetchpriority="high"')
-        expect(tag).not.toContain('loading="lazy"')
-      } else {
-        expect(tag).toContain('loading="lazy"')
-        expect(tag).not.toContain('fetchpriority="high"')
-      }
+      expect(tag.includes('fetchpriority="high"'), name).toBe(name === 'keeper')
+      expect(tag.includes('loading="lazy"'), name).toBe(name !== 'keeper')
     }
+    expect(bodyHtml(config, checkInstallScript(), 'tools')).not.toContain('/plates/')
   })
 
-  it('prints the skull twice and lets the page theme choose one', () => {
-    const figure = body.slice(body.indexOf('<figure class="proof"'), body.indexOf('</figure>'))
-    expect(figure.match(/<img class="plate yorick(?:-night)?"/g)).toEqual(['<img class="plate yorick"', '<img class="plate yorick-night"'])
+  it('has one list of night drawings, and it matches the files', () => {
+    const files = readdirSync(join(repo, site, 'plates')).filter(name => name.endsWith('-night.webp')).map(name => name.replace('-night.webp', ''))
+    for (const name of NIGHT_PLATES) expect(files).toContain(name)
+    // A night drawing of a plate the site prints has to be in the list, or nobody sees it.
+    for (const name of files) if ((PLATES as string[]).includes(name)) expect(NIGHT_PLATES).toContain(name)
+  })
+
+  it('prints a plate with a night drawing twice, lazily, and lets the page theme choose one', () => {
+    for (const name of PLATES) {
+      const both = plate(name, [name])
+      expect(both.match(/<img class="[^"]+"/g)).toEqual([`<img class="plate ${name} by-day"`, `<img class="plate ${name} by-night"`])
+      expect(both.slice(both.indexOf('by-night'))).toContain(`src="/plates/${name}-night.webp"`)
+      expect(both.slice(both.indexOf('by-night'))).toContain('loading="lazy"')
+      expect(plate(name, [])).not.toContain('by-')
+    }
     const css = read('apps/sophia-labs-site/src/site.css').toString()
-    expect(css).toContain('[data-theme="dark"] .yorick, .yorick-night { display: none; }')
-    expect(css).toContain('[data-theme="dark"] .yorick-night { display: block; }')
+    expect(css).toContain('[data-theme="dark"] .by-day, .by-night { display: none; }')
+    expect(css).toContain('[data-theme="dark"] .by-night { display: block; }')
   })
 
   it('reverses the ink with one recipe wherever a plate meets a dark ground', () => {

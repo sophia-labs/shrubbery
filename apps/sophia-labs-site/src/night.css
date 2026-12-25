@@ -1,0 +1,14 @@
+/* The night ground, until packages/tokens carries it.
+ *
+ * REMOVE THIS FILE, and its import in main.ts, once the Sophia skin's dark
+ * theme sets these roles itself (branch design/app-second-state-20261225).
+ * Everything else about the night, the weights and the plates, is site.css's
+ * and stays. No other stylesheet of the site may name a colour. */
+[data-theme="dark"] body, [data-theme="dark"] .code[data-skin][data-skin] {
+  --mn-color-surface-base: #0c1011;
+  --mn-color-text-title: #f7f6f1;
+  --mn-color-text-primary: #d8d5cc;
+  --mn-color-text-link: #f7f6f1;
+}
+/* The canvas behind the page: it shows when a phone pulls past the end. */
+html[data-theme="dark"] { background: #0c1011; }

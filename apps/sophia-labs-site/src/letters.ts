@@ -31,7 +31,7 @@ export function letterCard(e:(value:string)=>string){
   })
   const covering=e(graphs[rows[all[0][0][0]][3]][0])
   return `<div class="journal letter-card">
-      <div class="headnote"><span>Letter numbers · Darwin Correspondence Project</span><span>1857–58</span></div>
+      <div class="headnote"><span>Letter numbers, Darwin Correspondence Project</span><span>1857–58</span></div>
       <label><input type="checkbox" aria-controls="path-sample"> Include mentions</label>
       <div id="path-sample" aria-live="polite" aria-atomic="true">
         <div class="by-address">
@@ -41,7 +41,7 @@ export function letterCard(e:(value:string)=>string){
         <div class="by-mention">
           <strong>One shorter path</strong>
           <p>${covering} mentions ${name(start)}. It was sent to the ${name(end)}.</p>
-          <p>Would you count that as a connection?</p>
+          <p>Two steps, where the paths without mentions take four.</p>
         </div>
       </div>
     </div>`

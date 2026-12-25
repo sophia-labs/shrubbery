@@ -26,6 +26,8 @@ export interface SiteLinks {
   readonly vehicle: string | null
   readonly compute: string | null
   readonly grapevine: string | null
+  /** The license text, for the colophon. */
+  readonly license: string | null
 }
 
 export interface SiteConfig {
@@ -104,7 +106,7 @@ export function resolveConfig(raw: Record<string, unknown>, env: Env = {}): Site
     contactEmail,
     links: {
       garden: link('garden'), reader: link('reader'), hamlet: link('hamlet'), passages: link('passages'), odyssey: link('odyssey'), darwin: link('darwin'), claims: link('claims'), nietzsche: link('nietzsche'), letters: link('letters'), mentions: link('mentions'), repair: link('repair'),
-      cli: link('cli'), engine: link('engine'), app: link('app'), desktop: link('desktop'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine') },
+      cli: link('cli'), engine: link('engine'), app: link('app'), desktop: link('desktop'), vehicle: link('vehicle'), compute: link('compute'), grapevine: link('grapevine'), license: link('license') },
     states: lines(raw.states, 'states'),
     requirements: lines(raw.requirements, 'requirements'),
   }

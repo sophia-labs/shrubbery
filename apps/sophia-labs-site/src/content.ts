@@ -1,17 +1,52 @@
-/** Browser examples exercise the Explorer route in this repository.
- * Local download claims refer to the published releases in site.config.json.
- * See DEPLOY.md for their separate checks. */
+/** The words of both pages that are not in front.ts and tools.ts. The examples
+ * exercise the reader in this repository. Claims about the downloads refer to
+ * the published releases in site.config.json: see DEPLOY.md for their checks. */
+export const SITE_NAME = 'Sophia Labs'
+
+/** The day the words were last revised, and the published versions they describe. */
+export const REVISED = '25 December 2026'
+/** links.desktop in site.config.json names the same version (the tests hold them together). */
+export const DESKTOP_VERSION = '0.1.0'
+export const ENGINE_VERSION = '0.1.4'
+
+/** Proposed form, waiting for the owner's approval. */
+export const CITATION = `Sophia Labs. Sophia (desktop app, version ${DESKTOP_VERSION}). December 2026. https://sophia-labs.com/`
+
 export const HERO = {
-  headline: 'Compare sources.',
-  continuation: 'Keep the evidence.',
-  lede: 'Read two editions side by side, follow a person through an archive, and keep the passages behind your argument.',
+  kicker: 'A workspace for historians and editors',
+  headline: 'Footnotes',
+  continuation: 'you can query.',
+  lede: 'Sophia keeps every note tied to the passage it rests on: edition, page and line. Set two editions side by side, follow a correspondent through an archive, and hand a colleague a finding they can check against their own copies. The reader runs in your browser and uploads nothing.',
+  small: `The desktop app is version ${DESKTOP_VERSION} for macOS, Windows and Linux: a preview, not yet signed. Its files stay on your machine. Neither needs an account.`,
 } as const
+
+export const PAGES = {
+  front: {
+    path: '/',
+    title: 'Sophia Labs: footnotes you can query',
+    description: 'A workspace for historians and editors. Compare two editions, follow a correspondence, and pass on a finding with its sources. Runs in the browser or as a desktop app.',
+  },
+  tools: {
+    path: '/tools/',
+    title: 'Tools: Sophia Labs',
+    description: 'The Sophia desktop app, command-line tools and engine: versions, installation, first run and known faults.',
+  },
+} as const
+export type PageName = keyof typeof PAGES
 
 /** Under the command: what the platform list in install.sh supports, and what it refuses. */
 export const INSTALL_NOTES = {
-  platforms: 'Pre-release. Linux and macOS, on x86_64 and arm64.',
-  verify: 'The script checks the download against the release’s SHA256SUMS before unpacking it, and installs nothing on a mismatch. It installs sophia and sophia-mcp into ~/.local/bin, without sudo.',
+  platforms: 'They are pre-release, for Linux and macOS on x86_64 and arm64.',
+  verify: 'The script checks the download against the release’s SHA256SUMS before unpacking it, and installs nothing on a mismatch. It installs into ~/.local/bin, without sudo.',
 } as const
+
+/** The first run of an unsigned build, from the release notes of app-v0.1.0. HTML. */
+export const DESKTOP_RUN: readonly (readonly [string, string])[] = [
+  ['macOS', 'Version 11 or later, Apple silicon or Intel. The first time, right-click Sophia, choose Open, then Open again. On macOS 15 and later, if it is refused: System Settings, Privacy &amp; Security, Open Anyway.'],
+  ['Windows', 'x86_64. At the SmartScreen warning choose More info, then Run anyway. Quitting on Windows ends the engine at once, without its final save to disk.'],
+  ['Linux', 'x86_64 and arm64, with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36). Make the AppImage executable, or install the .deb.'],
+  ['Checksums', 'The release page lists every file in SHA256SUMS.'],
+]
 
 export interface Step {
   readonly title: string
@@ -22,19 +57,19 @@ export interface Step {
 /** What happens next, in three steps. */
 export const NEXT_STEPS: readonly Step[] = [
   {
-    title: 'Start the engine',
+    title: 'The engine',
     command: 'sophia up',
-    body: 'Starts the engine for your home and prints a link to open it in a browser. The first time, it fetches the engine and checks it against the release’s checksums.',
+    body: 'Starts the engine for this home and prints a link that opens it in a browser. The first time, it fetches the engine and checks it against the release’s checksums.',
   },
   {
-    title: 'Make a graph',
+    title: 'A graph for experiments',
     command: 'sophia graph new notes --title Notes',
-    body: 'Use a fresh graph for experiments. It holds documents and RDF statements. Select it with sophia graph use notes.',
+    body: 'A graph holds documents and RDF statements. sophia graph use notes makes this one the default.',
   },
   {
-    title: 'Connect an agent (optional)',
+    title: 'An agent, if you want one',
     command: 'sophia connect claude --skill --tools daily --days 1',
-    body: 'Grants editor access to the local home for one day and writes the MCP configuration and skill in this folder. Keep the token private. The tool list does not limit permissions.',
+    body: 'Gives the agent editor access to the whole of this home for one day, and writes the MCP configuration, with its token, and a skill into this folder. Keep the folder private. The shorter tool list is not a permission: it does not limit what the token allows.',
   },
 ]
 
@@ -84,8 +119,8 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'core',
     name: 'sophia',
     navLabel: 'CLI',
-    what: 'One command for your Sophia: it starts the engine for your home, works with graphs and documents, and connects agents.',
-    use: 'Write, read and search documents from the shell, run SPARQL, and pipe one note into another. Back a graph up whole and restore it in another home, bring back an earlier version of a note with sophia doc history and sophia doc restore, and ask sophia doctor what is wrong with a setup. Every verb answers in JSON with --json.',
+    what: 'The command line: it starts the engine, works with graphs and documents, and connects agents.',
+    use: 'It reads, writes and searches documents and runs SPARQL. It backs up a graph and restores it in another home, and returns to an earlier version of a document with sophia doc history and sophia doc restore. sophia doctor lists what is wrong with a setup. Every command answers in JSON with --json.',
     command: 'sophia find heron',
     commandNote: 'Searches the text of your documents; --semantic adds the engine’s semantic index.',
     state: 'Pre-release: sophia is not yet in a published release. The install command above works from its first release.',
@@ -98,9 +133,8 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'core',
     name: 'Sophia, the desktop app',
     navLabel: 'Desktop',
-    what: 'Everything in one app of its own: the engine, the editor, chat and Sophia Compute, in a window on your desktop, with your data in ~/sophia on your machine.',
-    use: 'Download it for macOS, Windows or Linux and open it. It is not signed yet, so the first time you open it: on macOS, right-click it and choose Open; on Windows, choose More info, then Run anyway; on Linux, make the AppImage executable, or install the .deb.',
-    commandNote: 'macOS for Apple silicon and Intel, Windows on x86_64, Linux on x86_64 and arm64; each download is listed with its SHA-256.',
+    what: 'The app holds the engine, the editor, chat and Sophia Compute in one window. Your data is in ~/sophia, or in the sophia folder of your user folder on Windows. It needs no account.',
+    use: 'It is not signed yet, so macOS and Windows will warn you the first time you open it. Chat needs a model key of your own. Reading scans needs Tesseract on your computer.',
     state: 'Preview: Sophia 0.1.0, unsigned, for macOS, Windows and Linux.',
     link: 'desktop',
     linkLabel: 'Download Sophia 0.1.0',
@@ -110,8 +144,8 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'core',
     name: 'Garden, the engine',
     navLabel: 'Engine',
-    what: 'Garden is a local-first knowledge graph engine: notes, documents, files, RDF triples and a SPARQL store, in a profile directory on your own machine.',
-    use: 'You seldom start it yourself: sophia up runs it for your home. It serves the Sophia app to your browser, a REST API and an MCP endpoint on 127.0.0.1, and a semantic index of your blocks computed on your machine.',
+    what: 'The engine keeps documents, files and RDF statements in a folder on your machine and answers SPARQL over them.',
+    use: 'sophia up starts it. It serves the app, a REST API and an MCP endpoint on 127.0.0.1. Its semantic index is computed on your machine, by a model it downloads when you ask for it. It looks for a newer release at most once a day, unless GARDEN_NO_UPDATE_CHECK=1 is set.',
     command: 'gardend --version --json',
     commandNote: 'Prints its name, version and storage format as JSON.',
     state: 'Pre-release: version 0.1.4 is published for Linux and macOS (x86_64 and arm64). Its archives carry the app and its services beside the engine.',
@@ -123,10 +157,10 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'core',
     name: 'The Sophia app',
     navLabel: 'App',
-    what: 'The app is your Sophia in a browser: an editor for your documents, the graph of how they link, and whiteboards.',
-    use: 'sophia up prints a link; open it and your graphs are there. The link carries your home’s key, so the page answers only to you; sophia up shows the key only on a terminal, unless you ask for it.',
+    what: 'An editor for documents, a graph of how they link, and whiteboards, in a browser.',
+    use: 'sophia up prints a link to it. The link carries the key to your data, so anyone who has the whole link can open it. The key is printed only to a terminal, unless you ask for it.',
     command: 'sophia open',
-    commandNote: 'Brings the engine up and opens the link in your browser.',
+    commandNote: 'Starts the engine and opens the link in your browser.',
     state: 'Served by the engine from version 0.1.2, and inside the desktop app.',
     link: 'app',
     linkLabel: 'sophia-labs/shrubbery',
@@ -136,7 +170,7 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'core',
     name: 'MCP for agents',
     navLabel: 'MCP',
-    what: 'sophia mcp serves your graph to an agent over MCP, on stdio.',
+    what: 'sophia mcp serves a graph to an agent over MCP, on stdio.',
     use: 'sophia connect writes an agent’s MCP configuration with a token of its own, and can add a skill generated from the command list. With --tools daily the agent sees about ten tools instead of about 134. A token can be held to one graph, one role and a lifetime.',
     command: 'sophia token new --label agent --role editor --graph notes --expires 12h',
     commandNote: 'A token for one agent: editor on one graph, for twelve hours, shown once.',
@@ -149,8 +183,8 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'service',
     name: 'Vehicle',
     navLabel: 'Vehicle',
-    what: 'Vehicle is how people and agents talk to a Sophia agent through one surface: the chat panel, a terminal room, Neovim, or another agent.',
-    use: 'A session has one driver at a time. Anyone else on the graph can send a chime, which the room lets in, holds for the driver, or refuses. Sessions outlive any process, can be forked or cloned, and each conversation is written to a document in its graph, where it can be read, searched and linked.',
+    what: 'Vehicle carries conversations with a Sophia agent: from the chat panel, a terminal, Neovim or another agent.',
+    use: 'One person or agent drives a session at a time; messages from others are let in, held or refused. Each conversation is written to a document in its graph, where it can be read, searched and linked.',
     command: 'sophia chat sessions',
     commandNote: 'The chat sessions on the graph, through the vehicle client.',
     state: 'Ships with the engine as a service, off until you turn it on.',
@@ -163,8 +197,8 @@ export const BROCHURES: readonly Brochure[] = [
     group: 'service',
     name: 'Sophia Compute',
     navLabel: 'Compute',
-    what: 'Sophia Compute runs workflows whose steps are programs and agents, against a Sophia graph.',
-    use: 'A workflow is a small script: its phases and inputs, then its steps. Agent steps read and write the graph through the engine’s tools, and never hold a model key: every model call goes through the host. Start a workflow from the engine’s MCP tools or its local API, and follow it as it runs.',
+    what: 'Sophia Compute runs workflows whose steps are programs and agents, over a graph.',
+    use: 'A workflow is a script. Its agent steps read and write the graph through the engine’s tools and never hold a model key. Workflows start from the engine’s MCP tools or its local API.',
     command: 'gardend service enable choreograph',
     commandNote: 'Starts Sophia Compute with the engine from now on.',
     state: 'Ships with the engine from 0.1.4 as a service, off until you turn it on.',
@@ -193,11 +227,8 @@ export const BROCHURES: readonly Brochure[] = [
 
 /** The services group: what it is, and what BYOK means, said once. */
 export const SERVICES_INTRO = {
-  title: 'Services you turn on',
-  body: 'These run beside the engine and stay off until you turn them on. Each works with keys you supply yourself: bring your own key (BYOK).',
+  title: 'Services, off by default',
+  body: 'These run beside the engine once you enable them. Each uses a model key you supply: bring your own key (BYOK). What a model reads is sent to the provider of that key.',
   badge: 'BYOK',
 } as const
 
-export const SITE_NAME = 'Sophia Labs'
-export const PAGE_TITLE = 'Sophia Labs — A research workspace for historians and editors'
-export const PAGE_DESCRIPTION = 'Compare editions, trace connections in an archive and save the evidence behind a claim. Try Sophia in your browser with a Zotero export, CSV or RDF.'

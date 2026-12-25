@@ -23,7 +23,8 @@
     "claims": "https://sophia-labs.com/try/?example=claims",
     "letters": "https://sophia-labs.com/try/?example=letters",
     "darwin": "https://sophia-labs.com/try/?example=darwin",
-    "repair": "https://github.com/sophia-labs/gardend/commit/e2679258fcabff559fbd150c3a48f90e971b6185"
+    "repair": "https://github.com/sophia-labs/gardend/commit/e2679258fcabff559fbd150c3a48f90e971b6185",
+    "license": "https://github.com/sophia-labs/shrubbery/blob/main/LICENSE"
   },
   "states": {
     "cli": null,

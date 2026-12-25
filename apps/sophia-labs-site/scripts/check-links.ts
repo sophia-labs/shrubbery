@@ -6,35 +6,45 @@
  *   pnpm check:links --published  # verify pages, reader, offline download and installer on both public domains
  *
  * An external link must be a value in site.config.json (so it is configuration,
- * changeable at deploy time); anything else fails. Exit 1 on any failure.
+ * changeable at deploy time) or the address of a source the reader's own
+ * examples cite (src/sources.ts); anything else fails. Exit 1 on any failure.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveConfig } from '../src/config.ts'
+import { SOURCE_URLS } from '../src/sources.ts'
 import { APP_DIR } from './install-script.ts'
 
 const DIST = join(APP_DIR, 'dist')
 const online = process.argv.includes('--online')
-const html = readFileSync(join(DIST, 'index.html'), 'utf8')
 const config = resolveConfig(JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8')), process.env)
-const configured = new Set<string>([config.installScriptUrl, `${config.origin}/`, ...Object.values(config.links).filter((v): v is string => v !== null)])
+const configured = new Set<string>([config.installScriptUrl, `${config.origin}/`, `${config.origin}/tools/`, ...Object.values(config.links).filter((v): v is string => v !== null)])
 
 const unescape = (v: string): string => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-const refs = [...html.matchAll(/\s(href|src)="([^"]+)"/g)].map((m) => ({ attr: m[1], url: unescape(m[2]) }))
-const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
+const files = new Map([['/', 'index.html'], ['/tools/', 'tools/index.html']])
+const built = new Map([...files].map(([path, file]) => {
+  const html = readFileSync(join(DIST, file), 'utf8')
+  return [path, {
+    refs: [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => unescape(m[1])),
+    ids: new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])),
+  }]
+}))
+const refs = new Map([...built].flatMap(([path, { refs }]) => refs.map((url) => [url.startsWith('#') ? path + url : url, true])))
 let failed = 0
 const report = (ok: boolean, kind: string, url: string, note = ''): void => {
   if (!ok) failed++
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${kind.padEnd(13)} ${url}${note ? `  ${note}` : ''}`)
 }
 
-for (const { url } of refs) {
-  if (url.startsWith('#')) report(ids.has(url.slice(1)), 'anchor', url)
-  else if (url.startsWith('/')) report(existsSync(join(DIST, url === '/' ? 'index.html' : url.split(/[?#]/)[0])), 'file', url)
+const sources = new Set(SOURCE_URLS)
+for (const url of refs.keys()) {
+  const [path, anchor] = url.split('#')
+  if (built.has(path)) report(!anchor || built.get(path)!.ids.has(anchor), 'anchor', url)
+  else if (url.startsWith('/')) report(existsSync(join(DIST, url.split(/[?#]/)[0])), 'file', url)
   else if (url.startsWith('mailto:')) report(true, 'configuration', url, '(contactEmail)')
   else if (/^https:/.test(url)) {
-    if (!configured.has(url)) { report(false, 'external', url, 'not a site.config.json value'); continue }
-    if (!online) { report(true, 'configuration', url, '(not fetched; --online fetches)'); continue }
+    if (!configured.has(url) && !sources.has(url)) { report(false, 'external', url, 'neither a site.config.json value nor a source of the examples'); continue }
+    if (!online) { report(true, sources.has(url) ? 'source' : 'configuration', url, '(not fetched; --online fetches)'); continue }
     let status = 0
     try {
       status = (await fetch(url, { method: 'HEAD', redirect: 'follow' })).status
@@ -55,6 +65,7 @@ report(Boolean(policy) && assets.filter(path => path.endsWith('.wasm')).length =
 if (process.argv.includes('--published')) {
   const pages = new Map([
     ['/', 'index.html'], ['/?view=reader', 'index.html'], ['/index.html', 'index.html'],
+    ['/tools/', 'tools/index.html'],
     ['/try/', 'try/index.html'], ['/try/?example=nietzsche', 'try/index.html'],
   ])
   for (const host of ['sophia-labs.com', 'www.sophia-labs.com']) {
@@ -74,7 +85,7 @@ if (process.argv.includes('--published')) {
         bytes.equals(expected) && (!page || unmodified) &&
         (page !== 'try/index.html' || (csp === policy + "; frame-ancestors 'none'" &&
           response.headers.get('referrer-policy') === 'no-referrer')) &&
-        (page !== 'index.html' || !csp.includes('wasm-unsafe-eval')) &&
+        (!page || page === 'try/index.html' || (csp.startsWith("default-src 'none'; script-src 'self';") && !csp.includes('wasm-unsafe-eval'))) &&
         (!path.endsWith('.wasm') || type.startsWith('application/wasm')) &&
         (!path.endsWith('.zip') || (unmodified && type.startsWith('application/zip') &&
           response.headers.get('content-disposition')?.startsWith('attachment') === true))
@@ -86,5 +97,5 @@ if (process.argv.includes('--published')) {
 }
 // The install command's URL is text, not a link: report it as configuration too.
 report(true, 'configuration', config.installScriptUrl, '(the install command; served from dist/install.sh at deploy)')
-console.log(failed ? `${failed} failed` : `all ${refs.length + 1} resolved or configuration`)
+console.log(failed ? `${failed} failed` : `all ${refs.size + 1} resolved or configuration`)
 process.exit(failed ? 1 : 0)

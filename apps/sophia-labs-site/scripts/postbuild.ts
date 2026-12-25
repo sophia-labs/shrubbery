@@ -2,7 +2,7 @@
  * postbuild.ts — after `vite build`: prove what dist/ serves.
  *
  * Refuses a dist/install.sh that is not byte for byte public/install.sh (and
- * so the pinned sophia-mcp script), checks the page carries the install
+ * so the pinned sophia-mcp script), checks the tools page carries the install
  * command and the script's sha256 as text, then prints every file with its
  * size.
  */
@@ -17,9 +17,9 @@ const script = checkInstallScript()
 if (!readFileSync(join(DIST, 'install.sh')).equals(readFileSync(SCRIPT_FILE))) throw new Error('dist/install.sh is not byte-identical to public/install.sh')
 
 const config = resolveConfig(JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8')), process.env)
-const html = readFileSync(join(DIST, 'index.html'), 'utf8')
+const html = readFileSync(join(DIST, 'tools/index.html'), 'utf8')
 for (const needle of [escapeHtml(installCommand(config)), script.sha256]) {
-  if (!html.includes(needle)) throw new Error(`dist/index.html does not carry ${needle}`)
+  if (!html.includes(needle)) throw new Error(`dist/tools/index.html does not carry ${needle}`)
 }
 
 function walk(dir: string): string[] {

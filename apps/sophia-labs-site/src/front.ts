@@ -1,0 +1,201 @@
+/** The front page. The printed examples use the reader's own records at build time. */
+import { letterCard } from './letters.js'
+import { plate } from './plates.js'
+import { FOOTNOTE_ANSWER, FOOTNOTE_QUERY } from './footnote.js'
+import { darwin, letters, quartos, titles, exampleContext } from './sources.js'
+import { BROCHURES, CITATION, DESKTOP_VERSION, ENGINE_VERSION, HERO, REVISED } from './content.js'
+import { arrow, e, header, footer } from './furniture.js'
+import type { SiteConfig } from './config.js'
+
+/** The numbered sections, in order: the anchor and the heading. The contents list prints the same words. */
+export const SECTIONS = [
+  ['cases', 'Two texts of one line'],
+  ['dates', 'Two dates in one journal'],
+  ['letters', 'A path through a correspondence'],
+  ['collections', 'Your own material'],
+  ['handoff', 'Passing a finding to a colleague'],
+  ['limits', 'Data, limits and known faults'],
+  ['colophon', 'Colophon'],
+] as const
+type Section = (typeof SECTIONS)[number][0]
+
+/** Anchors the page had before the tools moved to /tools/. Each still resolves, in the index at the end. */
+export const MOVED = ['install', 'next', 'components', 'services', ...BROCHURES.map(({ id }) => id)] as const
+
+export function frontHtml(config: SiteConfig): string {
+  const { links } = config
+  const turn = (href: string | null, words: string, kind = 'turn') =>
+    href ? `<a href="${e(href)}" class="${kind}">${e(words)}${arrow}</a>` : ''
+  const out = (href: string | null, words: string) => href ? `<a href="${e(href)}">${e(words)}</a>` : e(words)
+  const head = (id: Section, device = '') => {
+    const at = SECTIONS.findIndex(([name]) => name === id)
+    return `<header class="head">
+          <p class="number">§ ${at + 1}</p>
+          <h2 id="${id}-title">${e(SECTIONS[at][1])}</h2>${device}
+        </header>`
+  }
+  const part = (id: Section, body: string, { classes = '', device = '' } = {}) => `
+      <section class="part${classes}" id="${id}" aria-labelledby="${id}-title">
+        ${head(id, device)}
+        ${body}
+      </section>`
+
+  const readings = quartos.map((q) => {
+    const prefix = 'To be, or not to be, '
+    if (!q.text.startsWith(prefix)) throw new Error('Check the new quarto text before marking the difference.')
+    return `<div class="slip">
+            <p class="edition"><span>${e(q.title)}, ${e(q.year)}</span><span>${e(q.code)}</span></p>
+            <blockquote>${e(prefix)}<br><mark>${e(q.text.slice(prefix.length))}</mark></blockquote>
+            <p class="cite">${e(q.author)}, <cite>${e(q.publication)}</cite>, ${e(q.title.toLowerCase())} (${e(q.year)}). ${e(q.locator)}. ${out(q.url, q.source + ' transcription')}.</p>
+          </div>`
+  }).join('')
+
+  const [cover, heading, letter] = darwin
+  const [weimarCover, weimarTitle, weimarHeading, basel] = titles
+
+  return `${header(config, 'front')}
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="invitation">
+          <p class="kicker">${e(HERO.kicker)}</p>
+          <h1 id="hero-title">${e(HERO.headline)} <em>${e(HERO.continuation)}</em></h1>
+          <p class="lede">${e(HERO.lede)}</p>
+          <div class="buttons">
+            ${turn(links.reader, 'Try it in this tab', 'primary')}
+            ${links.desktop ? `<a href="${e(links.desktop)}" class="secondary">Download the desktop app</a>` : ''}
+          </div>
+          <p class="small">${e(HERO.small)} <a href="#offline">Work offline</a></p>
+        </div>
+        ${plate('keeper')}
+      </section>
+      <nav class="contents" aria-label="Contents">
+        <ol>${SECTIONS.map(([id, title], i) => `
+          <li><a href="#${id}"><span class="number">§ ${i + 1}</span> <span>${e(title)}</span></a></li>`).join('')}
+        </ol>
+      </nav>${part('cases', `<div class="matter">
+          <p>The first quarto of <cite>Hamlet</cite> (1603) and the second (1604) agree through the second “be”, then part. Q1 prints “I” for the sound we now write “ay”. The difference alone cannot tell us who changed the line.</p>
+        </div>
+        <div class="facing">
+          ${plate('yorick')}
+          ${readings}
+        </div>
+        <h3 class="aside">The footnote, queried</h3>
+        <div class="matter">
+          <p>In the reader each citation above is data as well as text. This SPARQL query asks which of the two texts prints the word “question”, and where.</p>
+          <pre class="query" tabindex="0" aria-label="SPARQL query"><code>${e(FOOTNOTE_QUERY)}</code></pre>
+          <table class="ledger answer">
+            <thead><tr><th scope="col">?text</th><th scope="col">?place</th></tr></thead>
+            <tbody>${FOOTNOTE_ANSWER.map(({ text, place }) => `<tr><td>${e(text)}</td><td>${e(place)}</td></tr>`).join('')}</tbody>
+          </table>
+          <p class="cite">TLN is the through line number the edition assigns. It is not a page number. We worked from the transcriptions, not from a surviving copy.</p>
+          ${turn(links.hamlet, 'Open the comparison')}
+        </div>`)}${part('dates', `<div class="matter">
+          <p>In 1858 the journal of the Linnean Society printed an abstract of what Darwin had sent to Asa Gray the year before. The covering letter on page 45 lists it under October. The heading on page 50 dates the letter to 5 September, and so does the letter; its editors supply the year.</p>
+          <table class="ledger records">
+            <thead><tr><th scope="col">Record</th><th scope="col">Date given</th></tr></thead>
+            <tbody>
+              <tr><td>${out(cover.url, cover.name)}<span>Lyell and Hooker, covering letter</span></td><td class="reading">${e(cover.date)}</td></tr>
+              <tr><td>${out(heading.url, heading.name)}<span>Heading over the abstract</span></td><td class="reading">${e(heading.date)}</td></tr>
+              <tr><td>${out(letter.url, letter.name)}<span>Darwin to Asa Gray</span></td><td class="reading">5 September [1857]</td></tr>
+            </tbody>
+          </table>
+          <p>The example puts the three records side by side. You can keep both dates, write down which one you would cite and why, and save the note with the citations. It does not say how October came to be printed.</p>
+          ${turn(links.darwin, 'Open the three records')}
+          <p>A second version separates what a passage reports from what a catalogue asserts. Two of its graphs describe the printed pages; the third is a catalogue entry we wrote for the exercise, and only that one asserts a date.</p>
+          ${turn(links.claims, 'Open the catalogue exercise')}
+        </div>`)}${part('letters', `<div class="matter">
+          <p>Five letters of 1857 and 1858 link Darwin to the Linnean Society. If only senders and recipients count, there are three shortest paths, each through two letters: one by way of Hooker, two by way of Lyell. If mentions count too, there is one path, and it is shorter: letter 2299, from Lyell and Hooker to the Society, names Darwin.</p>
+          ${letterCard(e)}
+          <p>The question is one of method: whether being named in a letter is the same kind of link as writing or receiving one. The reader keeps the two relations apart and lists the statements each path rests on. The five letters are our selection from the Darwin Correspondence Project, not a complete register.</p>
+          ${turn(links.letters, 'Open the five letters', links.mentions ? 'turn follow-mail' : 'turn')}
+          ${turn(links.letters ? links.mentions : null, 'Open the shorter path', 'turn follow-mentions')}
+        </div>`, { classes: ' correspondence', device: `
+          ${plate('swift')}` })}${part('collections', `<div class="matter">
+          <h3>A Zotero library</h3>
+          <p>The reader opens a collection exported from Zotero as CSL JSON, or two of them together, and lists repeated titles and missing fields. It never merges two records because their titles match. The example holds two translators of the <cite>Odyssey</cite> with the initials R. F.: Robert Fitzgerald (Everyman’s Library, 1992) and Robert Fagles (Penguin Classics, 2006).</p>
+          ${turn(links.odyssey, 'Open the two Odysseys')}
+          <h3>Passages from two editions</h3>
+          <p>Paste two excerpts, each with its edition, its page or line and a link. The reader aligns the words and the punctuation and marks where they differ. A longer list can come as a CSV or TSV table with a title column.</p>
+          ${turn(links.passages, 'Paste two passages')}
+          <h3>Linked data</h3>
+          <p>RDF files open with their named graphs intact, and SPARQL runs over them in the tab. The example is one copy of Nietzsche’s <cite>Geburt der Tragödie</cite> in Weimar (C 4577). The cover has the words <i lang="de">aus dem Geiste der Musik</i>, the title page does not, and the heading eighteen scans later has them again.</p>
+          ${turn(links.nietzsche, 'Open the title pages')}
+          <table class="ledger limits">
+            <caption>What the reader takes in, and what it does not</caption>
+            <tbody>
+              <tr><th scope="row">Files</th><td>One or two at a time, up to 16 MB each</td></tr>
+              <tr><th scope="row">Statements</th><td>120,000 in total</td></tr>
+              <tr><th scope="row">Bibliographies and tables</th><td>40,000 records</td></tr>
+              <tr><th scope="row">Pasted passages</th><td>32,000 characters a side. Differences are marked up to 1,600 words, spaces and marks a side; above that the two texts are shown unmarked</td></tr>
+              <tr><th scope="row">Imported from Zotero</th><td>Titles, names, dates, publishers, page ranges, identifiers, subjects and abstracts</td></tr>
+              <tr><th scope="row">Not imported</th><td>Attachments, PDFs and Zotero notes</td></tr>
+              <tr><th scope="row">Queries</th><td>Stopped after 16 seconds</td></tr>
+            </tbody>
+          </table>
+        </div>`)}${part('handoff', `<div class="matter">
+          <p>A finding is something you chose to keep: a passage, a path or a statement, with its citation, the statements behind it and your note. The <cite>Hamlet</cite> comparison, kept, holds both readings and both citations.</p>
+          <h3>The notebook file</h3>
+          <p>Findings are kept in a notebook, which you save as a file ending in <code>.sophia.json</code>. The tab keeps no copy once it is closed. For a draft, the same findings export as Markdown or plain text.</p>
+          <h3>A copy for someone else</h3>
+          <p><strong>Share a copy</strong> writes a second file with only the findings you pick. Your notes are left out unless you include them. Your colleague opens the file, loads their own copy of the sources, and has the reader check one against the other. It reports a different value, a missing graph and a missing statement as three separate things. It cannot tell either of you whether a source is right.</p>
+          <h3 id="offline">The offline reader</h3>
+          <p>The reader also comes as a ZIP. Unzip it and open <code>Sophia.html</code>; it needs no connection, except to follow a link to a source.</p>
+          <a href="/Sophia-reader.zip" class="turn">Download the offline reader (ZIP)${arrow}</a>
+          <h3>Garden</h3>
+          <p>Garden is the hosted workspace, for people who share one. It needs an account. <strong>Save to Garden</strong> turns the findings you pick into a document that every member of the workspace can read.</p>
+        </div>`)}${part('limits', `<div class="matter">
+          <table class="ledger where">
+            <thead><tr><td></td><th scope="col">Where your files are</th><th scope="col">What leaves your machine</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">The reader, here or offline</th><td>In the memory of the tab. Nothing is stored unless you save a file.</td><td>Nothing you open or type. The page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
+              <tr><th scope="row">The desktop app</th><td>In a folder called <code>sophia</code> in your home folder.</td><td>Nothing until you ask. With a model key, chat sends your messages, and what the model reads to answer them, to the model provider (OpenRouter). Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
+              <tr><th scope="row">Garden</th><td>On hosted servers, under your account.</td><td>Everything you put in it. The rest of this page is not about Garden.</td></tr>
+              <tr><th scope="row">This site</th><td>It has no forms and no accounts.</td><td>The request for the page. There is no analytics script.</td></tr>
+            </tbody>
+          </table>
+          <h3>Language models</h3>
+          <p>The reader uses none. Its comparisons, paths and queries are ordinary programs that give the same answer each time. In the desktop app a model answers only in chat, which first asks for a key of your own, and in Sophia Compute, which is off until you turn it on.</p>
+          <h3>Formats</h3>
+          <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N-Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N-Quads, and queries and their answers in the standard SPARQL formats.</p>
+          <h3>If the project ends</h3>
+          <p>The offline reader is a file you have, and it will go on opening your notebooks. A notebook is JSON with its statements inside as N-Quads, which other RDF software reads. The source of the reader, the desktop app and the engine is public, and its license lets you change it for noncommercial use.</p>
+          <h3>A known fault</h3>
+          <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)} can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release. This is the engine the <a href="/tools/#install">command-line tools</a> install. The desktop app ${e(DESKTOP_VERSION)} was built from later source that has the fix.</p>
+        </div>`)}${part('colophon', `<dl class="matter imprint">
+          <dt>Made by</dt>
+          <dd>Sophia Labs. Copyright Veronica Chambers.</dd>${config.contactEmail ? `
+          <dt>Contact</dt>
+          <dd><a href="mailto:${e(config.contactEmail)}">${e(config.contactEmail)}</a></dd>` : ''}
+          <dt>License</dt>
+          <dd>${out(links.license, 'PolyForm Noncommercial 1.0.0')} for the reader, the desktop app and the engine. The source is public. Anyone may use it for noncommercial purposes, and an educational institution or public research organization may use it whatever its funding. Commercial use needs a separate agreement. The command-line tools are under the MIT license.</dd>
+          <dt>To cite</dt>
+          <dd>${e(CITATION)}</dd>
+          <dt>Sources</dt>
+          <dd><ul class="works">
+            <li><cite>Hamlet</cite>, Q1 and Q2. Transcriptions, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1')}, ${out(quartos[1].url, 'Q2')}, ${out(exampleContext, 'textual introduction')}.</li>
+            <li>Darwin Correspondence Project, letters ${letters.map(({ url }) => out(url, url.replace(/^.*-/, ''))).join(', ')}.</li>
+            <li>Darwin and Wallace, <cite>Journal of the Proceedings of the Linnean Society</cite>, Zoology 3 (1858), pp. 45 and 50. ${out(cover.url, 'Darwin Online, F350')}.</li>
+            <li>Nietzsche, <cite>Die Geburt der Tragödie</cite>. Herzogin Anna Amalia Bibliothek, Weimar, C 4577, scans ${out(weimarCover.url, '3')}, ${out(weimarTitle.url, '8')} and ${out(weimarHeading.url, '26')}. Universitätsbibliothek Basel, if 260, ${out(basel.url, 'title page')} (Leipzig: Fritzsch, 1872).</li>
+          </ul></dd>
+          <dt>Type</dt>
+          <dd>Literata and Public Sans, with JetBrains Mono for code.</dd>
+          <dt>This revision</dt>
+          <dd>${e(REVISED)}. Desktop app ${e(DESKTOP_VERSION)}${config.releaseVersion ? `, command-line tools ${e(config.releaseVersion)}` : ''}, engine ${e(ENGINE_VERSION)}.</dd>
+        </dl>`)}
+      <section class="part index" id="install" aria-labelledby="index-title">
+        <header class="head"><h2 id="index-title">Index to the tools page</h2></header>
+        <div class="matter">
+          <p>The desktop app’s first run, the command-line install and the parts of the engine are on a <a href="/tools/">page of their own</a>. Trying the reader needs none of them.</p>
+          <ul>
+            <li><a href="/tools/#install">Command-line install</a></li>
+            <li id="next"><a href="/tools/#next">A local project</a></li>
+            <li id="components"><a href="/tools/#components">Components</a></li>${BROCHURES.map(({ id, name }) => `
+            <li id="${id}"><a href="/tools/#${id}">${e(name)}</a></li>`).join('')}
+            <li id="services"><a href="/tools/#services">Services</a></li>
+          </ul>
+        </div>
+      </section>
+      <div class="tailpiece">${plate('shelves')}</div>
+    </main>
+    ${footer(config)}`
+}
