@@ -244,6 +244,7 @@ export class ShWorkflowFocus extends LitElement {
     .dot[data-state='refused'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .filter { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
     .filter input { font: inherit; flex: 0 1 320px; padding: 6px 10px; border-radius: var(--mn-flat-control-radius, 8px); border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-raised); color: inherit; }
+    .filter input::placeholder { color: var(--mn-color-text-muted); opacity: 1; }
     .filter input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }
 
     .timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mn-color-border-subtle); }

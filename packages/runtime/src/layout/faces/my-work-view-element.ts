@@ -150,7 +150,7 @@ export class ShMyWorkView extends LitElement {
       color: var(--mn-color-text-muted);
     }
     .state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, #a33);
+      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
     }
     .more {
       color: var(--mn-color-text-muted);

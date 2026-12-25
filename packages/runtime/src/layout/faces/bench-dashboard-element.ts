@@ -343,7 +343,7 @@ export class ShBenchDashboard extends LitElement {
       stroke-width: 1;
     }
     .axis-text {
-      fill: var(--mn-chart-axis, var(--mn-color-text-tertiary));
+      fill: var(--mn-color-text-tertiary); /* not --mn-chart-axis: that is a line colour, 1.6:1 as text */
       font-size: 11px;
       font-variant-numeric: tabular-nums;
     }

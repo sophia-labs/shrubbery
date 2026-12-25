@@ -304,6 +304,7 @@ export class ShCuentaChapterView extends LitElement {
       font-size: var(--mn-text-md, 1rem);
       line-height: 1.45;
     }
+    textarea::placeholder { color: var(--mn-color-text-muted); opacity: 1; }
     textarea:focus-visible,
     button:focus-visible,
     .words input:focus-visible + span {

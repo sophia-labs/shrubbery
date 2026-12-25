@@ -80,6 +80,7 @@ export class ShChoiceDialog extends LitElement {
       margin: 6px 12px 8px; font: inherit; padding: 7px 10px; border-radius: var(--mn-flat-control-radius, 8px); color: inherit;
       border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-canvas);
     }
+    input::placeholder { color: var(--mn-color-text-muted); opacity: 1; }
     input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }
     ul { list-style: none; margin: 0; padding: 4px 6px 8px; overflow: auto; }
     li button {

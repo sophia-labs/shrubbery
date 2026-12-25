@@ -209,7 +209,7 @@ export class ShInboxRoomView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
     }
     .verb-state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, #a33);
+      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
     }
     .verb-state[data-tone='good'] {
       color: var(--mn-flat-quiet, var(--mn-color-status-good, #2b6e3f));
@@ -218,7 +218,7 @@ export class ShInboxRoomView extends LitElement {
       color: var(--mn-color-text-muted);
     }
     .state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, #a33);
+      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
     }
     .note {
       font-size: var(--mn-text-xs, 12px);
