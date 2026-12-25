@@ -10,7 +10,7 @@
 
 import { LocaleController, localizeLabel, t, type MessageKey } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
@@ -1125,6 +1125,24 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .graph-operation-card .inline-job {
       grid-template-columns: minmax(0, 1fr);
       margin: var(--mn-space-4, 16px) 0 0;
+    }
+
+    /* A question asked in the row it is about. */
+    .confirm {
+      display: grid;
+      grid-column: 1 / -1;
+      gap: var(--mn-space-2, 8px);
+      margin-top: var(--mn-space-3, 12px);
+      padding: var(--mn-space-3, 12px);
+      border: 1px solid var(--mn-color-danger, #b91c1c);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
+      color: var(--mn-color-text-primary, #25231f);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    .confirm p {
+      margin: 0;
     }
 
     /* A name for what follows it. */
@@ -2720,6 +2738,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   /** The command just given, while it is disabled by the work it started. */
   private _pressed: HTMLButtonElement | null = null
   private _pressedOff = false
+  /** The secret whose deletion is being asked about. */
+  @state() private _confirming: string | null = null
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('sections') || changed.has('navGroups') || changed.has('activeSection')) {
@@ -2859,6 +2879,66 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       secretId: secret.id,
       action,
     })
+  }
+
+  private _askDelete(secret: MnSettingsSecret): void {
+    this._confirming = secret.id
+    void this.updateComplete.then(() => {
+      // Cancel first: opening the question must not land on its destructive answer.
+      this.shadowRoot?.querySelector<HTMLButtonElement>('[data-confirm-cancel]')?.focus()
+    })
+  }
+
+  private _closeDelete(): void {
+    const id = this._confirming
+    this._confirming = null
+    void this.updateComplete.then(() => {
+      const row = [...this.shadowRoot?.querySelectorAll<HTMLElement>('[data-secret-id]') ?? []].find(item => item.dataset.secretId === id)
+      ;(row?.querySelector<HTMLButtonElement>('[data-delete-secret]') ?? row?.querySelector<HTMLButtonElement>('.button'))?.focus()
+    })
+  }
+
+  private _confirmKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      this._closeDelete()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const controls = [...(event.currentTarget as HTMLElement).querySelectorAll('button')]
+    const at = controls.indexOf(this.shadowRoot?.activeElement as HTMLButtonElement)
+    event.preventDefault()
+    controls[(at + (event.shiftKey ? controls.length - 1 : 1)) % controls.length]?.focus()
+  }
+
+  private _renderSecretActions(secret: MnSettingsSecret): readonly (TemplateResult | typeof nothing)[] {
+    return [
+      html`<button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
+        ${secret.configured ? t('Replace') : 'Configure'}
+      </button>`,
+      // It keeps its place while its question is open, so that a second click cannot land on Replace.
+      secret.configured
+        ? html`<button type="button" class="button" data-delete-secret ?disabled=${secret.disabled || this._confirming === secret.id} @click=${() => this._askDelete(secret)}>${t('Delete…')}</button>`
+        : nothing,
+    ]
+  }
+
+  /** A stored key cannot be read back, so its deletion is asked about first. */
+  private _renderSecretConfirm(secret: MnSettingsSecret): TemplateResult | typeof nothing {
+    if (this._confirming !== secret.id || !secret.configured || secret.disabled) return nothing
+    const provider = localizeLabel(secret.label)
+    return html`<div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-copy" @keydown=${(event: KeyboardEvent) => this._confirmKeydown(event)}>
+      <strong id="confirm-title">${t('Delete the {provider} key?', { provider })}</strong>
+      <p id="confirm-copy">${t('This cannot be undone. A stored key cannot be read back.')}</p>
+      <div class="row-actions">
+        <button type="button" class="button" data-confirm-cancel @click=${() => this._closeDelete()}>${t('Cancel')}</button>
+        <button type="button" class="button" data-variant="danger" @click=${() => {
+          this._secret(secret, 'delete')
+          this._closeDelete()
+        }}>${t('Delete key')}</button>
+      </div>
+    </div>`
   }
 
   private _job(job: MnSettingsJob): void {
@@ -3017,13 +3097,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 ${icon(secret.configured ? 'check' : 'circle', { size: 12 })}
                 ${secret.configured ? 'Configured' : t('Not configured')}
               </span>
-              <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                ${secret.configured ? t('Replace') : 'Configure'}
-              </button>
-              ${secret.configured
-                ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                : nothing}
+              ${this._renderSecretActions(secret)}
             </div>
+            ${this._renderSecretConfirm(secret)}
           </div>
         `)}
       </section>
@@ -3453,14 +3529,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 ${secret.configured ? 'Configured' : t('Not configured')}
               </span>
               <span class="row-actions">
-                <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                  ${secret.configured ? t('Replace') : 'Configure'}
-                </button>
-                ${secret.configured
-                  ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                  : nothing}
+                ${this._renderSecretActions(secret)}
               </span>
             </div>
+            ${this._renderSecretConfirm(secret)}
           </article>
         `)}
       </div>
@@ -3626,13 +3698,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                   ${icon(secret.configured ? 'check' : 'circle', { size: 12 })}
                   ${secret.configured ? 'Configured' : t('Not configured')}
                 </span>
-                <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                  ${secret.configured ? t('Replace') : 'Configure'}
-                </button>
-                ${secret.configured
-                  ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                  : nothing}
+                ${this._renderSecretActions(secret)}
               </div>
+              ${this._renderSecretConfirm(secret)}
             </div>
           `)}
         </div>

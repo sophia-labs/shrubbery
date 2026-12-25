@@ -312,8 +312,27 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     const openAi = sr(el).querySelector('[data-secret-id="openai"]')!
     const buttons = Array.from(openAi.querySelectorAll('button'))
     buttons.find((button) => button.textContent?.includes('Replace'))!.click()
-    buttons.find((button) => button.textContent?.includes('Delete'))!.click()
+    const ask = async () => {
+      openAi.querySelector<HTMLButtonElement>('[data-delete-secret]')!.click()
+      await el.updateComplete
+      await el.updateComplete
+      return openAi.querySelector<HTMLElement>('[role="alertdialog"]')!
+    }
 
+    // Asked first, with the focus on Cancel; Escape and Cancel leave the key and give the focus back.
+    const dialog = await ask()
+    expect(dialog.textContent).toContain('Delete the OpenAI key?')
+    expect(sr(el).activeElement).toBe(dialog.querySelector('[data-confirm-cancel]'))
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await el.updateComplete
+    await el.updateComplete
+    expect(openAi.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(sr(el).activeElement).toBe(openAi.querySelector('[data-delete-secret]'))
+    ;(await ask()).querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click()
+    await el.updateComplete
+    expect(secrets.map(item => item.action)).toEqual(['configure'])
+
+    ;(await ask()).querySelector<HTMLButtonElement>('[data-variant="danger"]')!.click()
     expect(secrets).toEqual([
       { sectionId: 'api-keys', secretId: 'openai', action: 'configure' },
       { sectionId: 'api-keys', secretId: 'openai', action: 'delete' },

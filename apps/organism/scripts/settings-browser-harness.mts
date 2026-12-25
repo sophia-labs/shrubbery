@@ -281,7 +281,10 @@ try {
   const providerCard = settings.locator('[data-secret-id="openrouter"]')
   await providerCard.getByRole('button', { name: 'Configure', exact: true }).click()
   await providerCard.getByText('Configured', { exact: true }).waitFor()
-  await providerCard.getByRole('button', { name: 'Delete', exact: true }).click()
+  await providerCard.getByRole('button', { name: 'Delete…', exact: true }).click()
+  assert(await providerCard.getByRole('button', { name: 'Cancel', exact: true }).evaluate(button => (button.getRootNode() as ShadowRoot).activeElement === button), 'the question did not open on Cancel')
+  assert((await bridgeState(page)).providerSecretDeletes === 0, 'the key was deleted before the answer')
+  await providerCard.getByRole('button', { name: 'Delete key', exact: true }).click()
   await providerCard.getByText('Not configured', { exact: true }).waitFor()
   const secretResidue = await page.evaluate(() => {
     const localValues: string[] = []
