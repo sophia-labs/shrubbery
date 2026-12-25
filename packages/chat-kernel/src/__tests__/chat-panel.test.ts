@@ -188,6 +188,54 @@ describe('<sh-chat-panel> light DOM', () => {
     expect(css).toContain('.prompt-card')
     expect(css).toContain('::-webkit-scrollbar-thumb')
   })
+
+  it("takes Sophia's head edges from the day rules at night too, and leaves the other skins their own", () => {
+    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText.replace(/\/\*[\s\S]*?\*\//g, '')
+    const others = "sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) "
+    // Every selector of every night rule that draws a border, however it is written: `border: …` or
+    // `border-top-color: …`, alone, in a list, or inside :is(…).
+    const nightBorders = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => selector!.includes("[data-theme='dark']") && /(?:^|[;\s])border(?!-radius)[a-z-]*\s*:/.test(body!))
+      .flatMap(([, selector]) => selector!.split(/,(?![^(]*\))/).map(one => one.trim().replace(/,\s+/g, ',')))
+    for (const part of ['.header', '.super-bar', '.slot-indicator', '.model-selector-trigger', '.empty-suggestions', '.composer']) {
+      // The part itself, at rest: not `.part:hover`, `.part.open` or something inside it.
+      const drawn = nightBorders.filter(selector => new RegExp(`\\${part}(?![\\w.:-])\\S*$`).test(selector))
+      expect(drawn, part).toEqual([`${others}${part}`])
+    }
+  })
+
+  it('says on a phone too that Enter sends', () => {
+    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
+    const hint = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector!.includes('.composer-hint'))
+    expect(hint.length).toBeGreaterThan(0)
+    for (const [, , body] of hint) expect(body).not.toMatch(/display:\s*none/)
+  })
+
+  it('promises a touch keyboard only the key it has, and names that key', async () => {
+    const touch = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true })
+    try {
+      const el = mount()
+      el.onHeaderAction = () => {}
+      await settle(el)
+      expect(el.querySelector('.composer-hint')?.textContent).toBe('Enter sends')
+      expect(composerInput(el).getAttribute('enterkeyhint')).toBe('send')
+      el.streaming = true
+      await settle(el)
+      expect(el.querySelector('.stop-button')).not.toBeNull()
+      expect(el.querySelector('.composer-hint')?.textContent).toBe('Sophia is responding')
+    } finally {
+      if (touch) Object.defineProperty(navigator, 'maxTouchPoints', touch)
+      else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints
+    }
+  })
+
+  it('says of a single answer too that it can be chosen', async () => {
+    const el = mount()
+    el.promptCards = [{ id: 'one', question: 'Shall I go on?', options: [{ label: 'Go on' }] }]
+    await settle(el)
+    expect(el.querySelector('.prompt-card-count')?.textContent).toBe('choose one')
+  })
 })
 
 describe('<sh-chat-panel> tool-call badges', () => {
@@ -1013,7 +1061,9 @@ describe('<sh-chat-panel> composer → onSend', () => {
     el.onSend = (text) => sent.push(text)
     await settle(el)
 
-    expect(el.querySelector('.empty-eyebrow')?.textContent).toBe('A conversation with Sophia')
+    // The tab and the composer's label already name Sophia, so nothing above the question does.
+    expect(el.querySelector('.empty-state')?.textContent).not.toContain('A conversation with')
+    expect(el.querySelector('.empty-eyebrow')).toBeNull()
     expect(el.querySelector('.empty-title')?.textContent).toBe('What are you thinking about?')
     const buttons = Array.from(el.querySelectorAll('.suggestion-btn')) as HTMLButtonElement[]
     expect(buttons.map((btn) => btn.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -1396,7 +1446,10 @@ describe('<sh-chat-panel> read-only is a HOST boolean, NOT inferred from the err
 
     // The error renders (banner), but the composer is NOT read-only-gated by it.
     expect(composer(el).disabled).toBe(false)
-    expect(composer(el).placeholder).toBe('Press Enter to send')
+    // The hint above the field says how to send; the field does not say it again.
+    expect(composer(el).placeholder).toBe('')
+    expect(el.querySelector('.composer-hint')?.textContent).toBe('Enter sends · Shift+Enter adds a line')
+    expect(composerInput(el).getAttribute('aria-label')).toBe('Message Sophia')
   })
 })
 

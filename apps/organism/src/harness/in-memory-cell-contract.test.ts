@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { workspaceProjectionGraphIri } from '@shrubbery/runtime'
+import { taggedBlocksSparql, workspaceProjectionGraphIri } from '@shrubbery/runtime'
+import { loadSidebarTags } from '../cell/sidebar-documents.js'
 import { BROWSER_HARNESS_SEED } from './fixture.js'
 import { InMemoryCellContract } from './in-memory-cell-contract.js'
 
@@ -55,6 +56,39 @@ describe('InMemoryCellContract', () => {
       text: '"Research Notes"',
       type: '<http://mnemosyne.dev/doc#Heading>',
     })
+    contract.destroy()
+  })
+
+  // The fixture recognises the query by calling the function the sidebar calls, so it cannot see the query change.
+  // This text can: when it fails, make `taggedBlockRows` in in-memory-cell-contract.ts answer the new query, then update it.
+  it('knows the tagged-block query as it is written today; taggedBlockRows must change with it', () => {
+    expect(taggedBlocksSparql('g')).toMatchInlineSnapshot(`
+      "PREFIX doc: <http://mnemosyne.dev/doc#>
+      SELECT ?block ?tags WHERE {
+        GRAPH ?g { ?block doc:data-tags ?tags . }
+        BIND(IRI(STRBEFORE(STR(?block), "#")) AS ?docUri)
+        GRAPH <urn:mnemosyne:local:graph:g:projection:workspace> { ?docUri a doc:TipTapDocument . }
+      }"
+    `)
+  })
+
+  it('answers the tagged-block query as gardend does, so the sidebar counts the seeded tags', async () => {
+    const contract = new InMemoryCellContract(BROWSER_HARNESS_SEED)
+    const result = await contract.rest.query(GRAPH_ID, taggedBlocksSparql(GRAPH_ID))
+    expect(result).toEqual({
+      result_type: 'solutions',
+      variables: ['block', 'tags'],
+      rows: [
+        { block: '<urn:mnemosyne:local:document:architecture#block-architecture-title>', tags: '"[\\"decision\\",\\"browser\\"]"' },
+        { block: '<urn:mnemosyne:local:document:delivery-plan#block-delivery-title>', tags: '"[\\"todo\\"]"' },
+        { block: '<urn:mnemosyne:local:document:research-notes#block-research-title>', tags: '"[\\"browser\\",\\"todo\\"]"' },
+      ],
+    })
+    expect(await loadSidebarTags(contract.rest, GRAPH_ID)).toEqual([
+      { name: 'browser', count: 2 },
+      { name: 'decision', count: 1 },
+      { name: 'todo', count: 2 },
+    ])
     contract.destroy()
   })
 

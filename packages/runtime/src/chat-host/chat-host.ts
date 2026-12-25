@@ -368,7 +368,7 @@ export class ShChatHost extends LitElement {
       min-width: 0;
       border-left: 1px solid var(--mn-color-border-subtle, #d8ded9);
       background: var(--mn-color-surface-panel, var(--mn-color-surface-base, #fff));
-      box-shadow: var(--mn-shadow-modal, -12px 0 32px rgb(15 30 20 / 0.17));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, -12px 0 32px rgb(15 30 20 / 0.17)));
       color: var(--mn-color-text-primary, #18211b);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
     }
@@ -396,7 +396,7 @@ export class ShChatHost extends LitElement {
     .history-button {
       min-height: 36px;
       border: 1px solid var(--mn-garden-control-edge, var(--mn-color-border-subtle, #d8ded9));
-      border-radius: 10px;
+      border-radius: var(--mn-flat-control-radius, 10px);
       background: var(--mn-garden-control-bg, var(--mn-color-surface-raised, #fff));
       color: inherit;
       cursor: pointer;
@@ -450,13 +450,15 @@ export class ShChatHost extends LitElement {
       min-height: 92px;
       margin-bottom: 0.5rem;
       padding: 0.375rem;
-      border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 13px;
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #d8ded9));
+      border-radius: var(--mn-flat-region-radius, 13px);
       background: var(--mn-color-surface-raised, #fff);
     }
     .history-row[data-active] {
       border-color: var(--mn-garden-card-edge, #c2d7c8);
       background: var(--mn-color-surface-accent, #e9f5ef);
+      /* A skin whose rows have no frame marks the open one with an edge as well as a ground. */
+      box-shadow: var(--mn-selected-edge, inset 2px 0 0 var(--mn-flat-quiet, transparent));
     }
     .history-select {
       min-width: 0;
@@ -472,7 +474,7 @@ export class ShChatHost extends LitElement {
     }
     .history-select:hover {
       background: var(--mn-color-surface-hover, #eef2f7);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     }
     .history-name {
       display: block;
@@ -497,8 +499,8 @@ export class ShChatHost extends LitElement {
     }
     .history-input {
       min-width: 0;
-      border: var(--mn-control-border, 1px solid var(--mn-color-border-default, #d0d7de));
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-control-border, 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default, #d0d7de))));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #fff);
       color: var(--mn-color-text-primary, #1f2933);
       box-shadow: var(--mn-control-shadow-active, none);
@@ -506,6 +508,7 @@ export class ShChatHost extends LitElement {
       font-size: 0.875rem;
       padding: 0.45rem 0.5rem;
     }
+    .history-input::placeholder { color: var(--mn-flat-quiet, revert); }
     .history-row > .history-button {
       min-height: 32px;
       padding-inline: 0.5rem;

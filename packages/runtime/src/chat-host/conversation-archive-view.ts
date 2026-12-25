@@ -611,7 +611,7 @@ export const conversationHomeStyles = css`
     min-height: 32px;
     padding: 0.35rem 0.85rem;
     border: 1px solid var(--mn-garden-control-edge, var(--mn-color-border-subtle, #d8ded9));
-    border-radius: 999px;
+    border-radius: var(--mn-flat-control-radius, 999px);
     background: var(--mn-garden-control-bg, var(--mn-color-surface-raised, #fff));
     color: inherit;
     cursor: pointer;
@@ -643,7 +643,7 @@ export const conversationHomeStyles = css`
     margin: 0.75rem 0.75rem 0;
     padding: 0.75rem;
     border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-    border-radius: 12px;
+    border-radius: var(--mn-flat-region-radius, 12px);
     background: var(--mn-color-surface-raised, #fff);
     font-size: 0.8rem;
     line-height: 1.4;
@@ -815,9 +815,9 @@ export const conversationHomeStyles = css`
     box-sizing: border-box;
     padding: 1.25rem;
     border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-    border-radius: 16px;
+    border-radius: var(--mn-flat-control-radius, 16px);
     background: var(--mn-color-surface-panel, var(--mn-color-surface-base, #fff));
-    box-shadow: var(--mn-shadow-modal, 0 20px 48px rgb(15 30 20 / 0.22));
+    box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 20px 48px rgb(15 30 20 / 0.22)));
     color: var(--mn-color-text-primary, #18211b);
     font-family: var(--mn-font-chrome, system-ui, sans-serif);
   }
@@ -856,7 +856,7 @@ export const conversationHomeStyles = css`
     gap: 0.625rem;
     padding: 0.5rem 0.625rem;
     border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-    border-radius: 10px;
+    border-radius: var(--mn-flat-control-radius, 10px);
     cursor: pointer;
     font-size: 0.875rem;
   }
