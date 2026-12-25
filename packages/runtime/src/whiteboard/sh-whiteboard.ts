@@ -12,6 +12,7 @@
  * on the API; a throw inside `onInitialize` unmounts the tree but leaves a live API over an empty container, so the
  * first draw happens on the next frame.
  */
+import { FLAT_MARKS } from '../flat-marks.js'
 import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { adoptStyleSheet, styleRootOf } from '@shrubbery/nucleus'
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit'
@@ -314,12 +315,14 @@ export class ShWhiteboard extends LitElement {
   }
 
   static override styles = css`
+    ${FLAT_MARKS}
     :host { display: flex; flex-direction: column; height: 100%; min-height: 240px; box-sizing: border-box;
       background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.4 var(--mn-font-chrome); }
     header { flex: none; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 16px;
       border-bottom: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
     .title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: text;
-      border: 0; background: none; color: inherit; font-family: inherit; padding: 2px 4px; border-radius: 4px; }
+      border: 0; background: none; color: inherit; font-family: inherit; padding: 2px 4px; border-radius: var(--mn-flat-control-radius, 4px); }
+    button.title:focus-visible { outline: var(--sh-focus-ring, revert); }
     .title:hover { background: var(--mn-color-surface-hover); }
     input.title { cursor: text; border: 1px solid var(--mn-color-border-accent); background: var(--mn-color-surface-canvas); min-width: 12em; }
     .presence { margin-left: auto; color: var(--mn-color-text-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -327,13 +330,14 @@ export class ShWhiteboard extends LitElement {
     .stage { position: relative; flex: 1; min-height: 0; }
     .canvas { position: absolute; inset: 0; }
     .rings { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-    .ring { position: absolute; border: 2px solid var(--mn-color-border-accent, #326f4c); border-radius: 6px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mn-color-border-accent, #326f4c) 25%, transparent);
+    .ring { position: absolute; border: 2px solid var(--mn-color-border-accent, #326f4c); border-radius: var(--mn-flat-control-radius, 6px);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 4px color-mix(in srgb, var(--mn-color-border-accent, #326f4c) 25%, transparent));
       transition: opacity 600ms ease; }
     .selbar { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; box-sizing: border-box; height: 40px;
-      padding: 4px; border: 1px solid var(--mn-color-border-subtle); border-radius: 8px; background: var(--mn-color-surface-raised);
-      color: var(--mn-color-text-primary); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); white-space: nowrap; }
+      padding: 4px; border: 1px solid var(--mn-color-border-subtle); border-radius: var(--mn-flat-control-radius, 8px); background: var(--mn-color-surface-raised);
+      color: var(--mn-color-text-primary); box-shadow: var(--mn-flat-float-shadow, 0 4px 16px rgba(0, 0, 0, 0.18)); white-space: nowrap; }
     .selbar[hidden] { display: none; }
-    .selbar button { border: 0; border-radius: 5px; padding: 4px 10px; height: 100%; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .selbar button { border: 0; border-radius: var(--mn-flat-control-radius, 5px); padding: 4px 10px; height: 100%; background: none; color: inherit; font: inherit; cursor: pointer; }
     .selbar button:hover { background: var(--mn-color-surface-hover); }
     .selbar button:focus-visible { outline: 2px solid var(--mn-color-border-accent, #326f4c); outline-offset: -2px; }
     .selbar-note { padding: 0 8px; color: var(--mn-color-text-secondary); font-size: 12px; }

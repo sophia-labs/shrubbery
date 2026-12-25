@@ -83,9 +83,10 @@ export class ShComputeCellView extends LitElement {
       min-width: 0;
       overflow: hidden;
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: 1px solid var(--mn-color-border-subtle);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }
     .header {
       display: flex;
@@ -104,7 +105,7 @@ export class ShComputeCellView extends LitElement {
     }
     .status {
       padding: 1px var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       font-weight: 650;
     }
     .status[data-status='ok'] {

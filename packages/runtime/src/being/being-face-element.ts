@@ -74,7 +74,7 @@ export class ShBeingFace extends LitElement {
   static override styles = [BEING_MARK_STYLES, css`
     :host { display: block; color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.45 var(--mn-font-chrome); }
     * { box-sizing: border-box; }
-    .card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--mn-color-border-subtle); border-radius: 10px; background: var(--mn-color-surface-raised); }
+    .card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-radius: var(--mn-flat-region-radius, 10px); background: var(--mn-color-surface-raised); }
     .card .mark { --being-mark-size: 44px; }
     .who { min-width: 0; }
     .name { font: 600 15px/1.25 var(--mn-font-chrome); overflow-wrap: anywhere; }

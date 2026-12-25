@@ -14,6 +14,7 @@
  * Every effect is the host's: selecting (`onSelect`), running, publishing, opening a document.
  */
 
+import { FLAT_MARKS } from './flat-marks.js'
 import { LocaleController, formatNumber, localeSource, t } from '@shrubbery/nucleus'
 import type { ObjectModel } from '@shrubbery/nucleus/object-faces'
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit'
@@ -55,16 +56,17 @@ export function copied(value: string): string {
 
 /** How an item card looks, wherever one is drawn (the inspector, the full views). */
 export const WORKFLOW_ITEM_STYLES = css`
-  .item { border: 1px solid var(--mn-color-border-subtle); border-radius: var(--mn-radius-control, 6px); padding: 8px 10px; margin: 8px 0; background: var(--mn-color-surface-raised); }
+  .item { border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px)); padding: 8px 10px; margin: 8px 0; background: var(--mn-color-surface-raised); }
   .item blockquote { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid var(--mn-color-border-default); font-family: var(--mn-font-serif, Georgia, serif); font-size: 13.5px; }
   .item .note { margin: 0 0 4px; }
   .item dl { display: grid; grid-template-columns: max-content 1fr; gap: 1px 8px; margin: 0 0 4px; font-size: 12px; }
   .item dt { color: var(--mn-color-text-secondary); }
   .item dd { margin: 0; overflow-wrap: anywhere; }
   .item .n { float: right; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11px; }
-  .item .quiet { font: inherit; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; border-radius: var(--mn-radius-control, 6px); padding: 3px 10px; cursor: pointer; }
+  .item .quiet { font: inherit; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 3px 10px; cursor: pointer; }
   .item .quiet:hover { border-color: var(--mn-color-border-accent); }
-  .refusal { border-left: 2px solid var(--mn-color-danger-border); }
+  button:focus-visible { outline: var(--sh-focus-ring, revert); }
+  .refusal { border-left: 2px solid var(--sh-danger-edge, var(--mn-color-danger-border)); }
   .typed { position: relative; margin: 8px 0; }
   .typed > .n { position: absolute; right: 10px; top: 8px; z-index: 1; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11px; }
 `
@@ -178,7 +180,7 @@ export class ShWorkflowInspector extends LitElement {
     this.addEventListener(OBJECT_VIEW_INTENT_EVENT, (event) => routeObjectIntent(this.plan, event))
   }
 
-  static override styles = [WORKFLOW_ITEM_STYLES, css`
+  static override styles = [FLAT_MARKS, WORKFLOW_ITEM_STYLES, css`
     :host {
       display: block;
       height: 100%;
@@ -193,41 +195,42 @@ export class ShWorkflowInspector extends LitElement {
     }
     /* One element around each view, for DOMs that lose a binding beside another top-level node; it adds no box. */
     .part { display: contents; }
-    .eyebrow { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mn-color-text-secondary); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .eyebrow { font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .back { font: inherit; letter-spacing: 0; text-transform: none; border: 0; background: none; color: var(--mn-color-text-secondary); cursor: pointer; padding: 0; }
     .back:hover { color: var(--mn-color-text-primary); text-decoration: underline; }
     h1 { font: 600 18px/1.25 var(--mn-font-chrome); margin: 4px 0 2px; overflow-wrap: anywhere; }
     .sub { color: var(--mn-color-text-secondary); }
     section { margin-top: 18px; }
-    h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mn-color-text-secondary); font-weight: 600; margin: 0 0 6px; }
+    h2 { font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary); font-weight: 600; margin: 0 0 6px; }
     p { margin: 0 0 6px; }
     .status { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mn-color-border-default); flex: none; }
     .dot[data-tone='ready'] { background: var(--mn-color-success-border); }
-    .dot[data-tone='invalid'], .dot[data-tone='error'] { background: var(--mn-color-danger-border); }
+    .dot[data-tone='invalid'], .dot[data-tone='error'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .dot[data-tone='running'] { background: var(--mn-color-warning-border); }
     .problems { margin: 0; padding: 0; list-style: none; }
-    .problems li { border-left: 2px solid var(--mn-color-danger-border); padding: 2px 0 2px 8px; margin: 4px 0; }
+    .problems li { border-left: 2px solid var(--sh-danger-edge, var(--mn-color-danger-border)); padding: 2px 0 2px 8px; margin: 4px 0; }
     .problems button { margin-left: 4px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
       font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-      padding: 1px 8px; border-radius: 999px; border: 1px solid var(--mn-color-border-default);
+      padding: 1px 8px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default);
       background: var(--mn-color-surface-raised); color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .chip:hover { border-color: var(--mn-color-border-accent); }
     .chip[data-kind='source'], .chip[data-kind='destination'] { border-style: double; border-width: 3px; padding: 0 7px; }
     .chip[data-kind='check'] { border-left: 3px solid var(--mn-color-text-danger); }
     .instructions { white-space: pre-wrap; font-family: var(--mn-font-serif, Georgia, serif); font-size: 14px; line-height: 1.5; margin: 0;
-      padding: 10px 12px; border-radius: var(--mn-radius-control, 6px); background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-subtle); }
+      padding: 10px 12px; border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px)); background: var(--mn-color-surface-raised);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); }
     .fields { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 10px; font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; }
     .action {
-      font: 600 13px var(--mn-font-chrome); padding: 7px 14px; border-radius: 999px; cursor: pointer;
+      font: 600 13px var(--mn-font-chrome); padding: 7px 14px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
       border: 1px solid var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent, #fff);
     }
     .action:hover:not([disabled]) { background: var(--mn-color-accent-hover, var(--mn-color-accent)); }
     .action[disabled] { opacity: .45; cursor: default; }
-    .quiet { font: inherit; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; border-radius: var(--mn-radius-control, 6px); padding: 3px 10px; cursor: pointer; }
+    .quiet { font: inherit; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 3px 10px; cursor: pointer; }
     .quiet:hover { border-color: var(--mn-color-border-accent); }
     .run-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .stop[disabled] { opacity: .45; cursor: default; }
@@ -239,12 +242,12 @@ export class ShWorkflowInspector extends LitElement {
     .order { margin: 0; padding-left: 20px; }
     .order li { margin: 3px 0; }
     .cast { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-    .cast-row { font: inherit; width: 100%; display: block; text-align: left; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+    .cast-row { font: inherit; width: 100%; display: block; text-align: left; padding: 5px 6px; border: 1px solid transparent; border-radius: var(--mn-flat-control-radius, 6px); background: none; color: inherit; cursor: pointer; }
     .cast-row:hover:not([disabled]) { background: var(--mn-color-surface-hover); border-color: var(--mn-color-border-default); }
     .cast-row[disabled] { cursor: default; }
     code { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
     .tally { font-variant-numeric: tabular-nums; }
-    .open { font: inherit; font-size: 11px; letter-spacing: 0; text-transform: none; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: var(--mn-color-text-primary); border-radius: 999px; padding: 1px 9px; cursor: pointer; }
+    .open { font: inherit; font-size: 11px; letter-spacing: 0; text-transform: none; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: var(--mn-color-text-primary); border-radius: var(--mn-flat-control-radius, 999px); padding: 1px 9px; cursor: pointer; }
     .open:hover { border-color: var(--mn-color-border-accent); }
   `]
 

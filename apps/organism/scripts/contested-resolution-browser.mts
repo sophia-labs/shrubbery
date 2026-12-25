@@ -11,8 +11,10 @@
  *   MOUNTED → the outbox row is `'pending'` the instant the dialog hides →
  *   `'applied'` once the real cell's receipt lands → the object is STILL
  *   contested in this epoch (the non-optimistic window: `awaitingEpoch`
- *   names the conflict) → only the NEXT real pull clears it (`resolving`
- *   and `awaitingEpoch` both empty, `contestedObjects` drops to 0).
+ *   names the conflict) → only the real pull clears it (`resolving` and
+ *   `awaitingEpoch` both empty, `contestedObjects` drops to 0). The app
+ *   makes that pull itself, straight after the flush, so the window is read
+ *   from the recorded states and never sampled.
  *
  *   T-R4 (digest binding byte-check): the enqueue→push round trip against
  *   the REAL cell never throws "does not match the durable operation" —
@@ -232,6 +234,7 @@ try {
   //    it flips back. Trace it from INSIDE the page instead: sample after
   //    every microtask/task turn for a bounded window, in the SAME realm the
   //    dialog lives in, so the transient state is never missed. ────────────
+  await page.evaluate(() => window.__contestedResolutionHarness!.recordMirror())
   const trace = await page.evaluate(async () => {
     const dialog = document.querySelector('mn-confirmation-dialog') as unknown as HTMLElement & { loading?: boolean; open?: boolean; message?: string }
     const samples: { readonly loading?: boolean; readonly open?: boolean }[] = []
@@ -275,23 +278,30 @@ try {
   const appliedRow = await page.evaluate(() => window.__contestedResolutionHarness!.resolveOutboxRows()[0]!)
   assert(appliedRow.status === 'applied', `T-R1: the receipt is classified as a success, NEVER as a contest: ${JSON.stringify(appliedRow)}`)
   assert(appliedRow.resolvedConflictId !== undefined, `resolvedConflictId is set on the applied receipt: ${JSON.stringify(appliedRow)}`)
-  const stateBeforeNextPull = await page.evaluate(() => window.__contestedResolutionHarness!.mirrorState())
-  assert(stateBeforeNextPull.resolving.length === 0, `the row left 'resolving' once its receipt landed: ${JSON.stringify(stateBeforeNextPull)}`)
-  assert(
-    stateBeforeNextPull.awaitingEpoch.some(entry => entry.conflictId === appliedRow.resolvedConflictId),
-    `the non-optimistic window: the receipt landed but THIS epoch has not confirmed it cleared yet — awaitingEpoch still names it: ${JSON.stringify(stateBeforeNextPull)}`,
-  )
-  const stanceBeforeNextPull = await page.evaluate(() => document.querySelector('sh-object-card-view')?.getAttribute('data-stance'))
-  assert(stanceBeforeNextPull === 'contested', `the stance has NOT cleared yet — only the receipt landed, not the next pull: ${stanceBeforeNextPull}`)
-  console.log('[contested-resolution] (5) T-R1 confirmed: applied, never conflict; the non-optimistic window holds the stance until the next pull')
 
-  // ── (6) only the NEXT pull clears it ──────────────────────────────────────
-  await page.evaluate(() => window.__contestedResolutionHarness!.refresh())
+  // The app flushes and then pulls in one sync pass, so the window between the two lasts one loopback request. Nothing
+  // here may sample it: the states were recorded as the mirror published them, and the sequence is read afterwards.
   await waitFor(page, () => window.__contestedResolutionHarness!.mirrorState().contestedObjects === 0, 15000)
-  const stateAfterNextPull = await page.evaluate(() => window.__contestedResolutionHarness!.mirrorState())
-  assert(stateAfterNextPull.awaitingEpoch.length === 0, `awaitingEpoch is empty once the next epoch confirms the clear: ${JSON.stringify(stateAfterNextPull)}`)
-  assert(stateAfterNextPull.contestedObjects === 0, `the authority no longer reports this object contested: ${JSON.stringify(stateAfterNextPull)}`)
-  console.log('[contested-resolution] (6) the next pull clears the non-optimistic window — contestedObjects drops to 0')
+  const history = await page.evaluate(() => window.__contestedResolutionHarness!.mirrorHistory())
+  const conflictId = appliedRow.resolvedConflictId
+  const queuedAt = history.findIndex(sample => sample.resolving.includes(conflictId))
+  assert(queuedAt >= 0, `the choice was published as still being delivered: ${JSON.stringify(history)}`)
+  const windowAt = history.findIndex(sample => sample.awaitingEpoch.includes(conflictId))
+  assert(windowAt > queuedAt, `the non-optimistic window: after the receipt, and before the pull, awaitingEpoch names the conflict: ${JSON.stringify(history)}`)
+  const inWindow = history[windowAt]!
+  assert(inWindow.resolving.length === 0, `the row left 'resolving' once its receipt landed: ${JSON.stringify(inWindow)}`)
+  assert(inWindow.contestedObjects === 1, `the object is STILL contested in this epoch: ${JSON.stringify(inWindow)}`)
+  assert(inWindow.stance === 'contested', `the card still says so at that moment: ${JSON.stringify(inWindow)}`)
+  console.log('[contested-resolution] (5) T-R1 confirmed: applied, never conflict; the receipt alone did not clear the contest')
+
+  // ── (6) only the pull clears it ───────────────────────────────────────────
+  const clearedAt = history.findIndex(sample => sample.contestedObjects === 0)
+  assert(clearedAt > windowAt, `the contest cleared after the window, not with the receipt: ${JSON.stringify(history)}`)
+  assert(history[clearedAt]!.awaitingEpoch.length === 0, `awaitingEpoch empties with the same epoch that clears the contest: ${JSON.stringify(history[clearedAt])}`)
+  const stateAfterPull = await page.evaluate(() => window.__contestedResolutionHarness!.mirrorState())
+  assert(stateAfterPull.awaitingEpoch.length === 0 && stateAfterPull.contestedObjects === 0, `and it stays cleared: ${JSON.stringify(stateAfterPull)}`)
+  await page.evaluate(() => window.__contestedResolutionHarness!.refresh())
+  console.log(`[contested-resolution] (6) the pull clears the window (${history.length} states recorded: queued ${queuedAt}, window ${windowAt}, cleared ${clearedAt})`)
 
   assert(pageErrors.length === 0, `no uncaught page errors: ${JSON.stringify(pageErrors)}`)
   assert(consoleErrors.length === 0, `no console errors: ${JSON.stringify(consoleErrors)}`)
@@ -306,8 +316,8 @@ try {
       resolution: {
         realContextMenuAndDialog: true,
         appliedNeverConflict: appliedRow.status === 'applied',
-        nonOptimisticWindowHeld: stateBeforeNextPull.awaitingEpoch.some(entry => entry.conflictId === appliedRow.resolvedConflictId),
-        clearedOnNextPull: stateAfterNextPull.contestedObjects === 0 && stateAfterNextPull.awaitingEpoch.length === 0,
+        nonOptimisticWindowHeld: windowAt > queuedAt && clearedAt > windowAt,
+        clearedOnNextPull: stateAfterPull.contestedObjects === 0 && stateAfterPull.awaitingEpoch.length === 0,
         finding: 'a real resolveCurrent receipt lands applied (never conflict, T-R1), the stance holds contested through the non-optimistic window, and only the next real pull clears it',
       },
     },

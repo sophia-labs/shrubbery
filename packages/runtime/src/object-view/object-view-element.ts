@@ -20,6 +20,7 @@
  * would be assigned to a named slot); every host in this repo renders it inside its own shadow tree or a node view.
  */
 
+import { FLAT_MARKS } from '../flat-marks.js'
 import { LocaleController, localeSource, t as msg } from '@shrubbery/nucleus'
 import type { ObjectStance } from '@shrubbery/nucleus/object-faces'
 import {
@@ -141,6 +142,7 @@ export class ShObjectView extends LitElement {
   }
 
   static override styles = css`
+    ${FLAT_MARKS}
     ${OBJECT_KIND_STYLES}
     :host {
       display: block;
@@ -155,28 +157,30 @@ export class ShObjectView extends LitElement {
     .view { display: flex; flex-direction: column; gap: var(--mn-space-2, 8px); min-width: 0; }
     .card {
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: var(--sh-object-card-rule, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised);
     }
-    .view[data-stance='unfit'] { border-left: 3px solid var(--mn-color-danger-border); }
+    .view[data-stance='unfit'] { border-left: var(--sh-object-card-edge, 3px solid var(--sh-danger-edge, var(--mn-color-danger-border))); }
     .view[data-stance='retracted'] { opacity: .72; }
     .view[data-stance='retracted'] .title { text-decoration: line-through; text-decoration-thickness: 1px; }
     .view[data-stance='contested'] { border-color: var(--mn-stance-contested-edge, var(--mn-color-border-subtle)); }
+    .card[data-stance='contested'] { border-left: var(--sh-contested-card-edge, var(--sh-contested-edge, 1px solid var(--mn-stance-contested-edge, var(--mn-color-border-subtle)))); }
     .class-line {
       display: flex; align-items: center; gap: var(--mn-space-2, 8px); flex-wrap: wrap;
       font: 500 11px/1.3 var(--mn-font-mono, ui-monospace, monospace); letter-spacing: .02em;
       color: var(--mn-color-text-secondary);
     }
     .stance {
-      font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: .06em; text-transform: uppercase;
-      padding: 0 6px; border-radius: 999px; border: 1px solid var(--mn-color-border-default); color: var(--mn-color-text-secondary);
+      font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase);
+      padding: 0 6px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default); color: var(--mn-color-text-secondary);
     }
-    .stance[data-stance='unfit'] { border-color: var(--mn-color-danger-border); color: var(--mn-color-text-danger); background: var(--mn-color-danger-surface, transparent); }
+    .stance[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); color: var(--mn-color-text-danger); background: var(--mn-color-danger-surface, transparent); }
     .title { font: 600 var(--mn-text-md, 14px) / 1.3 var(--mn-font-chrome, system-ui, sans-serif); overflow-wrap: anywhere; }
     .pane .title { font-size: 22px; line-height: 1.2; }
     .subtitle { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
-    .violations { margin: 0; padding: 6px 10px; list-style: none; border-radius: var(--mn-radius-control, 6px);
+    .violations { margin: 0; padding: 6px 10px; list-style: none; border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-danger-surface, var(--mn-color-surface-raised)); color: var(--mn-color-text-danger); font-size: 12px; }
     .violations li + li { margin-top: 2px; }
     blockquote.quote {
@@ -194,7 +198,8 @@ export class ShObjectView extends LitElement {
     .card dl.record dd .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .nested { display: grid; gap: 6px; }
     .sub {
-      padding: 6px 10px; border: 1px solid var(--mn-color-border-subtle); border-radius: var(--mn-radius-control, 6px);
+      padding: 6px 10px; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-canvas, transparent);
     }
     .sub .sub-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 2px; }
@@ -206,7 +211,7 @@ export class ShObjectView extends LitElement {
     .actions { display: flex; flex-wrap: wrap; gap: 6px; }
     button.quiet {
       font: inherit; font-size: 12px; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised);
-      color: inherit; border-radius: var(--mn-radius-control, 6px); padding: 2px 10px; cursor: pointer;
+      color: inherit; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 2px 10px; cursor: pointer;
     }
     button.quiet:hover { border-color: var(--mn-color-border-accent); }
     button.link.being { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -215,11 +220,13 @@ export class ShObjectView extends LitElement {
       font: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left;
       color: var(--mn-color-text-accent, var(--mn-color-accent)); text-decoration: underline; text-underline-offset: 2px;
     }
+    button:focus-visible { outline: var(--sh-focus-ring, revert); }
     section h2 {
-      font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mn-color-text-secondary);
+      font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary);
       font-weight: 600; margin: 0 0 6px;
     }
     .pane { gap: 18px; }
+    .pane[data-stance='unfit'] { padding-left: var(--sh-state-inset, 0); }
     .pane header { display: grid; gap: 4px; }
     .pane .lines { display: grid; gap: 4px; }
     .pane .lines .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
@@ -229,13 +236,13 @@ export class ShObjectView extends LitElement {
     code { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 11.5px; overflow-wrap: anywhere; }
     .chip {
       font: inherit; font-size: 12px; display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%;
-      padding: 1px 9px; border-radius: 999px; border: 1px solid var(--mn-color-border-default);
+      padding: 1px 9px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default);
       background: var(--mn-color-surface-raised); color: inherit; cursor: pointer; overflow: hidden; white-space: nowrap;
     }
     .chip:hover { border-color: var(--mn-color-border-accent); }
     .chip .chip-class { font: 500 10.5px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); }
     .chip .chip-title { overflow: hidden; text-overflow: ellipsis; }
-    .chip[data-stance='unfit'] { border-color: var(--mn-color-danger-border); }
+    .chip[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .empty { color: var(--mn-color-text-secondary); font-style: italic; }
   `
 

@@ -105,8 +105,8 @@ export class ShCuentaChapterView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .eyebrow .kind {
       color: var(--mn-color-text-primary);
@@ -144,7 +144,7 @@ export class ShCuentaChapterView extends LitElement {
     .pill {
       display: inline-block;
       padding: 0.1em 0.6em;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: 1px solid var(--mn-color-border-subtle);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
@@ -179,8 +179,8 @@ export class ShCuentaChapterView extends LitElement {
     .edges dt {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       padding-top: 0.2em;
       white-space: nowrap;
     }
@@ -212,8 +212,8 @@ export class ShCuentaChapterView extends LitElement {
       margin: 0;
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
       color: var(--mn-color-text-muted);
     }
     .account {
@@ -254,9 +254,10 @@ export class ShCuentaChapterView extends LitElement {
       gap: var(--mn-space-3, 12px);
       margin-top: var(--mn-space-2, 8px);
       padding: var(--mn-space-4, 16px);
-      border: 1px solid color-mix(in srgb, var(--mn-color-accent, currentColor) 35%, var(--mn-color-border-subtle));
-      border-radius: var(--mn-radius-surface, 8px);
-      background: color-mix(in srgb, var(--mn-color-accent, transparent) 6%, var(--mn-color-surface-raised, transparent));
+      border: var(--mn-flat-region-border, 1px solid color-mix(in srgb, var(--mn-color-accent, currentColor) 35%, var(--mn-color-border-subtle)));
+      border-top: 1px solid color-mix(in srgb, var(--mn-color-accent, currentColor) 35%, var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      background: var(--mn-flat-region-image, color-mix(in srgb, var(--mn-color-accent, transparent) 6%, var(--mn-color-surface-raised, transparent)));
     }
     .act .ask {
       margin: 0;
@@ -276,7 +277,7 @@ export class ShCuentaChapterView extends LitElement {
       gap: 0.4em;
       padding: 0.35em 0.8em;
       border: 1px solid var(--mn-color-border-subtle);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       cursor: pointer;
       user-select: none;
     }
@@ -294,8 +295,8 @@ export class ShCuentaChapterView extends LitElement {
       box-sizing: border-box;
       resize: vertical;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
+      border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-subtle)));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-base);
       color: inherit;
       font: inherit;
@@ -303,6 +304,7 @@ export class ShCuentaChapterView extends LitElement {
       font-size: var(--mn-text-md, 1rem);
       line-height: 1.45;
     }
+    textarea::placeholder { color: var(--mn-color-text-muted); opacity: 1; }
     textarea:focus-visible,
     button:focus-visible,
     .words input:focus-visible + span {
@@ -323,7 +325,7 @@ export class ShCuentaChapterView extends LitElement {
     button.give {
       padding: 0.6em 1.4em;
       border: 0;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-accent, var(--mn-color-text-primary));
       color: var(--mn-color-on-accent, var(--mn-color-surface-base));
       font: inherit;

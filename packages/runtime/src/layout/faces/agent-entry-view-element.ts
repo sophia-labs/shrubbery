@@ -86,8 +86,8 @@ export class ShAgentEntryView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .band .type {
       color: var(--mn-color-text-primary);
@@ -120,8 +120,8 @@ export class ShAgentEntryView extends LitElement {
     .identity dt {
       color: var(--mn-color-text-tertiary);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
-      font-variant-caps: all-small-caps;
-      letter-spacing: 0.06em;
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .identity dd {
       margin: 0;
@@ -150,8 +150,8 @@ export class ShAgentEntryView extends LitElement {
     .stat .label {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: 0.06em;
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .stat .detail {
       color: var(--mn-color-text-tertiary);
@@ -160,7 +160,7 @@ export class ShAgentEntryView extends LitElement {
     .pill {
       display: inline-block;
       padding: 0.1em 0.6em;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: 1px solid var(--mn-color-border-subtle);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
@@ -188,8 +188,8 @@ export class ShAgentEntryView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
       color: var(--mn-color-text-muted);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .verbatim {
       margin: 0;
@@ -287,8 +287,8 @@ export class ShAgentEntryView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: 0.06em;
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .tile .scope {
       display: -webkit-box;

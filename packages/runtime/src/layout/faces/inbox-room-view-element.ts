@@ -16,6 +16,7 @@
  * Kind rules are reproduced here token-driven (shadow roots do not see
  * kind.css — object-card-view-element.ts's own header).
  */
+import { FLAT_MARKS } from '../../flat-marks.js'
 import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -52,6 +53,7 @@ export class ShInboxRoomView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
+    ${FLAT_MARKS}
     :host {
       display: flex;
       width: 100%;
@@ -84,8 +86,8 @@ export class ShInboxRoomView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .eyebrow .kind {
       color: var(--mn-color-text-primary);
@@ -114,8 +116,8 @@ export class ShInboxRoomView extends LitElement {
       margin: 0 0 var(--mn-space-2, 8px);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
       color: var(--mn-color-text-muted);
     }
     .rows {
@@ -156,16 +158,19 @@ export class ShInboxRoomView extends LitElement {
     .pill {
       display: inline-block;
       padding: 0 0.5em;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: 1px solid var(--mn-color-border, currentColor);
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: 0.04em;
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
       line-height: 1.6;
     }
     .pill[data-ready='true'] {
-      color: var(--mn-kind-state-good, var(--mn-color-status-good, #2b6e3f));
+      color: var(--mn-kind-state-good, var(--sh-ink, var(--mn-color-status-good, #2b6e3f)));
       border-color: currentColor;
+    }
+    .pill[data-ready='false'] {
+      color: var(--mn-flat-quiet, inherit);
     }
     .excerpt,
     .summary {
@@ -187,12 +192,13 @@ export class ShInboxRoomView extends LitElement {
     button.read {
       font: inherit;
       padding: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       border: 1px solid var(--mn-color-border, currentColor);
       background: var(--mn-color-surface-raised, transparent);
       color: inherit;
       cursor: pointer;
     }
+    button.read:focus-visible { outline: var(--sh-focus-ring, revert); }
     button.read:disabled {
       opacity: 0.6;
       cursor: default;
@@ -203,16 +209,16 @@ export class ShInboxRoomView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
     }
     .verb-state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, #a33);
+      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
     }
     .verb-state[data-tone='good'] {
-      color: var(--mn-color-status-good, #2b6e3f);
+      color: var(--mn-flat-quiet, var(--mn-color-status-good, #2b6e3f));
     }
     .state {
       color: var(--mn-color-text-muted);
     }
     .state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, #a33);
+      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
     }
     .note {
       font-size: var(--mn-text-xs, 12px);
