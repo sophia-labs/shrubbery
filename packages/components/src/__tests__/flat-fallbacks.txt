@@ -84,6 +84,8 @@ mn-api-key-manager | .key | border-radius:7px
 mn-api-key-manager | .tag | border-radius:999px
 mn-api-key-manager | .secret | border-radius:7px
 mn-api-key-manager | .confirm | border-radius:7px
+mn-app-bar | .masthead-badge | letter-spacing: 0.08em
+mn-app-bar | .masthead-badge | text-transform: uppercase
 mn-artifact-editor | button, select | border-radius: var(--mn-radius-control, 6px)
 mn-artifact-editor | input[type='color'] | border-radius: var(--mn-radius-control, 6px)
 mn-artifact-editor | .prompt | border-radius: var(--mn-radius-control, 6px)
@@ -119,6 +121,16 @@ mn-auth-page | .body | background: linear-gradient(180deg, rgba(37, 99, 235, 0.0
 mn-auth-page | .card | border-radius: var(--mn-radius-lg, 8px)
 mn-auth-page | .card | box-shadow: var(--mn-shadow-lg, 0 18px 42px rgba(15, 23, 42, 0.12))
 mn-avatar | .presence | box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12))
+mn-bottom-bar | :host | box-shadow: 0 -1px 5px rgba(30, 45, 36, 0.045)
+mn-bottom-bar | .source-indicator | border-radius: var(--mn-radius-control, 5px)
+mn-bottom-bar | .source-details | border-radius: var(--mn-radius-surface, 8px)
+mn-bottom-bar | .source-details | box-shadow: var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18))
+mn-bottom-bar | .export-btn | color: var(--mn-bottom-bar-text, #374151)
+mn-bottom-bar | .runtime-pill | letter-spacing: 0.04em
+mn-bottom-bar | .runtime-pill | text-transform: uppercase
+mn-bottom-bar | .presence-overflow-menu | border-radius: var(--mn-radius-surface, 8px)
+mn-bottom-bar | .presence-overflow-menu | box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2))
+mn-bottom-bar | .presence-overflow-person | border-radius: var(--mn-radius-control, 4px)
 mn-button | .control | border-radius: var(--mn-radius-control, 6px)
 mn-button | .variant-primary:hover:not(:disabled) | box-shadow: var(--mn-shadow-primary, 0 2px 8px rgba(37, 99, 235, 0.24))
 mn-button | .variant-toolbar | border-radius: var(--mn-radius-sm, 4px)
@@ -244,6 +256,21 @@ mn-export-dialog | .action-button | border-radius: var(--mn-radius-md, 6px)
 mn-feedback-form | .type-chip | border-radius: var(--mn-radius-full, 999px)
 mn-feedback-form | .textarea | border-radius: var(--mn-radius-md, 6px)
 mn-feedback-form | .star | border-radius: var(--mn-radius-sm, 4px)
+mn-file-info | .header-title | letter-spacing: 0.05em
+mn-file-info | .header-title | text-transform: uppercase
+mn-file-info | .close-btn | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .identity | border: 1px solid var(--mn-color-border-default, #d1d5db)
+mn-file-info | .identity | border-radius: var(--mn-radius-lg, 8px)
+mn-file-info | .identity | padding-inline: var(--mn-space-3, 12px)
+mn-file-info | .identity-icon | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .identity-icon | background: var(--mn-color-surface-accent, #eff6ff)
+mn-file-info | .rename | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .rename:focus | border-color: var(--mn-control-edge, var(--mn-color-border-default, #d1d5db))
+mn-file-info | .section-title | letter-spacing: 0.05em
+mn-file-info | .section-title | text-transform: uppercase
+mn-file-info | .row-action | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .row-action.verb | border: 1px solid var(--mn-control-edge, var(--mn-color-border-default, #d1d5db))
+mn-file-info | .copy | border-radius: var(--mn-radius-md, 6px)
 mn-folder-picker-dialog | .dialog | border-radius: var(--mn-radius-lg, 8px)
 mn-folder-picker-dialog | .dialog | box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22))
 mn-folder-picker-dialog | .close-button | border-radius: var(--mn-radius-control, 6px)
@@ -332,6 +359,14 @@ mn-lifetime-banner | .banner | border-radius: var(--mn-radius-md, 8px)
 mn-lifetime-banner | .primary-btn | border-radius: var(--mn-radius-full, 999px)
 mn-lifetime-banner | .secondary-btn | border-radius: var(--mn-radius-full, 999px)
 mn-loading | .skeleton | border-radius: var(--mn-radius-control, 4px)
+mn-mobile-file-list | .rename-input | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .rename-action | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .row-more | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | border-top-left-radius: var(--mn-radius-xl, 16px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | border-top-right-radius: var(--mn-radius-xl, 16px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | box-shadow: var(--mn-shadow-modal)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | outline: 1px solid transparent
+mn-mobile-file-list | @media (min-width: 600px) | .ws-sheet, .ctx-sheet | border-radius: var(--mn-radius-xl, 16px)
 mn-mobile-tabs | .destination | border-radius: 14px
 mn-mobile-tabs | .destination:focus-visible | border-radius: 8px
 mn-mobile-tabs | .tab-label | letter-spacing: 0.02em
@@ -377,6 +412,16 @@ mn-panel-header | .title | letter-spacing: 0.05em
 mn-panel-header | .title | text-transform: uppercase
 mn-panel-header | .badge | border-radius: var(--mn-radius-full, 999px)
 mn-panel-header | .collapse-btn | border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px))
+mn-presence-inspector | :host | border-radius: var(--mn-radius-surface, 8px)
+mn-presence-inspector | :host | box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2))
+mn-presence-inspector | .presence-badge | letter-spacing: 0.03em
+mn-presence-inspector | .presence-badge | text-transform: uppercase
+mn-presence-inspector | .presence-inspector-close | border-radius: var(--mn-radius-control, 4px)
+mn-presence-inspector | .presence-session | border-radius: var(--mn-radius-control, 5px)
+mn-presence-inspector | .presence-follow | border-radius: var(--mn-radius-control, 4px)
+mn-presence-inspector | .presence-profile label | text-transform: uppercase
+mn-presence-inspector | .presence-profile label | letter-spacing: 0.03em
+mn-presence-inspector | .presence-profile input | border-radius: var(--mn-radius-control, 4px)
 mn-quick-clip | .trigger | border-radius: var(--mn-radius-control, 6px)
 mn-quick-clip | .panel | border-radius: var(--mn-radius-surface, 8px)
 mn-quick-clip | .panel | box-shadow: var(--mn-shadow-lg, 0 12px 28px rgb(0 0 0 / 0.16))
@@ -413,6 +458,12 @@ mn-shortcuts-dialog | .row | border-radius: var(--mn-radius-md, 6px)
 mn-shortcuts-dialog | kbd | border-radius: var(--mn-radius-sm, 4px)
 mn-shortcuts-dialog | kbd | box-shadow: 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12))
 mn-shortcuts-dialog | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-sidebar-panel | .file-drop-overlay | border-radius: var(--mn-radius-md, 6px)
+mn-sidebar-panel | .columns-section-heading | letter-spacing: 0.055em
+mn-sidebar-panel | .columns-section-heading | text-transform: uppercase
+mn-sidebar-panel | .column-header | letter-spacing: 0.04em
+mn-sidebar-panel | .column-header | text-transform: uppercase
+mn-sidebar-panel | .node-menu | color: var(--mn-color-text-secondary, #4b5563)
 mn-sign-in-form | .banner | border-radius: var(--mn-radius-lg, 8px)
 mn-sign-in-form | input | border-radius: var(--mn-radius-control, 6px)
 mn-sign-in-form | .submit, .secondary-action | border-radius: var(--mn-radius-control, 6px)
@@ -448,6 +499,20 @@ mn-toast | .action-button, .close-button | border-radius: var(--mn-radius-sm, 4p
 mn-tooltip | [popover] | border-radius: var(--mn-radius-sm, 4px)
 mn-tooltip | [popover] | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
 mn-tooltip | .tip-shortcut | border-radius: var(--mn-radius-sm, 4px)
+mn-top-bar | .app-picker | border-radius: var(--mn-radius-lg, 8px)
+mn-top-bar | .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
+mn-top-bar | .masthead-badge | letter-spacing: 0.07em
+mn-top-bar | .masthead-badge | text-transform: uppercase
+mn-top-bar | .app-tile | border-radius: 6px
+mn-top-bar | .app-tile | box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.10)
+mn-top-bar | .app-switcher | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-top-bar | .panel-caption | letter-spacing: var(--mn-tracking-label, 0.05em)
+mn-top-bar | .panel-caption | text-transform: uppercase
+mn-top-bar | .app-stage | border-radius: var(--mn-radius-full, 9999px)
+mn-top-bar | .app-stage | letter-spacing: 0.07em
+mn-top-bar | .app-stage | text-transform: uppercase
+mn-top-bar | .view-only-chip | border: 1px solid var(--mn-color-border-default, #d1d5db)
+mn-top-bar | .view-only-chip | border-radius: 999px
 mn-tts-player | .tts-btn | border-radius: var(--mn-radius-sm, 4px)
 mn-tts-player | select | border-radius: var(--mn-radius-sm, 4px)
 mn-upgrade-banner | .banner | border-radius: var(--mn-radius-md, 8px)
@@ -493,6 +558,20 @@ mn-wire-radial-overlay | .pin | border-top-right-radius: var(--mn-radius-md, 6px
 mn-wire-radial-overlay | .expand | border-bottom-right-radius: var(--mn-radius-md, 6px)
 mn-wire-radial-overlay | .expanded-mode | letter-spacing: 0.05em
 mn-wire-radial-overlay | .expanded-mode | text-transform: uppercase
+mn-workspace-selector | .trigger | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .menu | border-radius: var(--mn-radius-surface, 10px)
+mn-workspace-selector | .menu | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-raised, 0 14px 34px rgba(25, 40, 31, 0.16)))
+mn-workspace-selector | .group-heading | letter-spacing: 0.075em
+mn-workspace-selector | .group-heading | text-transform: uppercase
+mn-workspace-selector | .retry | border-radius: var(--mn-radius-control, 6px)
+mn-workspace-selector | .progress | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .row | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .more | border-radius: var(--mn-radius-control, 6px)
+mn-workspace-selector | .action-menu | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .action-menu | box-shadow: var(--mn-shadow-raised, 0 10px 24px rgba(25, 40, 31, 0.17))
+mn-workspace-selector | .action-item | border-radius: calc(var(--mn-radius-control, 6px) - 1px)
+mn-workspace-selector | .create | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | @media (max-width: 640px) | .close | border-radius: var(--mn-radius-control, 7px)
 mn-zotero-library-panel | input | border-radius: var(--mn-radius-lg, 8px)
 mn-zotero-library-panel | .group-label | letter-spacing: 0.06em
 mn-zotero-library-panel | .group-label | text-transform: uppercase

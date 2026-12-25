@@ -54,7 +54,7 @@ export type {
 } from './mn-bottom-bar.js'
 
 @customElement('mn-presence-inspector')
-export class MnPresenceInspector extends SkinAware(LitElement) {
+export class MnPresenceInspector extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
