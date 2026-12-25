@@ -244,7 +244,7 @@ export function createFilmstripFace(): FaceRegistration {
 
 function renderFrame(frame: FilmstripFrame, urls: string[]): HTMLElement {
   const figure = document.createElement('figure')
-  figure.style.cssText = 'margin:0;border:1px solid var(--mn-border,#333);border-radius:8px;overflow:hidden;background:var(--mn-surface-2,#181818)'
+  figure.style.cssText = 'margin:0;border:var(--mn-flat-region-border,1px solid var(--mn-border,#333));border-radius:var(--mn-flat-region-radius,8px);overflow:hidden;background:var(--mn-surface-2,#181818)'
   if (frame.status === 'ready') {
     const url = URL.createObjectURL(frame.screenshot)
     urls.push(url)
@@ -252,7 +252,7 @@ function renderFrame(frame: FilmstripFrame, urls: string[]): HTMLElement {
     image.src = url
     image.alt = `${frame.operation} beat ${frame.beatId} in ${frame.engine}`
     image.loading = 'lazy'
-    image.style.cssText = 'display:block;width:100%;aspect-ratio:16/10;object-fit:contain;background:#000'
+    image.style.cssText = 'display:block;width:100%;aspect-ratio:16/10;object-fit:contain;background:var(--mn-surface-1,#000)'
     figure.append(image)
   } else {
     const error = document.createElement('div')

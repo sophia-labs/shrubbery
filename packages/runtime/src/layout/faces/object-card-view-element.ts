@@ -174,9 +174,9 @@ export class ShObjectCardView extends LitElement {
       box-sizing: border-box;
       gap: var(--mn-space-2, 8px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }
     header.identity {
       display: flex;
@@ -185,8 +185,8 @@ export class ShObjectCardView extends LitElement {
     }
     .class-line {
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
     }
     h1.title {
       margin: 0;
@@ -213,8 +213,8 @@ export class ShObjectCardView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       white-space: nowrap;
       padding-top: 0.15em;
     }
@@ -268,8 +268,8 @@ export class ShObjectCardView extends LitElement {
     section.proposals h2 {
       margin: 0;
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       color: var(--mn-color-text-muted);
     }
     .proposals-header {
@@ -296,8 +296,9 @@ export class ShObjectCardView extends LitElement {
       flex-direction: column;
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-2, 8px);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: 1px solid var(--mn-color-border-subtle);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
     }
     li.proposal[data-projected] {
       border-color: var(--mn-stance-contested-edge, var(--mn-color-border-subtle));

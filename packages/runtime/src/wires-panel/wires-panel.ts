@@ -183,8 +183,8 @@ export class ShWiresPanel extends LitElement {
       font-size: var(--mn-text-sm, 0.875rem);
       font-weight: 600;
       color: var(--mn-color-text-secondary, #394150);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
     }
 
     .count {
@@ -194,7 +194,7 @@ export class ShWiresPanel extends LitElement {
       min-width: 22px;
       height: 20px;
       padding: 0 7px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-accent, #e8f0fe);
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-xs, 0.75rem);
@@ -227,7 +227,7 @@ export class ShWiresPanel extends LitElement {
       width: 28px;
       height: 28px;
       padding: 0;
-      border-radius: var(--mn-radius-default, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 6px));
       flex: 0 0 auto;
     }
 
@@ -322,8 +322,8 @@ export class ShWiresPanel extends LitElement {
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-xs, 0.75rem);
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .list {
@@ -337,7 +337,7 @@ export class ShWiresPanel extends LitElement {
       position: relative;
       min-width: 0;
       padding: 7px 6px;
-      border-radius: var(--mn-radius-default, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-default, 6px));
     }
 
     .wire-card + .wire-card {
@@ -387,8 +387,8 @@ export class ShWiresPanel extends LitElement {
       margin-left: auto;
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-2xs, 0.625rem);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .endpoint-title {
@@ -437,7 +437,7 @@ export class ShWiresPanel extends LitElement {
       display: flex;
       align-items: center;
       gap: 2px;
-      border-radius: var(--mn-radius-default, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 6px));
       background: var(--mn-color-surface-base, #fff);
       opacity: 0;
       pointer-events: none;
@@ -466,7 +466,7 @@ export class ShWiresPanel extends LitElement {
       margin: 6px 0 36px;
       padding: 10px;
       background: var(--mn-color-surface-base, #fff);
-      border-radius: var(--mn-radius-default, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-default, 6px));
       cursor: default;
     }
 
@@ -495,13 +495,13 @@ export class ShWiresPanel extends LitElement {
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .context-block {
       padding: 5px 8px;
-      border-radius: 5px;
+      border-radius: var(--mn-flat-region-radius, 5px);
     }
 
     .context-block.is-target {
@@ -514,8 +514,8 @@ export class ShWiresPanel extends LitElement {
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .context-block-text {
@@ -528,8 +528,8 @@ export class ShWiresPanel extends LitElement {
       width: 100%;
       margin-top: 8px;
       min-height: 32px;
-      border: 1px dashed var(--mn-color-border-default, #d0d7de);
-      border-radius: var(--mn-radius-default, 6px);
+      border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default, #d0d7de));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 6px));
       color: var(--mn-color-text-muted, #697386);
       background: transparent;
       font-size: var(--mn-text-xs, 0.75rem);

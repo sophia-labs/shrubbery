@@ -144,13 +144,13 @@ export const WHITEBOARD_THEME_CSS = `
   --background-color-badge: var(--mn-color-success-surface, #eff8f3);
 
   /* Shape of the chrome: small radii and the soft Sophia shadows, as the workflow canvas has. */
-  --border-radius-md: var(--mn-radius-default, 4px);
-  --border-radius-lg: var(--mn-radius-control, 6px);
-  --shadow-island: var(--mn-shadow-sm, 0 1px 2px rgba(30, 27, 22, 0.055));
-  --shadow-island-stronger: var(--mn-shadow-md, 0 8px 24px rgba(30, 27, 22, 0.075));
-  --modal-shadow: var(--mn-shadow-modal, 0 28px 72px rgba(30, 27, 22, 0.15));
-  --sidebar-shadow: var(--mn-shadow-lg, 0 18px 54px rgba(30, 27, 22, 0.12));
-  --library-dropdown-shadow: var(--mn-shadow-md, 0 8px 24px rgba(30, 27, 22, 0.075));
+  --border-radius-md: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
+  --border-radius-lg: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+  --shadow-island: var(--mn-flat-float-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(30, 27, 22, 0.055)));
+  --shadow-island-stronger: var(--mn-flat-float-shadow, var(--mn-shadow-md, 0 8px 24px rgba(30, 27, 22, 0.075)));
+  --modal-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 28px 72px rgba(30, 27, 22, 0.15)));
+  --sidebar-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 18px 54px rgba(30, 27, 22, 0.12)));
+  --library-dropdown-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-md, 0 8px 24px rgba(30, 27, 22, 0.075)));
 }
 
 /* The canvas is transparent, so the pane's Sophia surface shows through. */
@@ -161,7 +161,7 @@ export const WHITEBOARD_THEME_CSS = `
 }
 .excalidraw .divider, .excalidraw .context-menu-item-separator { background-color: var(--mn-color-border-subtle, rgba(64, 61, 56, 0.11)); border-color: var(--mn-color-border-subtle, rgba(64, 61, 56, 0.11)); }
 .excalidraw :is(button, input:not(.color-picker-input), select) { font-family: inherit; }
-.excalidraw .Toast { background-color: var(--mn-color-surface-overlay, #30352d); color: var(--mn-color-text-primary, #e6e8e2); border: 1px solid var(--mn-color-border-default, #dfdad0); box-shadow: var(--mn-shadow-md, none); border-radius: var(--mn-radius-control, 6px); }
+.excalidraw .Toast { background-color: var(--mn-color-surface-overlay, #30352d); color: var(--mn-color-text-primary, #e6e8e2); border: 1px solid var(--mn-color-border-default, #dfdad0); box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-md, none)); border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); }
 .excalidraw .Toast .Toast__message, .excalidraw .Toast .close svg { color: var(--mn-color-text-primary, #1d1c19); }
 
 /* Nothing in Sophia sends a person to excalidraw.com, GitHub, Discord or a hosted library. */

@@ -80,8 +80,8 @@ export class ShTraceWaterfall extends LitElement {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-3, 12px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
     }
     header {
       display: flex;
@@ -114,7 +114,7 @@ export class ShTraceWaterfall extends LitElement {
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-base);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       padding: 2px 8px;
       cursor: pointer;
     }
@@ -215,7 +215,7 @@ export class ShTraceWaterfall extends LitElement {
       flex: 0 0 auto;
       font-size: var(--mn-text-2xs, 11px);
       padding: 0 6px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-sunken);
       border: 1px solid var(--mn-color-border-subtle);
@@ -271,7 +271,7 @@ export class ShTraceWaterfall extends LitElement {
       min-height: 56px;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       background: var(--mn-color-surface-sunken);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       font-size: var(--mn-text-xs, 12px);
     }
     .detail dl {

@@ -121,9 +121,9 @@ export class ShAgentSessionFamilyView extends LitElement {
       min-height: 0;
       overflow: auto;
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }
     header {
       flex: 0 0 auto;
@@ -145,7 +145,7 @@ export class ShAgentSessionFamilyView extends LitElement {
       align-items: center;
       width: fit-content;
       padding: 1px var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-sunken);
       font-size: var(--mn-text-xs, 12px);

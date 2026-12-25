@@ -91,8 +91,8 @@ export class ShSeatCharacterView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .eyebrow .kind {
       color: var(--mn-color-text-primary);
@@ -231,8 +231,8 @@ export class ShSeatCharacterView extends LitElement {
       margin: 0;
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.06em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
       color: var(--mn-color-text-muted);
     }
     section {
@@ -270,7 +270,7 @@ export class ShSeatCharacterView extends LitElement {
     .pill {
       display: inline-block;
       padding: 0.1em 0.6em;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: 1px solid var(--mn-color-border-subtle);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;

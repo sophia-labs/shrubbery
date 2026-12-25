@@ -63,9 +63,9 @@ export class ShSubjectCardView extends LitElement {
       box-sizing: border-box;
       gap: var(--mn-space-2, 8px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }
     .title {
       /* On the published scale (the old 17-pixel magic value sat between
@@ -93,8 +93,8 @@ export class ShSubjectCardView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       white-space: nowrap;
       padding-top: 0.15em;
     }

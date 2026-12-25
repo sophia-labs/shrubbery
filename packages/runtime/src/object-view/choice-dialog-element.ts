@@ -71,20 +71,22 @@ export class ShChoiceDialog extends LitElement {
     .dialog {
       width: min(100%, 520px); max-height: 70vh; display: flex; flex-direction: column; overflow: hidden;
       background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-surface, 10px); box-shadow: var(--mn-shadow-raised, 0 12px 40px rgba(0, 0, 0, .25));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 10px)); box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 12px 40px rgba(0, 0, 0, .25)));
     }
     h2 { margin: 0; padding: 12px 14px 4px; font-size: 13px; font-weight: 600; }
     input {
-      margin: 6px 12px 8px; font: inherit; padding: 7px 10px; border-radius: 8px; color: inherit;
-      border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-canvas);
+      margin: 6px 12px 8px; font: inherit; padding: 7px 10px; border-radius: var(--mn-flat-control-radius, 8px); color: inherit;
+      border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-canvas);
     }
     input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }
     ul { list-style: none; margin: 0; padding: 4px 6px 8px; overflow: auto; }
     li button {
       width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; text-align: left;
-      font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer;
+      font: inherit; color: inherit; background: none; border: 0; border-radius: var(--mn-flat-control-radius, 6px); padding: 6px 8px; cursor: pointer;
     }
     li button[aria-selected='true'], li button:hover { background: var(--mn-color-surface-hover); }
+    /* Where Enter goes, told from what the pointer is over: an ink edge, in the skins that set the quiet ink. */
+    li button[aria-selected='true'] { box-shadow: var(--mn-selected-edge, inset 2px 0 0 var(--mn-flat-quiet, transparent)); }
     .tag { font: 500 11px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); white-space: nowrap; }
     .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sub { grid-column: 2; font-size: 11.5px; color: var(--mn-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

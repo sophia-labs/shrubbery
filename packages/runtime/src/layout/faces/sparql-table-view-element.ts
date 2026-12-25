@@ -116,8 +116,8 @@ export class ShSparqlTableView extends LitElement {
       color: var(--mn-color-text-muted);
       /* Muted small-caps header — the same eyebrow treatment as stat.scalar's
          label and card.subject's field labels (shared typographic hierarchy). */
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       border-bottom: 1px solid var(--mn-color-rule-strong);
       position: sticky;
       top: 0;

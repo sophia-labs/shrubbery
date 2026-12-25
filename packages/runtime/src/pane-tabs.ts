@@ -105,7 +105,7 @@ export class ShPaneTabs extends LitElement {
       width: var(--mn-control-height, 28px);
       height: var(--mn-control-height, 28px);
       padding: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     }
     /* A pane at its narrowest still shows its tabs in one row: less air, not fewer tabs. */
     @container (max-width: 260px) {

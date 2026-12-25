@@ -67,7 +67,8 @@ export class ShInjerto extends LitElement {
     * { box-sizing: border-box; }
     .frame {
       display: flex; flex-direction: column; min-width: 0;
-      border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-surface, 8px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default)); border-block: 1px solid var(--mn-color-border-default);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-canvas, var(--mn-color-surface-raised));
     }
     .frame[data-stance='unfit'] { border-left: 3px solid var(--mn-color-danger-border); }
@@ -81,21 +82,23 @@ export class ShInjerto extends LitElement {
       font: 500 11px/1.4 var(--mn-font-mono, ui-monospace, monospace); letter-spacing: .02em; color: var(--mn-color-text-secondary);
     }
     .door {
-      flex: none; font: inherit; font-size: 12px; padding: 1px 10px; border-radius: 999px; cursor: pointer;
+      flex: none; font: inherit; font-size: 12px; padding: 1px 10px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
       border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit;
     }
     .door:hover { border-color: var(--mn-color-border-accent); }
     .window {
       max-height: var(--sh-injerto-max-height, 320px); overflow: auto; overscroll-behavior: contain; padding: 6px;
     }
-    .window sh-object-view { --mn-radius-control: 6px; }
+    /* The head above the window has drawn its rule, and the frame an unfit graft's edge: the card inside draws neither again. */
+    .window sh-object-view { --mn-radius-control: 6px; --sh-object-card-rule: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      --sh-object-card-edge: var(--mn-flat-region-border, 3px solid var(--mn-color-danger-border)); }
     .foot {
       display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 10px;
       border-top: 1px solid var(--mn-color-border-subtle); font-size: 11.5px; color: var(--mn-color-text-secondary);
     }
     .stance {
-      font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: .06em; text-transform: uppercase;
-      padding: 0 6px; border-radius: 999px; border: 1px solid var(--mn-color-border-default);
+      font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase);
+      padding: 0 6px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default);
     }
     .stance[data-stance='unfit'] { border-color: var(--mn-color-danger-border); color: var(--mn-color-text-danger); }
     .absent { padding: 10px 12px; display: grid; gap: 4px; }

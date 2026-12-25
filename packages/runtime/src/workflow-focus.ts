@@ -175,25 +175,25 @@ export class ShWorkflowFocus extends LitElement {
       flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 10px 16px;
       border-bottom: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised);
     }
-    .bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; flex: none; }
+    .bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; flex: none; }
     .bar .up:hover { border-color: var(--mn-color-border-accent); }
     .crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
-    .crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--mn-color-text-secondary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+    .crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: var(--mn-flat-control-radius, 4px); color: var(--mn-color-text-secondary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
     .crumbs button:hover { color: var(--mn-color-text-primary); background: var(--mn-color-surface-hover); }
     .crumbs .here { color: var(--mn-color-text-primary); font-weight: 600; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; }
     .crumbs .sep { color: var(--mn-color-text-tertiary, var(--mn-color-text-secondary)); flex: none; }
     .stepper { display: flex; align-items: center; gap: 4px; flex: none; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
-    .stepper button { font: inherit; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; }
+    .stepper button { font: inherit; width: 26px; height: 26px; border-radius: var(--mn-flat-control-radius, 6px); border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; }
     .stepper button:hover:not([disabled]) { border-color: var(--mn-color-border-accent); color: var(--mn-color-text-primary); }
     .stepper button[disabled] { opacity: .35; cursor: default; }
     .keys { flex: none; color: var(--mn-color-text-secondary); font-size: 11px; }
-    kbd { font: 11px var(--mn-font-mono, ui-monospace, monospace); padding: 0 4px; border: 1px solid var(--mn-color-border-default); border-radius: 4px; background: var(--mn-color-surface-canvas); }
+    kbd { font: 11px var(--mn-font-mono, ui-monospace, monospace); padding: 0 4px; border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-flat-control-radius, 4px); background: var(--mn-color-surface-canvas); }
 
     .scroll { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 96px; }
     .page { max-width: 1240px; margin: 0 auto; }
     .hero { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 20px; }
-    .hero .badge { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
-      background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-default); color: var(--mn-color-text-secondary); }
+    .hero .badge { flex: none; width: 40px; height: 40px; border-radius: var(--mn-flat-region-radius, 10px); display: grid; place-items: center;
+      background: var(--mn-color-surface-raised); border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default)); color: var(--mn-color-text-secondary); }
     .hero .badge[data-kind='check'] { border-left: 3px solid var(--mn-color-text-danger); }
     .hero .badge svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .hero .hero-mark { flex: none; }
@@ -204,7 +204,7 @@ export class ShWorkflowFocus extends LitElement {
     .wiring .arrow { color: var(--mn-color-text-secondary); padding: 0 2px; }
     .chip {
       font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; max-width: 320px;
-      padding: 1px 9px; border-radius: 999px; border: 1px solid var(--mn-color-border-default);
+      padding: 1px 9px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default);
       background: var(--mn-color-surface-raised); color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .chip:hover { border-color: var(--mn-color-border-accent); }
@@ -214,16 +214,17 @@ export class ShWorkflowFocus extends LitElement {
     .cols { display: grid; gap: 20px 28px; grid-template-columns: minmax(0, 1fr); }
     @container (min-width: 900px) { .cols { grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); } .cols.three { grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr); } }
     section + section { margin-top: 22px; }
-    h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mn-color-text-secondary); font-weight: 600; margin: 0 0 8px; }
+    h2 { font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary); font-weight: 600; margin: 0 0 8px; }
     .instructions { white-space: pre-wrap; font-family: var(--mn-font-serif, Georgia, serif); font-size: 15px; line-height: 1.55;
-      padding: 14px 16px; border-radius: 8px; background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-subtle); }
+      padding: 14px 16px; border-radius: var(--mn-flat-region-radius, 8px); background: var(--mn-color-surface-raised);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); }
     .fields { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; }
     .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
     .stats b { font-weight: 600; }
-    .empty { padding: 18px; border: 1px dashed var(--mn-color-border-default); border-radius: 8px; color: var(--mn-color-text-secondary); }
+    .empty { padding: 18px; border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default)); border-radius: var(--mn-flat-region-radius, 8px); color: var(--mn-color-text-secondary); }
 
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
-    thead th { position: sticky; top: -24px; z-index: 1; text-align: left; font-weight: 600; font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+    thead th { position: sticky; top: -24px; z-index: 1; text-align: left; font-weight: 600; font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-color-text-secondary); background: var(--mn-color-surface-canvas); padding: 6px 10px; border-bottom: 1px solid var(--mn-color-border-default); white-space: nowrap; }
     tbody td { padding: 7px 10px; border-bottom: 1px solid var(--mn-color-border-subtle); vertical-align: top; }
     tbody tr { cursor: pointer; }
@@ -240,7 +241,7 @@ export class ShWorkflowFocus extends LitElement {
     .dot[data-state='running'] { background: var(--mn-color-warning-border); }
     .dot[data-state='refused'] { background: var(--mn-color-danger-border); }
     .filter { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-    .filter input { font: inherit; flex: 0 1 320px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; }
+    .filter input { font: inherit; flex: 0 1 320px; padding: 6px 10px; border-radius: var(--mn-flat-control-radius, 8px); border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-raised); color: inherit; }
     .filter input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }
 
     .timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mn-color-border-subtle); }
@@ -252,19 +253,19 @@ export class ShWorkflowFocus extends LitElement {
     .timeline .tool { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; font-weight: 600; }
     .timeline .at { color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11.5px; margin-left: 6px; }
     .timeline .detail { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
-    .verdict { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
+    .verdict { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
     .verdict[data-passed='false'] { border-left: 3px solid var(--mn-color-danger-border); }
     .verdict[data-passed='true'] { border-left: 3px solid var(--mn-color-success-border); }
     .verdict .what { font-weight: 600; }
-    .failure { padding: 12px 14px; border-radius: 8px; border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); }
+    .failure { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); }
     .lineage { display: grid; gap: 8px; }
     .lineage .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
     .lineage .row .sub { min-width: 88px; }
     .link { font: inherit; border: 0; background: none; padding: 0; color: var(--mn-color-text-accent, var(--mn-color-accent)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
     tbody tr[data-stance='unfit'] td.n:first-child { box-shadow: inset 3px 0 0 var(--mn-color-danger-border); }
-    .unfit-tag { display: inline-block; margin-left: 4px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mn-color-text-danger); }
+    .unfit-tag { display: inline-block; margin-left: 4px; font-size: 10px; letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-danger); }
     .unfit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-    .unfit-list li { padding: 6px 10px; border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); border-radius: 0 6px 6px 0; }
+    .unfit-list li { padding: 6px 10px; border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); border-radius: var(--mn-flat-region-radius, 0 6px 6px 0); }
     @media (prefers-reduced-motion: no-preference) { .page { animation: rise .14s ease-out; } @keyframes rise { from { opacity: 0; transform: translateY(4px); } } }
   `]
 

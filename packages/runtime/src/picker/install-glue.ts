@@ -1643,9 +1643,9 @@ class SlashCommandDropdown {
           overflow-y: auto;
           padding: 4px;
           border: 1px solid var(--mn-color-border-default, rgba(15, 23, 42, 0.14));
-          border-radius: var(--mn-radius-md, 6px);
+          border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
           background: var(--mn-color-surface-raised, #fff);
-          box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18));
+          box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18)));
           color: var(--mn-color-text-primary, #1f2933);
           font: 500 var(--mn-type-ui-size, 0.875rem)/1.25 var(--mn-font-sans, system-ui, sans-serif);
         }
@@ -1658,7 +1658,7 @@ class SlashCommandDropdown {
           min-height: 42px;
           padding: 6px 8px;
           border: 0;
-          border-radius: var(--mn-radius-sm, 4px);
+          border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
           background: transparent;
           color: inherit;
           font: inherit;
@@ -1667,6 +1667,7 @@ class SlashCommandDropdown {
         }
         .slash-command-item[data-selected='true'] {
           background: var(--mn-color-surface-hover, rgba(15, 23, 42, 0.06));
+          box-shadow: var(--mn-selected-edge, inset 2px 0 0 var(--mn-flat-quiet, transparent));
         }
         .slash-command-item:disabled {
           cursor: default;
@@ -1682,7 +1683,7 @@ class SlashCommandDropdown {
           justify-content: center;
           width: 28px;
           height: 28px;
-          border-radius: var(--mn-radius-sm, 4px);
+          border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
           background: var(--mn-color-surface-sunken, rgba(15, 23, 42, 0.05));
           color: var(--mn-color-text-secondary, #475467);
           font: 700 0.68rem/1 var(--mn-font-sans, system-ui, sans-serif);

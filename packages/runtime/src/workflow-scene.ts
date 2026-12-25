@@ -420,8 +420,8 @@ export class ShWorkflowScene extends LitElement {
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-card, none);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       cursor: pointer;
       touch-action: none;
       user-select: none;
@@ -429,7 +429,9 @@ export class ShWorkflowScene extends LitElement {
     }
     .node:focus-visible { box-shadow: var(--mn-focus-ring); outline: none; }
     .node[data-selected] { border-color: var(--mn-color-border-accent); box-shadow: 0 0 0 2px var(--mn-color-border-accent); }
-    .node[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none)); }
+    /* Selected and focused are both 2px of ink where the skin has one ink: the focused one gets its own outline too. */
+    .node[data-selected]:focus-visible { outline: 2px solid var(--mn-flat-quiet, transparent); outline-offset: 4px; }
+    .node[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none))); }
     .node[data-changed]:not([data-selected]) { border-color: var(--mn-color-border-accent); box-shadow: 0 0 0 1px var(--mn-color-border-accent); }
     .node[data-problem] { border-color: var(--mn-color-danger-border); }
     .head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -447,7 +449,7 @@ export class ShWorkflowScene extends LitElement {
     .tally { font-size: var(--mn-text-xs, 11px); line-height: 1.3; font-variant-numeric: tabular-nums; }
     .flag {
       position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
-      border-radius: 9px; background: var(--mn-color-danger-surface); border: 1px solid var(--mn-color-danger-border);
+      border-radius: var(--mn-flat-control-radius, 9px); background: var(--mn-color-danger-surface); border: 1px solid var(--mn-color-danger-border);
       color: var(--mn-color-text-danger); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;
     }
 
