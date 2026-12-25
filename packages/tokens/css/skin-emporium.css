@@ -31,6 +31,7 @@
   --mn-emporium-plate-second: var(--mn-ref-goo-reed);
   --mn-emporium-plate-detail: var(--mn-ref-goo-amber);
   --mn-emporium-plate-print: var(--mn-ref-goo-ink);
+  --mn-emporium-plate-rubric: var(--mn-ref-goo-seal);
 
   /* ── Accent: book ink ──────────────────────────────────────────────── */
   --mn-color-accent:             var(--mn-ref-goo-book);
@@ -183,6 +184,7 @@
   --mn-emporium-plate-second: var(--mn-ref-goo-reed);
   --mn-emporium-plate-detail: var(--mn-ref-goo-amber);
   --mn-emporium-plate-print: var(--mn-ref-goo-ink);
+  --mn-emporium-plate-rubric: color-mix(in srgb, var(--mn-ref-goo-rust) 65%, var(--mn-ref-goo-paper));
   /* ── Accent: a lighter tint of the same hue ───────────────────────────── */
   --mn-color-accent:             var(--mn-ref-goo-light);
   --mn-color-accent-hover:       var(--mn-ref-goo-lit);
