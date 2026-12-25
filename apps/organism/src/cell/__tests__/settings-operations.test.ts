@@ -308,6 +308,17 @@ describe('GardendSettingsOperations', () => {
     expect(operations.snapshot().current?.detail).toBe('This did not finish. Not known whether anything changed. Check before you try again.\ndisk full')
   })
 
+  it('asks before a restore, in a dialog whose confirming button is the dangerous one', async () => {
+    const backend = successfulBackend()
+    const asked = vi.fn(async () => false)
+    const operations = new GardendSettingsOperations(
+      { ...contract(), ui: { ...contract().ui, confirm: asked } }, GRAPH_ID, null, 'local', { fetch: backend.fetch },
+    )
+    await operations.action({ sectionId: 'history', actionId: 'restore-point:rp-existing' })
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Restore graph', variant: 'danger' }))
+    expect(backend.seen.some(request => request.path.endsWith('/restores'))).toBe(false)
+  })
+
   it('defaults promptValue to contract.ui.prompt (themed dialog), never a native window.prompt, when no override is given', async () => {
     const backend = successfulBackend()
     const promptCalls: Array<{ title?: string; value?: string }> = []

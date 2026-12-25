@@ -8,7 +8,7 @@
  * close.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t, type MessageKey } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -1940,9 +1940,6 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     :host([data-skin='emporium']) select {
       text-overflow: ellipsis;
     }
-    :host([data-skin='emporium']) .nav-badge {
-      border-color: transparent;
-    }
 
     /* Panels: a heading, one rule under it, rows. */
     :host([data-skin='emporium']) .panel {
@@ -1977,7 +1974,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
     :host([data-skin='emporium']) .metric {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+      grid-template-columns: minmax(0, 1fr) fit-content(70%);  /* a long figure wraps; its label keeps its place */
       column-gap: var(--mn-space-6, 24px);
       align-items: baseline;
       padding: var(--mn-space-3, 12px) 0;
@@ -2101,9 +2098,28 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     :host([data-skin='emporium']) :is(.feature-card, .local-ai-row)[data-muted='true'] {
       opacity: 1;
     }
-    :host([data-skin='emporium']) .feature-card[data-muted='true'] :is(.card-heading, .card-copy),
+    :host([data-skin='emporium']) .feature-card[data-muted='true'] :is(.card-heading, .card-copy, .secret-state),
     :host([data-skin='emporium']) .local-ai-row[data-muted='true'] :is(.local-ai-status-label, .local-ai-row-copy) {
       color: var(--mn-flat-quiet);
+    }
+
+    /* A control that is off for now is a dashed frame with no ground; its words stay readable. */
+    :host([data-skin='emporium']) :is(.button, select, .toggle):disabled,
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button:disabled {
+      border: 1px dashed var(--mn-control-edge);
+      background-color: transparent;
+      color: var(--mn-flat-quiet);
+      opacity: 1;
+    }
+
+    /* What another part of the app puts on this page. The sunken ground is the switch's track here, too dark to
+       write on; and a heading that follows needs its space. */
+    :host([data-skin='emporium']) ::slotted(*) {
+      --mn-color-surface-sunken: var(--mn-color-surface-raised);
+    }
+    :host([data-skin='emporium']) .custom-content,
+    :host([data-skin='emporium']) ::slotted([slot='api-key-manager']) {
+      margin-bottom: var(--mn-space-10, 40px);
     }
 
     /* Account. */
@@ -2185,7 +2201,6 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
     :host([data-skin='emporium']) .endpoint-value code {
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border-color: transparent;
       background: var(--mn-color-surface-code);
     }
 
@@ -2291,12 +2306,27 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     /* Commands. The page's own is quiet; the one the page is for is solid ink. */
     :host([data-skin='emporium']) .section-header .button {
-      margin-inline: -12px;  /* its words, not its box, meet the page's edges */
       background: transparent;
       color: var(--mn-flat-quiet);
     }
+    /* With no box, a line under the words says it is a control. */
+    :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
+      text-decoration: underline 1px var(--mn-control-edge);
+      text-underline-offset: 4px;
+    }
     :host([data-skin='emporium']) .section-header .button:is(:hover, :focus-visible):not(:disabled) {
       background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+    /* Red is for what destroys, and stays red under the pointer. Restore asks first: its dialog is red, its row is not. */
+    :host([data-skin='emporium']) .button[data-variant='danger']:hover:not(:disabled) {
+      color: var(--mn-color-danger);
+    }
+    :host([data-skin='emporium']) .timeline-row .button[data-variant='danger'] {
+      border-color: var(--mn-color-border-subtle);
+      color: var(--mn-color-text-secondary);
+    }
+    :host([data-skin='emporium']) .timeline-row .button[data-variant='danger']:hover:not(:disabled) {
       color: var(--mn-color-text-primary);
     }
     :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button {
@@ -2311,9 +2341,49 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
-    @media not (prefers-contrast: more) {
+    @media (prefers-contrast: more) {
+      :host([data-skin='emporium']) {
+        --mn-flat-quiet: var(--mn-color-text-secondary);
+      }
+    }
+    /* Forced colours take every ground and shadow away: what those alone said is drawn in system colours. */
+    @media (forced-colors: active) {
+      :host([data-skin='emporium']) .nav-item[data-active='true'],
+      :host([data-skin='emporium']) .toggle[aria-pressed='true'] {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+        color: HighlightText;
+      }
+      :host([data-skin='emporium']) .nav-item[data-active='true'] :is(.mn-icon, .nav-badge) {
+        color: HighlightText;
+      }
+      :host([data-skin='emporium']) .toggle::after {
+        forced-color-adjust: none;
+        background: ButtonText;
+      }
+      :host([data-skin='emporium']) .toggle[aria-pressed='true']::after {
+        background: HighlightText;
+      }
+      :host([data-skin='emporium']) .toggle:disabled::after {
+        background: GrayText;
+      }
+      :host([data-skin='emporium']) .progress {
+        outline: 1px solid CanvasText;
+      }
+      :host([data-skin='emporium']) .progress-bar {
+        forced-color-adjust: none;
+        background: Highlight;
+      }
+    }
+
+    @media not ((prefers-contrast: more) or (forced-colors: active)) {
+      :host([data-skin='emporium']) :is(.nav-badge, .endpoint-value code),
       :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
         border-color: transparent;
+      }
+      :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
+        margin-inline: -12px;  /* its words, not its box, meet the page's edges */
       }
       /* A state is a word, not a button. */
       :host([data-skin='emporium']) :is(.secret-state, .job-state) {
@@ -2569,6 +2639,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       }
       :host([data-skin='emporium']) .graph-operation-card .inline-job {
         grid-template-columns: minmax(0, 1fr);
+      }
+      :host([data-skin='emporium']) .button {
+        min-height: 40px;
       }
     }
 
@@ -3088,17 +3161,22 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     `)
   }
 
-  private _renderActionButton(action: MnSettingsAction): TemplateResult {
+  /**
+   * `verb`: what the button says in Sophia where its row already names the action. Its accessible name stays whole.
+   */
+  private _renderActionButton(action: MnSettingsAction, verb?: MessageKey): TemplateResult {
+    const short = verb && this.resolvedSkin === 'emporium' ? t(verb) : null
     return html`
       <button
         type="button"
         class="button"
         data-variant=${action.variant ?? 'default'}
+        aria-label=${short === null ? nothing : localizeLabel(action.label)}
         ?disabled=${action.disabled}
         @click=${() => this._action(action)}
       >
         ${trimmed(action.icon) ? icon(action.icon!, { size: 13 }) : nothing}
-        ${localizeLabel(action.label)}
+        ${short ?? localizeLabel(action.label)}
       </button>
     `
   }
@@ -3177,7 +3255,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               <div class="card-eyebrow">${meta.eyebrow}</div>
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Choose an export and bring its documents into the active graph.')}</p>
-              <div class="card-footer">${this._renderActionButton(action)}</div>
+              <div class="card-footer">${this._renderActionButton(action, 'Import')}</div>
             </article>
           `
         })}
@@ -3195,10 +3273,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     ])
   }
 
-  private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string } {
-    if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy' }
-    if (actionId === 'export-graph') return { eyebrow: 'To a graph archive', icon: 'download' }
-    if (actionId === 'import-graph') return { eyebrow: 'From a graph archive', icon: 'upload' }
+  private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string; readonly verb?: MessageKey } {
+    if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy', verb: 'Duplicate' }
+    if (actionId === 'export-graph') return { eyebrow: 'To a graph archive', icon: 'download', verb: 'Export' }
+    if (actionId === 'import-graph') return { eyebrow: 'From a graph archive', icon: 'upload', verb: 'Import' }
     return { eyebrow: 'Graph operation', icon: 'database' }
   }
 
@@ -3210,7 +3288,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     const placed = new Set(actions.flatMap(jobsOf))
     return this._renderSectionFrame(section, [
       html`<section class="context-card" aria-label=${t('Graph context')}>
-        <div class="card-eyebrow">${t('Current graph')}</div>
+        <div class="card-eyebrow" role="heading" aria-level="3">${t('Current graph')}</div>
         ${[this._renderMetrics(section.metrics), this._renderInlineJobs(jobs.filter(job => !placed.has(job)))]}
       </section>`,
       actions.length ? html`<div class="card-grid" data-columns="3" aria-label=${t('Graph operations')}>
@@ -3221,7 +3299,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               <div class="card-eyebrow">${meta.eyebrow}</div>
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Run this operation against the active graph.')}</p>
-              <div class="card-footer">${this._renderActionButton(action)}</div>
+              <div class="card-footer">${this._renderActionButton(action, meta.verb)}</div>
               ${action.secondary ? html`<div class="card-secondary" data-action-id=${action.secondary.id}>
                 <p class="card-secondary-copy">${action.secondary.description}</p>
                 ${this._renderActionButton(action.secondary)}
@@ -3269,7 +3347,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 <div class="row-title">${action.label.replace(/^Restore\s+/, '')}</div>
                 ${trimmed(action.description) ? html`<div class="row-description">${localizeLabel(action.description)}</div>` : nothing}
               </div>
-              ${this._renderActionButton(action)}
+              ${this._renderActionButton(action, 'Restore')}
             </article>
           `)}
         </section>

@@ -743,6 +743,7 @@ export const en = {
   'Import Roam archive': 'Import Roam archive',
   'Import as Editable Document': 'Import as Editable Document',
   'Import files': 'Import files',
+  'Import': 'Import',
   'Import graph': 'Import graph',
   'Imported conversation': 'Imported conversation',
   'Imported document': 'Imported document',

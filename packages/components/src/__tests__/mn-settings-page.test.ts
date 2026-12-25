@@ -4,7 +4,7 @@
  * The element arranges caller-owned state and emits composed intents. It never
  * imports stores, native commands, auth, or a transport.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MnSettingsPage,
   type MnSettingsActionDetail,
@@ -318,6 +318,39 @@ describe('mn-settings-page - controlled Garden settings page', () => {
       { sectionId: 'api-keys', secretId: 'openai', action: 'configure' },
       { sectionId: 'api-keys', secretId: 'openai', action: 'delete' },
     ])
+  })
+
+  it('says the verb alone in Sophia where the row names the action, and keeps the whole accessible name', async () => {
+    const el = await mount((node) => {
+      node.sections = [
+        { id: 'graph-ops', title: 'Graph Ops', actions: [
+          { id: 'duplicate-graph', label: 'Duplicate graph' },
+          { id: 'export-graph', label: 'Export graph', secondary: { id: 'export-graph-statements', label: 'Export statements (TriG)' } },
+          { id: 'import-graph', label: 'Import graph' },
+        ] },
+        { id: 'imports', title: 'Imports', actions: [{ id: 'import-files', label: 'Import files' }] },
+        { id: 'history', title: 'History', actions: [
+          { id: 'create-restore-point', label: 'Create restore point' },
+          { id: 'restore-point:rp-1', label: 'Restore “Before import”', variant: 'danger' },
+        ] },
+      ]
+    })
+    const said = async (section: string) => {
+      el.activeSection = section
+      await el.updateComplete
+      return [...sr(el).querySelectorAll('[data-action-id] .button')].map(button => [button.textContent!.trim(), button.getAttribute('aria-label')])
+    }
+    expect(await said('graph-ops')).toEqual([['Duplicate graph', null], ['Export graph', null], ['Export statements (TriG)', null], ['Import graph', null]])
+    document.documentElement.setAttribute('data-skin', 'emporium')
+    try {
+      await vi.waitFor(() => expect(el.getAttribute('data-skin')).toBe('emporium'))
+      await el.updateComplete
+      expect(await said('graph-ops')).toEqual([['Duplicate', 'Duplicate graph'], ['Export', 'Export graph'], ['Export statements (TriG)', null], ['Import', 'Import graph']])
+      expect(await said('imports')).toEqual([['Import', 'Import files']])
+      expect(await said('history')).toEqual([['Create restore point', null], ['Restore', 'Restore “Before import”']])
+    } finally {
+      document.documentElement.removeAttribute('data-skin')
+    }
   })
 
   it('reports a graph operation in its own row, with its quieter way, its notes and every warning', async () => {

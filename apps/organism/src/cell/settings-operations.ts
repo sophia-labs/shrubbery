@@ -330,6 +330,7 @@ export class GardendSettingsOperations {
       message: input.message,
       confirmLabel: input.confirmLabel,
       cancelLabel: 'Cancel',
+      variant: 'danger',
     }))
     this.saveValue = options.save ?? ((blob, filename) => saveBlob(blob, filename))
     this.pollIntervalMs = Math.max(0, options.pollIntervalMs ?? 500)

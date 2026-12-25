@@ -103,6 +103,24 @@ try {
     return [borderTopWidth, borderRadius, boxShadow, overflow].join('|')
   })
   assert(sophiaPanel === '0px|0px|none|visible', `Sophia Settings panel is not flat: ${sophiaPanel}`)
+  await page.setViewportSize({ width: 390, height: 820 })
+  const longFigure = await settings.evaluate(async (element) => {
+    const page = element as HTMLElement & { sections: { id: string }[]; activeSection: string; updateComplete: Promise<boolean> }
+    const { sections, activeSection } = page
+    page.sections = [{ id: 'graph-ops', title: 'Graph Ops', metrics: [{ id: 'long', label: 'Working on', value: 'the-salt-marsh-through-a-year-and-everything-that-was-counted-in-it' }] }] as never
+    page.activeSection = 'graph-ops'
+    await page.updateComplete
+    const row = page.shadowRoot!.querySelector('[data-metric-id="long"]')!
+    const label = row.querySelector('.metric-label')!.getBoundingClientRect()
+    const value = row.querySelector('.metric-value')!.getBoundingClientRect()
+    const main = page.shadowRoot!.querySelector('main')!
+    const measured = { label: label.width, lines: label.height, apart: label.right <= value.left, inside: main.scrollWidth <= main.clientWidth }
+    Object.assign(page, { sections, activeSection })
+    await page.updateComplete
+    return measured
+  })
+  assert(longFigure.label >= 80 && longFigure.lines < 30 && longFigure.apart && longFigure.inside, `a long figure squeezes its label: ${JSON.stringify(longFigure)}`)
+  await page.setViewportSize({ width: 1280, height: 900 })
   await skinSelect.selectOption('98')
   await page.waitForFunction(() => document.documentElement.dataset.skin === '98')
   const ninetyEightMaterials = await settings.evaluate((element) => {
@@ -152,6 +170,7 @@ try {
 
   await page.setViewportSize({ width: 640, height: 820 })
   assert(await settings.locator('.section-kicker').isVisible(), 'no group is named where the strip hides its labels')
+  assert((await settings.locator('.section-kicker').textContent())?.trim() === 'Personal', 'the strip names another group')
   const compactNavigation = await settings.evaluate((element) => {
     const root = element.shadowRoot!
     return {

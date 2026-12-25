@@ -745,6 +745,7 @@ export const ja = {
   'Import Roam archive': 'Roamのアーカイブをインポート',
   'Import as Editable Document': '編集可能なドキュメントとしてインポート',
   'Import files': 'ファイルをインポート',
+  'Import': 'インポート',
   'Import graph': 'グラフをインポート',
   'Imported conversation': 'インポートした会話',
   'Imported document': 'インポートしたドキュメント',
