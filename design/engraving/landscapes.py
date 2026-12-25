@@ -358,7 +358,7 @@ def ground(x,back=0):
     return y-66-back
 
 
-def house(p,x,w,h,roof,steps=False,back=0,door=None):
+def house(p,x,w,h,roof,steps=False,back=0,door=None,windows=0):
     """A town house in three weights. The light comes from the left."""
     a=x+w
     y=ground(x+w/2,back)
@@ -373,16 +373,17 @@ def house(p,x,w,h,roof,steps=False,back=0,door=None):
         for j in range(5):
             p.add('book',sliver(a-4,y-1-j*5,a+w*(.62-.09*j),y+1-j*5,3.4))
         p.add('paper',front)
-    p.hatch('book',front.intersection(box(a-w*.34,e-roof,a,y)),-47,7,2.3,.3)
+    p.hatch('book',front.intersection(box(a-w*.42,e-roof,a,y)),-47,5.8 if not back else 6.6,3.3 if not back else 2.4,.25)
     if back:
         p.rim('book',front,3,box(0,0,1400,y-8))
     else:
         p.rim('book',front,4.4)
     p.stroke('book',[(x,e),(a,e)],2.4)
     p.add('book',disk(mid,e-roof*.28,max(3,w*.085)))
-    for j in range(int((h-(36 if door else 6))/25)):
-        for k in ([.22,.5,.78] if w>49 else [.3,.7]):
-            p.add('book',box(x+w*k-4,e+12+25*j,x+w*k+4,e+25+25*j))
+    # Few windows, all on the lit side.
+    for i in range(windows):
+        u,v=x+w*(.2+.25*(i%2)),e+15+31*(i//2)
+        p.add('book',box(u-4,v,u+4,v+15))
     if door:
         p.add('book',arch(x+w*door-7,y-27,14,27))
 
@@ -395,7 +396,7 @@ def belfry(p,x,w,h,tip,back=14):
     left,right=x-w/2,x+w/2
     face=box(left,top,right,y)
     p.add('paper',face.buffer(5))
-    p.hatch('book',box(x+w*.2,top,right,y),-47,7,2.5,.3)
+    p.hatch('book',box(x+w*.15,top,right,y),-47,5.8,3.3,.25)
     p.rim('book',face,4,box(0,0,1400,y-20))
     # Eaves in shadow, then the roof.
     p.hatch('book',box(left,top,right,top+17),0,5,2.4,.2)
@@ -432,56 +433,72 @@ def bridge(p):
 
 
 def river(p):
-    """Level across the fold until the fold closes."""
+    """Level under the arch, then down the gutter to the point of the fold."""
     edge=leaf(0)[-22:]
     left=path((652,893),(646,915,640,935,edge[8][0],edge[8][1]))
-    water=both(polygon((700,893),*left,*edge[9:]),701)
-    # Level strokes: close in the shade of the right bank, open on the left.
-    y,j=903,0
-    while y<996:
+    # The channel it has cut between the two halves of the book.
+    bank=path((edge[13][0],edge[13][1]),(676,984,683,1030,692,1096))
+    water=both(polygon((700,893),*left,*edge[9:14],*bank,(700,1096)),700)
+    p.add('paper',water)
+    for j in range(9):
+        y=903+7.4*j
         a,_,b,_=water.intersection(box(0,y-1,1400,y+1)).bounds
         w=b-a
-        p.add('book',sliver(b-1,y,b-w*(.3+.26*((j*5)%4)/3),y,3.6),water)
-        if j%3!=1:
-            u=a+w*(.06+.1*((j*7)%5)/4)
-            p.add('book',graver([(u+w*.36*t/12,y+4) for t in range(13)],2.6),water)
-        y+=7.4
-        j+=1
+        p.add('book',sliver(b-1,y,b-w*(.3+.2*((j*5)%4)/3),y,3.8),water)
+        if j%3!=1:p.add('book',graver([(a+w*(.08+.05*(j%4)+.3*t/12),y+3) for t in range(13)],2.8),water)
+    # The current. The lines sway together, then slip over the edge.
+    for x,y,w in [(-9,985,3.2),(-3,962,3.6),(3,973,3.4),(9,951,3.6)]:
+        c=curve((700+x*2.6-9,y),(700+x*1.6+13,y+34),(700+x*.9-9,1030),(700+x*.45,1088),n=50)
+        p.add('book',graver(c,w,.9,.04,.97),water)
     p.add('book',graver(left,3.6,1,.2,.97))
-    p.add('book',graver([(1402-x,v) for x,v in left],3.6,1,.2,.97))
+    p.add('book',graver([(1400-x,v) for x,v in left],3.6,1,.2,.97))
+    for q in (bank,[(1400-x,v) for x,v in bank]):
+        p.add('book',graver(q,4.4,1,.15,.9))
+
+
+def pages(p):
+    """The page block, dark where it turns away at the fore edge and in the fold."""
+    def two(c,s):p.add(c,both(s,700))
+    deep=1.24
+    n=11
+    for j in range(n+1):
+        d=deep*j/n
+        two('book',graver(leaf(d),6.4 if j==0 else 3.4+.5*(j%2),.75,.06,.98))
+        if j==n:break
+        # A shorter line between the long ones closes up each end.
+        e=d+deep/n/2
+        two('book',graver(leaf(e)[:15+(j*7)%11],3.4,.5,.1,1))
+        two('book',graver(leaf(e)[41+(j*5)%9:],3,.8,.04,.95))
+    end=[leaf(deep*j/20)[0] for j in range(21)]
+    two('book',line(end,4.6))
+    # The board carries it.
+    two('book',graver(path((36,972),(276,1046,508,1048,703,1115)),30,.62,.03,.88))
 
 
 def observatory():
     """A town rises out of an open book, and the river runs down the gutter."""
-    p=Print(1400,1120)
-    def two(c,s):p.add(c,both(s,700))
-    # The pages run out into the paper. Only the board has weight.
-    for d,a,w in [(0,0,6),(.11,5,3),(.22,10,3.6),(.33,3,3),(.44,15,3.6),(.55,7,3),(.66,20,3.6),(.77,11,3),(.89,25,3)]:
-        two('book',graver(leaf(d)[a:],w,.75,.04,.98))
-    for j in range(7):
-        d=.055+.11*j
-        two('book',graver(leaf(d)[40+j%3*4:],2.4,.8,.04,.95))
-    two('book',graver(path((40,958),(292,1032,488,1014,700,1086)),15,.72,.0,.94))
+    p=Print(1400,1200)
+    pages(p)
     belfry(p,266,60,226,88)
     belfry(p,452,88,338,132)
     belfry(p,866,46,262,132)
     bridge(p)
     for row_ in [
-        (508,52,196,56,0,16),(338,46,150,48,1,16),(938,52,166,58,0,16),(1076,48,142,44,1,16),
-        (118,46,56,34,0),(182,54,96,40,1),(244,50,112,56,0,0,.3),(320,60,128,50,0),(382,50,104,40,1),
-        (470,62,152,64,0,0,.5),(536,52,124,46,1),(592,44,84,48,0),
-        (772,48,92,48,0),(822,60,144,46,1,0,.5),(886,52,112,60,0),(962,66,130,54,0),(1030,48,98,38,1,0,.3),
-        (1110,56,84,50,0),
+        (508,52,196,56,0,16),(338,46,150,48,1,16),(938,52,166,58,0,16,None,2),(1081,48,142,44,1,16,None,2),
+        (118,46,56,34,0,0,None,1),(182,54,96,40,1,0,None,2),(244,50,112,56,0,0,.3),(320,60,128,50,0,0,None,4),
+        (382,50,104,40,1),(470,62,152,64,0,0,.34,2),(536,52,124,46,1,0,None,3),(592,44,84,48,0),
+        (772,48,92,48,0,0,None,2),(822,60,144,46,1,0,.32,2),(886,52,112,60,0),(962,66,130,54,0,0,None,4),
+        (1030,48,98,38,1,0,.3),(1110,56,84,50,0,0,None,2),
     ]:
         house(p,*row_)
     river(p)
     # The ribbon leaves the book between two leaves.
     slot=[(1400-x,y) for x,y in leaf(.44)]
-    ribbon=polygon(*path((956,940),(957,1030,948,1060,962,1108)),(983,1086),*path((1006,1100),(992,1058,1000,1020,998,940)))
-    ribbon=ribbon.intersection(polygon(*slot,(700,1120),(1400,1120)))
+    ribbon=polygon(*path((956,940),(957,1050,946,1100,962,1144)),(983,1122),*path((1006,1136),(992,1058,1000,1020,998,940)))
+    ribbon=ribbon.intersection(polygon(*slot,(700,1200),(1400,1200)))
     p.add('paper',ribbon.buffer(3.5))
     p.add('rust',ribbon)
     p.stroke('book',slot,3.4,box(940,900,1014,1100))
     out=Print(1400,1120)
-    out.compose(p,y=-160)
+    out.compose(p,y=-176)
     return out
