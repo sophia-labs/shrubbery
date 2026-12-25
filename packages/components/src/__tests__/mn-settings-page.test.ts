@@ -4,7 +4,7 @@
  * The element arranges caller-owned state and emits composed intents. It never
  * imports stores, native commands, auth, or a transport.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MnSettingsPage,
   type MnSettingsActionDetail,
@@ -62,7 +62,7 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     expect(styles).toContain('border-bottom: 1px solid var(--mn-top-bar-border')
     expect(styles).toContain('background: var(--mn-color-surface-panel')
     expect(styles).toContain('background: var(--mn-color-surface-raised')
-    expect(styles).toContain('box-shadow: var(--mn-shadow-card')
+    expect(styles).toContain('box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card')
     expect(styles).toContain('width: 220px')
     expect(styles).toContain('max-width: 760px')
     expect(styles).toContain('max-width: 1200px')
@@ -101,7 +101,7 @@ describe('mn-settings-page - controlled Garden settings page', () => {
 
     const active = sr(el).querySelector('[data-section-id="appearance"]')!
     expect(active.getAttribute('aria-current')).toBe('page')
-    expect(sr(el).querySelector('.section-kicker')?.textContent).toBe('Personal')
+    expect(active.closest('.nav-group')?.querySelector('.nav-label')?.textContent).toBe('Personal')
     expect(Array.from(sr(el).querySelectorAll('.panel-title')).map((title) => title.textContent)).toEqual([
       'Reading room',
       'Motion',
@@ -312,12 +312,116 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     const openAi = sr(el).querySelector('[data-secret-id="openai"]')!
     const buttons = Array.from(openAi.querySelectorAll('button'))
     buttons.find((button) => button.textContent?.includes('Replace'))!.click()
-    buttons.find((button) => button.textContent?.includes('Delete'))!.click()
+    const ask = async () => {
+      openAi.querySelector<HTMLButtonElement>('[data-delete-secret]')!.click()
+      await el.updateComplete
+      await el.updateComplete
+      return openAi.querySelector<HTMLElement>('[role="alertdialog"]')!
+    }
 
+    // Asked first, with the focus on Cancel; Escape and Cancel leave the key and give the focus back.
+    const dialog = await ask()
+    expect(dialog.textContent).toContain('Delete the OpenAI key?')
+    expect(sr(el).activeElement).toBe(dialog.querySelector('[data-confirm-cancel]'))
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await el.updateComplete
+    await el.updateComplete
+    expect(openAi.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(sr(el).activeElement).toBe(openAi.querySelector('[data-delete-secret]'))
+    ;(await ask()).querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click()
+    await el.updateComplete
+    expect(secrets.map(item => item.action)).toEqual(['configure'])
+
+    ;(await ask()).querySelector<HTMLButtonElement>('[data-variant="danger"]')!.click()
     expect(secrets).toEqual([
       { sectionId: 'api-keys', secretId: 'openai', action: 'configure' },
       { sectionId: 'api-keys', secretId: 'openai', action: 'delete' },
     ])
+  })
+
+  it('says the verb alone in Sophia where the row names the action, and keeps the whole accessible name', async () => {
+    const el = await mount((node) => {
+      node.sections = [
+        { id: 'graph-ops', title: 'Graph Ops', actions: [
+          { id: 'duplicate-graph', label: 'Duplicate graph' },
+          { id: 'export-graph', label: 'Export graph', secondary: { id: 'export-graph-statements', label: 'Export statements (TriG)' } },
+          { id: 'import-graph', label: 'Import graph' },
+        ] },
+        { id: 'imports', title: 'Imports', actions: [{ id: 'import-files', label: 'Import files' }] },
+        { id: 'history', title: 'History', actions: [
+          { id: 'create-restore-point', label: 'Create restore point' },
+          { id: 'restore-point:rp-1', label: 'Restore “Before import”', variant: 'danger' },
+        ] },
+      ]
+    })
+    const said = async (section: string) => {
+      el.activeSection = section
+      await el.updateComplete
+      return [...sr(el).querySelectorAll('[data-action-id] .button')].map(button => [button.textContent!.trim(), button.getAttribute('aria-label')])
+    }
+    expect(await said('graph-ops')).toEqual([['Duplicate graph', null], ['Export graph', null], ['Export statements (TriG)', null], ['Import graph', null]])
+    document.documentElement.setAttribute('data-skin', 'emporium')
+    try {
+      await vi.waitFor(() => expect(el.getAttribute('data-skin')).toBe('emporium'))
+      await el.updateComplete
+      expect(await said('graph-ops')).toEqual([['Duplicate', 'Duplicate graph'], ['Export', 'Export graph'], ['Export statements (TriG)', null], ['Import', 'Import graph']])
+      expect(await said('imports')).toEqual([['Import', 'Import files']])
+      expect(await said('history')).toEqual([['Create restore point', null], ['Restore', 'Restore “Before import”']])
+    } finally {
+      document.documentElement.removeAttribute('data-skin')
+    }
+  })
+
+  it('reports a graph operation in its own row, with its quieter way, its notes and every warning', async () => {
+    const actions: string[] = []
+    const warnings = Array.from({ length: 7 }, (_, index) => `warning ${index + 1}`)
+    const el = await mount((node) => {
+      node.activeSection = 'graph-ops'
+      node.sections = [{
+        id: 'graph-ops',
+        title: 'Graph Ops',
+        actions: [
+          {
+            id: 'export-graph', label: 'Export graph', description: 'An archive.',
+            secondary: { id: 'export-graph-statements', label: 'Export statements (TriG)', description: 'Statements only.' },
+          },
+          { id: 'import-graph', label: 'Import graph', description: 'From an archive.' },
+        ],
+        jobs: [{ id: 'import-graph', label: 'Import graph', status: 'succeeded', detail: 'Imported.', notes: ['2 memories.'], warnings, engine: 'raw', link: { label: 'Open copy', href: '/g/copy' } }],
+      }]
+    })
+    el.addEventListener('mn-settings-action', (event) => actions.push((event as CustomEvent<MnSettingsActionDetail>).detail.actionId))
+    const card = (id: string) => sr(el).querySelector(`article[data-action-id="${id}"]`)!
+    ;(card('export-graph').querySelector('[data-action-id="export-graph-statements"] .button') as HTMLButtonElement).click()
+    expect(actions).toEqual(['export-graph-statements'])
+
+    const job = card('import-graph').querySelector('[data-job-id="import-graph"]')!
+    expect(sr(el).querySelectorAll('[data-job-id]')).toHaveLength(1)
+    expect(job.querySelector('.job-note')?.textContent).toBe('2 memories.')
+    expect(job.querySelector('.row-title')).toBeNull()
+    expect(job.querySelector('a')?.getAttribute('href')).toBe('/g/copy')
+    expect(job.querySelector('.job-warnings-title')?.textContent).toBe('7 warnings')
+    expect(job.querySelector('summary')?.textContent).toBe('Details from the engine')
+    expect(job.querySelector('.job-engine-text')?.textContent).toBe('raw')
+    expect([...job.querySelectorAll('details li')].map(item => item.textContent)).toEqual(warnings)
+    // It came into a region that was there before it, and a failure comes into the one that is announced at once.
+    const said = job.closest('[role="status"]')!
+    const alarm = said.nextElementSibling!
+    expect(alarm.getAttribute('role')).toBe('alert')
+    el.sections = [{ ...el.sections[0]!, jobs: [{ id: 'import-graph', label: 'Import graph', status: 'failed', detail: 'Refused.' }] }]
+    await el.updateComplete
+    expect(said.isConnected && said.children.length).toBe(0)
+    expect(alarm.querySelector('[data-job-id="import-graph"]')?.textContent).toContain('Refused.')
+
+    // The statements' own report stands in the row that offers them; one of no row stands above.
+    el.sections = [{ ...el.sections[0]!, jobs: [
+      { id: 'export-graph-statements', label: 'Export statements', status: 'running' },
+      { id: 'elsewhere', label: 'Elsewhere', status: 'running' },
+    ] }]
+    await el.updateComplete
+    expect(card('export-graph').querySelector('[data-job-id="export-graph-statements"]')).not.toBeNull()
+    expect(sr(el).querySelector('.context-card [data-job-id="elsewhere"]')).not.toBeNull()
+    expect(sr(el).querySelector('.job-report')).toBeNull()
   })
 
   it('presents importers, graph operations, history, and endpoints with their real action IDs', async () => {
@@ -501,6 +605,18 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     expect(styles).toContain('.nav-group + .nav-group')
     expect(styles).not.toContain('.toggle-track')
     expect(styles).not.toContain('.metric-card')
+  })
+
+  it('names the group once: in the navigation, and over the title only where the strip hides its labels', async () => {
+    const el = await mount((node) => {
+      node.activeSection = 'history'
+      node.sections = [{ id: 'account', title: 'Account' }, { id: 'history', title: 'History' }]
+    })
+    expect(sr(el).querySelector('.section-kicker')?.textContent).toBe('Workspace')
+    const styles = (MnSettingsPage.styles as unknown as { cssText: string }).cssText
+    const phoneAt = styles.indexOf('@media (max-width: 760px)')
+    expect(styles.slice(0, phoneAt)).toMatch(/\n    \.section-kicker \{[^}]*display: none;/)
+    expect(styles.slice(phoneAt)).toMatch(/\.section-kicker \{\s*display: block;/)
   })
 
   it('at phone width the section strip holds its own visually hidden labels, so they cannot widen the page', () => {

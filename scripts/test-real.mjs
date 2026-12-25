@@ -89,6 +89,9 @@ const SUITES = [
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
   // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.
   { name: 'companions', filter: '@shrubbery/organism', script: 'test:companions-gardend', engines: ['chromium', 'webkit'] },
+  // Export graph and Import graph in Settings. The engine from before the archive is checked when
+  // GARDEN_BIN_BEFORE_ARCHIVE names one; the suite's last line says whether it was.
+  { name: 'settings-graph-archive', filter: '@shrubbery/organism', script: 'test:settings-graph-archive', engines: ['chromium'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [

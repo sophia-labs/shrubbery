@@ -191,6 +191,7 @@ describe('Settings operations — real gardend', () => {
       [new File([binaryPart(graphArchive())], 'garden-archive.tar.gz', { type: 'application/gzip' })],
     ]
     const saved: Array<{ blob: Blob; filename: string }> = []
+    let beforeTitle = async (): Promise<unknown> => undefined
     const prompts = new Map<string, string>([
       ['New graph ID', 'settings-duplicate'],
       ['New graph title (optional)', 'Settings Duplicate'],
@@ -225,7 +226,10 @@ describe('Settings operations — real gardend', () => {
         jobTimeoutMs: 60_000,
       },
       pickFiles: async () => files.shift() ?? null,
-      prompt: async message => prompts.get(message) ?? '',
+      prompt: async message => {
+        if (message === 'Imported graph title (optional)') await beforeTitle()
+        return prompts.get(message) ?? ''
+      },
       confirm: async () => true,
       save: (blob, filename) => saved.push({ blob, filename }),
       pollIntervalMs: 25,
@@ -238,7 +242,7 @@ describe('Settings operations — real gardend', () => {
       expect(operations.snapshot().current, actionId).toMatchObject({ status: 'succeeded', progress: 100 })
     }
 
-    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph' })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph-statements' })
     expect(operations.snapshot().current).toMatchObject({ status: 'succeeded' })
     expect(saved).toHaveLength(1)
     expect(saved[0]!.filename).toBe(`${GRAPH_ID}.trig`)
@@ -254,6 +258,23 @@ describe('Settings operations — real gardend', () => {
     expect(operations.snapshot().current).toMatchObject({
       status: 'succeeded',
       detail: expect.stringContaining('settings-archive-import'),
+    })
+
+    // An id that is taken: seen before anything is sent, or, when it was taken since, refused by the engine.
+    const again = async (): Promise<unknown> => {
+      files.push([new File([binaryPart(graphArchive())], 'garden-archive.tar.gz', { type: 'application/gzip' })])
+      await operations.action({ sectionId: 'graph-ops', actionId: 'import-graph' })
+      return operations.snapshot().current
+    }
+    expect(await again()).toMatchObject({
+      status: 'failed', engine: '', detail: 'A graph named settings-archive-import already exists. Nothing was imported.',
+    })
+    prompts.set('Imported graph ID', 'settings-taken-since')
+    beforeTitle = () => mcp.toolsCall('create_graph', { graph_id: 'settings-taken-since', title: 'Taken' })
+    expect(await again()).toMatchObject({
+      status: 'failed',
+      engine: expect.stringContaining('already exists with a different originating operation'),
+      detail: 'A graph named settings-taken-since already exists. Nothing was imported.',
     })
 
     await operations.ensureHistoryLoaded()

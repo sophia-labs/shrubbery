@@ -343,6 +343,30 @@ export async function settingsAction(
   }
 }
 
+const settingsOperationsOfGraph = new Map<string, GardendSettingsOperations>()
+
+/** One controller for each graph while the page lives: an import goes on, and is reported, though Settings was left. */
+function settingsOperations(
+  contract: SettingsOperationsContract,
+  context: Pick<ShellContext<unknown>, 'graphId' | 'documentId'>,
+  runtimeMode: 'local' | 'hosted',
+  base: string,
+): GardendSettingsOperations {
+  const owner = graphOwnerOf(contract as FeatureContract, context.graphId)
+  const make = () => new GardendSettingsOperations(contract, context.graphId, context.documentId, runtimeMode)
+  // Graph ids are unique only per owner: one whose owner is not known is not kept, lest it answer for another's.
+  if (runtimeMode === 'hosted' && !owner) return make()
+  const key = JSON.stringify([runtimeMode, base, contract.auth.userId(), owner ?? '', context.graphId])
+  const kept = settingsOperationsOfGraph.get(key)
+  if (kept) {
+    kept.revisit(contract, context.documentId)
+    return kept
+  }
+  const operations = make()
+  settingsOperationsOfGraph.set(key, operations)
+  return operations
+}
+
 const SETTINGS_ACTIONS = new Set(['sign-out', 'copy-api-url', 'copy-mcp-url', 'open-history'])
 
 function settingsFeature<TContract>(): ShellFeature<TContract> {
@@ -367,12 +391,7 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
       const invoke = nativeInvoke()
       const operationsContract = settingsOperationsContract(context.contract)
       const operations = operationsContract
-        ? new GardendSettingsOperations(
-            operationsContract,
-            context.graphId,
-            context.documentId,
-            runtimeMode,
-          )
+        ? settingsOperations(operationsContract, context, runtimeMode, base)
         : undefined
       const localAi = operationsContract
         ? new GardendLocalAiSettings(operationsContract, context.graphId, {
