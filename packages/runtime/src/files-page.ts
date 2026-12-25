@@ -230,7 +230,9 @@ export const FILES_PAGE_STYLE = html`<style>
   .mn-files-pane .fp-notes:focus-within { outline: 2px solid var(--mn-flat-quiet, transparent); }
   .mn-files-pane .fp-notes hoja-editor { display: block; min-height: 5.5rem; }
   .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__content { min-block-size: 5rem; }
-  .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__footer { min-height: 34px; order: var(--mn-flat-region-radius, -2); }
+  /* The two tools stand above the text behind a rule; flat, they come after it (order 0, as they are written) and need none. */
+  .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__footer { min-height: 34px; order: var(--mn-flat-region-radius, -2);
+    border-bottom: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #d8ded9)); }
   .mn-files-pane .fp-notes-status { color: var(--mn-color-text-secondary); font-size: var(--mn-text-xs, 11px); font-weight: 400; }
   .mn-files-pane .fp-notes-status[data-status='error'] { color: var(--mn-color-text-danger); }
   .mn-files-pane .fp-source { height: clamp(22rem, 78vh, 70rem); min-height: 0; display: flex; flex-direction: column; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
