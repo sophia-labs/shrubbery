@@ -350,6 +350,16 @@ const steps: [string, () => Promise<void>][] = [
     }
     equal(await page.evaluate(() => (window as unknown as { __gone: number }).__gone), 0, 'times one of them left the page')
     equal((await composer(page).innerText()).trim(), 'A question not yet asked', 'the draft')
+    // What the page draws in the Inspector's place leaves the chat as it is too. Files takes the editor's place, so only the chat is asked after.
+    await turn(page, 'inspector')
+    await comes(shows(page, 'title'), ['salt-pannes'], 'the Inspector')
+    await sidebarRow(page, 'fld-field').click()
+    await comes(shows(page, 'chips'), [{ Location: 'Files', Contains: '0 items' }], 'what Files has chosen, where the Inspector was')
+    equal((await page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same())).slice(0, 2), [true, true], 'the same chat under what the page drew')
+    await tab(page, 'chat').click()
+    await composer(page).waitFor()
+    equal((await page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same())).slice(0, 2), [true, true], 'the same chat, shown again')
+    equal((await composer(page).innerText()).trim(), 'A question not yet asked', 'the draft, after that')
     await done(app)
   }],
 
