@@ -48,8 +48,11 @@ PLATES = {
 # file is larger for line work and brings back stray hues.
 SMALL = {
     'gate': (APP / 'src/engraving/gate.webp', 462),
+    'gate-night': (APP / 'src/engraving/gate-night.webp', 462),
     'thread': (APP / 'src/engraving/thread.webp', 320),
+    'thread-night': (APP / 'src/engraving/thread-night.webp', 320),
     'orangery': (LIB / 'orangery.webp', 410),
+    'orangery-night': (LIB / 'orangery-night.webp', 410),
 }
 SHEETS = ['inks', *MARKS, *PLATES]
 
