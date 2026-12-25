@@ -97,6 +97,8 @@ export class MnReader extends LitElement {
 
   @property({ attribute: false }) source: ReaderSource | null = null
   @property({ type: String }) override title = ''
+  /** The shell names the file itself: the bar then says only a title the work has of its own. */
+  @property({ type: Boolean, attribute: 'hide-file-name' }) hideFileName = false
   @property({ type: String }) author = ''
   @property({ type: String }) status: 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'unavailable' = 'idle'
   @property({ type: String }) error = ''
@@ -1004,7 +1006,8 @@ export class MnReader extends LitElement {
       { id: 'download', get label() { return msg('Download original') }, icon: 'download', disabled: !this.downloadable },
       ...(this.textView ? [{ id: 'text', get label() { return msg('Show the text') }, icon: 'file-text' }] : []),
     ]
-    return html`<mn-reader-bar view="original" title=${this.displayTitle(book)} author=${this.displayAuthor(book)}
+    const title = this.displayTitle(book)
+    return html`<mn-reader-bar view="original" title=${this.hideFileName && title === this.title ? '' : title} author=${this.displayAuthor(book)}
         ?view-toggle=${this.textView} ?sidebar-pressed=${this.sidebarShown} ?sidebar-disabled=${!source}
         ?find-pressed=${this.findOpen} ?find-disabled=${!source} .progress=${book ? this.progress : null} .menu=${more}
         @rd-bar-sidebar=${() => this.toggleSidebar()}

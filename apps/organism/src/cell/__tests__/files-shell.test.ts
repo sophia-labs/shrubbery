@@ -4,7 +4,7 @@
  * canvas intents turned into mediated commands, preferences saved, opening routed by type. Over real HTTP to a server
  * that speaks CONTRACT-files v1, with the sidebar sections built by the shell's own tree builder.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilePaneSection, FileCanvasIntent, WorkspaceFileRef } from '@shrubbery/nucleus'
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
@@ -302,9 +302,9 @@ describe('reloading an opened file', () => {
     await client.upload(server.graphId, new File(['%PDF-1.4'], 'again.pdf', { type: 'application/pdf' }), { parentId: null, artifactId: 'file-again' })
     await refresh()
     shell.openFile('file-again')
-    await settle()
+    // Ready waits for the Reader's module as well as the bytes.
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ kind: 'pdf', status: 'ready' }), { timeout: 10000 })
     const downloads = () => server.requests.filter(r => r.path.startsWith(`/artifacts/${server.graphId}/file-again/download`)).length
-    expect(shell.options()!.preview).toMatchObject({ kind: 'pdf', status: 'ready' })
     const before = downloads()
     shell.options()!.onReloadPreview!()
     await settle()

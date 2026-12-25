@@ -73,15 +73,18 @@ try {
   // --- a plain PDF: a real reader, no overlay
   await openFiles()
   await listen()
-  await openCard(PLAIN.label)
-  check('plain PDF: opens in the reader (not the old viewer)', (await page.locator('mn-original-viewer').count()) === 0 && (await reader.count()) === 1)
-  check('plain PDF: pages counted, page 1', Number(await pageCount()) > 0 && await pageNo() === '1', [await pageCount(), await pageNo()])
-  check('plain PDF: a text layer is there (selectable text)', (await page.locator('mn-pdf-reader .textLayer span').count()) > 0)
-  check('plain PDF: no "What we read" toggle (no evidence)', (await reader.locator('[data-action="overlay"]').count()) === 0)
-  check('plain PDF: fit width by default', (await reader.locator('select[data-fit]').inputValue()) === 'page-width')
+  // A plain PDF has no page of its own: it opens at once, in the Reader.
+  const plain = page.locator('.mn-files-pane mn-reader')
+  await page.locator('mn-files-canvas .card[role="option"]', { hasText: PLAIN.label }).first().dblclick()
+  await plain.locator('.pdfViewer .page canvas').first().waitFor({ state: 'visible', timeout: 30000 })
+  await plain.locator('.textLayer span').first().waitFor({ state: 'attached', timeout: 15000 })
+  check('plain PDF: opens in the Reader, with no page around it', (await plain.count()) === 1 && (await reader.count()) === 0 && (await page.locator('.fpage').count()) === 0)
+  const where = [await plain.locator('.loc-slot .of').innerText(), await plain.locator('.loc-slot input').inputValue()]
+  check('plain PDF: pages counted, page 1', /[1-9]/.test(where[0]!) && (where[1] === '1' || /^\(1 of/.test(where[0]!)), where)
+  check('plain PDF: no "What we read" toggle (no evidence)', (await page.locator('.mn-files-pane [data-action="overlay"]').count()) === 0)
   await shot('01-plain-pdf')
   await page.locator('button[data-action="back"]').click()
-  await page.waitForFunction(() => !document.querySelector('mn-pdf-reader'))
+  await page.waitForFunction(() => !document.querySelector('.mn-files-pane mn-reader'))
 
   // --- the datasheet
   await openCard(TPS.label)

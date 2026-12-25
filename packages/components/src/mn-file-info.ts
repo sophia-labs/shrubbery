@@ -76,12 +76,12 @@ export class MnFileInfo extends SkinAware(LitElement) {
     .header-left { display: inline-flex; align-items: center; gap: var(--mn-space-2, 8px); min-width: 0; color: var(--mn-color-text-muted, #6b7280); }
     .header-title {
       color: var(--mn-color-text-secondary, #4b5563); font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-xs, 12px); font-weight: var(--mn-font-weight-semibold, 650); letter-spacing: 0.05em; text-transform: uppercase;
+      font-size: var(--mn-text-xs, 12px); font-weight: var(--mn-font-weight-semibold, 650); letter-spacing: var(--mn-flat-label-tracking, 0.05em); text-transform: var(--mn-flat-label-case, uppercase);
     }
     button { font: inherit; color: inherit; }
     .close-btn {
       display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0;
-      border-radius: var(--mn-radius-md, 6px); background: transparent; color: var(--mn-color-text-muted, #6b7280); cursor: pointer;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px)); background: transparent; color: var(--mn-color-text-muted, #6b7280); cursor: pointer;
     }
     .close-btn:hover, .row-action:hover, .copy:hover { background: var(--mn-color-surface-hover, #f3f4f6); color: var(--mn-color-text-primary, #111827); }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--mn-color-border-focus, var(--mn-color-text-accent, #2563eb)); outline-offset: 1px; }
@@ -91,26 +91,27 @@ export class MnFileInfo extends SkinAware(LitElement) {
     }
     .identity {
       display: flex; align-items: flex-start; gap: var(--mn-space-3, 12px); padding: var(--mn-space-3, 12px); box-sizing: border-box;
-      border: 1px solid var(--mn-color-border-default, #d1d5db); border-radius: var(--mn-radius-lg, 8px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d1d5db)); border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
+      padding-inline: var(--mn-flat-region-radius, var(--mn-space-3, 12px)); /* no frame, no inset: the name stands on the rows' margin */
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fff));
     }
     .identity-icon {
       display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 32px; height: 32px;
-      border-radius: var(--mn-radius-md, 6px); background: var(--mn-color-surface-accent, #eff6ff); color: var(--mn-color-text-accent, #2563eb);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px)); background: var(--mn-flat-region-image, var(--mn-color-surface-accent, #eff6ff)); color: var(--mn-color-text-accent, #2563eb);
     }
     .identity-text { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 2px; }
     .title { font-size: var(--mn-text-sm, 13px); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
     .rename {
-      width: 100%; box-sizing: border-box; padding: 2px 4px; margin: -3px -5px; border: 1px solid transparent; border-radius: var(--mn-radius-md, 6px);
+      width: 100%; box-sizing: border-box; padding: 2px 4px; margin: -3px -5px; border: 1px solid transparent; border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent; font: inherit; font-weight: 650; color: inherit;
     }
     .rename:hover { border-color: var(--mn-color-border-subtle, #e5e7eb); }
-    .rename:focus { border-color: var(--mn-color-border-default, #d1d5db); background: var(--mn-color-surface-base, #fff); }
+    .rename:focus { border-color: var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default, #d1d5db))); background: var(--mn-color-surface-base, #fff); }
     .type { color: var(--mn-color-text-muted, #6b7280); font-size: var(--mn-text-xs, 12px); }
     .section { display: flex; flex-direction: column; gap: var(--mn-space-2, 8px); }
     .section-title {
       display: flex; align-items: center; gap: var(--mn-space-2, 8px); margin: 0; color: var(--mn-color-text-muted, #6b7280);
-      font-family: var(--mn-font-utility, system-ui, sans-serif); font-size: var(--mn-text-2xs, 11px); font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase;
+      font-family: var(--mn-font-utility, system-ui, sans-serif); font-size: var(--mn-text-2xs, 11px); font-weight: 650; letter-spacing: var(--mn-flat-label-tracking, 0.05em); text-transform: var(--mn-flat-label-case, uppercase);
     }
     .section-title .count { font-family: var(--mn-font-chrome, system-ui, sans-serif); font-weight: 500; letter-spacing: 0; }
     .rows { display: flex; flex-direction: column; gap: var(--mn-space-1, 4px); margin: 0; padding: 0; list-style: none; }
@@ -120,15 +121,18 @@ export class MnFileInfo extends SkinAware(LitElement) {
     .row-value.mono { font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
     .mark { flex: 0 0 auto; color: var(--mn-color-text-muted, #6b7280); letter-spacing: 0.02em; }
     .row-action {
-      display: inline-flex; max-width: 100%; align-items: baseline; gap: var(--mn-space-1, 4px); padding: 0 4px; margin: 0 -4px; border: 0; border-radius: var(--mn-radius-md, 6px);
+      display: inline-flex; max-width: 100%; align-items: baseline; gap: var(--mn-space-1, 4px); padding: 0 4px; margin: 0 -4px; border: 0; border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent; color: var(--mn-color-text-accent, #2563eb); cursor: pointer; text-align: left; overflow-wrap: anywhere;
     }
-    .row-action.verb { grid-column: 1 / -1; padding: 4px 8px; margin: 0; border: 1px solid var(--mn-color-border-default, #d1d5db); justify-content: center; }
+    .row-action.verb { grid-column: 1 / -1; padding: 4px 8px; margin: 0; border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default, #d1d5db))); justify-content: center; }
     .copy {
-      flex: 0 0 auto; padding: 0 4px; border: 0; border-radius: var(--mn-radius-md, 6px); background: transparent; color: var(--mn-color-text-muted, #6b7280);
+      flex: 0 0 auto; padding: 0 4px; border: 0; border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px)); background: transparent; color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer; font-size: var(--mn-text-2xs, 11px);
     }
     .note { color: var(--mn-color-text-muted, #6b7280); font-size: var(--mn-text-xs, 12px); }
+    @media (prefers-contrast: more) {
+      .identity { border: 1px solid var(--mn-color-border-default, #d1d5db); padding-inline: var(--mn-space-3, 12px); }
+    }
     @media (max-width: 560px) {
       .row { grid-template-columns: minmax(0, 1fr); gap: 0; }
     }
