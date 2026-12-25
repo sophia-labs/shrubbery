@@ -387,7 +387,7 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   .slip blockquote { margin-block: 12px 12px; font-size: clamp(24px, 7.2vw, 30px); }
   .query { margin-inline: 0; padding: 14px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A phone cannot run the desktop app: its link stays, as a link. */
-  .buttons .secondary { min-height: 44px; padding-inline: 2px; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+  .buttons .secondary { min-height: 44px; margin-left: -1px; padding-inline: 0; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
   .buttons .secondary:hover { background: none; }
   .answer { font-size: 13px; }
   .imprint, .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -448,6 +448,11 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   .primary { background: none; color: var(--mn-color-text-title); }
   .skip, .bar nav, .garden { display: none; }
   .bar, main, .foot { width: 100%; }
-  .slip, .ledger tr, .steps li, .brochure, .query { break-inside: avoid; }
-  .head { break-after: avoid; }
+  /* Blocks, because print engines do not keep a heading with its text across the rows of a grid. */
+  .hero, .part { display: block; }
+  .plate, .slip, .facing, .letter-card, .caution, .ledger tr, .steps li, .brochure, .query { break-inside: avoid; }
+  .keeper { width: 74%; margin: 0 auto; }
+  .matter { margin-top: 16px; }
+  .head, .head *, .aside, .matter > h3, .ledger caption, .ledger thead { break-after: avoid; }
+  #path-sample i, .letter-card input::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

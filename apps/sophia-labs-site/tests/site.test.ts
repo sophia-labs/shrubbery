@@ -242,7 +242,7 @@ describe('the front page', () => {
     expect(CITATION).toContain(`version ${DESKTOP_VERSION})`)
     const known = new Set([DESKTOP_VERSION, ENGINE_VERSION, config.releaseVersion, '0.1.2', /* the first engine to serve the app */ '1.0.0' /* the license */])
     for (const page of [html, render(config, script, 'tools')]) {
-      for (const [version] of page.replace(/<[^>]*>/g, ' ').matchAll(/\b\d+\.\d+\.\d+\b(?!\.\d)/g)) expect(known).toContain(version)
+      for (const [version] of page.replace(/<[^>]*>/g, ' ').matchAll(/(?<![\d.])\d+\.\d+\.\d+(?![\d.]*\d)/g)) expect(known).toContain(version)
     }
   })
 
