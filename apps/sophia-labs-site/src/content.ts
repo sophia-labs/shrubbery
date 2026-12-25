@@ -17,7 +17,7 @@ export const HERO = {
   headline: 'Footnotes',
   continuation: 'you can query.',
   lede: 'Sophia keeps every note tied to the passage it rests on: edition, page and line. Set two editions side by side, follow a correspondent through an archive, and hand a colleague a finding they can check against their own copies. The reader runs in your browser and uploads nothing.',
-  small: `The desktop app is version ${DESKTOP_VERSION} for macOS, Windows and Linux: a preview, not yet signed. Its files stay on your machine. Neither it nor the reader needs an account.`,
+  small: `The desktop app is version ${DESKTOP_VERSION} for macOS, Windows and Linux: a preview, not yet signed. Its files stay on your machine. No account for either.`,
 } as const
 
 export const PAGES = {
