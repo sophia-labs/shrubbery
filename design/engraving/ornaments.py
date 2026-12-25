@@ -35,8 +35,10 @@ def quarto(x,y,w,h,calf=False,red=False):
     return p
 
 
-def cranium():
-    """Yorick, without his jaw. The light comes from the left."""
+def cranium(night=False):
+    """Yorick, without his jaw. The light comes from the left.
+
+    At night the plate is reversed, so the cavities are cut as contours."""
     p=Print(560,560)
     cx=280
     def two(c,shape,clip=None):p.add(c,both(shape,cx),clip)
@@ -82,7 +84,8 @@ def cranium():
         two('book',graver(path((200+d,203+d*.25),(230+d,162+d,253+d*.76,231+d*.3,277-d*.4,253+d)),2.3),skull)
     two('book',graver(path((229,338),(221,360,225,370,222,392)),6.5))
     two('book',graver(path((273,291),(263,287,265,255,255,244)),3.5))
-    two('book',silhouette((280,284),(261,305,239,348,264,348),(280,327)))
+    nose=silhouette((280,284),(261,305,239,348,264,348),(280,327))
+    two('book',nose)
     two('book',sliver(253,360,217,325,5))
     two('book',sliver(219,333,229,385,9))
     two('book',sliver(257,297,266,272,5))
@@ -97,19 +100,23 @@ def cranium():
         y=376-1.1*abs(3.5-i)**1.76
         p.add('paper',roundrect(x,y,15,33,5))
         p.add('book',graver(path((x+7,y-13),(x+2,y-6,x+2,y+4)),3))
+    if night:
+        for hole in [both(socket,cx),both(nose,cx)]:
+            # Thin under the brow, fuller on the lower rim, or they look like spectacles.
+            p.add('paper',move(hole.buffer(-2.2),-.5,-1.3).intersection(hole.buffer(-1.2)))
     # The suture.
     p.add('book',graver(path((275,131),(283,167),(259,176),(278,178),(273,206)),3))
     p.add('book',sliver(273,181,245,194,3))
     return p
 
 
-def yorick(red=True):
-    """The red line is in the long quarto only."""
+def yorick(red=True,night=False):
+    """The red line is in the long quarto only. night is drawn to be reversed."""
     p=Print(560,560)
     # The short quarto in limp vellum on the long one in calf: 1603 on 1604.
     p.compose(quarto(62,472,414,56,calf=True,red=red))
     p.compose(quarto(110,444,376,26))
-    p.compose(cranium(),-50.4,-38,1.18)
+    p.compose(cranium(night),-50.4,-38,1.18)
     return p
 
 
