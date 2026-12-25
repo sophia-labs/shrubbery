@@ -71,6 +71,7 @@ const TEXT_ROLES = [
 /** Ink on its own fill or band: [ink, ground, ground painted over]. */
 const PAIRS: ReadonlyArray<readonly [string, string, string]> = [
   ['--mn-emporium-plate-emphasis', '--mn-color-surface-base', '--mn-color-surface-base'],
+  ['--mn-emporium-plate-rubric', '--mn-color-surface-base', '--mn-color-surface-base'],
   ['--mn-emporium-plate-arrow', '--mn-color-accent', '--mn-color-surface-base'],
   ['--mn-emporium-plate-text', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
   ['--mn-emporium-plate-label', '--mn-emporium-plate-ground', '--mn-color-surface-base'],
