@@ -120,7 +120,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       align-items: center;
       gap: 6px;
       border: 0;
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
       padding: 4px 7px;
       background: transparent;
       color: var(--mn-top-bar-text, #29483a);
@@ -170,10 +170,10 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       overscroll-behavior: contain;
       padding: 7px;
       border: 1px solid var(--mn-material-popover-edge, var(--mn-color-border-default, #d6dfd8));
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fffef9));
       color: var(--mn-color-text-primary, #18211b);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-raised, 0 14px 34px rgba(25, 40, 31, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-raised, 0 14px 34px rgba(25, 40, 31, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
     }
@@ -187,8 +187,8 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6a756e);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.075em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.075em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .state {
@@ -204,7 +204,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
     .retry {
       margin-top: 9px;
       border: 1px solid currentColor;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       padding: 5px 10px;
       background: transparent;
       color: inherit;
@@ -217,7 +217,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       gap: 7px;
       margin: 2px 3px 6px;
       padding: 7px 9px;
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
       background: var(--mn-color-surface-accent, #eef6ef);
       color: var(--mn-color-text-accent, #2d6a4f);
       font-size: 11px;
@@ -236,7 +236,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: stretch;
       min-width: 0;
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
     }
 
     .row:hover,
@@ -327,7 +327,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       place-items: center;
       margin-right: 3px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #66736a);
       cursor: pointer;
@@ -348,9 +348,9 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       min-width: 150px;
       padding: 4px;
       border: 1px solid var(--mn-color-border-default, #d6dfd8);
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
       background: var(--mn-color-surface-raised, #fffef9);
-      box-shadow: var(--mn-shadow-raised, 0 10px 24px rgba(25, 40, 31, 0.17));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 10px 24px rgba(25, 40, 31, 0.17)));
     }
 
     .action-item {
@@ -359,7 +359,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       align-items: center;
       gap: 8px;
       border: 0;
-      border-radius: calc(var(--mn-radius-control, 6px) - 1px);
+      border-radius: calc(var(--mn-flat-control-radius, var(--mn-radius-control, 6px)) - 1px);
       padding: 7px 8px;
       background: transparent;
       color: inherit;
@@ -385,7 +385,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       align-items: center;
       gap: 8px;
       border: 0;
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
       padding: 8px 9px;
       background: transparent;
       color: var(--mn-color-text-accent, #2d6a4f);
@@ -404,13 +404,13 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .menu {
-      border-radius: var(--mn-radius-control, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 3px));
       background: var(--mn-color-surface-raised, #fff);
     }
 
     :host([data-skin='emporium']) .row,
     :host([data-skin='emporium']) .create,
-    :host([data-skin='emporium']) .progress { border-radius: var(--mn-radius-control, 3px); }
+    :host([data-skin='emporium']) .progress { border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 3px)); }
 
     :host(${BEVELLED}) .trigger {
       min-height: 24px;
@@ -513,7 +513,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
         display: grid;
         place-items: center;
         border: 0;
-        border-radius: var(--mn-radius-control, 7px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
         background: transparent;
         color: var(--mn-color-text-muted, #66736a);
         cursor: pointer;

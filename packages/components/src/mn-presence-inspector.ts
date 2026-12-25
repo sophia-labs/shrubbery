@@ -38,6 +38,7 @@ import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import './mn-empty-state.js'
+import { SkinAware } from './skin-aware.js'
 import type {
   ChromePresenceFollowDetail,
   ChromePresencePerson,
@@ -53,7 +54,7 @@ export type {
 } from './mn-bottom-bar.js'
 
 @customElement('mn-presence-inspector')
-export class MnPresenceInspector extends LitElement {
+export class MnPresenceInspector extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
@@ -70,10 +71,10 @@ export class MnPresenceInspector extends LitElement {
       gap: var(--mn-space-3, 8px);
       padding: var(--mn-space-3, 10px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2)));
       font-size: var(--mn-text-xs, 12px);
       user-select: text;
     }
@@ -131,8 +132,8 @@ export class MnPresenceInspector extends LitElement {
       background: var(--mn-color-surface-sunken, #f8fafc);
       font-size: 9px;
       font-weight: 700;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.03em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     .presence-inspector-close {
       display: grid;
@@ -141,7 +142,7 @@ export class MnPresenceInspector extends LitElement {
       padding: 0;
       place-items: center;
       border: 0;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #475569);
       cursor: pointer;
@@ -171,7 +172,7 @@ export class MnPresenceInspector extends LitElement {
       gap: 8px;
       padding: 6px 7px;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-base, #fff);
     }
     .presence-session-copy {
@@ -195,7 +196,7 @@ export class MnPresenceInspector extends LitElement {
       height: 24px;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-default, #cbd5e1);
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -224,8 +225,8 @@ export class MnPresenceInspector extends LitElement {
       color: var(--mn-color-text-secondary, #475569);
       font-size: 10px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.03em);
     }
     .presence-profile input {
       width: 100%;
@@ -233,7 +234,7 @@ export class MnPresenceInspector extends LitElement {
       box-sizing: border-box;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-default, #cbd5e1);
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -269,6 +270,33 @@ export class MnPresenceInspector extends LitElement {
       font-size: 10px;
       line-height: 1.35;
     }
+
+    /* Sophia: facts are words, sessions are rows, and one person alone has a ring of ink (as in mn-bottom-bar). */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .presence-badge {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 10px;
+        font-weight: inherit;
+      }
+      :host([data-skin='emporium']) .presence-session {
+        padding: 6px 0;
+        border-width: 1px 0 0;
+        border-radius: 0;
+        background: none;
+      }
+    }
+    :host([data-skin='emporium'][alone]) .presence-inspector-avatar {
+      box-sizing: border-box;
+      border: 1px solid currentColor;
+      background: transparent;
+      color: var(--mn-color-text-primary, #111827);
+    }
+    :host([data-skin='emporium']) .presence-inspector-close:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, #2563eb);
+      outline-offset: -2px;
+    }
   `
 
   @property({ attribute: false }) person: ChromePresencePerson | null = null
@@ -276,6 +304,8 @@ export class MnPresenceInspector extends LitElement {
   @property({ type: Boolean }) selfPresenceEditable = false
   @property({ attribute: false }) presenceColors: readonly string[] = []
   @property({ type: Boolean }) showClose = true
+  /** Nobody else is present, so the colour tells no one apart. */
+  @property({ type: Boolean, reflect: true }) alone = false
 
   private _emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))

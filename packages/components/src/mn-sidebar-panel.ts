@@ -124,6 +124,21 @@ function fileTypeOf(node: MnSidebarNode): string {
   return node.fileType ?? node.sourceFile?.fileType ?? (subtype && subtype !== 'octet-stream' ? subtype : '')
 }
 
+/** The other endings a type goes by. */
+const TYPE_ENDINGS: Readonly<Record<string, readonly string[]>> = {
+  jpeg: ['jpg'], jpg: ['jpeg'], tiff: ['tif'], tif: ['tiff'], html: ['htm'], markdown: ['md'], md: ['markdown'], plain: ['txt'],
+}
+
+/** Whether a badge is only the file's type, and then whether the file's name ends in it. */
+function typeBadge(node: MnSidebarNode, badge: string): 'in-name' | 'not-in-name' | null {
+  const type = fileTypeOf(node).toLowerCase()
+  const word = badge.trim().toLowerCase()
+  // A producer may cut a long type short, so the badge is its beginning.
+  if (node.kind !== 'artifact' || node.sourceState || !type || !word || !type.startsWith(word)) return null
+  const name = node.label.trim().toLowerCase()
+  return [type, ...(TYPE_ENDINGS[type] ?? [])].some(ending => name.endsWith(`.${ending}`)) ? 'in-name' : 'not-in-name'
+}
+
 @customElement('mn-sidebar-panel')
 export class MnSidebarPanel extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -336,7 +351,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 6px);
       background: var(--mn-color-surface-accent, rgba(61, 127, 95, 0.08));
       border: 2px dashed var(--mn-color-border-accent, #3d7f5f);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       color: var(--mn-color-text-accent, #3d7f5f);
       pointer-events: none;
     }
@@ -407,8 +422,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.055em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.055em);
+      text-transform: var(--mn-flat-label-case, uppercase);
       flex: 0 0 auto;
     }
 
@@ -449,8 +464,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .column-list {
@@ -797,6 +812,17 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       line-height: 14px;
     }
 
+    /* A file's type, where its name already ends in it ("tide-tables.pdf"), says a thing twice: it is only heard.
+       Where the name is cut short, or does not show it, it is drawn. A 1px box with a 1px pull takes no width. */
+    .trail:not([data-name-cut]) > .badge.type-badge.in-name {
+      flex: none;
+      width: 1px;
+      height: 1px;
+      margin-left: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
     /* A lifecycle state is two things, and exactly one SHOWS. Wide: the word,
        whole (it is only shown where it fits beside the name's floor, so it never
        truncates). Narrow: an icon that names the state in its aria-label and its
@@ -849,6 +875,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
     .node-menu {
       margin-left: 2px;
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #4b5563));
       opacity: 0;
       transition: opacity var(--mn-transition-fast, 120ms ease);
     }
@@ -867,6 +894,18 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) {
       border-right: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #d1d5db));
+    }
+
+    :host([data-skin='emporium']) .node-menu:is(:hover, :focus-visible) { color: var(--mn-color-text-primary, #111827); }
+
+    :host([data-skin='emporium']) .type-badge::part(badge) { text-transform: uppercase; } /* an initialism: PDF */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .type-badge::part(badge) {
+        padding: 0;
+        border-color: transparent;
+        background: transparent;
+        color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #6b7280));
+      }
     }
 
     :host([data-skin='emporium']) .search-input,
@@ -984,6 +1023,50 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   @state() private localSelectedIds = new Set<string>()
   @state() private localColumnPaths = new Map<string, readonly string[]>()
   private selectionAnchorId: string | null = null
+
+  private widthObserver: ResizeObserver | null = null
+  private measuring = 0
+  private readonly onFontsLoaded = (): void => this._measureSoon()
+
+  override connectedCallback(): void {
+    super.connectedCallback()
+    if (typeof ResizeObserver !== 'undefined') {
+      this.widthObserver = new ResizeObserver(() => this._measureNames())
+      this.widthObserver.observe(this)
+    }
+    this.ownerDocument.fonts?.addEventListener?.('loadingdone', this.onFontsLoaded)
+  }
+
+  override disconnectedCallback(): void {
+    this.widthObserver?.disconnect()
+    this.widthObserver = null
+    if (this.measuring) cancelAnimationFrame(this.measuring)
+    this.measuring = 0
+    this.ownerDocument.fonts?.removeEventListener?.('loadingdone', this.onFontsLoaded)
+    super.disconnectedCallback()
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed)
+    this._measureSoon()
+  }
+
+  /** Once, before the next paint, however many updates asked. */
+  private _measureSoon(): void {
+    if (this.measuring || typeof requestAnimationFrame === 'undefined') return
+    this.measuring = requestAnimationFrame(() => { this.measuring = 0; this._measureNames() })
+  }
+
+  /**
+   * Mark the names that are cut short: their file's type is then drawn. The question is whether the whole name fits
+   * the whole trail, so the answer does not change when the badge itself takes some of the width. All reads come
+   * before all writes.
+   */
+  private _measureNames(): void {
+    const trails = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('.type-badge.in-name'), badge => badge.parentElement!)
+    const cut = trails.map(trail => trail.firstElementChild!.scrollWidth > trail.clientWidth)
+    trails.forEach((trail, index) => trail.toggleAttribute('data-name-cut', cut[index]))
+  }
 
   private _hasCapability(capability: keyof MnSidebarCapabilities): boolean {
     // Null preserves the legacy fully-interactive component contract. Once a
@@ -1673,7 +1756,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     const state = filePaneLifecycle(node)
     const explicit = node.badge && node.badge.trim().toLowerCase() !== state?.toLowerCase() ? node.badge : null
     if (explicit) {
-      return html`<mn-badge class="badge" part="badge" size="sm" state=${node.badgeTone ?? 'neutral'} label=${explicit}
+      const type = typeBadge(node, explicit)
+      return html`<mn-badge class=${type ? `badge type-badge ${type}` : 'badge'} part="badge" size="sm" state=${node.badgeTone ?? 'neutral'} label=${explicit}
         title=${explicit} data-source-state=${node.sourceState ?? nothing}></mn-badge>`
     }
     if (!state) return nothing

@@ -194,7 +194,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       height: 32px;
       padding: 0 8px 0 5px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: transparent;
       color: var(--mn-top-bar-text, #111);
       font: inherit;
@@ -221,13 +221,13 @@ export class MnTopBar extends SkinAware(LitElement) {
     .masthead-badge {
       padding: 2px 5px;
       border: 1px solid var(--mn-top-bar-border, rgba(0, 0, 0, 0.12));
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.07em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-top-bar-text-muted, #4b5563);
     }
     .masthead-badge[hidden],
@@ -246,10 +246,10 @@ export class MnTopBar extends SkinAware(LitElement) {
       flex: 0 0 auto;
       width: 22px;
       height: 22px;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-app-tile-default, var(--mn-color-accent, #376d57));
       color: #fff;
-      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+      box-shadow: var(--mn-flat-region-shadow, inset 0 0 0 1px rgba(0, 0, 0, 0.10));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 12px;
       font-weight: 700;
@@ -275,7 +275,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       border-radius: var(--mn-radius-popover, 16px);
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -305,8 +305,8 @@ export class MnTopBar extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 11px;
       font-weight: 650;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-material-popover-text-muted, var(--mn-color-text-muted, #4b5563));
     }
     .app-grid {
@@ -379,13 +379,13 @@ export class MnTopBar extends SkinAware(LitElement) {
       display: inline-block;
       padding: 2px 6px;
       border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.07em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
       color: var(--mn-material-popover-text-muted, var(--mn-color-text-secondary, #4b5563));
     }
@@ -484,8 +484,8 @@ export class MnTopBar extends SkinAware(LitElement) {
       gap: 4px;
       height: calc(var(--mn-control-height, 32px) - 8px);
       padding: 0 var(--mn-space-2, 8px);
-      border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: 999px;
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d1d5db));
+      border-radius: var(--mn-flat-region-radius, 999px);
       color: var(--mn-top-bar-text-muted, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
@@ -547,21 +547,22 @@ export class MnTopBar extends SkinAware(LitElement) {
       /* Region boundary = the stronger Emporium frame rule (Albers figure-ground)
          rather than Garden's soft 2px parchment border. */
       border-bottom: var(--mn-chrome-rule, 1px solid var(--mn-color-border-strong, #e5e7eb));
+      --mn-radius-control: var(--mn-flat-control-radius, 3px);
     }
-    /* Icon-only: swap the brand serif name for the compact glyph already shown,
-       and surface the per-tab icon glyph in place of the hidden caption. */
+    /* The app's name as it is written, in the reader's serif. */
     :host([data-skin='emporium']) .masthead-name {
-      font-family: var(--mn-font-chrome, inherit);
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
-      font-size: var(--mn-text-sm, 13px);
+      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
     }
-    :host([data-skin='emporium']) .app-switcher {
-      border-radius: var(--mn-radius-surface, 4px);
+    :host([data-skin='emporium']) :is(.app-switcher, .app-switcher-btn, .app-switcher-btn .app-tile) {
+      border-radius: var(--mn-flat-control-radius, 3px);
     }
-    :host([data-skin='emporium']) :is(.app-switcher-btn, .app-switcher-btn .app-tile) {
-      border-radius: var(--mn-radius-control, 3px);
+    /* By night the moon is a state, not a pressed button: quiet like its neighbours; aria-pressed says it. */
+    :host([data-skin='emporium']) .theme-action.active:not(:hover) {
+      background: transparent;
+      color: var(--mn-top-bar-text-muted, #6b7280);
     }
+    :host([data-skin='emporium']) :is(.action-btn, .theme-action.active):focus-visible { color: var(--mn-top-bar-text, #111); }
+    :host([data-skin='emporium']) .theme-action.active:not(:focus-visible) { box-shadow: none; }
 
     /* ── 98 skin structural overrides ───────────────────────────────
        The caption bar remains the host background. Controls inside it become

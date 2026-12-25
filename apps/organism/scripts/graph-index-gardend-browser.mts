@@ -60,7 +60,7 @@ const go = (page: Page, graphId: string, documentId: string): Promise<Navigation
   { graphId, documentId },
 )
 
-/** What fills the centre: a board by its title, or the documents in text editors by their pane's title. */
+/** What fills the centre: a board by its title, or the documents in text editors by the name of their pane's head. */
 const centre = (page: Page) => page.evaluate(() => {
   const found = { boards: [] as (string | undefined)[], editors: 0, panes: [] as string[] }
   const roots: (Document | ShadowRoot)[] = [document]
@@ -69,7 +69,8 @@ const centre = (page: Page) => page.evaluate(() => {
       if (element.shadowRoot) roots.push(element.shadowRoot)
       if (element.localName === 'sh-whiteboard') found.boards.push((element as HTMLElement & { page?: { title?: string } }).page?.title)
       if (element.localName === 'sh-editor-host') found.editors += 1
-      if (element.localName === 'button' && element.classList.contains('pane-title')) found.panes.push(element.innerText.trim())
+      // A pane's head is named after its document whether or not it prints the name (one pane open: it does not).
+      if (element.matches('[data-surface-part="pane-header"] .surface-pane-header')) found.panes.push((element.getAttribute('aria-label') ?? '').replace(/ navigation$/, ''))
     }
   }
   return found

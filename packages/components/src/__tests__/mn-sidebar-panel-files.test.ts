@@ -366,4 +366,40 @@ describe('the Files tree: a state gives way to an icon with a name, never to "UN
       expect(await flat()).toMatch(/\.badge\.state-text \{[^}]*max-width: none/)
     })
   })
+  it('a type the name already ends in is heard and not drawn; a type the name does not show is drawn', async () => {
+    const el = await mount(e => {
+      e.sections = [{ id: 'artifacts', label: 'Files', nodes: [
+        pdf('a', 'tide-tables.pdf', { badge: 'PDF' }), pdf('b', 'Tide tables', { badge: 'PDF' }),
+        pdf('c', 'heron.JPG', { badge: 'jpeg', fileType: 'jpeg' }), pdf('d', 'Scan.pdf', { badge: 'Pending' }),
+      ] }]
+    })
+    const classes = (id: string) => [...badgeOf(el, id)!.classList].slice(1)
+    expect(classes('a')).toEqual(['type-badge', 'in-name'])
+    expect(classes('b')).toEqual(['type-badge', 'not-in-name'])
+    expect(classes('c')).toEqual(['type-badge', 'in-name'])
+    expect(classes('d')).toEqual([])
+    // It is still in the row, with its word, for a screen reader.
+    expect(badgeOf(el, 'a')!.label).toBe('PDF')
+    expect(badgeOf(el, 'a')!.shadowRoot!.textContent).toContain('PDF')
+    expect(badgeOf(el, 'a')!.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('a type comes back when its name is cut short, and goes when it fits again', async () => {
+    const el = await mount(e => { e.sections = [{ id: 'artifacts', label: 'Files', nodes: [pdf('a', 'tide-tables.pdf', { badge: 'PDF' })] }] })
+    const trail = badgeOf(el, 'a')!.parentElement!
+    const label = trail.firstElementChild!
+    // happy-dom lays nothing out, so the two widths are given; Chromium measures them in the browser captures.
+    let whole = 200
+    Object.defineProperty(label, 'scrollWidth', { get: () => whole })
+    Object.defineProperty(trail, 'clientWidth', { get: () => 120 })
+    const settled = async (): Promise<void> => {
+      el.requestUpdate(); await el.updateComplete
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    await settled()
+    expect(trail.hasAttribute('data-name-cut')).toBe(true)
+    whole = 90
+    await settled()
+    expect(trail.hasAttribute('data-name-cut')).toBe(false)
+  })
 })

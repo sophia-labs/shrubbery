@@ -238,6 +238,35 @@ describe('renderWorkspace Surface production path', () => {
     expect(opened.calls).toEqual([{ paneId: primaryId, folderId: 'folder-methods' }])
   })
 
+  it('with one pane open, leaves the name to the breadcrumb and the first heading', async () => {
+    const at = (split: boolean): WorkspaceCenterPanesOptions => ({
+      projection: projectCenterPanes(createCenterPanesState({
+        graphId: 'graph-a',
+        primaryLocation: { kind: 'document', graphId: 'graph-a', documentId: 'doc-a', title: 'Transect protocol' },
+        ...(split ? { secondaryLocation: { kind: 'home', graphId: 'graph-a', title: 'Second path' } } : {}),
+      })),
+      editorHosts: new Map(),
+      paneFolders: new Map([['center-primary', [{ id: 'f1', label: 'Field' }, { id: 'f2', label: 'Methods' }]]]),
+      onFolderOpen: () => {},
+    })
+    const heads = async (split: boolean) => {
+      const container = renderWorkspace(GARDEN_DEFAULT, { surface: true, centerPanes: at(split) })
+      await workspaceSurfaceReady(container)
+      return container.querySelector<HTMLElement>('.surface-pane-header')!
+    }
+    const alone = await heads(false)
+    expect(alone.querySelector('.pane-title')).toBeNull()
+    expect(alone.getAttribute('aria-label')).toBe('Transect protocol navigation')
+    expect([...alone.querySelectorAll<HTMLElement>('.pane-folder-separator')].map(slash => slash.hidden)).toEqual([false, true])
+    // What stands last on the left pushes the commands to the right, as the name did.
+    expect([...alone.querySelectorAll('[data-lead-end]')].map(node => node.className)).toEqual(['pane-folders'])
+
+    const split = await heads(true)
+    expect(split.querySelector('.pane-title')?.textContent).toBe('Transect protocol')
+    expect([...split.querySelectorAll<HTMLElement>('.pane-folder-separator')].map(slash => slash.hidden)).toEqual([false, false])
+    expect(split.querySelector('[data-lead-end]')).toBeNull()
+  })
+
   it('shows no trigger for a pane with no headings', async () => {
     const container = renderWorkspace(GARDEN_DEFAULT, {
       surface: true,

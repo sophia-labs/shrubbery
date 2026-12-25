@@ -458,4 +458,56 @@ describe('mn-bottom-bar — real custom element', () => {
     sr(el).querySelector<HTMLButtonElement>('.export-btn')!.click()
     expect(exports).toHaveLength(1)
   })
+  it('says "local" only where nothing beside it says so; hosted always', async () => {
+    const pill = (el: MnBottomBar) => sr(el).querySelector('.runtime-pill')?.textContent ?? null
+    const el = await mount(e => { e.runtimeMode = 'local'; e.syncState = 'synced'; e.sourceStatus = { badges: [] } })
+    expect(sr(el).querySelector('[data-mirror-status]')?.textContent).toContain('Local copy')
+    expect(pill(el)).toBeNull()
+    el.sourceStatus = null
+    await el.updateComplete
+    expect(pill(el)).toBe('local')
+    el.runtimeMode = 'hosted'
+    await el.updateComplete
+    expect(pill(el)).toBe('hosted')
+    el.sourceStatus = { badges: [] }
+    await el.updateComplete
+    expect(pill(el)).toBe('hosted')
+  })
+
+  it('gives the mode in the details of the local copy, in either mode', async () => {
+    const el = await mount(e => { e.runtimeMode = 'local'; e.syncState = 'synced'; e.sourceStatus = { badges: [] } })
+    for (const mode of ['local', 'hosted'] as const) {
+      el.runtimeMode = mode
+      await el.updateComplete
+      const said = sr(el).querySelector(`[data-runtime-mode="${mode}"]`)
+      expect(said?.textContent).toBe(`This workspace is running in ${mode} mode.`)
+      expect(said?.closest('[data-mirror-status]')).not.toBeNull()
+    }
+  })
+
+  it('leaves the count to the open sidebar, and gives it back when the sidebar closes', async () => {
+    const el = await mount(e => { e.itemCount = 16; e.itemCountInSidebar = true })
+    const left = () => sr(el).querySelector('.left-section')!
+    expect(left().querySelector('[data-item-count]')).toBeNull()
+    expect(left().hasAttribute('data-counting')).toBe(false)
+    el.leftCollapsed = true
+    await el.updateComplete
+    expect(left().querySelector('[data-item-count]')?.textContent).toBe('16 items')
+    expect(left().hasAttribute('data-counting')).toBe(true)
+    el.leftCollapsed = false
+    await el.updateComplete
+    expect(left().querySelector('[data-item-count]')).toBeNull()
+  })
+
+  it('marks a person who is alone, and no one once there are two', async () => {
+    const lena = { id: 'lena', name: 'Lena', color: '#b0307a' }
+    const el = await mount(e => { e.presence = [lena]; e.openPresenceId = 'lena' })
+    const alone = () => sr(el).querySelector('.presence-stack')!.hasAttribute('data-alone')
+    const inspector = () => sr(el).querySelector('mn-presence-inspector')!.hasAttribute('alone')
+    expect([alone(), inspector()]).toEqual([true, true])
+    el.presence = [lena, { id: 'tomas', name: 'Tomas', color: '#1d6fb8' }]
+    await el.updateComplete
+    expect([alone(), inspector()]).toEqual([false, false])
+    expect(sr(el).querySelector<HTMLElement>('[data-presence-id="lena"]')!.style.getPropertyValue('--presence-color')).toBe('#b0307a')
+  })
 })

@@ -9350,12 +9350,12 @@ function ensureEdgeOverlayHost(): MnRelations {
   host.setAttribute('data-edge-overlay', '')
   host.style.cssText =
     'position:fixed;right:12px;bottom:12px;z-index:var(--mn-z-toast, 1600);max-width:320px;'
-    + 'padding:10px 12px;border-radius:8px;background:var(--mn-color-surface-raised,#fff);'
-    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:0 4px 16px rgba(0,0,0,0.18);'
+    + 'padding:10px 12px;border-radius:var(--mn-flat-control-radius, 8px);background:var(--mn-color-surface-raised,#fff);'
+    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:var(--mn-flat-float-shadow, 0 4px 16px rgba(0,0,0,0.18));'
     + 'font:11px/1.4 system-ui,sans-serif'
   const title = document.createElement('div')
   title.textContent = 'config.edges'
-  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:uppercase;letter-spacing:0.06em'
+  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:var(--mn-flat-label-case, uppercase);letter-spacing:var(--mn-flat-label-tracking, 0.06em)'
   const relationsEl = document.createElement('mn-relations') as MnRelations
   host.append(title, relationsEl)
   document.body.appendChild(host)
