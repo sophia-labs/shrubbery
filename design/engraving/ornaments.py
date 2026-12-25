@@ -369,7 +369,7 @@ def quill():
     return p
 
 
-def facing(rubric=True):
+def facing(rubric='line'):
     """A quill writes in an open book."""
     p=Print(480,288)
     pages=both(silhouette((240,176),(190,121,117,114,43,139),
@@ -387,9 +387,10 @@ def facing(rubric=True):
     # Two lines and a part have been written. The page opposite is still bare.
     head=path((43,139),(117,114,190,121,240,176),n=80)
     for i,stop in enumerate([214,208,150]):
-        a=[(x,y+14+i*12) for x,y in head if (95 if rubric else 62)<x<stop]
-        p.add('book',graver(a,3.2,1,.05,.95))
-    if rubric:
+        a=[(x,y+14+i*12) for x,y in head if (95 if rubric=='S' else 62)<x<stop]
+        red=rubric=='line' and i==0
+        p.add('rust' if red else 'book',graver(a,5 if red else 3.2,1,.05,.95))
+    if rubric=='S':
         p.add('rust',graver(path((86,146),(82,134,65,141,72,151),(78,157,92,157,86,166),(79,174,67,170,66,162)),8.4,1,.1,.9))
     for c,s in quill().layers:
         p.add(c,move(rotate(s,12,origin=(0,260)),156,165-260*.83,.83))
@@ -573,84 +574,84 @@ def swift_post():
 def gate_leaf():
     """Left half of the portal: a pillar, and a leaf of the door standing open."""
     p=Print(960,592)
+    foot,spring=528,240
     # Pillar
-    shaft=box(290,214,353,500)
+    shaft=box(262,spring,330,foot)
     p.add('book',shaft.buffer(2.5,join_style=2))
     p.add('paper',shaft.buffer(-2.5))
-    for i in range(7):
-        x=346-i*6-i*i*.4
-        p.add('book',box(x-2.1+i*.19,231,x+2.1-i*.19,480))
-    for y,h,x0,x1 in [(212,9,278,358),(226,5,284,356),(480,5,284,356),(489,11,278,358)]:
-        p.add('paper',box(x0-3,y-3,x1+3,y+h+3))
+    for i in range(8):
+        x=322-i*6.4-i*i*.24
+        p.add('book',box(x-2+i*.16,spring,x+2-i*.16,foot))
+    for y,h,x0,x1 in [(spring,6,249,335),(spring+13,4,255,333),(foot-17,4,255,333),(foot-6,6,249,335)]:
+        p.add('paper',box(x0-3,y-4,x1+3,y+h+4))
         p.add('book',box(x0,y,x1,y+h))
     # Closed, each leaf is half of the arch. Open, it still is.
-    eye=356
-    def at(u,y):return 272-138*u,eye+(y-eye)*(1+.15*u)
-    def leaf(m,low=500,high=None):
-        top=[]
-        for i in range(41):
-            t=radians(i*90/40)
-            top.append((1-cos(t),214-127*sin(t)))
-        return polygon(*[at(u,y) for u,y in top],at(1,low),at(0,low)).buffer(-m,join_style=2)
-    whole=leaf(0)
+    eye=384
+    def at(u,y):return 242-188*u,eye+(y-eye)*(1+.19*u)
+    rise=[(1-cos(i*pi/80),spring+2-150*sin(i*pi/80)) for i in range(41)]
+    whole=polygon(*[at(u,y) for u,y in rise],at(1,foot),at(0,foot))
     p.add('book',whole.buffer(2.7,join_style=2))
     p.add('paper',whole.buffer(-2.7,join_style=2))
-    def rail(a,b):return polygon(at(-.1,a),at(1.1,a),at(1.1,b),at(-.1,b))
-    panels=whole.buffer(-15,join_style=2).difference(rail(330,346))
+    rail=polygon(at(-.1,357),at(1.1,357),at(1.1,375),at(-.1,375))
+    panels=whole.buffer(-17,join_style=2).difference(rail)
     p.add('book',panels.buffer(1.4,join_style=2))
     p.add('paper',panels.buffer(-1.8,join_style=2))
     # Boards, in shade at the hinge and catching the light at the free edge.
     for i in range(120):
         y=10+i*5.2
-        for a,b in [(0,.50+.05*sin(i*1.3))]:
-            u,v=at(a,y),at(b,y)
-            p.add('book',sliver(*u,*v,5),panels.buffer(-1.8,join_style=2))
-    for u in (.36,.63):
-        p.add('book',line([at(u,60),at(u,520)],2.4),panels)
+        p.add('book',sliver(*at(0,y),*at(.47+.05*sin(i*1.3),y),4.8),panels)
+    for u in (.29,.50,.71):
+        p.add('book',line([at(u,60),at(u,560)],2.4),panels)
     return p
 
 
 def gate():
     """The doors stand open and a reader climbs the steps."""
     p=Print(960,592)
-    # Every stair a page's breadth wider than the last.
+    # The nearer the stair the lighter the line, so that the eye goes up.
+    def edge(j):
+        return 392+j*11+j*j*.62,(40+j*7+j*j*1.3 if j<9 else 262+(j-9)*44)
     def stair(j):
-        y=374+j*10+j*j*.54
-        x=35+j*6+j*j*1.26 if j<9 else 219+(j-9)*31
-        p.add('paper',box(480-x-3,y-3,480+x+3,y+16+j*.5))
-        p.add('book',box(480-x,y,480+x,y+4+j*.55))
+        y,x=edge(j)
+        low=min(edge(j+1)[0],584)
+        p.add('paper',box(480-x-3,y,480+x+3,low))
+        p.add('book',box(480-x,y,480+x,y+3.5-j*.11))
+        for u in (481.2-x,478.8+x) if j!=8 else ():p.add('book',box(u-1.2,y,u+1.2,low))
+        # Shade under the nosing, drawn in from the far side.
+        for i in range(2):
+            v=y+5.6+i*4
+            if v<low-3:p.add('book',sliver(480+x,v,480+x*(.32+i*.3),v,2.5))
     for j in range(9):stair(j)
     left=gate_leaf()
     p.compose(left)
     p.compose(left,960,0,-1,sy=1)
-    for j in range(9,12):stair(j)
+    for j in range(9,11):stair(j)
     # The arch: a ring of cut stones, shaded from within.
-    cx,cy=480,212
+    cx,cy=480,240
     half=box(0,0,960,cy)
-    p.add('book',ring(cx,cy,193,187.5),half)
-    p.add('book',ring(cx,cy,178,175.5),half)
-    p.add('book',ring(cx,cy,133,127),half)
+    for a,b in [(226,220.5),(209,206.4),(156,150)]:
+        p.add('book',ring(cx,cy,a,b),half)
     for j in range(1,13):
         a=pi+j*pi/13
         c,s=cos(a),sin(a)
-        p.stroke('book',[(cx+131*c,cy+131*s),(cx+176*c,cy+176*s)],3)
-    for j in range(131):
-        a=pi+(j+.5)*pi/131
+        p.stroke('book',[(cx+154*c,cy+154*s),(cx+207*c,cy+207*s)],3)
+    for j in range(143):
+        a=pi+(j+.5)*pi/143
         c,s=cos(a),sin(a)
-        r=149+9*abs(sin(j*13*pi/131))
-        p.add('book',sliver(cx+131*c,cy+131*s,cx+r*c,cy+r*s,3.2),half)
+        r=175+11*abs(sin(j*pi/11))
+        p.add('book',sliver(cx+154*c,cy+154*s,cx+r*c,cy+r*s,3.4),half)
     # A reader on the steps, facing away.
-    p.add('paper',disk(474,337,13))
-    p.add('book',disk(474,337,10))
+    def reader(ink,shape):p.add(ink,move(scale(shape,1.18,1.18,origin=(474,418)),4,25))
     coat=silhouette((471,344),(455,351,463,356,450,394),(461,390),
                      (454,419),(467,417),(474,389),(474,415),(482,415),
                      (482,395),(494,396),(487,359,481,346,471,344))
-    p.add('paper',coat.buffer(3))
-    p.add('book',coat)
-    p.add('paper',sliver(457,392,469,352,4))
-    p.add('paper',sliver(472,410,472,382,7))
-    p.add('rust',polygon((482,349),(505,358),(524,347),(509,366),(481,358)))
-    p.add('rust',graver(path((461,345),(473,349,477,344,485,351)),8,.84,.35,.81))
+    reader('paper',disk(474,337,10).union(coat).buffer(3))
+    reader('book',disk(474,337,10))
+    reader('book',coat)
+    reader('paper',sliver(457,392,469,352,3.4))
+    reader('paper',sliver(472,410,472,382,6))
+    reader('rust',polygon((482,349),(505,358),(524,347),(509,366),(481,358)))
+    reader('rust',graver(path((461,345),(473,349,477,344,485,351)),8,.84,.35,.81))
     return p
 
 
@@ -745,11 +746,17 @@ def orangery(rubric=True):
         tree=silhouette((x,y),(x+w*.48,y+35,x+w*1.43,227,x+w*.6,272),
             (x,290),(x-w*.6,272),(x-w*1.43,227,x-w*.48,y+35,x,y))
         p.add('paper',tree.buffer(4))
-        p.add('book',tree)
-        p.add('book',box(x-3,270,x+3,ground))
-        for j in range(9):
-            v=y+(262-y)*(.2+j*.10)
-            p.add('paper',sliver(x+w*.95,v-9,x+w*.12,v+9,3),tree.buffer(-2.5))
+        p.add('book',tree.buffer(.8))
+        p.add('paper',tree.buffer(-1.8))
+        # Dark away from the light; the sprays feather up from the stem.
+        p.add('book',box(x,y,x+60,ground).intersection(tree))
+        n=int((262-y)/6.5)
+        for j in range(n):
+            v=y+20+j*6.5
+            k=.72+.28*sin(j*2.1)
+            p.add('book',graver(path((x+1,v+11),(x-w*.3*k,v+7,x-w*.95*k,v-10),n=10),3.7,.6,.15,1),tree)
+            if j%2:p.add('paper',graver(path((x+w*.25,v+6),(x+w*.5,v+3,x+w*.9,v-9),n=10),2.9,.9,.05,1),tree.buffer(-2.6))
+        p.add('book',sliver(x,ground,x,y+4,5))
     # The wings: a glass roof over a run of windows.
     wing_=polygon((132,212),(214,150),(366,150),(366,ground),(132,ground))
     pair('paper',wing_.buffer(4))
@@ -759,6 +766,15 @@ def orangery(rubric=True):
     for i in range(9):
         x=220+i*19
         pair('book',line([(x,148),(x-82+i*8,212)],2.8),both(roof,410))
+    # The far wing is turned from the light.
+    slope=box(410,152,700,212).intersection(mirror(roof,410))
+    for i in range(9):
+        x=600-i*19
+        for j,k in enumerate([.98,.78,.5]):
+            d=4.6+j*4.2
+            u,v=x-d,148
+            a,b=x+82-i*8-d*1.15,212
+            p.add('book',sliver(a,b,a+(u-a)*k,b+(v-b)*k,2.7),slope)
     pair('book',box(126,210,366,216))
     pair('book',box(132,212,135,ground))
     for i in range(3):
@@ -788,7 +804,7 @@ def orangery(rubric=True):
     for i in range(25):
         y=101+i*4.4
         p.add('book',box(410,y,560,y+1.7),dome.intersection(bay(4)))
-        p.add('book',sliver(410+25.3*4,y+.8,410+25.3*(3.35+.12*sin(i*1.6)),y+.8,2.4),dome.intersection(bay(3)))
+        p.add('book',sliver(410+25.3*4,y+.8,410+25.3*(3.42-.004*i),y+.8,2.4),dome.intersection(bay(3)))
     p.add('paper',box(270,196,550,ground))
     p.add('book',box(270,196,550,202))
     p.add('book',box(276,208,544,210.6))
