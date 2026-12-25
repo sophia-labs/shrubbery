@@ -199,8 +199,8 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
 
   /**
    * The document to read. A page with documents on it has always shown the connections of the open one, and of no
-   * other. Alone, with no document open anywhere, the subject's own are read. A wire is looked for among the open
-   * document's.
+   * other: a thing of another document is named, and no more. Alone, the subject's own document is read. A wire
+   * does not say which document it is of, so it is looked for among the open document's.
    */
   const documentToRead = (): string | null => {
     const { subject } = resource
@@ -208,7 +208,7 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
     const open = host.context.get('active-document')
     const openId = open && open.graphId === subject.graphId ? open.documentId : null
     if (subject.kind === 'wire') return openId
-    if (open || resource.page) return openId === subject.documentId ? openId : null
+    if (resource.page) return openId === subject.documentId ? openId : null
     return subject.documentId
   }
 
@@ -236,13 +236,14 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
   const show = (): void => {
     if (disposed) return
     const { subject } = resource
-    const own = held !== null && subject.kind !== 'wire'
-    const problem = own ? held!.comments.problem : null
+    // The document that is read may not be there, or not be reached. It is said of a subject that is of that document.
+    const trouble = held?.comments.problem ?? null
+    const problem = subject.kind === 'wire' ? null : trouble
     // A page with the document on it says itself what has become of it.
     panel.problem = problem === null || resource.page ? ''
       : problem === 'missing' ? t('This graph has no such document.')
       : t('This document cannot be reached now.')
-    const settled = held === null || problem !== null || (held.comments.ready && wiresRead && !reading)
+    const settled = held === null || trouble !== null || (held.comments.ready && wiresRead && !reading)
     panel.setAttribute('aria-busy', String(!settled))
     const facts = input()
     const model = projectInspectorModel(facts)
@@ -488,7 +489,7 @@ export function createInspectorFace(
     accepts: isSubject,
     follows: ['selection', 'active-document'],
     // One following with a fallback: what is selected, and with nothing selected the open document.
-    followsElse: { channel: 'selection', then: 'active-document' },
+    followsElse: { channel: 'selection', fallback: 'active-document' },
     emptyText: () => t('Nothing to inspect.'),
     ...(emptyElement ? { emptyElement } : {}),
     paramsSchema: noFaceParams,

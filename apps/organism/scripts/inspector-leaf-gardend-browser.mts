@@ -428,6 +428,9 @@ const steps: [string, () => Promise<void>][] = [
     equal(await page.evaluate(() => window.__leaf!.navigations.map(({ target }) => target)), [
       { kind: 'document', graphId: GRAPH, documentId: 'questions' },
     ], 'what it asked the page to show')
+    // The page it asked has opened another document, and this one is still what it is about.
+    await page.waitForTimeout(300)
+    equal(await facts(page), YEAR, 'what it says of the document after that')
     equal(errors, [], 'errors')
     await page.context().close()
 
@@ -486,8 +489,8 @@ const steps: [string, () => Promise<void>][] = [
     await setContext(page, 'selection', { kind: 'wire', graphId: GRAPH, wireId: 'w-pannes' })
     await comes(shows(page, 'title', 'type'), ['contradicts -> Open questions', 'Wire'], 'a wire of the open document, selected')
     await setContext(page, 'selection', { kind: 'comment', graphId: GRAPH, documentId: 'salt-pannes', commentId: 'c-map' })
-    // Only the open document is read: a comment of another is named by what the selection says of it.
-    await comes(shows(page, 'title', 'chips', 'says'), ['Comment', { Graph: GRAPH, Document: 'salt-pannes', Comment: 'c-map' }, 'Open this document to see its connections.'], 'a comment of a document that is not the open one')
+    // Alone, a thing is read from its own document, whichever is open.
+    await comes(shows(page, 'title', 'type', 'groups', 'says'), ['This page needs a map.', BY_THE_READER, PANNES, null], 'a comment of a document that is not the open one')
     await setContext(page, 'selection', null)
     await comes(() => facts(page), YEAR, 'the open document again')
     await setContext(page, 'active-document', null)

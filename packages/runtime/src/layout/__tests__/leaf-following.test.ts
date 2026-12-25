@@ -42,7 +42,7 @@ function followerFace(options: { readonly rebinds?: boolean; readonly selects?: 
     accepts: (locator) => locator.kind === 'document' && locator.documentId !== 'refused',
     // `selects`: it follows what is selected, and with nothing selected the open document.
     ...(options.selects
-      ? { follows: ['selection', 'active-document'] as const, followsElse: { channel: 'selection', then: 'active-document' } as const }
+      ? { follows: ['selection', 'active-document'] as const, followsElse: { channel: 'selection', fallback: 'active-document' } as const }
       : { follows: ['active-document'] as const }),
     emptyText: () => 'Open something.',
     paramsSchema: noFaceParams,
@@ -258,7 +258,7 @@ describe('a follower with somewhere else to look', () => {
 
   it('is refused a fallback it does not follow', () => {
     const { registration } = followerFace()
-    expect(() => new FaceRegistry().register({ ...registration, followsElse: { channel: 'selection', then: 'active-document' } }))
+    expect(() => new FaceRegistry().register({ ...registration, followsElse: { channel: 'selection', fallback: 'active-document' } }))
       .toThrow(/must follow both/)
   })
 

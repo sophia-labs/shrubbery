@@ -124,8 +124,8 @@ export class FaceRegistry {
       throw new UnallowlistedOpenFaceParamsError(registration.faceId)
     }
     const next = registration.followsElse
-    if (next && !(registration.follows?.includes(next.channel) && registration.follows.includes(next.then))) {
-      throw new Error(`face '${registration.faceId}' falls back from '${next.channel}' to '${next.then}', and must follow both`)
+    if (next && !(registration.follows?.includes(next.channel) && registration.follows.includes(next.fallback))) {
+      throw new Error(`face '${registration.faceId}' falls back from '${next.channel}' to '${next.fallback}', and must follow both`)
     }
     this.byId.set(registration.faceId, registration)
   }
@@ -158,7 +158,7 @@ export class FaceRegistry {
     const next = this.byId.get(faceId)?.followsElse
     const name = contextNameOf(resource.channel)
     if (!next || name !== next.channel) return [resource.channel]
-    return [resource.channel, `${next.then}${resource.channel.slice(name.length)}` as ChannelId]
+    return [resource.channel, `${next.fallback}${resource.channel.slice(name.length)}` as ChannelId]
   }
 
   /** Every registered face id, for diagnostics/inspection only — never used to authorize a mutation. */
