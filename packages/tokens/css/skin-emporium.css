@@ -396,6 +396,7 @@
 :root[data-skin="emporium"] sh-chat-host {
   --mn-font-display: var(--mn-font-prose);
   --mn-color-border: var(--mn-color-border-default);
+  --mn-chat-code-ink: var(--emporium-ink);
 }
 
 /* The floor: one line above it and none inside it; a healthy connection needs no colour. */
