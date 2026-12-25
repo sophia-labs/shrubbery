@@ -80,6 +80,8 @@ const SUITES = [
   // The headings of a document as its room has them, and the panel that shows them: in the app, elsewhere in it, and alone.
   { name: 'document-outline', filter: '@shrubbery/organism', script: 'test:outline-gardend', engines: ['chromium'] },
   { name: 'outline-leaf', filter: '@shrubbery/organism', script: 'test:outline-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // What is selected, or the open document: in the app's right panel, where it takes turns with the chat, and alone.
+  { name: 'inspector-leaf', filter: '@shrubbery/organism', script: 'test:inspector-leaf-gardend', engines: ['chromium', 'webkit'] },
   // Deleting the board on screen takes it off the screen.
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
   // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.

@@ -39,7 +39,7 @@ function followerFace(options: { readonly rebinds?: boolean; readonly selects?: 
     faceId: FACE,
     persistence: 'persistent-relocatable',
     resourceAdapterId: 'test.document-store',
-    accepts: (locator) => (locator.kind === 'document' && locator.documentId !== 'refused') || (options.selects === true && locator.kind === 'tag'),
+    accepts: (locator) => locator.kind === 'document' && locator.documentId !== 'refused',
     // `selects`: it follows what is selected, and with nothing selected the open document.
     ...(options.selects
       ? { follows: ['selection', 'active-document'] as const, followsElse: { channel: 'selection', then: 'active-document' } as const }
@@ -230,27 +230,30 @@ describe('a follower with somewhere else to look', () => {
       shell.context.set('selection', selection)
       await controller.whenReady()
     }
+    const chosen = (documentId: string): SelectedObject => ({ kind: 'document', graphId: 'g1', documentId })
     await setActive('a')
     await show(pair(fixed('x'), selecting))
     const { subjects } = face.mounts[1]
     expect(subjects).toEqual(['a'])
-    await select({ kind: 'tag', graphId: 'g1', tagName: 'marsh' })
-    expect(subjects).toEqual(['a', 'tag'])
+    await select(chosen('s'))
+    expect(subjects).toEqual(['a', 's'])
     // The open document changes under a selection: the subject does not.
     await setActive('b')
-    expect(subjects).toEqual(['a', 'tag'])
-    // A wire is nothing this face shows, and a run is nothing a locator names: both leave the open document.
-    await select({ kind: 'wire', graphId: 'g1', wireId: 'w' })
-    expect(subjects).toEqual(['a', 'tag', 'b'])
+    expect(subjects).toEqual(['a', 's'])
+    // A document this face refuses, a tag it does not show and a run no locator names all leave the open document.
+    await select(chosen('refused'))
+    expect(subjects).toEqual(['a', 's', 'b'])
+    await select({ kind: 'tag', graphId: 'g1', tagName: 'marsh' })
     await select({ kind: 'run', graphId: 'g1' })
     await select(null)
-    expect(subjects).toEqual(['a', 'tag', 'b'])
-    await select({ kind: 'document', graphId: 'g1', documentId: 'c' })
-    expect(subjects).toEqual(['a', 'tag', 'b', 'c'])
+    expect(subjects).toEqual(['a', 's', 'b'])
+    await select(chosen('c'))
+    expect(subjects).toEqual(['a', 's', 'b', 'c'])
     await setActive(null)
+    expect(subjects).toEqual(['a', 's', 'b', 'c'])
     await select(null)
     expect(face.mounts).toHaveLength(2)
-    expect(controller.currentInterpreter().leafWrapperElement('right')!.dataset.layoutEmptyReason).toBe('no-subject')
+    expect(controller.currentInterpreter().leafWrapperElement('right')!.getAttribute('data-layout-empty-reason')).toBe('no-subject')
   })
 
   it('is refused a fallback it does not follow', () => {

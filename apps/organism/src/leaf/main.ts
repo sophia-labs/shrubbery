@@ -196,11 +196,14 @@ async function openLeaf(address: Extract<LeafAddress, { kind: 'leaf' }>): Promis
   const available = (): readonly Command[] => commands.available(commandContext())
   const run = (commandId: string): Promise<void> => commands.exec(commandId, commandContext())
 
+  /** Where the face looks for its subject, in order: a face may fall back from one channel to another. */
+  const followed = registry.channelsOf(descriptor)
   const following = (): string | null => {
     if (subject.kind !== 'channel') return null
-    const value = context.get(subject.channel) as unknown as Record<string, unknown> | null
+    const channel = followed.find((name) => context.get(name) !== null) ?? subject.channel
+    const value = context.get(channel) as unknown as Record<string, unknown> | null
     const holds = value ? Object.entries(value).filter(([key]) => key !== 'kind').map(([, part]) => String(part)).join(' / ') : 'nothing'
-    return `Following ${subject.channel}: ${holds}`
+    return `Following ${channel}: ${holds}`
   }
   function drawFrame(): void {
     const header = hosts.header(LEAF_ID)
@@ -213,7 +216,7 @@ async function openLeaf(address: Extract<LeafAddress, { kind: 'leaf' }>): Promis
   }
   hosts.subscribeHeaders(drawFrame)
   commands.subscribe(drawFrame)
-  if (subject.kind === 'channel') context.subscribe(subject.channel, drawFrame)
+  for (const channel of followed) context.subscribe(channel, drawFrame)
   drawFrame()
 
   const broker = new LayoutResourceBroker()

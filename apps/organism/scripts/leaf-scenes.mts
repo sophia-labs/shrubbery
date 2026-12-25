@@ -170,6 +170,8 @@ const comments = (name: string, about: string, query: Readonly<Record<string, st
 const outline = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
   history(name, about, { face: 'doc.outline', ...query }, { width: 320, ...rest })
 
+const inspector = (name: string, about: string, query: Readonly<Record<string, string>>, rest: Partial<LeafScene> = {}): LeafScene =>
+  history(name, about, { face: 'inspector', ...query }, { width: 420, ...rest })
 const sinceFirstWalk = (page: Page): Promise<void> => chooseVersion(page, 'First walk')
 
 export const LEAF_SCENES: readonly LeafScene[] = [
@@ -198,5 +200,10 @@ export const LEAF_SCENES: readonly LeafScene[] = [
   outline('outline-following', 'The headings of the open document', { follow: 'active-document', ...document('guide') }),
   outline('outline-nothing-open', 'Following, with nothing open', { follow: 'active-document' }, { settles: 'empty' }),
   outline('outline-unknown-document', 'A document that is not there', document('estuary')),
+  inspector('inspector', 'What a document is, and what it is connected to', document('year')),
+  inspector('inspector-comment', 'A comment, and what may be done with it', { resource: 'comment', graph: GRAPH, document: 'salt-pannes', comment: 'c-water' }),
+  inspector('inspector-following', 'What is selected, and with nothing selected the open document', { follow: 'selection', ...document('salt-pannes') }),
+  inspector('inspector-nothing', 'Following, with nothing selected and nothing open', { follow: 'selection' }, { settles: 'empty' }),
+  inspector('inspector-unknown-document', 'A document that is not there', document('estuary')),
   { name: 'faces', about: 'What the page can show', url: '/leaf.html', width: 900, height: 720, settles: 'ready' },
 ]

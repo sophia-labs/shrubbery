@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, webkit } from 'playwright'
+import WebSocket from 'ws'
+import type * as Y from 'yjs'
+import { LoopbackCrdtBackend } from '../src/cell/loopback-crdt-backend.js'
 import { build } from 'vite'
 import { LoopbackMcpClient, mcpText } from '../src/cell/loopback-mcp.js'
 import { resolveGardendBin, spawnGardend } from '../src/cell/spawn-gardend.js'
@@ -93,7 +96,27 @@ try {
   for (const name of ['Resolve comment', 'Reopen comment', 'Delete comment']) {
     assert(await visit.getByText(name).count() === 0, `a visitor is offered "${name}" in the inspector`)
   }
-  console.log('ok   a visitor to a public Sophia reads the comments, and is offered nothing that writes, in the panel or in the inspector')
+  // The Inspector there is the leaf, and its handler refuses what its panel does not offer.
+  const inspector = visit.locator('mn-inspector')
+  const leafId = await inspector.evaluate((element) => element.closest('[data-layout-node-id]')?.getAttribute('data-layout-node-id'))
+  assert(leafId === 'workspace-panel:right:inspector', `the inspector a visitor sees is in the leaf "${leafId}"`)
+  const room = new LoopbackCrdtBackend({ mcpUrl: open.mcpUrl, token: open.token, WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket })
+    .open({ kind: 'doc', graphId: GRAPH, docId: 'salt-pannes' }, undefined)
+  closers.unshift(async () => room.destroy())
+  await room.whenSynced
+  const kept = (): unknown => (room.doc as Y.Doc).getMap<Record<string, unknown>>('comments').get('c-water')
+  assert(kept() && (kept() as { resolved?: boolean }).resolved !== true, `the comment to begin with: ${JSON.stringify(kept())}`)
+  await inspector.evaluate((element) => {
+    for (const id of ['comment.resolve', 'comment.delete']) {
+      element.dispatchEvent(new CustomEvent('mn-inspector-action', { detail: { id, action: { id, label: id }, modifiers: {} }, bubbles: true, composed: true }))
+    }
+  })
+  await visit.waitForTimeout(1_500)
+  const shown = await inspector.evaluate((element) => [...element.shadowRoot!.querySelectorAll('.identity-type, .chip-value')].map((part) => part.textContent!.trim()))
+  assert(shown.some((part) => part.startsWith('Comment by Field reader')) && shown.includes('open') && !shown.includes('resolved'),
+    `after a visitor asked to resolve and delete it, the inspector shows: ${shown.join(' | ')}`)
+  assert(kept() && (kept() as { resolved?: boolean }).resolved !== true, `after a visitor asked to resolve and delete it, the owner has: ${JSON.stringify(kept())}`)
+  console.log('ok   a visitor to a public Sophia reads the comments, and is offered nothing that writes, in the panel or in the inspector, whose handler refuses too')
   await visit.locator('mn-sidebar-panel [role="treeitem"][data-node-id="guide"]').click()
   await visit.locator('sh-pane-tabs[data-pane="left"] [data-tab="outline"]').click()
   await visit.locator('mn-document-outline [data-heading-id]').nth(5).waitFor({ timeout: 30_000 })

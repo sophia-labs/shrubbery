@@ -118,6 +118,7 @@
     "test:history-gardend": "vitest run tests/document-history.integration.test.ts",
     "test:comments-gardend": "vitest run tests/document-comments.integration.test.ts",
     "test:comments-leaf-gardend": "node --import tsx scripts/comments-leaf-gardend-browser.mts",
+    "test:inspector-leaf-gardend": "node --import tsx scripts/inspector-leaf-gardend-browser.mts",
     "test:wires-gardend": "vitest run tests/document-wires.integration.test.ts",
     "test:wires-leaf-gardend": "node --import tsx scripts/wires-leaf-gardend-browser.mts",
     "test:outline-gardend": "vitest run tests/document-outline.integration.test.ts",
