@@ -1,25 +1,40 @@
 # Sophia engravings
 
-A town rises out of an open book. The owl carries its key. The star over
-the town reappears on the owl, the building, the correspondence and the
-compass. Copper green, black and amber come from the same print as the app
-colours. The site, desktop app and offline reader ship ordinary assets.
-Building or using them requires no painting tools.
+This is the second state of the plates first printed on 21 December 2026.
+The subjects and the hand are the same. The colour fills, the sun discs,
+the stars, the laurels and the frames have gone. The site, desktop app and
+offline reader ship ordinary assets. Building or using them requires no
+painting tools.
+
+## The rules
+
+A plate is one ink, `book`, and the paper. Tone comes from line, or from
+solid black where the subject is dark. A plate may have one small spot of a
+second ink, on the thing it is about. Red (`rust`) is the thread, the seal,
+the bookmark. Amber is the owl’s, and only the four marks use it. A plate
+has no outline round it and no ground of its own: it ships as ink on a
+transparent ground, and the page is the paper. On a dark surface the ink
+has to be reversed by the page that shows it.
 
 ## The cuts
 
-| Sheet | Place | Reading |
-| --- | --- | --- |
-| keeper | Site and link preview | The book opens into the archive |
-| yorick | Hamlet | One skull between two different lines |
-| post, swift | Correspondence | The letter takes flight and finds its reader |
-| shelves, quill, meridian | Collections | The shelf, the act of transcription and the bearings of a source |
-| lyre | Nietzsche | Music and the title pages |
-| gate | Handoff and sign-in | The open doors at the end of the reader’s walk |
-| thread | Explorer | A fox follows a line between four points |
-| orangery | Garden | An open book is the entrance to a glass library |
+| Sheet | Place | The plate | Spot |
+| --- | --- | --- | --- |
+| keeper | Site and link preview | A town rises out of an open book, and the river runs down the gutter | Red bookmark |
+| yorick | Hamlet | A skull rests on two books that are not the same | A red line in one book |
+| yorick-night | Hamlet, dark page | The same plate, with the cavities drawn as contours so that it can be reversed | The same line |
+| post | Correspondence | A moth has settled on a sealed letter | Red seal |
+| swift | Correspondence | A swallow carries a letter | Red seal |
+| shelves | Collections | Four books stand on a shelf, one leaning | Red band on one spine |
+| quill | Collections | A quill writes in an open book | Red first line |
+| meridian | Collections | Three points on a globe are joined by lines | None |
+| lyre | Nietzsche | A lyre | None |
+| gate | Handoff and sign-in | The doors stand open and a reader climbs the steps | Red scarf |
+| thread | Explorer | A fox follows a thread between four points | Red thread |
+| orangery | Garden | A glasshouse whose doorway is an open book | Red doors |
 
-The four square owl plates have different drawings. At up to 24 visible
+The four square owl marks have different drawings: a pale face on a dark
+square, with amber eyes. At up to 24 visible
 pixels use `pocket`, at 25–53 use `owl`, at 54–116 use `folio`. Use
 `keystone` above that. The Mac tool accounts for the Dock inset. The
 scalable favicon uses the pocket drawing. The mobile touch icon has square
@@ -31,7 +46,7 @@ corners so the launcher can shape it. Never put the large frontispiece in a
 `register.json` records the sheet dimensions, seed, brush touches, drying
 ticks, residual, SHA-256 of the studio photograph and hashes of the shipped
 impressions. The link preview is a typeset composition. Its size is checked
-separately. The same proofs cover ink bindings, transparent edges and the
+separately. The same proofs cover ink bindings, clear grounds and the
 two copies of the web icons. The design tests run with the site tests.
 From the Shrubbery root, with Python 3 and Pillow available, run
 
@@ -43,8 +58,8 @@ pnpm --filter @shrubbery/sophia-labs-site test:run
 ## Pull a new print
 
 Use a private empty studio directory. The Goo package must provide
-`paintings.studio` and the Rust backend. The first run used Python 3.12.13,
-NumPy 2.5.5, SciPy 1.18.1, Shapely 2.2.0, Pillow 13.0.0, libpng and
+`paintings.studio` and the Rust backend. Both states were printed with
+Python 3.12.13, NumPy 2.5.5, SciPy 1.18.1, Shapely 2.2.0, Pillow 13.0.0 and
 libwebp 1.6.0. The replay digests identify that particular run. A new
 renderer, platform or encoder can produce different bytes. Inspect such
 a proof before updating its record.
@@ -56,19 +71,27 @@ export PYTHONPATH="/path/to/goo"
 export GOO_BACKEND=rust
 export PYTHONDONTWRITEBYTECODE=1
 cd "$studio"
-cc -O2 "$plates/deckle.c" $(pkg-config --cflags --libs libpng) -o deckle
 python3 "$plates/catalogue.py" --print keeper
 python3 "$plates/catalogue.py" --cut keeper
 ```
 
 `--print` creates the drawing, makes impressions with `Brush.touch`, replays
 the events and compares the photograph with the register. Choose one of
-the names in the table, an owl size or `inks`. Keep the input passage and
-its photograph together. For a full illustration, `--cut` uses that trusted
-passage to cut only the perimeter. It preserves the colour of the paper
-inside the lines. It leaves PNG and lossless WebP in `cuts/`. Gate, thread
-and orangery also produce reduced WebP files for the app. The register
-identifies their destinations.
+the names in the table, an owl size or `inks`. When a drawing has changed,
+`--print` finishes the print and then stops with “Different photographic
+proof”, because the register still describes the old one. Look at the
+photograph, then update its record.
+
+`--cut` is for the plates. It runs `ground.py`, which lifts the paper out of
+the photograph. Bare paper in a photograph is one exact colour, #f7f6f1.
+A pixel’s distance from it becomes alpha, scaled so that solid `book` ink is
+opaque, and the colour is solved so that the plate laid on that paper gives
+the photograph back within two levels. Pixels within two levels of the
+paper are cleared. The script checks this on every cut. A thin edge of
+`book` ink prints greenish, as the pigments do, and the cut keeps it.
+It leaves PNG and lossless WebP in `cuts/`. Gate, thread and orangery also
+produce reduced WebP files for the app. The register identifies their
+destinations. The marks are not cut. Their photographs go to `impressions/`.
 
 Read `impressions/inks.png` with `colours.py`. The 32 readings are the
 contents of `colours.json`. The 25 UI tints in `swatches.py` are derived

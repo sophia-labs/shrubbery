@@ -24,6 +24,7 @@ MARKS = {
 PLATES = {
     'keeper': 'observatory()',
     'yorick': 'yorick()',
+    'yorick-night': 'yorick(night=True)',
     'post': 'field_post()',
     'swift': 'swift_post()',
     'shelves': 'shelves()',
@@ -73,22 +74,19 @@ def print_one(name):
     work = Path('out') / sheet
     ck = (work / 'TIP').read_text().strip()
     photo = work / 'views' / (ck + '-photo.png')
-    edition = json.loads((ROOT / 'register.json').read_text())[name]
-    require(digest(photo) == edition['photograph'], 'Different photographic proof for ' + name)
+    edition = json.loads((ROOT / 'register.json').read_text()).get(name, {})
+    require(digest(photo) == edition.get('photograph'), 'Different photographic proof for ' + name)
     print(name, digest(photo))
 
 
-def cut_one(name, deckle, output):
-    """Use a print made by print_one and the original drawing, in the same directory."""
-    src = Path('passages') / ('sophia-' + name) / 'edition.py'
+def cut_one(name, output):
+    """Lift the paper out of a print made by print_one, in the same directory."""
     image = Path('out') / ('sophia-' + name) / 'views' / '01-edition-photo.png'
     output.mkdir(exist_ok=True, parents=True)
-    stencil = output / (name + '.raw')
     png = output / (name + '.png')
     webp = output / (name + '.webp')
-    require(not any(p.exists() for p in [stencil, png, webp]), 'Output name in use')
-    run([sys.executable, str(ROOT / 'stencil.py'), str(src), str(stencil)], check=True)
-    run([str(deckle.resolve()), str(image), str(stencil), str(png)], check=True)
+    require(not any(p.exists() for p in [png, webp]), 'Output name in use')
+    run([sys.executable, str(ROOT / 'ground.py'), str(image), str(png)], check=True)
     run(['cwebp', '-quiet', '-lossless', '-m', '6', '-q', '82', str(png), '-o', str(webp)], check=True)
     if name in SMALL:
         _, width, quality = SMALL[name]
@@ -116,7 +114,7 @@ def verify():
                 require(abs(w * b / a - h) < 1, 'Wrong proportions for ' + rel)
                 if name in PLATES:
                     require(im.mode == 'RGBA' and im.getextrema()[-1] == (0, 255),
-                            'Missing cut edge on ' + rel)
+                            'Not ink on a clear ground: ' + rel)
                 im.verify()
         require(proof['files'], 'No impression delivered for ' + name)
     for name in ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'sophialabslogo.png']:
@@ -129,12 +127,11 @@ if __name__ == '__main__':
     action = cli.add_mutually_exclusive_group()
     action.add_argument('--print', dest='name', choices=SHEETS)
     action.add_argument('--cut', choices=PLATES)
-    cli.add_argument('--deckle', type=Path, default=Path('deckle'))
     cli.add_argument('--output', type=Path, default=Path('cuts'))
     args = cli.parse_args()
     if args.name:
         print_one(args.name)
     elif args.cut:
-        cut_one(args.cut, args.deckle, args.output)
+        cut_one(args.cut, args.output)
     else:
         verify()
