@@ -55,7 +55,7 @@ def owl(detail=3, field='book', gild='amber', background=True):
 
     # Pen nib. A dark little bridge keeps it clear of the eyes.
     if tiny:
-        add(field,polygon((512,455),(578,505),(604,588),(512,760),(420,588),(446,505)))
+        add(field,polygon((512,455),(548,466),(578,505),(604,588),(512,760),(420,588),(446,505),(476,466)))
     else:
         add(field,polygon((512,464),(575,537),(587,570),(512,709),(437,570),(449,537)))
         add(ivory,polygon((512,495),(565,570),(512,660),(459,570)))

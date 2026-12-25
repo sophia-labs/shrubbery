@@ -19,12 +19,12 @@
       256
     ],
     "seed": 1857,
-    "impressions": 10204,
+    "impressions": 10143,
     "ticks": 2,
-    "residual": 1.126489716322491e-15,
-    "photograph": "696512c0554021c939f2b4c2b9653eb716e3fe28e64e702f3802ecd0f7227ffe",
+    "residual": 1.0705968457437442e-15,
+    "photograph": "f2f0f6b92d857ece2aea8d2442cba0fcadb9d10e29cf6cf070b33ec91e5518e1",
     "files": {
-      "design/engraving/impressions/pocket.png": "696512c0554021c939f2b4c2b9653eb716e3fe28e64e702f3802ecd0f7227ffe"
+      "design/engraving/impressions/pocket.png": "f2f0f6b92d857ece2aea8d2442cba0fcadb9d10e29cf6cf070b33ec91e5518e1"
     }
   },
   "owl": {
@@ -80,7 +80,7 @@
     "residual": 3.849520537726305e-15,
     "photograph": "5e0929d4a1efa926798b345410614c741a0b5b617bcf7864d291fb4fa4fd3aee",
     "files": {
-      "apps/sophia-labs-site/public/plates/keeper.webp": "036522f89565ff715f2f87a0ffae55614b26f6a7fb87209e0734f73ed80067c2"
+      "apps/sophia-labs-site/public/plates/keeper.webp": "16968274458a6d6a61f43cff12e7154f24200b012ef8e7ee795ac67de1353fee"
     }
   },
   "yorick": {
@@ -94,7 +94,7 @@
     "residual": 1.6376192391806734e-15,
     "photograph": "47193105378535d491ac97ec99cc0836e77e8ff27903dcbf7dc58044bbfbb7e4",
     "files": {
-      "apps/sophia-labs-site/public/plates/yorick.webp": "95b109f3c02deea9dd80ad50d76aa2cc514570d166daaf9865b5df495a541946"
+      "apps/sophia-labs-site/public/plates/yorick.webp": "ae024945d2f072ac2fc0cb888ae1f330e11b3076ba0161a0d4c66b18ea646ae8"
     }
   },
   "yorick-night": {
@@ -108,7 +108,7 @@
     "residual": 2.0376319298520685e-15,
     "photograph": "e06fc9e7b0998721ef70162f50a919a5fd3fd0eaac4cbd7308751738f98180eb",
     "files": {
-      "apps/sophia-labs-site/public/plates/yorick-night.webp": "d3576760f3c4815130e61fcdd64a349edf947602c507139e7b6553cc8c50d9b9"
+      "apps/sophia-labs-site/public/plates/yorick-night.webp": "a71358a47a51f35ecdea867f5756bf83e6ac919e5e5b538a4828bbc0b3cb96b1"
     }
   },
   "post": {
@@ -122,7 +122,7 @@
     "residual": 1.6705609980235972e-15,
     "photograph": "a78f85518306ee2be5e714bb75837a836d4f1a9334f9469cc9b3119e7e5f80cd",
     "files": {
-      "apps/sophia-labs-site/public/plates/post.webp": "8177147d9dddef80d462fd83850356a92b692c6f12c64a1b6f9a910d443731fc"
+      "apps/sophia-labs-site/public/plates/post.webp": "d10abb5cb5d2114746f900d718b3290a5cf7ee333506c143c71f554f3e06e2b4"
     }
   },
   "swift": {
@@ -136,7 +136,7 @@
     "residual": 1.6812659201345274e-15,
     "photograph": "2d9d88450f0881ca7485ecee3465dada056001a3530c55f913dc2c462c2c75d3",
     "files": {
-      "apps/sophia-labs-site/public/plates/swift.webp": "252089ad1f3a5ff601863d6aa8c60b4adbbe3e5048da45e6c07552e4d86734b8"
+      "apps/sophia-labs-site/public/plates/swift.webp": "a0b160e26dad287f288d18d3a8d7722e7d3fa723235b4ead5943a53882a073f6"
     }
   },
   "shelves": {
@@ -150,7 +150,7 @@
     "residual": 1.0018878143339876e-15,
     "photograph": "5a275a64c314383ea1ab16f23405cf5dd4daaf01d655a932b89708e7fad65b68",
     "files": {
-      "apps/sophia-labs-site/public/plates/shelves.webp": "4d794911751a3fb2c42877cf37bb4ba09bb773b1dfe2c90c1837bd666176d482"
+      "apps/sophia-labs-site/public/plates/shelves.webp": "67a437424535e6d1befd24a5492e4c033193ad1e931c7725adf41741459244ba"
     }
   },
   "quill": {
@@ -164,7 +164,7 @@
     "residual": 1.2310768700748062e-15,
     "photograph": "7849cd218a4846a00eab6188e2a02e8f55565f7cef6866e157cfcaf70d75a82a",
     "files": {
-      "apps/sophia-labs-site/public/plates/quill.webp": "5cf322e7ca87730d36400e532c756ad544fd4e19e42f3cc6b7d8bbc5fe1c252b"
+      "apps/sophia-labs-site/public/plates/quill.webp": "67cf4847bec6a80127a0c21bc76b36d4438208ac6a43ee0fedd635dd4ea4bbb6"
     }
   },
   "meridian": {
@@ -178,7 +178,7 @@
     "residual": 1.1762040230678394e-15,
     "photograph": "ec17a8dca382e200063884187f951401bcebaa0b669c1459c2dd69155d3048ba",
     "files": {
-      "apps/sophia-labs-site/public/plates/meridian.webp": "b22cd56ad1cccb3f129ab275191391ab1675618080d4a838fd3321b932586835"
+      "apps/sophia-labs-site/public/plates/meridian.webp": "f604c268bb2c7319ed252e1aab347c22ffec86078c7126adeebeab4dc9cddbb2"
     }
   },
   "lyre": {
@@ -192,7 +192,7 @@
     "residual": 1.2836868076452188e-15,
     "photograph": "edd4b07ac69d46e9ae314a153cd675a4a80e59c3e78acd7d6f70de2f0819e10a",
     "files": {
-      "apps/sophia-labs-site/public/plates/lyre.webp": "b6a75defaa4e4303d54878ddd8b0057feca2fb4730bf0cb9f0008580697dbbc3"
+      "apps/sophia-labs-site/public/plates/lyre.webp": "0e692591e7a5e1b060d095b1ebfdf142d7451489e0c927f778ccd2caba8c0cc7"
     }
   },
   "gate": {
@@ -206,8 +206,8 @@
     "residual": 2.6633036516917247e-15,
     "photograph": "f30c93da12f954fb303a8d43e0a367b03e66194a471824705e9a847ad0d1e9c6",
     "files": {
-      "apps/sophia-labs-site/public/plates/gate.webp": "20640e510434670953845fa386b1be4ce95f44776c3a4a046af77980cb58573c",
-      "apps/organism/src/engraving/gate.webp": "4fd1409173c542d6440345e0692ba69adeeaedab5c2341752fe9dbbf2df464b6"
+      "apps/sophia-labs-site/public/plates/gate.webp": "ebfb0a882edb331aac4a3670ce489e24577916aea5baa51d47a35d95d5a97715",
+      "apps/organism/src/engraving/gate.webp": "0168df7957b9a34b50d7859edcb5aa9e09e53e1bf7180b570b4e45acdf6eb709"
     }
   },
   "thread": {
@@ -221,7 +221,7 @@
     "residual": 1.7836201651435758e-15,
     "photograph": "6a8ac2af2302163c8a86a8480d1810716d59389b629fd3faefe44875bb3e8f50",
     "files": {
-      "apps/organism/src/engraving/thread.webp": "ef4aa4decf33657e4aa0996647969ae4936842e1411a18a98b9264658c45d061"
+      "apps/organism/src/engraving/thread.webp": "582d448eae58a115fe514bbef50d94f67e4ac72cc53f2ae34af7865e1e16300a"
     }
   },
   "orangery": {
@@ -235,7 +235,7 @@
     "residual": 1.292324601241422e-15,
     "photograph": "a263ebf4b4c5e1c7915e988790ffdc9851a3c76b0a14ee83d083b8b6580e4b14",
     "files": {
-      "packages/components/src/orangery.webp": "f5014e3a9bc663ccfdf6786e04432790a2e865580d29597cb7889cee1985b0ae"
+      "packages/components/src/orangery.webp": "173639ad9929301c41f32f471b797809e5e70a2abd170699d323290a85f2d1ec"
     }
   }
 }
