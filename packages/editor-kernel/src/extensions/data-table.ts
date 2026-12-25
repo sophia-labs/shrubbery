@@ -140,7 +140,7 @@ export const DATA_TABLE_CSS = `
   height: var(--hoja-data-table-height, 420px);
   min-height: 160px;
   border: 1px solid var(--mn-color-border-default, #c9d2cc);
-  border-radius: var(--mn-radius-control, 6px);
+  border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
   background: var(--mn-color-surface-base, #fff);
   color: var(--mn-color-text-primary, #222a25);
   font: var(--mn-text-sm, 13px) / 1.2 var(--mn-font-sans, system-ui, sans-serif);
@@ -151,7 +151,7 @@ export const DATA_TABLE_CSS = `
   border-bottom: 1px solid var(--mn-color-border-subtle, #e1e7e3); background: var(--mn-color-surface-subtle, #f4f6f4); }
 .hoja-data-table .dt-tabs[hidden] { display: none; }
 .hoja-data-table .dt-tabs button { font: inherit; color: var(--mn-color-text-secondary, #4d5952); background: transparent; cursor: pointer;
-  border: 1px solid transparent; border-bottom: 0; border-radius: var(--mn-radius-control, 6px) var(--mn-radius-control, 6px) 0 0;
+  border: 1px solid transparent; border-bottom: 0; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)) var(--mn-flat-control-radius, var(--mn-radius-control, 6px)) 0 0;
   padding: 4px 10px; white-space: nowrap; }
 .hoja-data-table .dt-tabs button[aria-selected='true'] { color: var(--mn-color-text-primary, #222a25); background: var(--mn-color-surface-base, #fff);
   border-color: var(--mn-color-border-subtle, #e1e7e3); margin-bottom: -1px; font-weight: 600; }

@@ -327,7 +327,7 @@ export const tagChipStyles = `
   .tag-chip {
     display: inline-flex;
     align-items: center;
-    border-radius: 999px;
+    border-radius: var(--mn-flat-control-radius, 999px);
     padding: 0 0.35em;
     background: var(--mn-color-surface-accent);
     color: var(--mn-color-text-accent);
