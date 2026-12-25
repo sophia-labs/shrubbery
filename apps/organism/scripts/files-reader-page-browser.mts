@@ -88,12 +88,12 @@ try {
     await until(page, 'selection', s => !!s.rows?.find(r => r.label === 'Field notes.pdf' && r.selected))
     await row('Field notes.pdf').press('Enter')
     await until(page, 'pdf ready', s => s.preview?.kind === 'pdf' && s.preview.status === 'ready')
-    const img = page.locator('mn-pdf-reader .pdfViewer .page canvas').first()
+    const img = page.locator('.mn-files-pane mn-reader .pdfViewer .page canvas').first()
     await img.waitFor({ state: 'visible', timeout: 20000 })
     const m = await page.evaluate(() => {
       const pane = document.querySelector('.mn-files-pane') as HTMLElement
       const vis = (el: Element | null) => !!el && (el as HTMLElement).getBoundingClientRect().height > 0
-      const image = pane.querySelector('mn-pdf-reader .pdfViewer .page') as HTMLElement
+      const image = pane.querySelector('mn-reader')!.shadowRoot!.querySelector('.pdfViewer .page') as HTMLElement
       // The pane's header, the reader (its own toolbar and the pages) and the footer: no second bar around the reader.
       const bands = [...pane.querySelectorAll(':scope > header, :scope > .center, :scope > footer, :scope .opened > .bar')].filter(vis).length
       const asides = pane.querySelectorAll('aside').length
@@ -115,10 +115,20 @@ try {
     check(`${tag}: no horizontal page scroll`, m.scrollX <= 0, m)
     if (size.width === 390) check('390x844: the page is a single column at full width', m.page >= m.paneW - 40, m)
 
-    // Reload works: it asks the cell for the file again.
+    // Reload works: it asks the cell for the file again, and draws it in the reader that was there.
+    const drawn = () => page.evaluate(() => {
+      const w = window as unknown as { __reader?: Element; __canvas?: Element }
+      const reader = document.querySelector('.mn-files-pane mn-reader'), canvas = reader?.shadowRoot?.querySelector('.pdfViewer .page canvas') ?? null
+      const seen = { sameReader: reader === w.__reader, newPage: !!canvas && canvas !== w.__canvas, others: document.querySelectorAll('mn-pdf-reader').length }
+      if (!w.__reader) { w.__reader = reader ?? undefined; w.__canvas = canvas ?? undefined }
+      return seen
+    })
+    check(`${tag}: a plain PDF opens in the Reader`, (await drawn()).others === 0)
     const before = cell.requests.length
     await page.locator('.mn-files-pane [data-action="reload"]').click()
-    await page.waitForFunction(() => document.querySelector('mn-pdf-reader .pdfViewer .page canvas'), undefined, { timeout: 20000 })
+    let after = await drawn()
+    for (const t = Date.now(); !after.newPage && Date.now() - t < 20000; after = await drawn()) await page.waitForTimeout(100)
+    check(`${tag}: Reload draws the page again, in the same reader`, after.newPage && after.sameReader && after.others === 0, after)
     check(`${tag}: Reload reads the file again`, cell.requests.length > before)
 
     // Back restores the face and the selection.
