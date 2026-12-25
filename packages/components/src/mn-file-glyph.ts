@@ -164,7 +164,7 @@ export class MnFileGlyph extends LitElement {
       fill: var(--mn-color-text-secondary);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-weight: 600;
-      letter-spacing: 0.06em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
       text-anchor: middle;
       user-select: none;
     }

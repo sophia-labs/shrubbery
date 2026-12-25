@@ -130,6 +130,10 @@ export class MnFilesCanvas extends LitElement {
     this.input = null
   }
 
+  /*
+   * Flat skins (the `--mn-flat-*` roles; Sophia) draw no frame at rest. The frame keeps its 1px of room, transparent, so nothing moves when a
+   * state colours it: selected, cut, contested, draft and refused all speak through that edge. Every other skin reads the fallback.
+   */
   static override styles = css`
     :host {
       display: block;
@@ -155,9 +159,11 @@ export class MnFilesCanvas extends LitElement {
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-2, 8px) var(--mn-space-1, 4px) var(--mn-space-1, 4px);
       background: var(--mn-files-card-surface, var(--mn-color-surface-raised));
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-card, none);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       cursor: default;
       user-select: none;
       outline: none;
@@ -169,15 +175,16 @@ export class MnFilesCanvas extends LitElement {
       border-color: var(--mn-color-border-accent);
     }
     .card[aria-selected='true'] .label {
-      background: var(--mn-files-label-selected-wash, var(--mn-color-interactive-selected));
+      /* Flat: the card's own wash is enough; a second one makes a box inside the box. */
+      background: var(--mn-flat-region-image, var(--mn-files-label-selected-wash, var(--mn-color-interactive-selected)));
       color: var(--mn-files-label-selected-ink, var(--mn-color-text-primary));
     }
-    .card[data-dragging] { opacity: 0.92; box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none)); z-index: 2; }
+    .card[data-dragging] { opacity: 0.92; box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none))); z-index: 2; }
     .card[data-drop-target] { box-shadow: inset 0 0 0 2px var(--mn-color-border-accent); }
-    .card[data-cut] { opacity: 0.55; border-style: dashed; border-color: var(--mn-color-border-default); }
-    .card[data-stance='contested'] { opacity: 0.55; border-style: dashed; }
+    .card[data-cut] { opacity: 0.55; border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
+    .card[data-stance='contested'] { opacity: 0.55; border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .card[data-state='rejected'] { border-color: var(--mn-color-text-danger); }
-    .card[data-role='draft'] { border-style: dashed; }
+    .card[data-role='draft'] { border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .label {
       max-width: 100%;
       padding: 0 var(--mn-space-1, 4px);
@@ -200,7 +207,7 @@ export class MnFilesCanvas extends LitElement {
       color: var(--mn-color-text-primary);
       background: var(--mn-color-surface-sunken);
       border: 1px solid var(--mn-color-border-accent);
-      border-radius: var(--mn-radius-sm, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       padding: 1px var(--mn-space-1, 4px);
       box-shadow: var(--mn-focus-ring);
       outline: none;
@@ -210,8 +217,10 @@ export class MnFilesCanvas extends LitElement {
     .annunciator {
       font-size: var(--mn-text-xs, 11px);
       color: var(--mn-color-text-secondary);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-sm, 3px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       padding: 0 var(--mn-space-1, 4px);
     }
     .annunciator[data-tone='attention'] { font-weight: 600; border-color: currentColor; }
@@ -222,8 +231,10 @@ export class MnFilesCanvas extends LitElement {
      * card surface of every skin and on the bare desktop of the ones that draw no card (98).
      */
     .card[data-evidence] { overflow: hidden; gap: 2px; }
-    .card[data-evidence] .annunciator { color: var(--mn-files-label-ink, var(--mn-color-text-primary)); border-color: currentColor; opacity: 0.85;
+    .card[data-evidence] .annunciator { color: var(--mn-files-label-ink, var(--mn-color-text-primary)); opacity: 0.85;
       max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* What the reading says plainly is a word; a dispute or a failure keeps its frame. */
+    .card[data-evidence] .annunciator:not([data-tone]) { border: var(--mn-flat-region-border, 1px solid currentColor); border-width: 1px; border-style: solid; }
     .card[data-evidence] .sheet { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 1px; color: var(--mn-files-label-ink, var(--mn-color-text-primary)); }
     .sheet .part {
       font-size: var(--mn-text-md, 14px); font-weight: 600; line-height: 1.2; text-align: center;
@@ -296,8 +307,8 @@ export class MnFilesCanvas extends LitElement {
       line-height: var(--mn-leading-ui, 1.3);
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-sm, 3px);
+      border: 1px solid var(--mn-color-border-subtle); /* kept in every skin: between two unframed cards a bare word belongs to neither */
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       pointer-events: auto;
       cursor: pointer;
       user-select: none;
@@ -316,8 +327,8 @@ export class MnFilesCanvas extends LitElement {
       padding: var(--mn-space-1, 4px);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none)));
       z-index: 5;
     }
     .picker-title { font-size: var(--mn-text-xs, 11px); color: var(--mn-color-text-secondary); padding: 2px var(--mn-space-2, 8px); }
@@ -334,7 +345,7 @@ export class MnFilesCanvas extends LitElement {
     }
     .picker input.other {
       font: inherit; font-size: var(--mn-text-sm, 12px); color: var(--mn-color-text-primary); background: var(--mn-color-surface-sunken);
-      border: 1px solid var(--mn-color-border-accent); border-radius: var(--mn-radius-sm, 3px); padding: 2px var(--mn-space-2, 8px); margin: 2px;
+      border: 1px solid var(--mn-color-border-accent); border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px)); padding: 2px var(--mn-space-2, 8px); margin: 2px;
     }
     .picker button:hover { background: var(--mn-color-interactive-hover); }
     .picker button:focus-visible { box-shadow: var(--mn-focus-ring); outline: none; }
@@ -353,7 +364,7 @@ export class MnFilesCanvas extends LitElement {
       transform: translateX(-50%);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       padding: var(--mn-space-1, 4px) var(--mn-space-2, 8px);
       font-size: var(--mn-text-sm, 12px);
     }
@@ -371,8 +382,10 @@ export class MnFilesCanvas extends LitElement {
       font-size: var(--mn-text-sm, 12px);
       color: var(--mn-color-text-primary);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
     }
     .controls button[aria-pressed='true'] { background: var(--mn-color-interactive-selected); border-color: var(--mn-color-border-accent); }
@@ -386,6 +399,13 @@ export class MnFilesCanvas extends LitElement {
       pointer-events: none;
     }
     ${unsafeCSS(FILES_EMPTY_STYLE)}
+    /* A reader who asks for more contrast keeps the frames, in every skin. */
+    @media (prefers-contrast: more) {
+      .card:not([aria-selected='true'], [data-cut], [data-state='rejected'], [data-stance='contested'], [data-role='draft']),
+      .annunciator:not([data-tone]) { border-color: var(--mn-color-border-subtle); }
+      .controls button:not([aria-pressed='true']) { border-color: var(--mn-color-border-default); }
+      .card[data-evidence] .annunciator:not([data-tone]) { border-color: currentColor; }
+    }
   `
 
   // --- public API -----------------------------------------------------------------------------------------------
