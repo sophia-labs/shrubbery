@@ -122,8 +122,6 @@ export {
   type DocHistoryDiffStyle,
   type DocHistoryDiffStyleDetail,
   type DocHistoryFocusedSide,
-  type DocHistoryOptions,
-  type DocHistoryRestoreDetail,
   type DocHistorySnapshot,
   type DocHistorySnapshotDetail,
   type DocHistoryStatus,

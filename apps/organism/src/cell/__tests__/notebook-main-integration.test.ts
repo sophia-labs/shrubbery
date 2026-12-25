@@ -40,7 +40,7 @@ describe('actual main notebook caller composition', () => {
     // `files`: the Files center route (CONTRACT-files rudiments, 2026-10-05) is an explicit route like the others.
     // `workflowPlan`: a workflow's plan in the main pane (2026-10-18) is one too, and so is `objectPage`, a typed
     // object's own page (2026-10-20).
-    const fields = ['openDocId', 'centerPanesVisible', 'tagLens', 'zoteroSource', 'artifactSurface', 'docHistorySurface', 'contested', 'parkedWork', 'files', 'workflowPlan', 'whiteboardPage', 'objectPage']
+    const fields = ['openDocId', 'centerPanesVisible', 'tagLens', 'zoteroSource', 'artifactSurface', 'contested', 'parkedWork', 'files', 'workflowPlan', 'whiteboardPage', 'objectPage']
     const route = (active?: string) => {
       const context: Record<string, unknown> = { config: original, withNotebookWorkspaceShell }
       for (const field of fields) context[field] = field === active ? 'present' : null
@@ -51,27 +51,23 @@ describe('actual main notebook caller composition', () => {
     expect(fragmentRegionsOf(original)).toHaveLength(1)
   })
 
-  it('executes the actual showHome and clears history/contested/parked routes as well as normal document surfaces', () => {
-    const clearDocHistoryState = vi.fn(() => { context.currentDocHistorySurface = null })
+  it('executes the actual showHome and clears contested/parked routes as well as normal document surfaces', () => {
     const rerenderCurrentSource = vi.fn()
     let filesLeft = 0
     const context = {
       filesShell: { leave: () => { filesLeft += 1 } },
       openDocId: 'doc', currentGraphId: 'graph', currentSidebarSelectedId: 'selected', currentInspectorSelection: null as unknown,
       setInspectorSelection: (selection: unknown) => { context.currentInspectorSelection = selection },
-      currentDocHistorySurface: { documentId: 'doc' } as object | null,
       currentContestedSurface: { graphId: 'graph' } as object | null,
       currentParkedWorkRoute: { graphId: 'graph' } as object | null,
       closeOpenDocumentSurface: vi.fn(), clearTagLensState: vi.fn(), clearZoteroSourceState: vi.fn(), clearArtifactSurfaceState: vi.fn(),
       leaveObjectPage: vi.fn(), closeWorkflowPlan: vi.fn(),
-      clearDocHistoryState, rerenderCurrentSource, ok: vi.fn(),
+      rerenderCurrentSource, ok: vi.fn(),
       // main's own table and the functions that carry it out.
       CENTRE_RIVALS, shellServices: { context: createContextChannels() },
     }
     const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\n${functionText('showHome')}\nshowHome()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     runInNewContext(script, context)
-    expect(clearDocHistoryState).toHaveBeenCalledTimes(1)
-    expect(context.currentDocHistorySurface).toBeNull()
     expect(context.currentContestedSurface).toBeNull()
     expect(context.currentParkedWorkRoute).toBeNull()
     expect(context.currentSidebarSelectedId).toBeNull()

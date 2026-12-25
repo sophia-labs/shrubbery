@@ -10,13 +10,13 @@
 
 /**
  * One thing to retire. A document has three ways out, and they differ:
- *   close-document   everything the open document brought: its selection, panels, history and tag lens. Nothing if none is open.
+ *   close-document   everything the open document brought: its selection, panels and tag lens. Nothing if none is open.
  *   reset-document   the document and its panels; the opener says what is selected next.
  *   drop-document    the document and its editor only. Its panel data stays until the next read replaces it.
  */
 export type Retirement =
   | 'close-document' | 'reset-document' | 'drop-document'
-  | 'workflow' | 'object' | 'tag' | 'zotero' | 'history' | 'contested' | 'parked' | 'files'
+  | 'workflow' | 'object' | 'tag' | 'zotero' | 'contested' | 'parked' | 'files'
   /** The artifact view alone: a board stays open beneath. */
   | 'artifact'
   | 'artifact-and-board'
@@ -24,10 +24,10 @@ export type Retirement =
 export type Arrival =
   | 'board' | 'workflow' | 'object' | 'tag' | 'zotero' | 'artifact' | 'files' | 'contested' | 'parked' | 'home'
   /**
-   * A document arrives in steps. `document` is asked for (the document may still have to be looked up);
-   * `document-surface` is drawn, which focusing a centre pane also does; `another-document` replaces an open one.
+   * A document arrives in two steps. `document` is asked for (the document may still have to be looked up);
+   * `document-surface` is drawn, which focusing a centre pane also does.
    */
-  | 'document' | 'document-surface' | 'another-document'
+  | 'document' | 'document-surface'
 
 export const CENTRE_RIVALS: Readonly<Record<Arrival, readonly Retirement[]>> = {
   board: ['contested', 'parked', 'workflow', 'object', 'tag', 'zotero', 'artifact-and-board', 'drop-document'],
@@ -35,16 +35,15 @@ export const CENTRE_RIVALS: Readonly<Record<Arrival, readonly Retirement[]>> = {
   // A board or a workflow waits beneath the object page: leaving the page goes back to it.
   object: ['contested', 'parked', 'close-document', 'tag', 'zotero', 'artifact'],
   // An object page or workflow beneath a tag lens is hidden while the lens is open.
-  tag: ['contested', 'parked', 'zotero', 'artifact-and-board', 'reset-document', 'history'],
-  zotero: ['contested', 'parked', 'object', 'workflow', 'tag', 'artifact-and-board', 'history', 'reset-document'],
-  artifact: ['contested', 'parked', 'object', 'workflow', 'tag', 'zotero', 'history', 'reset-document', 'artifact-and-board'],
-  files: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
+  tag: ['contested', 'parked', 'zotero', 'artifact-and-board', 'reset-document'],
+  zotero: ['contested', 'parked', 'object', 'workflow', 'tag', 'artifact-and-board', 'reset-document'],
+  artifact: ['contested', 'parked', 'object', 'workflow', 'tag', 'zotero', 'reset-document', 'artifact-and-board'],
+  files: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'contested', 'parked'],
   document: ['object'],
   // An open workflow is hidden while a document is open.
   'document-surface': ['contested', 'parked', 'tag', 'zotero', 'artifact-and-board'],
-  'another-document': ['history'],
   // Both are drawn over everything, so whatever opens retires them, and each retires the other.
   contested: ['parked'],
   parked: ['contested'],
-  home: ['files', 'close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history', 'contested', 'parked'],
+  home: ['files', 'close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'contested', 'parked'],
 }

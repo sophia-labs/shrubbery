@@ -69,15 +69,14 @@ describe('mn-doc-history-panel - real custom element', () => {
     expect(lines.every(({ kind, olderNo, newerNo }) => kind === 'changed' && olderNo === newerNo)).toBe(true)
   })
 
-  it('in a leaf draws no header; to a reader it offers nothing that writes', async () => {
+  it('draws no head of its own; to a reader it offers nothing that writes', async () => {
     const el = await mount((node) => {
-      node.showHeader = false
       node.snapshots = snapshots
       node.olderId = 'snap-day'
       node.totalCount = 9
       node.actionError = 'disk full'
     })
-    expect(sr(el).querySelector<HTMLElement>('.header')?.hidden).toBe(true)
+    expect(sr(el).querySelector('header, h2, [aria-label="Close history"]')).toBeNull()
     expect(sr(el).querySelector('.rail-title')?.textContent).toBe('2 of 9 versions')
     expect(sr(el).querySelector('[role="alert"]')?.textContent).toBe('disk full')
     expect(sr(el).querySelectorAll('.rail .icon-button')).toHaveLength(4)
@@ -128,8 +127,6 @@ describe('mn-doc-history-panel - real custom element', () => {
     const deletes: MnDocHistorySnapshotDetail[] = []
     const restores: MnDocHistoryRestoreDetail[] = []
     let saves = 0
-    let refreshes = 0
-    let closes = 0
     let styles = 0
 
     el.addEventListener('mn-doc-history-cursor-change', (event) => {
@@ -145,8 +142,6 @@ describe('mn-doc-history-panel - real custom element', () => {
       restores.push((event as CustomEvent<MnDocHistoryRestoreDetail>).detail)
     })
     el.addEventListener('mn-doc-history-save-current', () => saves++)
-    el.addEventListener('mn-doc-history-refresh', () => refreshes++)
-    el.addEventListener('mn-doc-history-close', () => closes++)
     el.addEventListener('mn-doc-history-diff-style-change', () => styles++)
 
     ;(sr(el).querySelectorAll<HTMLElement>('.rail-row')[2]).click()
@@ -157,9 +152,7 @@ describe('mn-doc-history-panel - real custom element', () => {
     railButtons[0].click()
     railButtons[1].click()
     ;(sr(el).querySelector('.restore-button') as HTMLButtonElement).click()
-    ;(sr(el).querySelector('button[aria-label="Close history"]') as HTMLButtonElement).click()
     ;(Array.from(sr(el).querySelectorAll('.toggle-button'))[1] as HTMLButtonElement).click()
-    ;(Array.from(sr(el).querySelectorAll('.header .ghost-button'))[0] as HTMLButtonElement).click()
 
     expect(rowCursor).toEqual({ olderId: 'snap-day', newerId: 'live', focusedSide: 'older' })
     expect(cursors.at(-1)).toEqual({ olderId: 'snap-recent', newerId: 'live', focusedSide: 'newer' })
@@ -167,9 +160,7 @@ describe('mn-doc-history-panel - real custom element', () => {
     expect(deletes).toEqual([{ snapshotId: 'snap-recent' }])
     expect(saves).toBe(1)
     expect(restores).toEqual([{ snapshotId: 'snap-recent' }])
-    expect(closes).toBe(1)
     expect(styles).toBe(1)
-    expect(refreshes).toBe(1)
   })
 })
 

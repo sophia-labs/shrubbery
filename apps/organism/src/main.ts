@@ -94,7 +94,7 @@ import { perfCount, perfSpan } from './cell/perf-marks.js'
 import { CENTRE_RIVALS, type Arrival, type Retirement } from './cell/centre-rivals.js'
 import { projectDocumentStats } from './cell/chrome-controller.js'
 import { createStructureRefresher } from './cell/structure-refresh.js'
-import { chatContextRefs, historyStandpoint, makeChatArtifactPreviewPort, workspaceRoleOf } from './cell/chat-workspace.js'
+import { chatContextRefs, makeChatArtifactPreviewPort, workspaceRoleOf } from './cell/chat-workspace.js'
 import {
   callToolFromToolsCall,
   saveConversationToGarden,
@@ -183,13 +183,6 @@ import {
   type DailyNoteDoc,
   type DailyNoteOpenDetail,
   type DailyNotePopoverState,
-  type DocHistoryCursorDetail,
-  type DocHistoryDiffStyle,
-  type DocHistoryDiffStyleDetail,
-  type DocHistoryRestoreDetail,
-  type DocHistorySnapshot,
-  type DocHistorySnapshotDetail,
-  type DocHistoryStatus,
   type EditorBlockFocusRequest,
   type EditorCommentInsertedDetail,
   type EditorDocumentAccess,
@@ -438,8 +431,7 @@ import {
   parkedSidebarSection,
   type ParkedWorkModel,
 } from './cell/parked-work.js'
-import { NoteChangedSinceHistoryOpened, restoreSnapshotExactly } from './cell/doc-history-restore.js'
-import { createDocumentHistoryService, readVersionPair, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
+import { createDocumentHistoryService, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
 import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
 import type { DocCommentsResourceOptions } from '@shrubbery/runtime/layout/faces/doc-comments-face'
 import type { DocOutlineResourceOptions } from '@shrubbery/runtime/layout/faces/doc-outline-face'
@@ -687,18 +679,13 @@ import {
   fetchArtifactText,
   fetchArtifactRevisionBlob,
   fetchArtifactRevisionList,
-  fetchDocumentSnapshotJson,
-  fetchDocumentSnapshotVoid,
   graphCellUrl,
   normalizeArtifactRevision,
-  normalizeDocumentSnapshot,
   pickImageFile,
   postArtifactRevision,
   restoreArtifactRevision,
   restoreArtifactTextRevision,
   uploadImageForEditor,
-  type HostedDocumentSnapshotEntry,
-  type HostedDocumentSnapshotListResponse,
 } from './cell/rest-helpers.js'
 import {
   createCognitoAuthSession,
@@ -3194,30 +3181,6 @@ async function syncCurrentExcalidrawRuntime(): Promise<void> {
   })
 }
 
-type CurrentDocHistorySurface = {
-  readonly beforeMissing?: boolean
-  readonly graphId: string
-  readonly documentId: string
-  readonly status: DocHistoryStatus
-  readonly error?: string | null
-  readonly snapshots: readonly DocHistorySnapshot[]
-  readonly totalCount: number | null
-  readonly olderId: string
-  readonly newerId: 'live' | string
-  readonly focusedSide: 'older' | 'newer'
-  readonly olderText: string
-  readonly newerText: string
-  readonly diffStatus: DocHistoryStatus
-  readonly diffError?: string | null
-  readonly diffStyle: DocHistoryDiffStyle
-  readonly restoreBusy: boolean
-  /** The person may not change this document. True until the engine has said otherwise. */
-  readonly readOnly: boolean
-}
-let currentDocHistorySurface: CurrentDocHistorySurface | null = null
-let latestDocHistoryRequest = 0
-let latestDocHistoryDiffRequest = 0
-
 function isPanelId(value: unknown): value is PanelId {
   return typeof value === 'string' && VALID_RIGHT_PANEL_IDS.has(value as PanelId) && !(value === 'chat' && chatHidden())
 }
@@ -3975,13 +3938,6 @@ function clearArtifactSurfaceState(options?: { readonly keepBoard?: boolean }): 
   releaseArtifactHistoryObjectUrls()
 }
 
-function clearDocHistoryState(): void {
-  currentDocHistorySurface = null
-  docHistoryRevision = null
-  latestDocHistoryRequest++
-  latestDocHistoryDiffRequest++
-}
-
 function clearGraphNodeHistory(): void {
   // Entries are bare block IDs with no owning document/graph recorded, so a
   // stale entry from a different document silently no-ops on navigate —
@@ -4027,7 +3983,6 @@ function retire(what: Retirement): void {
     case 'zotero': clearZoteroSourceState(); return
     case 'artifact': clearArtifactSurfaceState({ keepBoard: true }); return
     case 'artifact-and-board': clearArtifactSurfaceState(); return
-    case 'history': clearDocHistoryState(); return
     case 'contested': currentContestedSurface = null; return
     case 'parked': currentParkedWorkRoute = null; return
     case 'files': filesShell?.leave(); return
@@ -4605,11 +4560,6 @@ async function handleArtifactHistoryRestore(detail: ArtifactHistoryRevisionDetai
   }
 }
 
-function liveDocumentTextForHistory(graphId: string, documentId: string): string {
-  if (graphId !== currentGraphId || documentId !== openDocId) return ''
-  return currentLiveEditor()?.getText() ?? ''
-}
-
 type CellContractOfStore = NonNullable<typeof store>['contract']
 let docHistoryServiceOf: { readonly contract: CellContractOfStore; readonly service: DocumentHistoryService } | null = null
 
@@ -4840,15 +4790,24 @@ let companions: Pick<WorkspaceCompanionsOptions, CompanionSlot | 'shares'> = {}
 
 const onePaneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(ADAPTIVE_BREAKPOINT) : null
 
-/** The phone and tablet shell shows one pane at a time, and only the Garden app has a document to stand beside. */
-function canDockCompanion(): boolean {
-  return store !== null && sourceSelect.value === 'CELL_LIVE'
-    && (currentApp === undefined || currentApp === 'garden') && onePaneMedia?.matches !== true
+/** The phone and tablet shell: one pane at a time, and nothing stands beside another. */
+function onePaneWindow(): boolean {
+  return onePaneMedia?.matches === true
 }
 
-function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource']): void {
+/** Only the Garden app, on a live graph, has a document whose versions can be shown. */
+function canShowHistory(): boolean {
+  return store !== null && sourceSelect.value === 'CELL_LIVE' && (currentApp === undefined || currentApp === 'garden')
+}
+
+/** There is a place beside the document and one under the right panel. */
+function canDockCompanion(): boolean {
+  return canShowHistory() && !onePaneWindow()
+}
+
+function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params']): void {
   exitZenMode()
-  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource } }
+  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource, ...(params ? { params } : {}) } }
   if (slot === 'right' && currentRightPanel === 'none') setRightPanel(defaultRightPanel(), 'companion under the panel')
   else rerenderCurrentSource()
 }
@@ -4856,6 +4815,8 @@ function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource']
 function closeCompanion(slot: CompanionSlot): void {
   companions = { ...companions, [slot]: undefined }
   rerenderCurrentSource()
+  // On a phone or tablet nothing takes the keys: a caret in the document raises the keyboard over it, unasked.
+  if (onePaneWindow() && window.matchMedia?.('(pointer: coarse)').matches) return
   // The button that was pressed goes with its leaf: the keys go to what is in the centre, the document if there is one.
   if (activeEditorHostElement()?.focusEditor()) return
   const centre = hostEl.querySelector<HTMLElement>('[role="main"]')
@@ -4867,388 +4828,52 @@ function resizeCompanion(slot: CompanionSlot, share: number): void {
   rerenderCurrentSource()
 }
 
-/** Read the comparison again. Settles when it is on the screen, or when it has failed and the panel says so. */
-function refreshDocHistoryDiff(): Promise<void> {
-  const surface = currentDocHistorySurface
-  if (!surface) return Promise.resolve()
-  if (!surface.olderId) {
-    currentDocHistorySurface = {
-      ...surface,
-      olderText: '',
-      newerText: liveDocumentTextForHistory(surface.graphId, surface.documentId),
-      diffStatus: 'idle',
-      diffError: null,
-    }
-    rerenderCurrentSource()
-    return Promise.resolve()
-  }
-
-  const requestId = ++latestDocHistoryDiffRequest
-  currentDocHistorySurface = { ...surface, diffStatus: 'loading', diffError: null }
-  rerenderCurrentSource()
-
-  const read = !store || sourceSelect.value !== 'CELL_LIVE'
-    ? Promise.reject(new Error('Open a live cell source to read snapshots.'))
-    : readVersionPair(docHistoryService(store.contract), surface.graphId, surface.documentId, surface.olderId, surface.newerId)
-  return read
-    .then(({ older, newer }) => {
-      const latest = currentDocHistorySurface
-      if (
-        requestId !== latestDocHistoryDiffRequest ||
-        !latest ||
-        latest.graphId !== surface.graphId ||
-        latest.documentId !== surface.documentId ||
-        latest.olderId !== surface.olderId ||
-        latest.newerId !== surface.newerId
-      ) return
-      // The document's own text is on the screen: this is the revision the person has seen.
-      if (surface.newerId === 'live') {
-        docHistoryRevision = typeof newer.revision === 'number'
-          ? { graphId: surface.graphId, documentId: surface.documentId, revision: newer.revision }
-          : null
-      }
-      currentDocHistorySurface = {
-        ...latest,
-        olderText: older.text,
-        newerText: newer.text,
-        diffStatus: 'ready',
-        diffError: null,
-      }
-      rerenderCurrentSource()
-    })
-    .catch((e) => {
-      const latest = currentDocHistorySurface
-      if (
-        requestId !== latestDocHistoryDiffRequest ||
-        !latest ||
-        latest.graphId !== surface.graphId ||
-        latest.documentId !== surface.documentId
-      ) return
-      currentDocHistorySurface = {
-        ...latest,
-        diffStatus: 'error',
-        diffError: e instanceof Error ? e.message : String(e),
-      }
-      rerenderCurrentSource()
-    })
+/** The document the leaf beside the centre is fixed on, if it is on one. */
+function centreCompanionDocument(): { readonly graphId: string; readonly documentId: string } | null {
+  const resource = companions.centre?.resource
+  return resource?.kind === 'document' ? resource : null
 }
 
-/** Load a document's History; with `standBefore` (ms), the older side stands at the version before then. */
-function loadDocHistorySurface(graphId: string, documentId: string, standBefore?: number): void {
-  if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    currentDocHistorySurface = {
-      graphId,
-      documentId,
-      status: 'error',
-      error: 'Open a live cell source to load document history.',
-      snapshots: [],
-      totalCount: null,
-      olderId: '',
-      newerId: 'live',
-      focusedSide: 'older',
-      olderText: '',
-      newerText: liveDocumentTextForHistory(graphId, documentId),
-      diffStatus: 'idle',
-      diffError: null,
-      diffStyle: 'split',
-      restoreBusy: false,
-      readOnly: true,
-    }
-    rerenderCurrentSource()
-    return
-  }
-
-  const activeStore = store
-  const requestId = ++latestDocHistoryRequest
-  // Nothing of the document has been read yet: the comparison sets this when it shows the document as it is.
-  docHistoryRevision = null
-  // Reading the same document again keeps what was known, so that its buttons do not come and go.
-  const before = currentDocHistorySurface
-  const readOnly = before?.graphId === graphId && before.documentId === documentId ? before.readOnly : true
-  currentDocHistorySurface = {
-    graphId,
-    documentId,
-    status: 'loading',
-    error: null,
-    snapshots: [],
-    totalCount: null,
-    olderId: '',
-    newerId: 'live',
-    focusedSide: 'older',
-    olderText: '',
-    newerText: liveDocumentTextForHistory(graphId, documentId),
-    diffStatus: 'idle',
-    diffError: null,
-    diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-    restoreBusy: false,
-    readOnly,
-  }
-  rerenderCurrentSource()
-
-  void Promise.all([
-    fetchDocumentSnapshotJson<HostedDocumentSnapshotListResponse>(activeStore.contract, graphId, documentId, '?limit=200'),
-    fetchDocumentSnapshotJson<{ count?: number }>(activeStore.contract, graphId, documentId, '/count')
-      .catch(() => ({ count: undefined })),
-    docHistoryLeafServices(activeStore.contract).canChange(graphId, documentId),
-  ])
-    .then(([list, count, mayChange]) => {
-      if (
-        requestId !== latestDocHistoryRequest ||
-        store !== activeStore ||
-        sourceSelect.value !== 'CELL_LIVE'
-      ) return
-      const snapshots = (list.snapshots ?? [])
-        .map((entry) => normalizeDocumentSnapshot(entry, graphId, documentId))
-        .filter((snapshot): snapshot is DocHistorySnapshot => snapshot !== null)
-      // A chat change link stands at the version before its turn (no undo button: History is the way back).
-      const { olderId, beforeMissing } = historyStandpoint(snapshots, standBefore)
-      currentDocHistorySurface = {
-        graphId,
-        documentId,
-        status: 'ready',
-        error: null,
-        snapshots,
-        totalCount: typeof count.count === 'number' ? count.count : snapshots.length,
-        olderId,
-        beforeMissing,
-        newerId: 'live',
-        focusedSide: 'older',
-        olderText: '',
-        newerText: liveDocumentTextForHistory(graphId, documentId),
-        diffStatus: olderId ? 'loading' : 'idle',
-        diffError: null,
-        diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-        restoreBusy: false,
-        readOnly: !mayChange,
-      }
-      rerenderCurrentSource()
-      if (olderId) void refreshDocHistoryDiff()
-    })
-    .catch((e) => {
-      if (
-        requestId !== latestDocHistoryRequest ||
-        store !== activeStore ||
-        sourceSelect.value !== 'CELL_LIVE'
-      ) return
-      currentDocHistorySurface = {
-        graphId,
-        documentId,
-        status: 'error',
-        error: e instanceof Error ? e.message : String(e),
-        snapshots: [],
-        totalCount: null,
-        olderId: '',
-        newerId: 'live',
-        focusedSide: 'older',
-        olderText: '',
-        newerText: liveDocumentTextForHistory(graphId, documentId),
-        diffStatus: 'idle',
-        diffError: null,
-        diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-        restoreBusy: false,
-        readOnly: true,
-      }
-      rerenderCurrentSource()
-    })
+/**
+ * In a window with one pane the leaf beside the document stands in the document's place (mobile-shell-controller.ts
+ * draws it there). It goes when anything else is open: it would come back over that document days later.
+ */
+function companionsToDraw(): typeof companions {
+  if (!companions.centre || !onePaneWindow()) return companions
+  const of = centreCompanionDocument()
+  if (of?.graphId === currentGraphId && of.documentId === activeSurfaceDocumentId()) return companions
+  companions = { ...companions, centre: undefined }
+  return companions
 }
 
-function openDocHistory(documentId = openDocId, origin = 'document history', standBefore?: number): void {
+/**
+ * Version history of a document, however it was asked for: the menu of the editor, the palette, the keys, a row's
+ * menu, Settings, or a change the chat lists. It is the leaf beside the document, fixed on that document. There is one
+ * such place: asked for again it is the same leaf, and asked for another document the leaf turns to that one.
+ * `before` (ms): the older side stands at the version from before then, and at no other if none is kept.
+ */
+function openDocHistory(documentId = openDocId, origin = 'document history', before?: number): void {
   if (!documentId) {
     report({ what: "Couldn't open version history.", work: NOTHING_CHANGED, next: "Open a document first.", error: 'open a document before opening version history.' })
     return
   }
-  if (documentId !== openDocId) {
-    void openCellDocument(documentId).then(() => loadDocHistorySurface(currentGraphId, documentId, standBefore))
+  if (!canShowHistory()) {
+    report({ what: "Couldn't open version history.", work: NOTHING_CHANGED, next: "Open a document in the Garden app first.", error: 'version history needs a live graph in the Garden app.' })
     return
   }
-  loadDocHistorySurface(currentGraphId, documentId, standBefore)
-  ok(`${origin} -> opened version history for ${documentId}`)
-}
-
-function handleDocHistoryCursorChange(detail: DocHistoryCursorDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  currentDocHistorySurface = {
-    ...surface,
-    olderId: detail.olderId === 'live' ? '' : detail.olderId,
-    newerId: detail.newerId,
-    focusedSide: detail.focusedSide,
+  const graphId = currentGraphId
+  const dock = (): void => {
+    if (currentGraphId !== graphId || !canShowHistory()) return
+    // Settings stands over the whole page, and what it asked for would open unseen beneath it.
+    if (settingsOverlayTransition.isOpen) settingsOverlayTransition.close()
+    dockCompanion('centre', { kind: 'document', graphId, documentId }, before === undefined ? undefined : { before })
+    ok(`${origin} -> opened version history for ${documentId}`)
   }
-  void refreshDocHistoryDiff()
-}
-
-function handleDocHistoryDiffStyleChange(detail: DocHistoryDiffStyleDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  currentDocHistorySurface = { ...surface, diffStyle: detail.diffStyle }
-  rerenderCurrentSource()
-}
-
-function handleDocHistoryRefresh(): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  loadDocHistorySurface(surface.graphId, surface.documentId)
-}
-
-function handleDocHistorySaveCurrent(): void {
-  const surface = currentDocHistorySurface
-  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const activeStore = store
-  void fetchDocumentSnapshotJson<HostedDocumentSnapshotEntry>(activeStore.contract, surface.graphId, surface.documentId, '', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  })
-    .then(() => {
-      ok(`saved snapshot for ${surface.documentId}`)
-      loadDocHistorySurface(surface.graphId, surface.documentId)
-    })
-    .catch((e) => report({ what: "Couldn't save this version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'save snapshot error' }))
-}
-
-function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
-  const label = snapshot?.label || 'Saved version'
-  const activeStore = store
-  void fetchDocumentSnapshotJson<HostedDocumentSnapshotEntry>(
-    activeStore.contract,
-    surface.graphId,
-    surface.documentId,
-    `/${encodeURIComponent(detail.snapshotId)}/copy`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label }),
-    },
-  )
-    .then(() => {
-      ok(`bookmarked snapshot ${detail.snapshotId}`)
-      loadDocHistorySurface(surface.graphId, surface.documentId)
-    })
-    .catch((e) => report({ what: "Couldn't bookmark that version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'bookmark snapshot error' }))
-}
-
-function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface || surface.readOnly || !store || sourceSelect.value !== 'CELL_LIVE') return
-  void confirmAction({
-    get title() { return msg('Delete Saved Version') },
-    get message() { return msg('Delete this saved version? This cannot be undone.') },
-    get confirmText() { return msg('Delete') },
-    variant: 'danger',
-  }).then((confirmed) => {
-    if (!confirmed || !store) return
-    const activeStore = store
-    void fetchDocumentSnapshotVoid(
-      activeStore.contract,
-      surface.graphId,
-      surface.documentId,
-      `/${encodeURIComponent(detail.snapshotId)}`,
-      { method: 'DELETE' },
-    )
-      .then(() => {
-        ok(`deleted snapshot ${detail.snapshotId}`)
-        loadDocHistorySurface(surface.graphId, surface.documentId)
-      })
-      .catch((e) => report({ what: "Couldn't delete that saved version.", work: { safe: "Your document was not changed." }, next: "Check the version list, then try again.", error: e, log: 'delete snapshot error' }))
-  })
-}
-
-/**
- * The revision of the document when its text was last on the screen in History: null before that. A restore names it,
- * and is refused if the document has moved since.
- */
-let docHistoryRevision: { readonly graphId: string; readonly documentId: string; readonly revision: number } | null = null
-
-function seenDocHistoryRevision(surface: CurrentDocHistorySurface): number | null {
-  return docHistoryRevision?.graphId === surface.graphId && docHistoryRevision.documentId === surface.documentId
-    ? docHistoryRevision.revision
-    : null
-}
-
-/** What was seen is out of date, or was never the document as it is: compare with that, and wait until it shows. */
-function turnDocHistoryToLive(): Promise<void> {
-  docHistoryRevision = null
-  const surface = currentDocHistorySurface
-  if (!surface) return Promise.resolve()
-  currentDocHistorySurface = { ...surface, newerId: 'live' }
-  return refreshDocHistoryDiff()
-}
-
-async function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): Promise<void> {
-  const surface = currentDocHistorySurface
-  if (!surface || surface.readOnly || surface.restoreBusy || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const activeStore = store
-  const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
-  const label = snapshot?.label || detail.snapshotId
-  const sameHistory = (): boolean => {
-    const now = currentDocHistorySurface
-    return !!now && now.graphId === surface.graphId && now.documentId === surface.documentId && store === activeStore
+  if (documentId !== activeSurfaceDocumentId()) {
+    void openCellDocument(documentId).then(dock)
+    return
   }
-  // A restore goes only over text the person has seen. Comparing two versions shows none of it: show it first.
-  if (seenDocHistoryRevision(surface) === null) {
-    currentDocHistorySurface = { ...surface, restoreBusy: true }
-    await turnDocHistoryToLive()
-    if (!sameHistory()) return
-    currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: false }
-    rerenderCurrentSource()
-  }
-  const seen = seenDocHistoryRevision(surface)
-  // Still unread: the comparison says why.
-  if (seen === null) return
-  const confirmed = await confirmAction({
-    get title() { return msg('Restore Version') },
-    get message() { return msg('confirm.restoreDocument', { name: surface.documentId, version: label }) },
-    get confirmText() { return msg('Restore') },
-    variant: 'warning',
-  })
-  if (!confirmed || !sameHistory()) return
-  currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: true }
-  rerenderCurrentSource()
-  const history = docHistoryService(activeStore.contract)
-  try {
-    // The exact route first (the engine's stored document, block ids and all); the snapshot's HTML into the open
-    // editor when this engine keeps no stored document for it.
-    const route = await restoreSnapshotExactly(activeStore.contract.rawMcp, {
-      graphId: surface.graphId,
-      documentId: surface.documentId,
-      snapshotId: detail.snapshotId,
-      expectedRevision: seen,
-    })
-    if (route === 'unavailable') {
-      const html = await history.html(surface.graphId, surface.documentId, detail.snapshotId)
-      const live = currentLiveEditor()
-      if (!live || surface.documentId !== openDocId) {
-        throw new Error('The document editor is not open.')
-      }
-      // Asked last, because fetching the version takes time.
-      const { revision } = await history.text(surface.graphId, surface.documentId, 'live')
-      if (revision !== seen) throw new NoteChangedSinceHistoryOpened(seen, revision)
-      if (!live.restoreHtml(html)) {
-        throw new Error('The editor rejected the snapshot content.')
-      }
-    }
-    clearDocHistoryState()
-    ok(`restored ${surface.documentId} to ${label}${route === 'xml' ? ' (exact)' : ''}`)
-    rerenderCurrentSource()
-  } catch (e) {
-    if (e instanceof NoteChangedSinceHistoryOpened) {
-      // Nothing was written. Show the document as it is now, so that the next Restore is over text that was seen.
-      if (sameHistory()) {
-        await turnDocHistoryToLive()
-        if (sameHistory()) currentDocHistorySurface = { ...currentDocHistorySurface!, restoreBusy: false }
-      }
-      report({ what: "Didn't restore that version: the document changed after you opened its history.", work: { safe: "Your document was not changed." }, next: "The comparison now shows the document as it is. Look again before you restore.", error: e, log: 'restore snapshot refused' })
-      rerenderCurrentSource()
-      return
-    }
-    const after = currentDocHistorySurface
-    if (after) currentDocHistorySurface = { ...after, restoreBusy: false }
-    report({ what: "Couldn't restore that version.", work: 'not-known', next: "Read the document before you edit it further.", error: e, log: 'restore snapshot error' })
-    rerenderCurrentSource()
-  }
+  dock()
 }
 
 function closeOpenDocumentSurface(documentId: string): void {
@@ -5259,7 +4884,6 @@ function closeOpenDocumentSurface(documentId: string): void {
   currentBlockFocusRequest = null
   setInspectorSelection(null)
   dropWires()
-  clearDocHistoryState()
   currentWireRadialContexts = new Map()
   currentSalienceBundle = null
   latestSalienceBundleRequest++
@@ -7510,8 +7134,7 @@ shellCommandRegistry.register([
     shortcut: COMMAND_SHORTCUTS['document.history'],
     keywords: ['history', 'versions', 'snapshots', 'restore', 'document'],
     surfaces: ['palette', 'context', 'shortcut'] as const,
-    when: (ctx: CommandContext) =>
-      sourceSelect.value === 'CELL_LIVE' && Boolean(selectedDocumentId(ctx.selection) ?? ctx.documentId),
+    when: (ctx: CommandContext) => canShowHistory() && Boolean(selectedDocumentId(ctx.selection) ?? ctx.documentId),
     run: (ctx: CommandContext) => {
       const documentId = selectedDocumentId(ctx.selection) ?? ctx.documentId
       if (!documentId) return
@@ -10376,7 +9999,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   }
   const zoteroSource = currentZoteroSourceSurface
   const artifactSurface = currentArtifactSurface
-  const docHistorySurface = currentDocHistorySurface
   const dailyNotes = sourceSelect.value === 'CELL_LIVE' ? dailyNoteRenderState() : null
   const mobileHome = sourceSelect.value === 'CELL_LIVE' ? currentHomeOptions() : null
   const home = dailyNotes?.showHomeRow ? mobileHome : null
@@ -10385,7 +10007,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   // The Files route yields to every other explicit center route, and stays closed once another took over.
   const filesShellNow = bindFilesShell()
   const filesBlocked = Boolean(openDocId || centerPanesVisible || tagLens || workflowPlan || whiteboardPage || objectPage || zoteroSource
-    || artifactSurface || docHistorySurface || contested || parkedWork)
+    || artifactSurface || contested || parkedWork)
   if (filesBlocked) filesShellNow?.leave()
   const files = !filesBlocked && (app === undefined || app === 'garden') ? filesShellNow?.options() ?? null : null
   const filesInspector = files ? filesShellNow?.inspector() ?? null : null
@@ -10403,7 +10025,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   // uses the ordinary editor center for this view, without writing UX state.
   config = withNotebookWorkspaceShell(config, {
     preferHostRoute: Boolean(openDocId || centerPanesVisible || tagLens || workflowPlan || whiteboardPage || objectPage || zoteroSource
-      || artifactSurface || docHistorySurface || contested || parkedWork || files),
+      || artifactSurface || contested || parkedWork || files),
   })
   // Grapevine (Sophia Chat) needs the hosted gateway: it does not join a self-host's picker.
   if (!SELF_HOST) {
@@ -10418,6 +10040,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   const filePaneLive = sourceSelect.value === 'CELL_LIVE' && store !== null
   // A Viewer's tree offers nothing that writes (the shell refuses it too, see viewer-mode).
   const filePaneWritable = filePaneLive && !hostedViewerGraph()
+  const docked = companionsToDraw()
   const featureWorkspaceSnapshot = shellFeatureHost.workspaceSnapshot(shellContext, {
     app,
     ...(fragments ? { fragments } : {}),
@@ -10426,8 +10049,8 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(files ? { files } : {}),
     shell: shellServices,
     ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract), outlineService: docOutlineLeafServices(store.contract), inspectorService: inspectorLeafServices(store.contract) } : {}),
-    ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
-      ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
+    ...(store && (app === undefined || app === 'garden') && (docked.centre || docked.right)
+      ? { companions: { ...docked, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
       : {}),
     leftCollapsed: zenMode || currentPanelLayout.leftCollapsed,
     rightCollapsed: zenMode || currentPanelLayout.rightCollapsed || currentRightPanel === 'none',
@@ -10577,41 +10200,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       workflow: objectPage ? null : workflowPlan,
     },
     graphPanel: currentGraphPanelOptions(),
-    ...(docHistorySurface
-      ? {
-          docHistory: {
-            get title() { return msg('Version History') },
-            subtitle: docHistorySurface.totalCount === null
-              ? `${docHistorySurface.graphId} / ${docHistorySurface.documentId}`
-              : `${docHistorySurface.totalCount} captured snapshots for ${docHistorySurface.documentId}`,
-            status: docHistorySurface.status,
-            error: docHistorySurface.error ?? null,
-            snapshots: docHistorySurface.snapshots,
-            olderId: docHistorySurface.olderId,
-            newerId: docHistorySurface.newerId,
-            focusedSide: docHistorySurface.focusedSide,
-            olderText: docHistorySurface.olderText,
-            newerText: docHistorySurface.newerText,
-            diffStatus: docHistorySurface.diffStatus,
-            diffError: docHistorySurface.diffError ?? null,
-            diffStyle: docHistorySurface.diffStyle,
-            beforeMissing: docHistorySurface.beforeMissing ?? false,
-            restoreDisabled: docHistorySurface.restoreBusy,
-            readOnly: docHistorySurface.readOnly,
-            onCursorChange: handleDocHistoryCursorChange,
-            onSaveCurrent: handleDocHistorySaveCurrent,
-            onBookmark: handleDocHistoryBookmark,
-            onDelete: handleDocHistoryDelete,
-            onRestore: (detail) => void handleDocHistoryRestore(detail),
-            onRefresh: handleDocHistoryRefresh,
-            onClose: () => {
-              clearDocHistoryState()
-              rerenderCurrentSource()
-            },
-            onDiffStyleChange: handleDocHistoryDiffStyleChange,
-          },
-        }
-      : {}),
     wirePinnedDocs: currentPinnedWireDocs,
     wirePinnedNodes: currentPinnedWireNodes,
     wirePinnedBlocks: currentPinnedWireBlocks,
@@ -11933,7 +11521,6 @@ function startCellMode(): void {
     // Both are of the graph being left. What the address names is opened below, in the graph arrived at.
     closeWorkflowPlan()
     leaveObjectPage()
-    clearDocHistoryState()
     companions = { ...companions, centre: undefined }
     clearGraphNodeHistory()
     wireRadialContextRequestIds.clear()
@@ -12131,10 +11718,7 @@ function activateDocumentSurface(
   if (!store) return
   const previousDocId = openDocId
   retireRivals('document-surface')
-  if (previousDocId && previousDocId !== docId) {
-    retireRivals('another-document')
-    clearGraphNodeHistory()
-  }
+  if (previousDocId && previousDocId !== docId) clearGraphNodeHistory()
   currentDailyNotePopover = null
   cellDocId.value = docId
   setOpenDocument(docId)
@@ -12587,8 +12171,8 @@ function handleChatChangeAction(intent: ChatChangeIntent): void {
       })
       return
     case 'open-history':
-      // A turn whose start is unknown still asked for "before": NaN matches no version, so none is picked for it.
-      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before ?? Number.NaN)
+      // A turn whose start is unknown still asked for "before": no version is from before 0, so none is picked for it.
+      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before ?? 0)
       return
     case 'open-artifact':
       void shellServices.navigation.open({ target: { kind: 'artifact', graphId: currentGraphId, artifactId: intent.artifactId } })

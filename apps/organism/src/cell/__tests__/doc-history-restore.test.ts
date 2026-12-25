@@ -3,7 +3,7 @@ import {
   NoteChangedSinceHistoryOpened,
   restoreSnapshotExactly,
   type DocHistoryRestoreCaller,
-} from '../doc-history-restore.js'
+} from '@shrubbery/runtime/editor-services/document-history-restore'
 
 const XML = '<paragraph data-block-id="block-a">typed after reload</paragraph>'
 

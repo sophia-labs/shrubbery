@@ -1452,7 +1452,11 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       this.buttonItem({
         id: 'history', attr: 'data-version-history-open', group: 'history', priority: 19,
         icon: 'clock', label: t('Version history'), shortcut: 'Mod+Shift+H',
-        run: () => this.emitEmpty('mn-editor-history-open'),
+        run: () => {
+          // On a phone these tools are a sheet over the page, and Version history takes the page.
+          this.closeCompactTools(false)
+          this.emitEmpty('mn-editor-history-open')
+        },
       }),
       this.historyItem('undo', 1),
       this.historyItem('redo', 2),

@@ -25,7 +25,7 @@
  * structurally mirroring the real component's props/events 1:1.
  *
  * `showClose` (wave1 review r1 WRONG fix): `mn-settings-page` now carries the
- * SAME additive, opt-in `showClose` toggle `mn-doc-history-panel` already
+ * SAME additive, opt-in `showClose` toggle `mn-presence-inspector` already
  * has (default `true`, preserving the full-page route's own real "back to
  * workspace"/"×" behavior byte-for-byte). This file used to leave BOTH close
  * controls visibly rendered while treating `mn-settings-close` as a
@@ -33,8 +33,7 @@
  * ("a leaf has no close_leaf channel" is true, but the fix is to not RENDER
  * a control that promises one, not to render it and silently ignore
  * clicks). `mount()` below sets `showClose = false`; the `mn-settings-close`
- * listener stays registered (defensive no-op, same posture `doc-history-
- * face.ts` keeps for its own `mn-doc-history-close`) but is now genuinely
+ * listener stays registered (a defensive no-op) but is now genuinely
  * unreachable since the component renders neither control.
  *
  * LIVE-VS-DERIVED VERDICT: DURABLE. Unlike `doc.history`'s snapshot list

@@ -69,8 +69,8 @@ const SUITES = [
   { name: 'document-history', filter: '@shrubbery/organism', script: 'test:history-gardend', engines: ['chromium'] },
   { name: 'leaf', filter: '@shrubbery/organism', script: 'test:leaf-gardend', engines: ['chromium', 'webkit'] },
   { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
-  // The same panel as the app opens it over a document.
-  { name: 'history-overlay', filter: '@shrubbery/organism', script: 'test:history-overlay-gardend', engines: ['chromium', 'webkit'] },
+  // The same leaf as the app docks it beside a document, by each way a person can ask for Version history.
+  { name: 'history-docked', filter: '@shrubbery/organism', script: 'test:history-docked-gardend', engines: ['chromium', 'webkit'] },
   // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.
   { name: 'document-wires', filter: '@shrubbery/organism', script: 'test:wires-gardend', engines: ['chromium'] },
   { name: 'wires-leaf', filter: '@shrubbery/organism', script: 'test:wires-leaf-gardend', engines: ['chromium', 'webkit'] },

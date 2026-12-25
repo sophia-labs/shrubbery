@@ -1,10 +1,8 @@
 /**
- * mn-doc-history-panel - controlled document history comparison surface.
- *
- * Garden's original doc-history-panel is a singleton overlay that fetches
- * snapshot lists, reads snapshot markdown/html, observes documentStore comments,
- * and restores via a window event. The Shrubbery lift keeps the timeline/diff
- * UI and user intents, but all IO and restore work are shell-owned props/events.
+ * mn-doc-history-panel - controlled document history comparison surface: the
+ * list of versions, the comparison, and the intents of a person. It reads and
+ * writes nothing, and has no head of its own: the Version history leaf that
+ * holds it does the work, and the leaf's frame has the title, Refresh and Close.
  */
 
 import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
@@ -207,58 +205,23 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
-    .header,
     .footer {
       display: flex;
       align-items: center;
       gap: var(--mn-space-3, 12px);
       flex: 0 0 auto;
-      min-height: 48px;
+      min-height: 52px;
       padding: 0 var(--mn-space-4, 16px);
-      border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       background: var(--mn-color-surface-raised, #fff);
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-xs, 12px);
       box-sizing: border-box;
     }
 
-    .footer {
-      min-height: 52px;
-      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-bottom: 0;
-      color: var(--mn-color-text-secondary, #4b5563);
-      font-size: var(--mn-text-xs, 12px);
-    }
-
-    .header[hidden],
     .action-error[hidden],
     .footer[hidden] {
       display: none;
-    }
-
-    .title-wrap {
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .title {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--mn-space-2, 8px);
-      margin: 0;
-      color: var(--mn-color-text-primary, #111827);
-      font-family: var(--mn-font-serif, Georgia, serif);
-      font-size: var(--mn-text-lg, 17px);
-      font-weight: 650;
-      line-height: 1.2;
-    }
-
-    .subtitle {
-      overflow: hidden;
-      color: var(--mn-color-text-tertiary, #6b7280);
-      font-size: var(--mn-text-xs, 12px);
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     .spacer {
@@ -659,8 +622,6 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     }
   `
 
-  @property({ type: String }) title = 'Document History'
-  @property({ type: String }) subtitle = ''
   @property({ type: String }) status: MnDocHistoryStatus = 'ready'
   @property({ type: String }) error = ''
   @property({ attribute: false }) snapshots: readonly MnDocHistorySnapshot[] = []
@@ -674,10 +635,6 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   /** A version from before a change was asked for and none is kept: nothing else is selected in its place. */
   @property({ type: Boolean, attribute: 'before-missing' }) beforeMissing = false
   @property({ type: String }) diffStyle: MnDocHistoryDiffStyle = 'split'
-  @property({ type: Boolean, attribute: 'restore-disabled' }) restoreDisabled = false
-  @property({ type: Boolean, attribute: 'show-close' }) showClose = true
-  /** False inside a leaf, whose frame draws the title and Refresh. */
-  @property({ attribute: false }) showHeader = true
   /** Hides everything that writes. */
   @property({ type: Boolean, attribute: 'read-only' }) readOnly = false
   /** A save, bookmark, delete or restore is under way. */
@@ -746,16 +703,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   }
 
   private _restore(): void {
-    if (!this.olderId || this.olderId === 'live' || this.restoreDisabled) return
+    if (!this.olderId || this.olderId === 'live') return
     this._emit<MnDocHistoryRestoreDetail>('mn-doc-history-restore', { snapshotId: this.olderId })
-  }
-
-  private _refresh(): void {
-    this._emit('mn-doc-history-refresh', {})
-  }
-
-  private _close(): void {
-    this._emit('mn-doc-history-close', {})
   }
 
   private _setDiffStyle(diffStyle: MnDocHistoryDiffStyle): void {
@@ -1008,21 +957,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   }
 
   render(): TemplateResult {
-    const restoreDisabled = !this.olderId || this.olderId === 'live' || this.restoreDisabled || this.busy
+    const restoreDisabled = !this.olderId || this.olderId === 'live' || this.busy
     return html`
-      <header class="header" ?hidden=${!this.showHeader}>
-        <span class="title-wrap">
-          <h2 class="title">${icon('clock', { size: 17 })}${this.title}</h2>
-          <span class="subtitle">${this.subtitle || t('Compare snapshots against the live document')}</span>
-        </span>
-        <span class="spacer"></span>
-        <button type="button" class="ghost-button" @click=${() => this._refresh()}>
-          ${icon('refresh', { size: 14 })} ${t('Refresh')}
-        </button>
-        ${this.showClose
-          ? html`<button type="button" class="icon-button" aria-label=${t('Close history')} @click=${() => this._close()}>${icon('x', { size: 16 })}</button>`
-          : nothing}
-      </header>
       <div class="action-error" role="alert" ?hidden=${!this.actionError}>${this.actionError}</div>
       <div class="body-host">${this._renderBody()}</div>
       <footer class="footer" ?hidden=${this.readOnly}>

@@ -1,8 +1,7 @@
 /**
  * Shell-side REST/fetch helpers for the gardend cell: artifact image upload,
- * artifact blob + revision history fetching, and the document-snapshot fetch
- * trio. Extracted verbatim from main.ts to shrink the god-file and sit next to
- * the rest of the already-tested cell/ tier.
+ * and artifact blob + revision history fetching. Extracted verbatim from main.ts
+ * to shrink the god-file and sit next to the rest of the already-tested cell/ tier.
  *
  * These are contract-parameterized and hold NO module-level state: every call
  * takes the cell contract explicitly. They are typed against `CellContract`
@@ -13,7 +12,7 @@
  * silent fallback — matching the shell's no-faked-fallback contract.
  */
 
-import type { EditorImageInsert, ArtifactHistoryRevision, DocHistorySnapshot } from '@shrubbery/runtime'
+import type { EditorImageInsert, ArtifactHistoryRevision } from '@shrubbery/runtime'
 import type { CellContract } from './session-store.js'
 import { gardendResponseError } from './document-transfer.js'
 import { cellAuthHeaders } from './cell-auth-headers.js'
@@ -344,135 +343,5 @@ export function normalizeArtifactRevision(entry: HostedArtifactRevisionEntry): A
     filename: revisionString(entry.filename) ?? revisionString(entry.file_name),
     mimeType: revisionString(entry.mime_type) ?? revisionString(entry.mimeType),
     sizeBytes: revisionNumber(entry.size_bytes, entry.sizeBytes),
-  }
-}
-
-export interface HostedDocumentSnapshotEntry {
-  readonly snapshot_id?: string
-  readonly snapshotId?: string
-  readonly graph_id?: string
-  readonly graphId?: string
-  readonly doc_id?: string
-  readonly document_id?: string
-  readonly documentId?: string
-  readonly created_at?: string
-  readonly createdAt?: string
-  readonly tier?: string | null
-  readonly label?: string | null
-  readonly is_manual?: boolean
-  readonly isManual?: boolean
-  readonly snapshot_count?: number
-  readonly snapshotCount?: number
-  readonly chars_added?: number
-  readonly charsAdded?: number
-  readonly chars_removed?: number
-  readonly charsRemoved?: number
-  readonly blocks_added?: number
-  readonly blocksAdded?: number
-  readonly blocks_removed?: number
-  readonly blocksRemoved?: number
-  readonly blocks_modified?: number
-  readonly blocksModified?: number
-}
-
-export interface HostedDocumentSnapshotListResponse {
-  readonly snapshots?: readonly HostedDocumentSnapshotEntry[]
-}
-
-function documentSnapshotBaseUrl(contract: CellContract, graphId: string, documentId: string): string {
-  const apiBase = trimTrailingSlash(contract.runtime.graphBaseUrl(graphId))
-  return `${apiBase}/v1/documents/${encodeURIComponent(graphId)}/${encodeURIComponent(documentId)}/snapshots`
-}
-
-export async function fetchDocumentSnapshotJson<T>(
-  contract: CellContract,
-  graphId: string,
-  documentId: string,
-  suffix = '',
-  init: RequestInit = {},
-): Promise<T> {
-  const response = await fetch(`${documentSnapshotBaseUrl(contract, graphId, documentId)}${suffix}`, {
-    ...init,
-    headers: {
-      ...cellRequestHeaders(contract),
-      ...(init.headers ?? {}),
-    },
-    cache: init.cache ?? 'no-store',
-  })
-  if (!response.ok) {
-    const detail = await response.text().catch(() => response.statusText)
-    throw new Error(detail || `snapshot request failed: ${response.status}`)
-  }
-  return response.json() as Promise<T>
-}
-
-export async function fetchDocumentSnapshotText(
-  contract: CellContract,
-  graphId: string,
-  documentId: string,
-  snapshotId: string,
-  format: 'text' | 'html',
-): Promise<string> {
-  const response = await fetch(
-    `${documentSnapshotBaseUrl(contract, graphId, documentId)}/${encodeURIComponent(snapshotId)}/${format}`,
-    {
-      headers: cellRequestHeaders(contract),
-      cache: 'no-store',
-    },
-  )
-  if (!response.ok) {
-    const detail = await response.text().catch(() => response.statusText)
-    throw new Error(detail || `snapshot ${format} read failed: ${response.status}`)
-  }
-  return response.text()
-}
-
-export async function fetchDocumentSnapshotVoid(
-  contract: CellContract,
-  graphId: string,
-  documentId: string,
-  suffix: string,
-  init: RequestInit,
-): Promise<void> {
-  const response = await fetch(`${documentSnapshotBaseUrl(contract, graphId, documentId)}${suffix}`, {
-    ...init,
-    headers: {
-      ...cellRequestHeaders(contract),
-      ...(init.headers ?? {}),
-    },
-    cache: init.cache ?? 'no-store',
-  })
-  if (!response.ok) {
-    const detail = await response.text().catch(() => response.statusText)
-    throw new Error(detail || `snapshot request failed: ${response.status}`)
-  }
-}
-
-function snapshotNumber(left: number | undefined, right: number | undefined): number | null {
-  return typeof left === 'number' ? left : typeof right === 'number' ? right : null
-}
-
-export function normalizeDocumentSnapshot(
-  entry: HostedDocumentSnapshotEntry,
-  fallbackGraphId: string,
-  fallbackDocumentId: string,
-): DocHistorySnapshot | null {
-  const id = entry.snapshot_id ?? entry.snapshotId
-  const createdAt = entry.created_at ?? entry.createdAt
-  if (!id || !createdAt) return null
-  return {
-    id,
-    graphId: entry.graph_id ?? entry.graphId ?? fallbackGraphId,
-    documentId: entry.doc_id ?? entry.document_id ?? entry.documentId ?? fallbackDocumentId,
-    label: entry.label ?? null,
-    createdAt,
-    tier: entry.tier ?? null,
-    isManual: entry.is_manual ?? entry.isManual ?? false,
-    snapshotCount: snapshotNumber(entry.snapshot_count, entry.snapshotCount),
-    charsAdded: snapshotNumber(entry.chars_added, entry.charsAdded),
-    charsRemoved: snapshotNumber(entry.chars_removed, entry.charsRemoved),
-    blocksAdded: snapshotNumber(entry.blocks_added, entry.blocksAdded),
-    blocksRemoved: snapshotNumber(entry.blocks_removed, entry.blocksRemoved),
-    blocksModified: snapshotNumber(entry.blocks_modified, entry.blocksModified),
   }
 }

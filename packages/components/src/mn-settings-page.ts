@@ -2039,7 +2039,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   @property({ attribute: false }) navGroups: readonly MnSettingsNavGroup[] = DEFAULT_NAV
   @property({ attribute: false }) sections: readonly MnSettingsSection[] = []
   /**
-   * Additive, opt-in — mirrors `mn-doc-history-panel`'s own `showClose`
+   * Additive, opt-in — mirrors `mn-presence-inspector`'s own `showClose`
    * (wave1 review r1 WRONG fix: `layout/faces/settings-page-face.ts` used to
    * leave BOTH close controls (`.close` header button, `.back-button`
    * sidebar footer) visibly rendered while treating `mn-settings-close` as a

@@ -23,7 +23,7 @@
  * `showClose` (new): the chrome popover always shows its own close button
  * (closing = clearing `openPresenceId`); a LEAF has no such channel — closing
  * a leaf is a shell/chrome `close_leaf` operation this element has no way to
- * request (same reasoning `mn-doc-history-panel`'s `showClose` follows). The
+ * request. The
  * layout face sets this `false`; chrome usage would keep the default `true`.
  *
  * `person = null` (new): the chrome popover only ever mounts this element

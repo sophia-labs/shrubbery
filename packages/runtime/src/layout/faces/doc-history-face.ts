@@ -1,6 +1,6 @@
 /**
  * doc-history-face.ts: the Version history leaf. It needs a document and
- * nothing beside it: no open editor, no overlay, no other leaf.
+ * nothing beside it: no open editor, no other leaf.
  *
  * Both sides of a comparison are read from the engine through one function
  * (document-history-service.ts). The document's room is leased only to hear that
@@ -49,7 +49,10 @@ export interface DocHistoryResource {
   readonly room: EditorRoomLease
   /** Names the document, and says when it is renamed. */
   readonly graph?: GraphIndexLease
-  /** Asked at each load. False hides everything that writes. */
+  /**
+   * Asked at each load, where false hides everything that writes, and again by the handler at the moment of each act:
+   * what was drawn when the document could be changed is refused once it cannot.
+   */
   canChange(): Promise<boolean>
   /** The document changed, here or elsewhere. Called for every change, before the engine may have stored it. */
   onLiveChange(listener: () => void): Disposer
@@ -129,7 +132,7 @@ interface PanelProperties {
   actionError: string
 }
 const PANEL_TAG = 'mn-doc-history-panel'
-type PanelElement = HTMLElement & PanelProperties & { showHeader: boolean }
+type PanelElement = HTMLElement & PanelProperties
 
 /** How long a document must be still before it is read again. */
 const QUIET_MS = 1_000
@@ -152,16 +155,19 @@ interface KeptView {
   readonly olderId: string
   readonly newerId: string
   readonly diffStyle: DocHistoryDiffStyle
+  /** The moment the leaf was opened at, when it was opened at one: the versions chosen belong to that opening. */
+  readonly before?: number
 }
 
 /** Kept state can come from an address someone typed. */
 function keptView(state: unknown): Partial<KeptView> {
   if (!state || typeof state !== 'object') return {}
-  const { olderId, newerId, diffStyle } = state as Record<string, unknown>
+  const { olderId, newerId, diffStyle, before } = state as Record<string, unknown>
   return {
     ...(typeof olderId === 'string' && olderId !== 'live' ? { olderId } : {}),
     ...(typeof newerId === 'string' && newerId ? { newerId } : {}),
     ...(diffStyle === 'split' || diffStyle === 'unified' ? { diffStyle } : {}),
+    ...(typeof before === 'number' ? { before } : {}),
   }
 }
 
@@ -173,7 +179,6 @@ function createDocHistoryView(
 ) {
   const panel = document.createElement(PANEL_TAG) as PanelElement
   panel.style.cssText = 'display:flex;width:100%;height:100%;min-height:0;'
-  panel.showHeader = false
   panel.setAttribute('aria-busy', 'true')
 
   let state: PanelProperties = {
@@ -281,10 +286,28 @@ function createDocHistoryView(
     host.viewStateChanged()
   }
 
+  /**
+   * May the document be changed now? Asked of whoever knows, at the moment of the act: the answer drawn at the last
+   * load can be an old one. A refusal takes away what writes, and says so.
+   */
+  async function mayChangeNow(): Promise<boolean> {
+    try {
+      const may = await canChange()
+      if (disposed) return false
+      if (!may) patch({ readOnly: true, actionError: t('This document may no longer be changed.') })
+      return may
+    } catch (error) {
+      // Not known is not a yes. What writes stays offered: the next act asks again.
+      if (!disposed) patch({ actionError: explain(error) })
+      return false
+    }
+  }
+
   async function act(work: () => Promise<unknown>): Promise<void> {
     if (disposed || state.readOnly || state.busy) return
     patch({ busy: true, actionError: '' })
     try {
+      if (!await mayChangeNow()) return
       await work()
       await load({ silently: true })
     } catch (error) {
@@ -314,7 +337,8 @@ function createDocHistoryView(
   ))
 
   async function remove(snapshotId: string): Promise<void> {
-    if (state.readOnly) return
+    // Asked before the question is put, so that nobody is asked about what will be refused, and again when it is done.
+    if (state.readOnly || !await mayChangeNow()) return
     const sure = await host.confirm({
       title: t('Delete Saved Version'),
       message: t('Delete the version from {version}? This cannot be undone.', { version: versionInWords(snapshotId) }),
@@ -328,7 +352,7 @@ function createDocHistoryView(
   const canRestore = (): boolean => !state.readOnly && !state.busy && state.status === 'ready' && state.olderId !== ''
 
   async function restore(): Promise<void> {
-    if (!canRestore()) return
+    if (!canRestore() || !await mayChangeNow()) return
     const snapshotId = state.olderId
     if (seenRevision === null) {
       patch({ busy: true, actionError: '' })
@@ -381,7 +405,6 @@ function createDocHistoryView(
     patch({ diffStyle: detailOf<DocHistoryDiffStyleDetail>(event).diffStyle })
     host.viewStateChanged()
   })
-  panel.addEventListener('mn-doc-history-refresh', () => void load())
   panel.addEventListener('mn-doc-history-save-current', () => void save())
   panel.addEventListener('mn-doc-history-bookmark', (event) => void bookmark(detailOf<DocHistorySnapshotDetail>(event).snapshotId))
   panel.addEventListener('mn-doc-history-delete', (event) => void remove(detailOf<DocHistorySnapshotDetail>(event).snapshotId))
@@ -412,11 +435,17 @@ function createDocHistoryView(
     canChange: () => !state.readOnly,
     refresh: () => load(),
     focus: () => panel.focus(),
-    kept: () => ({ olderId: state.olderId, newerId: state.newerId, diffStyle: state.diffStyle }),
+    kept: (): KeptView => ({
+      olderId: state.olderId,
+      newerId: state.newerId,
+      diffStyle: state.diffStyle,
+      ...(before === undefined ? {} : { before }),
+    }),
     hydrate(value: unknown, sameSubject: boolean): void {
-      const { olderId, newerId, diffStyle } = keptView(value)
+      const { olderId, newerId, diffStyle, before: keptBefore } = keptView(value)
       if (diffStyle) patch({ diffStyle })
-      if (!sameSubject) return
+      // Opened at another moment than the one these versions were chosen under, it stands where it was asked to.
+      if (!sameSubject || keptBefore !== before) return
       patch({ ...(olderId ? { olderId } : {}), ...(newerId ? { newerId } : {}) })
       // The first load is usually still under way, and takes these up when it ends.
       if (state.status === 'ready') void load({ silently: true })

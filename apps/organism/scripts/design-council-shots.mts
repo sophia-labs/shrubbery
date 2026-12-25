@@ -424,7 +424,7 @@ async function shots(): Promise<void> {
       await ctx.close()
     }
   })
-  // The version history overlay of the app as it is opened from a document: empty, then with two saved versions compared.
+  // Version history as the app docks it beside a document: empty, then with two saved versions compared.
   await group('12h', async () => {
     const p = await docPage()
     const openHistory = async (): Promise<void> => {
@@ -434,11 +434,11 @@ async function shots(): Promise<void> {
     const save = async (): Promise<void> => {
       await p.locator('mn-doc-history-panel button.ghost-button', { hasText: /save/i }).first().click(); await sleep(p, 4000)
     }
-    await openHistory(); await shot(p, '12h-history-overlay-first-open')
-    await save(); await p.locator('mn-doc-history-panel button[aria-label="Close history"]').click(); await sleep(p, 1000)
+    await openHistory(); await shot(p, '12h-history-docked-first-open')
+    await save(); await p.getByRole('button', { name: 'Close Version history' }).click(); await sleep(p, 1000)
     await caret(p); await p.keyboard.type(' A sentence added between two saved versions.'); await sleep(p, 6000)
-    await openHistory(); await save(); await shot(p, '12h-history-overlay-two-versions')
-    await p.setViewportSize({ width: 820, height: 900 }); await sleep(p, 1500); await shot(p, '12h-history-overlay-820')
+    await openHistory(); await save(); await shot(p, '12h-history-docked-two-versions')
+    await p.setViewportSize({ width: 820, height: 900 }); await sleep(p, 1500); await shot(p, '12h-history-one-pane-820')
   })
   await chatShots()
   // Last, because it stops the cell: the workspace with its gardend gone.

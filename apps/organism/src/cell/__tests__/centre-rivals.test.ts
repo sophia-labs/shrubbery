@@ -24,19 +24,18 @@ function callsIn(node: ts.Node): { name: string; first: string | null }[] {
 
 /** What each opener retires, in order, and what it leaves standing (LEAF-CONTRACT.md 4.2, corrected from the code). */
 const ROWS: Record<Arrival, { readonly retires: string; readonly leaves: readonly Retirement[] }> = {
-  board: { retires: 'contested parked workflow object tag zotero artifact-and-board drop-document', leaves: ['history'] },
-  workflow: { retires: 'contested parked workflow object tag zotero artifact-and-board drop-document', leaves: ['history'] },
+  board: { retires: 'contested parked workflow object tag zotero artifact-and-board drop-document', leaves: [] },
+  workflow: { retires: 'contested parked workflow object tag zotero artifact-and-board drop-document', leaves: [] },
   object: { retires: 'contested parked close-document tag zotero artifact', leaves: ['workflow', 'artifact-and-board'] },
-  tag: { retires: 'contested parked zotero artifact-and-board reset-document history', leaves: ['object', 'workflow'] },
-  zotero: { retires: 'contested parked object workflow tag artifact-and-board history reset-document', leaves: [] },
-  artifact: { retires: 'contested parked object workflow tag zotero history reset-document artifact-and-board', leaves: [] },
-  files: { retires: 'close-document object workflow tag zotero artifact-and-board history contested parked', leaves: [] },
+  tag: { retires: 'contested parked zotero artifact-and-board reset-document', leaves: ['object', 'workflow'] },
+  zotero: { retires: 'contested parked object workflow tag artifact-and-board reset-document', leaves: [] },
+  artifact: { retires: 'contested parked object workflow tag zotero reset-document artifact-and-board', leaves: [] },
+  files: { retires: 'close-document object workflow tag zotero artifact-and-board contested parked', leaves: [] },
   document: { retires: 'object', leaves: ['workflow'] },
-  'document-surface': { retires: 'contested parked tag zotero artifact-and-board', leaves: ['object', 'workflow', 'history'] },
-  'another-document': { retires: 'history', leaves: ['workflow'] },
-  contested: { retires: 'parked', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history'] },
-  parked: { retires: 'contested', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board', 'history'] },
-  home: { retires: 'files close-document object workflow tag zotero artifact-and-board history contested parked', leaves: [] },
+  'document-surface': { retires: 'contested parked tag zotero artifact-and-board', leaves: ['object', 'workflow'] },
+  contested: { retires: 'parked', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board'] },
+  parked: { retires: 'contested', leaves: ['close-document', 'object', 'workflow', 'tag', 'zotero', 'artifact-and-board'] },
+  home: { retires: 'files close-document object workflow tag zotero artifact-and-board contested parked', leaves: [] },
 }
 
 const OPENERS: Record<string, readonly Arrival[]> = {
@@ -48,7 +47,7 @@ const OPENERS: Record<string, readonly Arrival[]> = {
   openArtifactFromSidebar: ['artifact'],
   openFilesRoute: ['files'],
   openCellDocument: ['document'],
-  activateDocumentSurface: ['document-surface', 'another-document'],
+  activateDocumentSurface: ['document-surface'],
   openContestedRoute: ['contested'],
   openParkedWorkRoute: ['parked'],
 }
@@ -64,7 +63,7 @@ describe('who gives way when something takes the centre', () => {
 
   it('is carried out by the openers, which clear no rival by hand', () => {
     const byHand = ['closeOpenDocumentSurface', 'resetOpenDocument', 'closeWorkflowPlan', 'closeWhiteboard', 'leaveObjectPage',
-      'clearTagLensState', 'clearZoteroSourceState', 'clearArtifactSurfaceState', 'clearDocHistoryState', 'teardownEditorClaim']
+      'clearTagLensState', 'clearZoteroSourceState', 'clearArtifactSurfaceState', 'teardownEditorClaim']
     for (const [opener, arrivals] of Object.entries(OPENERS)) {
       const calls = callsIn(functionNamed(opener))
       expect(calls.filter(call => call.name === 'retireRivals').map(call => call.first), opener).toEqual(arrivals)

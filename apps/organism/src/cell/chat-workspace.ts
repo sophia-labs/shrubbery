@@ -6,7 +6,6 @@
  *    document first, which the model reads as "this document"; then its focused block as `doc#block`;
  *    then the other open documents; or an open artifact).
  *  - `workspaceRoleOf`: the person's role on the bound graph, from the gateway's graph list.
- *  - `snapshotBefore`: the History version to stand at when a change link says "before this turn".
  *  - `makeChatArtifactPreviewPort`: the chat's live HTML preview over the shell's own artifact read and
  *    workspace-room watch (the same `ArtifactLivePreview` the center pane uses).
  */
@@ -52,9 +51,6 @@ export function workspaceRoleOf(
   const role = graphs.find(graph => graph.graphId === graphId)?.role
   return role === 'owner' || role === 'editor' || role === 'viewer' ? role : null
 }
-
-/** Moved to `@shrubbery/runtime`, where the Version history leaf uses them too. This path stays for the shell. */
-export { historyStandpoint, snapshotBefore } from '@shrubbery/runtime/editor-services/document-history-service'
 
 export interface ChatArtifactPreviewSource {
   /** The graph the chat is bound to (the artifact's). */

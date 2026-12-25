@@ -1451,7 +1451,7 @@
       "domain": "history",
       "title": "Document snapshots: list, count, preview/diff, bookmark, copy, delete and restore",
       "oracle": {"paths": ["frontend/src/components/doc-history-panel.ts", "frontend/src/components/history", "frontend/src/services/time-travel-api.ts"], "signals": ["Version History", "snapshot diff", "restore snapshot"]},
-      "target": {"paths": ["packages/components/src/mn-doc-history-panel.ts", "packages/components/src/mn-snapshot-diff.ts", "packages/components/src/mn-timeline-rail.ts", "apps/organism/src/main.ts"], "surfaces": ["document history panel"], "support": "required"},
+      "target": {"paths": ["packages/components/src/mn-doc-history-panel.ts", "packages/components/src/mn-snapshot-diff.ts", "packages/components/src/mn-timeline-rail.ts", "packages/runtime/src/layout/faces/doc-history-face.ts", "apps/organism/src/main.ts"], "surfaces": ["document history panel"], "support": "required"},
       "contracts": ["REST:/v1/documents/{graph_id}/{doc_id}/snapshots*"],
       "tier": "T6-safety-gated",
       "modes": ["local-cell"],

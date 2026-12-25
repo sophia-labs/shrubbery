@@ -835,41 +835,8 @@ export interface DocHistorySnapshotDetail {
   readonly snapshotId: string
 }
 
-export interface DocHistoryRestoreDetail {
-  readonly snapshotId: string
-}
-
 export interface DocHistoryDiffStyleDetail {
   readonly diffStyle: DocHistoryDiffStyle
-}
-
-export interface DocHistoryOptions {
-  readonly title?: string | null
-  readonly subtitle?: string | null
-  readonly status: DocHistoryStatus
-  readonly error?: string | null
-  readonly snapshots?: readonly DocHistorySnapshot[]
-  readonly olderId?: DocHistoryCursorId | null
-  readonly newerId?: DocHistoryCursorId | null
-  readonly focusedSide?: DocHistoryFocusedSide | null
-  readonly olderText?: string | null
-  readonly newerText?: string | null
-  readonly diffStatus?: DocHistoryStatus | null
-  readonly diffError?: string | null
-  readonly diffStyle?: DocHistoryDiffStyle | null
-  /** The version before a change was asked for and none is kept. */
-  readonly beforeMissing?: boolean
-  readonly restoreDisabled?: boolean
-  /** Hides everything that writes. */
-  readonly readOnly?: boolean
-  readonly onCursorChange?: (detail: DocHistoryCursorDetail) => void
-  readonly onSaveCurrent?: () => void
-  readonly onBookmark?: (detail: DocHistorySnapshotDetail) => void
-  readonly onDelete?: (detail: DocHistorySnapshotDetail) => void
-  readonly onRestore?: (detail: DocHistoryRestoreDetail) => void
-  readonly onRefresh?: () => void
-  readonly onClose?: () => void
-  readonly onDiffStyleChange?: (detail: DocHistoryDiffStyleDetail) => void
 }
 
 export interface WorkspaceComment {
@@ -1547,8 +1514,6 @@ export interface RenderWorkspaceOptions {
   readonly editorCommentPaint?: ReadonlyMap<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }> | null
   /** Browser/local TTS state and intents, owned by the surrounding shell. */
   readonly tts?: WorkspaceTtsOptions | null
-  /** Optional shell-owned Garden document history overlay state. */
-  readonly docHistory?: DocHistoryOptions | null
   /**
    * Controlled Garden Wires-panel projection and capabilities. Reads, writes,
    * confirmation policy, and panel persistence remain owned by the shell.
@@ -2786,50 +2751,6 @@ function renderVtuber(control: VtuberControlChannel | null | undefined): Templat
     .scale=${control?.scale ?? 1}
     .appearance=${control?.appearance}
   ></mn-vtuber>`
-}
-
-function renderDocHistoryOverlay(docHistory: DocHistoryOptions | null | undefined): TemplateResult | typeof nothing {
-  if (!docHistory) return nothing
-  return html`
-    <div
-      class="doc-history-overlay-host"
-      data-doc-history-overlay
-      style="position:fixed;inset:0;z-index:var(--mn-z-modal, 1400);display:flex;background:rgba(20,18,16,0.55);"
-    >
-      <mn-doc-history-panel
-        .title=${docHistory.title ?? t('Version History')}
-        .subtitle=${docHistory.subtitle ?? ''}
-        .status=${docHistory.status}
-        .error=${docHistory.error ?? ''}
-        .snapshots=${docHistory.snapshots ?? []}
-        .olderId=${docHistory.olderId ?? ''}
-        .newerId=${docHistory.newerId ?? 'live'}
-        .focusedSide=${docHistory.focusedSide ?? 'older'}
-        .olderText=${docHistory.olderText ?? ''}
-        .newerText=${docHistory.newerText ?? ''}
-        .diffStatus=${docHistory.diffStatus ?? 'idle'}
-        .diffError=${docHistory.diffError ?? ''}
-        .diffStyle=${docHistory.diffStyle ?? 'split'}
-        .beforeMissing=${docHistory.beforeMissing ?? false}
-        .restoreDisabled=${docHistory.restoreDisabled ?? false}
-        .readOnly=${docHistory.readOnly ?? false}
-        .showClose=${true}
-        @mn-doc-history-cursor-change=${(event: Event) =>
-          docHistory.onCursorChange?.(customDetail<DocHistoryCursorDetail>(event))}
-        @mn-doc-history-save-current=${() => docHistory.onSaveCurrent?.()}
-        @mn-doc-history-bookmark=${(event: Event) =>
-          docHistory.onBookmark?.(customDetail<DocHistorySnapshotDetail>(event))}
-        @mn-doc-history-delete=${(event: Event) =>
-          docHistory.onDelete?.(customDetail<DocHistorySnapshotDetail>(event))}
-        @mn-doc-history-restore=${(event: Event) =>
-          docHistory.onRestore?.(customDetail<DocHistoryRestoreDetail>(event))}
-        @mn-doc-history-refresh=${() => docHistory.onRefresh?.()}
-        @mn-doc-history-close=${() => docHistory.onClose?.()}
-        @mn-doc-history-diff-style-change=${(event: Event) =>
-          docHistory.onDiffStyleChange?.(customDetail<DocHistoryDiffStyleDetail>(event))}
-      ></mn-doc-history-panel>
-    </div>
-  `
 }
 
 function renderCommentsPanel(comments: WorkspaceCommentsOptions | null | undefined): TemplateResult {
@@ -5539,7 +5460,6 @@ function renderWorkspaceSurfaceFrame(
         : nothing}
       ${pinnedLayer}
       ${renderDailyNotePopover(opts.dailyNotes)}
-      ${renderDocHistoryOverlay(opts.docHistory)}
       ${ttsPlayer}
     </div>
   `
@@ -5635,7 +5555,6 @@ export function renderWorkspaceTemplate(
     editorDocumentAccess,
     editorCommentPaint,
     tts = null,
-    docHistory,
     wirePanel,
     wirePanelContexts,
     wirePanelLocalContext,
@@ -5813,7 +5732,6 @@ export function renderWorkspaceTemplate(
       })
     : nothing
   const dailyNotePopover = renderDailyNotePopover(dailyNotes)
-  const docHistoryOverlay = renderDocHistoryOverlay(docHistory)
   const ttsPlayer = tts
     ? html`<mn-tts-player
         .status=${tts.status}
@@ -5875,7 +5793,6 @@ export function renderWorkspaceTemplate(
         : nothing}
       ${pinnedLayer}
       ${dailyNotePopover}
-      ${docHistoryOverlay}
       ${ttsPlayer}
     </div>
   `

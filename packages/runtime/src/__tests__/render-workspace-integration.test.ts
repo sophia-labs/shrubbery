@@ -37,10 +37,6 @@ import type {
   ArtifactHistoryRevisionDetail,
   ArtifactViewIntentDetail,
   ArtifactViewOpenDocumentDetail,
-  DocHistoryCursorDetail,
-  DocHistoryDiffStyleDetail,
-  DocHistoryRestoreDetail,
-  DocHistorySnapshotDetail,
   GraphPanelNodeOpenDetail,
   GraphPanelRefreshDetail,
   SidebarActionDetail,
@@ -1526,109 +1522,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
           target: 'artifact',
         },
       ])
-    })
-
-    it('renders the controlled document-history overlay and forwards history intents', () => {
-      const cursors: DocHistoryCursorDetail[] = []
-      const bookmarks: DocHistorySnapshotDetail[] = []
-      const deletes: DocHistorySnapshotDetail[] = []
-      const restores: DocHistoryRestoreDetail[] = []
-      const styles: DocHistoryDiffStyleDetail[] = []
-      let saves = 0
-      let refreshes = 0
-      let closes = 0
-
-      const c = renderWorkspace(config, {
-        docHistory: {
-          title: 'Version History',
-          subtitle: '2 captured snapshots for doc-a',
-          status: 'ready',
-          snapshots: [
-            {
-              id: 'snap-a',
-              graphId: 'graph-a',
-              documentId: 'doc-a',
-              createdAt: '2026-06-23T10:00:00Z',
-              label: 'Before edit',
-              tier: '20min',
-              isManual: true,
-            },
-          ],
-          olderId: 'snap-a',
-          newerId: 'live',
-          focusedSide: 'older',
-          olderText: 'before',
-          newerText: 'after',
-          diffStatus: 'ready',
-          diffStyle: 'split',
-          onCursorChange: (detail) => cursors.push(detail),
-          onSaveCurrent: () => saves++,
-          onBookmark: (detail) => bookmarks.push(detail),
-          onDelete: (detail) => deletes.push(detail),
-          onRestore: (detail) => restores.push(detail),
-          onRefresh: () => refreshes++,
-          onClose: () => closes++,
-          onDiffStyleChange: (detail) => styles.push(detail),
-        },
-      })
-
-      const host = c.querySelector('[data-doc-history-overlay]')
-      expect(host).not.toBeNull()
-      const history = host!.querySelector('mn-doc-history-panel') as HTMLElement & {
-        title?: string
-        subtitle?: string
-        status?: string
-        olderId?: string
-        newerId?: string
-        olderText?: string
-        newerText?: string
-      }
-      expect(history).not.toBeNull()
-      expect(history.title).toBe('Version History')
-      expect(history.subtitle).toBe('2 captured snapshots for doc-a')
-      expect(history.status).toBe('ready')
-      expect(history.olderId).toBe('snap-a')
-      expect(history.newerId).toBe('live')
-      expect(history.olderText).toBe('before')
-      expect(history.newerText).toBe('after')
-
-      history.dispatchEvent(new CustomEvent<DocHistoryCursorDetail>('mn-doc-history-cursor-change', {
-        bubbles: true,
-        composed: true,
-        detail: { olderId: 'snap-a', newerId: 'live', focusedSide: 'newer' },
-      }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-save-current', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent<DocHistorySnapshotDetail>('mn-doc-history-bookmark', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent<DocHistorySnapshotDetail>('mn-doc-history-delete', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent<DocHistoryRestoreDetail>('mn-doc-history-restore', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-refresh', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-close', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent<DocHistoryDiffStyleDetail>('mn-doc-history-diff-style-change', {
-        bubbles: true,
-        composed: true,
-        detail: { diffStyle: 'unified' },
-      }))
-
-      expect(cursors).toEqual([{ olderId: 'snap-a', newerId: 'live', focusedSide: 'newer' }])
-      expect(saves).toBe(1)
-      expect(bookmarks).toEqual([{ snapshotId: 'snap-a' }])
-      expect(deletes).toEqual([{ snapshotId: 'snap-a' }])
-      expect(restores).toEqual([{ snapshotId: 'snap-a' }])
-      expect(refreshes).toBe(1)
-      expect(closes).toBe(1)
-      expect(styles).toEqual([{ diffStyle: 'unified' }])
     })
 
     it('chrome options reflect controlled shell state into the top and bottom bars', () => {
