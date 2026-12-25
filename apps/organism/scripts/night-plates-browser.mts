@@ -83,6 +83,9 @@ try {
     const night = scheme === 'dark'
     const enter = await open(scheme, '/enter/index.html')
     await check(enter.page, enter.fetched, '.threshold', 'gate', 462, night, `signin-${scheme}`)
+    const [plate, form] = [await enter.page.locator('.threshold').boundingBox(), await enter.page.locator('#host').boundingBox()]
+    assert(plate && form && plate.x + plate.width <= form.x && plate.y < form.y + form.height && form.y < plate.y + plate.height,
+      `signin-${scheme}: the plate stands left of the form, in one row`)
     await enter.page.context().close()
 
     const explorer = await open(scheme, '/try/index.html')
