@@ -12,6 +12,7 @@ import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { containTab, deepestActiveElement } from './modal-focus.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnExportAction =
   | 'close'
@@ -93,9 +94,9 @@ export class MnExportDialog extends SkinAware(LitElement) {
       height: 80vh;
       max-height: 700px;
       flex-direction: column;
-      border-radius: var(--mn-radius-xl, 12px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-xl, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-xl, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2))));
       opacity: 0;
       transform: scale(0.95) translateY(20px);
       transition:
@@ -126,7 +127,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -169,8 +170,8 @@ export class MnExportDialog extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .theme-options {
@@ -185,14 +186,14 @@ export class MnExportDialog extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       padding: 2px;
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       cursor: pointer;
       transition: transform var(--mn-transition-fast, 120ms ease);
     }
 
     .theme-option:hover .theme-preview {
-      box-shadow: var(--mn-shadow-raised, 0 2px 8px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-raised, 0 2px 8px rgba(15, 23, 42, 0.12)));
       transform: translateY(-1px);
     }
 
@@ -211,7 +212,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       overflow: hidden;
       padding-top: 10px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       box-shadow: 0 0 0 1.5px var(--mn-color-border-default, #d1d5db);
       transition:
         box-shadow var(--mn-transition-fast, 120ms ease),
@@ -318,7 +319,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px) var(--mn-space-4, 16px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -396,6 +397,11 @@ export class MnExportDialog extends SkinAware(LitElement) {
         flex: 1 1 auto;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .dialog { border: 1px solid var(--mn-color-border-default); box-sizing: border-box; }
+    ${inkFocus('button')}
+    ${inkText('.action-button:not(.primary)')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false

@@ -28,6 +28,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { live } from 'lit/directives/live.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField, inkFocus, inkText } from './ink-rules.js'
 
 export type MnAccessRole = 'viewer' | 'editor' | 'owner'
 export type MnAccessCurrentRole = MnAccessRole | 'unknown'
@@ -211,7 +212,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-top-bar-text-muted, #6b7280);
       cursor: pointer;
@@ -235,10 +236,10 @@ export class MnAccessManager extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-4, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-lg, 0 12px 28px rgb(0 0 0 / 0.16));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 12px 28px rgb(0 0 0 / 0.16)));
     }
 
     .header {
@@ -275,7 +276,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -327,7 +328,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
     .capability-note,
     .validation {
       padding: var(--mn-space-2, 6px) var(--mn-space-3, 8px);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.4;
     }
@@ -361,7 +362,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       min-height: 28px;
       padding: 0 var(--mn-space-3, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       cursor: pointer;
@@ -373,7 +374,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       margin: 0 0 var(--mn-space-3, 8px);
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 7px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 7px));
       list-style: none;
     }
 
@@ -431,7 +432,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
     .role-select {
       min-height: 26px;
       box-sizing: border-box;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
       text-transform: capitalize;
@@ -486,7 +487,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-3, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       outline: none;
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
@@ -514,7 +515,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       grid-column: 1 / -1;
       min-height: 32px;
       border: 1px solid var(--mn-color-border-accent, #356b50);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-action-primary, #356b50);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -566,7 +567,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       min-height: 32px;
       padding: 0 var(--mn-space-3, 8px);
       border: 1px solid var(--mn-color-border-accent, #356b50);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-action-primary, #356b50);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -587,7 +588,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-2, 6px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-subtle, #f8fafc);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -599,7 +600,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 0 var(--mn-space-2, 6px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       cursor: pointer;
@@ -653,7 +654,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       min-height: 32px;
       padding: 0 var(--mn-space-3, 8px);
       border: 1px solid var(--mn-color-border-accent, #356b50);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-action-primary, #356b50);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -668,7 +669,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 6px);
       margin-block-start: var(--mn-space-2, 6px);
       padding: var(--mn-space-2, 6px) var(--mn-space-3, 8px);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-subtle, #f8fafc);
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.4;
@@ -707,7 +708,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-2, 6px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-subtle, #f8fafc);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -740,7 +741,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
       min-height: 28px;
       padding: 0 var(--mn-space-3, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 5px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-danger, #b42318);
       cursor: pointer;
@@ -761,7 +762,7 @@ export class MnAccessManager extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) .panel,
     :host([data-skin='emporium']) .member-list {
-      border-radius: var(--mn-radius-surface, 0);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 0));
     }
 
     :host([embedded]) {
@@ -800,6 +801,16 @@ export class MnAccessManager extends SkinAware(LitElement) {
         grid-template-columns: 1fr;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.retry, .copy, .dismiss, .leave')}
+    ${inkField('.field input, .field select, .role-select, .created-link input, .public-link input')}
+    :host([data-skin='emporium']) .field input:focus, :host([data-skin='emporium']) .field select:focus { box-shadow: var(--mn-focus-ring); }
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .member-list { border-color: transparent; }
+    }
+    :host([data-skin='emporium']) .error, :host([data-skin='emporium']) .validation, :host([data-skin='emporium']) .notice { border-left: 2px solid currentColor; border-radius: 0; background: transparent; }
   `
 
   @property({ attribute: false }) model: MnAccessManagerModel | null = null

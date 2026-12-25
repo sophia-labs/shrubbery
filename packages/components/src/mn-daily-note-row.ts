@@ -45,7 +45,7 @@ export class MnDailyNoteRow extends SkinAware(LitElement) {
       min-width: 0;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border-left: 2px solid transparent;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       cursor: pointer;
       outline: none;
       transition:
@@ -163,7 +163,7 @@ export class MnDailyNoteRow extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0 4px;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;

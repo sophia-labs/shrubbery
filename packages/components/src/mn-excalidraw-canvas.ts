@@ -21,6 +21,7 @@ import type {
   MnNodeLinkKind,
   MnNodeLinkPickDetail,
 } from './mn-node-link-picker.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnExcalidrawCanvasStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnSceneSaveStatus = 'idle' | 'saving' | 'saved' | 'error'
@@ -209,7 +210,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       gap: 5px;
       padding: 0 7px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-xs, 12px);
@@ -261,7 +262,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       gap: 6px;
       padding: 0 9px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -341,16 +342,16 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       max-height: 100%;
       object-fit: contain;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-md, 0 10px 28px rgba(15, 23, 42, 0.14));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-md, 0 10px 28px rgba(15, 23, 42, 0.14)));
     }
 
     .placeholder {
       width: min(380px, 92%);
       padding: var(--mn-space-5, 20px);
       border: 1px dashed var(--mn-color-border-default, #cbd5e1);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: color-mix(in srgb, var(--mn-color-surface-base, #fff) 88%, transparent);
       color: var(--mn-color-text-secondary, #475569);
       text-align: center;
@@ -364,7 +365,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       margin-bottom: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-text-accent, #1d4ed8);
     }
@@ -415,7 +416,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       min-width: 0;
       padding: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       box-sizing: border-box;
     }
@@ -477,7 +478,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       margin-top: var(--mn-space-2, 8px);
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       box-sizing: border-box;
@@ -496,7 +497,7 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
       align-items: flex-start;
       padding: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-xs, 12px);
@@ -546,6 +547,14 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
         border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.action')}
+    :host([data-skin='emporium']) .stage { background: var(--mn-color-surface-base); }
+    :host([data-skin='emporium']) .status { background: transparent; }
+    :host([data-skin='emporium']) .status:is(.loading, .running, .saving) { border-color: var(--mn-color-border-default); color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .status:is(.ready, .saved, .success) { color: var(--mn-color-text-success); }
   `
 
   @property({ type: String }) graphId = ''

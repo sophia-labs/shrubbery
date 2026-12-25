@@ -8,11 +8,13 @@ import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { icon, iconStyles } from './icons.js'
+import { SkinAware } from './skin-aware.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnErrorBoundaryVariant = 'error' | 'warning' | 'not-found' | 'network'
 
 @customElement('mn-error-boundary')
-export class MnErrorBoundary extends LitElement {
+export class MnErrorBoundary extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
@@ -43,7 +45,7 @@ export class MnErrorBoundary extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: var(--mn-radius-full);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full));
       margin-bottom: var(--mn-space-5);
     }
 
@@ -96,7 +98,7 @@ export class MnErrorBoundary extends LitElement {
       color: var(--mn-color-text-tertiary);
       background: transparent;
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-md);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md));
       cursor: pointer;
       transition: all var(--mn-transition-fast);
       display: flex;
@@ -115,7 +117,7 @@ export class MnErrorBoundary extends LitElement {
       padding: var(--mn-space-4);
       background: var(--mn-color-surface-sunken);
       border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-lg);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg));
       text-align: left;
       overflow: auto;
       max-height: 300px;
@@ -145,7 +147,7 @@ export class MnErrorBoundary extends LitElement {
       font-size: var(--mn-text-sm);
       font-weight: var(--mn-font-weight-medium);
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-md);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md));
       cursor: pointer;
       transition: all var(--mn-transition-fast);
     }
@@ -162,7 +164,7 @@ export class MnErrorBoundary extends LitElement {
 
     .primary-action:hover {
       background: var(--mn-color-accent-hover);
-      box-shadow: var(--mn-shadow-primary);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-primary));
     }
 
     .secondary-action {
@@ -200,6 +202,12 @@ export class MnErrorBoundary extends LitElement {
         width: 100%;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText('.details-toggle, .secondary-action')}
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .icon-container { background: transparent; }
+    :host([data-skin='emporium']) .details-content { border-width: 1px 0 0; }
   `
 
   @property({ type: String, reflect: true })

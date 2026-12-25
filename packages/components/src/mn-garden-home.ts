@@ -16,6 +16,7 @@ import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
 import { readerPlate } from './reader-plates.js'
 import { workspaceDisambiguatedTitle, workspaceDisplayPath, workspaceKey } from './mn-workspace-selector-model.js'
+import { inkText } from './ink-rules.js'
 import type {
   MnWorkspaceRole,
   MnWorkspaceSummary,
@@ -164,7 +165,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 0.5rem);
       padding: 4px 6px;
       border: 0;
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: transparent;
       color: var(--mn-color-text-secondary, #526159);
       cursor: pointer;
@@ -314,7 +315,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       min-height: 76px;
       padding: var(--mn-space-4, 1rem);
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffef9);
       color: inherit;
       cursor: pointer;
@@ -353,7 +354,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 0.75rem) var(--mn-space-4, 1rem);
       padding: var(--mn-space-4, 1rem);
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffef9);
     }
 
@@ -412,7 +413,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
     .access {
       min-height: 32px;
       border: 1px solid var(--mn-color-border-default, #ccd6cf);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #526159);
       cursor: pointer;
@@ -434,15 +435,15 @@ export class MnGardenHome extends SkinAware(LitElement) {
       text-decoration: none;
       background: color-mix(in srgb, currentColor 4%, transparent);
       border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
     }
     .explore:hover { color: var(--mn-color-text-link-hover, currentColor); background: color-mix(in srgb, currentColor 9%, transparent); }
     .explore:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .side-card.reader {
       min-width: 0;
-      box-shadow: inset 0 1px 0 #fff4, 0 8px 24px #18344008;
-      background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 9%, transparent), transparent 75%),
+      box-shadow: var(--mn-flat-region-shadow, inset 0 1px 0 #fff4, 0 8px 24px #18344008);
+      background: var(--mn-flat-region-image, radial-gradient(ellipse at top left, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 9%, transparent), transparent 75%)),
         color-mix(in srgb, var(--mn-color-surface-raised, #fffef9) 88%, transparent);
     }
     .reader .explore { min-height: 40px; }
@@ -497,7 +498,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       min-height: 32px;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-default, #ccd6cf);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #526159);
       cursor: pointer;
@@ -510,7 +511,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       grid-column: 1 / -1;
       margin: 0;
       padding: var(--mn-space-2, 0.5rem) var(--mn-space-3, 0.75rem);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-warning-surface, #fff8e7);
       color: var(--mn-color-warning-strong, #8a5a10);
       font-size: var(--mn-text-xs, 0.75rem);
@@ -519,7 +520,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
     .side-card {
       padding: var(--mn-space-4, 1rem);
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffef9);
     }
 
@@ -532,7 +533,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       margin-top: var(--mn-space-4, 1rem);
       padding: 0 var(--mn-space-3, 0.75rem);
       border: 1px solid var(--mn-color-border-default, #ccd6cf);
-      border-radius: var(--mn-radius-control, 7px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 7px));
       background: var(--mn-color-surface-hover, #eef2ed);
       color: var(--mn-color-text-primary, #18211b);
       cursor: pointer;
@@ -554,7 +555,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
       place-items: center;
       padding: var(--mn-space-8, 2rem);
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffef9);
       color: var(--mn-color-text-muted, #66736a);
       text-align: center;
@@ -597,6 +598,23 @@ export class MnGardenHome extends SkinAware(LitElement) {
       .recent-card { transition: none; }
       .recent-card:hover:not(:disabled) { transform: none; }
     }
+
+    /* Sophia: rules, not boxes. Each heading's rule opens its section, and a hairline parts the rows under it. */
+    ${inkText('.access, .explore, .retry-create, .discard-create, .create-toggle')}
+    :host([data-skin='emporium']) :is(.recent-list, .graph-list) { gap: 0; }
+    :host([data-skin='emporium']) :is(.recent-list, .graph-list) > li { border-bottom: 1px solid var(--mn-color-border-subtle); }
+    :host([data-skin='emporium']) :is(.recent-card, .graph-card, .side-card, .state) { border: 0; padding-inline: 0; }
+    :host([data-skin='emporium']) :is(.recent-list, .graph-list, .side-card) { margin-top: calc(-1 * var(--mn-space-3, 0.75rem)); }
+    :host([data-skin='emporium']) .recent-card { min-height: 60px; padding-block: var(--mn-space-3, 0.75rem); }
+    :host([data-skin='emporium']) .recent-card:hover:not(:disabled) { transform: none; background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) .recent-glyph { width: 24px; background: transparent; }
+    :host([data-skin='emporium']) .explore:not(:hover) { background: transparent; }
+    :host([data-skin='emporium']) .create-toggle { background: transparent; }
+    :host([data-skin='emporium']) .create-toggle:hover:not(:disabled) { background: var(--mn-color-surface-hover); }
+    /* The page's one action. */
+    :host([data-skin='emporium']) .create-graph { border-color: var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .create-graph:hover:not(:disabled) { background: var(--mn-color-accent-hover); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .disabled-reason { border-left: 2px solid currentColor; border-radius: 0; background: transparent; }
   `
 
   @property({ attribute: false }) account: MnGardenHomeAccount | null = null
@@ -863,7 +881,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
         <div class="side-card">
           <p>${t('A new graph starts empty. Keep the notes, sources and connections for one project together.')}</p>
           <button
-            class="create-toggle"
+            class="create-toggle create-graph"
             type="button"
             ?disabled=${busy}
             aria-busy=${creating ? 'true' : 'false'}

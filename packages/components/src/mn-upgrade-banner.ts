@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus } from './ink-rules.js'
 
 export interface MnUpgradeBannerDetail {
   readonly source: 'upgrade-banner'
@@ -35,7 +36,7 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       margin: var(--mn-space-2, 8px) var(--mn-space-4, 16px) 0;
       padding: var(--mn-space-3, 12px) var(--mn-space-4, 16px);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-warning-surface, #fffbeb);
       color: var(--mn-color-warning-strong, #92400e);
       font-size: var(--mn-type-ui-size, var(--mn-text-sm, 13px));
@@ -89,7 +90,7 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-1-5, 6px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-warning, #d97706);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -112,7 +113,7 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       background: transparent;
       color: var(--mn-color-text-warning, #b45309);
       cursor: pointer;
@@ -152,6 +153,13 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
       min-width: 44px;
       min-height: 44px;
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .banner { border-left: 2px solid currentColor; }
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .upgrade-btn { background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .upgrade-btn:hover { background: var(--mn-color-accent-hover); }
+    :host([data-skin='emporium']) .dismiss-btn { opacity: 1; }
   `
 
   @property({ type: Boolean, reflect: true }) visible = false

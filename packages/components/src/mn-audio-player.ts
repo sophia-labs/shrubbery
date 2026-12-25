@@ -66,6 +66,7 @@ import {
   type MnEnergyTrace,
   type MnWaveformPeaks,
 } from './audio-visuals.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
 export interface MnAudioTrack {
   /** Identity (the graph IRI). */
@@ -252,8 +253,8 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         min-width: 0;
         background: var(--mn-color-surface-raised, var(--mn-color-surface-base, #fff));
         border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-        border-radius: var(--mn-radius-surface, 10px);
-        box-shadow: var(--mn-shadow-card, 0 1px 3px rgb(0 0 0 / 0.05));
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
+        box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, 0 1px 3px rgb(0 0 0 / 0.05)));
       }
       .deck {
         padding: var(--mn-space-4, 16px);
@@ -270,8 +271,8 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
       }
       .eyebrow {
         font-size: 0.6875rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
+        letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+        text-transform: var(--mn-flat-label-case, uppercase);
         color: var(--mn-color-text-secondary, #4b5563);
         font-family: var(--mn-font-sans, system-ui, sans-serif);
         display: flex;
@@ -314,7 +315,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         text-align: right;
         cursor: pointer;
         padding: 2px 4px;
-        border-radius: var(--mn-radius-control, 6px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       }
       .clock .elapsed {
         display: block;
@@ -340,14 +341,14 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
       .tag {
         font-size: 0.75rem;
         padding: 1px 8px;
-        border-radius: var(--mn-radius-full, 999px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
         background: var(--mn-color-surface-sunken, #f3f4f6);
         color: var(--mn-color-text-secondary, #4b5563);
       }
       .error {
         margin: 0;
         padding: 8px 10px;
-        border-radius: var(--mn-radius-control, 6px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
         background: var(--mn-color-danger-surface, #fef2f2);
         color: var(--mn-color-text-danger, #b91c1c);
         font-size: 0.8125rem;
@@ -358,7 +359,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
       .screen {
         position: relative;
         height: var(--mn-audio-screen-height);
-        border-radius: var(--mn-radius-md, 8px);
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
         background: var(--mn-color-surface-sunken, #f3f4f6);
         border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
         overflow: hidden;
@@ -372,7 +373,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         display: inline-flex;
         padding: 2px;
         gap: 2px;
-        border-radius: var(--mn-radius-full, 999px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
         background: color-mix(in srgb, var(--mn-color-surface-base, #fff) 82%, transparent);
         border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       }
@@ -382,9 +383,9 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         color: var(--mn-color-text-secondary, #4b5563);
         font: inherit;
         font-size: 0.6875rem;
-        letter-spacing: 0.04em;
+        letter-spacing: var(--mn-flat-label-tracking, 0.04em);
         padding: 2px 8px;
-        border-radius: var(--mn-radius-full, 999px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
         cursor: pointer;
       }
       .modes button[aria-pressed='true'] {
@@ -570,7 +571,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
       .scrub {
         position: relative;
         height: 48px;
-        border-radius: var(--mn-radius-sm, 4px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
         cursor: pointer;
         touch-action: none;
         outline: none;
@@ -635,7 +636,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         font-family: var(--mn-font-mono, ui-monospace, monospace);
         font-size: 0.6875rem;
         padding: 1px 4px;
-        border-radius: 3px;
+        border-radius: var(--mn-flat-control-radius, 3px);
         background: var(--mn-color-surface-overlay, var(--mn-color-surface-base, #fff));
         border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
         pointer-events: none;
@@ -751,7 +752,7 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
         gap: 2px 10px;
         align-items: center;
         padding: 8px 10px;
-        border-radius: var(--mn-radius-control, 6px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
         cursor: pointer;
       }
       .row:hover {
@@ -915,6 +916,11 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
           padding: 8px 6px;
         }
       }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.scrub, .btn')}
+    ${inkChosen(".row[aria-selected='true']")}
+    :host([data-skin='emporium']) .deck, :host([data-skin='emporium']) .list-card { border-width: 1px 0 0; }
     `,
   ]
 

@@ -12,6 +12,7 @@ import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus } from './ink-rules.js'
 
 export type MnResearchWorkspaceMode = 'source' | 'workflow'
 
@@ -112,7 +113,7 @@ export class MnResearchWorkspace extends SkinAware(LitElement) {
       display: inline-flex;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -279,8 +280,12 @@ export class MnResearchWorkspace extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .mode-switcher {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.mode-button', -2)}
+    :host([data-skin='emporium']) .mode-button.active { box-shadow: inset 0 -2px 0 var(--mn-color-text-primary); }
   `
 
   @property({ type: String }) title = 'Sophia Research Service'

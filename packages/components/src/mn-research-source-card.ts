@@ -15,6 +15,7 @@ import { icon, iconStyles } from './icons.js'
 import './mn-chip.js'
 import './mn-research-source-chip.js'
 import type { MnResearchSourceKind, MnResearchSourceStatus } from './mn-research-source-chip.js'
+import { inkFocus, inkRows } from './ink-rules.js'
 
 export interface MnResearchSource {
   readonly id: string
@@ -72,9 +73,9 @@ export class MnResearchSourceCard extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-4, 16px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, var(--mn-radius-lg, 8px)));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     article.selected {
@@ -165,7 +166,7 @@ export class MnResearchSourceCard extends SkinAware(LitElement) {
       height: var(--mn-control-height, 28px);
       padding: 0;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -199,8 +200,15 @@ export class MnResearchSourceCard extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) article {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 4px));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkRows('article')}
+    :host([data-skin='emporium']) article { border-bottom-color: var(--mn-color-border-subtle); }
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) button.primary { border-color: var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) button.primary:hover:not(:disabled) { background: var(--mn-color-accent-hover); color: var(--mn-color-text-on-accent); }
   `
 
   @property({ attribute: false }) source: MnResearchSource | null = null

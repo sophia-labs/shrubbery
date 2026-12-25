@@ -122,7 +122,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     }
     .block {
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       overflow: hidden;
     }
@@ -147,8 +147,8 @@ export class MnCodeBlock extends SkinAware(LitElement) {
       flex: 0 0 auto;
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: var(--mn-text-2xs, 10px);
-      letter-spacing: var(--mn-tracking-label, 0.06em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-color-text-quiet, #6b7280);
     }
     .copy {
@@ -159,7 +159,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
       height: 28px;
       padding: 0 10px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       font: inherit;
@@ -224,7 +224,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .block {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 4px));
     }
     :host(${BEVELLED}) .block {
       border: 0;

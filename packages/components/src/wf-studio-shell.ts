@@ -26,6 +26,7 @@ import type {
   WfRunProvenance,
   WfTelemetryRun,
 } from './wf-choreograph-view.js'
+import { inkField, inkFocus, inkText } from './ink-rules.js'
 
 export type WfStudioScreen = 'home' | 'runs' | 'run' | 'launch' | 'anatomy' | 'gates' | 'compare' | string
 
@@ -202,7 +203,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       color: var(--mn-color-accent, #2563eb);
       background: var(--mn-color-surface-raised, #fff);
       box-sizing: border-box;
@@ -247,7 +248,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       gap: 5px;
       padding: 0 9px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -287,7 +288,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       padding: var(--mn-space-5, 20px);
       box-sizing: border-box;
       background:
-        linear-gradient(180deg, rgba(37, 99, 235, 0.04), transparent 180px),
+        var(--mn-flat-region-image, linear-gradient(180deg, rgba(37, 99, 235, 0.04), transparent 180px)),
         var(--mn-color-surface-sunken, #f8fafc);
     }
 
@@ -346,7 +347,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       margin: 0 auto var(--mn-space-4, 16px);
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -412,7 +413,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
     button {
       box-sizing: border-box;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -498,7 +499,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       grid-column: 1 / -1;
       padding: 9px 11px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       color: var(--mn-color-text-secondary, #374151);
       background: var(--mn-color-panel-bg, #f8fafc);
       font-size: var(--mn-text-xs, 12px);
@@ -538,7 +539,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
     .phase-card {
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -593,7 +594,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       background: var(--mn-color-surface-base, #fff);
       font-size: 10px;
       font-weight: 800;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     tbody tr:last-child td {
@@ -610,7 +611,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
       align-items: center;
       padding: 0 7px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #374151);
       background: var(--mn-color-panel-bg, #f8fafc);
       font-size: 10px;
@@ -639,7 +640,7 @@ export class WfStudioShell extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) .brand,
     :host([data-skin='emporium']) .nav-button {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
 
     @container (max-width: 720px) {
@@ -671,6 +672,18 @@ export class WfStudioShell extends SkinAware(LitElement) {
         padding: var(--mn-space-3, 12px);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText("button:not(.primary, [data-active='true'])")}
+    ${inkField('select, input, textarea')}
+    :host([data-skin='emporium']) .primary { color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .primary:hover:not(:disabled) { background: var(--mn-color-accent-hover); filter: none; }
+    :host([data-skin='emporium']) .nav-button[data-active='true'] { border-color: transparent; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .panel, :host([data-skin='emporium']) .phase-card { border-width: 1px 0 0; }
+    :host([data-skin='emporium']) .validation, :host([data-skin='emporium']) .notice { border-width: 0 0 0 2px; background: transparent; }
+    :host([data-skin='emporium']) .workflow-copy { border-left-width: 2px; background: transparent; }
+    :host([data-skin='emporium']) .brand { border-color: transparent; }
   `
 
   @property({ type: String }) screen: WfStudioScreen = 'home'

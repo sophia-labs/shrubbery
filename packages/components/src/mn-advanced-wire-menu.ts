@@ -17,6 +17,7 @@ import {
 } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkRows, inkText } from './ink-rules.js'
 
 export type MnWireDirection = 'forward' | 'reverse' | 'bidirectional'
 
@@ -91,9 +92,9 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       max-height: min(720px, calc(100dvh - var(--mn-space-8, 32px)));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, rgba(15, 23, 42, 0.16));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.24));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.24)));
     }
 
     .header {
@@ -128,7 +129,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       height: 28px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -154,7 +155,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-raised, #f6f8fa);
     }
 
@@ -179,9 +180,9 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-type-ui-xs-size, 11px);
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .group-description {
@@ -205,7 +206,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       padding: var(--mn-space-2, 8px) var(--mn-space-2, 8px);
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -253,7 +254,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
       min-height: 32px;
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -292,7 +293,7 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) 0 0;
       }
 
       .footer {
@@ -300,6 +301,11 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
         flex-direction: column;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.predicate:not(.selected), .direction:not(.selected), .action.cancel')}
+    ${inkRows('.group')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false

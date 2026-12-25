@@ -18,6 +18,8 @@ import {
   slugify,
   validateModeDraft,
 } from './choreo-modes-model.js'
+import { SkinAware } from './skin-aware.js'
+import { inkChosen, inkField, inkFocus, inkRows, inkText } from './ink-rules.js'
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type ChoreoScreen = 'overview' | 'agents' | 'modes' | 'runs'
@@ -68,7 +70,7 @@ function errorText(error: unknown): string {
 }
 
 @customElement('choreo-modes-surface')
-export class ChoreoModesSurface extends LitElement {
+export class ChoreoModesSurface extends SkinAware(LitElement) {
   /** The active graph's modes port; setting a new port reloads. */
   @property({ attribute: false }) port: ChoreoModesPort | null = null
   /** Optional workflow run history, separate from graph mode configuration. */
@@ -975,16 +977,16 @@ export class ChoreoModesSurface extends LitElement {
     .studio-nav { display: grid; gap: 5px; }
     .studio-nav-item {
       display: flex; min-height: 43px; align-items: center; gap: 11px; width: 100%;
-      padding: 0 12px; border: 1px solid transparent; border-radius: 11px;
+      padding: 0 12px; border: 1px solid transparent; border-radius: var(--mn-flat-control-radius, 11px);
       background: transparent; color: var(--mn-color-text-secondary, #58665c);
       text-align: left; cursor: pointer; font: 600 13px/1 var(--mn-font-chrome, system-ui, sans-serif);
     }
     .studio-nav-item > span:first-child { width: 19px; flex: 0 0 auto; color: var(--mn-color-text-accent, #376d57); font-size: 17px; text-align: center; }
     .studio-nav-item:hover { background: var(--mn-color-surface-hover, #edf6ef); }
-    .studio-nav-item[aria-current='page'] { border-color: var(--mn-garden-card-edge, #c2d7c8); background: var(--mn-color-surface-raised, #fff); color: var(--mn-color-text-primary, #18211b); box-shadow: var(--mn-garden-card-shadow, none); }
+    .studio-nav-item[aria-current='page'] { border-color: var(--mn-garden-card-edge, #c2d7c8); background: var(--mn-color-surface-raised, #fff); color: var(--mn-color-text-primary, #18211b); box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-card-shadow, none)); }
     .studio-nav-item:focus-visible, .agent-card:focus-visible, .text-button:focus-visible { outline: 2px solid var(--mn-focus-ring-color, #376d57); outline-offset: 2px; }
     .nav-count { margin-left: auto; color: var(--mn-color-text-muted, #66736a); font: 600 11px/1 var(--mn-font-utility, system-ui, sans-serif); }
-    .studio-sidebar-footer { display: grid; gap: 5px; margin-top: auto; padding: 12px 12px 0; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); color: var(--mn-color-text-muted, #66736a); font: 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); text-transform: uppercase; letter-spacing: 0.1em; }
+    .studio-sidebar-footer { display: grid; gap: 5px; margin-top: auto; padding: 12px 12px 0; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); color: var(--mn-color-text-muted, #66736a); font: 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); text-transform: var(--mn-flat-label-case, uppercase); letter-spacing: var(--mn-flat-label-tracking, 0.1em); }
     .studio-sidebar-footer strong { overflow: hidden; color: var(--mn-color-text-secondary, #58665c); font: 600 12px/1.3 var(--mn-font-chrome, system-ui, sans-serif); text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; }
     .studio-main { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
     .page {
@@ -998,17 +1000,17 @@ export class ChoreoModesSurface extends LitElement {
     .overview { display: grid; gap: 24px; }
     .overview-workbench .body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
     .overview-workbench .columns { grid-template-columns: minmax(0, 1fr); }
-    .overview-banner { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 24px 28px; border: 1px solid var(--mn-garden-card-edge, #d8ded9); border-radius: 18px; background: var(--mn-color-surface-raised, #fff); }
-    .overview-eyebrow { color: var(--mn-color-text-accent, #376d57); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: 0.13em; }
+    .overview-banner { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 24px 28px; border: 1px solid var(--mn-garden-card-edge, #d8ded9); border-radius: var(--mn-flat-region-radius, 18px); background: var(--mn-color-surface-raised, #fff); }
+    .overview-eyebrow { color: var(--mn-color-text-accent, #376d57); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, 0.13em); }
     .overview-banner h2 { margin: 7px 0 5px; font: 600 clamp(27px, 3vw, 38px)/1.1 var(--mn-font-display, Georgia, serif); letter-spacing: -0.04em; }
     .overview-banner p { margin: 0; color: var(--mn-color-text-secondary, #58665c); font-size: 13px; }
     .overview-metrics { display: flex; gap: 22px; flex: 0 0 auto; }
-    .overview-metrics span { display: grid; gap: 5px; min-width: 62px; color: var(--mn-color-text-muted, #66736a); font: 11px/1.1 var(--mn-font-utility, system-ui, sans-serif); text-transform: uppercase; letter-spacing: 0.06em; }
+    .overview-metrics span { display: grid; gap: 5px; min-width: 62px; color: var(--mn-color-text-muted, #66736a); font: 11px/1.1 var(--mn-font-utility, system-ui, sans-serif); text-transform: var(--mn-flat-label-case, uppercase); letter-spacing: var(--mn-flat-label-tracking, 0.06em); }
     .overview-metrics strong { color: var(--mn-color-text-primary, #18211b); font: 650 26px/1 var(--mn-font-display, Georgia, serif); letter-spacing: -0.04em; }
     .overview-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); align-items: start; gap: 18px; }
     .overview-grid .card { min-height: 250px; }
     .overview-grid .section-heading { align-items: center; }
-    .source-tag { padding: 4px 8px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: 6px; color: var(--mn-color-text-muted, #66736a); font: 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); white-space: nowrap; }
+    .source-tag { padding: 4px 8px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-control-radius, 6px); color: var(--mn-color-text-muted, #66736a); font: 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); white-space: nowrap; }
     .run-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 0 14px; }
     .run-summary span { display: grid; gap: 3px; min-width: 0; }
     .run-summary strong { font: 650 21px/1 var(--mn-font-display, Georgia, serif); font-variant-numeric: tabular-nums; }
@@ -1048,7 +1050,7 @@ export class ChoreoModesSurface extends LitElement {
     .section-heading p { margin: 3px 0 0; color: var(--mn-color-text-muted, #66736a); font-size: 12px; }
     .text-button { border: 0; background: none; color: var(--mn-color-text-accent, #376d57); font: 650 12px/1 var(--mn-font-chrome, system-ui, sans-serif); cursor: pointer; }
     .agent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 11px; }
-    .agent-card { display: grid; grid-template-columns: 45px minmax(0, 1fr); gap: 8px 11px; align-items: center; min-width: 0; min-height: 110px; padding: 15px; border: 1px solid var(--mn-garden-card-edge, #d8ded9); border-radius: 16px; background: var(--mn-color-surface-raised, #fff); color: var(--mn-color-text-primary, #18211b); box-shadow: var(--mn-garden-card-shadow, none); text-align: left; cursor: pointer; }
+    .agent-card { display: grid; grid-template-columns: 45px minmax(0, 1fr); gap: 8px 11px; align-items: center; min-width: 0; min-height: 110px; padding: 15px; border: 1px solid var(--mn-garden-card-edge, #d8ded9); border-radius: var(--mn-flat-region-radius, 16px); background: var(--mn-color-surface-raised, #fff); color: var(--mn-color-text-primary, #18211b); box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-card-shadow, none)); text-align: left; cursor: pointer; }
     .agent-card:hover, .agent-card[aria-pressed='true'] { border-color: var(--mn-color-border-focus, #39765a); background: var(--mn-color-surface-hover, #edf6ef); }
     .agent-card-mark { display: grid; width: 45px; height: 45px; flex: 0 0 auto; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--mn-color-surface-accent, #edf6ef) 75%, #b4d4e7); color: var(--mn-color-text-accent-strong, #2d6a4f); font: 650 23px/1 var(--mn-font-display, Georgia, serif); }
     .agent-card-body { display: grid; min-width: 0; gap: 3px; }
@@ -1065,7 +1067,7 @@ export class ChoreoModesSurface extends LitElement {
     .agent-profile h3 { margin: 0; font: 650 14px/1 var(--mn-font-chrome, system-ui, sans-serif); }
     .agent-profile .agent { border-top: 0; padding-top: 0; }
     .header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--mn-space-4, 16px); flex-wrap: wrap; }
-    .kicker { color: var(--mn-color-text-muted, #67625b); text-transform: uppercase; letter-spacing: 0.08em; font-size: var(--mn-text-xs, 11px); }
+    .kicker { color: var(--mn-color-text-muted, #67625b); text-transform: var(--mn-flat-label-case, uppercase); letter-spacing: var(--mn-flat-label-tracking, 0.08em); font-size: var(--mn-text-xs, 11px); }
     .title {
       margin: 2px 0 6px;
       font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
@@ -1077,7 +1079,7 @@ export class ChoreoModesSurface extends LitElement {
     .header-actions { display: flex; align-items: center; gap: var(--mn-space-2, 8px); }
     .graph-pill {
       padding: 4px 12px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2));
       color: var(--mn-color-text-secondary, #4a463f);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -1087,9 +1089,9 @@ export class ChoreoModesSurface extends LitElement {
     @media (max-width: 820px) { .columns { grid-template-columns: 1fr; } }
     .card {
       border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2));
-      border-radius: 18px;
+      border-radius: var(--mn-flat-region-radius, 18px);
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-garden-card-shadow, var(--mn-shadow-card, none));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-card-shadow, var(--mn-shadow-card, none)));
       padding: var(--mn-space-4, 16px) var(--mn-space-5, 20px);
       min-width: 0;
     }
@@ -1102,7 +1104,7 @@ export class ChoreoModesSurface extends LitElement {
     .notice, .warning {
       margin: 0;
       padding: 8px 14px;
-      border-radius: 12px;
+      border-radius: var(--mn-flat-region-radius, 12px);
       border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2));
       border-left: 3px solid var(--mn-color-border-accent, #326f4c);
       background: var(--mn-color-surface-raised, #fffefa);
@@ -1117,14 +1119,14 @@ export class ChoreoModesSurface extends LitElement {
       min-height: 32px;
       padding: 0 14px;
       border: 1px solid var(--mn-garden-control-edge, var(--mn-color-border-subtle, #e2ddd2));
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-garden-control-bg, var(--mn-color-surface-raised, #fffefa));
-      box-shadow: var(--mn-garden-control-shadow, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-control-shadow, none));
       cursor: pointer;
       white-space: nowrap;
     }
     .button:hover:not(:disabled) { background: var(--mn-garden-control-bg-hover, var(--mn-color-surface-hover, #f1ede4)); }
-    .button:active:not(:disabled) { background: var(--mn-garden-control-bg-active, var(--mn-color-surface-active, #e9e3d7)); box-shadow: var(--mn-garden-control-shadow-active, none); }
+    .button:active:not(:disabled) { background: var(--mn-garden-control-bg-active, var(--mn-color-surface-active, #e9e3d7)); box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-control-shadow-active, none)); }
     .button:disabled { opacity: 0.5; cursor: default; }
     .button.primary { background: var(--mn-color-accent, #326f4c); border-color: transparent; color: var(--mn-color-text-on-accent, #fff); }
     .button.primary:hover:not(:disabled) { background: var(--mn-color-accent-hover, var(--mn-color-accent, #2a5e40)); }
@@ -1137,7 +1139,7 @@ export class ChoreoModesSurface extends LitElement {
       text-align: left;
       padding: 10px 14px;
       border: 1px solid transparent;
-      border-radius: 14px;
+      border-radius: var(--mn-flat-control-radius, 14px);
       background: transparent;
       cursor: pointer;
     }
@@ -1150,10 +1152,10 @@ export class ChoreoModesSurface extends LitElement {
     .mode-name { font-weight: 600; }
     .mode-footprint { color: var(--mn-color-text-accent, #376d57); font: 600 11px/1.3 var(--mn-font-utility, system-ui, sans-serif); }
     .mode-footprint span { color: var(--mn-color-text-muted, #67625b); font-weight: 400; }
-    .workbench-eyebrow { color: var(--mn-color-text-muted, #67625b); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: .1em; }
+    .workbench-eyebrow { color: var(--mn-color-text-muted, #67625b); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .1em); }
     .list-total { margin-left: 4px; color: var(--mn-color-text-muted, #67625b); font: 500 12px/1 var(--mn-font-utility, system-ui, sans-serif); }
     .rail-note { margin: 18px 3px 2px; padding-top: 14px; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); color: var(--mn-color-text-muted, #67625b); font: 11px/1.5 var(--mn-font-chrome, system-ui, sans-serif); }
-    .mode-landing { display: flex; min-height: 350px; flex-direction: column; justify-content: center; align-items: flex-start; padding: 36px; background: linear-gradient(140deg, var(--mn-color-surface-raised, #fffefa), var(--mn-color-surface-accent, #edf6ef)); }
+    .mode-landing { display: flex; min-height: 350px; flex-direction: column; justify-content: center; align-items: flex-start; padding: 36px; background: var(--mn-flat-region-image, linear-gradient(140deg, var(--mn-color-surface-raised, #fffefa), var(--mn-color-surface-accent, #edf6ef))); }
     .mode-landing h2 { max-width: 18ch; margin: 9px 0 8px; font: 600 clamp(25px, 3vw, 36px)/1.12 var(--mn-font-display, Georgia, serif); letter-spacing: -.035em; }
     .mode-landing p { max-width: 54ch; margin: 0; color: var(--mn-color-text-secondary, #58665c); line-height: 1.55; }
     .landing-stats { display: flex; flex-wrap: wrap; gap: 30px; margin: 28px 0; }
@@ -1164,7 +1166,7 @@ export class ChoreoModesSurface extends LitElement {
     .badge {
       display: inline-block;
       padding: 0 8px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       font-size: var(--mn-text-xs, 11px);
       line-height: 18px;
       border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2));
@@ -1179,7 +1181,7 @@ export class ChoreoModesSurface extends LitElement {
     .tool-workbench { display: grid; gap: 12px; min-width: 0; padding: 18px 0; border-block: 1px solid var(--mn-color-border-subtle, #d8ded9); }
     .workbench-head h3 { margin: 4px 0; font: 600 21px/1.2 var(--mn-font-display, Georgia, serif); letter-spacing: -.02em; }
     .workbench-head p { margin: 0; color: var(--mn-color-text-muted, #67625b); font-size: 11px; }
-    .analysis-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: 10px; overflow: hidden; background: var(--mn-color-surface-canvas, #f7f4ec); }
+    .analysis-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-region-radius, 10px); overflow: hidden; background: var(--mn-color-surface-canvas, #f7f4ec); }
     .analysis-strip span { display: grid; gap: 5px; min-width: 0; padding: 12px 10px; border-right: 1px solid var(--mn-color-border-subtle, #d8ded9); }
     .analysis-strip span:last-child { border-right: 0; }
     .analysis-strip strong { font: 650 18px/1 var(--mn-font-display, Georgia, serif); font-variant-numeric: tabular-nums; }
@@ -1189,9 +1191,9 @@ export class ChoreoModesSurface extends LitElement {
     .tool-toolbar > input { flex: 1 1 230px; min-width: 0; }
     .tool-toolbar label { display: flex; align-items: center; gap: 5px; color: var(--mn-color-text-muted, #67625b); font-size: 11px; }
     .tool-toolbar select { min-height: 34px; max-width: 145px; padding: 0 8px; }
-    .tool-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 34%); min-height: 420px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: 10px; overflow: hidden; }
+    .tool-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 34%); min-height: 420px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-region-radius, 10px); overflow: hidden; }
     .catalogue-pane { min-width: 0; }
-    .catalogue-column-head { display: grid; grid-template-columns: minmax(115px, .9fr) minmax(100px, 1.3fr) 75px; gap: 8px; padding: 9px 11px 9px 36px; border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9); background: var(--mn-color-surface-canvas, #f7f4ec); color: var(--mn-color-text-muted, #67625b); font: 700 9px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: .06em; }
+    .catalogue-column-head { display: grid; grid-template-columns: minmax(115px, .9fr) minmax(100px, 1.3fr) 75px; gap: 8px; padding: 9px 11px 9px 36px; border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9); background: var(--mn-color-surface-canvas, #f7f4ec); color: var(--mn-color-text-muted, #67625b); font: 700 9px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); }
     .catalogue-column-head span:last-child { text-align: right; }
     .tool-rows { max-height: 530px; overflow-y: auto; }
     .tool-row { display: flex; align-items: stretch; min-width: 0; border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9); }
@@ -1214,16 +1216,16 @@ export class ChoreoModesSurface extends LitElement {
     .tool-inspector h4 { margin: -6px 0 0; overflow-wrap: anywhere; font: 650 16px/1.25 var(--mn-font-mono, ui-monospace, monospace); }
     .inspector-badges { display: flex; flex-wrap: wrap; gap: 5px; }
     .inspector-section { padding-top: 12px; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); }
-    .inspector-section h5 { margin: 0 0 7px; font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: .05em; text-transform: uppercase; }
+    .inspector-section h5 { margin: 0 0 7px; font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .05em); text-transform: var(--mn-flat-label-case, uppercase); }
     .inspector-section p { margin: 0; line-height: 1.5; }
     .description-copy { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px; }
     .description-copy[data-length='missing'] { color: var(--mn-color-text-muted, #67625b); font-style: italic; }
     .inspector-measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .inspector-measures span { display: grid; gap: 3px; padding: 8px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: 6px; background: var(--mn-color-surface-raised, #fffefa); }
+    .inspector-measures span { display: grid; gap: 3px; padding: 8px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-control-radius, 6px); background: var(--mn-color-surface-raised, #fffefa); }
     .inspector-measures strong { font-variant-numeric: tabular-nums; }
     .inspector-measures small { color: var(--mn-color-text-muted, #67625b); font-size: 9px; }
     .scope-list { display: flex; flex-wrap: wrap; gap: 4px; }
-    .scope-list code { padding: 3px 5px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: 5px; background: var(--mn-color-surface-raised, #fffefa); font-size: 10px; overflow-wrap: anywhere; }
+    .scope-list code { padding: 3px 5px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-control-radius, 5px); background: var(--mn-color-surface-raised, #fffefa); font-size: 10px; overflow-wrap: anywhere; }
     .inspector-approval { display: flex; gap: 7px; align-items: center; padding-top: 12px; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); font-size: 11px; cursor: pointer; }
     .field { display: grid; gap: 6px; }
     .field-label { font-weight: 600; }
@@ -1232,22 +1234,22 @@ export class ChoreoModesSurface extends LitElement {
       min-height: 34px;
       padding: 0 12px;
       border: 1px solid var(--mn-color-border-strong, #cbc5ba);
-      border-radius: 12px;
+      border-radius: var(--mn-flat-control-radius, 12px);
       background: var(--mn-color-surface-raised, #fffefa);
       color: inherit;
       font: inherit;
     }
     .input.compact { min-height: 30px; flex: 1 1 160px; max-width: 280px; }
-    .segmented { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--mn-radius-full, 999px); border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2)); width: max-content; }
+    .segmented { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px)); border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2)); width: max-content; }
     .segment { min-height: 28px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--mn-radius-full, 999px); background: transparent; cursor: pointer; }
     .segment[data-active='true'] {
       border-color: var(--mn-garden-control-edge, var(--mn-color-border-subtle, #e2ddd2));
       background: var(--mn-garden-control-bg-active, var(--mn-color-surface-active, #e9e3d7));
-      box-shadow: var(--mn-garden-control-shadow, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-control-shadow, none));
     }
     .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--mn-space-3, 12px); max-height: 420px; overflow: auto; padding-right: 4px; }
-    .group { margin: 0; padding: 8px 10px 10px; border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2)); border-radius: 12px; min-width: 0; }
-    .group legend { padding: 0 6px; font-size: var(--mn-text-xs, 11px); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mn-color-text-muted, #67625b); }
+    .group { margin: 0; padding: 8px 10px 10px; border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #e2ddd2)); border-radius: var(--mn-flat-region-radius, 12px); min-width: 0; }
+    .group legend { padding: 0 6px; font-size: var(--mn-text-xs, 11px); text-transform: var(--mn-flat-label-case, uppercase); letter-spacing: var(--mn-flat-label-tracking, 0.06em); color: var(--mn-color-text-muted, #67625b); }
     .tool { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
     .tool-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: var(--mn-text-xs, 11px); }
     .tool[data-effective='false'] .tool-name { text-decoration: line-through; color: var(--mn-color-text-muted, #67625b); }
@@ -1258,7 +1260,7 @@ export class ChoreoModesSurface extends LitElement {
       gap: 4px;
       padding: 2px 10px;
       border: 1px solid var(--mn-garden-control-edge, var(--mn-color-border-subtle, #e2ddd2));
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-garden-control-bg, var(--mn-color-surface-raised, #fffefa));
       font-size: var(--mn-text-xs, 11px);
     }
@@ -1298,7 +1300,7 @@ export class ChoreoModesSurface extends LitElement {
       .title { font-size: 30px; }
       .header-actions { width: 100%; justify-content: space-between; }
       .overview { gap: 21px; }
-      .overview-banner { padding: 22px; border-radius: 18px; }
+      .overview-banner { padding: 22px; border-radius: var(--mn-flat-region-radius, 18px); }
       .overview-banner h2 { font-size: 30px; }
       .overview-metrics { width: 100%; justify-content: space-between; gap: 10px; }
       .analysis-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1323,6 +1325,19 @@ export class ChoreoModesSurface extends LitElement {
       .columns > .list .rail-note { display: none; }
       .overview-workbench .body { grid-template-columns: minmax(0, 1fr); }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, .run-row, .agent-card')}
+    ${inkFocus('.studio-nav-item, .mode-item, .run-row, .tool-inspect', -2)}
+    ${inkText('.button:not(.primary)')}
+    ${inkRows('.agent-card')}
+    ${inkChosen(".mode-item[data-selected='true'], .run-row[data-selected='true'], .tool-row[data-inspected='true'], .agent-card[aria-pressed='true']")}
+    @media (min-width: 701px) { ${inkChosen(".studio-nav-item[aria-current='page']")} }
+    ${inkField('.input')}
+    :host([data-skin='emporium']) .overview-banner, :host([data-skin='emporium']) .card, :host([data-skin='emporium']) .tool-workspace, :host([data-skin='emporium']) .group { border-width: 1px 0 0; }
+    :host([data-skin='emporium']) .notice, :host([data-skin='emporium']) .warning { border-width: 0 0 0 2px; }
+    :host([data-skin='emporium']) .segment[data-active='true'] { border-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .agent-card-mark { background: var(--mn-color-surface-hover); }
   `
 }
 

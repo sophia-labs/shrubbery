@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField, inkFocus } from './ink-rules.js'
 
 export type MnTtsStatus = 'idle' | 'loading' | 'playing' | 'paused'
 export type MnTtsTier = 'classic' | 'enhanced' | 'local' | string
@@ -98,7 +99,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       justify-content: center;
       padding: var(--mn-space-1, 4px);
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -160,7 +161,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1, 4px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -180,6 +181,10 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       flex: 0 0 auto;
       background: var(--mn-color-border-default, #d1d5db);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, select')}
+    ${inkField('select')}
   `
 
   @property({ type: String, reflect: true }) status: MnTtsStatus = 'idle'

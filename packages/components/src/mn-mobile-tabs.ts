@@ -64,7 +64,7 @@ export class MnMobileTabs extends LitElement {
       background: transparent;
       border: none;
       padding: 5px;
-      border-radius: 14px;
+      border-radius: var(--mn-flat-control-radius, 14px);
       cursor: pointer;
       color: var(--mn-bottom-bar-text-muted, var(--mn-color-text-muted));
       transition:
@@ -96,7 +96,7 @@ export class MnMobileTabs extends LitElement {
     .destination:focus-visible {
       outline: var(--mn-focus-ring-width, 2px) solid var(--mn-focus-ring-color, currentColor);
       outline-offset: -4px;
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
     }
 
     .tab-icon {
@@ -115,7 +115,7 @@ export class MnMobileTabs extends LitElement {
       white-space: nowrap;
       font-size: 0.72rem;
       font-weight: 650;
-      letter-spacing: 0.02em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       line-height: 1;
     }
 

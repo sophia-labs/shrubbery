@@ -118,8 +118,8 @@ export class MnHomeView extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 600;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.14em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     .actions {
       display: flex;
@@ -173,8 +173,8 @@ export class MnHomeView extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 600;
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.11em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     .resume-title {
       overflow: hidden;
@@ -238,8 +238,8 @@ export class MnHomeView extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.12em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     h2::after {
       height: 1px;
@@ -286,7 +286,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       min-height: 44px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #66736a);
       cursor: pointer;
@@ -327,7 +327,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       .home { padding: 27px 18px 120px; scrollbar-gutter: auto; }
       .heading { margin-bottom: 28px; text-align: left; }
       .bookplate { display: none; }
-      .workspace { margin-bottom: 7px; font-size: 10px; letter-spacing: 0.12em; }
+      .workspace { margin-bottom: 7px; font-size: 10px; letter-spacing: var(--mn-flat-label-tracking, 0.12em); }
       h1 { font-size: clamp(36px, 10vw, 46px); line-height: 1.05; }
       .welcome-copy {
         display: block;
@@ -341,18 +341,18 @@ export class MnHomeView extends SkinAware(LitElement) {
         min-height: 56px;
         padding: 0 18px;
         border: 1px solid var(--mn-color-text-accent-strong, #2d6a4f);
-        border-radius: 16px;
+        border-radius: var(--mn-flat-control-radius, 16px);
         background: var(--mn-color-text-accent-strong, #2d6a4f);
         color: var(--mn-color-surface-raised, #fff);
-        box-shadow: 0 2px 0 rgb(25 65 43 / 0.16);
+        box-shadow: var(--mn-flat-region-shadow, 0 2px 0 rgb(25 65 43 / 0.16));
         font-size: 15px;
       }
       .home-action-btn.resume {
         min-height: 72px;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-rule, #d8ded9));
-        border-radius: 16px;
+        border-radius: var(--mn-flat-region-radius, 16px);
         background: var(--mn-color-surface-raised, #fff);
-        box-shadow: var(--mn-garden-card-shadow, none);
+        box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-card-shadow, none));
       }
       section { margin-top: 29px; }
       h2 { margin-bottom: 12px; font-size: 11px; }
@@ -360,15 +360,23 @@ export class MnHomeView extends SkinAware(LitElement) {
       .rows {
         overflow: hidden;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-rule, #d8ded9));
-        border-radius: 16px;
+        border-radius: var(--mn-flat-region-radius, 16px);
         background: var(--mn-color-surface-raised, #fff);
-        box-shadow: var(--mn-garden-card-shadow, none);
+        box-shadow: var(--mn-flat-region-shadow, var(--mn-garden-card-shadow, none));
       }
       .row { min-height: 58px; padding-inline: 8px; }
       .row:last-child { border-bottom: 0; }
       .open { min-height: 58px; font-size: 16px; }
       .pin { opacity: 0.75; }
-      .dream, .daily { border-radius: 14px; background: var(--mn-color-surface-raised, #fff); }
+      .dream, .daily { border-radius: var(--mn-flat-region-radius, 14px); background: var(--mn-color-surface-raised, #fff); }
+    }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .pin { color: var(--mn-flat-quiet); opacity: 1; }
+    :host([data-skin='emporium']) .pin:is(:hover, :focus-visible) { color: var(--mn-color-text-primary); }
+    @media (max-width: 620px) {
+      :host([data-skin='emporium']) .home-action-btn.resume, :host([data-skin='emporium']) .rows { border-inline: 0; }
+      :host([data-skin='emporium']) .home-action-btn.new-document { border-color: var(--mn-color-accent); border-radius: var(--mn-flat-control-radius); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
     }
   `
 

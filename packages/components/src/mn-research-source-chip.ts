@@ -80,7 +80,7 @@ export class MnResearchSourceChip extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-surface-raised, #fff);
       color: inherit;
       font: inherit;
@@ -150,7 +150,7 @@ export class MnResearchSourceChip extends SkinAware(LitElement) {
 
     .status-searching .dot {
       background: var(--mn-color-warning, #d97706);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-warning, #d97706) 16%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-warning, #d97706) 16%, transparent));
     }
 
     .status-error {
@@ -163,8 +163,8 @@ export class MnResearchSourceChip extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .chip {
-      border-radius: var(--mn-radius-surface, 4px);
-      text-transform: uppercase;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
   `
 

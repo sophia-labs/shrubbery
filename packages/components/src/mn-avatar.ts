@@ -143,7 +143,7 @@ export class MnAvatar extends SkinAware(LitElement) {
       position: absolute;
       border: 2px solid var(--mn-color-surface-base, #fff);
       border-radius: 999px;
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12)));
     }
 
     .size-xs .presence {

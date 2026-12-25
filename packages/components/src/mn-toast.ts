@@ -11,6 +11,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus } from './ink-rules.js'
 
 export type MnToastType = 'info' | 'success' | 'warning' | 'error'
 export type MnToastPosition =
@@ -83,10 +84,10 @@ export class MnToast extends SkinAware(LitElement) {
       overflow: hidden;
       border: 1px solid var(--mn-material-popover-edge, var(--mn-color-border-default, #d1d5db));
       border-left-width: 3px;
-      border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, var(--mn-radius-lg, 8px)));
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-modal, 0 18px 40px rgba(15, 23, 42, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-modal, 0 18px 40px rgba(15, 23, 42, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       opacity: 0;
@@ -177,7 +178,7 @@ export class MnToast extends SkinAware(LitElement) {
     .action-button,
     .close-button {
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       cursor: pointer;
       font: inherit;
@@ -228,6 +229,9 @@ export class MnToast extends SkinAware(LitElement) {
       background: var(--mn-color-accent, #2563eb);
       transition: width linear;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
   `
 
   @property({ type: String, reflect: true }) type: MnToastType = 'info'

@@ -17,6 +17,7 @@ import { containTab, deepestActiveElement } from './modal-focus.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-context-menu.js'
 import type { MnContextMenu } from './mn-context-menu.js'
+import { inkChosen, inkFocus, inkText } from './ink-rules.js'
 
 export type MnDocumentSwitcherScope = 'all' | 'documents' | 'blocks' | 'actions'
 export type MnDocumentSwitcherSort = 'smart' | 'exact' | 'alphabetical'
@@ -159,9 +160,9 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       overflow: hidden;
       flex-direction: column;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-xl, 0 24px 80px rgba(15, 23, 42, 0.24));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-xl, 0 24px 80px rgba(15, 23, 42, 0.24)));
       transform: translateX(-50%);
       box-sizing: border-box;
     }
@@ -193,7 +194,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -355,12 +356,12 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       align-items: center;
       padding: 0 6px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
     }
 
@@ -403,7 +404,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
       align-items: center;
       padding: 0 5px;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #374151);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -445,13 +446,13 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .container {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
 
     :host([data-skin='emporium']) .semantic-button,
     :host([data-skin='emporium']) .scope-button,
     :host([data-skin='emporium']) .sort-button {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
 
     @media (max-width: 760px) {
@@ -461,7 +462,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
         width: 100vw;
         max-height: 70vh;
         min-height: 240px;
-        border-radius: 0 0 var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px);
+        border-radius: 0 0 var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
         transform: none;
       }
 
@@ -480,6 +481,11 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
         display: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText(".semantic-button:not([aria-pressed='true']), .scope-button:not([data-active='true']), .sort-button:not([data-active='true'])")}
+    ${inkChosen(".row[data-selected='true']")}
   `
 
   @property({ type: Boolean, reflect: true }) open = false

@@ -37,7 +37,7 @@ export class MnIconButton extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -126,10 +126,10 @@ export class MnIconButton extends SkinAware(LitElement) {
       gap: 6px;
       max-width: 240px;
       padding: 4px 8px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-text-primary, #111827);
       color: var(--mn-color-text-inverse, #fff);
-      box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18)));
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.2;
       pointer-events: none;
@@ -144,7 +144,7 @@ export class MnIconButton extends SkinAware(LitElement) {
 
     .tooltip-shortcut {
       padding: 1px 4px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -202,6 +202,9 @@ export class MnIconButton extends SkinAware(LitElement) {
       box-shadow: var(--mn-shadow-popover);
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) button[aria-pressed='true'] { border-color: var(--mn-color-text-primary); }
   `
 
   @property({ type: String }) icon: IconName | '' = ''

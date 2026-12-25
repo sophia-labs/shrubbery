@@ -86,7 +86,7 @@ export class MnSnapshotDiff extends SkinAware(LitElement) {
       height: 100%;
       flex-direction: column;
       overflow: hidden;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       background: inherit;
     }
 
@@ -199,7 +199,7 @@ export class MnSnapshotDiff extends SkinAware(LitElement) {
       margin: 4px 8px 6px 3.75rem;
       padding: 7px 9px;
       border-left: 3px solid var(--mn-color-border-accent, #2563eb);
-      border-radius: 0 var(--mn-radius-sm, 4px) var(--mn-radius-sm, 4px) 0;
+      border-radius: 0 var(--mn-flat-region-radius, var(--mn-radius-sm, 4px)) var(--mn-flat-region-radius, var(--mn-radius-sm, 4px)) 0;
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -232,6 +232,13 @@ export class MnSnapshotDiff extends SkinAware(LitElement) {
         border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .line { border-bottom-color: var(--mn-color-border-subtle); }
+    :host([data-skin='emporium']) .line[data-kind='added'] { background: color-mix(in srgb, var(--mn-color-success) 12%, transparent); }
+    :host([data-skin='emporium']) .line[data-kind='removed'] { background: color-mix(in srgb, var(--mn-color-danger) 10%, transparent); }
+    :host([data-skin='emporium']) .line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 13%, transparent); }
+    :host([data-skin='emporium']) .annotation { border-left-width: 2px; background: transparent; }
   `
 
   @property({ type: String }) olderText = ''

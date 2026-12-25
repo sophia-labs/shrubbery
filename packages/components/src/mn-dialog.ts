@@ -12,6 +12,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { deepestActiveElement } from './modal-focus.js'
+import { inkFocus } from './ink-rules.js'
 
 export type MnDialogSize = 'sm' | 'md' | 'lg'
 
@@ -112,10 +113,10 @@ export class MnDialog extends SkinAware(LitElement) {
       max-height: calc(100dvh - var(--mn-space-8, 32px));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, transparent);
-      border-radius: var(--mn-radius-surface, var(--mn-radius-xl, 12px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, var(--mn-radius-xl, 12px)));
       background: var(--mn-color-surface-overlay, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.2)));
       backdrop-filter: var(--mn-window-backdrop-filter, none);
     }
 
@@ -157,7 +158,7 @@ export class MnDialog extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, var(--mn-radius-md, 6px)));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -208,9 +209,13 @@ export class MnDialog extends SkinAware(LitElement) {
 
       .dialog-inner {
         max-height: 90dvh;
-        border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) 0 0;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) dialog::backdrop { backdrop-filter: none; }
+    ${inkFocus('.close-btn')}
   `
 
   @property({ type: String, reflect: true }) size: MnDialogSize = 'md'

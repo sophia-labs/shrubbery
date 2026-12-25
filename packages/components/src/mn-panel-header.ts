@@ -57,9 +57,9 @@ export class MnPanelHeader extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, var(--mn-font-chrome, system-ui, sans-serif));
       font-size: var(--mn-text-xs, 12px);
       font-weight: 650;
-      letter-spacing: 0.05em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       text-overflow: ellipsis;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
     }
 
@@ -72,7 +72,7 @@ export class MnPanelHeader extends SkinAware(LitElement) {
       box-sizing: border-box;
       flex: 0 0 auto;
       padding: 0 var(--mn-space-1, 4px);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
@@ -96,7 +96,7 @@ export class MnPanelHeader extends SkinAware(LitElement) {
       height: 24px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, var(--mn-radius-md, 6px)));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -139,6 +139,9 @@ export class MnPanelHeader extends SkinAware(LitElement) {
       background: var(--mn-control-background);
       box-shadow: var(--mn-control-shadow);
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .badge { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
   `
 
   @property({ type: String }) title = ''

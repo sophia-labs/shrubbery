@@ -62,7 +62,7 @@ export class MnContinuityStatus extends SkinAware(LitElement) {
       min-height: 36px;
       padding: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
     }
 
     .status[data-state='offline'],
@@ -125,7 +125,7 @@ export class MnContinuityStatus extends SkinAware(LitElement) {
       margin-block: -4px;
       padding-inline: var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: transparent;
       color: currentColor;
       font: inherit;

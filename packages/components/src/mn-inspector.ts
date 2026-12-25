@@ -15,6 +15,7 @@ import { classMap } from 'lit/directives/class-map.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkRows } from './ink-rules.js'
 
 export interface MnInspectorIdentityChip {
   readonly label: string
@@ -169,8 +170,8 @@ export class MnInspector extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
       font-weight: var(--mn-font-weight-semibold, 650);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .close-btn {
@@ -181,7 +182,7 @@ export class MnInspector extends SkinAware(LitElement) {
       height: 28px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -217,8 +218,8 @@ export class MnInspector extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 650;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .section-title .count {
@@ -234,7 +235,7 @@ export class MnInspector extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fff));
       box-sizing: border-box;
     }
@@ -253,7 +254,7 @@ export class MnInspector extends SkinAware(LitElement) {
       flex: 0 0 auto;
       width: 32px;
       height: 32px;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-text-accent, #2563eb);
     }
@@ -296,8 +297,8 @@ export class MnInspector extends SkinAware(LitElement) {
     .chip-label {
       flex: 0 0 auto;
       color: var(--mn-color-text-muted, #6b7280);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .chip-value {
@@ -323,8 +324,8 @@ export class MnInspector extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .relation-item {
@@ -334,7 +335,7 @@ export class MnInspector extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fff));
       color: inherit;
       cursor: pointer;
@@ -410,8 +411,8 @@ export class MnInspector extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .action-divider {
@@ -428,7 +429,7 @@ export class MnInspector extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       cursor: pointer;
@@ -474,6 +475,13 @@ export class MnInspector extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.relation-item, .action-btn', -2)}
+    ${inkRows('.relation-item')}
+    :host([data-skin='emporium']) .identity-card { border-width: 0; }
+    :host([data-skin='emporium']) .identity-icon { background: transparent; }
   `
 
   @property({ attribute: false }) model: MnInspectorModel | null = null

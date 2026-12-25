@@ -14,6 +14,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnDocHistoryCursorId = 'live' | string
 export type MnDocHistoryFocusedSide = 'older' | 'newer'
@@ -270,8 +271,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .rail-buttons {
@@ -389,12 +390,12 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       align-items: center;
       height: 18px;
       padding: 0 5px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent, #eef2ff);
       color: var(--mn-color-text-tertiary, #4b5563);
       font-size: 10px;
       font-weight: 700;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .icon-button,
@@ -408,7 +409,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       height: 30px;
       padding: 0 10px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: inherit;
@@ -484,7 +485,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       max-width: 16rem;
       align-items: center;
       padding: 2px 8px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -620,6 +621,15 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
         padding-block: 6px;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.rail-row', -2)}
+    ${inkText(".ghost-button, .toggle-button:not([data-active='true'])")}
+    :host([data-skin='emporium']) .diff-line { border-bottom-color: var(--mn-color-border-subtle); }
+    :host([data-skin='emporium']) .diff-line[data-kind='added'] { background: color-mix(in srgb, var(--mn-color-success) 12%, transparent); }
+    :host([data-skin='emporium']) .diff-line[data-kind='removed'] { background: color-mix(in srgb, var(--mn-color-danger) 10%, transparent); }
+    :host([data-skin='emporium']) .diff-line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 12%, transparent); }
   `
 
   @property({ type: String }) status: MnDocHistoryStatus = 'ready'

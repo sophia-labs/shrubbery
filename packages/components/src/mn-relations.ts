@@ -65,7 +65,7 @@ export class MnRelations extends SkinAware(LitElement) {
       gap: 8px;
       flex-wrap: wrap;
       padding: 4px 6px;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       border: 1px solid transparent;
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 11px);
@@ -91,7 +91,7 @@ export class MnRelations extends SkinAware(LitElement) {
       display: inline-flex;
       align-items: center;
       padding: 1px 8px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111);
@@ -129,18 +129,18 @@ export class MnRelations extends SkinAware(LitElement) {
     }
     .kind {
       font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
       color: var(--mn-color-text-muted, #9ca3af);
     }
 
     /* ── EMPORIUM skin: square sockets + uppercase endpoints (sophia structure) ── */
     :host([data-skin='emporium']) .socket {
-      border-radius: var(--mn-radius-surface, 4px);
-      text-transform: uppercase;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     :host([data-skin='emporium']) .edge {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
     }
   `
 

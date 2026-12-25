@@ -14,6 +14,7 @@ import { icon, iconStyles } from './icons.js'
 import { containTab, deepestActiveElement } from './modal-focus.js'
 import './mn-search-input.js'
 import type { MnSearchInput, MnSearchInputDetail } from './mn-search-input.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
 export type MnShortcutPlatform = ShortcutPlatform
 export { formatShortcutLabel }
@@ -88,10 +89,10 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       max-height: min(720px, calc(100dvh - var(--mn-space-8, 32px)));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, rgba(15, 23, 42, 0.16));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22)));
     }
 
     .header {
@@ -122,7 +123,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -153,9 +154,9 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .row {
@@ -168,7 +169,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-2, 8px) var(--mn-space-4, 16px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: inherit;
       font: inherit;
@@ -217,9 +218,9 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12)));
       color: var(--mn-color-text-secondary, #374151);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: var(--mn-text-xs, 12px);
@@ -246,7 +247,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) 0 0;
       }
 
       .header,
@@ -255,6 +256,10 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         padding-left: var(--mn-space-4, 16px);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.close-btn')}
+    ${inkChosen('.row.selected')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false

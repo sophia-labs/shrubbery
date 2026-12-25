@@ -38,12 +38,12 @@ export class MnCard extends SkinAware(LitElement) {
       display: flex;
       flex-direction: column;
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 6px));
       background: var(--mn-color-surface-base, #fff);
       overflow: hidden;
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       color: var(--mn-color-text-primary, #111);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       backdrop-filter: var(--mn-window-backdrop-filter, none);
     }
     .card.interactive {
@@ -52,7 +52,7 @@ export class MnCard extends SkinAware(LitElement) {
     }
     .card.interactive:hover {
       border-color: var(--mn-color-border-accent, var(--mn-color-accent));
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      box-shadow: var(--mn-flat-region-shadow, 0 2px 8px rgba(0, 0, 0, 0.06));
     }
     .card.interactive:focus-visible {
       outline: 2px solid var(--mn-color-border-focus, var(--mn-color-accent));
@@ -64,7 +64,7 @@ export class MnCard extends SkinAware(LitElement) {
       border-bottom: 1px solid var(--mn-color-border-subtle, #eee);
       font-weight: 600;
       font-size: var(--mn-text-sm, 13px);
-      letter-spacing: var(--mn-tracking-label, 0);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0));
     }
     /* The header rule collapses when nothing is slotted into it. */
     .header.empty {
@@ -82,14 +82,15 @@ export class MnCard extends SkinAware(LitElement) {
       display: none;
     }
 
-    /* ── EMPORIUM skin: square + stronger frame rule (sophia figure-ground) ──── */
+    /* ── EMPORIUM skin: one rule above, no box ──── */
     :host([data-skin='emporium']) .card {
-      border-radius: var(--mn-radius-surface, 4px);
-      border: var(--mn-rule-frame, 1px solid var(--mn-color-border-strong, #ccc));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 4px));
+      border: 0;
+      border-top: var(--mn-rule-frame, 1px solid var(--mn-color-border-strong, #ccc));
     }
     :host([data-skin='emporium']) .header {
       border-bottom: var(--mn-rule-line, 1px solid var(--mn-color-border-default));
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     :host([data-skin='emporium']) .footer {
       border-top: var(--mn-rule-line, 1px solid var(--mn-color-border-default));

@@ -14,6 +14,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkField, inkFocus, inkText } from './ink-rules.js'
 
 export type WfChoreographMode = 'history' | 'monitor'
 export type WfChoreographStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable' | 'error' | 'connecting'
@@ -239,7 +240,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
     .run-input {
       box-sizing: border-box;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: inherit;
@@ -284,7 +285,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       min-height: 22px;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #374151);
       background: var(--mn-color-surface-raised, #fff);
       font-size: var(--mn-text-xs, 12px);
@@ -328,7 +329,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       font-weight: 800;
       letter-spacing: 0;
       text-align: left;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     td {
@@ -365,7 +366,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-4, 16px);
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -380,7 +381,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       font-size: 10px;
       font-weight: 800;
       letter-spacing: 0;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .spacer {
@@ -403,7 +404,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       font-size: 10px;
       font-weight: 800;
       letter-spacing: 0;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .meta-value {
@@ -424,7 +425,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
     .phase-card {
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -487,7 +488,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
       margin: 0;
       padding: 10px;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -513,6 +514,15 @@ export class WfChoreographView extends SkinAware(LitElement) {
       white-space: nowrap;
       border: 0;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.history-row, .node-summary', -2)}
+    ${inkText('button:not(.node-summary)')}
+    ${inkField('.run-input')}
+    :host([data-skin='emporium']) .run-input:focus { box-shadow: var(--mn-focus-ring); }
+    :host([data-skin='emporium']) .section, :host([data-skin='emporium']) .phase-card { border-width: 1px 0 0; }
+    :host([data-skin='emporium']) .status-pill { background: transparent; }
   `
 
   @property({ type: String }) mode: WfChoreographMode = 'monitor'

@@ -8,6 +8,8 @@
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { SkinAware } from './skin-aware.js'
+import { inkFocus } from './ink-rules.js'
 
 /**
  * The card's RENDERED height, which is not `NODE_H`.
@@ -161,7 +163,7 @@ function closestSeparation(nodes: readonly OverlayNode[]): number {
 }
 
 @customElement('mn-wire-radial-overlay')
-export class MnWireRadialOverlay extends LitElement {
+export class MnWireRadialOverlay extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
 
   private static readonly NS = 'http://www.w3.org/2000/svg'
@@ -211,10 +213,10 @@ export class MnWireRadialOverlay extends LitElement {
       padding: 8px 10px 28px;
       box-sizing: border-box;
       border: 1px solid var(--mn-color-wire-200, #bfdbfe);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #1f2937);
-      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.13);
+      box-shadow: var(--mn-flat-float-shadow, 0 2px 16px rgba(0, 0, 0, 0.13));
       cursor: pointer;
       opacity: 0;
       pointer-events: all;
@@ -227,7 +229,7 @@ export class MnWireRadialOverlay extends LitElement {
     .node:hover {
       z-index: 10;
       border-color: var(--mn-color-wire-400, #60a5fa);
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+      box-shadow: var(--mn-flat-float-shadow, 0 4px 20px rgba(0, 0, 0, 0.18));
     }
 
     .node.suggestion {
@@ -272,7 +274,7 @@ export class MnWireRadialOverlay extends LitElement {
       color: var(--mn-color-wire-500, #2563eb);
       font-size: 0.62rem;
       font-weight: 500;
-      letter-spacing: 0.02em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       text-transform: lowercase;
     }
 
@@ -309,14 +311,14 @@ export class MnWireRadialOverlay extends LitElement {
     .pin {
       top: 0;
       border-bottom: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-top-right-radius: var(--mn-radius-md, 6px);
+      border-top-right-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       opacity: 0;
     }
 
     .expand {
       bottom: 0;
       border-top: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-bottom-right-radius: var(--mn-radius-md, 6px);
+      border-bottom-right-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       opacity: 0.65;
     }
 
@@ -346,8 +348,8 @@ export class MnWireRadialOverlay extends LitElement {
       color: var(--mn-color-text-secondary, #6b7280);
       font-size: 0.6rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .expanded-block {
@@ -367,6 +369,13 @@ export class MnWireRadialOverlay extends LitElement {
       font-size: 0.7rem;
       font-style: italic;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, .node')}
+    :host([data-skin='emporium']) .node:not(.suggestion) { border-color: var(--mn-color-border-default); }
+    :host([data-skin='emporium']) .node:hover { border-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .predicate { color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .corner:hover { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
   `
 
   @property({ type: Number }) anchorX = 0
