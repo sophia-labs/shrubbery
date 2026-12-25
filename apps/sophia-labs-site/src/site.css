@@ -183,7 +183,7 @@ section, figure, article { scroll-margin-block-start: 24px; }
 .bar {
   min-height: 94px;
   gap: 36px;
-  border-bottom: 4px double var(--mn-color-text-title);
+  border-bottom: 3px double var(--mn-color-text-title);
 }
 .bar nav { gap: clamp(17px, 2.74vw, 46px); margin-left: auto; }
 .bar a, .primary, .secondary, .turn { font-weight: 580; text-decoration: none; }
@@ -220,8 +220,9 @@ a svg { flex: none; }
 /* A plate is ink on nothing: the page is its paper. At night the ink turns
    pale and the red stays red. The skull has a night drawing of its own, since
    reversed sockets would glow; the page's theme chooses, not the system's, so
-   the two agree when script is off. */
-[data-theme="dark"] .plate { filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) saturate(.75) brightness(.96); }
+   the two agree when script is off. The steps are in an order that never drives
+   the red past full brightness: Safari draws its soft edges scarlet if one does. */
+[data-theme="dark"] .plate { filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07); }
 [data-theme="dark"] .yorick, .yorick-night { display: none; }
 [data-theme="dark"] .yorick-night { display: block; }
 /* The sheets have bare margins of their own. Each plate is moved by its margin

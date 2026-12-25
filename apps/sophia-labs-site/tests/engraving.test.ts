@@ -64,7 +64,7 @@ describe('The engraved edition', () => {
 
   it('reverses the ink with one recipe wherever a plate meets a dark ground', () => {
     const recipes = ['apps/sophia-labs-site/src/site.css', 'apps/organism/enter/index.html', 'apps/organism/src/explorer/glass.css', 'packages/components/src/mn-garden-home.ts']
-      .map(path => read(path).toString().match(/filter: (contrast\([^;]+);/)?.[1])
+      .map(path => read(path).toString().match(/filter: (invert\([^;]+);/)?.[1])
     expect(recipes[0]).toBeTruthy()
     expect(new Set(recipes).size).toBe(1)
   })

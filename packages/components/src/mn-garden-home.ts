@@ -214,7 +214,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
        Mithras prints on white in both themes; Observatory is dark in both. */
     :host([data-theme='dark']:not([data-skin='mithras'])) .orangery,
     :host([data-skin='observatory']) .orangery {
-      filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) saturate(.75) brightness(.96);
+      filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07);
     }
     @container (min-width: 760px) {
       .intro {

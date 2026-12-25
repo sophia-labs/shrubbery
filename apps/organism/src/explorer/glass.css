@@ -101,7 +101,7 @@ a:hover {
 }
 /* The plate is ink on nothing. At night its ink turns pale and its red stays red. */
 :host([data-dark]) .picker .folio {
-  filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) saturate(.75) brightness(.96);
+  filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07);
 }
 .picker.local .desk {
   max-width: 1136px;
