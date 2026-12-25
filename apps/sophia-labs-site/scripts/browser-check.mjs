@@ -10,7 +10,7 @@
 //   - either page is served with any policy but scripts/csp.txt;
 //   - a page in the light fetches a night plate, or a page in the dark shows or fetches a day plate that has a night drawing;
 //   - printed from either theme, a plate is missing or reversed, or any text is not dark on light;
-//   - in forced colours, a plate has no paper of its own or the caution has no rule;
+//   - in forced colours, a plate has no paper of its own, the caution has no rule, or words take the colour of the ground;
 //   - the caption of a command wraps onto its box, or a phone loses the labels of the table of places;
 //   - the reader does not give the answer §1 prints for the query §1 prints.
 // With <out-dir>, writes full-page screenshots (deviceScaleFactor 2) and the phone hero alone.
@@ -104,6 +104,7 @@ function paper() {
   const all = [...document.querySelectorAll('body, body *')].flatMap((el) => [el, ...(el.shadowRoot?.querySelectorAll('*') ?? [])]).filter((el) => el.checkVisibility() && !el.closest('svg'))
   const spoken = all.filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))
   return {
+    schemes: [document.documentElement, document.body].map((el) => getComputedStyle(el).colorScheme).join(),
     pale: spoken.filter((el) => luminance(getComputedStyle(el).color) > .3).map((el) => `${el.localName}.${el.className}`).slice(0, 5),
     dark: [document.documentElement, ...all].filter((el) => solid(getComputedStyle(el).backgroundColor) && luminance(getComputedStyle(el).backgroundColor) < .7 && !el.matches('.letter-card *')).map((el) => `${el.localName}.${el.className}`).slice(0, 5),
     plates: [...document.querySelectorAll('.plate')].filter((el) => el.checkVisibility()).map((el) => {
@@ -209,6 +210,7 @@ try {
     await page.emulateMedia({ media: 'print', colorScheme })
     const print = await page.evaluate(paper)
     check(print.plates.length === plates && print.plates.every((plate) => plate.drawn && plate.exact && plate.filter === 'none'), `${tag} print: plates ${JSON.stringify(print.plates)}`)
+    check(print.schemes === 'light,light', `${tag} print: the canvas is ${print.schemes}`)
     check(!print.pale.length && !print.dark.length, `${tag} print: pale text ${print.pale}, dark ground ${print.dark}`)
     await page.emulateMedia({ media: null, colorScheme })
     if (out) await page.pdf({ path: join(out, `${name}-${colorScheme}.pdf`), format: 'A4', margin: { top: '16mm', bottom: '16mm', left: '16mm', right: '16mm' } })
@@ -216,6 +218,12 @@ try {
     const forced = await page.evaluate(paper)
     check(forced.plates.length === plates && forced.plates.every((plate) => plate.drawn && plate.filter === 'none' && plate.ground === 'rgb(247, 246, 241)'), `${tag} forced colours: plates ${JSON.stringify(forced.plates)}`)
     check(forced.caution.length === 1 && forced.caution[0] >= 2, `${tag} forced colours: caution rule ${forced.caution}`)
+    const lost = await page.evaluate(() => {
+      const ground = getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).join()
+      return [...document.querySelectorAll('main *')].filter((el) => !el.closest('svg') && el.checkVisibility() && [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))
+        .filter((el) => getComputedStyle(el).color.match(/\d+/g).slice(0, 3).join() === ground && /, 0\)$/.test(getComputedStyle(el).backgroundColor)).map((el) => el.outerHTML.slice(0, 80))
+    })
+    check(!lost.length, `${tag} forced colours: text in the colour of its ground ${lost}`)
     if (out) await page.screenshot({ path: join(out, `${name}-forced-${colorScheme}.png`), fullPage: true })
     await ctx.close()
     console.log(`${tag}: print and forced colours checked`)

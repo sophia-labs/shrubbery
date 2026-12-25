@@ -419,6 +419,8 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   /* The system may paint any ground, so a plate brings its own paper. */
   .plate.plate { forced-color-adjust: none; filter: none; background-color: var(--mn-ref-goo-paper); }
   .matter > .caution { border-left: 4px solid Highlight; }
+  /* A browser gives <mark> the system's marker ink, black, and the transparent ground hides it. */
+  .slip mark { forced-color-adjust: none; color: CanvasText; }
   #path-sample i { forced-color-adjust: none; background: CanvasText; }
 }
 /* Print is ink on paper, whatever the theme. The night drawings are cut in the
@@ -431,6 +433,7 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
     --site-lead: 1;
     --site-small: 0px;
     --site-optics: normal;
+    color-scheme: light;
     background: none;
   }
   :root:root body, :root:root .code[data-skin][data-skin] {
@@ -443,7 +446,7 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
     --mn-color-border-strong: var(--mn-ref-goo-frame);
     --mn-emporium-plate-rubric: var(--mn-ref-goo-seal);
   }
-  :root:root body { background: none; }
+  :root:root body { color-scheme: light; background: none; }
   .plate.plate { filter: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .primary { background: none; color: var(--mn-color-text-title); }
   .skip, .bar nav, .garden { display: none; }
