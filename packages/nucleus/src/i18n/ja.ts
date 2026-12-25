@@ -1855,6 +1855,8 @@ export const ja = {
   'This workflow uses only the implicit graph capability, or its gate projection has not been minted.': 'このワークフローは暗黙のグラフ権限のみを使用するか、実行条件の表示情報がまだ生成されていません。',
   'This workspace did not provide any settings sections.': 'このワークスペースには設定のセクションがありません。',
   'This workspace has no documents yet.': 'このワークスペースにはドキュメントがまだありません。',
+  'This workspace is running in hosted mode.': 'このワークスペースはホスト型モードで動作しています。',
+  'This workspace is running in local mode.': 'このワークスペースはローカルモードで動作しています。',
   'This workspace is unavailable': 'このワークスペースを利用できません',
   'This workspace’s own voice will pick it up.': 'このワークスペースの声が引き継ぎます。',
   'Through (UTC)': '終了 (UTC)',

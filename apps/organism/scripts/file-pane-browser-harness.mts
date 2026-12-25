@@ -140,6 +140,56 @@ try {
   await page.locator('mn-sidebar-panel .view-menu [data-menu-item-id="sort:connectivity"]').click()
   assert((await state(page)).sort?.criterion === 'connectivity', 'compact control was not pointer-operable')
 
+  // A file's type: drawn unless the name beside it is seen to end in it, and then never itself cut. Real widths.
+  await page.evaluate('window.__name = value => value') // tsx names inner functions with a helper the page does not have
+  const typeFacts = await page.evaluate(async () => {
+    const root = document.documentElement
+    const skinBefore = root.dataset.skin
+    root.dataset.skin = 'emporium'
+    type Panel = HTMLElement & { sections: unknown; updateComplete: Promise<unknown> }
+    const panel = document.createElement('mn-sidebar-panel') as Panel
+    const file = (id: string, label: string) => ({ id, label, kind: 'artifact', fileType: 'pdf', badge: 'PDF', status: 'ready' })
+    panel.sections = [{ id: 'artifacts', label: 'Files', nodes: [
+      ['short', 'tide.pdf'], ['plain', 'Tide tables'], ['middling', 'tide-tables-2026.pdf'],
+      ['long', 'Thermal test report, batch 7, preliminary results for review.pdf'],
+    ].map(([id, label]) => file(id!, label!)).concat({ id: 'folder', label: 'Folder', kind: 'folder', expanded: true, children: [file('nested', 'Thermal test report.pdf')] } as never) }]
+    panel.style.cssText = 'position:fixed;left:0;top:0;height:400px;z-index:9999'
+    document.body.append(panel)
+    const settle = async () => { await panel.updateComplete; for (let n = 0; n < 3; n++) await new Promise(done => requestAnimationFrame(done)) }
+    const read = () => Array.from(panel.shadowRoot!.querySelectorAll<HTMLElement>('.tree-row')).filter(row => row.dataset.kind === 'artifact').map(row => {
+      const trail = row.querySelector<HTMLElement>('.trail')!, label = row.querySelector<HTMLElement>('.label')!
+      const badge = row.querySelector<HTMLElement>('.type-badge')!, word = badge.shadowRoot!.querySelector<HTMLElement>('.badge')!
+      const range = document.createRange(); range.selectNodeContents(label)
+      const box = badge.getBoundingClientRect()
+      return {
+        id: row.dataset.nodeId!, name: label.textContent!.trim(), text: range.getBoundingClientRect().width,
+        trail: trail.getBoundingClientRect().width, label: label.getBoundingClientRect().width, drawn: box.width > 2,
+        wordCut: word.scrollWidth > word.clientWidth || word.getBoundingClientRect().width > box.width + 0.5,
+        outside: box.right > row.getBoundingClientRect().right + 0.5 || box.right > panel.getBoundingClientRect().right + 0.5,
+      }
+    })
+    await document.fonts.ready
+    const at: Record<string, ReturnType<typeof read>> = {}
+    for (const width of [172, 236, 320]) { panel.style.width = `${width}px`; await settle(); at[width] = read() }
+    // A name cut by less than half a pixel: the panel is set to the middling name's own width, give or take.
+    const wide = at[320]!.find(row => row.id === 'middling')!
+    const exact = 320 - wide.trail + wide.text
+    const edge: boolean[] = []
+    for (const by of [-0.4, 0.4]) { panel.style.width = `${exact + by}px`; await settle(); edge.push(read().find(row => row.id === 'middling')!.drawn) }
+    panel.remove()
+    if (skinBefore === undefined) delete root.dataset.skin
+    else root.dataset.skin = skinBefore
+    return { at, edge }
+  })
+  assert(Object.values(typeFacts.at).every(rows => rows.length === 5), 'every file row was measured, the nested one too')
+  for (const [width, rows] of Object.entries(typeFacts.at)) for (const row of rows) {
+    const seen = row.name.endsWith('.pdf') && row.text <= row.trail
+    const facts = `${width}px ${JSON.stringify(row)}`
+    assert(row.drawn === !seen, `the type is drawn exactly where the name does not show it: ${facts}`)
+    assert(!row.drawn || (!row.wordCut && !row.outside && row.label > 20), `a drawn type is whole and leaves some name: ${facts}`)
+  }
+  assert(typeFacts.edge.join() === 'true,false', `a name cut by 0.4px keeps its type, one that fits does not: ${typeFacts.edge.join()}`)
+
   const unexpectedWarnings = consoleWarnings.filter(value => !value.includes('Lit is in dev mode'))
   assert(pageErrors.length === 0, `page errors:\n${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors:\n${consoleErrors.join('\n')}`)
@@ -155,6 +205,7 @@ try {
     sortGroupingSelectionAndPathIntents: true,
     operationalAndCapabilityTruth: true,
     desktopAndCompact: true,
+    fileTypes: typeFacts,
     consoleErrors,
     pageErrors,
     unexpectedWarnings,

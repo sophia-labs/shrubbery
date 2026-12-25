@@ -5,6 +5,7 @@
  * document, and asserts its REAL shadow DOM + behaviour.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
+import { localeSource } from '@shrubbery/nucleus'
 import '../mn-bottom-bar.js'
 import type { MnBottomBar, ChromeSourceStatus } from '../mn-bottom-bar.js'
 import type { MnBadge } from '../mn-badge.js'
@@ -483,6 +484,11 @@ describe('mn-bottom-bar — real custom element', () => {
       expect(said?.textContent).toBe(`This workspace is running in ${mode} mode.`)
       expect(said?.closest('[data-mirror-status]')).not.toBeNull()
     }
+    localeSource.set('ja')
+    try {
+      await el.updateComplete
+      expect(sr(el).querySelector('[data-runtime-mode]')?.textContent).toBe('このワークスペースはホスト型モードで動作しています。')
+    } finally { localeSource.set('en') }
   })
 
   it('leaves the count to the open sidebar, and gives it back when the sidebar closes', async () => {

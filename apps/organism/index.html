@@ -737,6 +737,10 @@
         background: var(--mn-color-accent, #4d8768);
         box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #4d8768) 15%, transparent));
       }
+      /* Sophia: the dot says which pane is active, so one pane alone has none. */
+      :root[data-skin='emporium'] #host .surface-pane-header .pane-position[data-only-pane] {
+        display: none;
+      }
       #host .surface-pane-header button {
         box-sizing: border-box;
         border: 0;
@@ -890,6 +894,13 @@
         color: var(--mn-color-text-secondary, #536159);
         cursor: pointer;
         font: 500 12px/1.45 var(--mn-font-ui, system-ui, sans-serif);
+      }
+      /* Sophia: the head's words are one size, and its contents arrow as quiet as its neighbours. */
+      :root[data-skin='emporium'] #host .surface-pane-header :is(.toc-btn, [data-pane-open]) {
+        font-size: 11px;
+      }
+      :root[data-skin='emporium'] #host .toc-btn:not(:hover, :focus-visible, [aria-expanded='true']) {
+        color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #536159));
       }
       #host .toc-btn:hover {
         border-color: var(--mn-color-border-subtle, #ddd8ce);

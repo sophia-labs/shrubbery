@@ -1853,6 +1853,8 @@ export const en = {
   'This workflow uses only the implicit graph capability, or its gate projection has not been minted.': 'This workflow uses only the implicit graph capability, or its gate projection has not been minted.',
   'This workspace did not provide any settings sections.': 'This workspace did not provide any settings sections.',
   'This workspace has no documents yet.': 'This workspace has no documents yet.',
+  'This workspace is running in hosted mode.': 'This workspace is running in hosted mode.',
+  'This workspace is running in local mode.': 'This workspace is running in local mode.',
   'This workspace is unavailable': 'This workspace is unavailable',
   'This workspace’s own voice will pick it up.': 'This workspace’s own voice will pick it up.',
   'Through (UTC)': 'Through (UTC)',

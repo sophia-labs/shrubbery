@@ -812,14 +812,24 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       line-height: 14px;
     }
 
-    /* A file's type, where its name already ends in it ("tide-tables.pdf"), says a thing twice: it is only heard.
-       Where the name is cut short, or does not show it, it is drawn. A 1px box with a 1px pull takes no width. */
-    .trail:not([data-name-cut]) > .badge.type-badge.in-name {
+    /* Sophia: a file's type is drawn unless the name beside it is seen to end in it ("tide-tables.pdf"); then it is
+       only heard. Drawn, it is whole, and the tail of the name gives way. A 1px box with a 1px pull takes no width.
+       The other skins draw the badge they always drew. */
+    :host([data-skin='emporium']) .trail:has(> .type-badge) {
+      /* The trail's floor less the indent: at any depth a drawn type then ends inside the narrowest row. */
+      min-width: max(0px, calc(12ch - var(--mn-tree-indent, 14px) * var(--level)));
+    }
+    :host([data-skin='emporium']) .label:has(+ .type-badge) {
+      min-width: 0;
+    }
+    :host([data-skin='emporium']) .badge.type-badge {
       flex: none;
+      max-width: none;
+    }
+    :host([data-skin='emporium']) .trail:not([data-name-cut]) > .badge.type-badge.in-name {
       width: 1px;
       height: 1px;
       margin-left: -1px;
-      overflow: hidden;
       clip-path: inset(50%);
     }
 
@@ -897,6 +907,11 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .node-menu:is(:hover, :focus-visible) { color: var(--mn-color-text-primary, #111827); }
+
+    /* The focused row is ringed like every other control, not with the 1px line of the row last focused. */
+    :host([data-skin='emporium']) .tree:focus-within .tree-row.focused:not(.selected):not(.active):focus-visible {
+      box-shadow: inset 0 0 0 2px var(--mn-color-border-focus, #2563eb);
+    }
 
     :host([data-skin='emporium']) .type-badge::part(badge) { text-transform: uppercase; } /* an initialism: PDF */
     @media not (prefers-contrast: more) {
@@ -1064,7 +1079,12 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
    */
   private _measureNames(): void {
     const trails = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('.type-badge.in-name'), badge => badge.parentElement!)
-    const cut = trails.map(trail => trail.firstElementChild!.scrollWidth > trail.clientWidth)
+    const text = this.ownerDocument.createRange()
+    // Not scrollWidth against clientWidth: both are rounded, and a name cut by half a pixel lost its ending unseen.
+    const cut = trails.map(trail => {
+      text.selectNodeContents(trail.firstElementChild!)
+      return text.getBoundingClientRect().width > trail.getBoundingClientRect().width + 0.01
+    })
     trails.forEach((trail, index) => trail.toggleAttribute('data-name-cut', cut[index]))
   }
 

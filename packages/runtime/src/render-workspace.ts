@@ -3963,9 +3963,11 @@ function renderSurfacePaneHeader(
     active: pane.active,
     surfacePart: 'pane-header',
   })
-  // With one pane open the breadcrumb and the first heading already name its document, and pressing the name did
-  // nothing: it focuses its pane, which is then the active one. In a split it says which pane is which.
+  // With one pane open, a document whose first heading is its name is not named again here, and pressing the name
+  // did nothing: it focuses its pane, which is then the active one. A document with no heading, or another one, has
+  // its whole name only here (the breadcrumb and the sidebar cut a long one). In a split it says which pane is which.
   const named = group.projection.split || pane.current.kind !== 'document'
+    || group.paneHeadings?.get(pane.id)?.[0]?.text.trim() !== pane.title.trim()
   const filed = (group.paneFolders?.get(pane.id) ?? []).length > 0
   const splitCommand = group.projection.splitCommand
   const requestSplit = (): void => {
@@ -3992,7 +3994,7 @@ function renderSurfacePaneHeader(
     @focusin=${(event: FocusEvent) =>
       requestSurfacePaneFocusFromEvent(event, pane, group, 'focus')}
   >
-    <span class="pane-position" aria-hidden="true"></span>
+    <span class="pane-position" aria-hidden="true" ?data-only-pane=${!group.projection.split}></span>
     <button
       class="pane-command"
       data-pane-back=${pane.id}

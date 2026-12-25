@@ -7942,6 +7942,15 @@ function liveEditorOfDocument(graphId: string, documentId: string): ShEditorHost
 // come from.
 let currentTocOpenPaneId: CenterPaneId | null = null
 
+/** The panes, each named as its document is named now: a location keeps the title it was opened with, and a rename came after. */
+function currentCenterPanes(): typeof centerPanesController.projection {
+  const projection = centerPanesController.projection
+  return { ...projection, panes: projection.panes.map(pane => {
+    if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) return pane
+    return { ...pane, title: graphEntry(pane.current.documentId)?.title || pane.title }
+  }) }
+}
+
 /** The folders each pane's document is filed under, for the line before its title. */
 function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
   const byPane = new Map<CenterPaneId, readonly PaneFolder[]>()
@@ -10312,7 +10321,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(centerPanesVisible
       ? {
           centerPanes: {
-            projection: centerPanesController.projection,
+            projection: currentCenterPanes(),
             editorHosts: paneEditorHosts,
             paneHeadings: centerPaneHeadings(),
             paneFolders: centerPaneFolders(),

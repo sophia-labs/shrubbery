@@ -456,8 +456,15 @@ export class MnTopBar extends SkinAware(LitElement) {
       gap: 2px;
       cursor: pointer;
     }
+    /* A flex box cannot ellipsize its own bare text. */
+    .breadcrumb-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .breadcrumb-menu-caret {
       display: inline-flex;
+      flex: none;
       color: var(--mn-top-bar-text-muted, #9ca3af);
     }
     .breadcrumb--menu:hover .breadcrumb-menu-caret,
@@ -1106,9 +1113,9 @@ export class MnTopBar extends SkinAware(LitElement) {
                   title=${isCurrentDocument ? `${breadcrumb.label} — ${t('Document actions')}` : nothing}
                   ?disabled=${Boolean(breadcrumb.disabled)}
                   @click=${(event: MouseEvent) => this._openBreadcrumb(breadcrumb, event)}
-                >${breadcrumb.label}${isCurrentDocument
-                  ? html`<span class="breadcrumb-menu-caret" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span>`
-                  : nothing}</button>`
+                >${isCurrentDocument
+                  ? html`<span class="breadcrumb-label">${breadcrumb.label}</span><span class="breadcrumb-menu-caret" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span>`
+                  : breadcrumb.label}</button>`
               })}
             </div>`
           : this.workspaces === null ? html`<slot name="breadcrumbs"></slot>` : nothing}

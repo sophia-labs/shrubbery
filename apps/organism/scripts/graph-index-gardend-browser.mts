@@ -175,6 +175,9 @@ const steps: [string, () => Promise<void>][] = [
     const board = await until(() => centre(page), ({ boards }) => boards.length > 0, 'a board on the screen')
     equal([board.boards, board.editors], [['Creek food web'], 0], 'the board, by its name, and no text editor')
     await openText(CREEK, 'salinity', 'Salinity by month')
+    // Renamed while it is open: its pane is named anew too, not by the name it was opened with.
+    await rename(CREEK, 'salinity', 'Salinity, month by month')
+    await until(() => centre(page), ({ panes }) => panes[0] === 'Salinity, month by month', 'the open pane under the new name')
     const known = await page.evaluate((ids) => {
       const index = (window as unknown as Shown).__shrubberyShell.graphIndex()
       return ids.map((id) => {

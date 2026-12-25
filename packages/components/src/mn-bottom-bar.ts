@@ -775,7 +775,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
         ${badges.length ? html`<ul>${badges.map(badge => html`<li>
           ${this._renderSourceBadge(badge)}<p>${badge.accessibleName}</p><p class="source-note">${badge.hint}</p>
         </li>`)}</ul>` : html`<p>${summary}</p>`}
-        ${this.runtimeMode ? html`<p data-runtime-mode=${this.runtimeMode}>This workspace is running in ${this.runtimeMode} mode.</p>` : nothing}
+        ${this.runtimeMode ? html`<p data-runtime-mode=${this.runtimeMode}>${this.runtimeMode === 'local'
+          ? t('This workspace is running in local mode.') : t('This workspace is running in hosted mode.')}</p>` : nothing}
         <p class="source-note">${t('Local-copy state is separate from connection and cloud-save status. Opening these details does not change your data.')}</p>
       </section>
     </span>`

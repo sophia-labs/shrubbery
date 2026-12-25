@@ -280,6 +280,12 @@ export class MnPresenceInspector extends SkinAware(LitElement) {
         font-size: 10px;
         font-weight: inherit;
       }
+      /* Two facts, not one phrase: seen "Human · You", heard "Human, You". */
+      :host([data-skin='emporium']) .presence-badge + .presence-badge::before {
+        margin-inline-end: 4px;
+        content: '·';
+        content: '·' / ', ';
+      }
       :host([data-skin='emporium']) .presence-session {
         padding: 6px 0;
         border-width: 1px 0 0;
