@@ -2404,34 +2404,35 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         --mn-flat-quiet: var(--mn-color-text-secondary);
       }
     }
-    /* Forced colours take every ground and shadow away: what those alone said is drawn in system colours. */
+    /* Forced colours take every ground and shadow away: what those alone said is drawn in system colours, in every
+       skin. Marked important because each skin paints these parts by a longer selector of its own. */
     @media (forced-colors: active) {
-      :host([data-skin='emporium']) .nav-item[data-active='true'],
-      :host([data-skin='emporium']) .toggle[aria-pressed='true'] {
+      .nav-item[data-active='true'],
+      .toggle[aria-pressed='true']:not(:disabled) {
         forced-color-adjust: none;
-        border-color: Highlight;
-        background: Highlight;
-        color: HighlightText;
+        border-color: Highlight !important;
+        background: Highlight !important;
+        color: HighlightText !important;
       }
-      :host([data-skin='emporium']) .nav-item[data-active='true'] :is(.mn-icon, .nav-badge) {
-        color: HighlightText;
+      .nav-item[data-active='true'] :is(.mn-icon, .nav-badge) {
+        color: HighlightText !important;
       }
-      :host([data-skin='emporium']) .toggle::after {
+      .toggle::after {
         forced-color-adjust: none;
-        background: ButtonText;
+        background: ButtonText !important;
       }
-      :host([data-skin='emporium']) .toggle[aria-pressed='true']::after {
-        background: HighlightText;
+      .toggle[aria-pressed='true']::after {
+        background: HighlightText !important;
       }
-      :host([data-skin='emporium']) .toggle:disabled::after {
-        background: GrayText;
+      .toggle:disabled::after {
+        background: GrayText !important;
       }
-      :host([data-skin='emporium']) .progress {
+      .progress {
         outline: 1px solid CanvasText;
       }
-      :host([data-skin='emporium']) .progress-bar {
+      .progress-bar {
         forced-color-adjust: none;
-        background: Highlight;
+        background: Highlight !important;
       }
     }
 
