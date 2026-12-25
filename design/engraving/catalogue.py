@@ -35,11 +35,12 @@ PLATES = {
     'thread': 'thread()',
     'orangery': 'orangery()',
 }
-# Each reduced cut has the same aspect ratio as its parent.
+# Each reduced cut has the same aspect ratio as its parent. Lossless: a lossy
+# file is larger for line work and brings back stray hues.
 SMALL = {
-    'gate': (APP / 'src/engraving/gate.webp', 462, 89),
-    'thread': (APP / 'src/engraving/thread.webp', 320, 91),
-    'orangery': (LIB / 'orangery.webp', 410, 90),
+    'gate': (APP / 'src/engraving/gate.webp', 462),
+    'thread': (APP / 'src/engraving/thread.webp', 320),
+    'orangery': (LIB / 'orangery.webp', 410),
 }
 SHEETS = ['inks', *MARKS, *PLATES]
 
@@ -89,9 +90,9 @@ def cut_one(name, output):
     run([sys.executable, str(ROOT / 'ground.py'), str(image), str(png)], check=True)
     run(['cwebp', '-quiet', '-lossless', '-m', '6', '-q', '82', str(png), '-o', str(webp)], check=True)
     if name in SMALL:
-        _, width, quality = SMALL[name]
-        run(['cwebp', '-quiet', '-q', str(quality), '-resize', str(width), '0', '-m', '6',
-             '-sharp_yuv', str(png), '-o', str(output / (name + '-small.webp'))], check=True)
+        _, width = SMALL[name]
+        run(['cwebp', '-quiet', '-lossless', '-resize', str(width), '0', '-m', '6', '-q', '100',
+             str(png), '-o', str(output / (name + '-small.webp'))], check=True)
 
 
 def verify():

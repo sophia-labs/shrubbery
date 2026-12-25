@@ -82,15 +82,18 @@ the names in the table, an owl size or `inks`. When a drawing has changed,
 proof”, because the register still describes the old one. Look at the
 photograph, then update its record.
 
-`--cut` is for the plates. It runs `ground.py`, which lifts the paper out of
-the photograph. Bare paper in a photograph is one exact colour, #f7f6f1.
-A pixel’s distance from it becomes alpha, scaled so that solid `book` ink is
-opaque, and the colour is solved so that the plate laid on that paper gives
-the photograph back within two levels. Pixels within two levels of the
-paper are cleared. The script checks this on every cut. A thin edge of
-`book` ink prints greenish, as the pigments do, and the cut keeps it.
+`--cut` is for the plates. It runs `ground.py`, which cuts the photograph as
+a separation: alpha says how much ink is at each pixel, and the colour is
+exactly the `book` reading or the `rust` reading. Density is the
+photograph’s luma, 0 on bare paper (#f7f6f1) and 1 on the solid ink. On the
+bench a line of `book` leaves a thin green film on either side. The cut
+drops the film’s hue and a contrast curve holds back its density, so the
+gaps between close lines stay open. A cut is therefore not the photograph
+laid on a clear ground. The photograph stays in the studio, and the
+register keeps its digest. The script checks each file for a third colour,
+for ink on bare paper, and against the photograph’s luma through the curve.
 It leaves PNG and lossless WebP in `cuts/`. Gate, thread and orangery also
-produce reduced WebP files for the app. The register identifies their
+produce reduced lossless WebP files for the app. The register identifies their
 destinations. The marks are not cut. Their photographs go to `impressions/`.
 
 Read `impressions/inks.png` with `colours.py`. The 32 readings are the
