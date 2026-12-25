@@ -271,11 +271,11 @@ try {
     await look('source'); await page.locator('.mn-files-pane [data-action="source"]').click(); await page.mouse.move(700, 880); await look('source-on'); await back()
 
     // A contest is two tabs moving one card from the same base; a refused card is drawn from the state the component takes (no server path gives one).
-    const drag = async (of: Page, dx: number, dy: number) => { const b = (await card('old-draft.txt', of).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2
-      await of.bringToFront(); await of.mouse.move(x, y); await of.mouse.down(); await of.mouse.move(x + dx, y + dy, { steps: 12 }); await of.mouse.up(); await of.waitForTimeout(900) }
-    await drag(page, 20, 170)      // placed once, so both tabs move it from a position the cell holds
+    const dragTo = async (of: Page, toX: number, toY: number) => { const b = (await card('old-draft.txt', of).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2
+      await of.bringToFront(); await of.mouse.move(x, y); await of.mouse.down(); await of.mouse.move(toX, toY, { steps: 12 }); await of.mouse.up(); await of.waitForTimeout(900) }
+    await dragTo(page, 420, 600)      // placed once, so both tabs move it from a position the cell holds
     const other = await start()
-    await drag(page, 0, 60); await drag(other, 230, -40)
+    await dragTo(page, 420, 700); await dragTo(other, 760, 600)
     await other.locator(`${canvas} .card[data-role="ghost"]`).waitFor(); await other.mouse.move(1000, 780); await look('contested', other)
     await other.locator(`${canvas} .card[data-role="ghost"]`).click(); await other.waitForTimeout(1200); await other.close()
     await page.locator(canvas).evaluate(el => { const c = el as unknown as { input: Record<string, unknown> }; const key = el.shadowRoot!.querySelector('.card[title="heron.png"]')!.getAttribute('data-card-key')!
