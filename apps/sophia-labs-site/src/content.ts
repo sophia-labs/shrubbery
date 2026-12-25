@@ -9,7 +9,7 @@ export const REVISED = '25 December 2026'
 export const DESKTOP_VERSION = '0.1.0'
 export const ENGINE_VERSION = '0.1.4'
 
-/** Proposed form, waiting for the owner's approval. */
+/** The director's interim form. The owner asked for a line to cite; its form is hers to change. */
 export const CITATION = `Sophia Labs. Sophia (desktop app, version ${DESKTOP_VERSION}). December 2026. https://sophia-labs.com/`
 
 export const HERO = {
@@ -36,7 +36,7 @@ export type PageName = keyof typeof PAGES
 
 /** Under the command: what the platform list in install.sh supports, and what it refuses. */
 export const INSTALL_NOTES = {
-  platforms: 'They are pre-release, for Linux and macOS on x86_64 and arm64.',
+  platforms: 'They run on Linux and macOS, on x86_64 and arm64.',
   verify: 'The script checks the download against the release’s SHA256SUMS before unpacking it, and installs nothing on a mismatch. It installs into ~/.local/bin, without sudo.',
 } as const
 
@@ -89,7 +89,7 @@ export interface Brochure {
   readonly use?: string
   /** One real command, shown with a copy button (none where no command is true today). */
   readonly command?: string
-  /** What the command does, or the one fact shown when there is no command. */
+  /** What the command does: the caption of its box, so one line on a 320 px phone. */
   readonly commandNote?: string
   /** core: part of what the install gives you; service: a service of the engine you turn on, on your own keys. */
   readonly group: 'core' | 'service'
@@ -120,9 +120,9 @@ export const BROCHURES: readonly Brochure[] = [
     name: 'sophia',
     navLabel: 'CLI',
     what: 'The command line: it starts the engine, works with graphs and documents, and connects agents.',
-    use: 'It reads, writes and searches documents and runs SPARQL. It backs up a graph and restores it in another home, and returns to an earlier version of a document with `sophia doc history` and `sophia doc restore`. `sophia doctor` lists what is wrong with a setup. Every command answers in JSON with `--json`.',
+    use: 'It reads, writes and searches documents and runs SPARQL. It backs up a graph and restores it in another home, and returns to an earlier version of a document with `sophia doc history` and `sophia doc restore`. `sophia doctor` lists what is wrong with a setup. Every command answers in JSON with `--json`. `sophia find` searches the text of your documents; with `--semantic` it adds the engine’s semantic index.',
     command: 'sophia find heron',
-    commandNote: 'Searches the text of your documents; --semantic adds the engine’s semantic index.',
+    commandNote: 'Searches your documents',
     state: 'Pre-release: sophia is not yet in a published release. The install command above works from its first release.',
     releasedState: (version) => `Released: sophia ${version}, for Linux and macOS.`,
     link: 'cli',
@@ -147,8 +147,8 @@ export const BROCHURES: readonly Brochure[] = [
     what: 'The engine keeps documents, files and RDF statements in a folder on your machine and answers SPARQL over them.',
     use: '`sophia up` starts it. It serves the app, a REST API and an MCP endpoint on 127.0.0.1. Its semantic index is computed on your machine, by a model it downloads when you ask for it. It looks for a newer release at most once a day, unless `GARDEN_NO_UPDATE_CHECK=1` is set.',
     command: 'gardend --version --json',
-    commandNote: 'Prints its name, version and storage format as JSON.',
-    state: 'Pre-release: version 0.1.4 is published for Linux and macOS (x86_64 and arm64). Its archives carry the app and its services beside the engine.',
+    commandNote: 'Prints its version as JSON',
+    state: 'Released: version 0.1.4, for Linux and macOS (x86_64 and arm64). Its archives carry the app and its services beside the engine.',
     link: 'engine',
     linkLabel: 'sophia-labs/gardend',
   },
@@ -160,7 +160,7 @@ export const BROCHURES: readonly Brochure[] = [
     what: 'An editor for documents, a graph of how they link, and whiteboards, in a browser.',
     use: '`sophia up` prints a link to it. The link carries the key to your data, so anyone who has the whole link can open it. The key is printed only to a terminal, unless you ask for it.',
     command: 'sophia open',
-    commandNote: 'Starts the engine and opens the link in your browser.',
+    commandNote: 'Opens it in your browser',
     state: 'Served by the engine from version 0.1.2, and inside the desktop app.',
     link: 'app',
     linkLabel: 'sophia-labs/shrubbery',
@@ -171,9 +171,9 @@ export const BROCHURES: readonly Brochure[] = [
     name: 'MCP for agents',
     navLabel: 'MCP',
     what: '`sophia mcp` serves a graph to an agent over MCP, on stdio.',
-    use: '`sophia connect` writes an agent’s MCP configuration with a token of its own, and can add a skill generated from the command list. With `--tools daily` the agent sees about ten tools instead of about 134. A token can be held to one graph, one role and a lifetime.',
+    use: '`sophia connect` writes an agent’s MCP configuration with a token of its own, and can add a skill generated from the command list. With `--tools daily` the agent sees about ten tools instead of about 134. A token can be held to one graph, one role and a lifetime; it is shown once.',
     command: 'sophia token new --label agent --role editor --graph notes --expires 12h',
-    commandNote: 'A token for one agent: editor on one graph, for twelve hours, shown once.',
+    commandNote: 'One graph, for twelve hours',
     state: 'The 0.7.0 download includes sophia-mcp and the CLI.',
     link: 'cli',
     linkLabel: 'sophia-labs/sophia-mcp',
@@ -186,7 +186,7 @@ export const BROCHURES: readonly Brochure[] = [
     what: 'Vehicle carries conversations with a Sophia agent: from the chat panel, a terminal, Neovim or another agent.',
     use: 'One person or agent drives a session at a time; messages from others are let in, held or refused. Each conversation is written to a document in its graph, where it can be read, searched and linked.',
     command: 'sophia chat sessions',
-    commandNote: 'The chat sessions on the graph, through the vehicle client.',
+    commandNote: 'Lists the chat sessions',
     state: 'Ships with the engine as a service, off until you turn it on.',
     bring: 'Your own model provider key (an OpenRouter key, kept by the engine) and Node.js 22.19 or later.',
     link: 'vehicle',
@@ -200,7 +200,7 @@ export const BROCHURES: readonly Brochure[] = [
     what: 'Sophia Compute runs workflows whose steps are programs and agents, over a graph.',
     use: 'A workflow is a script. Its agent steps read and write the graph through the engine’s tools and never hold a model key. Workflows start from the engine’s MCP tools or its local API.',
     command: 'gardend service enable choreograph',
-    commandNote: 'Starts Sophia Compute with the engine from now on.',
+    commandNote: 'Turns it on, from now on',
     state: 'Ships with the engine from 0.1.4 as a service, off until you turn it on.',
     bring: 'Your own model provider key (an OpenRouter key, the same one chat uses) and Node.js 22.19 or later.',
     link: 'compute',

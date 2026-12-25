@@ -18,6 +18,7 @@ it('keeps the public page intact on HTML navigations without changing asset cach
     const block = rules.find(rule => rule.startsWith(path + '\n'))
     expect(block).toContain('Cache-Control: public, max-age=0, must-revalidate, no-transform')
   }
+  expect(rules.find(rule => rule.startsWith('/*\n'))).toContain('Content-Security-Policy: ' + readFileSync(join(APP_DIR, 'scripts/csp.txt'), 'utf8').trim() + '\n')
   expect(rules.find(rule => rule.startsWith('/assets/*\n'))).toContain('max-age=31536000, immutable')
 })
 

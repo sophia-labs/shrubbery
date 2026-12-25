@@ -9,6 +9,7 @@
   --mn-color-text-title: #f7f6f1;
   --mn-color-text-primary: #d8d5cc;
   --mn-color-text-link: #f7f6f1;
+  --mn-emporium-plate-rubric: #d7694d; /* the plates' red, as their night filter prints it */
 }
 /* The canvas behind the page: it shows when a phone pulls past the end. */
 html[data-theme="dark"] { background: #0c1011; }

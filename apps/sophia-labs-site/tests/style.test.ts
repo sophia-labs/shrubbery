@@ -35,10 +35,10 @@ describe('site.css', () => {
 })
 
 describe('night.css', () => {
-  it('holds the ground and three inks, and nothing that should outlive the tokens', () => {
+  it('holds the ground, three inks and the red, and nothing that should outlive the tokens', () => {
     const css = read('night.css')
     const names = [...css.matchAll(/([a-z-]+)\s*:\s*(#[0-9a-f]{6});/g)].map((m) => m[1])
-    expect(names).toEqual(['--mn-color-surface-base', '--mn-color-text-title', '--mn-color-text-primary', '--mn-color-text-link', 'background'])
+    expect(names).toEqual(['--mn-color-surface-base', '--mn-color-text-title', '--mn-color-text-primary', '--mn-color-text-link', '--mn-emporium-plate-rubric', 'background'])
     expect(css.match(/;/g)).toHaveLength(names.length)
   })
 })

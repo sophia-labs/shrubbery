@@ -7,8 +7,11 @@
 //     or must be scrolled sideways), with script (inside mn-code-block) or without (the plain <pre>);
 //   - a command's copied text is not one line, or differs from the text shown;
 //   - a page scrolls sideways, text is clipped by its box, or the console reports an error (a CSP violation is one);
-//   - either page is served without the site's CSP;
+//   - either page is served with any policy but scripts/csp.txt;
 //   - a page in the light fetches a night plate, or a page in the dark shows or fetches a day plate that has a night drawing;
+//   - printed from either theme, a plate is missing or reversed, or any text is not dark on light;
+//   - in forced colours, a plate has no paper of its own or the caution has no rule;
+//   - the caption of a command wraps onto its box, or a phone loses the labels of the table of places;
 //   - the reader does not give the answer §1 prints for the query §1 prints.
 // With <out-dir>, writes full-page screenshots (deviceScaleFactor 2) and the phone hero alone.
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
@@ -22,6 +25,8 @@ let chromium
 try { ({ chromium } = require('playwright')) } catch { ({ chromium } = createRequire(import.meta.url)('playwright')) }
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
+/** The whole policy, kept apart from _headers so that a source added there fails here. */
+const siteCsp = readFileSync(new URL('csp.txt', import.meta.url), 'utf8').trim()
 const out = process.argv[2]
 if (out) mkdirSync(out, { recursive: true })
 const TYPES = {
@@ -75,6 +80,7 @@ function measure() {
       scrollWidth: pre?.scrollWidth ?? -1,
       clientWidth: pre?.clientWidth ?? -1,
       boxRight: el.getBoundingClientRect().right,
+      captionLines: (() => { const label = el.shadowRoot?.querySelector('.label'); return label ? Math.round(label.getBoundingClientRect().height / (parseFloat(getComputedStyle(label).fontSize) * 1.5)) : 1 })(),
       code: el.getAttribute('code') ?? '',
       shown,
     }
@@ -89,6 +95,23 @@ function clipped() {
     return box.right > document.documentElement.clientWidth + 1 || (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
   })
   return wide.map((el) => `${el.tagName.toLowerCase()}.${el.className}`).slice(0, 5)
+}
+
+/** What print or forced colours would lose: plates, and text that is not dark on light. Runs in the page. */
+function paper() {
+  const luminance = (color) => { const [r, g, b] = color.match(/[\d.]+/g).map(Number); return (.2126 * r + .7152 * g + .0722 * b) / 255 }
+  const solid = (color) => !/, 0\)$/.test(color) && color !== 'transparent'
+  const all = [...document.querySelectorAll('body, body *')].flatMap((el) => [el, ...(el.shadowRoot?.querySelectorAll('*') ?? [])]).filter((el) => el.checkVisibility() && !el.closest('svg'))
+  const spoken = all.filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))
+  return {
+    pale: spoken.filter((el) => luminance(getComputedStyle(el).color) > .3).map((el) => `${el.localName}.${el.className}`).slice(0, 5),
+    dark: [document.documentElement, ...all].filter((el) => solid(getComputedStyle(el).backgroundColor) && luminance(getComputedStyle(el).backgroundColor) < .7 && !el.matches('.letter-card *')).map((el) => `${el.localName}.${el.className}`).slice(0, 5),
+    plates: [...document.querySelectorAll('.plate')].filter((el) => el.checkVisibility()).map((el) => {
+      const style = getComputedStyle(el), box = el.getBoundingClientRect()
+      return { name: el.className, drawn: box.width > 40 && box.height > 40 && (el.localName === 'img' ? el.naturalWidth > 0 : style.backgroundImage.includes('-night.webp')), exact: style.printColorAdjust === 'exact', filter: style.filter, ground: style.backgroundColor }
+    }),
+    caution: [...document.querySelectorAll('.caution')].map((el) => parseFloat(getComputedStyle(el).borderLeftWidth)),
+  }
 }
 
 /** The switch between the two readings of the letters. */
@@ -121,14 +144,14 @@ try {
         page.on('request', (r) => fetched.push(new URL(r.url()).pathname))
         const response = await page.goto(base + path, { waitUntil: 'networkidle' })
         const csp = response.headers()['content-security-policy'] ?? ''
-        check(csp.startsWith("default-src 'none'; script-src 'self';") && csp.includes("frame-ancestors 'none'"), `${tag}: served with "${csp}"`)
+        check(csp === siteCsp, `${tag}: served with "${csp}"`)
         check((response.headers()['cache-control'] ?? '').includes('no-transform'), `${tag}: may be transformed in transit`)
         await page.evaluate(() => document.fonts.ready)
         // Walk the page so that every lazy picture in it is asked for.
         await page.evaluate(async () => {
           for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)) }
           scrollTo(0, 0)
-        }).catch(() => {})
+        }).catch((error) => { if (script) throw error })
         await page.waitForLoadState('networkidle')
         const night = fetched.filter((file) => file.endsWith('-night.webp'))
         const shown = await page.locator('.plate').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').map((el) => [el.classList.contains('by-night'), el.classList.contains('by-day'), el.localName !== 'img' || el.naturalWidth > 0]))
@@ -141,6 +164,9 @@ try {
           await letters(page, tag)
           check(await page.locator('.slip').count() === 2, tag + ' early printings')
           const way = await page.locator('.hero .primary').boundingBox()
+          const labels = await page.locator('.cell-label').evaluateAll((all) => all.filter((el) => el.checkVisibility()).length)
+          check(labels === (width <= 560 ? 8 : 0), `${tag}: ${labels} labels in the table of places`)
+          check(await page.getByRole('columnheader', { name: 'What leaves your machine' }).count() === 1, `${tag}: a column head lost to assistive technology`)
           check(way && way.y + way.height <= 900, `${tag}: the way in is below the first screen`)
         } else {
           if (script) await page.waitForFunction(() => [...document.querySelectorAll('mn-code-block')].every((el) => el.shadowRoot?.querySelector('pre')))
@@ -150,6 +176,7 @@ try {
             check(b.defined === script, `${tag}: ${b.id} ${script ? 'not drawn by mn-code-block' : 'drawn without script?'}`)
             check(b.scrollWidth <= b.clientWidth, `${tag}: ${b.id} text is ${b.scrollWidth}px wide in a ${b.clientWidth}px box`)
             check(b.boxRight <= width, `${tag}: ${b.id} box ends at ${Math.round(b.boxRight)}px, past the ${width}px viewport`)
+            check(b.captionLines <= 1, `${tag}: ${b.id} caption is ${b.captionLines} lines`)
             check(!b.code.includes('\n'), `${tag}: ${b.id} copies more than one line`)
             check(b.shown.replace(/^\$ /, '') === b.code, `${tag}: ${b.id} shows "${b.shown}" but copies "${b.code}"`)
           }
@@ -167,12 +194,38 @@ try {
     }
     console.log(`/${path} ${script ? 'with' : 'without'} script: checked`)
   }
+  // Paper and forced colours, from both themes.
+  for (const [name, path] of PAGES) for (const colorScheme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 900 }, colorScheme })
+    const page = await ctx.newPage()
+    const tag = `/${path} ${colorScheme}`
+    const plates = name === 'front' ? 4 : 0
+    const settle = () => page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)) }
+      await Promise.all([...document.images].filter((image) => image.checkVisibility()).map((image) => image.decode()))
+    })
+    await page.goto(base + path, { waitUntil: 'networkidle' })
+    await settle()
+    await page.emulateMedia({ media: 'print', colorScheme })
+    const print = await page.evaluate(paper)
+    check(print.plates.length === plates && print.plates.every((plate) => plate.drawn && plate.exact && plate.filter === 'none'), `${tag} print: plates ${JSON.stringify(print.plates)}`)
+    check(!print.pale.length && !print.dark.length, `${tag} print: pale text ${print.pale}, dark ground ${print.dark}`)
+    await page.emulateMedia({ media: null, colorScheme })
+    if (out) await page.pdf({ path: join(out, `${name}-${colorScheme}.pdf`), format: 'A4', margin: { top: '16mm', bottom: '16mm', left: '16mm', right: '16mm' } })
+    await page.emulateMedia({ media: 'screen', colorScheme, forcedColors: 'active' })
+    const forced = await page.evaluate(paper)
+    check(forced.plates.length === plates && forced.plates.every((plate) => plate.drawn && plate.filter === 'none' && plate.ground === 'rgb(247, 246, 241)'), `${tag} forced colours: plates ${JSON.stringify(forced.plates)}`)
+    check(forced.caution.length === 1 && forced.caution[0] >= 2, `${tag} forced colours: caution rule ${forced.caution}`)
+    if (out) await page.screenshot({ path: join(out, `${name}-forced-${colorScheme}.png`), fullPage: true })
+    await ctx.close()
+    console.log(`${tag}: print and forced colours checked`)
+  }
   // §1 prints a query and its answer. Ask the reader, as it is served here, the same question.
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await ctx.newPage()
   await page.goto(base)
   const query = await page.locator('.query').innerText()
-  const printed = await page.locator('.answer tbody td').allInnerTexts()
+  const printed = await page.locator('.answer tbody :is(th, td)').allInnerTexts()
   await page.goto(base + 'try/?example=hamlet')
   await page.locator('[data-act="view"][data-id="query"]:visible').first().click()
   await page.locator('#query').fill(query)

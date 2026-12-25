@@ -11,7 +11,7 @@ import type { InstallScript } from './page.js'
  * defined, its shadow root (which has no slot) draws the block and hides them.
  */
 function codeBlock(text: string, id: string, label: string): string {
-  return `<mn-code-block id="${e(id)}" class="code" prompt wrap label="${e(label)}" code="${e(text)}"><span class="cite">${e(label)}</span><pre class="fallback" aria-label="${e(label)}"><code>${e(text)}</code></pre></mn-code-block>`
+  return `<mn-code-block id="${e(id)}" class="code" prompt wrap label="${e(label)}" code="${e(text)}"><span class="cite">${e(label)}</span><pre class="fallback"><code>${e(text)}</code></pre></mn-code-block>`
 }
 
 /** The words a brochure shows under the config: its bundled variant when `states.<id>` is "bundled". */
@@ -76,7 +76,7 @@ export function toolsHtml(config: SiteConfig, script: InstallScript): string {
           <details class="verify">
             <summary>Check the script before you run it</summary>
             <p>Read it at <a href="${e(script.path)}">${e(script.path)}</a> (${script.bytes} bytes), or compare its checksum with the one above:</p>
-            ${codeBlock(verify, 'verify-command', 'Prints the checksum of the script')}
+            ${codeBlock(verify, 'verify-command', 'Prints its checksum')}
           </details>
           <p>These tools work on their own data, apart from Garden. The app they serve may differ from the examples on the front page.</p>
           <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)}, the one these tools fetch, can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release.</p>`)}${part('next', 'A local project', `

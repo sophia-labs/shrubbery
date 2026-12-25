@@ -16,6 +16,8 @@ import { SOURCE_URLS } from '../src/sources.ts'
 import { APP_DIR } from './install-script.ts'
 
 const DIST = join(APP_DIR, 'dist')
+/** The whole policy the two pages must be served with, kept apart from _headers so that a source added there fails here. */
+const siteCsp = readFileSync(join(APP_DIR, 'scripts/csp.txt'), 'utf8').trim()
 const online = process.argv.includes('--online')
 const config = resolveConfig(JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8')), process.env)
 const configured = new Set<string>([config.installScriptUrl, `${config.origin}/`, `${config.origin}/tools/`, ...Object.values(config.links).filter((v): v is string => v !== null)])
@@ -85,7 +87,7 @@ if (process.argv.includes('--published')) {
         bytes.equals(expected) && (!page || unmodified) &&
         (page !== 'try/index.html' || (csp === policy + "; frame-ancestors 'none'" &&
           response.headers.get('referrer-policy') === 'no-referrer')) &&
-        (!page || page === 'try/index.html' || (csp.startsWith("default-src 'none'; script-src 'self';") && !csp.includes('wasm-unsafe-eval'))) &&
+        (!page || page === 'try/index.html' || csp === siteCsp) &&
         (!path.endsWith('.wasm') || type.startsWith('application/wasm')) &&
         (!path.endsWith('.zip') || (unmodified && type.startsWith('application/zip') &&
           response.headers.get('content-disposition')?.startsWith('attachment') === true))

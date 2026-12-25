@@ -26,7 +26,8 @@ export function frontHtml(config: SiteConfig): string {
   const { links } = config
   const turn = (href: string | null, words: string, kind = 'turn') =>
     href ? `<a href="${e(href)}" class="${kind}">${e(words)}${arrow}</a>` : ''
-  const out = (href: string | null, words: string) => href ? `<a href="${e(href)}">${e(words)}</a>` : e(words)
+  /** `name` is what a screen reader's list of links says, where the words alone would not be enough. */
+  const out = (href: string | null, words: string, name = '') => href ? `<a href="${e(href)}"${name ? ` aria-label="${e(name)}"` : ''}>${e(words)}</a>` : e(words)
   const head = (id: Section, device = '') => {
     const at = SECTIONS.findIndex(([name]) => name === id)
     return `<header class="head">
@@ -82,21 +83,23 @@ export function frontHtml(config: SiteConfig): string {
         <h3 class="aside">The footnote, queried</h3>
         <div class="matter">
           <p>In the reader each citation above is data as well as text. This SPARQL query asks which of the two texts prints the word “question”, and where.</p>
-          <pre class="query" tabindex="0" aria-label="SPARQL query"><code>${e(FOOTNOTE_QUERY)}</code></pre>
+          <pre class="query" role="region" tabindex="0" aria-label="SPARQL query"><code>${e(FOOTNOTE_QUERY)}</code></pre>
           <table class="ledger answer">
+            <caption>The answer</caption>
             <thead><tr><th scope="col">?text</th><th scope="col">?place</th></tr></thead>
-            <tbody>${FOOTNOTE_ANSWER.map(({ text, place }) => `<tr><td>${e(text)}</td><td>${e(place)}</td></tr>`).join('')}</tbody>
+            <tbody>${FOOTNOTE_ANSWER.map(({ text, place }) => `<tr><th scope="row">${e(text)}</th><td>${e(place)}</td></tr>`).join('')}</tbody>
           </table>
           <p class="cite">TLN is the through line number the edition assigns. It is not a page number. We worked from the transcriptions, not from a surviving copy.</p>
           ${turn(links.hamlet, 'Open the comparison')}
         </div>`)}${part('dates', `<div class="matter">
           <p>In 1858 the journal of the Linnean Society printed an abstract of what Darwin had sent to Asa Gray the year before. The covering letter on page 45 lists it under October. The heading on page 50 dates the letter to 5 September, and so does the letter; its editors supply the year.</p>
           <table class="ledger records">
+            <caption>Three records of the letter’s date</caption>
             <thead><tr><th scope="col">Record</th><th scope="col">Date given</th></tr></thead>
             <tbody>
-              <tr><td>${out(cover.url, cover.name)}<span>Lyell and Hooker, covering letter</span></td><td class="reading">${e(cover.date)}</td></tr>
-              <tr><td>${out(heading.url, heading.name)}<span>Heading over the abstract</span></td><td class="reading">${e(heading.date)}</td></tr>
-              <tr><td>${out(letter.url, letter.name)}<span>Darwin to Asa Gray</span></td><td class="reading">5 September [1857]</td></tr>
+              <tr><th scope="row">${out(cover.url, cover.name)}<span>Lyell and Hooker, covering letter</span></th><td class="reading">${e(cover.date)}</td></tr>
+              <tr><th scope="row">${out(heading.url, heading.name)}<span>Heading over the abstract</span></th><td class="reading">${e(heading.date)}</td></tr>
+              <tr><th scope="row">${out(letter.url, letter.name)}<span>Darwin to Asa Gray</span></th><td class="reading">5 September [1857]</td></tr>
             </tbody>
           </table>
           <p>The example puts the three records side by side. You can keep both dates, write down which one you would cite and why, and save the note with the citations. It does not say how October came to be printed.</p>
@@ -118,7 +121,7 @@ export function frontHtml(config: SiteConfig): string {
           <p>Paste two excerpts, each with its edition, its page or line and a link. The reader aligns the words and the punctuation and marks where they differ. A longer list can come as a CSV or TSV table with a title column.</p>
           ${turn(links.passages, 'Paste two passages')}
           <h3>Linked data</h3>
-          <p>RDF files open with their named graphs intact, and SPARQL runs over them in the tab. The example is one copy of Nietzsche’s <cite>Geburt der Tragödie</cite> in Weimar (C 4577). The cover has the words <i lang="de">aus dem Geiste der Musik</i>, the title page does not, and the heading eighteen scans later has them again.</p>
+          <p>RDF files open with their named graphs intact, and SPARQL runs over them in the tab. The example is one copy of Nietzsche’s <cite lang="de">Geburt der Tragödie</cite> in Weimar (C 4577). The cover has the words <i lang="de">aus dem Geiste der Musik</i>, the title page does not, and the heading eighteen scans later has them again.</p>
           ${turn(links.nietzsche, 'Open the title pages')}
           <table class="ledger limits">
             <caption>What the reader takes in, and what it does not</caption>
@@ -144,13 +147,14 @@ export function frontHtml(config: SiteConfig): string {
           <h3>Garden</h3>
           <p>Garden is the hosted workspace, for people who share one. It needs an account. <strong>Save to Garden</strong> turns the findings you pick into a document that every member of the workspace can read.</p>
         </div>`)}${part('limits', `<div class="matter">
-          <table class="ledger where">
-            <thead><tr><td></td><th scope="col">Where your files are</th><th scope="col">What leaves your machine</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">The reader, here or offline</th><td>In the memory of the tab. Nothing is stored unless you save a file.</td><td>Nothing you open or type. Here, the page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
-              <tr><th scope="row">The desktop app</th><td>In a folder called <code>sophia</code> in your home folder.</td><td>Nothing until you ask. With a model key, chat sends your messages, and what the model reads to answer them, to the model provider (OpenRouter). Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
-              <tr><th scope="row">Garden</th><td>On hosted servers, under your account.</td><td>Everything you put in it.</td></tr>
-              <tr><th scope="row">This site</th><td>It has no forms and no accounts.</td><td>The request for the page. There is no analytics script.</td></tr>
+          <table class="ledger where" role="table">
+            <caption>Where files are kept, and what is sent</caption>
+            <thead role="rowgroup"><tr role="row"><td role="cell"></td><th scope="col" role="columnheader">Where your files are</th><th scope="col" role="columnheader">What leaves your machine</th></tr></thead>
+            <tbody role="rowgroup">
+              <tr role="row"><th scope="row" role="rowheader">The reader, here or offline</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In the memory of the tab. Nothing is stored unless you save a file.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing you open or type. Here, the page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">The desktop app</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In a folder called <code>sophia</code> in your home folder.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing until you ask. With a model key, chat sends your messages, and what the model reads to answer them, to the model provider (OpenRouter). Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">Garden</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> On hosted servers, under your account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Everything you put in it.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">This site</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> It has no forms and no accounts.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> The request for the page. There is no analytics script.</td></tr>
             </tbody>
           </table>
           <h3>Language models</h3>
@@ -172,10 +176,10 @@ export function frontHtml(config: SiteConfig): string {
           <dd>${e(CITATION).replace(/https:\S+$/, '<span class="address">$&</span>')}</dd>
           <dt>Sources</dt>
           <dd><ul class="works">
-            <li><cite>Hamlet</cite>, Q1 and Q2. Transcriptions, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1')}, ${out(quartos[1].url, 'Q2')}, ${out(exampleContext, 'textual introduction')}.</li>
-            <li>Darwin Correspondence Project, letters ${letters.map(({ url }) => out(url, url.replace(/^.*-/, ''))).join(', ')}.</li>
+            <li><cite>Hamlet</cite>, Q1 and Q2. Transcriptions, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1', 'Q1 of Hamlet, transcription')}, ${out(quartos[1].url, 'Q2', 'Q2 of Hamlet, transcription')}, ${out(exampleContext, 'textual introduction', 'Hamlet, textual introduction')}.</li>
+            <li>Darwin Correspondence Project, letters ${letters.map(({ url }) => url.replace(/^.*-/, '')).map((number, i) => out(letters[i].url, number, `Letter ${number}, Darwin Correspondence Project`)).join(', ')}.</li>
             <li>Darwin and Wallace, <cite>Journal of the Proceedings of the Linnean Society</cite>, Zoology 3 (1858), pp. 45 and 50. ${out(cover.url, 'Darwin Online, F350')}.</li>
-            <li>Nietzsche, <cite>Die Geburt der Tragödie</cite>. Herzogin Anna Amalia Bibliothek, Weimar, C 4577, scans ${out(weimarCover.url, '3')}, ${out(weimarTitle.url, '8')} and ${out(weimarHeading.url, '26')}. Universitätsbibliothek Basel, if 260, ${out(basel.url, 'title page')} (Leipzig: Fritzsch, 1872).</li>
+            <li>Nietzsche, <cite lang="de">Die Geburt der Tragödie</cite>. <span lang="de">Herzogin Anna Amalia Bibliothek</span>, Weimar, C 4577, scans ${out(weimarCover.url, '3', 'Scan 3, the cover, Weimar C 4577')}, ${out(weimarTitle.url, '8', 'Scan 8, the title page, Weimar C 4577')} and ${out(weimarHeading.url, '26', 'Scan 26, the inner heading, Weimar C 4577')}. <span lang="de">Universitätsbibliothek Basel</span>, if 260, ${out(basel.url, 'title page', 'Basel copy, title page')} (Leipzig: Fritzsch, 1872).</li>
           </ul></dd>
           <dt>Type</dt>
           <dd>Literata and Public Sans, with JetBrains Mono for code.</dd>

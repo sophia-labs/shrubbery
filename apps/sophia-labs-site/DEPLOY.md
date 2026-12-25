@@ -54,7 +54,9 @@ pnpm --filter @shrubbery/sophia-labs-site check:reader --webkit
 pnpm --filter @shrubbery/sophia-labs-site check:browser # Chromium (Playwright), 320 to 1440 px, light, dark, no script
                                                         # both pages, under the rules of dist/_headers: the CSP holds,
                                                         # no command clipped, nothing scrolls sideways, a clean console,
-                                                        # no night plate by day, and the reader answers the printed query
+                                                        # no night plate by day, ink on paper in print from either theme,
+                                                        # and the reader answers the printed query. The CSP it expects,
+                                                        # as check:links --published does, is scripts/csp.txt
 ```
 
 ## What the host serves
