@@ -228,6 +228,13 @@ mn-dropdown-button | .menu-panel | box-shadow: var(--mn-material-popover-shadow,
 mn-dropdown-button | .menu-item | border-radius: var(--mn-radius-md, 6px)
 mn-dropdown-button | .menu-header | letter-spacing: 0.05em
 mn-dropdown-button | .menu-header | text-transform: uppercase
+mn-editor-toolbar | [data-read-only-badge], [data-document-sync-badge] | border-radius: 999px
+mn-editor-toolbar | .find-bar | border-radius: var(--mn-radius-md, 8px)
+mn-editor-toolbar | .find-bar | box-shadow: var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16))
+mn-editor-toolbar | input | border-radius: var(--mn-radius-control, 6px)
+mn-editor-toolbar | @media (max-width: 719px) | .toolbar-disclosure[data-compact-capable='true'][data-compact-open='true'] | border-radius: var(--mn-radius-lg, 14px)
+mn-editor-toolbar | @media (max-width: 719px) | .toolbar-disclosure[data-compact-capable='true'][data-compact-open='true'] | box-shadow: var(--mn-shadow-modal, 0 20px 50px rgba(15, 23, 42, 0.28))
+mn-editor-toolbar | @media (max-width: 719px) | .compact-sheet-done | border-radius: var(--mn-radius-control, 8px)
 mn-empty-state | .icon-container | border-radius: var(--mn-radius-full, 9999px)
 mn-energy-ledger | .counts li | border-radius: var(--mn-radius-full, 999px)
 mn-error-boundary | .icon-container | border-radius: var(--mn-radius-full)
@@ -449,6 +456,49 @@ mn-ribbon | .labels span | letter-spacing: var(--mn-tracking-label, 0)
 mn-search-input | .wrap | border-radius: var(--mn-radius-control, 6px)
 mn-search-input | .shortcut-chip | border-radius: var(--mn-radius-sm, 4px)
 mn-search-input | .clear-btn | border-radius: var(--mn-radius-sm, 4px)
+mn-settings-page | .header | box-shadow: var(--mn-shadow-chrome, none)
+mn-settings-page | .close | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .nav-label | letter-spacing: 0.05em
+mn-settings-page | .nav-label | text-transform: uppercase
+mn-settings-page | .nav-item | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .nav-badge | border-radius: 999px
+mn-settings-page | .back-button | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .section-kicker | letter-spacing: 0.09em
+mn-settings-page | .section-kicker | text-transform: uppercase
+mn-settings-page | .metric | border: 1px solid var(--mn-color-border-subtle, #e5e7eb)
+mn-settings-page | .metric | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .metric | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .metric-label | letter-spacing: 0.05em
+mn-settings-page | .metric-label | text-transform: uppercase
+mn-settings-page | .panel | border: 1px solid var(--mn-color-border-subtle, #e5e7eb)
+mn-settings-page | .panel | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .panel | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | select | border-radius: var(--mn-radius-md, 6px)
+mn-settings-page | .button | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .button | box-shadow: var(--mn-shadow-xs, none)
+mn-settings-page | .secret-state, .job-state | border-radius: 999px
+mn-settings-page | .progress | border-radius: 999px
+mn-settings-page | .feature-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .feature-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .feature-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .card-eyebrow, .field-label | letter-spacing: 0.05em
+mn-settings-page | .card-eyebrow, .field-label | text-transform: uppercase
+mn-settings-page | .identity-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .identity-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .identity-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .inline-job | border: 1px solid var(--mn-color-border-accent, #cbd8c3)
+mn-settings-page | .inline-job | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .confirm | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .endpoint-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .endpoint-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .endpoint-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .endpoint-value code | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .context-card | border: 1px solid var(--mn-color-border-accent, #cbd8c3)
+mn-settings-page | .context-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .capability-state | border: 1px dashed var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .capability-state | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .status-banner | border: 1px solid var(--mn-color-border-accent, #b7c9ad)
+mn-settings-page | .status-banner | border-radius: var(--mn-radius-control, 6px)
 mn-shortcuts-dialog | .dialog | border-radius: var(--mn-radius-lg, 8px)
 mn-shortcuts-dialog | .dialog | box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22))
 mn-shortcuts-dialog | .close-btn | border-radius: var(--mn-radius-control, 6px)
@@ -496,6 +546,10 @@ mn-timeline-rail | .tier-badge, .count-chip | text-transform: uppercase
 mn-toast | .toast | border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px))
 mn-toast | .toast | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-modal, 0 18px 40px rgba(15, 23, 42, 0.16)))
 mn-toast | .action-button, .close-button | border-radius: var(--mn-radius-sm, 4px)
+mn-toolbar-overflow | .overflow-button | border-radius: var(--mn-radius-sm, 4px)
+mn-toolbar-overflow | .menu | border-radius: var(--mn-radius-lg, 8px)
+mn-toolbar-overflow | .menu | box-shadow: var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))
+mn-toolbar-overflow | .menu-item | border-radius: var(--mn-radius-md, 6px)
 mn-tooltip | [popover] | border-radius: var(--mn-radius-sm, 4px)
 mn-tooltip | [popover] | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
 mn-tooltip | .tip-shortcut | border-radius: var(--mn-radius-sm, 4px)
