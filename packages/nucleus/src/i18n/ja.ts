@@ -2105,6 +2105,7 @@ export const ja = {
   'chat.thinkingSeconds': '考えています… ({seconds}秒)',
   'chat.useVoice': '{name}を使用',
   'chat.voice': '声: {name}',
+  'chat.voiceFixed': '固定',
   'chat.writeTo': '{name}にメッセージ',
   'checked by a person': '人が確認済み',
   'checks each': '各項目を確認',

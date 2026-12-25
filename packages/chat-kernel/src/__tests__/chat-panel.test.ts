@@ -190,13 +190,25 @@ describe('<sh-chat-panel> light DOM', () => {
   })
 
   it("takes Sophia's head edges from the day rules at night too, and leaves the other skins their own", () => {
-    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
+    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText.replace(/\/\*[\s\S]*?\*\//g, '')
     const others = "sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) "
+    // Every selector of every night rule that draws a border, however it is written: `border: …` or
+    // `border-top-color: …`, alone, in a list, or inside :is(…).
+    const nightBorders = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => selector!.includes("[data-theme='dark']") && /(?:^|[;\s])border(?!-radius)[a-z-]*\s*:/.test(body!))
+      .flatMap(([, selector]) => selector!.split(/,(?![^(]*\))/).map(one => one.trim().replace(/,\s+/g, ',')))
     for (const part of ['.header', '.super-bar', '.slot-indicator', '.model-selector-trigger', '.empty-suggestions', '.composer']) {
-      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule =>
-        rule[1]!.trim().endsWith(` ${part}`) && rule[1]!.includes("[data-theme='dark']") && /border[a-z-]*color:/.test(rule[2]!))
-      expect(rules.map(rule => rule[1]!.trim()), part).toEqual([`${others}${part}`])
+      // The part itself, at rest: not `.part:hover`, `.part.open` or something inside it.
+      const drawn = nightBorders.filter(selector => new RegExp(`\\${part}(?![\\w.:-])\\S*$`).test(selector))
+      expect(drawn, part).toEqual([`${others}${part}`])
     }
+  })
+
+  it('says on a phone too that Enter sends', () => {
+    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
+    const hint = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector!.includes('.composer-hint'))
+    expect(hint.length).toBeGreaterThan(0)
+    for (const [, , body] of hint) expect(body).not.toMatch(/display:\s*none/)
   })
 })
 
@@ -1025,6 +1037,7 @@ describe('<sh-chat-panel> composer → onSend', () => {
 
     // The tab and the composer's label already name Sophia, so nothing above the question does.
     expect(el.querySelector('.empty-state')?.textContent).not.toContain('A conversation with')
+    expect(el.querySelector('.empty-eyebrow')).toBeNull()
     expect(el.querySelector('.empty-title')?.textContent).toBe('What are you thinking about?')
     const buttons = Array.from(el.querySelectorAll('.suggestion-btn')) as HTMLButtonElement[]
     expect(buttons.map((btn) => btn.textContent?.replace(/\s+/g, ' ').trim())).toEqual([

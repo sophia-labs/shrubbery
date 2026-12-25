@@ -2103,6 +2103,7 @@ export const en = {
   'chat.thinkingSeconds': 'Thinking... ({seconds}s)',
   'chat.useVoice': 'Use {name}',
   'chat.voice': 'Voice: {name}',
+  'chat.voiceFixed': 'fixed',
   'chat.writeTo': 'Write to {name}',
   'checked by a person': 'checked by a person',
   'checks each': 'checks each',

@@ -2672,7 +2672,7 @@ export class ShChatPanel extends LitElement {
         >
           <span class="model-name">${this.currentModelLabel()}</span>
           ${locked
-            ? html`<span class="model-lock" aria-hidden="true">▣</span>`
+            ? html`<span class="model-lock" aria-hidden="true">▣</span><span class="model-lock-word" aria-hidden="true">${t('chat.voiceFixed')}</span>`
             : html`<span class="chevron" aria-hidden="true">v</span>`}
         </button>
         ${this.modelPickerOpen && !locked
@@ -3037,7 +3037,7 @@ export class ShChatPanel extends LitElement {
     const suggestions = this.emptySuggestions
     return html`
       <div class="empty-state">
-        <div class="empty-icon">${this.emptyIcon}</div>
+        <div class="empty-icon" aria-hidden="true">${this.emptyIcon}</div>
         <h3 class="empty-title">${localizeLabel(this.emptyTitle)}</h3>
         <p class="empty-description">${localizeLabel(this.emptyDescription)}</p>
         ${suggestions.length > 0
@@ -3839,6 +3839,11 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-tertiary, #9b9b9b);
       font-size: 10px;
       transition: transform 0.16s ease;
+    }
+
+    /* The lock's word, for a skin that says it instead of drawing it. */
+    sh-chat-panel .model-lock-word {
+      display: none;
     }
 
     sh-chat-panel .model-dropdown.open .chevron {
@@ -6660,10 +6665,6 @@ export class ShChatPanel extends LitElement {
         font-size: 14px;
       }
 
-      sh-chat-panel .composer-hint {
-        font-size: 10px;
-      }
-
       sh-chat-panel .prompt-card {
         padding: 12px;
       }
@@ -6839,7 +6840,6 @@ export class ShChatPanel extends LitElement {
       }
       sh-chat-panel .composer-heading { margin-bottom: 8px; }
       sh-chat-panel .composer-label { font-size: 14px; }
-      sh-chat-panel .composer-hint { display: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -7625,6 +7625,7 @@ export class ShChatPanel extends LitElement {
        as Sophia's column is opened by one. The prose marks inside follow the ink. */
     sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
       --mn-color-text-on-accent: var(--mn-color-text-primary);
+      max-width: min(78%, 32rem);
       padding: 2px 14px 4px 4px;
       border: 0;
       border-right: 1px solid color-mix(in srgb, var(--mn-color-text-primary) 32%, transparent);
@@ -7632,17 +7633,26 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-primary);
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user .message-content code {
-      background: var(--mn-color-surface-code);
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.user .message-content pre,
-    sh-chat-panel[data-skin='emporium'] .message.user .message-content pre code {
-      background: transparent;
+    /* The reader's column is narrower than Sophia's, so that a long thread still shows two voices. */
+    sh-chat-panel[data-skin='emporium'] .message.user :is(.message-byline, .message-meta) {
+      width: min(78%, 32rem);
     }
 
     sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
       padding-right: 15px;
+    }
+
+    /* Code and tables are drawn the same whoever writes them. */
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :not(pre) > code {
+      background: var(--mn-color-surface-code);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :is(pre, pre code, th) {
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :is(th, td) {
+      border-color: var(--mn-color-border-subtle);
     }
 
     /* Labels in lower case need a little more size than the capitals did. */
@@ -7685,6 +7695,21 @@ export class ShChatPanel extends LitElement {
     /* The voice picker floats. In a list, hover is a wash; chosen is an ink edge as well. */
     sh-chat-panel[data-skin='emporium'] :is(.model-selector-trigger:not(:disabled), .model-picker-provider, .model-picker-model:not(:disabled)):hover {
       background: var(--mn-color-surface-hover);
+    }
+
+    /* A fixed voice says so in a word; the glyph of its lock is Save's, in the same row. */
+    sh-chat-panel[data-skin='emporium'] .model-selector-trigger.locked {
+      color: var(--mn-flat-quiet);
+      opacity: 1;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-lock {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-lock-word {
+      display: inline;
+      font-size: 11px;
     }
 
     sh-chat-panel[data-skin='emporium'] .model-picker-pinned {
@@ -7743,16 +7768,39 @@ export class ShChatPanel extends LitElement {
       animation: shChatFabIn var(--mn-transition-normal, 180ms ease) both;
     }
 
-    /* A question's answers: hover is a wash, focus is the ring, chosen is an ink edge. */
+    /* A question's answers are the lines of a list inside its one frame: hover is a wash,
+       focus is the ring, chosen is an ink edge, and a chosen line in focus shows both. */
+    sh-chat-panel[data-skin='emporium'] .prompt-card-options {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option {
+      padding: 8px 12px;
+      border: 0;
+      border-top: 1px solid var(--mn-color-border-default);
+      border-radius: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-freeform {
+      margin-top: 0;
+      border-top-style: solid;
+    }
+
     sh-chat-panel[data-skin='emporium'] .prompt-option:is(:hover, :focus-visible):not(:disabled) {
-      border-color: var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      border-color: var(--mn-color-border-default);
       background: var(--mn-color-surface-hover);
     }
 
     sh-chat-panel[data-skin='emporium'] .prompt-option.selected:not(:disabled) {
-      border-color: var(--mn-color-text-primary);
+      border-color: var(--mn-color-border-default);
       background: var(--mn-color-interactive-selected);
-      box-shadow: inset 2px 0 0 var(--mn-color-text-primary);
+      box-shadow: inset 3px 0 0 var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option.selected:focus-visible:not(:disabled) {
+      box-shadow: inset 5px 0 0 var(--mn-color-surface-base), inset 8px 0 0 var(--mn-color-text-primary);
     }
 
     sh-chat-panel[data-skin='emporium'] :is(
@@ -7772,6 +7820,14 @@ export class ShChatPanel extends LitElement {
       font-size: 11px;
     }
 
+    /* What went in and what came out hang from a rule; the call already has the frame. */
+    sh-chat-panel[data-skin='emporium'] :is(.tool-json, .tool-output-text) {
+      padding: 2px 0 2px 10px;
+      border: 0;
+      border-left: 1px solid var(--mn-color-border-default);
+      background: transparent;
+    }
+
     sh-chat-panel[data-skin='emporium'] .tool-testimony .tool-testimony-label {
       border-color: var(--mn-color-border-default);
       border-radius: var(--mn-flat-control-radius);
@@ -7787,25 +7843,56 @@ export class ShChatPanel extends LitElement {
       --transcript-accent: var(--mn-color-warning);
     }
 
-    /* No layer defines --mn-color-warning-text, and its fallback is unreadable at night. */
-    sh-chat-panel[data-skin='emporium'] :is(.account-note.low, .voice-badge.premium, .connection-banner.readonly) {
+    /* Sophia does not define --mn-color-warning-text, and its fallback is unreadable at night. */
+    sh-chat-panel[data-skin='emporium'] :is(
+      .account-note.low,
+      .voice-badge.premium,
+      .connection-banner:is(.readonly, .offline, .reconnecting)
+    ) {
       color: var(--mn-color-text-warning);
     }
 
     /* A banner keeps its colour in its words and its rule; the ground stays paper. */
-    sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly) {
+    sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
       border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent);
       background: transparent;
       box-shadow: inset 2px 0 0 currentColor;
     }
 
+    /* A conversation on its way: three still lines, drawn as rules are (1.64:1 by day, 2.20:1 by night). */
+    sh-chat-panel[data-skin='emporium'] .conversation-loading span {
+      height: 2px;
+      border-radius: 0;
+      background: var(--mn-color-border-default);
+      animation: none;
+    }
+
+    /* The question is the mark; no ornament above it. */
+    sh-chat-panel[data-skin='emporium'] .empty-icon {
+      display: none;
+    }
+
     /* The suggestions are lines to touch; a phone frames them as cards in the other skins. */
-    sh-chat-panel[data-skin='emporium'] :is(.empty-icon, .suggestion-btn) {
+    sh-chat-panel[data-skin='emporium'] .suggestion-btn {
       border-color: var(--mn-chat-head-edge, var(--mn-color-border-default));
     }
 
-    sh-chat-panel[data-skin='emporium'] :is(.empty-icon, .suggestion-btn:not(:hover)) {
+    sh-chat-panel[data-skin='emporium'] .suggestion-btn:not(:hover) {
       background: transparent;
+    }
+
+    /* Asked for more contrast, every edge here is 3:1 or better and quiet ink steps up. */
+    @media (prefers-contrast: more) {
+      sh-chat-panel[data-skin='emporium'] {
+        --mn-chat-edge-more: color-mix(in srgb, var(--mn-color-text-primary) 60%, transparent);
+        --mn-chat-head-edge: var(--mn-chat-edge-more);
+        --mn-color-border: var(--mn-chat-edge-more);
+        --mn-color-border-default: var(--mn-chat-edge-more);
+        --mn-color-border-subtle: var(--mn-chat-edge-more);
+        --mn-color-border-strong: var(--mn-chat-edge-more);
+        --mn-color-rule: var(--mn-chat-edge-more);
+        --mn-flat-quiet: var(--mn-color-text-secondary);
+      }
     }
   `
 }
