@@ -270,7 +270,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       align-items: center;
       min-height: 1.75rem;
       padding: 0 0.55rem;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-subtle, #eef2f0);
       color: var(--mn-color-text-secondary, #394150);
       font-weight: 650;
@@ -340,9 +340,9 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       gap: 0.5rem;
       padding: 0.55rem;
       border: 1px solid var(--mn-color-border-subtle, #e6e8eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16)));
     }
 
     [popover]:not([popover-open]):not(:popover-open) {
@@ -364,10 +364,20 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       height: 1.85rem;
       padding: 0.35rem 0.45rem;
       border: 1px solid var(--mn-color-border-default, #d0d7de);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #17202a);
       font: inherit;
+    }
+
+    /* On one paper the field's edge is all that shows where it is: 3:1 or more. */
+    :host([data-skin='emporium']) input {
+      border-color: var(--mn-control-edge, var(--mn-color-text-tertiary));
+    }
+    /* The browser's own grey is 4.15:1 here at night. */
+    :host([data-skin='emporium']) input::placeholder {
+      color: var(--mn-color-text-tertiary);
+      opacity: 1;
     }
 
     .find-count {
@@ -425,9 +435,9 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         flex-direction: column;
         overflow: hidden;
         border: 1px solid var(--mn-color-border-default, #d0d7de);
-        border-radius: var(--mn-radius-lg, 14px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 14px));
         background: var(--mn-color-surface-base, #fff);
-        box-shadow: var(--mn-shadow-modal, 0 20px 50px rgba(15, 23, 42, 0.28));
+        box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 20px 50px rgba(15, 23, 42, 0.28)));
       }
 
       .compact-sheet-backdrop[data-open='true'] {
@@ -461,7 +471,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         min-height: var(--mn-touch-target-size, 48px);
         padding: 0 0.85rem;
         border: 0;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         background: transparent;
         color: var(--mn-color-text-accent, #2563eb);
         font: inherit;

@@ -377,7 +377,7 @@ export const editorSemanticStyles = css`
     padding: 0.55em 0.8em 0.6em;
     border-left: 2px solid color-mix(in srgb, currentColor 22%, transparent);
     background: color-mix(in srgb, currentColor 3.5%, transparent);
-    border-radius: 0 4px 4px 0;
+    border-radius: var(--mn-flat-region-radius, 0 4px 4px 0);
     cursor: default;
   }
   .unsupported-block-label {
@@ -411,7 +411,7 @@ export const editorSemanticStyles = css`
     padding: 0.5em 0.8em 0.6em;
     border-left: 2px solid color-mix(in srgb, currentColor 22%, transparent);
     background: color-mix(in srgb, currentColor 3.5%, transparent);
-    border-radius: 0 4px 4px 0;
+    border-radius: var(--mn-flat-region-radius, 0 4px 4px 0);
     cursor: default;
   }
   .opaque-block-head {
@@ -425,7 +425,7 @@ export const editorSemanticStyles = css`
   }
   .opaque-block-type {
     padding: 0.05em 0.45em;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-control-radius, 4px);
     background: color-mix(in srgb, currentColor 8%, transparent);
     color: var(--mn-color-text-secondary, #475467);
     font: 500 var(--mn-text-2xs, 0.72rem)/1.5 var(--mn-font-mono, ui-monospace, monospace);
@@ -435,7 +435,7 @@ export const editorSemanticStyles = css`
     min-height: 32px;
     padding: 0 0.5em;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-control-radius, 4px);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -450,7 +450,7 @@ export const editorSemanticStyles = css`
     padding: 0.5em 0.6em;
     max-height: 24em;
     overflow: auto;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-region-radius, 4px);
     background: color-mix(in srgb, currentColor 5%, transparent);
     font: 400 var(--mn-text-xs, 0.78rem)/1.5 var(--mn-font-mono, ui-monospace, monospace);
     white-space: pre;

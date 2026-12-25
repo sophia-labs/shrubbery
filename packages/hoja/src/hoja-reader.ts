@@ -67,7 +67,7 @@ hoja-reader .ProseMirror :not(pre) > code {
   font-family: var(--mn-font-mono, ui-monospace, monospace);
   font-size: 0.88em;
   padding: 0.08em 0.3em;
-  border-radius: var(--mn-radius-sm, 4px);
+  border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
   background: var(--mn-color-surface-sunken, #f1f3f1);
   border: 1px solid var(--mn-color-border-subtle, #e1e7e3);
 }
@@ -82,7 +82,7 @@ hoja-reader .hoja-reader-image-load, hoja-reader .hoja-reader-image[data-source=
   color: var(--mn-color-text-secondary, #4d5952);
 }
 hoja-reader .hoja-reader-image-load { cursor: pointer; background: var(--mn-color-surface-raised, #fff); border: 1px dashed var(--mn-color-border-default, #c9d2cc);
-  border-radius: var(--mn-radius-control, 6px); padding: 6px 10px; }
+  border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 6px 10px; }
 hoja-reader .hoja-reader-image-load:focus-visible { outline: none; box-shadow: var(--mn-focus-ring, 0 0 0 2px #39765a); }
 hoja-reader .code-block-wrapper { position: relative; margin: 0 0 1em; }
 hoja-reader .ProseMirror pre {
@@ -97,19 +97,19 @@ hoja-reader .ProseMirror pre {
   color: var(--mn-color-text-primary, #222a25);
   background: var(--mn-color-surface-sunken, #f1f3f1);
   border: 1px solid var(--mn-color-border-subtle, #e1e7e3);
-  border-radius: var(--mn-radius-control, 6px);
+  border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
 }
 hoja-reader .ProseMirror pre code { font: inherit; background: none; border: 0; padding: 0; }
 hoja-reader .code-copy-btn { position: absolute; top: 6px; right: 6px; z-index: 1; font: var(--mn-text-xs, 11px) / 1 var(--mn-font-chrome, var(--mn-font-sans, system-ui, sans-serif));
   color: var(--mn-color-text-secondary, #4d5952); background: var(--mn-color-surface-raised, #fff); border: 1px solid var(--mn-color-border-default, #c9d2cc);
-  border-radius: var(--mn-radius-control, 6px); padding: 4px 8px; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
+  border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 4px 8px; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
 hoja-reader .code-block-wrapper:hover .code-copy-btn, hoja-reader .code-copy-btn:focus-visible { opacity: 1; }
 hoja-reader .code-block-wrapper[data-language]::after {
   content: attr(data-language);
   position: absolute; top: 8px; right: 64px;
   font: var(--mn-text-xs, 11px) / 1 var(--mn-font-chrome, var(--mn-font-sans, system-ui, sans-serif));
   color: var(--mn-color-text-muted, #768079);
-  letter-spacing: 0.04em; text-transform: uppercase; pointer-events: none;
+  letter-spacing: var(--mn-flat-label-tracking, 0.04em); text-transform: var(--mn-flat-label-case, uppercase); pointer-events: none;
 }
 hoja-reader .code-block-wrapper[data-language='plaintext']::after { content: none; }
 hoja-reader[line-numbers] .ProseMirror pre { padding-left: calc(var(--hoja-ln-width, 4.5em) + 14px); }

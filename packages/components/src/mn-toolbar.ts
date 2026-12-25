@@ -177,7 +177,7 @@ export class MnToolbarOverflow extends SkinAware(LitElement) {
       height: 28px;
       padding: 0;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -218,10 +218,10 @@ export class MnToolbarOverflow extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-1, 4px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)));
     }
 
     .menu-item {
@@ -233,7 +233,7 @@ export class MnToolbarOverflow extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;

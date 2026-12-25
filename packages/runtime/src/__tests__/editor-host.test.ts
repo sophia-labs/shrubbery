@@ -145,6 +145,15 @@ describe('computeHostVars — pure rect math (R-FIXED-CB)', () => {
     expect(selector).toContain(':not([editor-material])')
   })
 
+  it('changes no size in the rules that only Sophia has: the caret and the value gutter measure the blocks', () => {
+    const css = ShEditorHost.styles.cssText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
+    const blocks = [...css.matchAll(/:host\(\[editor-skin='emporium'\][^{}]*\{([^{}]*)\}/g)].map(([, body]) => body!)
+    expect(blocks.length).toBeGreaterThan(8)
+    for (const body of blocks) {
+      expect(body).not.toMatch(/(?:^|[;\s])(?:margin|padding|width|height|(?:min|max)-|line-height|font|letter-spacing|display|position|border(?:-(?:left|right|top|bottom))?(?:-width)?\s*:)/)
+    }
+  })
+
   it('keeps the yellow desk around the Hotdog Stand page at phone widths too (Vera: "at every width")', () => {
     // Every other skin's page goes edge to edge at 760px and below (width 100%, no margin, no frame). Hotdog
     // Stand's page is a Window on the yellow desk: below 760px it keeps a gutter (8px at the sides and the top, 16px

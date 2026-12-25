@@ -1327,7 +1327,7 @@ export class ShEditorHost extends LitElement {
       background-clip: padding-box !important;
       padding: var(--mn-space-1-5, 0.375rem) var(--mn-space-2, 0.5rem)
         var(--mn-space-1-5, 0.375rem) var(--mn-space-8, 2rem);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       transition:
         background var(--mn-transition-fast, 120ms ease),
         box-shadow var(--mn-transition-fast, 120ms ease);
@@ -1340,7 +1340,7 @@ export class ShEditorHost extends LitElement {
       padding: var(--mn-space-1-5, 0.375rem) var(--mn-space-2, 0.5rem)
         var(--mn-space-1-5, 0.375rem) var(--mn-space-6, 1.5rem);
       border-left: 3px solid var(--mn-color-border-accent, var(--mn-color-accent, #3d7f5f));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-editor-font, var(--mn-font-prose, Georgia, 'Times New Roman', serif));
       font-style: italic;
@@ -1583,10 +1583,10 @@ export class ShEditorHost extends LitElement {
       max-width: 20rem;
       padding: 0.75rem 1rem;
       border: 1px solid var(--mn-color-border-default, #d0d7de);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fffdf8));
       color: var(--mn-color-text-primary, #1f2933);
-      box-shadow: var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16)));
       font: 400 0.875rem/1.5 var(--mn-font-serif, Georgia, serif);
       text-align: left;
       white-space: normal;
@@ -1608,7 +1608,7 @@ export class ShEditorHost extends LitElement {
       margin: 0 0.1em;
       padding: 0.05rem 0.375rem;
       border: 1px solid var(--mn-color-border-accent, #3d7f5f);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent-subtle, rgba(61, 127, 95, 0.1));
       color: var(--mn-color-text-accent, #2f6f4f);
       font: 500 0.9em/1.35 var(--mn-font-sans, system-ui, sans-serif);
@@ -1658,20 +1658,20 @@ export class ShEditorHost extends LitElement {
     }
     .editor-mount .ProseMirror .comment-mark {
       padding: 0 1px;
-      border-bottom: 2px solid var(--mn-color-warning-border, #f59e0b);
+      border-bottom: 2px solid var(--editor-comment-line, var(--mn-color-warning-border, #f59e0b));
       border-radius: 2px;
-      background: var(--mn-color-warning-surface, #fff7ed);
+      background: var(--editor-comment-ground, var(--mn-color-warning-surface, #fff7ed));
       cursor: pointer;
       transition: background 120ms ease, border-color 120ms ease;
     }
     .editor-mount .ProseMirror .comment-mark:hover {
-      border-bottom-color: var(--mn-color-warning-strong, #b45309);
-      background: var(--mn-color-warning-surface-strong, #ffedd5);
+      border-bottom-color: var(--editor-comment-line-strong, var(--mn-color-warning-strong, #b45309));
+      background: var(--editor-comment-ground-strong, var(--mn-color-warning-surface-strong, #ffedd5));
     }
     .editor-mount .ProseMirror .comment-mark[data-active='true'] {
-      border-bottom-color: var(--mn-color-warning-strong, #b45309);
-      background: var(--mn-color-warning-surface-strong, #ffedd5);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--mn-color-warning-border, #f59e0b) 28%, transparent);
+      border-bottom-color: var(--editor-comment-line-strong, var(--mn-color-warning-strong, #b45309));
+      background: var(--editor-comment-ground-strong, var(--mn-color-warning-surface-strong, #ffedd5));
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 2px color-mix(in srgb, var(--mn-color-warning-border, #f59e0b) 28%, transparent));
     }
     /* The space under each list item is a transparent BORDER, not a margin.
        WebKit paints a selection across blocks into the margins between them,
@@ -1686,7 +1686,7 @@ export class ShEditorHost extends LitElement {
       background-clip: padding-box !important;
       padding: var(--mn-space-1-5, 0.375rem) var(--mn-space-2, 0.5rem)
         var(--mn-space-1-5, 0.375rem) var(--mn-space-8, 2rem);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       line-height: var(--mn-editor-line-height, 1.65);
       list-style: none;
     }
@@ -1778,7 +1778,7 @@ export class ShEditorHost extends LitElement {
       margin: 0;
       padding: var(--mn-space-3, 0.75rem) var(--mn-space-4, 1rem);
       overflow-x: auto;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-code, #f3f1ec);
     }
     .editor-mount .ProseMirror .code-block-wrapper code {
@@ -1794,7 +1794,7 @@ export class ShEditorHost extends LitElement {
       right: 6px;
       padding: 3px 8px;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #697386);
       font: 600 var(--mn-text-xs, 0.75rem)/1.35 var(--mn-font-sans, system-ui, sans-serif);
@@ -1824,7 +1824,7 @@ export class ShEditorHost extends LitElement {
       padding-left: 0;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d0d7de);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-raised, #fff);
     }
     .editor-mount .ProseMirror .mermaid-code-block-header {
@@ -1844,8 +1844,8 @@ export class ShEditorHost extends LitElement {
       color: var(--mn-color-text-secondary, #475467);
       font-size: var(--mn-text-xs, 0.75rem);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     .editor-mount .ProseMirror .mermaid-code-block-actions {
       display: inline-flex;
@@ -1911,7 +1911,7 @@ export class ShEditorHost extends LitElement {
     }
     .editor-mount .ProseMirror .mermaid-code-block-wrapper-editing {
       border-color: var(--mn-color-border-accent, #3d7f5f);
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--mn-color-border-accent, #3d7f5f) 24%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 1px color-mix(in srgb, var(--mn-color-border-accent, #3d7f5f) 24%, transparent));
     }
     @media (max-width: 760px) {
       .editor-mount::before,
@@ -1992,7 +1992,7 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror .outliner-fold-button:focus-visible {
       outline: 2px solid var(--mn-color-border-accent, #3d7f5f);
       outline-offset: 2px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
     }
     .editor-mount .ProseMirror .outliner-hidden,
     .editor-mount .ProseMirror .outliner-zoom-hidden {
@@ -2035,7 +2035,7 @@ export class ShEditorHost extends LitElement {
       white-space: nowrap;
       padding: 2px 4px;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #475467);
       font: inherit;
@@ -2165,9 +2165,9 @@ export class ShEditorHost extends LitElement {
       flex-direction: column;
       gap: 2px;
       padding: 3px;
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-popover, 0 4px 16px rgba(15, 23, 42, 0.18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 4px 16px rgba(15, 23, 42, 0.18)));
       animation: salience-gutter-in 100ms ease;
     }
     @keyframes salience-gutter-in {
@@ -2183,7 +2183,7 @@ export class ShEditorHost extends LitElement {
       height: 20px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #7a8580);
       cursor: pointer;
@@ -2245,7 +2245,7 @@ export class ShEditorHost extends LitElement {
       line-height: 1;
       color: var(--mn-color-text-tertiary, #697386);
       background: var(--mn-color-surface-hover, rgba(15, 23, 42, 0.06));
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       vertical-align: middle;
       user-select: none;
     }
@@ -2255,7 +2255,7 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror .block-selected {
       background: var(--mn-color-surface-accent, rgba(61, 127, 95, 0.12));
       box-shadow: inset 2px 0 0 var(--mn-color-border-accent, #3d7f5f);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
     }
     .editor-mount .ProseMirror .block-selected ::selection,
     .editor-mount .ProseMirror .block-selected::selection {
@@ -2293,7 +2293,7 @@ export class ShEditorHost extends LitElement {
       justify-content: flex-end;
       width: 48px;
       height: 26px;
-      border-radius: 7px;
+      border-radius: var(--mn-flat-control-radius, 7px);
       background: transparent;
       color: var(--mn-color-text-tertiary, #697386);
       z-index: 2;
@@ -2311,7 +2311,7 @@ export class ShEditorHost extends LitElement {
       margin: 0;
       padding: 0;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: inherit;
       opacity: 1;
@@ -2354,7 +2354,7 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror .outliner-control:focus-within .outliner-node-button::before {
       background: currentColor;
       transform: scale(1.5);
-      box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent));
     }
     .editor-mount .ProseMirror .outliner-control:is(:hover, :focus-within, [data-block-focused]) > .outliner-fold-button::before {
       opacity: 1;
@@ -2412,9 +2412,9 @@ export class ShEditorHost extends LitElement {
       min-height: 0;
       padding: 2px 4px 2px 10px;
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-raised, #fffdf8);
-      box-shadow: var(--mn-shadow-card, 0 8px 24px -16px rgba(0, 0, 0, 0.35));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-card, 0 8px 24px -16px rgba(0, 0, 0, 0.35)));
       opacity: 0;
       visibility: hidden;
       transition: opacity 120ms ease, visibility 0s linear 120ms;
@@ -2535,15 +2535,15 @@ export class ShEditorHost extends LitElement {
       max-height: calc(100dvh - 16px);
       overflow: auto;
       border: 1px solid var(--mn-color-border-subtle, #d8ded8);
-      border-radius: 10px;
+      border-radius: var(--mn-flat-control-radius, 10px);
       background: var(--mn-color-surface-base, #fffdf8);
       color: var(--mn-color-text-primary, #1f2933);
-      box-shadow: 0 8px 24px #0002;
+      box-shadow: var(--mn-flat-float-shadow, 0 8px 24px #0002);
       font: 13px/1.4 var(--mn-font-chrome, system-ui);
     }
     .outliner-menu-title { padding: 5px 8px 8px; color: var(--mn-color-text-secondary, #536159); }
     .outliner-menu button {
-      display: block; width: 100%; border: 0; border-radius: 5px;
+      display: block; width: 100%; border: 0; border-radius: var(--mn-flat-control-radius, 5px);
       background: transparent; color: inherit; text-align: left;
       padding: 8px; font: inherit; cursor: pointer;
     }
@@ -2587,10 +2587,10 @@ export class ShEditorHost extends LitElement {
        _syncWireHighlight, and the guard in wire-highlight-contract.test.ts
        that couples this string to the writer. */
     .editor-mount .ProseMirror [data-wire-highlighted='true'] {
-      border-radius: 6px;
+      border-radius: var(--mn-flat-region-radius, 6px);
       outline: 1px solid var(--mn-color-border-accent, #3d7f5f);
       background: var(--mn-color-surface-accent, #eef8f2);
-      box-shadow: 0 0 0 3px rgba(61, 127, 95, 0.16);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px rgba(61, 127, 95, 0.16));
       /* Kept for the case where the element PERSISTS and only its attributes
          change — moving the highlight between blocks can mutate rather than
          replace. It does nothing on the common path; see the note on the
@@ -2622,7 +2622,7 @@ export class ShEditorHost extends LitElement {
       from {
         outline-color: transparent;
         background: transparent;
-        box-shadow: 0 0 0 0 rgba(61, 127, 95, 0);
+        box-shadow: 0 0 0 0 rgb(var(--editor-pulse-ch, 61 127 95) / 0);
       }
     }
     .editor-mount .ProseMirror [data-wire-highlight-mode='hover'] {
@@ -2635,13 +2635,13 @@ export class ShEditorHost extends LitElement {
     }
     @keyframes mn-wire-arrival-pulse {
       0% {
-        box-shadow: 0 0 0 0 rgba(61, 127, 95, 0.45);
+        box-shadow: 0 0 0 0 rgb(var(--editor-pulse-ch, 61 127 95) / 0.45);
       }
       40% {
-        box-shadow: 0 0 0 6px rgba(61, 127, 95, 0.26);
+        box-shadow: 0 0 0 6px rgb(var(--editor-pulse-ch, 61 127 95) / 0.26);
       }
       100% {
-        box-shadow: 0 0 0 12px rgba(61, 127, 95, 0);
+        box-shadow: 0 0 0 12px rgb(var(--editor-pulse-ch, 61 127 95) / 0);
       }
     }
     .editor-mount .ProseMirror [data-wire-highlight-mode='arrival'] {
@@ -2689,7 +2689,7 @@ export class ShEditorHost extends LitElement {
       color: var(--mn-color-marginalia-ink, var(--mn-color-text-accent, #3d7f5f));
       font: 500 var(--mn-text-marginalia, 11px)/1.25 var(--mn-font-chrome, system-ui, sans-serif);
       font-variant-numeric: tabular-nums;
-      letter-spacing: var(--sophia-tracking-label, 0.04em);
+      letter-spacing: var(--mn-flat-label-tracking, var(--sophia-tracking-label, 0.04em));
       white-space: nowrap;
     }
     .mg-target {
@@ -2709,7 +2709,7 @@ export class ShEditorHost extends LitElement {
       font: 400 var(--mn-text-2xs, 0.72rem)/1.25 var(--mn-font-prose, serif);
     }
     .editor-mount .ProseMirror .search-match {
-      border-radius: 2px;
+      border-radius: var(--mn-flat-region-radius, 2px);
       background: var(--mn-color-search-match, #fff1a8);
       color: inherit;
     }
@@ -2731,8 +2731,8 @@ export class ShEditorHost extends LitElement {
       right: var(--mn-space-2, 0.5rem);
       height: 2px;
       background: var(--mn-color-border-accent, #3d7f5f);
-      border-radius: 1px;
-      box-shadow: 0 0 4px rgba(61, 127, 95, 0.45);
+      border-radius: var(--mn-flat-region-radius, 1px);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 4px rgba(61, 127, 95, 0.45));
       pointer-events: none;
       z-index: 1;
     }
@@ -2754,11 +2754,11 @@ export class ShEditorHost extends LitElement {
       display: block;
       max-width: 100%;
       height: auto;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       cursor: pointer;
     }
     .editor-mount .ProseMirror > .image-block.ProseMirror-selectednode {
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       outline: 2px solid var(--mn-color-border-focus, #3d7f5f);
       outline-offset: 2px;
     }
@@ -2779,10 +2779,10 @@ export class ShEditorHost extends LitElement {
       gap: 4px;
       padding: 3px 7px;
       border: 1px solid var(--mn-color-border-default, rgba(15, 23, 42, 0.16));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #475467);
-      box-shadow: var(--mn-shadow-raised, 0 2px 8px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 2px 8px rgba(15, 23, 42, 0.12)));
       font: 600 var(--mn-type-ui-xs-size, 0.75rem)/1.2 var(--mn-font-sans, system-ui, sans-serif);
       cursor: pointer;
       pointer-events: auto;
@@ -2802,6 +2802,57 @@ export class ShEditorHost extends LitElement {
       border: 1.5px solid currentColor;
       border-radius: 2px;
       box-sizing: border-box;
+    }
+    /* ── Sophia ────────────────────────────────────────────────────────────
+       What the flat roles cannot say. The marks on a block keep their width and
+       are ink; each reads a role the page materials re-scope, so a white sheet at
+       night gets dark marks. Nothing here changes the size of a block: the caret
+       and the value gutter measure it. */
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror > blockquote {
+      /* The border keeps its 3px, so no line moves; only its first pixel is painted. */
+      border-image: linear-gradient(to right, var(--mn-color-border-accent) 1px, transparent 1px) 0 0 0 3;
+    }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .tag-chip { background: transparent; }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror > [data-value-open] {
+      box-shadow: inset -3px 0 0 var(--mn-color-accent);
+    }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror:focus > :is(p, h1, h2, h3)[data-block-focused][data-value-open] {
+      box-shadow: inset 2px 0 0 var(--mn-color-border-accent), inset -3px 0 0 var(--mn-color-accent);
+    }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .block-selected {
+      background: var(--mn-color-surface-active);
+      box-shadow: inset 2px 0 0 var(--mn-color-border-accent);
+    }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror [data-wire-highlighted='true'] {
+      --editor-pulse-ch: var(--mn-color-accent-ch);
+      background: transparent; /* the ink outline is the mark; a wash would stop short of it at the foot */
+    }
+    :host([editor-skin='emporium'][editor-material]) .editor-mount .ProseMirror [data-wire-highlighted='true'] {
+      --editor-pulse-ch: var(--mn-editor-paper-accent-ch);
+    }
+    /* A comment is an ink underline and, under the pointer or when open, a wash. Given as values and not
+       as declarations, so a highlight a reader made keeps the colour the reader chose (paintComments). */
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .comment-mark {
+      --editor-comment-line: var(--mn-color-text-tertiary);
+      --editor-comment-line-strong: var(--mn-color-border-accent);
+      --editor-comment-ground: transparent;
+      --editor-comment-ground-strong: var(--mn-color-surface-active);
+    }
+    /* Found words: a wash and an underline; the one you are at is ink with the words in paper. */
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .search-match {
+      background: var(--mn-color-surface-active);
+      box-shadow: inset 0 -1px 0 var(--mn-color-border-accent);
+    }
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .search-match-current {
+      background: var(--mn-color-accent);
+      box-shadow: none;
+      color: var(--mn-color-text-on-accent);
+    }
+    /* No shadow at night, so what floats has an edge; an outline takes no room. */
+    :host([editor-skin='emporium']) .salience-gutter { outline: 1px solid var(--mn-color-border-default); }
+    :host([editor-skin='emporium']) .outliner-menu button:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus);
+      outline-offset: -2px;
     }
   `
 

@@ -277,7 +277,7 @@ export const MERMAID_FIGURE_CSS = `
   margin: -6px 0;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--mn-flat-control-radius, 999px);
   background: transparent;
   color: var(--mn-color-text-tertiary, #697386);
   font: 600 18px/1 var(--mn-font-chrome, system-ui, sans-serif);
