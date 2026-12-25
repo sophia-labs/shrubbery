@@ -78,7 +78,7 @@ def quarto(x,y,w,h,calf=False,red=False):
     else:
         # Limp vellum: a flat back, and a pair of ties at the fore-edge.
         p.add('paper',spine.buffer(4))
-        p.add('book',line(path((x+24,y+b/2),(x+3,y+b/2,x+5,y+3,x+5,y+h/2),(x+5,y+h-3,x+3,y+h-b/2,x+24,y+h-b/2)),b))
+        p.add('book',line(path((x+42,y+b/2),(x+3,y+b/2,x+5,y+3,x+5,y+h/2),(x+5,y+h-3,x+3,y+h-b/2,x+42,y+h-b/2)),b))
         for d,e in [(-4,0),(9,17)]:
             p.add('book',graver(path((x+w-9,y+h/2),(x+w+8+d,y+h/2-8,x+w+8+d,y+h+6,x+w+4+d,y+h+38-e)),4.4,.8,.12,1))
     n=max(3,round((h-2*b)/6.2))
@@ -105,10 +105,15 @@ def cranium():
     p.add('book',skull.buffer(3).union(move(skull,3.5,1.5).buffer(3)))
     p.add('paper',skull)
     # The round of the vault: many lines away from the light, few towards it.
-    for j in range(-3,9):
-        d=6.2*j
-        dark(graver(path((173+d*.46,280-d*.98),
-            (116+d,164+d*.5,238+d*.4-6*j,99+d*1.12,284-9*j,119+d*.62)),3.7-j*.13,1,.02,1),skull)
+    vault=curve((283,110),(228,102),(138,139),(150,246),n=80)
+    for j in range(9):
+        d=4+6.6*j
+        out=[]
+        for k in range(2*j,67-j):
+            (x,y),(u,v)=vault[max(k-1,0)],vault[k+1]
+            r=((u-x)**2+(v-y)**2)**.5
+            out.append((vault[k][0]+d*(y-v)/r*-1,vault[k][1]+d*(u-x)/r*-1))
+        dark(graver(out,4.6-.32*j,.85),skull)
     for j in [0,1]:
         p.add('book',graver(path((157+7*j,252-9*j),(151+7*j,205,171+7*j,167,199+5*j,146+4*j)),3),skull)
     for j in range(12):
@@ -155,7 +160,8 @@ def cranium():
     return p
 
 
-def yorick(red=False):
+def yorick(red=True):
+    """The red line is in the long quarto only."""
     p=Print(560,560)
     # The short quarto in limp vellum on the long one in calf: 1603 on 1604.
     p.compose(quarto(62,472,414,56,calf=True,red=red))
@@ -164,7 +170,7 @@ def yorick(red=False):
     return p
 
 
-def envelope(w=404,h=224,line=5,seal=36,shade=True):
+def envelope(w=404,h=224,line=5,seal=36):
     """A sealed letter: its edge, its folds, and very little else."""
     p=Print(w,h)
     u=w/2
@@ -176,10 +182,6 @@ def envelope(w=404,h=224,line=5,seal=36,shade=True):
         x=u-s*(u-9)
         p.add('book',sliver(x,h-9,u-s*seal*.6,h*.5,line*.8),plate)
         p.add('book',graver([(x,9),(u-s*(u-9)*.5,9+(v-9)*.5),(u,v)],line*1.3,.7,.2,1))
-    # Shade under the flap, on the side away from the light.
-    for i in range(1,5 if shade else 1):
-        d=i*line*1.7
-        p.add('book',graver([(w-9-(u-9)*t,9+(v-9)*t+d) for t in [.06*i+(.8-.17*i)*k/20 for k in range(21)]],line*.55,.8),plate)
     # Wax. It has spread a little unevenly.
     wax=[(u+seal*(1+.035*sin(3*a+1)+.025*sin(5*a))*cos(a),v+seal*(1+.035*sin(3*a+1)+.025*sin(5*a))*sin(a)) for a in [tau*k/90 for k in range(90)]]
     wax=polygon(*wax)
@@ -252,12 +254,12 @@ def moth():
 def field_post():
     p=Print(720,572)
     # The letter is mounted slightly askew under its visitor.
-    for ink,shape in envelope(437,243,shade=False).layers:
+    for ink,shape in envelope(437,243).layers:
         p.add(ink,move(rotate(shape,-7,origin=(217,120)),146,292))
     visitor=[(c,move(rotate(s,10,origin=(310,228)),57,14,.965)) for c,s in moth().layers]
     # Its shadow is what says it has landed.
     body=union([s for _,s in visitor])
-    sheet=move(rotate(box(12,12,425,231),-7,origin=(217,120)),146,292)
+    sheet=move(rotate(box(12,12,372,231),-7,origin=(217,120)),146,292)
     p.hatch('book',move(body,10,15).intersection(sheet),-7,7,2.3,0)
     for c,s in visitor:
         p.add(c,s)
@@ -405,11 +407,15 @@ def cabinet():
         p.compose(draw(),i*480,0)
     return p
 
-def lyre(field=False,red=False):
-    """Seven strings and what holds them."""
+def lyre(dark='bowl',red=False):
+    """Seven strings and what holds them.
+
+    They are ink until they cross into the bowl, and paper from there down.
+    dark may also be 'field' (behind the strings) or None (line throughout)."""
+    field,deep=dark=='field',dark=='bowl'
     p=Print(540,430)
     def pair(c,s,clip=None):p.add(c,both(s,270),clip)
-    def dark(s,clip=None):p.add('book',mirror(s,270),clip)
+    def shade(s,clip=None):p.add('book',mirror(s,270),clip)
     branch=path((232,345),(74,247,163,156,126,85),(94,19,175,9,180,61),(181,87,136,87,147,56))
     arm=graver(branch,41,.63,.38,.985)
     if field:
@@ -418,7 +424,7 @@ def lyre(field=False,red=False):
     p.add('book',roundrect(128,101,284,13,5))
     # The two horns terminate in volutes above the yoke.
     pair('book',arm.buffer(2.4))
-    dark(move(arm,-2.5,0).buffer(2.4))
+    shade(move(arm,-2.5,0).buffer(2.4))
     pair('paper',arm)
     def rib(n,w,a,b):
         out=[]
@@ -429,7 +435,7 @@ def lyre(field=False,red=False):
         return graver(out,w,.8)
     p.add('book',rib(-7,2.6,8,58),arm)
     for n,w,a,b in [(-13,3.2,6,50),(-8,3.2,6,60),(-3,2.9,8,54),(2,2.4,10,40),(7,2,12,31)]:
-        dark(rib(n,w,a,b),both(arm,270))
+        shade(rib(n,w,a,b),both(arm,270))
     pair('book',disk(152,58,8.5))
     bowl=both(silhouette((270,276),(216,289,192,230,154,236),
                          (108,244,131,369,253,391),(276,390)),270)
@@ -440,7 +446,12 @@ def lyre(field=False,red=False):
     p.rim('book',inset,1.9)
     for n in range(13):
         d=7.6*n
-        dark(graver(path((153+d,254+d*.44),(161+d,291,207+d*.57,359,267,371)),4.6-.27*n),inset)
+        shade(graver(path((153+d,254+d*.44),(161+d,291,207+d*.57,359,267,371)),4.6-.27*n),inset)
+    if deep:
+        p.add('book',inset)
+        for n in range(7):
+            d=8.2*n
+            p.add('paper',graver(path((150+d,262+d*.40),(156+d,297,200+d*.6,352,262,369)),4.8-.42*n,.8),inset)
     for i in range(-3,4):
         x=270+23*i
         s=[(x,107),(270+i*12,331)]
@@ -449,9 +460,12 @@ def lyre(field=False,red=False):
         p.stroke('paper',s,w+3.6,bowl)
         if field:p.stroke('paper',s,w)
         p.stroke(ink,s,w,bowl if field else None)
+        if deep:
+            p.stroke('book',s,w+4,inset)
+            p.stroke('rust' if red and i==1 else 'paper',s,w,inset)
         p.add('book',disk(x,96,5))
         p.add('book',box(x-1.5,96,x+1.5,104))
-    p.add('book',roundrect(224,326,92,8,3.5))
+    p.add('paper' if deep else 'book',roundrect(224,326,92,7,3.5))
     # One foot.
     p.add('book',silhouette((246,393),(246,402,232,404,220,408),(320,408),(308,404,294,402,294,393)))
     return p
@@ -493,8 +507,9 @@ def swift_post(red='seal'):
     if red=='throat':
         p.add('rust',throat)
     else:
-        p.add('book',throat)
-        p.add('paper',graver(path((203,175),(222,154,258,178,262,208)),3.4,.8))
+        p.add('paper',throat)
+        for j in range(7):
+            p.add('book',sliver(212+j*7.5,166+j*2+j*j*.35,220+j*6.6,190+j*3.2,4.2),throat)
     p.add('paper',disk(234,151,10))
     p.add('book',disk(230,151,6))
     p.add('paper',graver(path((209,149),(233,121,267,147,291,146)),4))
