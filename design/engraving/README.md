@@ -33,6 +33,10 @@ has to be reversed by the page that shows it.
 | thread | Explorer | A fox follows a thread between four points | Red thread |
 | orangery | Garden | A glasshouse whose doorway is an open book | Red doors |
 
+Keeper, post, swift, shelves, quill, lyre, gate, thread and orangery each have
+a `-night` sheet too, in the same ink and with the same spot, drawn to be
+reversed on a dark page. Meridian is used as it is.
+
 The four square owl marks have different drawings: a pale face on a dark
 square, with amber eyes. At up to 24 visible
 pixels use `pocket`, at 25–53 use `owl`, at 54–116 use `folio`. Use
@@ -92,8 +96,8 @@ gaps between close lines stay open. A cut is therefore not the photograph
 laid on a clear ground. The photograph stays in the studio, and the
 register keeps its digest. The script checks each file for a third colour,
 for ink on bare paper, and against the photograph’s luma through the curve.
-It leaves PNG and lossless WebP in `cuts/`. Gate, thread and orangery also
-produce reduced lossless WebP files for the app. The register identifies their
+It leaves PNG and lossless WebP in `cuts/`. Gate, thread and orangery, day and
+night, also produce reduced lossless WebP files for the app. The register identifies their
 destinations. The marks are not cut. Their photographs go to `impressions/`.
 
 Read `impressions/inks.png` with `colours.py`. The 32 readings are the
