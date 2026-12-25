@@ -1,63 +1,6 @@
-"""Smaller blocks. The same eight-point register keeps reappearing."""
+"""Smaller blocks, second state: one ink and the paper, and at most one spot of red."""
 from cuts import *
-from landscapes import arch, graver, glass, spire, row, firmament
-
-
-def join_side(p,q,x=0,y=0,k=1,flip=False):
-    p.compose(q,x,y,-k if flip else k,sy=k)
-
-
-def sigil(p,x,y,r,ink='book',gold='amber',sky='patina',inner=None):
-    p.add(ink,disk(x,y,r))
-    p.add(gold,ring(x,y,r-7,r-10.5))
-    p.add(gold,ring(x,y,r-23,r-27))
-    p.add(sky,disk(x,y,r-32))
-    for i in range(80):
-        t=i*pi/40
-        c,s=cos(t),sin(t)
-        if i%5==0:
-            p.add('paper',star(x+(r-17)*c,y+(r-17)*s,6,6,inner=.38))
-        else:
-            p.add(gold,sliver(x+(r-21)*c,y+(r-21)*s,x+(r-12)*c,y+(r-12)*s,3.2))
-    if inner:
-        p.add(inner,disk(x,y,r*.64))
-    return disk(x,y,r-32)
-
-
-def nib(x,y,tx,ty,t):
-    return path((x,y),(x*.76+tx*.24-t,y*.69+ty*.31,
-                       x*.22+tx*.78+t,y*.32+ty*.68,tx,ty))
-
-
-def laurel(x,y,tx,ty,a,b,amount=9,w=40,ink='book',pale='reed'):
-    """A twig turned in the hand. Alternate light and dark pairs of leaves."""
-    p=Print(640,600)
-    pts=curve((x,y),(a,b),(tx,ty),n=2*amount+6)
-    p.add(ink,graver(pts[:-2],8,.6,.3,1))
-    p.add(ink,graver(pts[-6:],w*.32,1))
-    for i in range(amount):
-        for side in [-1,1]:
-            j=2*i+2+(side>0)
-            x0,y0=pts[j]
-            u,v=pts[j+1]
-            t=((x0-u)**2+(y0-v)**2)**.5
-            u,v=(u-x0)/t,(v-y0)/t
-            r=w*(1-i/amount*.39)
-            c,s=side*v,-side*u
-            pt=(x0+r*(c*.94+u*.95), y0+r*(s*.94+v*.95))
-            spine=curve((x0,y0),(x0+(c*.78+.16*u)*r,y0+(s*.78+.16*v)*r),pt,n=16)
-            leaf=graver(spine,r*.5,.86)
-            p.add(ink,leaf.buffer(2.4))
-            if side<0:
-                p.add(pale,leaf)
-                p.add(ink,graver(spine,2.8,.9))
-            else:
-                p.add(pale,graver(spine,3.2,1))
-    for j in range(3,len(pts)-4,5):
-        x0,y0=pts[j]
-        p.add(ink,disk(x0,y0,7,n=8))
-        p.add('amber',disk(x0,y0,4,n=8))
-    return p
+from landscapes import arch, graver
 
 
 def quarto(x,y,w,h,calf=False,red=False):
