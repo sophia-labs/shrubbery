@@ -270,139 +270,173 @@ def field_post():
         p.add(c,s)
     return p
 
-def sky_arc(p,x=240,y=218,r=165):
-    window=disk(x,y,r).intersection(box(0,0,480,248))
-    p.add('book',window.buffer(5))
-    p.add('amber',window)
-    p.add('oat',disk(x,y,r-12),window)
-    p.rays('amber',window,x,y-19,39,r+90,84,4,vary=31,taper=1)
-    p.rim('book',disk(x,y,r-10),3,window)
 
-
-def sill(p,y=254):
-    p.add('book',polygon((35,y-7),(445,y-7),(453,y-1),(437,y+9),(43,y+9),(27,y-1)))
-    p.add('amber',sliver(49,y+2,440,y+1,5))
-    for x in [8,471]:
-        p.add('book',disk(x,y-3,6))
-    p.add('book',star(240,y+6,41,21,inner=.45))
-    p.add('amber',star(240,y+6,22,14,inner=.47))
-
-
-def spine(w,h,leather='book',lines='amber',station=0):
+def spine(w,h,cut=0,rubric=False):
+    """One binding, told from its neighbours by the direction of the graver."""
     p=Print(w,h)
-    inner=roundrect(0,0,w,h,7)
-    p.add('book',inner.buffer(5))
-    p.add(leather,inner)
-    p.add(lines,sliver(6,7,6,h-12,4.4))
-    p.add('book',box(w-8,3,w-3,h-2))
-    for y in range(41,h-40,9):
-        p.add(lines,sliver(w-8,y,w-16,y+11,3.2))
-    for dy in [14,37,h-41,h-16]:
-        p.add('book',roundrect(-1,dy-4,w+2,11,3))
-        p.add(lines,roundrect(-1,dy-3,w+2,4,1))
-    if station==0:
-        p.add(lines,star(w/2,h*.48,w*.38,w*.59,inner=.29))
-        p.add('paper',star(w/2,h*.48,w*.19,w*.31))
-        for i in [-1,1]:p.add(lines,disk(w/2,h*.48+i*w*.65,3))
-    elif station==1:
-        p.add('book',box(9,48,w-9,h-49))
-        for j in range(6):p.add(lines,box(16,56+j*10,w-16,60+j*10))
+    body=roundrect(0,0,w,h+20,8).intersection(box(0,0,w,h))
+    p.add('book',body.buffer(2.2,join_style=2))
+    if cut!=1:p.add('paper',body.buffer(-1.8))
+    inner=body.buffer(-1.8)
+    bands=[16,40,h-44,h-19]
+    panel=box(0,bands[1]+6,w,bands[2]-3)
+    if cut==0:
+        # Rounded in the hand: short strokes run in from the shaded joint.
+        for i in range(int(h/4.6)):
+            y=4+i*4.6
+            p.add('book',sliver(w,y,w*(.60+.10*sin(i*.9)),y,2.7),inner)
+        p.add('paper',box(0,56,w,95),inner)
+        p.add('book',box(0,60,w,91),inner)
+        for j,k in enumerate([13,8,13]):p.add('paper',box(w/2-k,66.5+j*8,w/2+k,68.9+j*8))
+    elif cut==1:
+        # The one dark binding. The light is cut back out of it.
+        for i in range(int(h/4.6)):
+            y=4+i*4.6
+            p.add('paper',sliver(4,y,w*(.27+.06*sin(i*1.1)),y,2.2),inner)
+    elif cut==2:
+        for i in range(7):
+            x=w-5-i*5-i*i*.35
+            p.add('book',box(x-1.5+i*.12,0,x+1.5-i*.12,h),inner)
     else:
-        for j in range((h-95)//12):
-            p.add(lines,graver([(10,48+j*12),(w*.5,55+j*12),(w-10,48+j*12)],5))
+        p.hatch('book',panel.intersection(box(w*.30,0,w,h)),52,6,2)
+    for y in bands:
+        p.add('paper',box(0,y-5,w,y+5),inner)
+        p.add('book',box(0,y-4,w,y-1.5),inner)
+        p.add('book',box(0,y+1.5,w,y+4),inner)
+    if cut==1:
+        for y in bands:p.add('book',box(0,y-1.6,w,y+1.6),inner)
+    if rubric:
+        p.add('paper',box(0,64,w,86),inner)
+        p.add('book',box(0,64,w,66.5).union(box(0,83.5,w,86)),inner)
+        p.add('rust',box(0,68.5,w,81.5),inner)
     return p
 
 
-def shelves():
+def shelves(rubric=True):
+    """Four books stand on a shelf, one leaning."""
     p=Print(480,288)
-    sky_arc(p)
-    p.compose(laurel(135,248,46,130,57,232,5,27))
-    p.mask = box(15,3,433,249)
-    for x,y,w,b,gold,i,r in [
-        (90,65,52,'rust','light',0,0),
-        (151,22,62,'book','amber',2,0),
-        (222,84,57,'reed','paper',1,0),
-        (352,44,57,'book','paper',0,-18),
-    ]:
-        for c,a in spine(w,248-y,b,gold,i).layers:
-            p.add(c,move(rotate(a,r,origin=(w,248-y)),x,y))
-    p.mask = p.field
-    sill(p)
+    foot=250
+    for x,y,w,cut in [(94,66,52,0),(151,24,62,1),(218,86,57,2)]:
+        p.compose(spine(w,foot-y,cut),x,y)
+    # The fourth rests on the corner of the third.
+    a=radians(18)
+    x=218+57+2+(foot-86)*sin(a)/cos(a)-.5
+    h=196
+    for c,s in spine(55,h,3,rubric).layers:
+        p.add(c,move(rotate(s,-18,origin=(0,h)),x,foot-h-1.6))
+    p.add('book',box(52,foot-.5,436,foot+2.5).union(both(sliver(53,foot+1,34,foot+1,3),244)))
     return p
 
 
 def quill():
     p=Print(400,300)
     x0,y0=0,260
-    end=(267,11)
     shape=silhouette((33,225),(44,105,114,59,267,11),
         (179,65,227,180,33,225))
-    p.add('book',shape.buffer(5))
-    p.add('paper',shape)
-    n=path((x0,y0),(132,79,172,89,267,11))
-    p.add('rust',polygon(*n,(238,216),(38,250)),shape)
+    p.add('paper',shape.buffer(5).union(polygon((-3,266),(3,232),(34,205),(44,218),(22,250))))
+    p.add('book',shape.buffer(1.7))
+    p.add('paper',shape.buffer(-1.7))
+    rib=path((x0,y0),(132,79,172,89,267,11),n=45)
     for i in range(3,42):
-        x,y=path((x0,y0),(132,79,172,89,267,11),n=45)[i]
-        p.add('book',graver(path((x-3,y),(x-10,y-50,x+80,y-123)),4),shape)
-        p.add('book',graver(path((x,y),(x+58,y-19,x+122,y-71)),4),shape)
-    p.add('paper',graver(n,12,.62,.38,1))
-    p.add('book',graver(n,6,.75,.35,1))
-    p.add('book',polygon((1,258),(9,234),(23,240)))
+        x,y=rib[i]
+        p.add('book',graver(path((x-3,y),(x-10,y-50,x+80,y-123)),3.6),shape)
+        p.add('book',graver(path((x,y),(x+58,y-19,x+122,y-71)),3.9),shape)
+    n=path((x0,y0),(132,79,172,89,267,11))
+    p.add('paper',graver(n,12,.62,.30,1))
+    p.add('book',graver(n,5.4,.75,.35,1))
+    p.add('book',polygon((0,260),(7,236),(33,212),(38,217),(19,245)))
+    p.add('paper',sliver(19,234,6,251,2.4))
     return p
 
 
-def facing():
+def facing(rubric='line'):
+    """A quill writes in an open book."""
     p=Print(480,288)
-    sky_arc(p)
-    cover=both(silhouette((240,218),(94,171,139,189,22,192),
-                     (55,249),(240,266)),240)
-    p.add('book',cover.buffer(5))
-    p.add('book',cover)
-    p.add('amber',both(sliver(61,239,240,251,6),240))
-    def folio(j):return path((51+17*j,227-88*j),(121+25*j,227-92*j,142+47*j,219-85*j,240,249-j*76))
-    for j,col in [(0,'amber'),(.1,'paper'),(.17,'book'),(.22,'paper'),(.28,'book'),(.34,'paper'),(.4,'book'),(.5,'paper'),(.68,'book'),(.77,'paper')]:
-        p.add(col,both(polygon(*folio(j),*folio(1)[::-1]),240))
-    pages=both(silhouette((240,165),(190,110,117,103,43,128),
-                    (76,186),(157,174,213,177,240,210)),240)
-    p.add('book',pages.buffer(6))
-    p.add('paper',pages)
-    for i in range(5):
-        p.add('book',both(graver(path((70+6*i,133+i*10),(135,110+i*12,203,138+i*8,222,167+i*6)),4.7,.9,.42,.99),240))
-    p.add('book',graver(path((230,149),(245,187),(241,256)),8))
-    p.compose(quill(),218,3,.92)
-    sill(p,259)
+    pages=both(silhouette((240,176),(190,121,117,114,43,139),
+                    (43,236),(117,211,190,218,240,262)),240)
+    board=both(silhouette((240,270),(190,228,117,222,30,247),(30,150),(60,142),(240,190)),240)
+    p.add('book',board.buffer(2))
+    p.add('paper',pages.buffer(3.5))
+    p.add('book',pages.buffer(1.6))
+    p.add('paper',pages.buffer(-1.6))
+    # The fore-edges, leaf upon leaf.
+    for j in range(6):
+        d=9+7*j
+        p.add('book',both(graver(path((43,236-d),(117,211-d,190,218-d,240,262-d)),2.6 if j<5 else 4,1,.02,.99),240),pages)
+    p.add('book',graver([(240,178),(240,220),(240,262)],5,.8,.1,.98))
+    # Two lines and a part have been written. The page opposite is still bare.
+    head=path((43,139),(117,114,190,121,240,176),n=80)
+    for i,stop in enumerate([214,208,150]):
+        a=[(x,y+14+i*12) for x,y in head if (95 if rubric=='S' else 62)<x<stop]
+        red=rubric=='line' and i==0
+        p.add('rust' if red else 'book',graver(a,5 if red else 3.2,1,.05,.95))
+    if rubric=='S':
+        p.add('rust',graver(path((86,146),(82,134,65,141,72,151),(78,157,92,157,86,166),(79,174,67,170,66,162)),8.4,1,.1,.9))
+    for c,s in quill().layers:
+        p.add(c,move(rotate(s,12,origin=(0,260)),156,165-260*.83,.83))
     return p
 
 
-def meridian():
+def graticule(cx,cy,r,pitch=22,roll=-20):
+    """A globe seen square on. Gives the near part of any run of (lat, lon)."""
+    a,b=radians(pitch),radians(roll)
+    def near(places):
+        runs,run=[],[]
+        for lat,lon in places:
+            f,l=radians(lat),radians(lon)
+            x,y,z=cos(f)*sin(l),sin(f),cos(f)*cos(l)
+            y,z=y*cos(a)-z*sin(a),y*sin(a)+z*cos(a)
+            x,y=x*cos(b)-y*sin(b),x*sin(b)+y*cos(b)
+            if z>=0:
+                run.append((cx+r*x,cy-r*y))
+            elif run:
+                runs.append(run)
+                run=[]
+        return [q for q in runs+[run] if len(q)>2]
+    return near
+
+
+def meridian(dark=False):
+    """Three points on a globe are joined by lines."""
     p=Print(480,288)
-    p.add('book',disk(240,132,107))
-    p.add('amber',ring(240,132,101,96))
-    p.add('book',polygon((168,253),(212,230),(232,212),(248,212),(268,230),(312,253)))
-    p.add('amber',sliver(201,249,239,226,6))
-    # Two oblique planes and three linked stars, laid against the ecliptic.
-    for a in [-12,32]:
-        for w in [64,22]:
-            e=rotate(disk(240,132,94,w),a,origin=(240,132))
-            p.rim('reed',e,2.8)
-    for j in range(7):
-        x=155+j*24
-        y=150-8*j
-        p.add('paper',star(x,y+26-(j%3)*36,4,7))
-    rim=rotate(disk(240,132,145,100),-34,origin=(240,132))
-    p.rim('book',rim,17)
-    p.rim('amber',rim,7)
-    a,b,c=(168,144),(251,63),(305,155)
-    p.stroke('book',[a,b,c,a],15)
-    p.stroke('paper',[a,b,c,a],5)
-    for x,y in [a,b,c]:
-        p.add('book',disk(x,y,24))
-        p.add('amber',disk(x,y,18))
-        p.add('book',star(x,y,13,16))
-    for x,y,r in [(84,108,25),(59,201,12),(374,174,19),(415,78,31),(148,39,10)]:
-        p.add('book',star(x,y,r,r*1.3,inner=.41))
-        p.add('amber',star(x,y,r*.64,r*.96))
-    sill(p)
+    cx,cy,r=240,144,112
+    ground,line_=('book','paper') if dark else ('paper','book')
+    near=graticule(cx,cy,r)
+    globe=disk(cx,cy,r)
+    # The contour swells away from the light.
+    p.add('book',globe.buffer(2.4))
+    p.add(ground,disk(cx-1,cy-.8,r-.9))
+    for lon in range(-168,180,30):
+        for q in near([(lat,lon) for lat in range(-88,89,2)]):
+            p.add(line_,graver(q,2.6,1,.08,.92))
+    for lat in (-60,-30,0,30,60):
+        for q in near([(lat,lon) for lon in range(-250,111,2)]):
+            p.add(line_,graver(q,2.6,1,.08,.92))
+    shade=globe.difference(disk(cx-30,cy-26,r+4))
+    if not dark:
+        from math import asin,degrees
+        for i in range(48):
+            lat=22+degrees(asin(max(-1,-.985+i*.0405)))
+            for q in near([(lat,lon) for lon in range(-250,111,2)]):
+                p.add('book',graver(q,2.5,1,.04,.96),shade)
+    # Great circles between three places.
+    def vector(lat,lon):
+        f,l=radians(lat),radians(lon)
+        return cos(f)*sin(l),sin(f),cos(f)*cos(l)
+    def place(v):
+        from math import asin,atan2,degrees
+        d=sqrt(sum(c*c for c in v))
+        return degrees(asin(v[1]/d)),degrees(atan2(v[0],v[2]))
+    towns=[(50,-38),(38,52),(-18,2)]
+    for a,b in zip(towns,towns[1:]+towns[:1]):
+        u,v=vector(*a),vector(*b)
+        q=near([place([m+(n-m)*t/30 for m,n in zip(u,v)]) for t in range(31)])[0]
+        p.stroke(ground,q,13)
+        p.stroke(line_,q,5)
+    for t in towns:
+        x,y=near([t]*3)[0][0]
+        p.add(ground,disk(x,y,15))
+        p.add(line_,disk(x,y,10.5))
     return p
 
 
@@ -530,367 +564,267 @@ def swift_post(red='seal'):
     return p
 
 def gate_leaf():
-    """Left half of the portal, in the manner of a bookplate."""
+    """Left half of the portal: a pillar, and a leaf of the door standing open."""
     p=Print(960,592)
-    # A distant observatory rises above the colonnade
-    spire(p,223,478,69,231,131)
-    spire(p,151,472,46,182,60)
-    spire(p,105,476,38,147,52)
-    for x,y,w,h in [(95,452,66,79),(53,472,56,58),(156,457,58,101),(209,449,63,100)]:
-        row(p,x,y,w,h,35,'book','oat','amber',x%3==0)
-    # Shadows under the colonnade
-    p.add('book',box(47,409,343,514))
-    p.add('amber',box(42,409,336,415))
-    p.add('book',box(34,393,347,407))
-    p.add('paper',box(37,398,348,401))
-    for i in range(6):
-        xx=55+43*i
-        vault=arch(xx,424,34,70)
-        p.add('reed',vault)
-        p.add('book',move(vault,6,3),vault)
-        for j in range(3):
-            p.add('amber',sliver(xx+6,467-9*j,xx+28,452-9*j,2.8))
-    # Tall stepped opening
-    p.add('book',polygon((286,514),(286,216),(270,204),(270,164),(307,164),(322,127),
-                         (350,127),(370,188),(353,200),(353,514)))
-    p.add('amber',box(291,184,303,490))
-    p.add('paper',box(310,202,315,493))
-    for x in [320,327,334]:
-        p.add('reed',box(x,205,x+3,500))
-    for j in range(21):
-        y=223+12*j
-        p.add('book',sliver(291,y,304,y-11,3.8))
-    for y in [171,192,450,476,493]:
-        p.add('book',box(272,y-2,352,y+13))
-        p.add('amber' if y in (171,476) else 'paper',box(278,y+2,352,y+7))
-    # A door opening towards us, in perspective
-    panel=polygon((278,493),(278,251),(196,297),(196,530))
-    p.add('book',panel.buffer(6))
-    p.add('patina',panel)
-    p.hatch('book',panel,-50,7,2)
-    p.rim('amber',panel.buffer(-9),4)
-    p.add('book',panel.buffer(-16))
-    p.add('amber',star(236,387,19,59))
-    p.add('paper',star(236,389,8,35))
-    p.add('amber',disk(215,460,5))
-    # The eye of each column
-    p.add('book',disk(319,254,35))
-    p.add('amber',ring(319,254,31,26))
-    p.add('paper',star(319,254,21,31,inner=.26))
-    p.add('amber',star(319,254,12,21,inner=.3))
-    # Arch across the blue heavens
-    for i in range(6):
-        p.add('book',sliver(28-i*4,498+i*8,298,499+i*3,5))
+    foot,spring=528,240
+    # Pillar
+    shaft=box(262,spring,330,foot)
+    p.add('book',shaft.buffer(2.5,join_style=2))
+    p.add('paper',shaft.buffer(-2.5))
+    for i in range(8):
+        x=322-i*6.4-i*i*.24
+        p.add('book',box(x-2+i*.16,spring,x+2-i*.16,foot))
+    for y,h,x0,x1 in [(spring,6,249,335),(spring+13,4,255,333),(foot-17,4,255,333),(foot-6,6,249,335)]:
+        p.add('paper',box(x0-3,y-4,x1+3,y+h+4))
+        p.add('book',box(x0,y,x1,y+h))
+    # Closed, each leaf is half of the arch. Open, it still is.
+    eye=384
+    def at(u,y):return 242-188*u,eye+(y-eye)*(1+.19*u)
+    rise=[(1-cos(i*pi/80),spring+2-150*sin(i*pi/80)) for i in range(41)]
+    whole=polygon(*[at(u,y) for u,y in rise],at(1,foot),at(0,foot))
+    p.add('book',whole.buffer(2.7,join_style=2))
+    p.add('paper',whole.buffer(-2.7,join_style=2))
+    rail=polygon(at(-.1,357),at(1.1,357),at(1.1,375),at(-.1,375))
+    panels=whole.buffer(-17,join_style=2).difference(rail)
+    p.add('book',panels.buffer(1.4,join_style=2))
+    p.add('paper',panels.buffer(-1.8,join_style=2))
+    # Boards, in shade at the hinge and catching the light at the free edge.
+    for i in range(120):
+        y=10+i*5.2
+        p.add('book',sliver(*at(0,y),*at(.47+.05*sin(i*1.3),y),4.8),panels)
+    for u in (.29,.50,.71):
+        p.add('book',line([at(u,60),at(u,560)],2.4),panels)
     return p
 
 
 def gate():
+    """The doors stand open and a reader climbs the steps."""
     p=Print(960,592)
-    firmament(p,480,323,299,sky='oat',ray='amber')
-    p.layers=[(c,s.intersection(box(0,0,960,566))) for c,s in p.layers]
-    # Narrow the inner field over the far bank
-    backdrop=arch(344,116,272,387)
-    p.add('book',backdrop.buffer(31))
-    p.add('amber',backdrop.buffer(23))
-    p.add('book',backdrop.buffer(16))
-    p.add('paper',backdrop.buffer(7))
-    p.add('patina',backdrop)
-    for j in range(21):
-        p.add('reed',box(300,213+8*j,655,216+8.1*j),backdrop)
-    p.add('oat',disk(480,277,92))
-    p.add('amber',disk(480,277,81))
-    p.rays('oat',disk(480,277,82),480,277,34,98,82,3,vary=6)
-    p.add('book',disk(480,277,33))
-    p.add('paper',star(480,277,26,39))
-    for x,y,r in [(480,164,21),(405,205,11),(555,205,11),(378,258,6),(580,266,5),(440,173,4),(515,171,4)]:
-        p.add('paper',star(x,y,r,r*1.5))
-    # The stars converge on the first stair.
-    for i in range(3):
-        q=polygon((333,276+i*33),(412,327+i*21),(449,319+i*24),(498,352+i*19),
-             (541,319+i*32),(619,286+i*44),(627,399),(334,399))
-        p.add(['reed','patina','book'][i],q,backdrop)
-        p.hatch(['paper','reed','reed'][i],q.intersection(backdrop),-36,7,1.9)
-    p.add('book',box(338,390,621,507))
-    for j in range(7):
-        p.add('patina',box(324,381+j*15,616,385+j*15))
-    for j in range(12):
-        y=374+j*10+j*j*.54
-        x=35+j*6+j*j*1.26
-        h=(j*.53+6)
-        p.add('book',box(480-x,y-4,480+x,y+20))
-        p.add('paper',box(480-x,y,480+x,y+h))
-        p.add('amber',sliver(479-x,y+h+2,527+x*.6,y+h,4))
+    # The nearer the stair the lighter the line, so that the eye goes up.
+    def edge(j):
+        return 392+j*11+j*j*.62,(40+j*7+j*j*1.3 if j<9 else 262+(j-9)*44)
+    def stair(j):
+        y,x=edge(j)
+        low=min(edge(j+1)[0],584)
+        p.add('paper',box(480-x-3,y,480+x+3,low))
+        p.add('book',box(480-x,y,480+x,y+3.5-j*.11))
+        for u in (481.2-x,478.8+x) if j!=8 else ():p.add('book',box(u-1.2,y,u+1.2,low))
+        # Shade under the nosing, drawn in from the far side.
+        for i in range(2):
+            v=y+5.6+i*4
+            if v<low-3:p.add('book',sliver(480+x,v,480+x*(.32+i*.3),v,2.5))
+    for j in range(9):stair(j)
     left=gate_leaf()
     p.compose(left)
     p.compose(left,960,0,-1,sy=1)
-    # Diamond keystone
-    p.add('book',polygon((480,17),(549,68),(480,128),(411,68)))
-    p.add('amber',polygon((480,27),(536,68),(480,116),(424,68)))
-    p.add('book',disk(480,65,27))
-    p.add('paper',disk(480,58,9))
-    p.add('paper',polygon((480,56),(471,79),(489,79)))
-    # A reader has paused on the steps, facing away.
-    p.add('book',disk(474,337,10))
-    p.add('paper',graver(path((468,340),(459,343,453,372,446,393)),3.8))
-    p.add('book',silhouette((471,344),(455,351,463,356,450,394),(461,390),
+    for j in range(9,11):stair(j)
+    # The arch: a ring of cut stones, shaded from within.
+    cx,cy=480,240
+    half=box(0,0,960,cy)
+    for a,b in [(226,220.5),(209,206.4),(156,150)]:
+        p.add('book',ring(cx,cy,a,b),half)
+    for j in range(1,13):
+        a=pi+j*pi/13
+        c,s=cos(a),sin(a)
+        p.stroke('book',[(cx+154*c,cy+154*s),(cx+207*c,cy+207*s)],3)
+    for j in range(143):
+        a=pi+(j+.5)*pi/143
+        c,s=cos(a),sin(a)
+        r=175+11*abs(sin(j*pi/11))
+        p.add('book',sliver(cx+154*c,cy+154*s,cx+r*c,cy+r*s,3.4),half)
+    # A reader on the steps, facing away.
+    def reader(ink,shape):p.add(ink,move(scale(shape,1.18,1.18,origin=(474,418)),4,25))
+    coat=silhouette((471,344),(455,351,463,356,450,394),(461,390),
                      (454,419),(467,417),(474,389),(474,415),(482,415),
-                     (482,395),(494,396),(487,359,481,346,471,344)))
-    p.add('paper',sliver(457,392,469,352,4))
-    p.add('rust',polygon((483,351),(505,359),(520,350),(507,364),(482,357)))
-    p.add('paper',sliver(472,410,472,382,7))
-    p.add('amber',sliver(465,361,475,357,5))
-    p.add('rust',graver(path((462,345),(473,348,477,344,484,350)),6,.84,.35,.81))
-    for j in [0,1]:
-        join_side(p,laurel(233,538,42,411,84,548,9,39,'book','reed'),j*960,flip=bool(j))
-    # A flat base to finish the steps, clear of the roundel.
-    p.add('book',box(211,559,749,575))
-    p.add('amber',box(222,563,738,567))
-    p.add('book',star(480,567,70,23,inner=.52))
-    p.add('paper',star(480,567,31,14,inner=.37))
+                     (482,395),(494,396),(487,359,481,346,471,344))
+    reader('paper',disk(474,337,10).union(coat).buffer(3))
+    reader('book',disk(474,337,10))
+    reader('book',coat)
+    reader('paper',sliver(457,392,469,352,3.4))
+    reader('paper',sliver(472,410,472,382,6))
+    reader('rust',polygon((482,349),(505,358),(524,347),(509,366),(481,358)))
+    reader('rust',graver(path((461,345),(473,349,477,344,485,351)),8,.84,.35,.81))
     return p
 
 
 def thread():
-    """A fox takes a thread through the catalogue. The little knots are
-    the same four-pointed stars as the bearings on the armillary sphere."""
+    """A fox follows a thread between four points."""
     p=Print(840,328)
-    def cut(c,*parts,edge=5):
+    def cut(c,*parts,edge=2.7):
         a=silhouette(*parts)
         if edge:p.add('book',a.buffer(edge))
-        p.add(c,a)
+        p.add(c,a.buffer(-edge) if edge else a)
         return a
-    def nick(c,*pts,w=3,mask=None):
-        p.stroke(c,path(*pts),w,mask)
-    sun=disk(414,150,135)
-    p.add('book',sun.buffer(8))
-    p.add('amber',sun)
-    p.add('book',ring(414,150,129,125))
-    p.rays('paper',sun.buffer(-11),414,159,88,360,128,2.4,vary=40)
-    p.add('amber',disk(414,150,84))
-    for x,y,w in [(232,47,12),(164,105,8),(519,23,8),(800,95,14),(277,29,6),(93,199,9)]:
-        p.add('book',star(x,y,w,w*1.66,inner=.28))
-        p.add('amber',disk(x,y,w*.36))
+    def nick(*pts,w=3,mask=None,c='book'):
+        p.add(c,graver(path(*pts),w,1,.03,.97),mask)
+    # The thread lies under the feet.
+    line_=path((733,124),(820,131,827,174,765,212),
+        (649,288,387,329,214,298),(132,282,54,203,24,241))[:-9]
+    p.stroke('rust',line_,5.6)
     # The far legs in shadow.
     cut('book',(387,128),(369,184,340,183,319,206),(255,276),
         (212,270),(211,257,231,250,253,254),(263,202),(260,151),(297,121))
-    cut('patina',(366,164),(348,184,320,194,301,218),(245,264),
-        (288,197),(292,154),edge=0)
     cut('book',(468,142),(533,157),(584,251),(596,257),(611,248),
         (617,250,627,260,623,266),(583,279),(572,275),(528,224),(494,205))
-    for j in range(4):p.add('reed',sliver(512+10*j,198+3*j,570,258-j,4))
-    # The brush with a flame of pale hair at its tip.
-    tail=cut('rust',(344,111),(221,158,200,219,86,162),
+    # The brush with a pale tip.
+    tail=cut('paper',(344,111),(221,158,200,219,86,162),
         (42,139,17,94,9,45),(46,68,81,67,114,74),
         (196,86,262,153,333,87))
-    cut('paper',(16,57),(47,80,92,66,133,84),(94,84),(160,118),
-        (108,101),(143,131),(93,110),(135,150),(75,119),(112,155),
-        (52,124,28,92,16,57),edge=0)
     cut('book',(13,52),(66,140,183,194,302,130),
         (268,164,198,214,94,171),(42,147,18,102,13,52),edge=0)
     for j in range(8):
-        nick('book' if j<5 else 'amber',(33,68+4*j),
-            (148,64+15*j,140,165+7*j,287,108+6*j),w=2.6,mask=tail)
-    p.add('paper',sliver(20,63,80,95,7),tail)
+        nick((74+7*j,82+6*j),
+            (158,74+13*j,150,160+7*j,300,100+5*j),w=4.2,mask=tail)
     # The arched back and the upper thigh. Light muzzle and bib.
-    fox=cut('rust',(304,127),(339,66,368,64,447,76),
+    fox=cut('paper',(304,127),(339,66,368,64,447,76),
         (528,89,573,56,605,58),
         (627,73,643,123,593,170),
         (527,245,436,174,398,175),
         (354,174,336,210,263,202),
         (183,239),(114,267),(103,261,108,246,121,242),
-        (161,231),(222,181),(221,163),(279,166),
-        (291,140,296,134,304,127))
+        (161,231),(214,190),(262,172,284,156,304,127))
     cut('book',(107,263),(116,244,127,242,148,234),(218,198),(183,231),
         (242,187),(230,216),(105,276),edge=0)
-    p.add('amber',sliver(268,195,163,237,9))
-    flank=silhouette((225,209),(346,173,362,100,414,112),
-        (463,120,466,175,533,155),(552,126),(557,203),
-        (430,191),(374,205),(271,222))
-    p.add('book',flank,fox)
-    for j in range(7):
-        nick('rust' if j%2 else 'amber',(263,212+j*5),(362,187,361,91+j*9,440,130+j*8),w=2.4,mask=fox)
-    cut('paper',(370,153),(432,111,467,191,525,150),
-        (564,121,554,87,615,71),(607,152,565,181,539,190),
-        (530,183),(516,194),(509,184),(482,187),
-        (421,163,401,151,370,153),edge=0)
-    cut('amber',(291,160),(325,91,370,69,438,80),(526,92,541,66,589,68),
-        (505,111,416,83,389,90),(344,98,328,116,291,160),edge=0)
-    for j in range(9):
-        x=415+j*13
-        p.add('book',sliver(x,105+j*.4,x+35,135,3.3),fox)
-    # A paw pulled forward with a little line of light above the toes.
-    leg=cut('rust',(504,145),(532,92,559,144,600,157),
+    # Hatch along the back, shorter toward the shoulder.
+    spine=path((292,150),(330,74,368,70,447,80),(528,93,566,68,600,64),n=40)
+    for i in range(2,56):
+        x,y=spine[i]
+        k=1-abs(i-24)/(60 if i<24 else 38)
+        p.add('book',graver(path((x,y-6),(x+7,y+14*k,x+16,y+26*k),n=8),3.4,.8,.12,1),fox)
+    for j in range(6):
+        nick((263,204+j*4),(358,190,358,112+j*9,446-j*9,142+j*7),w=3.6,mask=fox)
+    # A paw pulled forward.
+    leg=cut('paper',(504,145),(532,92,559,144,600,157),
         (632,169,663,160,700,173),(776,198),
         (784,190,806,202,800,217),(765,217),(684,202),(610,207),
         (579,203,532,182,514,178))
     cut('book',(660,190),(698,176),(780,203),(801,204),(801,217),
         (641,205),(682,197),(642,190),edge=0)
-    cut('paper',(503,160),(539,168,569,190,643,189),(613,201),
-        (587,201,521,181,503,160),edge=0)
-    for j in range(8):
-        p.add('amber',sliver(566+j*9,149+j*2,592+j*11,172+j*2,4),leg)
-    cut('rust',(516,128),(560,158),(587,182),(537,169),(504,151),edge=0)
-    cut('paper',(486,168),(543,156,543,171,601,193),(555,183),(521,182),
-        (517,175),(484,182),edge=0)
-    for i in range(11):
-        p.add('book',sliver(588+i*4,168+i*.5,618+i*4,193,2.2),leg)
-    for i in range(6):
-        p.add('book',sliver(579,149,551+i*12,178+i*.3,3.1))
-    p.add('paper',sliver(536,156,593,178,9))
-    # The thread loops through the near paws.
-    thread=path((733,124),(820,131,827,174,765,212),
-        (649,288,387,329,214,298),(132,282,54,203,24,241),
-        (-14,289,121,317,183,240),(216,193,231,248,272,219),(298,196,299,179,332,183))
-    p.stroke('book',thread,7)
-    p.stroke('amber',thread,3.5)
-    for x,y,r in [(*thread[34],8),(*thread[51],13),(*thread[71],9),(*thread[99],8)]:
-        p.add('book',disk(x,y,r+5))
-        p.add('paper',disk(x,y,r))
-        p.add('rust',disk(x,y,r*.71))
-    cut('book',(262,222),(284,187,314,187,349,181),(319,214,292,216,262,222),edge=0)
-    p.add('reed',sliver(273,213,312,193,5))
-    p.add('rust',sliver(275,206,339,179,6))
-    # Pointed ears, mask, long nose and whiskers.
-    cut('rust',(623,66),(667,14),(670,78))
-    cut('book',(641,69),(663,34),(664,68),edge=0)
-    head=cut('rust',(546,104),(602,64),(569,11),(609,22,636,40,647,56),
+    for i in range(12):
+        p.add('book',sliver(540+i*9,194+min(i,5)*2,528+i*9,172+i*1.2,3),leg)
+    p.add('paper',box(496,104,556,172).union(box(496,170,527,184)),fox.buffer(-2.7))
+    nick((520,120),(499,142,504,168,534,184),w=5)
+    for i,r in [(17,10),(51,12),(68,10),(-1,10)]:
+        x,y=line_[i]
+        p.add('paper',disk(x,y,r+4))
+        p.add('rust',disk(x,y,r))
+    # Pointed ears, mask, long nose.
+    cut('book',(623,66),(667,14),(670,78))
+    head=cut('paper',(546,104),(602,64),(569,11),(609,22,636,40,647,56),
         (672,57,687,79,705,108),(743,123),(735,137),
         (674,141),(573,174),(599,151),(545,154),(571,134),(529,140))
     cut('book',(553,102),(603,70),(578,20),
         (608,34,633,57,631,76),(598,92),edge=0)
-    cut('amber',(609,81),(615,64),(591,36),
-        (610,48,627,61,623,74),edge=0)
-    cut('amber',(628,86),(654,50,681,73,705,111),
-        (676,94,657,89,628,86),edge=0)
     cut('book',(632,90),(650,81,673,86,687,104),
         (665,105,652,103,632,90),edge=0)
-    p.add('light',disk(664,94,8,7))
-    p.add('book',disk(667,94,3.1,6))
-    cut('paper',(546,136),(621,110,629,99,661,109),
-        (700,121),(730,130),(660,141),(587,166),(616,142),
-        (557,151),(592,128),edge=0)
-    nick('book',(687,127),(717,136,735,128),w=4)
+    p.add('paper',disk(664,95,6,4))
+    p.add('book',disk(667,95,3,4))
+    nick((687,127),(717,136,735,128),w=5)
     p.add('book',disk(736,125,12,9))
-    p.add('paper',disk(740,121,3.3))
-    for j in range(3):p.add('book',sliver(683+j*6,124-j*4,655+j*8,141+j,2.8))
     for j in range(9):p.add('book',sliver(644,103,563+j*4,111+j*4,3.1),head)
     return p
 
 
 
 
-def orangery():
-    """In the Garden the glass house is a library. Its steps are page edges."""
+def orangery(rubric=True):
+    """A glasshouse whose doorway is an open book."""
     p=Print(820,336)
     def pair(c,form,m=None):
         p.add(c,both(form,410),m)
-    def ink(c,x0,y0,x,y):pair(c,box(x0,y0,x,y))
-    horizon=box(2,0,818,291)
-    # Sun behind the roof and distant clouds.
-    ring0=disk(410,213,185)
-    p.add('book',ring0.buffer(7),horizon)
-    p.add('amber',ring0,horizon)
-    p.add('book',ring(410,213,178,175),horizon)
-    p.rays('paper',ring0.buffer(-10).intersection(horizon),410,224,89,360,141,2.7,vary=50)
-    for x,y,length in [(142,96,136),(95,116,185),(136,134,136),(205,67,82)]:
-        pair('patina',sliver(x+length,y,x,y,4))
-    for x,y,t in [(98,80,13),(219,55,9),(275,47,7),(143,156,9)]:
-        pair('book',star(x,y,t,t*1.75,inner=.23))
-        pair('amber',disk(x,y,t*.36))
-    # The wings and the galleries beyond their windows.
-    pair('book',polygon((84,211),(198,145),(364,145),(373,292),(90,292)))
-    pair('reed',polygon((109,205),(202,152),(358,152),(354,205)))
-    for i in range(7):
-        x=174+i*24
-        pair('book',line([(x,149),(x-32,208)],5))
-        pair('paper',sliver(x+3,155,x-25,205,3))
-        pair('book',disk(x-3,145,6))
-    ink('amber',101,210,323,215)
-    for i in range(4):
-        x=127+i*48
-        pair('paper',arch(x,221,39,53))
-        pair('patina',arch(x+6,226,27,48))
-        ink('book',x+17,226,x+22,274)
-        ink('book',x,240,x+39,244)
-        for j in range(4):
-            ink(['amber','rust','paper','light'][j],x+7+j*7,250-(j%3)*4,x+11+j*7,273)
-    # Lantern at the apex.
-    p.add('book',box(405,14,415,84))
-    p.add('book',star(410,24,22,21,inner=.45))
-    p.add('amber',disk(410,24,8))
-    p.add('book',arch(378,52,64,49))
-    p.add('book',box(369,83,451,92))
-    p.add('amber',arch(388,61,44,22))
-    for x in (400,420):p.add('book',box(x-3,62,x+3,84))
-    # A ribbed, glazed vault.
-    vault=arch(278,90,264,192,124).intersection(box(268,82,552,282))
-    p.add('book',vault.buffer(8))
-    p.add('paper',vault)
-    dome=arch(278,90,264,106,122).intersection(box(262,94,558,195))
-    p.add('reed',dome)
-    p.hatch('patina',dome,135,11,3)
+    ground=294
+    # Three cypresses, not set out by rule.
+    for x,y,w in [(64,118,27),(103,168,18),(752,104,29)]:
+        tree=silhouette((x,y),(x+w*.48,y+35,x+w*1.43,227,x+w*.6,272),
+            (x,290),(x-w*.6,272),(x-w*1.43,227,x-w*.48,y+35,x,y))
+        p.add('paper',tree.buffer(4))
+        p.add('book',tree.buffer(.8))
+        p.add('paper',tree.buffer(-1.8))
+        # Dark away from the light; the sprays feather up from the stem.
+        p.add('book',box(x,y,x+60,ground).intersection(tree))
+        n=int((262-y)/6.5)
+        for j in range(n):
+            v=y+20+j*6.5
+            k=.72+.28*sin(j*2.1)
+            p.add('book',graver(path((x+1,v+11),(x-w*.3*k,v+7,x-w*.95*k,v-10),n=10),3.7,.6,.15,1),tree)
+            if j%2:p.add('paper',graver(path((x+w*.25,v+6),(x+w*.5,v+3,x+w*.9,v-9),n=10),2.9,.9,.05,1),tree.buffer(-2.6))
+        p.add('book',sliver(x,ground,x,y+4,5))
+    # The wings: a glass roof over a run of windows.
+    wing_=polygon((132,212),(214,150),(366,150),(366,ground),(132,ground))
+    pair('paper',wing_.buffer(4))
+    roof=polygon((132,212),(214,150),(366,150),(366,212))
+    pair('book',roof.buffer(2.2,join_style=2))
+    pair('paper',roof.buffer(-2,join_style=2))
+    for i in range(9):
+        x=220+i*19
+        pair('book',line([(x,148),(x-82+i*8,212)],2.8),both(roof,410))
+    # The far wing is turned from the light.
+    slope=box(410,152,700,212).intersection(mirror(roof,410))
+    for i in range(9):
+        x=600-i*19
+        for j,k in enumerate([.98,.78,.5]):
+            d=4.6+j*4.2
+            u,v=x-d,148
+            a,b=x+82-i*8-d*1.15,212
+            p.add('book',sliver(a,b,a+(u-a)*k,b+(v-b)*k,2.7),slope)
+    pair('book',box(126,210,366,216))
+    pair('book',box(132,212,135,ground))
+    for i in range(3):
+        x=147+i*41
+        w=arch(x,228,32,ground-228)
+        pair('book',w.buffer(1.5))
+        pair('paper',w.buffer(-1.5))
+        pair('book',box(x+14.7,228,x+17.3,ground))
+        pair('book',box(x,250,x+32,252.6))
+    # Lantern and dome.
+    p.add('book',arch(386,52,48,42))
+    p.add('paper',arch(390,56,40,42))
+    for x in (400,410,420):p.add('book',box(x-1.3,56,x+1.3,92))
+    p.add('book',graver([(410,58),(410,36),(410,14)],7,.6,.3,1))
+    dome=arch(278,92,264,140,124).intersection(box(268,80,552,200))
+    p.add('paper',dome.buffer(5))
+    p.add('book',dome.buffer(2.6))
+    p.add('paper',dome.buffer(-2.4))
     for i in range(6):
         x=410-25.3*i
-        pair('book',line(path((410,92),(410-i*18,93,x,137,x,196)),6),vault)
-        pair('paper',line(path((410,94),(407-i*18,97,x-5,139,x-5,196)),3),vault)
+        rib=path((410,92),(410-i*18,93,x,137,x,200))
+        pair('book',graver(rib,4.2,1,.1,.9) if i else box(408.6,92,411.4,200),dome)
     for j in range(2):
-        arc=path((262,170-j*38),(354,188-j*33,469,188-j*33,558,170-j*38))
-        p.stroke('book',arc,6,vault)
-    p.add('book',box(262,190,558,207))
-    p.add('amber',box(265,194,555,198))
-    p.add('book',box(277,202,543,284))
-    # Bookcases inside the conservatory.
-    for i in range(2):
-        x=286+i*37
-        ink('paper',x,208,x+30,280)
-        ink('patina',x+4,210,x+26,280)
-        for j in range(4):
-            for k in range(3):
-                y=230+k*23
-                ink('book',x,y,x+30,y+4)
-                ink(['paper','rust','amber','book'][(k+j+i)%4],x+5+j*5,y-12-(k+j)%3*3,x+9+j*5,y)
-    # Oculus and doors opening inward.
-    p.add('book',arch(343,132,134,141))
-    p.add('amber',arch(353,142,114,127))
-    p.add('book',arch(358,147,104,127))
-    p.add('paper',arch(366,154,88,126))
-    p.add('book',box(366,198,454,205))
-    for j in range(9):
+        p.stroke('book',path((262,170-j*38),(354,188-j*33,469,188-j*33,558,170-j*38)),2.8,dome)
+    # Two bays stand in shade, on the side away from the light.
+    def bay(i):return polygon(*path((410,92),(410+i*18,93,410+25.3*i,137,410+25.3*i,200)),(560,200),(560,92))
+    for i in range(25):
+        y=101+i*4.4
+        p.add('book',box(410,y,560,y+1.7),dome.intersection(bay(4)))
+        p.add('book',sliver(410+25.3*4,y+.8,410+25.3*(3.42-.004*i),y+.8,2.4),dome.intersection(bay(3)))
+    p.add('paper',box(270,196,550,ground))
+    p.add('book',box(270,196,550,202))
+    p.add('book',box(276,208,544,210.6))
+    for x in (278,336):pair('book',box(x-2,208,x+2,ground))
+    for i in range(3):pair('book',box(291+i*14,214,293.4+i*14,ground))
+    # The doorway is dark, so that the book is lit.
+    door=arch(343,136,134,ground-136)
+    p.add('paper',door.buffer(6))
+    p.add('book',door.buffer(2.5))
+    p.add('paper',door.buffer(-2.5))
+    well=arch(353,146,114,ground-146)
+    p.add('book',well)
+    p.add('paper',arch(357,150,106,ground-150).intersection(box(300,100,500,200)))
+    for j in range(1,8):
         a=pi+j*pi/8
-        p.add('book',sliver(410+44*cos(a),201+44*sin(a),410,201,6))
-    p.add('book',disk(410,195,20))
-    p.add('amber',star(410,195,18,19,inner=.36))
-    pair('book',polygon((363,203),(397,218),(397,273),(363,285)))
-    pair('rust',polygon((371,214),(391,223),(391,269),(371,275)))
-    pair('amber',disk(386,247,3))
-    # Pairs of cypresses and stepped hedges.
-    for i,(x,y,w) in enumerate([(67,131,28),(154,128,29),(261,90,32),(108,182,25)]):
-        contour=silhouette((x,y),(x+w*.48,y+35,x+w*1.43,227,x+w*.6,262),
-            (x,280),(x-w*.6,262),(x-w*1.43,227,x-w*.48,y+35,x,y))
-        pair('paper',contour.buffer(7))
-        pair('book',contour.buffer(4))
-        pair('patina',contour.intersection(box(x,y,400,280)))
-        for j in range(9):
-            v=y+(267-y)*(.14+j*.10)
-            pair('reed',sliver(x,v+13,x+w*.76,v-11,4),both(contour,410))
-            pair('book',sliver(x+2,v+10,x+w*1.35,v-10,5),both(contour,410))
-        pair('amber',sliver(x,265,x,164,4))
-        ink('book',x-5,264,x+5,289)
-    for x,y,w in [(27,281,22),(55,273,25),(93,269,35),(134,280,22),
-                  (172,271,26),(212,281,28),(256,259,34),(282,276,33),(311,282,23)]:
-        a=disk(x+6,y,w)
-        pair('book',a.buffer(4),horizon)
-        pair('reed',a,horizon)
-        pair('book',disk(x+3,y+6,w),horizon)
-        for i in range(4):
-            pair('patina',line(oval(x+3,y+6,w-5*i,a=193,b=300,n=32),2.4),horizon)
-    ink('book',7,284,410,296)
-    ink('amber',89,288,376,291)
-    p.add('book',polygon((352,271),(468,271),(551,324),(269,324)))
+        p.add('book',sliver(410+56*cos(a),203+56*sin(a),410,203,5),well)
+    p.add('book',disk(410,203,13),box(300,100,500,203))
+    cover=silhouette((358,214),(378,212,400,216,410,226),(410,292),(400,286,378,286,358,290))
+    pair('rust' if rubric else 'paper',cover)
+    page=silhouette((365,209),(384,206,402,211,410,222),(410,284),(400,277,384,277,365,281))
+    pair('book',page.buffer(2),both(cover,410).union(box(360,200,460,288)))
+    pair('paper',page)
+    p.add('book',box(408.8,222,411.2,286))
     for i in range(5):
-        ink('paper' if i<4 else 'amber',354-16*i,277+9*i,410,282+9*i)
-    pair('book',sliver(297,307,41,307,5))
-    pair('book',disk(25,307,5))
-    p.add('book',star(410,317,45,17,inner=.55))
-    p.add('amber',star(410,317,19,10,inner=.58))
+        pair('book',graver(path((370,221+i*11),(384,218+i*11,398,221+i*11,405,228+i*11)),2.8,1,.08,.92))
+    # Its steps are page edges.
+    for i in range(4):
+        w=70+i*17
+        p.add('book',box(410-w,ground+i*8,410+w,ground+2.6+i*8))
+    pair('book',box(44,ground-1,352,ground+1.6).union(sliver(45,ground+.3,20,ground+.3,2.6)))
     return p
