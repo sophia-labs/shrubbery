@@ -397,8 +397,6 @@
 :root[data-skin="emporium"] .mn-files-pane .fp-source { border: 0; border-radius: 0; }
 :root[data-skin="emporium"] .mn-files-pane .fp-notes { border-color: var(--mn-color-border-default); border-radius: var(--mn-radius-control); }
 :root[data-skin="emporium"] .mn-files-pane .fp-notes .hoja-editor__footer { border-bottom: 0; }
-/* HIDDEN: the head repeats the title that stands under it. */
-:root[data-skin="emporium"] .mn-files-pane:has(> .opened .fpage, > .fpage, .fpage) .reader-row .title { visibility: hidden; }
 /* HIDDEN: the folder's count, while one file is open. The region stays in the tree and returns with any message or Undo. */
 :root[data-skin="emporium"] .mn-files-pane:has(.fpage) > footer:not(:has(button, .message, .pulse)) {
   position: absolute;
