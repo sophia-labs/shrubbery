@@ -182,7 +182,10 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
     chosen = next
     host.publish({ selection: next })
   }
-  /** Once something else is selected, the choice made here is over. Kept, it would come back at the next press in this leaf. */
+  /**
+   * Once something else is selected, the choice said here is over. Beside another leaf that shares these hosts it
+   * would otherwise be said again when this one is next pressed; the Comments leaf withdraws its own in the same way.
+   */
   const heedSelection = (): void => {
     if (chosen && !sameContextValue(host.context.get('selection'), chosen)) choice(null)
   }
