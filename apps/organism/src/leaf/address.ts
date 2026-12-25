@@ -65,7 +65,7 @@ const PARAMETERS = new Set([
   ...Object.values(FIELDS).flat().map(parameterFor),
 ])
 
-const DEFAULT_APPEARANCE: LeafAppearance = { skin: 'garden', theme: 'light', width: null, height: null }
+const DEFAULT_APPEARANCE: LeafAppearance = { skin: 'emporium', theme: 'light', width: null, height: null }
 
 class BadParameter extends Error {
   constructor(readonly parameter: string, problem: string) {

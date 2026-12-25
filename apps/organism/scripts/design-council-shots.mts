@@ -3,6 +3,11 @@
  * small invented research notebook (the natural history of a salt marsh). Writes NN-slug.png into SHOTS_DIR.
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism exec tsx scripts/design-council-shots.mts
  *   ONLY=02,05 (shot groups) · EXPLORE=1 (dump visible controls instead) · SHOTS_DIR=<dir> · DC_PORT=5347
+ *   ONLY=proof takes a file, a document and Settings, light and dark, and uploads two files to the notebook.
+ *     PROOF_SKINS=default,garden: `default` stores no skin, so the page wears what a new reader gets.
+ *     PROOF_STATES=1 adds hover, focus, menu, comments, a chat turn and three more settings sections.
+ *     PROOF_AUDIT=1 prints what each screen paints. PROOF_CHECK=1 audits and FAILS on text under WCAG AA:
+ *     `pnpm -C apps/organism test:painted-contrast`.
  *   SERVE=1 takes no pictures: it seeds the notebook, serves the shell with live reload and stays up until Ctrl-C.
  */
 import { dirname, resolve, join } from 'node:path'
@@ -11,6 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { chromium, type Browser, type Page } from 'playwright'
 import { createServer } from 'vite'
+import { PNG } from 'pngjs'
 import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 
@@ -131,6 +137,23 @@ async function seed(mcp: LoopbackMcpClient): Promise<void> {
   ] })
 }
 
+/** Two files beside the notebook's documents, for the proof's file screen. */
+async function uploadFiles(at: GardendCell): Promise<void> {
+  const png = new PNG({ width: 32, height: 32 })
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([40, 110, 80, 255], i)
+  const files: [string, string, string, Uint8Array][] = [
+    ['art-heron', 'heron.png', 'image/png', PNG.sync.write(png)],
+    ['zot-TIDES001', 'tide-tables.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')],
+  ]
+  for (const [id, name, type, bytes] of files) {
+    const form = new FormData()
+    form.append('file', new Blob([new Uint8Array(bytes)], { type }), name)
+    form.append('artifactId', id)
+    const r = await fetch(`${at.apiUrl}/artifacts/${G}/files`, { method: 'POST', headers: { Authorization: `Bearer ${at.token}`, Origin: 'http://127.0.0.1' }, body: form })
+    if (!r.ok) throw new Error(`upload ${name}: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`)
+  }
+}
+
 // ── page helpers (Playwright locators pierce open shadow roots) ─────────────
 const sleep = (p: Page, ms = 900) => p.waitForTimeout(ms)
 
@@ -222,7 +245,132 @@ async function expandFolders(p: Page): Promise<void> {
   for (const id of ['field', 'species']) { await row(p, id).locator('button.expand').click(); await sleep(p, 500) }
 }
 
+/** What the page paints, through shadow roots: text under AA, and the distinct grounds, inks, faces, radii and shadows. */
+async function audit(p: Page, label: string): Promise<void> {
+  const found = await p.evaluate(() => {
+    type C = [number, number, number, number]
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
+    const pen = canvas.getContext('2d', { willReadFrequently: true })!
+    const read = (css: string): C => {
+      pen.clearRect(0, 0, 1, 1); pen.fillStyle = 'rgba(0,0,0,0)'; pen.fillStyle = css; pen.fillRect(0, 0, 1, 1)
+      const d = pen.getImageData(0, 0, 1, 1).data
+      return [d[0]!, d[1]!, d[2]!, d[3]! / 255]
+    }
+    const over = (a: C, b: C): C => [0, 1, 2].map(i => a[i]! * a[3] + b[i]! * (1 - a[3])).concat(1) as C
+    const lum = (c: C): number => { const f = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
+    const ratio = (a: C, b: C): number => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    const hex = (c: C): string => '#' + c.slice(0, 3).map(v => Math.round(v!).toString(16).padStart(2, '0')).join('')
+    const parent = (e: Element): Element | null => e.assignedSlot ?? e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)
+    const all: Element[] = []
+    const stack: (Document | ShadowRoot)[] = [document]
+    while (stack.length) for (const e of Array.from(stack.pop()!.querySelectorAll('*'))) { all.push(e); if (e.shadowRoot) stack.push(e.shadowRoot) }
+    const chain = (e: Element): Element[] => { const out: Element[] = []; for (let at: Element | null = e; at; at = parent(at)) out.push(at); return out }
+    const ground = (e: Element): C => chain(e).reverse().reduce<C>((under, at) => over(read(getComputedStyle(at).backgroundColor), under), [255, 255, 255, 1])
+    const sets = { grounds: new Map<string, number>(), inks: new Map<string, number>(), faces: new Map<string, number>(), radii: new Map<string, number>(), shadows: new Map<string, number>(), images: new Map<string, number>() }
+    const add = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
+    const low: string[] = []
+    const hosts: string[] = []
+    let boxes = 0
+    for (const e of all) {
+      const r = e.getBoundingClientRect(); const s = getComputedStyle(e)
+      if (r.width < 2 || r.height < 2 || s.visibility === 'hidden' || r.bottom < 0 || r.top > innerHeight) continue
+      if (e.shadowRoot) hosts.push(chain(e).filter(at => at.tagName.includes('-') || at.id).map(at => at.tagName.toLowerCase() + (at.getRootNode() === document ? '' : '*')).reverse().join(' > '))
+      if (chain(e).some(at => getComputedStyle(at).opacity === '0')) continue
+      if (read(s.backgroundColor)[3] > 0) add(sets.grounds, hex(ground(e)))
+      if (s.backgroundImage !== 'none') add(sets.images, `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').slice(0, 30)}`)
+      if (s.boxShadow.split(/,(?![^(]*\))/).some(one => read(one.match(/rgba?\([^)]*\)|color\([^)]*\)/)?.[0] ?? '#000')[3] > 0) && s.boxShadow !== 'none') add(sets.shadows, `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').slice(0, 30)}`)
+      if (s.borderTopWidth !== '0px' && s.borderBottomWidth !== '0px' && s.borderLeftWidth !== '0px' && s.borderRightWidth !== '0px' && read(s.borderTopColor)[3] > 0 && s.borderTopStyle !== 'none') { boxes++; add(sets.radii, s.borderTopLeftRadius) }
+      const text = Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent!.trim())
+      const field = (e.matches('input,textarea') && (e as HTMLInputElement).placeholder && !(e as HTMLInputElement).value)
+      if (!text && !field) continue
+      const under = ground(e); const own = read(field ? getComputedStyle(e, '::placeholder').color : s.color)
+      const opacity = chain(e).reduce((o, at) => o * Number(getComputedStyle(at).opacity), 1)
+      const ink = over([own[0], own[1], own[2], own[3] * opacity], under)
+      add(sets.inks, hex(ink)); add(sets.faces, s.fontFamily.split(',')[0]!.replace(/"/g, ''))
+      const need = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5
+      // WCAG 1.4.3 leaves out inactive controls and pure decoration.
+      const off = chain(e).some(at => at.matches(':disabled,[aria-disabled=true]')) ? ' (disabled)' : e.matches('[aria-hidden=true]') ? ' (decoration)' : ''
+      const got = ratio(ink, under)
+      if (got < need) low.push(`${got.toFixed(2)}${off} ${hex(ink)} on ${hex(under)} ${(parent(e)?.tagName ?? '').toLowerCase()} ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${(field ? (e as HTMLInputElement).placeholder : e.textContent!).trim().slice(0, 30)}"`)
+    }
+    const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}×${n}`).join('  ')
+    return { boxes, low, hosts: [...new Set(hosts)], ...Object.fromEntries(Object.entries(sets).map(([k, m]) => [k, `(${m.size}) ${top(m)}`])) }
+  })
+  if (process.env.PROOF_AUDIT) console.log(`\nAUDIT ${label} ${JSON.stringify(found, null, 1)}`)
+  for (const line of found.low) if (!/^[\d.]+ \((disabled|decoration)\)/.test(line)) underAA.push(`${label}: ${line}`)
+  audited++
+}
+
+/** Text under AA, by screen; PROOF_CHECK fails on any that is not a known debt. */
+const underAA: string[] = []
+let audited = 0
+/** Each entry names the change that clears it. An entry that no longer occurs fails too, so the list only shrinks. */
+const CONTRAST_DEBT: { readonly skin: string, readonly theme: string, readonly match: RegExp, readonly why: string }[] = [
+  {
+    skin: 'default', theme: 'dark', match: /input\.search-input "Search"/,
+    why: "mn-sidebar-panel leaves ::placeholder to the browser's fixed #757575 (4.15:1 on the night ground)",
+  },
+]
+function checkContrast(skins: readonly string[]): void {
+  const debt = CONTRAST_DEBT.filter(d => skins.includes(d.skin))
+  const paid = (line: string) => debt.some(d => line.startsWith(`${d.skin}-`) && line.split(':')[0]!.endsWith(`-${d.theme}`) && d.match.test(line))
+  const failures = underAA.filter(line => !paid(line))
+  const stale = debt.filter(d => !underAA.some(line => line.startsWith(`${d.skin}-`) && line.split(':')[0]!.endsWith(`-${d.theme}`) && d.match.test(line)))
+  for (const line of failures) console.error(`UNDER AA  ${line}`)
+  for (const d of stale) console.error(`PAID DEBT  remove from CONTRAST_DEBT: ${d.why}`)
+  if (!audited) throw new Error('painted contrast: no screen was audited')
+  if (failures.length || stale.length) throw new Error(`painted contrast: ${failures.length} text under AA, ${stale.length} stale debt, ${audited} screens`)
+  console.log(`painted contrast: ${audited} screens, no text under AA beyond ${debt.length} known debt`)
+}
+
+/** The second-state proof: a file selected beside the chat, a document, and Settings. */
+async function proof(): Promise<void> {
+  const openSettings = async (p: Page, section?: string): Promise<void> => {
+    await p.locator('mn-top-bar button.settings-action').click()
+    await p.locator('mn-settings-page button.nav-item').first().waitFor({ timeout: 60_000 }); await sleep(p, 2000)
+    if (section) { await p.locator(`mn-settings-page button.nav-item[data-section-id="${section}"]`).click(); await sleep(p, 2000) }
+    await p.mouse.move(720, 890); await sleep(p, 500)
+  }
+  const skins = (process.env.PROOF_SKINS ?? 'default').split(',')
+  const look = async (p: Page, label: string): Promise<void> => {
+    await shot(p, label)
+    if (process.env.PROOF_AUDIT || process.env.PROOF_CHECK) await audit(p, label)
+  }
+  for (const skin of skins) for (const theme of ['light', 'dark']) {
+    const settings = skin === 'default' ? { theme } : { skin, theme }
+    const name = (screen: string) => `${skin}-${screen}-${theme}`
+    await group('proof', async () => {
+      const p = await boot({ settings })
+      await row(p, 'art-heron').click(); await sleep(p, 3000); await p.mouse.move(720, 890); await sleep(p, 500)
+      await look(p, name('file'))
+      if (!process.env.PROOF_STATES) return
+      await row(p, 'cordgrass').or(row(p, 'year')).first().hover(); await sleep(p, 500); await look(p, name('state-hover'))
+      for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); await sleep(p, 100) }
+      await look(p, name('state-focus'))
+      await newMenu(p).click(); await sleep(p); await look(p, name('state-menu'))
+    })
+    await group('proof', async () => {
+      const p = await docPage({ settings }); await p.mouse.move(720, 890); await sleep(p, 500); await look(p, name('document'))
+      if (!process.env.PROOF_STATES) return
+      await p.locator('sh-editor-host').getByText('Counts are converted').scrollIntoViewIfNeeded(); await sleep(p); await look(p, name('state-document-lower'))
+      await paneTab(p, 'right', 'comments').click(); await sleep(p, 2500); await look(p, name('state-comments'))
+      await paneTab(p, 'right', 'chat').click(); await sleep(p, 800)
+      await p.locator('sh-chat-panel hoja-editor .ProseMirror').click(); await p.keyboard.type('Which stake sits on the panne edge?'); await sleep(p, 500)
+      await look(p, name('state-chat-draft')); await p.keyboard.press('Enter'); await sleep(p, 4000); await look(p, name('state-chat-sent'))
+    })
+    await group('proof', async () => {
+      const p = await boot({ settings }); await openSettings(p, 'appearance'); await look(p, name('settings'))
+      if (!process.env.PROOF_STATES) return
+      for (const id of ['account', 'interface', 'history']) {
+        await p.locator(`mn-settings-page button.nav-item[data-section-id="${id}"]`).click(); await sleep(p, 2000); await look(p, name(`state-settings-${id}`))
+      }
+    })
+  }
+  if (process.env.PROOF_CHECK) checkContrast(skins)
+}
+
 async function shots(): Promise<void> {
+  if (only?.has('proof')) return proof()
   await group('01', async () => { const p = await boot(); await shot(p, '01-home') })
   await group('02', async () => { const p = await docPage(); await shot(p, '02-document-three-pane') })
   await group('02b', async () => {
@@ -568,6 +716,7 @@ try {
   cell = await spawnGardend({ bin, readyTimeoutMs: 45_000 })
   const mcp = new LoopbackMcpClient({ mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1' })
   await seed(mcp)
+  if (only?.has('proof')) await uploadFiles(cell)
   // The dev proxy reads this manifest; keep it in the temp profile, not in the app directory.
   const manifest = join(cell.profileDir, 'design-council-loopback.json')
   writeFileSync(manifest, JSON.stringify({ apiUrl: cell.apiUrl, mcpUrl: cell.mcpUrl, token: cell.token, port: cell.manifest.port, graphId: G }))

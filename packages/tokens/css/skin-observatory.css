@@ -79,6 +79,7 @@
   --mn-color-surface-subtle:   var(--mn-ref-ink-100);
   --mn-color-surface-warm:     var(--mn-ref-ink-100);
   --mn-color-surface-sunken:   var(--mn-ref-ink-0);
+  --mn-color-surface-code:     var(--mn-color-surface-sunken);
   --mn-color-surface-hover:    rgb(var(--observatory-accent-ch) / 0.08);
   --mn-color-surface-active:   rgb(var(--observatory-accent-ch) / 0.16);
   --mn-color-surface-accent-subtle: rgb(var(--observatory-accent-ch) / 0.08);

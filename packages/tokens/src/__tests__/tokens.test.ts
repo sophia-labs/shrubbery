@@ -231,9 +231,9 @@ describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], engraved pale
     expect(ruleStrong).toBe(EMPORIUM_ACCENT.ruleStrong.toLowerCase())
   })
 
-  it('the wash channel is jade in light and gold in dark', () => {
+  it('the wash channel is that of the ink: book by day, paper by night', () => {
     expect(emp['--mn-color-accent-ch']).toBe(EMPORIUM_ACCENT.accentChannel)
-    expect(emp['--mn-color-accent-ch']).toBe('41 86 68')
+    expect(emp['--mn-color-accent-ch']).toBe('33 52 56')
     expect(empDark['--mn-color-accent-ch']).toBe(EMPORIUM_ACCENT.accentChannelDark)
   })
 
@@ -247,7 +247,7 @@ describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], engraved pale
 
   it('crisp geometry, comfortable density, labels shown, no grain', () => {
     expect(resolveIn(empResolveBlock, emp['--mn-radius-control'])).toBe('4px')
-    expect(resolveIn(empResolveBlock, emp['--mn-radius-surface'])).toBe('8px')
+    expect(resolveIn(empResolveBlock, emp['--mn-radius-surface'])).toBe('4px')
     expect(emp['--mn-row-height']).toBe('28px')
     expect(emp['--mn-control-height']).toBe('28px')
     expect(emp['--mn-label-display']).toBe('inline')
@@ -256,19 +256,21 @@ describe('@shrubbery/tokens — Sophia skin ([data-skin=emporium], engraved pale
     expect(resolveIn(empResolveBlock, emp['--mn-chrome-rule'])).toBe('1px solid #c1c3be')
   })
 
-  it('the light masthead is paper with book ink names; the dark one is a #111B1D band', () => {
+  it('the masthead is the paper it sits on, by day and by night', () => {
     expect(resolveIn(empResolveBlock, emp['--mn-top-bar-bg'])).toBe(SOPHIA_INKS.paper)
     expect(resolveIn(empResolveBlock, emp['--mn-top-bar-text'])).toBe(SOPHIA_INKS.book)
     const darkBlock: Block = { ...empRoot, ...emp, ...empDark }
-    expect(resolveIn(darkBlock, empDark['--mn-top-bar-bg'])).toBe(SOPHIA_INKS.roof)
+    expect(resolveIn(darkBlock, empDark['--mn-top-bar-bg'])).toBe(SOPHIA_INKS.night)
   })
 
-  it('dark switches the accent to pale gold', () => {
+  it('dark exchanges ink and paper: a paper-white accent on near-black #0c1011', () => {
     const darkBlock: Block = { ...empRoot, ...emp, ...empDark }
     const darkAccent = resolveIn(darkBlock, empDark['--mn-color-accent'])
     expect(darkAccent).toBe(EMPORIUM_ACCENT.accentDark.toLowerCase())
-    // and the dark surface base is the shaded book ink
-    expect(resolveIn(darkBlock, empDark['--mn-color-surface-base'])).toBe(SOPHIA_INKS.floor)
+    expect(darkAccent).toBe('#f7f6f1')
+    for (const surface of ['canvas', 'panel', 'base', 'editor', 'raised', 'elevated', 'overlay']) {
+      expect(resolveIn(darkBlock, empDark[`--mn-color-surface-${surface}`]), surface).toBe('#0c1011')
+    }
   })
 })
 

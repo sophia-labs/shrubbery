@@ -38,9 +38,9 @@ describe('Settings honour the Mithras default (real settings module, real env)',
     expect(readAppearancePreferences(storage).skin).toBe('glass')
   })
 
-  it('every other build keeps Garden as the default', async () => {
+  it('every other build arrives in Sophia', async () => {
     vi.stubEnv('VITE_SHRUBBERY_FLOW_APP', '')
     const { readAppearancePreferences } = await freshSettings()
-    expect(readAppearancePreferences(null).skin).toBe('garden')
+    expect(readAppearancePreferences(null).skin).toBe('emporium')
   })
 })

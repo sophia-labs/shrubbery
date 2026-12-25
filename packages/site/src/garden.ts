@@ -95,7 +95,7 @@ export const GARDEN_SITE_BUNDLE: SiteBundle = Object.freeze({
     skins: [...VISUAL_IDENTITY_SKINS],
     themes,
     editorMaterials,
-    defaultSkin: 'garden',
+    defaultSkin: 'emporium',
     defaultTheme: 'light',
     defaultEditorMaterial: 'continuous',
   },

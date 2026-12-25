@@ -3138,7 +3138,7 @@ function renderChromeSurface(
       .hojaHref=${opts.chrome.hojaHref ?? ''}
       .appLinks=${opts.chrome.appLinks ?? []}
       .isDark=${opts.chrome.isDark ?? false}
-      .activeSkin=${opts.chrome.activeSkin ?? 'garden'}
+      .activeSkin=${opts.chrome.activeSkin ?? 'emporium'}
       .breadcrumbs=${opts.chrome.breadcrumbs ?? []}
       .quickClipAvailable=${opts.chrome.quickClip?.available ?? false}
       .quickClipStatus=${opts.chrome.quickClip?.status ?? 'idle'}

@@ -753,6 +753,7 @@ import {
   type OrganismAppearanceChangeDetail,
 } from './cell/shell-features.js'
 import {
+  DEFAULT_SKIN,
   persistAppearancePreferences,
   readAppearancePreferences,
   resolveThemePreference,
@@ -12748,7 +12749,7 @@ const initialAppearance = readAppearancePreferences(appearanceStorage())
  * `skin-observatory.css` is a whole identity — deep-field ink surfaces, lit
  * bezels, an instrument glow — written for this dashboard, and until now
  * nothing ever selected it, so `?graph=observatory` rendered in whatever skin
- * the visitor last chose (Garden by default). The dashboard is an instrument
+ * the visitor last chose (Sophia by default). The dashboard is an instrument
  * panel; dressing it as the writing surface misrepresents what it is.
  *
  * `observatory` is a first-class `Skin` but deliberately NOT a
@@ -12795,7 +12796,7 @@ function applyCurrent(): void {
 }
 
 skinSelect.addEventListener('change', () => {
-  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : 'garden'
+  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : DEFAULT_SKIN
   persistAppearancePreferences(appearanceStorage(), { skin: currentSkin })
   applyCurrent()
 })

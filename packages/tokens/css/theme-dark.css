@@ -22,6 +22,7 @@
   --mn-color-surface-subtle:   var(--mn-ref-goo-leaf);
   --mn-color-surface-warm:     var(--mn-ref-goo-warm);
   --mn-color-surface-sunken:   var(--mn-ref-goo-well);
+  --mn-color-surface-code:     var(--mn-color-surface-sunken);
   --mn-color-surface-hover:    rgba(225, 235, 226, 0.055);
   --mn-color-surface-active:   rgba(225, 235, 226, 0.10);
   --mn-color-surface-accent:   rgba(144, 191, 172, 0.14);

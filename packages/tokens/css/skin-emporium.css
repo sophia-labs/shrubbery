@@ -1,7 +1,10 @@
 /* Sophia. On light stock the buttons use the darkest ink in the owl.
- * At night they use the pale gold of the register marks. The role and
+ * By night ink and paper change places on a near-black ground. The role and
  * contrast tests cover both palettes and the data-design alias.
- * Source and recipes live in design/engraving. */
+ * Source and recipes live in design/engraving.
+ *
+ * The second state (2026-12-25): one ink at three strengths, one paper, one spot of
+ * red on the reader's place; rules, not boxes; a shadow only under what floats. */
 
 :root {
   /* Public Sans is bundled so the skin is deterministic offline. ABC Diatype
@@ -13,151 +16,160 @@
 /* The skin block + its alias. Listed together so they stay byte-identical. */
 [data-skin="emporium"],
 [data-design="emporium"] {
+  /* ── One ink at three strengths, the paper, two hairlines. Every role below
+     is one of these; the night block turns the pair over. ───────────────── */
+  --emporium-ink:       var(--mn-ref-goo-book);
+  --emporium-ink-soft:  color-mix(in srgb, var(--mn-ref-goo-book) 85%, var(--mn-ref-goo-paper));
+  --emporium-ink-faint: color-mix(in srgb, var(--mn-ref-goo-book) 76%, var(--mn-ref-goo-paper));
+  --emporium-ink-ch:    33 52 56;
+  --emporium-paper:     var(--mn-ref-goo-paper);
+  --emporium-rule:      var(--mn-ref-goo-rule);
+  --emporium-hair:      var(--mn-ref-goo-edge);
+
   /* ── Type: sans chrome and display, serif prose ───────────────────────── */
   --mn-font-chrome:    var(--emporium-font-sans);
   --mn-font-display:   var(--emporium-font-sans);
+  --mn-font-sans:      var(--emporium-font-sans);
+  --mn-font-utility:   var(--emporium-font-sans);
   --mn-tracking-label: 0.06em;
   /* The fixed two-colour forme in the examples stays dark on both papers. */
   --mn-emporium-plate-emphasis: var(--mn-ref-goo-jade);
   --mn-emporium-plate-arrow: var(--mn-ref-goo-light);
-  --mn-emporium-plate-glass: linear-gradient(141deg, rgb(255 255 255 / .75), rgb(247 246 241 / .58) 48%, rgb(218 231 224 / .30));
   --mn-emporium-plate-ground: var(--mn-ref-goo-book);
   --mn-emporium-plate-text: var(--mn-ref-goo-paper);
   --mn-emporium-plate-label: var(--mn-ref-goo-subhead);
-  --mn-emporium-plate-foil: var(--mn-ref-goo-bronze);
-  --mn-emporium-plate-edge: var(--mn-ref-goo-divider);
-  --mn-emporium-plate-rule: var(--mn-ref-goo-frame-dark);
   --mn-emporium-plate-first: var(--mn-ref-goo-light);
   --mn-emporium-plate-second: var(--mn-ref-goo-reed);
-  --mn-emporium-plate-detail: var(--mn-ref-goo-amber);
-  --mn-emporium-plate-print: var(--mn-ref-goo-ink);
   --mn-emporium-plate-rubric: var(--mn-ref-goo-seal);
 
   /* ── Accent: book ink ──────────────────────────────────────────────── */
   --mn-color-accent:             var(--mn-ref-goo-book);
-  --mn-color-accent-hover:       var(--mn-ref-goo-jade);
+  --mn-color-accent-hover:       var(--emporium-ink-soft);
   --mn-color-accent-active:      var(--mn-ref-goo-roof);
-  --mn-color-text-accent:        var(--mn-ref-goo-book);
+  --mn-color-text-accent:        var(--emporium-ink);
   --mn-color-text-accent-strong: var(--mn-ref-goo-roof);
-  --mn-color-text-on-accent:     var(--mn-ref-goo-raised);
-  --mn-color-text-link:          var(--mn-ref-goo-seal);
-  --mn-color-text-link-hover:    var(--mn-ref-goo-copper);
-  --mn-color-border-accent:      var(--mn-ref-goo-book);
-  --mn-color-border-focus:       var(--mn-ref-goo-patina);
-  --mn-focus-ring-color:         var(--mn-ref-goo-patina);
-  --mn-focus-ring: 0 0 0 2px var(--mn-focus-ring-color), 0 0 0 5px rgb(var(--mn-color-accent-ch) / 0.18);
-  --mn-color-accent-ch: 41 86 68;
+  --mn-color-text-on-accent:     var(--emporium-paper);
+  --mn-color-text-link:          var(--emporium-ink);
+  --mn-color-text-link-hover:    var(--emporium-ink-soft);
+  --mn-color-border-accent:      var(--emporium-ink);
+  --mn-color-border-focus:       var(--emporium-ink);
+  --mn-focus-ring-color:         var(--emporium-ink);
+  --mn-focus-ring: 0 0 0 2px var(--mn-focus-ring-color);
+  --mn-color-accent-ch: 33 52 56;
 
-  /* ── Surfaces: quiet, warm paper; hierarchy by hairline and shadow ──── */
-  --mn-color-surface-canvas:   var(--mn-ref-goo-leather);
-  --mn-color-surface-panel:    var(--mn-ref-goo-parchment);
-  --mn-color-surface-chrome:   var(--mn-ref-goo-parchment);
-  --mn-color-surface-base:     var(--mn-ref-goo-paper);
-  --mn-color-surface-editor:   var(--mn-ref-goo-paper);
-  --mn-color-surface-subtle:   var(--mn-ref-goo-parchment);
-  --mn-color-surface-raised:   var(--mn-ref-goo-raised);
-  --mn-color-surface-elevated: var(--mn-ref-goo-raised);
-  --mn-color-surface-overlay:  var(--mn-ref-goo-raised);
-  --mn-color-surface-sunken:   var(--mn-ref-goo-leather);
-  --mn-color-surface-warm:     var(--mn-ref-goo-linen);
-  --mn-color-surface-hover:    rgb(var(--mn-color-accent-ch) / 0.07);
-  --mn-color-surface-active:   rgb(var(--mn-color-accent-ch) / 0.12);
-  --mn-color-surface-accent:        var(--mn-ref-goo-hint);
-  --mn-color-surface-accent-subtle: rgb(var(--mn-color-accent-ch) / 0.07);
-  --mn-color-surface-accent-strong: var(--mn-ref-goo-selected);
+  /* ── Surfaces: one paper. Regions are parted by a hairline or by space ── */
+  --mn-color-surface-canvas:   var(--emporium-paper);
+  --mn-color-surface-panel:    var(--emporium-paper);
+  --mn-color-surface-chrome:   var(--emporium-paper);
+  --mn-color-surface-base:     var(--emporium-paper);
+  --mn-color-surface-editor:   var(--emporium-paper);
+  --mn-color-surface-subtle:   var(--emporium-paper);
+  --mn-color-surface-raised:   var(--emporium-paper);
+  --mn-color-surface-elevated: var(--emporium-paper);
+  --mn-color-surface-overlay:  var(--emporium-paper);
+  --mn-color-surface-sunken:   var(--emporium-paper);
+  --mn-color-surface-warm:     var(--emporium-paper);
+  --mn-color-surface-hover:    rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-surface-active:   rgb(var(--emporium-ink-ch) / 0.10);
+  --mn-color-surface-accent:        rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-surface-accent-subtle: rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-surface-accent-strong: rgb(var(--emporium-ink-ch) / 0.08);
+  --mn-color-interactive-hover:    rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-interactive-active:   rgb(var(--emporium-ink-ch) / 0.10);
+  --mn-color-interactive-selected: rgb(var(--emporium-ink-ch) / 0.08);
+  --mn-color-surface-code:         rgb(var(--emporium-ink-ch) / 0.05);
   --mn-color-backdrop: rgb(33 52 56 / 0.32);
-  --mn-atmosphere:radial-gradient(ellipse at 64% 0, rgb(241 200 127 / .09), transparent 48%),
-    linear-gradient(125deg, rgb(255 255 255 / .23), transparent 50%);
+  --mn-atmosphere:none;
 
-  /* ── Ink: graphite and green-black ─────────────────── */
-  --mn-color-text-title:     var(--mn-ref-goo-book);
-  --mn-color-text-primary:   var(--mn-ref-goo-ink);
-  --mn-color-text-secondary: var(--mn-ref-goo-zinc);
-  --mn-color-text-tertiary:  var(--mn-ref-goo-quiet);
-  --mn-color-text-muted:     var(--mn-ref-goo-quiet);
-  --mn-color-text-quiet:     var(--mn-ref-goo-quiet);
-  --mn-color-text-inverse:   var(--mn-ref-goo-raised);
-  --mn-color-text-danger:    var(--mn-ref-sophia-red-600);
-  --mn-color-text-warning:   var(--mn-ref-sophia-amber-700);
-  --mn-color-text-success:   var(--mn-ref-sophia-green-700);
+  /* ── Ink ───────────────────────────────────────────────────────────── */
+  --mn-color-text-title:     var(--emporium-ink);
+  --mn-color-text-primary:   var(--emporium-ink);
+  --mn-color-text-secondary: var(--emporium-ink-soft);
+  --mn-color-text-tertiary:  var(--emporium-ink-faint);
+  --mn-color-text-muted:     var(--emporium-ink-faint);
+  --mn-color-text-quiet:     var(--emporium-ink-faint);
+  --mn-color-text-inverse:   var(--emporium-paper);
+  --mn-color-text-danger:    var(--mn-color-danger);
+  --mn-color-text-warning:   var(--mn-color-warning);
+  --mn-color-text-success:   var(--mn-color-success);
 
   /* ── Borders and rules: they separate, they do not shout ─────────────── */
-  --mn-color-border-subtle:  var(--mn-ref-goo-hair);
-  --mn-color-border-default: var(--mn-ref-goo-edge);
+  --mn-color-border-subtle:  var(--emporium-hair);
+  --mn-color-border-default: var(--emporium-rule);
   --mn-color-border-strong:  var(--mn-ref-goo-frame);
-  --mn-color-rule:           rgb(33 52 56 / .12);
-  --mn-color-rule-strong:    rgb(33 52 56 / .21);
+  --mn-color-rule:           var(--emporium-hair);
+  --mn-color-rule-strong:    var(--emporium-rule);
   /* hair = seams inside a panel · line = panel and toolbar headers ·
      frame = region boundaries. */
-  --mn-rule-hair:   1px solid var(--mn-ref-goo-hair);
-  --mn-rule-line:   1px solid var(--mn-ref-goo-edge);
-  --mn-rule-frame:  1px solid var(--mn-ref-goo-rule);
+  --mn-rule-hair:   1px solid var(--emporium-hair);
+  --mn-rule-line:   1px solid var(--emporium-rule);
+  --mn-rule-frame:  1px solid var(--emporium-rule);
   --mn-chrome-rule: var(--mn-rule-frame);
 
   /* ── Status colours on light surfaces                           ──────── */
-  --mn-color-success:         var(--mn-ref-sophia-green-600);
+  --mn-color-success:         color-mix(in srgb, var(--mn-ref-sophia-green-600) 78%, var(--mn-ref-goo-book));
   --mn-color-success-strong:  var(--mn-ref-sophia-green-700);
-  --mn-color-success-surface: var(--mn-ref-sophia-green-50);
+  --mn-color-success-surface: var(--emporium-paper);
   --mn-color-success-border:  var(--mn-ref-sophia-green-200);
-  --mn-color-warning:         var(--mn-ref-sophia-amber-600);
+  --mn-color-warning:         color-mix(in srgb, var(--mn-ref-sophia-amber-600) 78%, var(--mn-ref-goo-book));
   --mn-color-warning-strong:  var(--mn-ref-sophia-amber-700);
-  --mn-color-warning-surface: var(--mn-ref-sophia-amber-50);
+  --mn-color-warning-surface: var(--emporium-paper);
   --mn-color-warning-border:  var(--mn-ref-sophia-amber-200);
   --mn-color-action-warning:  var(--mn-ref-sophia-amber-700);
   --mn-color-on-warning:      var(--mn-ref-sophia-mist-0);
-  --mn-color-danger:          var(--mn-ref-sophia-red-600);
+  --mn-color-danger:          color-mix(in srgb, var(--mn-ref-sophia-red-600) 78%, var(--mn-ref-goo-book));
   --mn-color-danger-strong:   var(--mn-ref-sophia-red-700);
-  --mn-color-danger-surface:  var(--mn-ref-sophia-red-50);
+  --mn-color-danger-surface:  var(--emporium-paper);
   --mn-color-danger-border:   var(--mn-ref-sophia-red-200);
   --mn-color-action-danger:   var(--mn-ref-sophia-red-600);
   --mn-color-on-danger:       var(--mn-ref-sophia-mist-0);
-  --mn-color-info:            var(--mn-ref-sophia-blue-600);
-  --mn-color-info-strong:     var(--mn-ref-sophia-blue-800);
-  --mn-color-info-surface:    var(--mn-ref-sophia-blue-50);
-  --mn-color-info-border:     var(--mn-ref-sophia-blue-200);
+  --mn-color-info:            var(--emporium-ink-soft);
+  --mn-color-info-strong:     var(--emporium-ink);
+  --mn-color-info-surface:    var(--emporium-paper);
+  --mn-color-info-border:     var(--emporium-rule);
 
-  /* ── Bars: a white masthead with book ink names; a quiet floor ─────── */
+  /* ── Bars: paper, one hairline each ──────────────────────────────────── */
   --mn-top-bar-bg:            var(--mn-ref-goo-paper);
-  --mn-top-bar-border:        var(--mn-ref-goo-rule);
-  --mn-top-bar-text:          var(--mn-ref-goo-book);
-  --mn-top-bar-text-muted:    var(--mn-ref-goo-zinc);
-  --mn-bottom-bar-bg:         var(--mn-ref-goo-parchment);
-  --mn-bottom-bar-border:     var(--mn-ref-goo-edge);
-  --mn-bottom-bar-text:       var(--mn-ref-goo-zinc);
-  --mn-bottom-bar-text-muted: var(--mn-ref-goo-quiet);
+  --mn-top-bar-border:        var(--emporium-rule);
+  --mn-top-bar-text:          var(--emporium-ink);
+  --mn-top-bar-text-muted:    var(--emporium-ink-faint);
+  --mn-bottom-bar-bg:         var(--emporium-paper);
+  --mn-bottom-bar-border:     var(--emporium-rule);
+  --mn-bottom-bar-text:       var(--emporium-ink-faint);
+  --mn-bottom-bar-text-muted: var(--emporium-ink-faint);
 
   /* ── Floating material: solid, a hairline edge and a soft lift ────────── */
-  --mn-material-popover-tint:   var(--mn-color-surface-elevated);
-  --mn-material-popover-solid:  var(--mn-color-surface-elevated);
   --mn-material-popover-bg:     var(--mn-color-surface-elevated);
   --mn-material-popover-filter: none;
-  --mn-material-popover-edge:   var(--mn-ref-sophia-mist-300);
-  --mn-material-specular:       0 0 0 transparent;
-  --mn-material-lift:           var(--mn-shadow-lg);
+  --mn-material-popover-edge:   var(--emporium-rule);
   --mn-material-popover-shadow: var(--mn-shadow-lg);
 
   /* ── Geometry and density ─────────────────────────────────────────────── */
   --mn-radius-control: var(--mn-radius-default);  /* 4px */
-  --mn-radius-surface: var(--mn-radius-lg);       /* 8px */
-  --mn-radius-popover: var(--mn-radius-lg);
+  --mn-radius-surface: var(--mn-radius-default);  /* 4px: one small radius, for controls and what floats */
+  --mn-radius-sm: 2px;
+  --mn-radius-md: 4px;
+  --mn-radius-lg: 4px;
+  --mn-radius-xl: 4px;
+  --mn-radius-popover: var(--mn-radius-control);
   --mn-row-height:     28px;
   --mn-control-height: 28px;
   --mn-label-display:   inline;
   --mn-texture-display: none;
 
-  /* ── Depth: navy-tinted, short and soft ───────────────────────────────── */
-  --mn-shadow-xs:     0 1px 2px rgb(33 52 56 / 0.06);
-  --mn-shadow-sm:     0 1px 2px rgb(33 52 56 / 0.06), 0 2px 6px rgb(33 52 56 / 0.05);
-  --mn-shadow-md:     0 2px 4px rgb(33 52 56 / 0.05), 0 8px 20px rgb(33 52 56 / 0.08);
-  --mn-shadow-lg:     0 4px 10px rgb(33 52 56 / 0.06), 0 16px 40px rgb(33 52 56 / 0.12);
-  --mn-shadow-xl:     0 8px 18px rgb(33 52 56 / 0.08), 0 28px 64px rgb(33 52 56 / 0.16);
-  --mn-shadow-chrome: 0 1px 0 rgb(33 52 56 / 0.03);
-  --mn-shadow-card:   var(--mn-shadow-xs);
+  /* ── Depth: only what floats has a shadow, and there is one ───────────── */
+  --mn-shadow-xs:     0 0 0 transparent;
+  --mn-shadow-sm:     0 0 0 transparent;
+  --mn-shadow-md:     0 0 0 transparent;
+  --mn-shadow-lg:     0 6px 20px rgb(33 52 56 / 0.20);
+  --mn-shadow-xl:     var(--mn-shadow-lg);
+  --mn-shadow-chrome: 0 0 0 transparent;
+  --mn-shadow-card:   0 0 0 transparent;
 
   /* The physical editor page stays paper-white in every theme; its ink
      accent is book ink. */
   --mn-editor-paper-accent:       var(--mn-ref-goo-book);
-  --mn-editor-paper-accent-hover: var(--mn-ref-goo-pine);
+  --mn-editor-paper-accent-hover: var(--mn-ref-goo-roof);
   --mn-editor-paper-accent-soft:  var(--mn-ref-goo-hint);
   --mn-editor-paper-accent-ch:    33 52 56;
 
@@ -166,130 +178,136 @@
 }
 
 /* ── Dark ────────────────────────────────────────────────────────────────────
-   Its own design, not an inversion. Every colour role the light block sets is
+   The same page with ink and paper exchanged. Every colour role the light block sets is
    restated here (the light block outranks theme-dark.css, so anything left
    out would leak the light value into dark). */
 [data-theme="dark"][data-skin="emporium"],
 [data-theme="dark"][data-design="emporium"] {
+  --emporium-ink:       var(--mn-ref-goo-paper);
+  --emporium-ink-soft:  color-mix(in srgb, var(--mn-ref-goo-paper) 82%, var(--emporium-paper));
+  --emporium-ink-faint: color-mix(in srgb, var(--mn-ref-goo-paper) 67%, var(--emporium-paper));
+  --emporium-ink-ch:    247 246 241;
+  --emporium-paper:     var(--mn-ref-goo-night);  /* near-black #0c1011: the owner's ruling, 2026-12-25 */
+  --emporium-rule:      color-mix(in srgb, var(--mn-ref-goo-paper) 26%, var(--emporium-paper));
+  --emporium-hair:      color-mix(in srgb, var(--mn-ref-goo-paper) 17%, var(--emporium-paper));
+
   --mn-emporium-plate-emphasis: var(--mn-ref-goo-light);
   --mn-emporium-plate-arrow: var(--mn-ref-goo-book);
-  --mn-emporium-plate-glass: linear-gradient(141deg, rgb(56 84 83 / .41), rgb(33 52 56 / .51) 48%, rgb(56 84 83 / .26));
   --mn-emporium-plate-ground: var(--mn-ref-goo-roof);
   --mn-emporium-plate-text: var(--mn-ref-goo-paper);
   --mn-emporium-plate-label: var(--mn-ref-goo-subhead);
-  --mn-emporium-plate-foil: var(--mn-ref-goo-bronze);
-  --mn-emporium-plate-edge: var(--mn-ref-goo-frame-dark);
-  --mn-emporium-plate-rule: var(--mn-ref-goo-frame-dark);
   --mn-emporium-plate-first: var(--mn-ref-goo-lit);
   --mn-emporium-plate-second: var(--mn-ref-goo-reed);
-  --mn-emporium-plate-detail: var(--mn-ref-goo-amber);
-  --mn-emporium-plate-print: var(--mn-ref-goo-ink);
   --mn-emporium-plate-rubric: color-mix(in srgb, var(--mn-ref-goo-rust) 65%, var(--mn-ref-goo-paper));
-  /* ── Accent: a lighter tint of the same hue ───────────────────────────── */
-  --mn-color-accent:             var(--mn-ref-goo-light);
-  --mn-color-accent-hover:       var(--mn-ref-goo-lit);
-  --mn-color-accent-active:      var(--mn-ref-goo-reed);
-  --mn-color-text-accent:        var(--mn-ref-goo-light);
-  --mn-color-text-accent-strong: var(--mn-ref-goo-lit);
-  --mn-color-text-on-accent:     var(--mn-ref-goo-roof);
-  --mn-color-text-link:          var(--mn-ref-goo-light);
-  --mn-color-text-link-hover:    var(--mn-ref-goo-lit);
-  --mn-color-border-accent:      var(--mn-ref-goo-light);
-  --mn-color-border-focus:       var(--mn-ref-goo-light);
-  --mn-focus-ring-color:         var(--mn-ref-goo-light);
-  --mn-color-accent-ch: 241 200 127;
+  /* ── Accent: the ink, which is pale by night ───────────────────────────── */
+  --mn-color-accent:             var(--emporium-ink);
+  --mn-color-accent-hover:       var(--emporium-ink-soft);
+  --mn-color-accent-active:      var(--emporium-ink-soft);
+  --mn-color-text-accent:        var(--emporium-ink);
+  --mn-color-text-accent-strong: var(--emporium-ink);
+  --mn-color-text-on-accent:     var(--emporium-paper);
+  --mn-color-text-link:          var(--emporium-ink);
+  --mn-color-text-link-hover:    var(--emporium-ink-soft);
+  --mn-color-border-accent:      var(--emporium-ink);
+  --mn-color-border-focus:       var(--emporium-ink);
+  --mn-focus-ring-color:         var(--emporium-ink);
+  --mn-color-accent-ch: 247 246 241;
 
-  /* ── Surfaces: night, climbing with elevation ─────────────────────────── */
-  --mn-color-surface-canvas:   var(--mn-ref-goo-roof);
-  --mn-color-surface-panel:    var(--mn-ref-goo-desk);
-  --mn-color-surface-chrome:   var(--mn-ref-goo-floor);
-  --mn-color-surface-base:     var(--mn-ref-goo-floor);
-  --mn-color-surface-editor:   var(--mn-ref-goo-leaf);
-  --mn-color-surface-subtle:   var(--mn-ref-goo-leaf);
-  --mn-color-surface-raised:   var(--mn-ref-goo-tile);
-  --mn-color-surface-elevated: var(--mn-ref-goo-card);
-  --mn-color-surface-overlay:  var(--mn-ref-goo-book);
-  --mn-color-surface-sunken:   var(--mn-ref-goo-well);
-  --mn-color-surface-warm:     var(--mn-ref-goo-warm);
-  --mn-color-surface-hover:    rgb(var(--mn-color-accent-ch) / 0.08);
-  --mn-color-surface-active:   rgb(var(--mn-color-accent-ch) / 0.14);
-  --mn-color-surface-accent:   rgb(var(--mn-color-accent-ch) / 0.14);
-  --mn-color-surface-accent-subtle: rgb(var(--mn-color-accent-ch) / 0.08);
-  --mn-color-surface-accent-strong: rgb(var(--mn-color-accent-ch) / 0.22);
+  /* ── Surfaces: one ground, as by day ──────────────────────────────────── */
+  --mn-color-surface-canvas:   var(--emporium-paper);
+  --mn-color-surface-panel:    var(--emporium-paper);
+  --mn-color-surface-chrome:   var(--emporium-paper);
+  --mn-color-surface-base:     var(--emporium-paper);
+  --mn-color-surface-editor:   var(--emporium-paper);
+  --mn-color-surface-subtle:   var(--emporium-paper);
+  --mn-color-surface-raised:   var(--emporium-paper);
+  --mn-color-surface-elevated: var(--emporium-paper);
+  --mn-color-surface-overlay:  var(--emporium-paper);
+  --mn-color-surface-sunken:   var(--emporium-paper);
+  --mn-color-surface-warm:     var(--emporium-paper);
+  --mn-color-surface-hover:    rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-surface-active:   rgb(var(--emporium-ink-ch) / 0.10);
+  --mn-color-surface-accent:   rgb(var(--emporium-ink-ch) / 0.07);
+  --mn-color-surface-accent-subtle: rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-surface-accent-strong: rgb(var(--emporium-ink-ch) / 0.08);
+  --mn-color-interactive-hover:    rgb(var(--emporium-ink-ch) / 0.05);
+  --mn-color-interactive-active:   rgb(var(--emporium-ink-ch) / 0.10);
+  --mn-color-interactive-selected: rgb(var(--emporium-ink-ch) / 0.08);
+  --mn-color-surface-code:         rgb(var(--emporium-ink-ch) / 0.05);
   --mn-color-backdrop: rgb(2 6 12 / 0.66);
-  --mn-atmosphere:radial-gradient(ellipse at 56% 0, rgb(144 191 172 / .045), transparent 65%);
+  --mn-atmosphere:none;
 
-  /* ── Ink: soft white, never pure ──────────────────────────────────────── */
-  --mn-color-text-title:     var(--mn-ref-goo-paper);
-  --mn-color-text-primary:   var(--mn-ref-goo-parchment);
-  --mn-color-text-secondary: var(--mn-ref-goo-subhead);
-  --mn-color-text-tertiary:  var(--mn-ref-goo-muted);
-  --mn-color-text-muted:     var(--mn-ref-goo-muted);
-  --mn-color-text-quiet:     var(--mn-ref-goo-muted);
-  --mn-color-text-inverse:   var(--mn-ref-goo-roof);
+  /* ── Ink: the paper colour, at the same three strengths ───────────────── */
+  --mn-color-text-title:     var(--emporium-ink);
+  --mn-color-text-primary:   var(--emporium-ink);
+  --mn-color-text-secondary: var(--emporium-ink-soft);
+  --mn-color-text-tertiary:  var(--emporium-ink-faint);
+  --mn-color-text-muted:     var(--emporium-ink-faint);
+  --mn-color-text-quiet:     var(--emporium-ink-faint);
+  --mn-color-text-inverse:   var(--emporium-paper);
   --mn-color-text-danger:    var(--mn-ref-sophia-red-300);
   --mn-color-text-warning:   var(--mn-ref-sophia-amber-300);
   --mn-color-text-success:   var(--mn-ref-sophia-green-300);
 
   /* ── Borders and rules ────────────────────────────────────────────────── */
-  --mn-color-border-subtle:  var(--mn-ref-goo-card);
-  --mn-color-border-default: var(--mn-ref-goo-ghost);
+  --mn-color-border-subtle:  var(--emporium-hair);
+  --mn-color-border-default: var(--emporium-rule);
   --mn-color-border-strong:  var(--mn-ref-goo-frame-dark);
-  --mn-color-rule:           rgb(247 246 241 / .12);
-  --mn-color-rule-strong:    rgb(247 246 241 / .22);
-  --mn-rule-hair:   1px solid var(--mn-ref-goo-card);
-  --mn-rule-line:   1px solid var(--mn-ref-goo-ghost);
-  --mn-rule-frame:  1px solid var(--mn-ref-goo-divider);
+  --mn-color-rule:           var(--emporium-hair);
+  --mn-color-rule-strong:    var(--emporium-rule);
+  --mn-rule-hair:   1px solid var(--emporium-hair);
+  --mn-rule-line:   1px solid var(--emporium-rule);
+  --mn-rule-frame:  1px solid var(--emporium-rule);
   --mn-chrome-rule: var(--mn-rule-frame);
 
   /* ── Status: the light steps of each hue; fills carry dark ink ────────── */
   --mn-color-success:         var(--mn-ref-sophia-green-400);
   --mn-color-success-strong:  var(--mn-ref-sophia-green-300);
-  --mn-color-success-surface: color-mix(in srgb, var(--mn-ref-sophia-green-400) 12%, transparent);
+  --mn-color-success-surface: var(--emporium-paper);
   --mn-color-success-border:  color-mix(in srgb, var(--mn-ref-sophia-green-400) 32%, transparent);
   --mn-color-warning:         var(--mn-ref-sophia-amber-400);
   --mn-color-warning-strong:  var(--mn-ref-sophia-amber-300);
-  --mn-color-warning-surface: color-mix(in srgb, var(--mn-ref-sophia-amber-400) 12%, transparent);
+  --mn-color-warning-surface: var(--emporium-paper);
   --mn-color-warning-border:  color-mix(in srgb, var(--mn-ref-sophia-amber-400) 32%, transparent);
   --mn-color-action-warning:  var(--mn-ref-sophia-amber-400);
   --mn-color-on-warning:      var(--mn-ref-sophia-night-0);
   --mn-color-danger:          var(--mn-ref-sophia-red-400);
   --mn-color-danger-strong:   var(--mn-ref-sophia-red-300);
-  --mn-color-danger-surface:  color-mix(in srgb, var(--mn-ref-sophia-red-400) 12%, transparent);
+  --mn-color-danger-surface:  var(--emporium-paper);
   --mn-color-danger-border:   color-mix(in srgb, var(--mn-ref-sophia-red-400) 32%, transparent);
   --mn-color-action-danger:   var(--mn-ref-sophia-red-600);
   --mn-color-on-danger:       var(--mn-ref-sophia-mist-0);
-  --mn-color-info:            var(--mn-ref-sophia-blue-300);
-  --mn-color-info-strong:     var(--mn-ref-sophia-blue-200);
-  --mn-color-info-surface:    color-mix(in srgb, var(--mn-ref-sophia-blue-400) 12%, transparent);
-  --mn-color-info-border:     color-mix(in srgb, var(--mn-ref-sophia-blue-400) 32%, transparent);
+  --mn-color-info:            var(--emporium-ink-soft);
+  --mn-color-info-strong:     var(--emporium-ink);
+  --mn-color-info-surface:    var(--emporium-paper);
+  --mn-color-info-border:     var(--emporium-rule);
 
-  /* ── Bars: the masthead keeps the brand as a dark band ───────────── */
-  --mn-top-bar-bg:            var(--mn-ref-goo-roof);
-  --mn-top-bar-border:        var(--mn-ref-goo-ghost);
-  --mn-top-bar-text:          var(--mn-ref-goo-paper);
-  --mn-top-bar-text-muted:    var(--mn-ref-goo-subhead);
-  --mn-bottom-bar-bg:         var(--mn-ref-goo-desk);
-  --mn-bottom-bar-border:     var(--mn-ref-goo-ghost);
-  --mn-bottom-bar-text:       var(--mn-ref-goo-subhead);
-  --mn-bottom-bar-text-muted: var(--mn-ref-goo-muted);
+  /* ── Bars: paper, one hairline each                   ───────────── */
+  --mn-top-bar-bg:            var(--emporium-paper);
+  --mn-top-bar-border:        var(--emporium-rule);
+  --mn-top-bar-text:          var(--emporium-ink);
+  --mn-top-bar-text-muted:    var(--emporium-ink-faint);
+  --mn-bottom-bar-bg:         var(--emporium-paper);
+  --mn-bottom-bar-border:     var(--emporium-rule);
+  --mn-bottom-bar-text:       var(--emporium-ink-faint);
+  --mn-bottom-bar-text-muted: var(--emporium-ink-faint);
 
   /* ── Floating material ────────────────────────────────────────────────── */
-  --mn-material-popover-edge:   var(--mn-ref-sophia-night-600);
+  --mn-material-popover-edge:   var(--emporium-rule);
 
-  /* ── Depth: black shadows; elevation also climbs the night ramp ────────── */
-  --mn-shadow-xs:     0 1px 2px rgb(0 0 0 / 0.30);
-  --mn-shadow-sm:     0 1px 2px rgb(0 0 0 / 0.30), 0 3px 8px rgb(0 0 0 / 0.22);
-  --mn-shadow-md:     0 2px 6px rgb(0 0 0 / 0.30), 0 10px 24px rgb(0 0 0 / 0.30);
-  --mn-shadow-lg:     0 4px 12px rgb(0 0 0 / 0.32), 0 20px 48px rgb(0 0 0 / 0.40);
-  --mn-shadow-xl:     0 8px 20px rgb(0 0 0 / 0.36), 0 32px 72px rgb(0 0 0 / 0.50);
-  --mn-shadow-chrome: 0 1px 0 rgb(0 0 0 / 0.30);
+  /* ── Depth ────────────────────────────────────────────────────────────── */
+  --mn-shadow-xs:     0 0 0 transparent;
+  --mn-shadow-sm:     0 0 0 transparent;
+  --mn-shadow-md:     0 0 0 transparent;
+  --mn-shadow-lg:     0 6px 24px rgb(0 0 0 / 0.45);
+  --mn-shadow-xl:     var(--mn-shadow-lg);
+  --mn-shadow-chrome: 0 0 0 transparent;
 }
 
 /* Text selection wears the wash channel in both themes. */
 [data-skin="emporium"] ::selection,
 [data-design="emporium"] ::selection {
-  background: rgb(var(--mn-color-accent-ch) / 0.26);
+  background: rgb(var(--emporium-ink-ch) / 0.18);
 }
 
 /* More contrast: the quiet inks step up to secondary and the hairlines to the
@@ -306,4 +324,95 @@
     --mn-color-border-default: var(--mn-color-border-strong);
     --mn-top-bar-text-muted:   var(--mn-top-bar-text);
   }
+}
+
+/* ── One component at a time ─────────────────────────────────────────────────
+   A role re-pointed on one component's host inherits into its shadow root. Each
+   rule here stands for a change that belongs in the component; when it is made
+   there, the rule goes. HIDDEN marks a duplicate that wants a markup change. */
+
+/* The masthead: its name in capitals, not tracked as well. */
+:root[data-skin="emporium"] mn-top-bar { --mn-tracking-label: 0; }
+
+/* The tree: the thread marks the reader's place, and nothing else on the page is red. */
+:root[data-skin="emporium"] mn-sidebar-panel {
+  --mn-color-border-accent: var(--mn-emporium-plate-rubric);
+  --mn-color-surface-sunken: transparent;  /* counts are numerals, not chips */
+  --mn-color-border-default: transparent;  /* New and the type badges lose their boxes */
+  --mn-rule-line: 0 solid transparent;     /* the divider beside it already draws this edge */
+  --mn-radius-control: 2px;                /* the red mark stays nearly straight */
+}
+/* The search field keeps its near-white by day: its placeholder is the browser's fixed
+   grey (4.50:1 there, 4.26:1 on the paper). */
+:root[data-skin="emporium"]:not([data-theme="dark"]) mn-sidebar-panel { --mn-color-surface-raised: var(--mn-ref-goo-raised); }
+
+/* The document: titles in the reader's serif; tags are words, not pills. */
+:root[data-skin="emporium"] sh-editor-host {
+  --mn-font-display: var(--mn-font-prose);
+  --mn-color-surface-accent: transparent;
+  --mn-radius-md: 0;
+}
+:root[data-skin="emporium"]:not([data-editor-material]) sh-editor-host {
+  --mn-editor-sheet-border: 0 solid transparent;
+}
+
+/* Settings: a page title in serif, everything under it in sans; ruled tables, not cards. */
+:root[data-skin="emporium"] mn-settings-page {
+  --mn-font-display: var(--mn-font-prose);
+  --mn-font-serif:   var(--mn-font-sans);
+  --mn-color-surface-sunken: color-mix(in srgb, var(--emporium-ink) 30%, var(--emporium-paper));  /* the track of a switch that is off */
+}
+
+/* The chat: its panel lives in this host's shadow root, so only these tokens reach it.
+   Sophia speaks in the serif; by day the rules under its two head rows and the frames
+   of the empty slots and the model menu go. By night the same parts read tokens the
+   field and the composer need, and keep theirs. */
+:root[data-skin="emporium"] sh-chat-host {
+  --mn-font-display: var(--mn-font-prose);
+  --mn-color-border: transparent;
+}
+
+/* The floor: one line above it and none inside it; a healthy connection needs no colour. */
+:root[data-skin="emporium"] mn-bottom-bar {
+  --mn-rule-line: 0 solid transparent;
+  --mn-color-success: var(--emporium-ink-faint);
+  box-shadow: none;
+}
+/* HIDDEN: "16 items" repeats the count beside Workspace. */
+:root[data-skin="emporium"] mn-bottom-bar::part(left-section) { visibility: hidden; }
+
+/* ── Light DOM ──────────────────────────────────────────────────────────── */
+
+/* Pane heads. */
+:root[data-skin="emporium"] #host .surface-pane-header .pane-position { box-shadow: none; }
+:root[data-skin="emporium"] #host .surface-pane-header .split-command { border-color: transparent; }
+:root[data-skin="emporium"] #host :is(.panel-edge-btn, .panel-edge-btns button, .collapse-rail):focus-visible {
+  outline: 2px solid var(--mn-color-border-focus);
+  outline-offset: -2px;
+}
+
+/* A file's page. */
+:root[data-skin="emporium"] .mn-files-pane .fp-head h1 { font-family: var(--mn-font-prose); }
+:root[data-skin="emporium"] .mn-files-pane .tool { border-color: transparent; background: transparent; }
+:root[data-skin="emporium"] .mn-files-pane .tool:hover { background: var(--mn-color-surface-hover); }
+:root[data-skin="emporium"] .mn-files-pane .tool[aria-pressed="true"] { background: var(--mn-color-interactive-selected); }
+:root[data-skin="emporium"] .mn-files-pane .fp-source { border: 0; border-radius: 0; }
+:root[data-skin="emporium"] .mn-files-pane .fp-notes { border-color: var(--mn-color-border-default); border-radius: var(--mn-radius-control); }
+:root[data-skin="emporium"] .mn-files-pane .fp-notes .hoja-editor__footer { border-bottom: 0; }
+/* HIDDEN: the head repeats the title that stands under it. */
+:root[data-skin="emporium"] .mn-files-pane:has(> .opened .fpage, > .fpage, .fpage) .reader-row .title { visibility: hidden; }
+/* HIDDEN: the folder's count, while one file is open. The region stays in the tree and returns with any message or Undo. */
+:root[data-skin="emporium"] .mn-files-pane:has(.fpage) > footer:not(:has(button, .message, .pulse)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Text fields: focus is a 2px ink edge. */
+:root[data-skin="emporium"] hoja-editor .hoja-editor__frame:focus-within {
+  border-color: var(--mn-color-border-focus);
+  box-shadow: 0 0 0 1px var(--mn-color-border-focus);
 }

@@ -110,7 +110,8 @@ export interface ConfigValueApplication {
 // ── dim-skin — appliesAttribute map (matches GARDEN_DEFAULT dim-skin) ─────────
 
 export const SKIN_APPLICATIONS: Readonly<Record<Skin, ConfigValueApplication>> = {
-  // Garden is the default: it REMOVES data-skin (the :root + skin-garden defaults
+  // Garden is the bare cascade, not the app's default skin (that is Sophia, set in
+  // packages/site/src/garden.ts): it REMOVES data-skin (the :root + skin-garden values
   // already carry the Garden identity). Mirrors GARDEN_DEFAULT val-skin-garden's
   // appliesAttribute exactly.
   garden: {
@@ -488,9 +489,9 @@ export const EMPORIUM_ACCENT = {
   accent: SOPHIA_INKS.book,
   accentStrong: SOPHIA_INKS.roof,
   ruleStrong: SOPHIA_INKS.frame,
-  accentDark: SOPHIA_INKS.light,
-  accentChannel: '41 86 68',
-  accentChannelDark: '241 200 127',
+  accentDark: SOPHIA_INKS.paper,
+  accentChannel: '33 52 56',
+  accentChannelDark: '247 246 241',
 } as const
 
 /** The deterministic Diatype-like sans family the Sophia skin sets for chrome + display. */

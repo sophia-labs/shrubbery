@@ -107,10 +107,24 @@ export interface OrganismAppearancePreferences {
   readonly theme: OrganismThemePreference
 }
 
+/**
+ * What someone who never chose a skin wears: the site's own default (Sophia), or
+ * Flow's on the Mithras deployment (VITE_SHRUBBERY_FLOW_APP=1).
+ *
+ * It is NOT one of the DEFAULTS below. Those are written to the settings record
+ * whole the first time any preference changes; a default skin written there
+ * reads afterwards exactly like a choice, and pins the reader to it when the
+ * default moves (Garden to Sophia, 2026-12-25). The record holds a skin only
+ * when one was chosen. Records older than that date may hold 'garden' either
+ * way; they cannot be told apart, so a stored skin is always kept.
+ */
+export const DEFAULT_SKIN: VisualIdentitySkin = defaultSkinForBuild(
+  import.meta.env as Readonly<Record<string, unknown>> | undefined,
+  GARDEN_SITE_BUNDLE.appearance.defaultSkin,
+)
+
 const DEFAULTS: PreferenceState = {
   theme: 'system',
-  // The Mithras deployment (VITE_SHRUBBERY_FLOW_APP=1) defaults to Flow's skin.
-  skin: defaultSkinForBuild(import.meta.env as Readonly<Record<string, unknown>> | undefined, GARDEN_SITE_BUNDLE.appearance.defaultSkin),
   density: 'comfortable',
   reducedMotion: false,
   reducedTransparency: false,
@@ -131,10 +145,15 @@ const DEFAULTS: PreferenceState = {
   analytics: false,
 }
 
-function visualIdentitySkinFrom(preferences: PreferenceState): VisualIdentitySkin {
+/** The skin the reader chose, or undefined when they never chose one the catalog still has. */
+function chosenSkinFrom(preferences: PreferenceState): VisualIdentitySkin | undefined {
   const value = preferences.skin
   if (value === 'sophia') return 'emporium'
-  return isVisualIdentitySkin(value) ? value : DEFAULTS.skin as VisualIdentitySkin
+  return isVisualIdentitySkin(value) ? value : undefined
+}
+
+function visualIdentitySkinFrom(preferences: PreferenceState): VisualIdentitySkin {
+  return chosenSkinFrom(preferences) ?? DEFAULT_SKIN
 }
 
 function themePreferenceFrom(preferences: PreferenceState): OrganismThemePreference {
@@ -156,7 +175,7 @@ function readPreferences(storage: DefaultSettingsServiceOptions['storage']): Pre
     const merged: PreferenceState = { ...DEFAULTS, ...stored, ...migratedMaterial }
     const normalized: PreferenceState = {
       ...merged,
-      skin: visualIdentitySkinFrom(merged),
+      skin: chosenSkinFrom(merged),
       theme: themePreferenceFrom(merged),
     }
     // Pre-release values have no compatibility contract: replace anything
