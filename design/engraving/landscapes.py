@@ -1,4 +1,4 @@
-"""The keeper of the keys, descending on two banks of the same river."""
+"""A town in the fold of a book, and the owl that holds the key."""
 from cuts import *
 
 
@@ -24,7 +24,7 @@ def arch(a,b,w,h,r=None):
     return box(a,b+r,a+w,b+h).union(disk(a+w/2,b+r,w/2,r))
 
 
-def fan(x,y,cx,cy,tx,ty,w,bend=0):
+def fan(x,y,cx,cy,tx,ty,w,shade=5):
     """A feather, its shaft and the sharply cut barbs of the outer web."""
     path0=curve((x,y),(cx,cy),(tx,ty))
     outline=graver(path0,w,.75,.23,1)
@@ -32,9 +32,6 @@ def fan(x,y,cx,cy,tx,ty,w,bend=0):
     add=p.add
     add('book',outline.buffer(5))
     add('paper',outline)
-    # The shadow of the next feather makes a dark notch in this one.
-    left=polygon(*path0,(tx-70,ty+95),(x-135,y+155))
-    add('patina',left,outline)
     add('book',graver(path0,5,1,.15,.98))
     for n in range(2,37):
         ux,uy=path0[n]
@@ -48,7 +45,7 @@ def fan(x,y,cx,cy,tx,ty,w,bend=0):
             t=.69*w
             a,b=ux+u*32+sign*t*v,uy+v*32-sign*t*u
             q=curve((ux,uy),(ux+u*21+sign*t*v*.4,uy+v*21-sign*t*u*.4),(a,b),n=8)
-            add('book',graver(q,3.8 if n%3==0 else 2.3,1,.05,.76),outline)
+            if sign==1 or n%2:add('book',graver(q,shade if sign==1 else 2.3,1,.05,.76),outline)
     return p
 
 
@@ -80,7 +77,7 @@ def wing():
         inner=curve((x,y),(cx,cy),(tx,ty))
         a=graver(inner,83-15*z,.65,.24,1)
         p.add('book',a.buffer(4))
-        p.add('reed' if j%3==1 else 'paper',a)
+        p.add('paper',a)
         p.add('book',graver(inner,12-6*z,1.5,.33,1))
         p.add('book',graver(inner[:24],58-19*z,1,.5,.9))
         for k in [1,2,3]:
@@ -104,7 +101,7 @@ def wing():
         w=1-i/34
         c=path((a+4,b+9),(a-19,b+24+w*31,a-47+w*7,b+28+w*69),n=12)
         p.add('book',graver(c,30,1,.11,1))
-        p.add('amber',graver(c,9,1,.39,.97))
+        p.add('paper',graver(c,8,1,.39,.97))
     for i in range(3):
         p.add('book',graver(path((588,411+15*i),(409,301+27*i,271,378+33*i,113,220+37*i)),4,.88),shape)
     return p
@@ -132,7 +129,7 @@ def frons():
                        (556,326,546,320,544,390),(616,340,678,406,700,440)))
     for j in range(6):
         v=j*10
-        two('reed' if j in (2,5) else 'paper',
+        two('paper',
             graver(path((689-v*.32,382-6*j),(644,312-4*j,591,354-4*j,525+v*.62,265+v*.89)),4.3))
     # Crown scalework
     for j in range(5):
@@ -166,8 +163,8 @@ def frons():
         two('paper',graver(path((573+d*.87,487+d*.23),(586+d*1.11,527+d*.19,656+d*.45,535+d*.31,699,565)),3.5))
     # The nib
     p.add('book',silhouette((700,416),(648,466,686,518,700,525),(714,518,752,466,700,416)))
-    p.add('amber',silhouette((700,443),(675,467,694,502,700,510),(706,502,725,467,700,443)))
-    p.add('paper',sliver(690,475,700,450,5))
+    p.add('paper',silhouette((700,443),(675,467,694,502,700,510),(706,502,725,467,700,443)))
+    p.hatch('book',silhouette((700,443),(706,502,725,467,700,510),(700,443)).union(polygon((700,443),(714,476),(700,510))),0,6,2.4,.2)
     return p
 
 
@@ -181,16 +178,12 @@ def key(x=700,y=739):
                   (x+170,y+52),(x+170,y+6))
     catch=union([stem,wards,ring(x1,y,43,27),box(x1+53,y-18,x1+66,y+18),
                  box(x+95,y-17,x+106,y+17),disk(x+183,y,11)])
-    p.add('book',catch.buffer(7))
+    p.add('book',catch.buffer(5))
     p.add('amber',catch)
     p.add('paper',box(x-82,y-7,x+84,y-3))
     p.add('paper',graver(oval(x1,y,37,37,126,303),5))
-    p.add('book',disk(x1,y,21))
-    p.add('amber',star(x1,y,18,20))
     p.add('book',sliver(x+119,y+12,x+179,y+13,5))
-    for j in range(14):
-        t=j*tau/14
-        p.add('book',sliver(x1+45*cos(t),y+45*sin(t),x1+32*cos(t),y+32*sin(t),4))
+    p.add('paper',disk(x1,y,22))
     for a in [-109,99]:
         p.add('book',disk(x+a,y,13))
         p.add('paper',disk(x+a,y,7))
@@ -199,18 +192,31 @@ def key(x=700,y=739):
     return p
 
 
-def keeper():
+def turned(p,angle,x,y,k,u,v):
+    """The same cuts, turned about (x,y), reduced, and set down at (u,v)."""
+    out=Print(p.width,p.height)
+    for ink,s in p.layers:
+        s=scale(rotate(s,angle,origin=(x,y)),k,k,origin=(x,y))
+        out.layers.append((ink,translate(s,u-x,v-y)))
+    return out
+
+
+def vigil():
+    """The owl holds the key."""
     p=Print(1400,1120)
-    wings=wing()
-    p.compose(wings)
-    p.compose(wings,1400,0,-1,sy=1)
+    folded=turned(wing(),-124,600,470,.56,566,492)
+    p.compose(folded)
+    p.compose(folded,1400,0,-1,sy=1)
+    tail=fan(684,640,684,770,674,862,46,shade=2.6)
+    p.compose(tail)
+    p.compose(tail,1400,0,-1,sy=1)
+    p.add('book',box(655,690,745,734))
     def two(c,part,clip=None):p.add(c,both(part,700),clip)
-    # Falconer's view. Two short legs beneath the sweep of the breast.
     two('book',silhouette((643,649),(566,649,576,548,536,536),
                           (530,627,635,675,639,743),(676,734),(675,661)))
     body=both(silhouette((700,398),(572,335,499,492,544,592),
                          (591,697,688,702,700,724)),700)
-    p.add('book',body.buffer(8))
+    p.add('book',body.buffer(5))
     p.add('paper',body)
     for j in range(9):
         v=j*20
@@ -219,10 +225,10 @@ def keeper():
             y=558+v-14*i
             f=path((a-17,y-25),(a-15,y-11,a-7,y-9,a,y),
                    (a+3,y-11,a+11,y-13,a+14,y-29),n=5)
-            two('book',graver(f,10-i*.53,1),body)
-    for j in range(6):
-        a=j*8
-        two('book',graver(path((557+a,465),(489+a,590,638,679-a*.5,690-a*.7,704-a)),6),body)
+            two('book',graver(f,max(3,10-.95*j-i*.45),1),body)
+    for j in range(4):
+        a=j*11
+        two('book',graver(path((557+a,465),(489+a,590,638,679-a*.5,690-a*.7,704-a)),5),body)
     for j in range(3):
         two('paper',graver(path((556+j*12,618),(598+j*14,650,613+9*j,683,615+j*9,735)),7))
     p.compose(frons())
@@ -232,9 +238,11 @@ def keeper():
         t=silhouette((x+18,y),(x-1,y-20,x-18,y+16,x+2,y+40),
                      (x+3,y+22,x+9,y+8,x+18,y+7))
         two('book',t.buffer(5))
-        two('amber',t)
-        two('paper',graver(path((x-3,y+24),(x-7,y+2,x+10,y)),4))
-    return p
+        two('paper',t)
+    out=Print(900,900)
+    out.compose(p,x=-700*1.1+450,y=-520*1.1+406,k=1.1)
+    return out
+
 
 def firmament(p,cx,cy,r,sky='oat',ray='amber',rim='book',twilight=False):
     """An engraved sky chart. The graduated ring itself makes the arch."""
@@ -335,143 +343,145 @@ def row(p,x,y,w,h,roof,shade='book',paper='paper',lit='amber',steps=False):
             if (x+j)%5==0:p.add(lit,box(xx-2,yy+1,xx+2,yy+6))
 
 
-def quay(reverse=False):
-    p=Print(1400,1120,1851 if reverse else 1578)
-    r=p.rng
-    p.mask=box(71,0,685,1049)
-    # Spires are deliberately unequal. The farther bank faces the evening sun.
-    if reverse:
-        spire(p,289,906,60,195,77)
-        spire(p,180,904,79,235,92)
-        spire(p,376,927,41,113,121)
+def leaf(d):
+    """One page of the open book, from its fore edge down into the gutter."""
+    return path((84-16*d,851+85*d),(263,908+86*d,557,890+110*d,700,1003+64*d),n=62)
+
+
+def ground(x,back=0):
+    """Where a wall meets the page, behind the near edge of the leaf."""
+    x=700-abs(x-700)
+    q=leaf(0)
+    y=q[0][1]
+    for (a,b),(c,d) in zip(q,q[1:]):
+        if a<=x<=c:y=b+(d-b)*(x-a)/(c-a)
+    return y-66-back
+
+
+def house(p,x,w,h,roof,steps=False,back=0,door=None):
+    """A town house in three weights. The light comes from the left."""
+    a=x+w
+    y=ground(x+w/2,back)
+    e=y-h
+    mid=x+w/2
+    front=polygon((x,y),(x,e),(mid,e-roof),(a,e),(a,y))
+    if steps:
+        front=union([box(x,e,a,y)]+[box(x+i*w/9,e-(i+1)*roof/5,a-i*w/9,y) for i in range(5)])
+    p.add('paper',front.buffer(5))
+    if not back:
+        # The shadow lies along the page and runs out.
+        for j in range(5):
+            p.add('book',sliver(a-4,y-1-j*5,a+w*(.62-.09*j),y+1-j*5,3.4))
+        p.add('paper',front)
+    p.hatch('book',front.intersection(box(a-w*.34,e-roof,a,y)),-47,7,2.3,.3)
+    if back:
+        p.rim('book',front,3,box(0,0,1400,y-8))
     else:
-        spire(p,171,928,42,220,82)
-        spire(p,236,932,85,255,99)
-        spire(p,411,945,43,153,74)
-    x=120
-    while x<555:
-        w=r.randint(31,66)
-        height=r.uniform(45,124)*(1.2-x/920)
-        row(p,x,912,w,height+37,r.randint(21,62),'book','paper' if r.random()<.8 else 'oat','amber',r.random()>.54)
-        x+=w-2
-    p.add('book',box(70,890,562,958))
-    p.add('book',polygon((72,930),(563,910),(656,935),(120,1044)))
-    for j in range(16):
-        q=135+j*27
-        glass(p,q,897,19,53,n=1,shade='patina',light='book')
-    return p
+        p.rim('book',front,4.4)
+    p.stroke('book',[(x,e),(a,e)],2.4)
+    p.add('book',disk(mid,e-roof*.28,max(3,w*.085)))
+    for j in range(int((h-(36 if door else 6))/25)):
+        for k in ([.22,.5,.78] if w>49 else [.3,.7]):
+            p.add('book',box(x+w*k-4,e+12+25*j,x+w*k+4,e+25+25*j))
+    if door:
+        p.add('book',arch(x+w*door-7,y-27,14,27))
 
 
-def the_banks():
-    p=Print(1400,1120)
-    # Distant prints fade into the river.
-    p.add('oat',box(73,738,1329,963))
-    for i in range(3):
-        points=[]
-        for j in range(49):
-            x=60+j*27
-            y=756+51*i-112*((x-700)/621)**2+p.rng.uniform(-32,32)
-            points.append((x,y))
-        layer=polygon(*points,(1362,980),(60,980))
-        p.add(['reed','patina','book'][i],layer)
-        p.hatch('paper' if i==0 else 'reed',layer,(-26-28*i),10,2.35)
-        for x,y in points[:-1]:
-            if i<2:p.add('paper',sliver(x+4,y+12,x-44,y+77,9),layer)
-    p.add('paper',box(77,878,1323,1050))
-    for i in range(87):
-        x=p.rng.uniform(240,1160)
-        y=p.rng.uniform(883,1022)
-        p.add('patina' if i%4 else 'amber',sliver(x,y,x+p.rng.uniform(-152,152),y,p.rng.uniform(1,5)))
-    # Join two collections by an arched bridge. Leave a path of light under it.
-    bridge=box(403,853,997,950)
-    for x,r in [(700,95),(547,42),(853,42)]:
-        bridge=bridge.difference(disk(x,949,r,r*.75))
-    p.add('book',bridge)
-    for x,r in [(700,95),(547,42),(853,42)]:
-        a=r+10
-        p.stroke('amber',oval(x,949,a,a*.75,181,359),4,bridge)
-        for i in range(27):
-            t=-pi+i*pi/27
-            p.add('paper',sliver(x+(a+3)*cos(t),949+(a+3)*.75*sin(t),x+(a+18)*cos(t),949+(a+18)*.75*sin(t),3),bridge)
-    p.add('book',box(381,831,1019,838))
-    for x in range(400,1000,13):
-        p.add('book',box(x,835,x+5,859))
-    for j in [0,1]:
-        p.compose(quay(bool(j)),1400*j,0,1-2*j,sy=1)
-    return p
+def belfry(p,x,w,h,tip,back=14):
+    """The first state's stone tower, its roof lit by the paper."""
+    y=ground(x,back)
+    top=y-h
+    peak=top-tip
+    left,right=x-w/2,x+w/2
+    face=box(left,top,right,y)
+    p.add('paper',face.buffer(5))
+    p.hatch('book',box(x+w*.2,top,right,y),-47,7,2.5,.3)
+    p.rim('book',face,4,box(0,0,1400,y-20))
+    # Eaves in shadow, then the roof.
+    p.hatch('book',box(left,top,right,top+17),0,5,2.4,.2)
+    roof=polygon((left-10,top),(x,peak),(right+10,top))
+    p.add('paper',roof.buffer(3))
+    p.add('book',polygon((x+w*.12,top),(x,peak),(right+10,top)))
+    n=int(tip/8)
+    for j in range(3,n):
+        t=j/n
+        v=peak+tip*t
+        reach=(w/2+10)*t*(.5+.42*((j*5)%7)/7)
+        p.add('book',sliver(x+w*.12*t-1,v,x-reach,v,4.4))
+    p.rim('book',roof,4)
+    p.stroke('book',[(x,peak),(x,peak-22)],3)
+    p.add('book',disk(x,peak-18,5.4))
+    window=arch(x-w*.17,top+30,w*.34,w*.52)
+    p.add('book',window)
+    p.stroke('paper',[(x,top+28),(x,top+30+w*.52)],2.4)
+    p.stroke('book',[(left,top+44+w*.52),(right,top+44+w*.52)],2.4)
 
 
-def book_edge():
-    """The quay meets the river at the gutter of a book."""
-    p=Print(1400,1120)
-    def two(c,s,clip=None):p.add(c,both(s,700),clip)
-    two('book',silhouette((56,867),(485,906,563,911,700,1006),(700,1101),
-                         (402,1020,267,1031,40,969),(33,955)))
-    two('amber',graver(path((52,952),(292,1022,488,1011,700,1087)),8,.69,.3,1))
-    def leaf(d):
-        return path((84-16*d,851+85*d),(263,908+86*d,557,890+110*d,700,1003+64*d),n=62)
-    pages=polygon(*leaf(0),*leaf(1)[::-1])
-    two('book',pages.buffer(5))
-    two('paper',pages)
-    for j in [1,2,3,4,5,6,7,8,9]:
-        two('book',graver(leaf(j/10),4+(j%3)*1.3,.93,.15,.99))
-    two('amber',graver(leaf(.37),6,.61,.5,.97))
-    # A narrow ribbon hanging out of the gilt edges.
-    p.add('book',polygon((945,970),(1014,962),(1035,1094),(991,1063),(958,1101)))
-    p.add('rust',polygon((953,973),(1008,966),(1025,1077),(991,1052),(964,1084)))
-    p.add('light',sliver(998,970,1012,1053,5))
-    return p
+def bridge(p):
+    """One arch from quay to quay."""
+    arch_=oval(702,893,50,42,180,360,n=60)
+    deck=path((612,858),(662,832,742,832,792,858))
+    wall=polygon(*deck,(792,893),*arch_[::-1],(612,893))
+    p.add('paper',wall.buffer(3))
+    p.hatch('book',wall.intersection(box(736,800,770,888)),-47,7,2.3,.3)
+    p.hatch('book',polygon(*arch_).intersection(box(640,840,760,866)),0,5.5,2.4,.2)
+    p.stroke('book',arch_,3.8)
+    p.add('book',graver(deck,6,1,.2,.8))
+    for x in (-59,-40,-21,0,21,40,59):
+        p.stroke('book',[(702+x,846-abs(x)*.03),(702+x,836+abs(x)*.12)],2.4)
+
+
+def river(p):
+    """Level across the fold until the fold closes."""
+    edge=leaf(0)[-22:]
+    left=path((652,893),(646,915,640,935,edge[8][0],edge[8][1]))
+    water=both(polygon((700,893),*left,*edge[9:]),701)
+    # Level strokes: close in the shade of the right bank, open on the left.
+    y,j=903,0
+    while y<996:
+        a,_,b,_=water.intersection(box(0,y-1,1400,y+1)).bounds
+        w=b-a
+        p.add('book',sliver(b-1,y,b-w*(.3+.26*((j*5)%4)/3),y,3.6),water)
+        if j%3!=1:
+            u=a+w*(.06+.1*((j*7)%5)/4)
+            p.add('book',graver([(u+w*.36*t/12,y+4) for t in range(13)],2.6),water)
+        y+=7.4
+        j+=1
+    p.add('book',graver(left,3.6,1,.2,.97))
+    p.add('book',graver([(1402-x,v) for x,v in left],3.6,1,.2,.97))
 
 
 def observatory():
+    """A town rises out of an open book, and the river runs down the gutter."""
     p=Print(1400,1120)
-    f=firmament(p,700,593,566,sky='light')
-    # A band of blue sky gilded at the horizon
-    sky=disk(700,593,508).intersection(box(0,431,1400,864))
-    p.add('reed',sky)
-    p.rays('oat',sky,700,435,100,710,n=208,w=3,vary=160,taper=1)
-    for i in range(33):
-        y=490+8*i
-        p.stroke('paper',[(0,y),(1400,y)],1.7+i*.056,sky)
-    for j in range(66):
-        x=p.rng.randint(193,1206)
-        y=p.rng.randint(510,731)
-        p.add('oat',sliver(x,y,x+p.rng.randint(29,130),y,4),sky)
-    p.layers=[(ink,s.intersection(box(0,0,1400,934))) for ink,s in p.layers]
-    p.add('book',box(134,592,1266,938))
-    p.add('reed',box(145,592,1255,938))
-    for y in range(596,741,8):
-        p.stroke('paper',[(145,y),(1255,y)],2.1+2*(y-596)/140)
-    for i in range(13):
-        x=244+i*86
-        p.add('oat',sliver(x,672,x+71,672,7),box(150,589,1252,760))
-    for i in range(6):
-        x=255+i*54
-        y=690-6*abs(i-6)
-        p.add('paper',sliver(x,y,x+36,y+79,3))
-    # The star repeats the point of light between the owl's eyes.
-    for s,w in [(93,4),(84,2)]:
-        p.add('book',ring(700,203,s,s-w))
-    p.add('book',disk(700,203,71))
-    p.add('amber',star(700,203,97,122,inner=.23))
-    p.add('paper',star(700,203,58,88,inner=.18))
-    for i in range(4):
-        a=pi*.25+pi*.5*i
-        p.add('paper',sliver(700+54*cos(a),203+54*sin(a),700+22*cos(a),203+22*sin(a),8))
-    b=the_banks()
-    city=polygon((112,507),(1288,507),(1288,894),(700,1038),(112,894))
-    p.compose(b,clip=city)
-    for x,h,r in [(104,295,24),(136,211,18),(71,167,13),(1304,278,24),(1273,208,17),(1336,174,14)]:
-        edge=polygon((x,898-h),(x-r,800),(x-r*.65,892),(x+r*.64,892),(x+r,811))
-        p.add('book',edge)
-        for i in range(4,30):
-            y=898-h*(1-i/33)
-            w=.46*r+.75*r*sin(i*.065)
-            for s in [-1,1]:
-                p.add('book',sliver(x,y,x+s*w*p.rng.uniform(.6,1.35),y-p.rng.uniform(23,57),w*1.45))
-                if s*(x-660)<0:
-                    p.add('amber' if i%3 else 'reed',sliver(x,y,x+s*w*.76,y-26,3.8))
-        p.add('reed',sliver(x,808,x,898-h*.82,4))
-    p.compose(keeper())
-    p.compose(book_edge())
-    return p
+    def two(c,s):p.add(c,both(s,700))
+    # The pages run out into the paper. Only the board has weight.
+    for d,a,w in [(0,0,6),(.11,5,3),(.22,10,3.6),(.33,3,3),(.44,15,3.6),(.55,7,3),(.66,20,3.6),(.77,11,3),(.89,25,3)]:
+        two('book',graver(leaf(d)[a:],w,.75,.04,.98))
+    for j in range(7):
+        d=.055+.11*j
+        two('book',graver(leaf(d)[40+j%3*4:],2.4,.8,.04,.95))
+    two('book',graver(path((40,958),(292,1032,488,1014,700,1086)),15,.72,.0,.94))
+    belfry(p,266,60,226,88)
+    belfry(p,452,88,338,132)
+    belfry(p,866,46,262,132)
+    bridge(p)
+    for row_ in [
+        (508,52,196,56,0,16),(338,46,150,48,1,16),(938,52,166,58,0,16),(1076,48,142,44,1,16),
+        (118,46,56,34,0),(182,54,96,40,1),(244,50,112,56,0,0,.3),(320,60,128,50,0),(382,50,104,40,1),
+        (470,62,152,64,0,0,.5),(536,52,124,46,1),(592,44,84,48,0),
+        (772,48,92,48,0),(822,60,144,46,1,0,.5),(886,52,112,60,0),(962,66,130,54,0),(1030,48,98,38,1,0,.3),
+        (1110,56,84,50,0),
+    ]:
+        house(p,*row_)
+    river(p)
+    # The ribbon leaves the book between two leaves.
+    slot=[(1400-x,y) for x,y in leaf(.44)]
+    ribbon=polygon(*path((956,940),(957,1030,948,1060,962,1108)),(983,1086),*path((1006,1100),(992,1058,1000,1020,998,940)))
+    ribbon=ribbon.intersection(polygon(*slot,(700,1120),(1400,1120)))
+    p.add('paper',ribbon.buffer(3.5))
+    p.add('rust',ribbon)
+    p.stroke('book',slot,3.4,box(940,900,1014,1100))
+    out=Print(1400,1120)
+    out.compose(p,y=-160)
+    return out
