@@ -439,6 +439,11 @@ export class MnBottomBar extends SkinAware(LitElement) {
       border-radius: 999px;
       background: var(--mn-color-text-muted, #94a3b8);
     }
+    /* Nothing is connected: a ring, so the state does not rest on a colour or on the word. */
+    :host([data-skin='emporium']) .sync-state:is([data-state='idle'], [data-state='disconnected'], [data-state='offline']) .sync-dot {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--mn-color-text-muted, #94a3b8);
+    }
     .sync-state[data-state='synced'] .sync-dot { background: var(--mn-color-success, #16a34a); }
     .sync-state[data-state='connecting'] .sync-dot,
     .sync-state[data-state='reconnecting'] .sync-dot { background: var(--mn-color-warning, #d97706); }

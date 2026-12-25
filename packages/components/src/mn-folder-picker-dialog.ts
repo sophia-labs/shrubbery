@@ -266,7 +266,14 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
       min-width: 92px;
       border: 1px solid var(--mn-color-primary-600, #2563eb);
       background: var(--mn-color-primary-600, #2563eb);
-      color: var(--mn-color-on-primary, #fff);
+      color: var(--mn-picker-confirm-ink, var(--mn-color-on-primary, #fff));
+    }
+
+    /* The ring is the fill's own ink in some skins: a gap keeps them apart. */
+    .footer .confirm-button:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
+      box-shadow: none;
     }
 
     .confirm-button:hover:not(:disabled) {

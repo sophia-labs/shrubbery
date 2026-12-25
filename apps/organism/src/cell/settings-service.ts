@@ -95,7 +95,7 @@ export interface DefaultSettingsServiceOptions {
 }
 
 interface PreferenceState {
-  [key: string]: string | boolean | undefined
+  [key: string]: string | number | boolean | undefined
 }
 
 const STORAGE_KEY = 'shrubbery.organism.settings.v1'
@@ -115,15 +115,25 @@ export interface OrganismAppearancePreferences {
  * whole the first time any preference changes; a default skin written there
  * reads afterwards exactly like a choice, and pins the reader to it when the
  * default moves (Garden to Sophia, 2026-12-25). The record holds a skin only
- * when one was chosen. Records older than that date may hold 'garden' either
- * way; they cannot be told apart, so a stored skin is always kept.
+ * when one was chosen; SKIN_DEFAULT_MARK below settles the older ones.
  */
 export const DEFAULT_SKIN: VisualIdentitySkin = defaultSkinForBuild(
   import.meta.env as Readonly<Record<string, unknown>> | undefined,
   GARDEN_SITE_BUNDLE.appearance.defaultSkin,
 )
 
+/**
+ * Marks a settings record (`skinDefault`) as written since Sophia became the
+ * default. An unmarked record holds 'garden' whether it was chosen or only
+ * filled in, so `readPreferences` moves it to Sophia, once, and marks it. From
+ * then on a stored 'garden' is a choice and is kept. An app that writes a
+ * chosen skin to this record itself must write the mark too (apps/koch does), and
+ * public/first-paint.js reads it by these rules.
+ */
+const SKIN_DEFAULT_MARK = 2
+
 const DEFAULTS: PreferenceState = {
+  skinDefault: SKIN_DEFAULT_MARK,
   theme: 'system',
   density: 'comfortable',
   reducedMotion: false,
@@ -172,7 +182,10 @@ function readPreferences(storage: DefaultSettingsServiceOptions['storage']): Pre
     const migratedMaterial = stored.editorMaterial == null && stored.paperPage === true
       ? { editorMaterial: 'paper' }
       : {}
-    const merged: PreferenceState = { ...DEFAULTS, ...stored, ...migratedMaterial }
+    const unmarked = stored.skinDefault === undefined
+    // On the Mithras build a stored 'garden' was always a choice: its default was never Garden.
+    const movedSkin = unmarked && stored.skin === 'garden' && DEFAULT_SKIN === 'emporium' ? { skin: DEFAULT_SKIN } : {}
+    const merged: PreferenceState = { ...DEFAULTS, ...stored, ...migratedMaterial, ...movedSkin }
     const normalized: PreferenceState = {
       ...merged,
       skin: chosenSkinFrom(merged),
@@ -181,7 +194,7 @@ function readPreferences(storage: DefaultSettingsServiceOptions['storage']): Pre
     // Pre-release values have no compatibility contract: replace anything
     // outside the current catalog immediately so retired identities do not
     // linger invisibly in the settings record.
-    if (normalized.skin !== merged.skin || normalized.theme !== merged.theme) {
+    if (unmarked || normalized.skin !== merged.skin || normalized.theme !== merged.theme) {
       try {
         storage.setItem(STORAGE_KEY, JSON.stringify(normalized))
       } catch {

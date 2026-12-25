@@ -119,6 +119,7 @@ describe('DefaultOrganismSettingsService', () => {
     const stored = (storage: MemoryStorage) => JSON.parse(storage.getItem(key) ?? '{}')
     const never = new MemoryStorage()
     expect(readAppearancePreferences(never).skin).toBe('emporium')
+    expect(never.getItem(key), 'reading stores nothing').toBeNull()
 
     // Changing something else writes the record, and does not turn the default into a choice.
     persistAppearancePreferences(never, { theme: 'dark' })
@@ -143,10 +144,36 @@ describe('DefaultOrganismSettingsService', () => {
     }
   })
 
-  it('keeps the skin of a record written before 2026-12-25, which cannot say whether it was chosen', () => {
+  it('moves an unmarked garden record to Sophia once, and keeps Garden when it is chosen after that', async () => {
+    const key = 'shrubbery.organism.settings.v1'
     const storage = new MemoryStorage()
-    storage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ skin: 'garden', theme: 'system', density: 'comfortable' }))
-    expect(readAppearancePreferences(storage).skin).toBe('garden')
+    const stored = () => JSON.parse(storage.getItem(key) ?? '{}')
+    storage.setItem(key, JSON.stringify({ skin: 'garden', theme: 'dark', density: 'compact', panelLabels: false }))
+    expect(readAppearancePreferences(storage)).toEqual({ skin: 'emporium', theme: 'dark' })
+    expect(stored()).toMatchObject({ skin: 'emporium', skinDefault: 2, theme: 'dark', density: 'compact', panelLabels: false })
+
+    // Each read below stands for a reload: the state is read from storage every time.
+    await createDefaultSettingsService({ runtimeMode: 'local', storage })
+      .select({ sectionId: 'appearance', settingId: 'skin', value: 'garden' })
+    for (let reload = 0; reload < 3; reload++) expect(readAppearancePreferences(storage).skin).toBe('garden')
+    persistAppearancePreferences(storage, { theme: 'light' })
+    expect(readAppearancePreferences(storage)).toEqual({ skin: 'garden', theme: 'light' })
+    expect(stored()).toMatchObject({ skin: 'garden', skinDefault: 2 })
+  })
+
+  it('marks every other record from before the change and leaves its skin alone', () => {
+    const key = 'shrubbery.organism.settings.v1'
+    for (const skin of ['98', 'glass', 'emporium', 'mithras', 'hotdog-stand'] as const) {
+      const storage = new MemoryStorage()
+      storage.setItem(key, JSON.stringify({ skin, theme: 'system' }))
+      expect(readAppearancePreferences(storage).skin).toBe(skin)
+      expect(JSON.parse(storage.getItem(key) ?? '{}')).toMatchObject({ skin, skinDefault: 2 })
+    }
+    const none = new MemoryStorage()
+    none.setItem(key, JSON.stringify({ theme: 'dark' }))
+    expect(readAppearancePreferences(none)).toEqual({ skin: 'emporium', theme: 'dark' })
+    expect(JSON.parse(none.getItem(key) ?? '{}')).toMatchObject({ skinDefault: 2, theme: 'dark' })
+    expect(JSON.parse(none.getItem(key) ?? '{}')).not.toHaveProperty('skin')
   })
 
   it('persists the editor font, line width and text size, and rejects values outside the catalog', async () => {

@@ -1013,10 +1013,13 @@ const settingsOverlayTransition = createSettingsOverlayTransition({
   host: workspaceSurfaceEl,
   history: window.history,
   mount(routeHost, location, onClose): OrganismAppRouteMount | null {
-    return mountOrganismAppRoute(
+    const mounted = mountOrganismAppRoute(
       routeHost,
       organismAppRouteOptions(location, () => onClose()),
     )
+    // Settings brings a top bar of its own; it starts from the component's defaults, not from the live skin and theme.
+    if (mounted) for (const when of [Promise.resolve(), mounted.ready]) void when.then(reflectChromeState, reflectChromeState)
+    return mounted
   },
   onBeforeOpen: clearWorkspaceLifetimeAndReapply,
   onAfterClose: reflectWorkspaceLifetimeAndReapply,

@@ -3603,7 +3603,7 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       flex: 0 0 40px;
       padding: 0 12px;
-      border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
+      border-bottom: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 52%, transparent);
       box-sizing: border-box;
       overflow: hidden;
@@ -3676,7 +3676,7 @@ export class ShChatPanel extends LitElement {
       width: 24px;
       height: 24px;
       padding: 0;
-      border: 1px solid var(--mn-color-border, #e5e5e5);
+      border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
       border-radius: 5px;
       background: transparent;
       color: var(--mn-color-text-tertiary, #9b9b9b);
@@ -3714,7 +3714,7 @@ export class ShChatPanel extends LitElement {
       justify-content: space-between;
       gap: 8px;
       padding: 8px 12px;
-      border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
+      border-bottom: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
       background: color-mix(in srgb, var(--mn-color-surface-panel, #fff) 82%, transparent);
       flex: 0 0 auto;
     }
@@ -3796,7 +3796,7 @@ export class ShChatPanel extends LitElement {
       max-width: 220px;
       min-height: 30px;
       padding: 6px 10px;
-      border: 1px solid var(--mn-color-border, #e5e5e5);
+      border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
       border-radius: 6px;
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #6b6b6b);
@@ -5088,7 +5088,7 @@ export class ShChatPanel extends LitElement {
       max-width: 290px;
       margin-top: 12px;
       padding-top: 12px;
-      border-top: 1px solid var(--mn-color-border, #e5e5e5);
+      border-top: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
     }
 
     sh-chat-panel .suggestion-btn {

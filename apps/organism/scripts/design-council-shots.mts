@@ -5,7 +5,8 @@
  *   ONLY=02,05 (shot groups) · EXPLORE=1 (dump visible controls instead) · SHOTS_DIR=<dir> · DC_PORT=5347
  *   ONLY=proof takes a file, a document and Settings, light and dark, and uploads two files to the notebook.
  *     PROOF_SKINS=default,garden: `default` stores no skin, so the page wears what a new reader gets.
- *     PROOF_STATES=1 adds hover, focus, menu, comments, a chat turn and three more settings sections.
+ *     PROOF_STATES=1 adds hover, focus, menu, comments, wires, graph, chat turns (one with a tool call, one with code), the Files grid and list, two dialogs,
+ *     a popover and three more settings sections.
  *     PROOF_AUDIT=1 prints what each screen paints. PROOF_CHECK=1 audits and FAILS on text under WCAG AA:
  *     `pnpm -C apps/organism test:painted-contrast`.
  *   SERVE=1 takes no pictures: it seeds the notebook, serves the shell with live reload and stays up until Ctrl-C.
@@ -163,7 +164,7 @@ async function boot(opts: { w?: number; h?: number; dpr?: number; settings?: Rec
   const page = await ctx.newPage()
   page.on('pageerror', e => { if (process.env.EXPLORE) console.log('pageerror', e.message) })
   await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
-  await page.addInitScript((s) => { localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify(s)) }, { theme: 'light', ...(opts.settings ?? {}) })
+  await page.addInitScript((s) => { localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify(s)) }, { skinDefault: 2, theme: 'light', ...(opts.settings ?? {}) }) // marked, so a stored Garden is a choice
   await page.goto(`http://127.0.0.1:${port}${opts.path ?? `/g/${G}`}`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.body.dataset.organismMode === 'local-cell', undefined, { timeout: 90_000 })
   await sleep(page, 3500)
@@ -304,9 +305,11 @@ async function audit(p: Page, label: string): Promise<void> {
 /** Text under AA, by screen: disabled controls and decoration apart, PROOF_CHECK allows none. */
 const underAA: string[] = []
 let audited = 0
-function checkContrast(): void {
+function checkContrast(expected: number): void {
   for (const line of underAA) console.error(`UNDER AA  ${line}`)
-  if (!audited) throw new Error('painted contrast: no screen was audited')
+  const broken = notes.filter(note => note.startsWith('group proof'))
+  if (broken.length) throw new Error(`painted contrast: some screens were not reached: ${broken.join('; ')}`)
+  if (audited !== expected) throw new Error(`painted contrast: ${audited} screens were audited, not ${expected}`)
   if (underAA.length) throw new Error(`painted contrast: ${underAA.length} text under AA on ${audited} screens`)
   console.log(`painted contrast: ${audited} screens, no text under AA`)
 }
@@ -342,9 +345,27 @@ async function proof(): Promise<void> {
       if (!process.env.PROOF_STATES) return
       await p.locator('sh-editor-host').getByText('Counts are converted').scrollIntoViewIfNeeded(); await sleep(p); await look(p, name('state-document-lower'))
       await paneTab(p, 'right', 'comments').click(); await sleep(p, 2500); await look(p, name('state-comments'))
+      await paneTab(p, 'right', 'wires').click(); await sleep(p, 2500); await look(p, name('state-wires'))
+      await paneTab(p, 'right', 'graph').click(); await sleep(p, 5000); await look(p, name('state-graph'))
       await paneTab(p, 'right', 'chat').click(); await sleep(p, 800)
       await p.locator('sh-chat-panel hoja-editor .ProseMirror').click(); await p.keyboard.type('Which stake sits on the panne edge?'); await sleep(p, 500)
       await look(p, name('state-chat-draft')); await p.keyboard.press('Enter'); await sleep(p, 4000); await look(p, name('state-chat-sent'))
+    })
+    if (process.env.PROOF_STATES) await group('proof', async () => {
+      const p = await boot({ settings })
+      await p.locator('mn-sidebar-panel [data-action-id="open-files"]').click(); await sleep(p, 3500)
+      await p.locator('.mn-files-pane [data-face="canvas"]').click(); await p.mouse.move(720, 700); await sleep(p, 1500); await look(p, name('state-files-grid')) // the face is remembered across pages
+      await p.locator('.mn-files-pane [data-face="list"]').click(); await sleep(p, 2000); await look(p, name('state-files-list'))
+    })
+    if (process.env.PROOF_STATES) await group('proof', async () => {
+      const p = await docPage({ settings })
+      await newMenu(p).click(); await sleep(p, 500); await p.locator('mn-sidebar-panel [data-menu-item-id="new-folder"]').click(); await sleep(p, 1500)
+      await look(p, name('state-dialog')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await footer(p, 'Export document').click(); await sleep(p, 1500); await look(p, name('state-dialog-export')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await p.locator('mn-sidebar-panel').getByText('Open questions', { exact: true }).first().click({ button: 'right' })
+      await p.locator('mn-context-menu button', { hasText: 'Move to Folder' }).click(); await p.locator('mn-folder-picker-dialog .folder-item', { hasText: 'Methods' }).click(); await sleep(p)
+      await look(p, name('state-dialog-move')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await p.locator('mn-bottom-bar button[aria-label^="Local copy status"]').click(); await sleep(p); await look(p, name('state-popover'))
     })
     await group('proof', async () => {
       const p = await boot({ settings }); await openSettings(p, 'appearance'); await look(p, name('settings'))
@@ -354,7 +375,22 @@ async function proof(): Promise<void> {
       }
     })
   }
-  if (process.env.PROOF_CHECK) checkContrast()
+  // Last, because "add a footer" really changes the cell's interface config: a reply with a tool call, and code in a message.
+  if (process.env.PROOF_STATES) for (const skin of skins) for (const theme of ['light', 'dark']) await group('proof', async () => {
+    const p = await docPage({ settings: skin === 'default' ? { theme } : { skin, theme } })
+    await conversation(p)
+    const tool = chatPanel(p).locator('.tool-call-header').last()
+    await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-tool-${theme}`)
+    // The composer escapes a typed fence and the local driver writes none, so the fence goes to the panel's own send action.
+    await chatPanel(p).evaluate((panel) => { (panel as HTMLElement & { onSend(text: string): void }).onSend('Is this right?\n\n```python\nQUADRAT_M2 = 0.25\n```') })
+    await replied(p, 3); await chatPanel(p).locator('.code-block').last().scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-code-${theme}`)
+    for (const part of ['.code-block', '.tool-call']) {
+      const frame = await chatPanel(p).locator(part).last().evaluate(el => getComputedStyle(el).borderTopColor)
+      if (/transparent|, 0\)$/.test(frame)) throw new Error(`${part} has no edge, ${theme}: ${frame}`)
+    }
+  })
+  // Per skin and theme: a file, a document and Settings; with the states, 23 screens.
+  if (process.env.PROOF_CHECK) checkContrast(skins.length * 2 * (process.env.PROOF_STATES ? 23 : 3))
 }
 
 async function shots(): Promise<void> {

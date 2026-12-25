@@ -182,7 +182,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       min-width: 0;
       height: var(--mn-control-height, 28px);
       padding: 0 8px 0 30px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
+      border: 1px solid var(--mn-control-edge, var(--mn-color-border-subtle, #d1d5db));
       border-radius: var(--mn-radius-control, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
@@ -288,7 +288,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       height: 4px;
       overflow: hidden;
       border-radius: 999px;
-      background: var(--mn-color-surface-sunken, #e5e7eb);
+      background: var(--mn-meter-track, var(--mn-color-surface-sunken, #e5e7eb));
     }
 
     .storage-fill {
@@ -483,6 +483,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     .column-row.active {
       background: var(--mn-color-surface-accent-strong, #eef2ff);
       color: var(--mn-color-text-accent, #3730a3);
+      box-shadow: var(--mn-selected-edge, none);
     }
 
     .column-row:focus-visible {
@@ -626,6 +627,11 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       background: var(--mn-color-surface-accent-strong, #eef2ff);
       border-left-color: var(--mn-color-border-accent, #2563eb);
       font-weight: var(--mn-font-weight-medium, 500);
+    }
+
+    /* The open row; a row that is only selected keeps the accent. */
+    .tree-row.active {
+      border-left-color: var(--mn-row-mark, var(--mn-color-border-accent, #2563eb));
     }
 
     .tree-row.disabled {

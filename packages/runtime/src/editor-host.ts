@@ -1178,6 +1178,7 @@ export class ShEditorHost extends LitElement {
         --mn-color-surface-subtle: #f7f5f0;
         --mn-color-surface-warm: #faf6ec;
         --mn-color-surface-sunken: #eeeae2;
+        --mn-color-surface-code: #f3f1ec; /* the sheet is light at night too; the skin's code ground may not be */
         --mn-color-surface-hover: var(--mn-editor-sheet-hover, rgba(79, 134, 107, 0.065));
         --mn-color-surface-active: rgb(var(--mn-editor-paper-accent-ch, 55 109 87) / 0.11);
         --mn-color-surface-accent: var(--mn-editor-paper-accent-soft, #eff6f2);

@@ -143,6 +143,8 @@ export class MnInputDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
+    /* A skin may name its placeholder's ink; without one it stays the browser's own. */
+    .input::placeholder { color: var(--mn-field-placeholder, revert); }
     .input:focus {
       border-color: var(--mn-focus-ring-color, #2563eb);
       outline: none;
@@ -195,6 +197,13 @@ export class MnInputDialog extends SkinAware(LitElement) {
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
       min-width: 92px;
+    }
+
+    /* The ring is the fill's own ink in some skins: a gap keeps them apart. */
+    .confirm-button:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
+      box-shadow: none;
     }
 
     .confirm-button:hover:not(:disabled) {
