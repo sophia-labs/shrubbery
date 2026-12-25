@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { installCommand, resolveConfig } from '../src/config.ts'
-import { BROCHURES, DESKTOP_VERSION, HERO, PAGES } from '../src/content.ts'
+import { BROCHURES, CITATION, DESKTOP_VERSION, ENGINE_VERSION, HERO, PAGES } from '../src/content.ts'
 import { MOVED, SECTIONS } from '../src/front.ts'
 import { bodyHtml as render, escapeHtml, headHtml } from '../src/page.ts'
 import { SOURCE_URLS } from '../src/sources.ts'
@@ -107,9 +107,9 @@ describe('the front page', () => {
     expect(hero).toContain(escapeHtml(HERO.lede))
     expect(hero).toContain(`<a href="${config.links.reader}" class="primary">Try it in this tab`)
     expect(hero).toContain(`<a href="${config.links.desktop}" class="secondary">Download the desktop app</a>`)
-    expect(hero).toContain('not yet signed')
+    expect(hero).toContain(escapeHtml(HERO.small))
+    for (const said of ['a separate program', 'not yet signed', 'does not include the reader', 'to the model provider']) expect(HERO.small).toContain(said)
     expect(hero).toContain('<a href="#offline">Work offline</a>')
-    expect(config.links.desktop!.endsWith('app-v' + DESKTOP_VERSION)).toBe(true)
   })
 
   it('numbers its sections and lists the same headings in the contents', () => {
@@ -146,11 +146,6 @@ describe('the front page', () => {
     for (const entry of sources.slice(0, 2)) expect(words).toContain(entry.date)
     expect(sources[2].citation).toContain('5 September [1857]')
     expect(words).toContain('5 September [1857]')
-    // "three shortest paths ... one by way of Hooker, two by way of Lyell"; with mentions, one, through letter 2299.
-    expect(html).toContain('3 paths through the correspondence')
-    expect(html.match(/via Joseph Dalton Hooker/g)).toHaveLength(1)
-    expect(html.match(/via Charles Lyell/g)).toHaveLength(2)
-    expect(html).toContain('Letter 2299 mentions Charles Darwin')
     // The cover and the inner heading have the words; the title page between them does not.
     const titles = titleStudy().terms.map(([, text]) => text).filter((text) => text.startsWith('Die Geburt'))
     expect(titles).toEqual(['Die Geburt der Tragödie aus dem Geiste der Musik', 'Die Geburt der Tragödie. Oder: Griechenthum und Pessimismus'])
@@ -159,17 +154,78 @@ describe('the front page', () => {
     for (const url of SOURCE_URLS) expect(html).toContain(`href="${escapeHtml(url)}"`)
   })
 
+  it('counts the letters, paths and statements that the example data gives', async () => {
+    const { correspondence } = await import('../../organism/src/explorer/correspondence.ts')
+    const { shortest } = await import('../../organism/src/explorer/routes.ts')
+    const { rows, terms, graphs, correspondence: ends } = correspondence()
+    const ids = rows.map((_, i) => i)
+    const paths = (...relations: string[]) => shortest({
+      rows, literal: (i: number) => terms[i][0] === 'l',
+      allowed: (p: number) => relations.includes(terms[p][1].replace('https://schema.org/', '')),
+      out: (s: number) => ids.filter((i) => rows[i][0] === s),
+      inc: (o: number) => ids.filter((i) => rows[i][2] === o),
+    }, ends!.start, ends!.end).paths
+    const letter = (row: number) => graphs[rows[row][3]][0].replace('Letter ', '')
+    const lettersOf = (path: readonly (readonly number[])[]) => [...new Set(path.map(([row]) => letter(row)))]
+    const label = (id: number) => terms[rows.find(([s, p]) => s === id && terms[p][1].endsWith('#label'))![2]][1]
+    const number = ['none', 'one', 'two', 'three', 'four', 'five']
+
+    const sent = paths('sender', 'recipient')
+    const mentioned = paths('sender', 'recipient', 'mentions')
+    const linking = new Set([...sent, ...mentioned].flatMap(lettersOf))
+    expect(words).toContain(`Among ${number[graphs.length]} letters of 1857 and 1858, ${number[linking.size]} link Darwin to the Linnean Society`)
+    expect(words).toContain(`there are ${number[sent.length]} shortest paths, each through two letters`)
+    for (const path of sent) expect(lettersOf(path)).toHaveLength(2)
+    const by = (name: string) => sent.filter((path) => label(path[1][1]) === name).length
+    expect(words).toContain(`${number[by('Joseph Dalton Hooker')]} by way of Hooker, ${number[by('Charles Lyell')]} by way of Lyell`)
+    expect(html.match(/via Joseph Dalton Hooker/g)).toHaveLength(by('Joseph Dalton Hooker'))
+    expect(html.match(/via Charles Lyell/g)).toHaveLength(by('Charles Lyell'))
+    expect(html).toContain(`${sent.length} paths through the correspondence`)
+
+    expect(mentioned).toHaveLength(1)
+    const [only] = lettersOf(mentioned[0])
+    expect(words).toContain(`there is one path, and it is shorter: letter ${only}, from Lyell and Hooker`)
+    expect(words).toContain(`Letter ${only} mentions Charles Darwin`)
+    expect(words).toContain(`It rests on ${number[mentioned[0].length]} statements. Each path without mentions rests on ${number[sent[0].length]}.`)
+    const unused = graphs.map(([name]) => name.replace('Letter ', '')).filter((id) => !linking.has(id))
+    expect(unused).toHaveLength(1)
+    expect(words).toContain(`The fifth letter, ${unused[0]} to Asa Gray, is on no path.`)
+  })
+
   it('states the limits the reader enforces', async () => {
-    const { limit } = await import('../../organism/src/explorer/collection.ts')
+    const { limit, importCollection } = await import('../../organism/src/explorer/collection.ts')
     const source = (name: string) => readFileSync(join(APP_DIR, '../organism/src/explorer', name), 'utf8')
-    expect(limit).toBe(120000)
-    expect(source('inputs.ts')).toContain('file.size > 16000000')
-    expect(source('inputs.ts')).toContain("Choose one or two files.")
-    expect(source('collection.ts')).toContain('data.length > 40000')
-    expect(source('collection.ts')).toContain('text.length > 32000')
-    expect(source('variants.ts')).toContain('left.length > 1600')
-    expect(source('view.js')).toContain('Query stopped after 16 seconds')
-    for (const stated of ['16 MB each', '120,000 in total', '40,000 records', '32,000 characters', '1,600 words', 'after 16 seconds']) expect(words).toContain(stated)
+    const number = (value: string | number) => Number(value).toLocaleString('en-US')
+    const only = (file: string, pattern: RegExp) => {
+      const found = [...source(file).matchAll(pattern)].map((m) => m[1])
+      expect(new Set(found).size, `${file} ${pattern}`).toBe(1)
+      return found[0]
+    }
+    expect(source('inputs.ts')).toContain('Choose one or two files.')
+    const records = only('collection.ts', /data\.length > (\d+)/g)
+    for (const stated of [
+      `One or two at a time, up to ${Number(only('inputs.ts', /file\.size > (\d+)/g)) / 1e6} MB each`,
+      `${number(limit)} in total`,
+      `${number(records)} records at most`,
+      `${number(only('collection.ts', /text\.length > (\d+)/g))} characters a side`,
+      `up to ${number(only('variants.ts', /left\.length > (\d+)/g))} words, spaces and marks`,
+      `Stopped after ${only('view.js', /Query stopped after (\d+) seconds/g)} seconds`,
+    ]) expect(words).toContain(stated)
+
+    // An article as Zotero writes it in CSL JSON: the statements it becomes, and how many of them fit.
+    const article = (i: number) => ({
+      id: `http://zotero.org/users/1/items/${i}`, type: 'article-journal', title: `An article ${i}`,
+      'container-title': 'A journal', page: '45-62', volume: '3', issue: '9', DOI: `10.1000/${i}`, URL: `https://example.org/${i}`,
+      abstract: `What article ${i} says.`, author: [{ family: 'One', given: 'A.' }, { family: 'Two', given: 'B.' }], issued: { 'date-parts': [[1858, 8, 20]] },
+    })
+    const imported = (items: object[]) => importCollection(JSON.stringify(items), 'json')
+    const each = (imported([1, 2, 3].map(article)).rows.length - imported([1, 2].map(article)).rows.length)
+    expect(each).toBe(12)
+    expect(words).toContain(`An ordinary article makes about twelve, so about ${number(limit / each)} articles`)
+    // What is dropped is dropped: the year stays, the rest of the date and the volume do not.
+    const [kept] = imported([article(1)]).collection!.records
+    expect(kept.year).toBe('1858')
+    expect(JSON.stringify(imported([{ ...article(1), 'publisher-place': 'Dropped town', recipient: [{ family: 'Dropped', given: 'R.' }], note: 'Dropped extra', call_number: 'Dropped', archive_location: 'Dropped box', 'collection-number': 'Dropped 7' }]))).not.toContain('Dropped')
   })
 
   it('keeps the admission about the engine in its plain words, on both pages', () => {
@@ -177,6 +233,26 @@ describe('the front page', () => {
       expect(page).toContain('can overwrite an existing document when it retries a failed creation')
       expect(page).toContain(`href="${config.links.repair}"`)
     }
+    expect(render(config, script, 'tools')).toContain('<code>sophia doctor --wiped --all-graphs</code>')
+  })
+
+  it('names the versions of the config and the release links, and no others', () => {
+    expect(config.links.desktop!.endsWith('app-v' + DESKTOP_VERSION)).toBe(true)
+    expect(words).toContain(`Desktop app ${DESKTOP_VERSION}, command-line tools ${config.releaseVersion}, engine ${ENGINE_VERSION}.`)
+    expect(CITATION).toContain(`version ${DESKTOP_VERSION})`)
+    const known = new Set([DESKTOP_VERSION, ENGINE_VERSION, config.releaseVersion, '0.1.2', /* the first engine to serve the app */ '1.0.0' /* the license */])
+    for (const page of [html, render(config, script, 'tools')]) {
+      for (const [version] of page.replace(/<[^>]*>/g, ' ').matchAll(/\b\d+\.\d+\.\d+\b(?!\.\d)/g)) expect(known).toContain(version)
+    }
+  })
+
+  it('prints no command that the documented install does not provide', () => {
+    const tools = render(config, script, 'tools')
+    const commands = [...tools.matchAll(/ code="([^"]*)"/g)].map((m) => m[1])
+    expect(commands.length).toBeGreaterThan(6)
+    for (const command of commands) expect(command).toMatch(/^(sophia |curl |export SOPHIA_HOME=)/)
+    // These need the `vehicle` client, which the install does not include.
+    for (const command of commands) expect(command).not.toMatch(/^sophia (chat|ride)\b/)
   })
 
   it('still resolves every anchor it had before the tools moved', () => {
@@ -225,7 +301,7 @@ describe('the brochures', () => {
   it('offers the desktop app as a download, unsigned and said so', () => {
     const html = bodyHtml(resolveConfig(rawConfig), script)
     expect(html).toContain(`href="${rawConfig.links.desktop}"`)
-    expect(html).toContain('Download Sophia 0.1.0')
+    expect(html).toContain('Download Sophia ' + DESKTOP_VERSION)
     expect(html).toContain('unsigned')
     expect(html).not.toContain('it is not published')
   })

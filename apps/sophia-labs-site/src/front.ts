@@ -41,13 +41,15 @@ export function frontHtml(config: SiteConfig): string {
         ${body}
       </section>`
 
+  /** What each address serves. The Q2 page modernizes the spelling, although the edition's menu calls it a transcription. */
+  const served = { Q1: 'old-spelling transcription', Q2: 'modern-spelling text' }
   const readings = quartos.map((q) => {
     const prefix = 'To be, or not to be, '
     if (!q.text.startsWith(prefix)) throw new Error('Check the new quarto text before marking the difference.')
     return `<div class="slip">
             <p class="edition"><span>${e(q.title)}, ${e(q.year)}</span><span>${e(q.code)}</span></p>
             <blockquote>${e(prefix)}<br><mark>${e(q.text.slice(prefix.length))}</mark></blockquote>
-            <p class="cite">${e(q.author)}, <cite>${e(q.publication)}</cite>, ${e(q.title.toLowerCase())} (${e(q.year)}). ${e(q.locator)}. ${out(q.url, q.source + ' transcription')}.</p>
+            <p class="cite">${e(q.author)}, <cite>${e(q.publication)}</cite>, ${e(q.title.toLowerCase())} (${e(q.year)}). ${e(q.locator)}. ${out(q.url, q.source)}, ${served[q.code]}.</p>
           </div>`
   }).join('')
 
@@ -74,7 +76,7 @@ export function frontHtml(config: SiteConfig): string {
           <li><a href="#${id}"><span class="number">§ ${i + 1}</span> <span>${e(title)}</span></a></li>`).join('')}
         </ol>
       </nav>${part('cases', `<div class="matter">
-          <p>The first quarto of <cite>Hamlet</cite> (1603) and the second (1604) agree through the second “be”, then part. Q1 prints “I” for the sound we now write “ay”. The difference alone cannot tell us who changed the line.</p>
+          <p>The first quarto of <cite>Hamlet</cite> (1603) and the second (${e(quartos[1].year)}) agree through the second “be”, then part. “I” is a usual spelling of the time for the word we write “ay”. The difference alone cannot tell us which reading came first, or how Q1’s came to be printed.</p>
         </div>
         <div class="facing">
           ${plate('yorick')}
@@ -82,17 +84,17 @@ export function frontHtml(config: SiteConfig): string {
         </div>
         <h3 class="aside">The footnote, queried</h3>
         <div class="matter">
-          <p>In the reader each citation above is data as well as text. This SPARQL query asks which of the two texts prints the word “question”, and where.</p>
+          <p>In the reader each citation above is data as well as text. This SPARQL query searches the two excerpts for the word “question” and returns the title and the place of each one that has it.</p>
           <pre class="query" role="region" tabindex="0" aria-label="SPARQL query"><code>${e(FOOTNOTE_QUERY)}</code></pre>
           <table class="ledger answer">
             <caption>The answer</caption>
             <thead><tr><th scope="col">?text</th><th scope="col">?place</th></tr></thead>
             <tbody>${FOOTNOTE_ANSWER.map(({ text, place }) => `<tr><th scope="row">${e(text)}</th><td>${e(place)}</td></tr>`).join('')}</tbody>
           </table>
-          <p class="cite">TLN is the through line number the edition assigns. It is not a page number. We worked from the transcriptions, not from a surviving copy.</p>
+          <p class="cite">TLN is the through line number, taken from the First Folio of 1623 and used here for all the texts. It is not a page number. The Q1 and Q2 line numbers are the edition’s. Its page for Q2 modernizes the spelling, so the words above are evidence for the reading and not for how the quarto spells it. We did not consult a surviving copy.</p>
           ${turn(links.hamlet, 'Open the comparison')}
         </div>`)}${part('dates', `<div class="matter">
-          <p>In 1858 the journal of the Linnean Society printed an abstract of what Darwin had sent to Asa Gray the year before. The covering letter on page 45 lists it under October. The heading on page 50 dates the letter to 5 September, and so does the letter; its editors supply the year.</p>
+          <p>In 1858 the journal of the Linnean Society printed an abstract that Darwin had enclosed in a letter to Asa Gray the year before. The covering letter on page 45 lists it under October. The heading on page 50 dates the letter to 5 September, and so does the letter; its editors supply the year.</p>
           <table class="ledger records">
             <caption>Three records of the letter’s date</caption>
             <thead><tr><th scope="col">Record</th><th scope="col">Date given</th></tr></thead>
@@ -102,65 +104,66 @@ export function frontHtml(config: SiteConfig): string {
               <tr><th scope="row">${out(letter.url, letter.name)}<span>Darwin to Asa Gray</span></th><td class="reading">5 September [1857]</td></tr>
             </tbody>
           </table>
-          <p>The example puts the three records side by side. You can keep both dates, write down which one you would cite and why, and save the note with the citations. It does not say how October came to be printed.</p>
+          <p>The example puts the three records side by side. You can keep both dates, write down which one you would cite and why, and save the note with the citations.</p>
+          <p>The editors of the <cite>Correspondence</cite> explain the October date. Lyell and Hooker took it from Darwin’s note on the back of his draft; Darwin then wrote to Gray to find the right one; the printed text was not corrected (${out(letters[4].url, 'letter 2299', 'Letter 2299, note 6, Darwin Correspondence Project')}, note 6).</p>
           ${turn(links.darwin, 'Open the three records')}
           <p>A second version separates what a passage reports from what a catalogue asserts. Two of its graphs describe the printed pages; the third is a catalogue entry we wrote for the exercise, and only that one asserts a date.</p>
           ${turn(links.claims, 'Open the catalogue exercise')}
         </div>`)}${part('letters', `<div class="matter">
-          <p>Five letters of 1857 and 1858 link Darwin to the Linnean Society. If only senders and recipients count, there are three shortest paths, each through two letters: one by way of Hooker, two by way of Lyell. If mentions count too, there is one path, and it is shorter: letter 2299, from Lyell and Hooker to the Society, names Darwin.</p>
+          <p>Among five letters of 1857 and 1858, four link Darwin to the Linnean Society. If only senders and recipients count, there are three shortest paths, each through two letters: one by way of Hooker, two by way of Lyell. If mentions count too, there is one path, and it is shorter: letter 2299, from Lyell and Hooker to the Society, names Darwin. The fifth letter, 2136 to Asa Gray, is on no path. It is the letter dated in § 2.</p>
           ${letterCard(e)}
-          <p>The question is one of method: whether being named in a letter is the same kind of link as writing or receiving one. The reader keeps the two relations apart and lists the statements each path rests on. The five letters are our selection from the Darwin Correspondence Project, not a complete register.</p>
+          <p>The question is one of method: whether being named in a letter is the same kind of link as writing or receiving one. The reader keeps the two relations apart and lists the statements each path rests on. The five letters, and the mentions we recorded in them, are our selection from the Darwin Correspondence Project, not a complete register. Paths through your own letters need them as linked data: from a Zotero export the reader takes no recipients.</p>
           ${turn(links.letters, 'Open the five letters', links.mentions ? 'turn follow-mail' : 'turn')}
           ${turn(links.letters ? links.mentions : null, 'Open the shorter path', 'turn follow-mentions')}
         </div>`, { classes: ' correspondence', device: `
           ${plate('swift')}` })}${part('collections', `<div class="matter">
           <h3>A Zotero library</h3>
-          <p>The reader opens a collection exported from Zotero as CSL JSON, or two of them together, and lists repeated titles and missing fields. It never merges two records because their titles match. The example holds two translators of the <cite>Odyssey</cite> with the initials R. F.: Robert Fitzgerald (Everyman’s Library, 1992) and Robert Fagles (Penguin Classics, 2006).</p>
+          <p>The reader opens a collection exported from Zotero as CSL JSON, or two of them together. It lists repeated titles, DOIs and ISBNs, and records with no year, no link, or a passage with no page or line. It never merges two records because their titles match. The example holds two translators of the <cite>Odyssey</cite> with the initials R. F.: Robert Fitzgerald (Everyman’s Library, 1992) and Robert Fagles (Penguin Classics, 2006). The years are those of these editions, not of the translations.</p>
           ${turn(links.odyssey, 'Open the two Odysseys')}
           <h3>Passages from two editions</h3>
-          <p>Paste two excerpts, each with its edition, its page or line and a link. The reader aligns the words and the punctuation and marks where they differ. A longer list can come as a CSV or TSV table with a title column.</p>
+          <p>Paste two excerpts; each can carry its edition, its page or line, and a link. The reader aligns the words and the punctuation and marks where they differ. It compares excerpts and does not collate whole editions. A longer list can come as a CSV or TSV table with a title column.</p>
           ${turn(links.passages, 'Paste two passages')}
           <h3>Linked data</h3>
-          <p>RDF files open with their named graphs intact, and SPARQL runs over them in the tab. The example is one copy of Nietzsche’s <cite lang="de">Geburt der Tragödie</cite> in Weimar (C 4577). The cover has the words <i lang="de">aus dem Geiste der Musik</i>, the title page does not, and the heading eighteen scans later has them again.</p>
+          <p>RDF files open with their named graphs intact, and SPARQL runs over them in the tab. The example is a Weimar copy (C 4577) of the new edition of Nietzsche’s <cite lang="de">Geburt der Tragödie</cite>, catalogued as [1886]. The cover has the words <i lang="de">aus dem Geiste der Musik</i>, the title page does not, and the heading eighteen scans later has them again.</p>
           ${turn(links.nietzsche, 'Open the title pages')}
           <table class="ledger limits">
             <caption>What the reader takes in, and what it does not</caption>
             <tbody>
               <tr><th scope="row">Files</th><td>One or two at a time, up to 16 MB each</td></tr>
               <tr><th scope="row">Statements</th><td>120,000 in total</td></tr>
-              <tr><th scope="row">Bibliographies and tables</th><td>40,000 records</td></tr>
+              <tr><th scope="row">Bibliographies and tables</th><td>40,000 records at most, but the limit on statements usually comes first. An ordinary article makes about twelve, so about 10,000 articles</td></tr>
               <tr><th scope="row">Pasted passages</th><td>32,000 characters a side. Differences are marked up to 1,600 words, spaces and marks a side; above that the two texts are shown unmarked</td></tr>
-              <tr><th scope="row">Imported from Zotero</th><td>Titles, names, dates, publishers, page ranges, identifiers, subjects and abstracts</td></tr>
-              <tr><th scope="row">Not imported</th><td>Attachments, PDFs and Zotero notes</td></tr>
+              <tr><th scope="row">Imported from Zotero</th><td>Title, type, authors, editors, translators, edition, year, journal or book title, publisher, pages, language, DOI, ISBN, link and abstract</td></tr>
+              <tr><th scope="row">Not imported from Zotero</th><td>Month and day, place of publication, volume, issue, series number, call number and location in an archive, recipients and other roles, Extra, tags, notes, attachments and PDFs</td></tr>
               <tr><th scope="row">Queries</th><td>Stopped after 16 seconds</td></tr>
             </tbody>
           </table>
         </div>`)}${part('handoff', `<div class="matter">
-          <p>A finding is something you chose to keep: a passage, a path or a statement, with its citation, the statements behind it and your note. The <cite>Hamlet</cite> comparison, kept, holds both readings and both citations.</p>
+          <p>A finding is something you chose to keep: a passage, a path or a statement, with its citation where the source gives one, the statements behind it and your note. The <cite>Hamlet</cite> comparison, kept, holds both readings and both citations. A query can be kept with the answer on screen, up to 100 rows; it has no statements behind it to check.</p>
           <h3>The notebook file</h3>
           <p>Findings are kept in a notebook, which you save as a file ending in <code>.sophia.json</code>. The tab keeps no copy once it is closed. For a draft, the same findings export as Markdown or plain text.</p>
           <h3>A copy for someone else</h3>
-          <p><strong>Share a copy</strong> writes a second file with only the findings you pick. Your notes are left out unless you include them. Your colleague opens the file, loads their own copy of the sources, and has the reader check one against the other. It reports a different value, a missing graph and a missing statement as three separate things. It cannot tell either of you whether a source is right.</p>
+          <p><strong>Share a copy</strong> writes a second file with only the findings you pick. Your notes are left out unless you include them. Your colleague opens the file, loads the same data files, unchanged and in the same order, and has the reader look for each statement in them. It reports a different value, a missing statement and a missing graph as separate things, and says when a statement cannot be compared. A Zotero export made from another library is a different file, so its statements are reported as a missing graph and not as a disagreement. The reader does not check the citations, and cannot tell either of you whether a source is right.</p>
           <h3 id="offline">The offline reader</h3>
           <p>The reader also comes as a ZIP. Unzip it and open <code>Sophia.html</code>; it needs no connection, except to follow a link to a source.</p>
           <a href="/Sophia-reader.zip" class="turn">Download the offline reader (ZIP)${arrow}</a>
           <h3>Garden</h3>
-          <p>Garden is the hosted workspace, for people who share one. It needs an account. <strong>Save to Garden</strong> turns the findings you pick into a document that every member of the workspace can read.</p>
+          <p>Garden is the hosted workspace, for people who share one. It needs an account. The reader inside a Garden workspace that you can edit has one more button, <strong>Save to Garden</strong>, which turns the findings you pick into a document that every member can read. The reader on this site and the offline copy do not have it.</p>
         </div>`)}${part('limits', `<div class="matter">
           <table class="ledger where" role="table">
             <caption>Where files are kept, and what is sent</caption>
             <thead role="rowgroup"><tr role="row"><td role="cell"></td><th scope="col" role="columnheader">Where your files are</th><th scope="col" role="columnheader">What leaves your machine</th></tr></thead>
             <tbody role="rowgroup">
-              <tr role="row"><th scope="row" role="rowheader">The reader, here or offline</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In the memory of the tab. Nothing is stored unless you save a file.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing you open or type. Here, the page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
-              <tr role="row"><th scope="row" role="rowheader">The desktop app</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In a folder called <code>sophia</code> in your home folder.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing until you ask. With a model key, chat sends your messages, and what the model reads to answer them, to the model provider (OpenRouter). Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">The reader, here or offline</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In the memory of the tab. Nothing is stored unless you save a file, and there is no account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing you open or type. Here, the page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">The desktop app</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In a folder called <code>sophia</code> in your home folder, unless Sophia already keeps one elsewhere on this computer. There is no account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> These, when you use them, and nothing else that we know of. Chat, and Sophia Compute once you enable it, send your messages, and what the model reads to answer, to the model provider (OpenRouter). The image-editing tool sends it the image and your instruction. Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
               <tr role="row"><th scope="row" role="rowheader">Garden</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> On hosted servers, under your account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Everything you put in it.</td></tr>
               <tr role="row"><th scope="row" role="rowheader">This site</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> It has no forms and no accounts.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> The request for the page. There is no analytics script.</td></tr>
             </tbody>
           </table>
           <h3>Language models</h3>
-          <p>The reader uses none. Its comparisons, paths and queries are ordinary programs that give the same answer each time. In the desktop app a model answers only in chat, which first asks for a key of your own, and in Sophia Compute, which is off until you turn it on.</p>
+          <p>The reader uses none. Its comparisons, paths and queries are ordinary programs, and they do not guess. In the desktop app three things call a model on the provider’s servers: chat, the agents of Sophia Compute, and the image-editing tool. Each needs a model key of your own. Chat starts with the app; Sophia Compute does not start with it until you enable it. Semantic search uses a small model that runs on your own machine.</p>
           <h3>Formats</h3>
-          <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N&#8209;Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N&#8209;Quads, and queries and their answers in the standard SPARQL formats.</p>
+          <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N&#8209;Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N&#8209;Quads, queries as SPARQL text, and their answers as SPARQL Results JSON.</p>
           <h3>If the project ends</h3>
           <p>The offline reader is a file you have, and it opens your notebooks without this site. A notebook is JSON with its statements inside as N&#8209;Quads, which other RDF software reads. The source of the reader, the desktop app and the engine is public, and its license lets you change it for noncommercial use.</p>
           <h3>A known fault</h3>
@@ -171,15 +174,15 @@ export function frontHtml(config: SiteConfig): string {
           <dt>Contact</dt>
           <dd><a href="mailto:${e(config.contactEmail)}">${e(config.contactEmail)}</a></dd>` : ''}
           <dt>License</dt>
-          <dd>${out(links.license, 'PolyForm Noncommercial 1.0.0')} for the reader, the desktop app and the engine. The source is public. Anyone may use it for noncommercial purposes, and an educational institution or public research organization may use it whatever its funding. Commercial use needs a separate agreement. The command-line tools are under the MIT license.</dd>
+          <dd>${out(links.license, 'PolyForm Noncommercial 1.0.0')} for the reader, the desktop app and the engine. The source is public. Anyone may use it for noncommercial purposes, and an educational institution or public research organization may use it whatever its funding. Commercial use needs a separate agreement. Under the MIT license instead: the command-line tools, and two services that come with the app and the engine, chat (Vehicle) and Sophia Compute.</dd>
           <dt>To cite</dt>
           <dd>${e(CITATION).replace(/https:\S+$/, '<span class="address">$&</span>')}</dd>
           <dt>Sources</dt>
           <dd><ul class="works">
-            <li><cite>Hamlet</cite>, Q1 and Q2. Transcriptions, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1', 'Q1 of Hamlet, transcription')}, ${out(quartos[1].url, 'Q2', 'Q2 of Hamlet, transcription')}, ${out(exampleContext, 'textual introduction', 'Hamlet, textual introduction')}.</li>
+            <li><cite>Hamlet</cite>, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1', 'Q1 of Hamlet, old-spelling transcription')} (1603), ${served.Q1}; ${out(quartos[1].url, 'Q2', 'Q2 of Hamlet, modern-spelling text')} (${e(quartos[1].year)}), ${served.Q2}; ${out(exampleContext, 'textual introduction', 'Hamlet, textual introduction')}.</li>
             <li>Darwin Correspondence Project, letters ${letters.map(({ url }) => url.replace(/^.*-/, '')).map((number, i) => out(letters[i].url, number, `Letter ${number}, Darwin Correspondence Project`)).join(', ')}.</li>
             <li>Darwin and Wallace, <cite>Journal of the Proceedings of the Linnean Society</cite>, Zoology 3 (1858), pp. 45 and 50. ${out(cover.url, 'Darwin Online, F350')}.</li>
-            <li>Nietzsche, <cite lang="de">Die Geburt der Tragödie</cite>. <span lang="de">Herzogin Anna Amalia Bibliothek</span>, Weimar, C 4577, scans ${out(weimarCover.url, '3', 'Scan 3, the cover, Weimar C 4577')}, ${out(weimarTitle.url, '8', 'Scan 8, the title page, Weimar C 4577')} and ${out(weimarHeading.url, '26', 'Scan 26, the inner heading, Weimar C 4577')}. <span lang="de">Universitätsbibliothek Basel</span>, if 260, ${out(basel.url, 'title page', 'Basel copy, title page')} (Leipzig: Fritzsch, 1872).</li>
+            <li>Nietzsche, <cite lang="de">Die Geburt der Tragödie</cite>. <span lang="de">Herzogin Anna Amalia Bibliothek</span>, Weimar, C 4577, catalogued as [1886], scans ${out(weimarCover.url, '3', 'Scan 3, the cover, Weimar C 4577')}, ${out(weimarTitle.url, '8', 'Scan 8, the title page, Weimar C 4577')} and ${out(weimarHeading.url, '26', 'Scan 26, the inner heading, Weimar C 4577')}. <span lang="de">Universitätsbibliothek Basel</span>, if 260, ${out(basel.url, 'title page', 'Basel copy, title page')} (Leipzig: Fritzsch, 1872).</li>
           </ul></dd>
           <dt>Type</dt>
           <dd>Literata and Public Sans, with JetBrains Mono for code.</dd>

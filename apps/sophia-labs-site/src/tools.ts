@@ -78,8 +78,8 @@ export function toolsHtml(config: SiteConfig, script: InstallScript): string {
             <p>Read it at <a href="${e(script.path)}">${e(script.path)}</a> (${script.bytes} bytes), or compare its checksum with the one above:</p>
             ${codeBlock(verify, 'verify-command', 'Prints its checksum')}
           </details>
-          <p>These tools work on their own data, apart from Garden. The app they serve may differ from the examples on the front page.</p>
-          <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)}, the one these tools fetch, can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release.</p>`)}${part('next', 'A local project', `
+          <p>These tools work on their own data, apart from Garden. The app they serve does not include the reader on the front page.</p>
+          <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)}, the one these tools fetch, can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release. <code>sophia doctor --wiped --all-graphs</code> lists the documents it emptied, each with the command that restores it.</p>`)}${part('next', 'A local project', `
           <p>These steps use an empty folder and a home of their own, so that a trial touches nothing else you keep in Sophia.</p>
           ${codeBlock('export SOPHIA_HOME="$HOME/.sophia-preview"', 'profile-command', 'In an empty folder')}
           <p class="cite">This home stays on disk, and what is in it is private to you. <code>sophia down</code> stops this engine.</p>

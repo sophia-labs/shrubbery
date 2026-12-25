@@ -41,7 +41,7 @@ export function letterCard(e:(value:string)=>string){
         <div class="by-mention">
           <strong>One shorter path</strong>
           <p>${covering} mentions ${name(start)}. It was sent to the ${name(end)}.</p>
-          <p>Two steps, where the paths without mentions take four.</p>
+          <p>It rests on two statements. Each path without mentions rests on four.</p>
         </div>
       </div>
     </div>`
