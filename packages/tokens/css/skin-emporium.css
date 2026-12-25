@@ -341,10 +341,8 @@
   --mn-color-border-default: transparent;  /* New and the type badges lose their boxes */
   --mn-rule-line: 0 solid transparent;     /* the divider beside it already draws this edge */
   --mn-radius-control: 2px;                /* the red mark stays nearly straight */
+  --mn-field-placeholder: var(--emporium-ink-faint);  /* the browser's grey is 4.15:1 at night */
 }
-/* The search field keeps its near-white by day: its placeholder is the browser's fixed
-   grey (4.50:1 there, 4.26:1 on the paper). */
-:root[data-skin="emporium"]:not([data-theme="dark"]) mn-sidebar-panel { --mn-color-surface-raised: var(--mn-ref-goo-raised); }
 
 /* The document: titles in the reader's serif; tags are words, not pills. */
 :root[data-skin="emporium"] sh-editor-host {

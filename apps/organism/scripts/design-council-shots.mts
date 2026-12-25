@@ -301,26 +301,14 @@ async function audit(p: Page, label: string): Promise<void> {
   audited++
 }
 
-/** Text under AA, by screen; PROOF_CHECK fails on any that is not a known debt. */
+/** Text under AA, by screen: disabled controls and decoration apart, PROOF_CHECK allows none. */
 const underAA: string[] = []
 let audited = 0
-/** Each entry names the change that clears it. An entry that no longer occurs fails too, so the list only shrinks. */
-const CONTRAST_DEBT: { readonly skin: string, readonly theme: string, readonly match: RegExp, readonly why: string }[] = [
-  {
-    skin: 'default', theme: 'dark', match: /input\.search-input "Search"/,
-    why: "mn-sidebar-panel leaves ::placeholder to the browser's fixed #757575 (4.15:1 on the night ground)",
-  },
-]
-function checkContrast(skins: readonly string[]): void {
-  const debt = CONTRAST_DEBT.filter(d => skins.includes(d.skin))
-  const paid = (line: string) => debt.some(d => line.startsWith(`${d.skin}-`) && line.split(':')[0]!.endsWith(`-${d.theme}`) && d.match.test(line))
-  const failures = underAA.filter(line => !paid(line))
-  const stale = debt.filter(d => !underAA.some(line => line.startsWith(`${d.skin}-`) && line.split(':')[0]!.endsWith(`-${d.theme}`) && d.match.test(line)))
-  for (const line of failures) console.error(`UNDER AA  ${line}`)
-  for (const d of stale) console.error(`PAID DEBT  remove from CONTRAST_DEBT: ${d.why}`)
+function checkContrast(): void {
+  for (const line of underAA) console.error(`UNDER AA  ${line}`)
   if (!audited) throw new Error('painted contrast: no screen was audited')
-  if (failures.length || stale.length) throw new Error(`painted contrast: ${failures.length} text under AA, ${stale.length} stale debt, ${audited} screens`)
-  console.log(`painted contrast: ${audited} screens, no text under AA beyond ${debt.length} known debt`)
+  if (underAA.length) throw new Error(`painted contrast: ${underAA.length} text under AA on ${audited} screens`)
+  console.log(`painted contrast: ${audited} screens, no text under AA`)
 }
 
 /** The second-state proof: a file selected beside the chat, a document, and Settings. */
@@ -366,7 +354,7 @@ async function proof(): Promise<void> {
       }
     })
   }
-  if (process.env.PROOF_CHECK) checkContrast(skins)
+  if (process.env.PROOF_CHECK) checkContrast()
 }
 
 async function shots(): Promise<void> {
