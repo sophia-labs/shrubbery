@@ -18,6 +18,9 @@ import {
 } from '../cell/settings-service.js'
 import { GardendSettingsOperations } from '../cell/settings-operations.js'
 import { GardendLocalAiSettings } from '../cell/local-ai-settings.js'
+// An archive gardend made, of the graph `orchard` that scripts/settings-graph-archive-gardend-browser.mts plants. Not named
+// .tar.gz: Vite serves such a file as a compressed answer, and the browser would unpack it.
+import orchardArchive from './orchard-archive.tgz?url'
 import type { AiProvider, ProviderSecretStore } from '../cell/provider-secret-store.js'
 
 const GRAPH_ID = 'settings-browser'
@@ -297,15 +300,7 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
       return json({ error: 'Unexpected export body' }, 400)
     }
     if (format === 'archive') {
-      return new Response('deterministic Garden graph archive', {
-        headers: {
-          'content-type': 'application/gzip',
-          'x-sophia-archive-documents': '2',
-          'x-sophia-archive-statements': '1',
-          'x-sophia-archive-documents-left-out': '1',
-          'x-sophia-archive-files-left-out': '0',
-        },
-      })
+      return new Response(await (await fetch(orchardArchive)).blob(), { headers: { 'content-type': 'application/gzip' } })
     }
     jobResults.set('job-export', {
       format: 'trig',
@@ -315,6 +310,7 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
     })
     return json({ job_id: 'job-export', status: 'queued' }, 202)
   }
+  if (method === 'GET' && url.pathname.endsWith('/graphs/catalog')) return json({ graphs: [{ graph_id: GRAPH_ID }] })
   if (method === 'POST' && url.pathname.endsWith('/graphs/import')) {
     const form = init.body as FormData
     const archive = form.get('file')

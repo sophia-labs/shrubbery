@@ -100,8 +100,12 @@ export interface MnSettingsJob {
   readonly disabled?: boolean
   /** What the reader must know of the outcome. */
   readonly notes?: readonly string[]
-  /** The engine's warnings, shown whole; past five the rest are folded. */
+  /** The engine's warnings: how many is said, and what they are stands under a fold. */
   readonly warnings?: readonly string[]
+  /** What the engine said word for word, under the same fold; `detail` says it for the reader. */
+  readonly engine?: string | null
+  /** Where to go from here. */
+  readonly link?: { readonly label: string; readonly href: string } | null
 }
 
 export interface MnSettingsAction {
@@ -300,14 +304,12 @@ function jobStatusLabel(status: string): string {
     case 'cancelled':
     case 'canceled': return t('Cancelled')
     case 'interrupted': return t('Interrupted')
+    case 'unknown': return t('Unknown')
     case 'ready': return t('Ready')
     case 'idle': return t('Idle')
     default: return status || t('Unknown')
   }
 }
-
-/** Warnings of an outcome shown before the rest are folded. */
-const JOB_WARNINGS_SHOWN = 5
 
 function noteTone(note: string): 'neutral' | 'warning' | 'danger' {
   const normalized = note.trim().toLowerCase()
@@ -1068,6 +1070,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-weight: 600;
     }
 
+    .job-link {
+      color: var(--mn-color-text-accent, #1d4ed8);
+      text-underline-offset: 0.2em;
+    }
+
     .job-warnings {
       display: grid;
       gap: var(--mn-space-2, 8px);
@@ -1075,11 +1082,17 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       padding: 0 0 0 var(--mn-space-4, 16px);
     }
 
-    .job-warnings-more {
+    .job-engine {
       margin-top: var(--mn-space-2, 8px);
     }
 
-    .job-warnings-more summary {
+    /* The engine's own line ends, in its words only: the markup around them has line ends too. */
+    .job-engine-text,
+    .job-warnings li {
+      white-space: pre-line;
+    }
+
+    .job-engine summary {
       width: fit-content;
       padding: var(--mn-space-1, 4px) 0;
       cursor: pointer;
@@ -1112,6 +1125,15 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .graph-operation-card .inline-job {
       grid-template-columns: minmax(0, 1fr);
       margin: var(--mn-space-4, 16px) 0 0;
+    }
+
+    /* A name for what follows it. */
+    .group-title {
+      margin: 0 0 var(--mn-space-3, 12px);
+      color: var(--mn-color-text-primary, #25231f);
+      font-family: var(--mn-font-serif, Georgia, serif);
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
     }
 
     .endpoint-list {
@@ -1482,6 +1504,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     /* An outline and not a shadow: a skin that gives a control its own shadow would take the ring away. */
     button:focus-visible,
+    a:focus-visible,
     select:focus-visible,
     summary:focus-visible,
     input:focus-visible,
@@ -1956,7 +1979,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     /* A list that opens the page hangs from the rule under the page's title. */
-    :host([data-skin='emporium']) .section-header:has(+ :is(.metric-grid, .history-summary, .card-grid, .identity-card, .endpoint-list, .capability-state)) {
+    :host([data-skin='emporium']) .section-header:has(+ :is(.metric-grid, .history-summary, .card-grid, .identity-card, .endpoint-list, .capability-state)),
+    :host([data-skin='emporium']) .section-header:has(+ .job-live:empty + .job-live:empty + .card-grid) {
       margin-bottom: 0;
     }
 
@@ -2060,6 +2084,12 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       padding: 0;
       border: 0;
     }
+    :host([data-skin='emporium']) .job-live:not(:empty) ~ .card-secondary {
+      margin-top: var(--mn-space-4, 16px);
+    }
+    :host([data-skin='emporium']) .card-secondary .button:disabled {
+      text-decoration-style: dashed;
+    }
     :host([data-skin='emporium']) .card-secondary-copy {
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.4;
@@ -2072,8 +2102,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       background: var(--mn-color-surface-hover);
       color: var(--mn-color-text-primary);
     }
-    :host([data-skin='emporium']) .graph-operation-card .inline-job {
+    :host([data-skin='emporium']) .graph-operation-card .job-live {
       grid-column: 1 / -1;
+    }
+    :host([data-skin='emporium']) .graph-operation-card .inline-job {
       grid-template-columns: minmax(0, 1fr) auto;
       margin: var(--mn-space-4, 16px) 0 0;
     }
@@ -2205,9 +2237,26 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .inline-job {
       margin-block: var(--mn-space-5, 20px);
     }
-    :host([data-skin='emporium']) .inline-job[data-status='failed'],
     :host([data-skin='emporium']) .status-banner[data-tone='danger'] {
       border-left-color: var(--mn-color-danger);
+    }
+    /* The rule is ink while the work goes on, and a hairline once it is over. */
+    :host([data-skin='emporium']) .inline-job:not([data-status='running'], [data-status='queued']) {
+      border-left: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .inline-job .job-state {
+      align-self: start;
+    }
+    /* The word says how it ended. Red is for a failure; the rest is ink, and a full bar would say it again. */
+    :host([data-skin='emporium']) .job-state:where(:not([data-tone='danger'])) {
+      border-color: var(--mn-control-edge);
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) [data-status='succeeded'] .progress {
+      display: none;
+    }
+    :host([data-skin='emporium']) .job-link {
+      color: var(--mn-color-text-primary);
     }
     :host([data-skin='emporium']) .note {
       padding-block: var(--mn-space-1, 4px);
@@ -2331,7 +2380,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
     @media (prefers-contrast: more) {
-      :host([data-skin='emporium']) {
+      /* On the content and not on the host, where the skin's own rule for the same element would win. */
+      :host([data-skin='emporium']) .content {
         --mn-flat-quiet: var(--mn-color-text-secondary);
       }
     }
@@ -2667,6 +2717,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   @property({ type: Boolean, attribute: 'show-close' }) showClose = true
 
   private _retainedSection: MnSettingsSection | undefined
+  /** The command just given, while it is disabled by the work it started. */
+  private _pressed: HTMLButtonElement | null = null
+  private _pressedOff = false
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('sections') || changed.has('navGroups') || changed.has('activeSection')) {
@@ -2678,9 +2731,27 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   }
 
   protected updated(): void {
+    this._returnFocus()
     if (this.status !== 'ready') return
     const section = this._section()
     if (section) this._retainedSection = section
+  }
+
+  /** A focused button that is disabled loses the focus; when the work is over, the reader gets their place back. */
+  private _returnFocus(): void {
+    const button = this._pressed
+    if (!button) return
+    if (button.isConnected && button.disabled) {
+      this._pressedOff = true
+      return
+    }
+    if (button.isConnected && !this._pressedOff) return
+    this._pressed = null
+    this._pressedOff = false
+    const focused = this.ownerDocument.activeElement
+    if (button.isConnected && (!focused || focused === this.ownerDocument.body || focused === this) && !this.shadowRoot?.activeElement) {
+      button.focus({ preventScroll: true })
+    }
   }
 
   private _emit<T>(type: string, detail: T): void {
@@ -3093,7 +3164,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     `
   }
 
-  private _renderJobControls(job: MnSettingsJob): TemplateResult {
+  /** `announced`: the job stands in a live region, which says its state already. */
+  private _renderJobControls(job: MnSettingsJob, announced = false): TemplateResult {
     const progress = clampPercent(job.progress)
     const tone = jobTone(job.status)
     return html`
@@ -3108,7 +3180,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               aria-valuemax="100"
               aria-valuenow=${progress}
             ><span class="progress-bar" style=${`width:${progress}%`}></span></span>`}
-        <span class="job-state" data-tone=${tone} aria-live="polite">
+        <span class="job-state" data-tone=${tone} aria-live=${announced ? nothing : 'polite'}>
           ${icon(tone === 'success' ? 'check' : tone === 'danger' ? 'alert-circle' : tone === 'accent' ? 'zap' : 'circle', { size: 12 })}
           ${jobStatusLabel(job.status)}
         </span>
@@ -3122,32 +3194,40 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   private _renderJobReport(job: MnSettingsJob): TemplateResult | typeof nothing {
     const notes = job.notes ?? []
     const warnings = job.warnings ?? []
-    if (!notes.length && !warnings.length) return nothing
-    const list = (items: readonly string[]) => html`<ul class="job-warnings">${items.map(item => html`<li>${item}</li>`)}</ul>`
-    const folded = warnings.slice(JOB_WARNINGS_SHOWN)
+    const engine = trimmed(job.engine)
+    if (!notes.length && !warnings.length && !engine && !job.link) return nothing
     return html`<div class="job-report">
+      ${job.link ? html`<p><a class="job-link" href=${job.link.href}>${job.link.label}</a></p>` : nothing}
       ${notes.map(note => html`<p class="job-note">${note}</p>`)}
       ${warnings.length ? html`<p class="job-warnings-title">${t('{count} warnings', { count: warnings.length })}</p>` : nothing}
-      ${warnings.length ? list(warnings.slice(0, JOB_WARNINGS_SHOWN)) : nothing}
-      ${folded.length ? html`<details class="job-warnings-more">
-        <summary>${t('{count} more warnings', { count: folded.length })}</summary>
-        ${list(folded)}
+      ${engine || warnings.length ? html`<details class="job-engine">
+        <summary>${t('Details from the engine')}</summary>
+        ${engine ? html`<p class="job-engine-text">${engine}</p>` : nothing}
+        ${warnings.length ? html`<ul class="job-warnings">${warnings.map(item => html`<li>${item}</li>`)}</ul>` : nothing}
       </details>` : nothing}
     </div>`
   }
 
-  private _renderInlineJobs(jobs: readonly MnSettingsJob[] = []): readonly TemplateResult[] | typeof nothing {
-    if (!jobs.length) return nothing
-    return jobs.map((job) => html`
+  /**
+   * The two regions are always there, so that what comes into them is announced: a failure at once, the rest in turn.
+   * `named`: whether the report says which operation it is of; in that operation's own row it need not.
+   */
+  private _renderInlineJobs(jobs: readonly MnSettingsJob[] = [], named = true): readonly TemplateResult[] {
+    const failed = (job: MnSettingsJob): boolean => jobTone(job.status) === 'danger'
+    const list = (items: readonly MnSettingsJob[]) => items.map((job) => html`
       <div class="inline-job" data-job-id=${job.id} data-status=${job.status}>
         <div class="row-main">
-          <div class="row-title">${localizeLabel(job.label)}</div>
+          ${named ? html`<div class="row-title">${localizeLabel(job.label)}</div>` : nothing}
           ${trimmed(job.detail) ? html`<div class="row-description">${job.detail}</div>` : nothing}
         </div>
-        ${this._renderJobControls(job)}
+        ${this._renderJobControls(job, true)}
         ${this._renderJobReport(job)}
       </div>
     `)
+    return [
+      html`<div class="job-live" role="status" aria-atomic="false">${list(jobs.filter(job => !failed(job)))}</div>`,
+      html`<div class="job-live" role="alert" aria-atomic="false">${list(jobs.filter(failed))}</div>`,
+    ]
   }
 
   /**
@@ -3162,7 +3242,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         data-variant=${action.variant ?? 'default'}
         aria-label=${short === null ? nothing : localizeLabel(action.label)}
         ?disabled=${action.disabled}
-        @click=${() => this._action(action)}
+        @click=${(event: Event) => {
+          this._pressed = event.currentTarget as HTMLButtonElement
+          this._action(action)
+        }}
       >
         ${trimmed(action.icon) ? icon(action.icon!, { size: 13 }) : nothing}
         ${short ?? localizeLabel(action.label)}
@@ -3263,9 +3346,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   }
 
   private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string; readonly verb?: MessageKey } {
-    if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy', verb: 'Duplicate' }
-    if (actionId === 'export-graph') return { eyebrow: 'To a graph archive', icon: 'download', verb: 'Export' }
-    if (actionId === 'import-graph') return { eyebrow: 'From a graph archive', icon: 'upload', verb: 'Import' }
+    if (actionId === 'duplicate-graph') return { eyebrow: t('Copy'), icon: 'copy', verb: 'Duplicate' }
+    if (actionId === 'export-graph') return { eyebrow: t('To a graph archive'), icon: 'download', verb: 'Export' }
+    if (actionId === 'import-graph') return { eyebrow: t('From a graph archive'), icon: 'upload', verb: 'Import' }
     return { eyebrow: 'Graph operation', icon: 'database' }
   }
 
@@ -3273,8 +3356,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     const actions = section.actions ?? []
     const jobs = section.jobs ?? []
     // What an operation reports stands in that operation's row.
-    const jobsOf = (action: MnSettingsAction) => jobs.filter(job => job.id === action.id || job.id === action.secondary?.id)
-    const placed = new Set(actions.flatMap(jobsOf))
+    const jobsOf = (id?: string) => jobs.filter(job => job.id === id)
+    const placed = new Set(actions.flatMap(action => [...jobsOf(action.id), ...jobsOf(action.secondary?.id)]))
+    // Commands wait while one of them works. That is no reason to grey their rows, the report's among them.
+    const busy = jobs.some(job => jobTone(job.status) === 'accent')
     return this._renderSectionFrame(section, [
       html`<section class="context-card" aria-label=${t('Graph context')}>
         <div class="card-eyebrow" role="heading" aria-level="3">${t('Current graph')}</div>
@@ -3284,16 +3369,16 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         ${actions.map((action) => {
           const meta = this._graphActionMeta(action.id)
           return html`
-            <article class="feature-card graph-operation-card" data-action-id=${action.id} data-muted=${action.disabled ? 'true' : 'false'}>
+            <article class="feature-card graph-operation-card" data-action-id=${action.id} data-muted=${action.disabled && !busy ? 'true' : 'false'}>
               <div class="card-eyebrow">${meta.eyebrow}</div>
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Run this operation against the active graph.')}</p>
               <div class="card-footer">${this._renderActionButton(action, meta.verb)}</div>
-              ${action.secondary ? html`<div class="card-secondary" data-action-id=${action.secondary.id}>
+              ${this._renderInlineJobs(jobsOf(action.id), false)}
+              ${action.secondary ? [html`<div class="card-secondary" data-action-id=${action.secondary.id}>
                 <p class="card-secondary-copy">${action.secondary.description}</p>
                 ${this._renderActionButton(action.secondary)}
-              </div>` : nothing}
-              ${this._renderInlineJobs(jobsOf(action))}
+              </div>`, this._renderInlineJobs(jobsOf(action.secondary.id), false)] : nothing}
             </article>
           `
         })}
@@ -3602,10 +3687,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   private _renderFeatureCards(section: MnSettingsSection): TemplateResult {
     return this._renderSectionFrame(section, [
       this._renderMetrics(section.metrics),
+      section.toggles?.length ? html`<h3 class="group-title">${t('Features')}</h3>` : nothing,
       html`<div class="card-grid feature-grid" aria-label=${`${this._sectionTitle(section)} features`}>
         ${(section.toggles ?? []).map((setting) => html`
           <article class="feature-card feature-toggle-card" data-setting-id=${setting.id} data-muted=${setting.disabled ? 'true' : 'false'}>
-            <div class="card-eyebrow">${t('Feature')}</div>
             <h3 class="card-heading">
               <span>${localizeLabel(setting.label)}</span>
               <button
@@ -3770,7 +3855,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         </div>
       `
     }
-    return this._renderSection(section)
+    // In the place it has while a status stands above it: elsewhere it would be made anew after every action, and the
+    // focus, an open fold and the regions that announce would be lost.
+    return [nothing, this._renderSection(section)]
   }
 
   render(): TemplateResult {

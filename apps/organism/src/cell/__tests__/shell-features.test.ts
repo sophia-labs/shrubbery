@@ -186,6 +186,36 @@ describe('createOrganismShellFeatureHost', () => {
     host.destroy()
   })
 
+  it('keeps one operations controller for a graph while Settings is left and opened again', async () => {
+    const made = (graphId: string, deploymentMode: 'playground' | 'hosted' = 'playground', documentId: string | null = null) => createShellContext({
+      host: document.createElement('div'), graphId, documentId, app: 'garden', source: 'CELL_LIVE', deploymentMode,
+      contract: {
+        auth: { token: () => 'local-token', userId: () => 'visits-user', isAuthenticated: () => true, whenReady: () => Promise.resolve(), onChange: () => () => undefined },
+        runtime: { mode: () => 'local' as const, isGateway: () => false, graphBaseUrl: () => 'http://127.0.0.1:9' },
+        ui: { confirm: async () => true, icon: () => ({}) as never, presenceColors: [] },
+      },
+      location: new URL('http://localhost/settings'), rerender: vi.fn(),
+    })
+    const host = createOrganismShellFeatureHost()
+    const visit = async (...args: Parameters<typeof made>) => {
+      const service = host.routeOptions(made(...args), {}).settingsService!
+      let told = 0
+      const leave = service.subscribe!(() => { told += 1 })
+      return { service, leave, told: () => told }
+    }
+    const first = await visit('graph-visits')
+    first.leave()
+    const second = await visit('graph-visits', 'playground', 'doc-b')
+    const other = await visit('graph-other')
+    const hosted = await visit('graph-visits', 'hosted')
+    // An action begun in the first visit, whose view is gone, is seen by the second and by no other graph.
+    await first.service.action({ sectionId: 'history', actionId: 'refresh-history' })
+    expect(first.told()).toBe(0)
+    expect(second.told()).toBeGreaterThan(0)
+    expect([other.told(), hosted.told()]).toEqual([0, 0])
+    host.destroy()
+  })
+
   it('activates authenticated gardend Settings operations through the production feature seam', async () => {
     const requests: Array<{ url: string; authorization: string | null }> = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

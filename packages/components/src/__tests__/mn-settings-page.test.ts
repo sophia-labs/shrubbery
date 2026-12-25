@@ -368,7 +368,7 @@ describe('mn-settings-page - controlled Garden settings page', () => {
           },
           { id: 'import-graph', label: 'Import graph', description: 'From an archive.' },
         ],
-        jobs: [{ id: 'import-graph', label: 'Import graph', status: 'succeeded', detail: 'Imported.', notes: ['2 memories.'], warnings }],
+        jobs: [{ id: 'import-graph', label: 'Import graph', status: 'succeeded', detail: 'Imported.', notes: ['2 memories.'], warnings, engine: 'raw', link: { label: 'Open copy', href: '/g/copy' } }],
       }]
     })
     el.addEventListener('mn-settings-action', (event) => actions.push((event as CustomEvent<MnSettingsActionDetail>).detail.actionId))
@@ -379,10 +379,20 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     const job = card('import-graph').querySelector('[data-job-id="import-graph"]')!
     expect(sr(el).querySelectorAll('[data-job-id]')).toHaveLength(1)
     expect(job.querySelector('.job-note')?.textContent).toBe('2 memories.')
-    expect([...job.querySelector('.job-warnings')!.querySelectorAll('li')].map(item => item.textContent)).toEqual(warnings.slice(0, 5))
-    expect(job.querySelector('summary')?.textContent).toBe('2 more warnings')
-    expect([...job.querySelectorAll('details li')].map(item => item.textContent)).toEqual(warnings.slice(5))
-    expect(job.querySelector('details')?.hasAttribute('open')).toBe(false)
+    expect(job.querySelector('.row-title')).toBeNull()
+    expect(job.querySelector('a')?.getAttribute('href')).toBe('/g/copy')
+    expect(job.querySelector('.job-warnings-title')?.textContent).toBe('7 warnings')
+    expect(job.querySelector('summary')?.textContent).toBe('Details from the engine')
+    expect(job.querySelector('.job-engine-text')?.textContent).toBe('raw')
+    expect([...job.querySelectorAll('details li')].map(item => item.textContent)).toEqual(warnings)
+    // It came into a region that was there before it, and a failure comes into the one that is announced at once.
+    const said = job.closest('[role="status"]')!
+    const alarm = said.nextElementSibling!
+    expect(alarm.getAttribute('role')).toBe('alert')
+    el.sections = [{ ...el.sections[0]!, jobs: [{ id: 'import-graph', label: 'Import graph', status: 'failed', detail: 'Refused.' }] }]
+    await el.updateComplete
+    expect(said.isConnected && said.children.length).toBe(0)
+    expect(alarm.querySelector('[data-job-id="import-graph"]')?.textContent).toContain('Refused.')
 
     // The statements' own report stands in the row that offers them; one of no row stands above.
     el.sections = [{ ...el.sections[0]!, jobs: [
