@@ -210,16 +210,49 @@ async function compare(file) {
   })
 }
 
+// The print is drawn once for each theme. The page shows the one of its theme,
+// on a desk and on a phone, and a hosted reader fetches no other.
+async function folio(page, file) {
+  const fetched = []
+  page.on('request', request => fetched.push(new URL(request.url()).pathname))
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme })
+    fetched.length = 0
+    await page.reload({ waitUntil: 'networkidle' })
+    const [shown, other] = theme === 'light' ? ['day', 'night'] : ['night', 'day']
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      const prints = await page.locator('img.folio').evaluateAll(images => Promise.all(images.map(async image => {
+        const visible = image.checkVisibility()
+        if (visible) await image.decode()
+        return { visible, day: image.classList.contains('folio-day'), night: image.classList.contains('folio-night'),
+          size: visible ? [image.naturalWidth, image.naturalHeight] : null, embedded: image.src.startsWith('data:image/webp;') }
+      })))
+      const at = theme + ' at ' + width
+      assert.equal(prints.length, 2, 'A print for each theme, ' + at)
+      const seen = prints.filter(print => print.visible)
+      assert.equal(seen.length, 1, 'One print shows, ' + at)
+      assert.ok(seen[0][shown] && !seen[0][other], 'The ' + shown + ' print shows, ' + at)
+      assert.deepEqual(seen[0].size, [320, 125])
+      for (const print of prints) assert.equal(print.embedded, file, 'Only the standalone reader embeds the print')
+    }
+    if (!file) {
+      const prints = fetched.filter(name => name.endsWith('.webp'))
+      assert.equal(prints.length, 1, theme + ' fetches one print: ' + prints)
+      assert.equal(prints[0].includes('thread-night'), theme === 'dark', theme + ' fetches ' + prints)
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.reload()
+}
+
 // One statement in four sources. Merging the sources, listing their
 // assertions and repeating one pattern have three different answers.
 async function sharedEvidence(file) {
   await session(file, async (page, url, act) => {
     await page.goto(url)
-    const illustration = await page.locator('img.folio').evaluate(async image => {
-      await image.decode()
-      return [image.naturalWidth, image.naturalHeight, image.src.startsWith('data:image/webp;')]
-    })
-    assert.deepEqual(illustration, [320, 125, file], 'Only the standalone reader embeds the print')
+    await folio(page, file)
     const names = ['a', 'b', 'c', 'd'].map(x => '<urn:source:' + x + '>')
     const shared = '<urn:play> <urn:hasRole> <urn:messenger>'
     const text = names.map(name => shared + ' ' + name + ' .').join('\n')

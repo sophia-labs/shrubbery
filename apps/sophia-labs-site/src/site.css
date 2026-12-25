@@ -29,22 +29,14 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/* The canvas behind the page: it shows when a phone pulls past the end. */
+html { background: var(--mn-color-surface-base); }
 
-/* The page prints all of the skin's ink roles as two: the title's ink for what
-   leads, the primary for running text. By day they are the same ink. A code
-   block wears the skin itself, so it is told as well. */
-:root:not([data-theme="dark"]) body, :root:not([data-theme="dark"]) .code[data-skin][data-skin] {
-  --mn-color-text-primary: var(--mn-color-text-title);
-  --mn-color-text-link: var(--mn-color-text-title);
-}
-body, .code[data-skin][data-skin] {
-  --mn-color-text-secondary: var(--mn-color-text-primary);
-  --mn-color-text-quiet: var(--mn-color-text-primary);
-  --mn-color-text-accent: var(--mn-color-text-title);
-  --mn-color-text-link-hover: var(--mn-color-text-link);
-  --mn-color-text-success: var(--mn-color-text-title);
-  --mn-focus-ring-color: var(--mn-color-text-title);
-}
+/* At night running text takes the skin's second ink, so that white letters do not
+   glare; what leads keeps the first. By day both are the first. A code block
+   wears the skin itself, so it is told as well; its "Copied" stays in ink. */
+[data-theme="dark"] body, [data-theme="dark"] .code[data-skin][data-skin] { --mn-color-text-primary: var(--mn-color-text-secondary); }
+.code[data-skin][data-skin] { --mn-color-text-success: var(--mn-color-text-title); }
 
 body {
   min-height: 100dvh;
@@ -447,9 +439,11 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
     --mn-color-surface-base: var(--mn-ref-goo-paper);
     --mn-color-text-title: var(--mn-ref-goo-book);
     --mn-color-text-primary: var(--mn-ref-goo-book);
+    --mn-color-text-secondary: var(--mn-ref-goo-book);
+    --mn-color-text-quiet: var(--mn-ref-goo-book);
     --mn-color-text-link: var(--mn-ref-goo-book);
-    --mn-color-border-subtle: var(--mn-ref-goo-hair);
-    --mn-color-border-default: var(--mn-ref-goo-edge);
+    --mn-color-border-subtle: var(--mn-ref-goo-edge);
+    --mn-color-border-default: var(--mn-ref-goo-rule);
     --mn-color-border-strong: var(--mn-ref-goo-frame);
     --mn-emporium-plate-rubric: var(--mn-ref-goo-seal);
   }
