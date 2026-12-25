@@ -221,10 +221,12 @@ def field_post():
     return p
 
 
-def spine(w,h,cut=0,rubric=False):
+def spine(w,h,cut=0,rubric=False,night=False):
     """One binding, told from its neighbours by the direction of the graver."""
     p=Print(w,h)
     body=roundrect(0,0,w,h+20,8).intersection(box(0,0,w,h))
+    if night:
+        return spine_night(p,body,w,h,cut,rubric)
     p.add('book',body.buffer(2.2,join_style=2))
     if cut!=1:p.add('paper',body.buffer(-1.8))
     inner=body.buffer(-1.8)
@@ -262,17 +264,55 @@ def spine(w,h,cut=0,rubric=False):
     return p
 
 
-def shelves(rubric=True):
-    """Four books stand on a shelf, one leaning."""
+def spine_night(p,body,w,h,cut,rubric):
+    """The graver crosses to the lit side of the round, in the same direction as by day."""
+    p.add('paper',body.buffer(2.2,join_style=2))
+    p.add('book',lamp(body,2,1.8,1.4))
+    inner=body.buffer(-3)
+    top,low=46,h-47
+    if cut==0:
+        for i in range(int(h/9.2)):
+            y=6+i*9.2
+            p.add('book',sliver(0,y,w*(.34+.10*sin(i*.9)),y,2.6),inner)
+        p.add('paper',box(0,56,w,95),inner)
+        p.add('book',box(0,60,w,61.8).union(box(0,89.2,w,91)),inner)
+        for j,k in enumerate([13,8,13]):p.add('book',box(w/2-k,66.5+j*8,w/2+k,68.9+j*8))
+    elif cut==1:
+        # Still the dark one: the light that was cut out of it, and nothing else.
+        for i in range(int(h/4.6)):
+            y=4+i*4.6
+            p.add('book',sliver(3,y,w*(.20+.06*sin(i*1.1)),y,2),inner)
+    elif cut==2:
+        for i in range(4):
+            x=6+i*5.4+i*i*.7
+            p.add('book',box(x-1.1+i*.1,0,x+1.1-i*.1,h),inner)
+    else:
+        p.hatch('book',box(0,top,w*.40,low).intersection(inner),52,8,1.9)
+    for y in [16,40,h-44,h-19]:
+        p.add('paper',box(0,y-5,w,y+5),inner)
+        if cut==1:
+            p.add('book',sliver(0,y,w,y,2.6),inner)
+        else:
+            p.add('book',box(0,y-3.6,w,y-1.8),inner)
+            p.add('book',box(0,y+1.8,w,y+3.6),inner)
+    if rubric:
+        p.add('paper',box(0,64,w,86),inner)
+        p.add('book',box(0,64,w,65.8).union(box(0,84.2,w,86)),inner)
+        p.add('rust',box(0,68.5,w,81.5),body.buffer(-1.8))
+    return p
+
+
+def shelves(rubric=True,night=False):
+    """Four books stand on a shelf, one leaning. night is drawn to be reversed."""
     p=Print(480,288)
     foot=250
     for x,y,w,cut in [(94,66,52,0),(151,24,62,1),(218,86,57,2)]:
-        p.compose(spine(w,foot-y,cut),x,y)
+        p.compose(spine(w,foot-y,cut,night=night),x,y)
     # The fourth rests on the corner of the third.
     a=radians(18)
     x=218+57+2+(foot-86)*sin(a)/cos(a)-.5
     h=196
-    for c,s in spine(55,h,3,rubric).layers:
+    for c,s in spine(55,h,3,rubric,night).layers:
         p.add(c,move(rotate(s,-18,origin=(0,h)),x,foot-h-1.6))
     p.add('book',box(52,foot-.5,436,foot+2.5).union(both(sliver(53,foot+1,34,foot+1,3),244)))
     return p
@@ -460,55 +500,67 @@ def lyre(dark='bowl',red=False):
     return p
 
 
-def swift_post(red='seal'):
-    """The return post. Nothing is in the sky but the way it came."""
+def swift_post(red='seal',night=False):
+    """The return post. Nothing is in the sky but the way it came.
+
+    At night the bird keeps its colours. The black of its back is the ground, with
+    a lit edge; what the graver cut out of the black by day is drawn instead."""
     p=Print(788,370)
+    pale,deep=('book','paper') if night else ('paper','book')
+    def dark(shape,joined=None):
+        if night:
+            p.add('paper',shape)
+            edge=lamp(shape,2.4,1.6,2.2)
+            p.add('book',edge.difference(joined.buffer(-2)) if joined else edge)
+        else:
+            p.add('book',shape)
     for a in [path((398,262),(505,306,640,300,762,226)),path((436,292),(530,322,636,318,716,280))]:
-        p.add('book',graver(a,3.6,.9))
+        p.add('book',graver(a,3 if night else 3.6,.9))
     # Long fork of the tail.
-    p.add('book',silhouette((291,163),(379,124,464,166,705,74),
+    tail=silhouette((291,163),(379,124,464,166,705,74),
         (620,146,489,157,461,186),(509,195,593,236,638,264),
-        (421,201,402,231,304,209)))
-    p.add('paper',graver(path((394,175),(535,145,594,142,678,91)),7))
-    p.add('paper',graver(path((398,199),(458,182,539,217,589,243)),6))
+        (421,201,402,231,304,209))
+    dark(tail)
+    p.add(pale,graver(path((394,175),(535,145,594,142,678,91)),4.6 if night else 7))
+    p.add(pale,graver(path((398,199),(458,182,539,217,589,243)),4.2 if night else 6))
     # Pointed near and far wing. Pale marks are cut along the vanes.
     upper=silhouette((277,161),(363,84,490,48,653,11),
         (588,56,565,68,538,77),(550,76,557,76,565,74),(496,108,475,113,456,115),
         (480,116),(422,135,380,155,327,179))
-    p.add('book',upper.buffer(2))
-    for i in range(12):
-        p.add('paper',graver(path((308,153),
+    dark(upper.buffer(2))
+    for i in range(0,12,2 if night else 1):
+        p.add(pale,graver(path((308,153),
                (377+i*4,112+i*6,542-i*9,70,654-i*15,7+i*9)),3.55),upper)
     fore=silhouette((244,159),(149,129,126,59,31,8),
         (152,29,300,46,360,172),(292,191))
     p.add('paper',fore.buffer(5))
-    p.add('book',fore.buffer(2))
+    dark(fore.buffer(2))
     for i in range(11):
-        p.add('paper',graver(path((355-i*9,153+i*3),
-                       (261-i,62+i*8,168-i*4,57+i*3,26+i*10,9+i*7)),4.15),fore)
+        p.add(pale,graver(path((355-i*9,153+i*3),
+                       (261-i,62+i*8,168-i*4,57+i*3,26+i*10,9+i*7)),3.6 if night else 4.15),fore)
     side=silhouette((151,177),(189,171),(230,99,286,125,335,145),
                     (367,160,425,157,475,167),(418,199,358,254,280,230),
                     (235,216,212,182,151,177))
-    p.add('book',side.buffer(2.6))
-    p.add('paper',silhouette((209,179),(268,179,310,224,442,180),
+    dark(side.buffer(2.6),tail)
+    p.add(pale,silhouette((209,179),(268,179,310,224,442,180),
                             (258,317,212,175,209,179)),side)
     throat=silhouette((202,174),(222,153,259,176,263,210),(223,212,208,181,202,174))
     if red=='throat':
         p.add('rust',throat)
     else:
-        p.add('paper',throat)
+        p.add(pale,throat)
         for j in range(7):
-            p.add('book',sliver(212+j*7.5,166+j*2+j*j*.35,220+j*6.6,190+j*3.2,4.2),throat)
-    p.add('paper',disk(234,151,10))
-    p.add('book',disk(230,151,6))
-    p.add('paper',graver(path((209,149),(233,121,267,147,291,146)),4))
+            p.add(deep,sliver(212+j*7.5,166+j*2+j*j*.35,220+j*6.6,190+j*3.2,4.2),throat)
+    p.add(pale,disk(234,151,10))
+    p.add(deep,disk(231.5,151,7) if night else disk(230,151,6))
+    p.add(pale,graver(path((209,149),(233,121,267,147,291,146)),4))
     for j in range(8):
-        p.add('book',sliver(270+j*11,187+6*sin(j/3),310+j*6,238,4))
-    p.add('book',polygon((152,178),(192,167),(197,182)))
-    p.add('paper',sliver(192,175,160,178,2))
+        p.add(deep,sliver(270+j*11,187+6*sin(j/3),310+j*6,238,4))
+    dark(polygon((152,178),(192,167),(197,182)))
+    p.add(pale,sliver(192,175,160,178,2))
     # Letter dangling from a silk tie.
     p.add('book',graver(path((164,180),(164,236),(203,266)),5,.8,.12,.95))
-    for c,s in envelope(241,126,3.8,21).layers:
+    for c,s in envelope(241,126,2.8 if night else 3.8,21).layers:
         if c=='rust' and red!='seal':c='book'
         p.add(c,move(rotate(s,10,origin=(100,33)),112,218))
     return p
