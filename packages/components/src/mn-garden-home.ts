@@ -210,6 +210,12 @@ export class MnGardenHome extends SkinAware(LitElement) {
       margin-bottom: clamp(1.7rem, 3.6vw, 2.4rem);
     }
     .orangery { display: none; }
+    /* The plate is ink on nothing. On a dark panel its ink turns pale and its red stays red.
+       Mithras prints on white in both themes; Observatory is dark in both. */
+    :host([data-theme='dark']:not([data-skin='mithras'])) .orangery,
+    :host([data-skin='observatory']) .orangery {
+      filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) brightness(.95);
+    }
     @container (min-width: 760px) {
       .intro {
         grid-template-columns: minmax(0, 700px) min(30%, 284px);

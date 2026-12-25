@@ -31,16 +31,14 @@ with sync_playwright() as pw:
  body { display:grid; margin:0; width:1200px; height:630px; background-color:var(--mn-ref-goo-paper);
    color:var(--mn-ref-goo-book); grid-template-columns:525px 563px; grid-template-rows:1fr 48px 43px 215px 1fr;
    padding:0 56px; position:relative }
- body::after { content:''; pointer-events:none;position:absolute;inset:15px; border:2px solid var(--mn-ref-goo-book);outline:1px solid var(--mn-ref-goo-bronze);outline-offset:5px; }
  body > .wordmark { position:relative;display:flex;align-items:center;gap:14px; grid-area:2/1;
    font:600 32px/1 var(--mn-font-prose);letter-spacing:-.04em;text-decoration:none;color:var(--mn-ref-goo-book) }
  .wordmark img {width:48px;height:48px}
- .wordmark::after { content:''; height:1px; background:currentColor; flex:1; margin:0 17px 0 6px; opacity:.64 }
  .invitation { grid-area:4/1; text-align:left;align-self:start }
- .invitation h1 {font:490 62px/1.12 var(--mn-font-prose);letter-spacing:-.048em;word-spacing:.035em; margin:0; }
- .invitation h1 em {color:var(--mn-ref-goo-jade);display:block; font-weight:418}
+ .invitation h1 {font:490 60px/1.12 var(--mn-font-prose);letter-spacing:-.048em;word-spacing:.035em; margin:0; }
+ .invitation h1 em {display:block; font-weight:418}
  .kicker {font-size:13px; margin:0 0 23px}
- .keeper {grid-area:1/2/6/3;align-self:center;width:100%}
+ .keeper {grid-area:1/2/6/3;place-self:center end;width:610px;margin:0 -15px 0 0}
  """)
  p.evaluate('document.fonts.ready')
  assert p.locator('h1').bounding_box()['height']<150

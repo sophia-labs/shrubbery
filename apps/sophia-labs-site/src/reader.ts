@@ -7,7 +7,7 @@ import { HERO, SITE_NAME } from './content.js'
 import type { SiteConfig } from './config.js'
 
 const plates = {
-  keeper: [1400, 1120], yorick: [560, 560], post: [720, 572], swift: [788, 370],
+  keeper: [1400, 1120], yorick: [560, 560], 'yorick-night': [560, 560], post: [720, 572], swift: [788, 370],
   shelves: [480, 288], quill: [480, 288], meridian: [480, 288], lyre: [540, 430], gate: [960, 592],
 } as const
 
@@ -61,6 +61,7 @@ export function readerHtml(config: SiteConfig, e: (s: string) => string) {
       <figure class="proof" id="cases">
         <figcaption>${links.hamlet ? '<a href="' + e(links.hamlet) + '">' + e(question) + '</a>' : e(question)}</figcaption>
         ${plate('yorick')}
+        ${plate('yorick-night')}
         ${readings}
         <p class="credit">${e(quartos[0].source)} · TLN 1710</p>
       </figure>

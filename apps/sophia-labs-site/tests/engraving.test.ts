@@ -54,6 +54,21 @@ describe('The engraved edition', () => {
     }
   })
 
+  it('prints the skull twice and lets the page theme choose one', () => {
+    const figure = body.slice(body.indexOf('<figure class="proof"'), body.indexOf('</figure>'))
+    expect(figure.match(/<img class="plate yorick(?:-night)?"/g)).toEqual(['<img class="plate yorick"', '<img class="plate yorick-night"'])
+    const css = read('apps/sophia-labs-site/src/site.css').toString()
+    expect(css).toContain('[data-theme="dark"] .yorick, .yorick-night { display: none; }')
+    expect(css).toContain('[data-theme="dark"] .yorick-night { display: block; }')
+  })
+
+  it('reverses the ink with one recipe wherever a plate meets a dark ground', () => {
+    const recipes = ['apps/sophia-labs-site/src/site.css', 'apps/organism/enter/index.html', 'apps/organism/src/explorer/glass.css', 'packages/components/src/mn-garden-home.ts']
+      .map(path => read(path).toString().match(/filter: (contrast\([^;]+);/)?.[1])
+    expect(recipes[0]).toBeTruthy()
+    expect(new Set(recipes).size).toBe(1)
+  })
+
   it('keeps the preview out of the page download', () => {
     const head = headHtml(config)
     expect(head).toContain(`property="og:image" content="${config.origin}/plates/keeper.png"`)
