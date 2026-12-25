@@ -12,6 +12,7 @@
  * (`onFocus`, `onSelect`, `onOpenDocument`); the agents come from Choreograph's run (`plan.agents`).
  */
 
+import { FLAT_MARKS } from './flat-marks.js'
 import { LocaleController, formatNumber, localeSource, t } from '@shrubbery/nucleus'
 import type { BeingFace, ObjectModel } from '@shrubbery/nucleus/object-faces'
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit'
@@ -161,7 +162,7 @@ export class ShWorkflowFocus extends LitElement {
     this.addEventListener(OBJECT_VIEW_INTENT_EVENT, (event) => routeObjectIntent(this.plan, event))
   }
 
-  static override styles = [WORKFLOW_ITEM_STYLES, css`
+  static override styles = [FLAT_MARKS, WORKFLOW_ITEM_STYLES, css`
     :host {
       display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; outline: none;
       background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary);
@@ -180,6 +181,7 @@ export class ShWorkflowFocus extends LitElement {
     .crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
     .crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: var(--mn-flat-control-radius, 4px); color: var(--mn-color-text-secondary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
     .crumbs button:hover { color: var(--mn-color-text-primary); background: var(--mn-color-surface-hover); }
+    .crumbs button:focus-visible { outline-offset: var(--sh-focus-inset, revert); }
     .crumbs .here { color: var(--mn-color-text-primary); font-weight: 600; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; }
     .crumbs .sep { color: var(--mn-color-text-tertiary, var(--mn-color-text-secondary)); flex: none; }
     .stepper { display: flex; align-items: center; gap: 4px; flex: none; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
@@ -237,9 +239,9 @@ export class ShWorkflowFocus extends LitElement {
     td.why { color: var(--mn-color-text-danger); }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mn-color-border-default); vertical-align: middle; }
     .dot[data-state='done'] { background: var(--mn-color-success-border); }
-    .dot[data-state='failed'] { background: var(--mn-color-danger-border); }
+    .dot[data-state='failed'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .dot[data-state='running'] { background: var(--mn-color-warning-border); }
-    .dot[data-state='refused'] { background: var(--mn-color-danger-border); }
+    .dot[data-state='refused'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .filter { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
     .filter input { font: inherit; flex: 0 1 320px; padding: 6px 10px; border-radius: var(--mn-flat-control-radius, 8px); border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-raised); color: inherit; }
     .filter input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }
@@ -248,24 +250,24 @@ export class ShWorkflowFocus extends LitElement {
     .timeline li { position: relative; padding: 0 0 12px 16px; }
     .timeline li::before { content: ''; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--mn-color-surface-canvas); border: 2px solid var(--mn-color-border-default); }
     .timeline li[data-tone='done']::before { border-color: var(--mn-color-success-border); }
-    .timeline li[data-tone='failed']::before { border-color: var(--mn-color-danger-border); }
+    .timeline li[data-tone='failed']::before { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .timeline .what { font-weight: 600; }
     .timeline .tool { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; font-weight: 600; }
     .timeline .at { color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11.5px; margin-left: 6px; }
     .timeline .detail { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .verdict { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
-    .verdict[data-passed='false'] { border-left: 3px solid var(--mn-color-danger-border); }
+    .verdict[data-passed='false'] { border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .verdict[data-passed='true'] { border-left: 3px solid var(--mn-color-success-border); }
     .verdict .what { font-weight: 600; }
-    .failure { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); }
+    .failure { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); background: var(--mn-color-surface-raised); }
     .lineage { display: grid; gap: 8px; }
     .lineage .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
     .lineage .row .sub { min-width: 88px; }
     .link { font: inherit; border: 0; background: none; padding: 0; color: var(--mn-color-text-accent, var(--mn-color-accent)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-    tbody tr[data-stance='unfit'] td.n:first-child { box-shadow: inset 3px 0 0 var(--mn-color-danger-border); }
+    tbody tr[data-stance='unfit'] td.n:first-child { box-shadow: inset 3px 0 0 var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .unfit-tag { display: inline-block; margin-left: 4px; font-size: 10px; letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-danger); }
     .unfit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-    .unfit-list li { padding: 6px 10px; border-left: 3px solid var(--mn-color-danger-border); background: var(--mn-color-surface-raised); border-radius: var(--mn-flat-region-radius, 0 6px 6px 0); }
+    .unfit-list li { padding: 6px 10px; border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); background: var(--mn-color-surface-raised); border-radius: var(--mn-flat-region-radius, 0 6px 6px 0); }
     @media (prefers-reduced-motion: no-preference) { .page { animation: rise .14s ease-out; } @keyframes rise { from { opacity: 0; transform: translateY(4px); } } }
   `]
 

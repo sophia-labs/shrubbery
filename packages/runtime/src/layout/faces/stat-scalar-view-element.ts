@@ -113,6 +113,7 @@ export class ShStatScalarView extends LitElement {
       min-width: 0;
       background: var(--mn-color-surface-raised);
       border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: 1px solid var(--mn-color-border-subtle);
       border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }

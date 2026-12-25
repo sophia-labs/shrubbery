@@ -36,6 +36,7 @@
  * per-proposal bylines), and `affordance` (proposal action buttons, Slice 5).
  * `object-card-kind-parity.test.ts` guards this duplication against drift.
  */
+import { FLAT_MARKS } from '../../flat-marks.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
@@ -151,7 +152,7 @@ function shortHash(value: string): string {
 export class ShObjectCardView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
-  static styles = css`
+  static styles = [FLAT_MARKS, css`
     ${OBJECT_KIND_STYLES}
     :host {
       display: flex;
@@ -332,6 +333,7 @@ export class ShObjectCardView extends LitElement {
       font: inherit;
       cursor: pointer;
     }
+    button:focus-visible { outline: var(--sh-focus-ring, revert); }
     .proposal-record {
       margin-top: var(--mn-space-1, 4px);
     }
@@ -339,7 +341,7 @@ export class ShObjectCardView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       color: var(--mn-color-text-tertiary);
     }
-  `
+  `]
 
   @property({ type: String }) status: ObjectCardViewStatus = 'loading'
   @property({ type: String }) error = ''

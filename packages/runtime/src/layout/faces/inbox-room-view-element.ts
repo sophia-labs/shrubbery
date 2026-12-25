@@ -16,6 +16,7 @@
  * Kind rules are reproduced here token-driven (shadow roots do not see
  * kind.css — object-card-view-element.ts's own header).
  */
+import { FLAT_MARKS } from '../../flat-marks.js'
 import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -51,7 +52,7 @@ const WORD_LABELS: Readonly<Record<string, string>> = { yes: 'Yes', no: 'No', de
 export class ShInboxRoomView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
-  static styles = css`
+  static styles = [FLAT_MARKS, css`
     :host {
       display: flex;
       width: 100%;
@@ -164,8 +165,11 @@ export class ShInboxRoomView extends LitElement {
       line-height: 1.6;
     }
     .pill[data-ready='true'] {
-      color: var(--mn-kind-state-good, var(--mn-flat-quiet, var(--mn-color-status-good, #2b6e3f)));
+      color: var(--mn-kind-state-good, var(--sh-ink, var(--mn-color-status-good, #2b6e3f)));
       border-color: currentColor;
+    }
+    .pill[data-ready='false'] {
+      color: var(--mn-flat-quiet, inherit);
     }
     .excerpt,
     .summary {
@@ -193,6 +197,7 @@ export class ShInboxRoomView extends LitElement {
       color: inherit;
       cursor: pointer;
     }
+    button.read:focus-visible { outline: var(--sh-focus-ring, revert); }
     button.read:disabled {
       opacity: 0.6;
       cursor: default;
@@ -218,7 +223,7 @@ export class ShInboxRoomView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       color: var(--mn-color-text-muted);
     }
-  `
+  `]
 
   @property({ type: String }) status: InboxRoomViewStatus = 'loading'
   @property({ type: String }) error = ''

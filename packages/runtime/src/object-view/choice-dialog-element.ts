@@ -5,6 +5,7 @@
  * Enter to choose, Esc to cancel. `chooseFrom()` mounts one and resolves to the chosen id, or null.
  */
 
+import { FLAT_MARKS } from '../flat-marks.js'
 import { LocaleController, localeSource, localizeLabel, t } from '@shrubbery/nucleus'
 import { css, html, LitElement, nothing } from 'lit'
 
@@ -61,7 +62,7 @@ export class ShChoiceDialog extends LitElement {
     this.active = 0
   }
 
-  static override styles = css`
+  static override styles = [FLAT_MARKS, css`
     :host {
       position: fixed; inset: 0; z-index: var(--mn-z-modal, 1400); display: flex; align-items: flex-start; justify-content: center;
       padding: 12vh 16px 16px; box-sizing: border-box; background: var(--mn-color-backdrop);
@@ -87,11 +88,12 @@ export class ShChoiceDialog extends LitElement {
     li button[aria-selected='true'], li button:hover { background: var(--mn-color-surface-hover); }
     /* Where Enter goes, told from what the pointer is over: an ink edge, in the skins that set the quiet ink. */
     li button[aria-selected='true'] { box-shadow: var(--mn-selected-edge, inset 2px 0 0 var(--mn-flat-quiet, transparent)); }
+    li button:focus-visible { outline: var(--sh-focus-ring, revert); outline-offset: var(--sh-focus-inset, revert); }
     .tag { font: 500 11px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); white-space: nowrap; }
     .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sub { grid-column: 2; font-size: 11.5px; color: var(--mn-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .empty { padding: 10px 14px 14px; color: var(--mn-color-text-secondary); }
-  `
+  `]
 
   override firstUpdated(): void {
     this.shadowRoot?.querySelector('input')?.focus()

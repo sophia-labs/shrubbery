@@ -20,6 +20,7 @@
  * would be assigned to a named slot); every host in this repo renders it inside its own shadow tree or a node view.
  */
 
+import { FLAT_MARKS } from '../flat-marks.js'
 import { LocaleController, localeSource, t as msg } from '@shrubbery/nucleus'
 import type { ObjectStance } from '@shrubbery/nucleus/object-faces'
 import {
@@ -140,7 +141,7 @@ export class ShObjectView extends LitElement {
     this.noActions = false
   }
 
-  static override styles = css`
+  static override styles = [FLAT_MARKS, css`
     ${OBJECT_KIND_STYLES}
     :host {
       display: block;
@@ -160,10 +161,11 @@ export class ShObjectView extends LitElement {
       border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised);
     }
-    .view[data-stance='unfit'] { border-left: var(--sh-object-card-edge, 3px solid var(--mn-color-danger-border)); }
+    .view[data-stance='unfit'] { border-left: var(--sh-object-card-edge, 3px solid var(--sh-danger-edge, var(--mn-color-danger-border))); }
     .view[data-stance='retracted'] { opacity: .72; }
     .view[data-stance='retracted'] .title { text-decoration: line-through; text-decoration-thickness: 1px; }
     .view[data-stance='contested'] { border-color: var(--mn-stance-contested-edge, var(--mn-color-border-subtle)); }
+    .card[data-stance='contested'] { border-left: var(--sh-contested-card-edge, var(--sh-contested-edge, 1px solid var(--mn-stance-contested-edge, var(--mn-color-border-subtle)))); }
     .class-line {
       display: flex; align-items: center; gap: var(--mn-space-2, 8px); flex-wrap: wrap;
       font: 500 11px/1.3 var(--mn-font-mono, ui-monospace, monospace); letter-spacing: .02em;
@@ -173,7 +175,7 @@ export class ShObjectView extends LitElement {
       font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase);
       padding: 0 6px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default); color: var(--mn-color-text-secondary);
     }
-    .stance[data-stance='unfit'] { border-color: var(--mn-color-danger-border); color: var(--mn-color-text-danger); background: var(--mn-color-danger-surface, transparent); }
+    .stance[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); color: var(--mn-color-text-danger); background: var(--mn-color-danger-surface, transparent); }
     .title { font: 600 var(--mn-text-md, 14px) / 1.3 var(--mn-font-chrome, system-ui, sans-serif); overflow-wrap: anywhere; }
     .pane .title { font-size: 22px; line-height: 1.2; }
     .subtitle { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
@@ -217,6 +219,7 @@ export class ShObjectView extends LitElement {
       font: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left;
       color: var(--mn-color-text-accent, var(--mn-color-accent)); text-decoration: underline; text-underline-offset: 2px;
     }
+    button:focus-visible { outline: var(--sh-focus-ring, revert); }
     section h2 {
       font-size: 11px; letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary);
       font-weight: 600; margin: 0 0 6px;
@@ -237,9 +240,9 @@ export class ShObjectView extends LitElement {
     .chip:hover { border-color: var(--mn-color-border-accent); }
     .chip .chip-class { font: 500 10.5px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); }
     .chip .chip-title { overflow: hidden; text-overflow: ellipsis; }
-    .chip[data-stance='unfit'] { border-color: var(--mn-color-danger-border); }
+    .chip[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .empty { color: var(--mn-color-text-secondary); font-style: italic; }
-  `
+  `]
 
   private get slotName(): ObjectViewSlot {
     return isSlot(this.faceSlot) ? this.faceSlot : 'card'

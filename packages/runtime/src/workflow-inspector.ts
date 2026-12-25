@@ -14,6 +14,7 @@
  * Every effect is the host's: selecting (`onSelect`), running, publishing, opening a document.
  */
 
+import { FLAT_MARKS } from './flat-marks.js'
 import { LocaleController, formatNumber, localeSource, t } from '@shrubbery/nucleus'
 import type { ObjectModel } from '@shrubbery/nucleus/object-faces'
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit'
@@ -64,7 +65,8 @@ export const WORKFLOW_ITEM_STYLES = css`
   .item .n { float: right; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11px; }
   .item .quiet { font: inherit; border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 3px 10px; cursor: pointer; }
   .item .quiet:hover { border-color: var(--mn-color-border-accent); }
-  .refusal { border-left: 2px solid var(--mn-color-danger-border); }
+  button:focus-visible { outline: var(--sh-focus-ring, revert); }
+  .refusal { border-left: 2px solid var(--sh-danger-edge, var(--mn-color-danger-border)); }
   .typed { position: relative; margin: 8px 0; }
   .typed > .n { position: absolute; right: 10px; top: 8px; z-index: 1; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; font-size: 11px; }
 `
@@ -178,7 +180,7 @@ export class ShWorkflowInspector extends LitElement {
     this.addEventListener(OBJECT_VIEW_INTENT_EVENT, (event) => routeObjectIntent(this.plan, event))
   }
 
-  static override styles = [WORKFLOW_ITEM_STYLES, css`
+  static override styles = [FLAT_MARKS, WORKFLOW_ITEM_STYLES, css`
     :host {
       display: block;
       height: 100%;
@@ -204,10 +206,10 @@ export class ShWorkflowInspector extends LitElement {
     .status { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mn-color-border-default); flex: none; }
     .dot[data-tone='ready'] { background: var(--mn-color-success-border); }
-    .dot[data-tone='invalid'], .dot[data-tone='error'] { background: var(--mn-color-danger-border); }
+    .dot[data-tone='invalid'], .dot[data-tone='error'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .dot[data-tone='running'] { background: var(--mn-color-warning-border); }
     .problems { margin: 0; padding: 0; list-style: none; }
-    .problems li { border-left: 2px solid var(--mn-color-danger-border); padding: 2px 0 2px 8px; margin: 4px 0; }
+    .problems li { border-left: 2px solid var(--sh-danger-edge, var(--mn-color-danger-border)); padding: 2px 0 2px 8px; margin: 4px 0; }
     .problems button { margin-left: 4px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {

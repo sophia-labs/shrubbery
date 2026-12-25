@@ -15,6 +15,7 @@
  * nothing; "Open" is the same `sh-object-view-intent` the view emits.
  */
 
+import { FLAT_MARKS } from '../flat-marks.js'
 import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
 import { type ObjectModel, registerWords } from '@shrubbery/nucleus/object-faces'
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit'
@@ -59,7 +60,7 @@ export class ShInjerto extends LitElement {
     this.classLabel = ''
   }
 
-  static override styles = css`
+  static override styles = [FLAT_MARKS, css`
     :host {
       display: block; box-sizing: border-box; margin: 6px 0; max-width: 100%;
       color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px) / 1.5 var(--mn-font-chrome, system-ui, sans-serif);
@@ -71,7 +72,8 @@ export class ShInjerto extends LitElement {
       border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-canvas, var(--mn-color-surface-raised));
     }
-    .frame[data-stance='unfit'] { border-left: 3px solid var(--mn-color-danger-border); }
+    .frame[data-stance='unfit'] { border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); }
+    .frame[data-stance='contested'] { border-left: var(--sh-contested-edge, 1px solid var(--mn-color-border-default)); }
     .frame[data-status='absent'] { border-style: dashed; }
     .head {
       display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 10px;
@@ -85,13 +87,16 @@ export class ShInjerto extends LitElement {
       flex: none; font: inherit; font-size: 12px; padding: 1px 10px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
       border: 1px solid var(--mn-color-border-default); background: var(--mn-color-surface-raised); color: inherit;
     }
+    button:focus-visible { outline: var(--sh-focus-ring, revert); }
     .door:hover { border-color: var(--mn-color-border-accent); }
     .window {
       max-height: var(--sh-injerto-max-height, 320px); overflow: auto; overscroll-behavior: contain; padding: 6px;
     }
-    /* The head above the window has drawn its rule, and the frame an unfit graft's edge: the card inside draws neither again. */
+    /* The head above the window has drawn its rule, and the frame the edge of an unfit or contested graft: the card
+       inside draws neither again. */
     .window sh-object-view { --mn-radius-control: 6px; --sh-object-card-rule: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
-      --sh-object-card-edge: var(--mn-flat-region-border, 3px solid var(--mn-color-danger-border)); }
+      --sh-object-card-edge: var(--mn-flat-region-border, 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)));
+      --sh-contested-card-edge: var(--mn-flat-region-border); }
     .foot {
       display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 10px;
       border-top: 1px solid var(--mn-color-border-subtle); font-size: 11.5px; color: var(--mn-color-text-secondary);
@@ -100,13 +105,13 @@ export class ShInjerto extends LitElement {
       font: 600 10.5px/1.4 var(--mn-font-chrome, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); text-transform: var(--mn-flat-label-case, uppercase);
       padding: 0 6px; border-radius: var(--mn-flat-control-radius, 999px); border: 1px solid var(--mn-color-border-default);
     }
-    .stance[data-stance='unfit'] { border-color: var(--mn-color-danger-border); color: var(--mn-color-text-danger); }
+    .stance[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); color: var(--mn-color-text-danger); }
     .absent { padding: 10px 12px; display: grid; gap: 4px; }
     .absent .what { font-weight: 600; }
     .absent .snapshot { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .absent code { font: 11px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .waiting { padding: 10px 12px; color: var(--mn-color-text-secondary); }
-  `
+  `]
 
   private open(): void {
     const intent: ObjectViewIntent = { kind: 'open-object', iri: this.model?.iri ?? this.iri, graphId: this.graphId || null }
