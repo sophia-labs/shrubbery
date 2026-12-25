@@ -30,7 +30,7 @@ import {
   type WireModeController,
   type WireWriter,
 } from '@shrubbery/nucleus'
-import { workspaceProjectionGraphIri } from '@shrubbery/runtime'
+import { taggedBlocksSparql, workspaceProjectionGraphIri } from '@shrubbery/runtime'
 import { InProcessCrdtBackend } from '@shrubbery/runtime/harness/in-process-crdt-backend'
 
 const DOC_NS = 'http://mnemosyne.dev/doc#'
@@ -311,7 +311,7 @@ export class InMemoryCellContract implements ShrubberyContract {
 
     if (sparql.includes('?folder a doc:Folder')) return this.folderRows(graphId)
     if (sparql.includes('?artifact a doc:Artifact')) return this.artifactRows(graphId)
-    if (sparql.includes('COUNT(DISTINCT ?subject) AS ?count')) return this.tagRows()
+    if (sparql === taggedBlocksSparql(graphId)) return this.taggedBlockRows()
     if (sparql.includes('SELECT DISTINCT ?block ?blockId')) return this.blockRows(sparql)
     if (sparql.includes('?wire') && sparql.includes('Wire')) return this.wireRows(graphId)
     if (sparql.includes('?doc a doc:TipTapDocument')) return this.documentRows(graphId)
@@ -381,16 +381,19 @@ export class InMemoryCellContract implements ShrubberyContract {
     return { result_type: 'solutions', variables: ['artifact', 'label', 'parent', 'order', 'mimeType', 'status', 'fileType'], rows }
   }
 
-  private tagRows(): { result_type: 'solutions'; variables: string[]; rows: Array<Record<string, string>> } {
-    const counts = new Map<string, number>()
-    for (const document of this.documents.values()) {
-      for (const tag of document.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-    }
-    const rows = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([tag, count]) => ({
-      tag: literal(tag),
-      count: literal(count),
-    }))
-    return { result_type: 'solutions', variables: ['tag', 'count'], rows }
+  /**
+   * What gardend answers for `taggedBlocksSparql`: one row for each tagged block, its tags as one JSON-array
+   * literal. The query promises no order; a real cell answered by block IRI, so this does too. A seed gives its tags
+   * to the document; its first block carries them here.
+   */
+  private taggedBlockRows(): { result_type: 'solutions'; variables: string[]; rows: Array<Record<string, string>> } {
+    const rows = [...this.documents.values()].flatMap((document) => {
+      const block = document.blocks?.[0]
+      return block && document.tags?.length
+        ? [{ block: namedNode(`${documentIri(document.id)}#block-${block.id}`), tags: literal(JSON.stringify(document.tags)) }]
+        : []
+    }).sort((left, right) => (left.block < right.block ? -1 : 1))
+    return { result_type: 'solutions', variables: ['block', 'tags'], rows }
   }
 
   private blockRows(sparql: string): { result_type: 'solutions'; variables: string[]; rows: Array<Record<string, string>> } {
