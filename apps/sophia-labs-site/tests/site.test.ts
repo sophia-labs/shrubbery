@@ -108,8 +108,8 @@ describe('the front page', () => {
     expect(hero).toContain(`<a href="${config.links.reader}" class="primary">Try it in this tab`)
     expect(hero).toContain(`<a href="${config.links.desktop}" class="secondary">Download the desktop app</a>`)
     expect(hero).toContain(escapeHtml(HERO.small))
-    for (const said of ['a separate program', 'not yet signed', 'does not include the reader', 'to the model provider']) expect(HERO.small).toContain(said)
-    expect(hero).toContain('<a href="#offline">Work offline</a>')
+    for (const said of ['a separate program', 'not yet signed', 'does not include the reader']) expect(HERO.small).toContain(said)
+    expect(hero).toContain('<a href="#offline" aria-label="Work offline: download the reader">Work offline</a>')
   })
 
   it('numbers its sections and lists the same headings in the contents', () => {

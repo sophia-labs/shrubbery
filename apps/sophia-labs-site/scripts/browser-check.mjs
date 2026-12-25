@@ -11,6 +11,8 @@
 //   - a page in the light fetches a night plate, or a page in the dark shows or fetches a day plate that has a night drawing;
 //   - printed from either theme, a plate is missing or reversed, or any text is not dark on light;
 //   - in forced colours, a plate has no paper of its own, the caution has no rule, or words take the colour of the ground;
+//   - "Try it in this tab" ends below the first screen, on a phone the part its browser's bars leave;
+//   - in print the caution has no rule;
 //   - the caption of a command wraps onto its box, or a phone loses the labels of the table of places;
 //   - the reader does not give the answer §1 prints for the query §1 prints.
 // With <out-dir>, writes full-page screenshots (deviceScaleFactor 2) and the phone hero alone.
@@ -128,15 +130,19 @@ async function letters(page, tag) {
 }
 
 const PAGES = [['front', ''], ['tools', 'tools/']]
+/** Screen heights by width. A phone's browser takes `bars` of its screen (Safari's bars, both showing). */
+const SCREENS = { 320: { height: 568, bars: 108 }, 375: { height: 667, bars: 114 }, 390: { height: 844, bars: 180 } }
+const screen = (width) => SCREENS[width] ?? { height: 900, bars: 0 }
 const browser = await chromium.launch()
 try {
   for (const [name, path] of PAGES) for (const script of [true, false]) {
     for (const system of ['light', 'dark']) {
       // Without script the page is light whatever the system asks for.
       const scheme = script ? system : 'light'
-      for (const width of [320, 390, 781, 1024, 1440]) {
+      for (const width of [320, 375, 390, 781, 1024, 1440]) {
+        const { height, bars } = screen(width)
         const tag = `/${path} ${width}px ${system}${script ? '' : ' no-script'}`
-        const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: system, javaScriptEnabled: script })
+        const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: system, javaScriptEnabled: script })
         const page = await ctx.newPage()
         const errors = []
         const fetched = []
@@ -164,11 +170,16 @@ try {
         if (name === 'front') {
           await letters(page, tag)
           check(await page.locator('.slip').count() === 2, tag + ' early printings')
-          const way = await page.locator('.hero .primary').boundingBox()
           const labels = await page.locator('.cell-label').evaluateAll((all) => all.filter((el) => el.checkVisibility()).length)
           check(labels === (width <= 560 ? 8 : 0), `${tag}: ${labels} labels in the table of places`)
           check(await page.getByRole('columnheader', { name: 'What leaves your machine' }).count() === 1, `${tag}: a column head lost to assistive technology`)
-          check(way && way.y + way.height <= 900, `${tag}: the way in is below the first screen`)
+          // From the top of the page: the switch above has scrolled it.
+          const bottom = await page.locator('.hero .primary').evaluate((el) => Math.round(el.getBoundingClientRect().bottom + scrollY))
+          check(bottom > 0 && bottom <= height - bars, `${tag}: the way in ends at ${bottom}px, and the first screen at ${height - bars}px`)
+          const plate = await page.locator('.hero .plate').evaluateAll((all) => all.filter((el) => el.checkVisibility()).map((el) => Math.round(el.getBoundingClientRect().top + scrollY)))
+          check(plate.length === 1, `${tag}: ${plate.length} frontispieces`)
+          if (width === 390) check(plate[0] < height, `${tag}: the frontispiece begins at ${plate[0]}px, below the screen`)
+          if (script && bars) console.log(`  ${width}x${height} ${system}: the way in ends at ${bottom}px of ${height - bars}, the frontispiece begins at ${plate[0]}px`)
         } else {
           if (script) await page.waitForFunction(() => [...document.querySelectorAll('mn-code-block')].every((el) => el.shadowRoot?.querySelector('pre')))
           const blocks = await page.evaluate(measure)
@@ -212,12 +223,13 @@ try {
     check(print.plates.length === plates && print.plates.every((plate) => plate.drawn && plate.exact && plate.filter === 'none'), `${tag} print: plates ${JSON.stringify(print.plates)}`)
     check(print.schemes === 'light,light', `${tag} print: the canvas is ${print.schemes}`)
     check(!print.pale.length && !print.dark.length, `${tag} print: pale text ${print.pale}, dark ground ${print.dark}`)
+    check(print.caution.length === 1 && print.caution[0] >= 2, `${tag} print: caution rule ${print.caution}`)
     await page.emulateMedia({ media: null, colorScheme })
     if (out) await page.pdf({ path: join(out, `${name}-${colorScheme}.pdf`), format: 'A4', margin: { top: '16mm', bottom: '16mm', left: '16mm', right: '16mm' } })
     await page.emulateMedia({ media: 'screen', colorScheme, forcedColors: 'active' })
     const forced = await page.evaluate(paper)
     check(forced.plates.length === plates && forced.plates.every((plate) => plate.drawn && plate.filter === 'none' && plate.ground === 'rgb(247, 246, 241)'), `${tag} forced colours: plates ${JSON.stringify(forced.plates)}`)
-    check(forced.caution.length === 1 && forced.caution[0] >= 2, `${tag} forced colours: caution rule ${forced.caution}`)
+    check(forced.caution.length === 1 && forced.caution[0] >= 4, `${tag} forced colours: caution rule ${forced.caution}`)
     const lost = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).join()
       return [...document.querySelectorAll('main *')].filter((el) => !el.closest('svg') && el.checkVisibility() && [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))

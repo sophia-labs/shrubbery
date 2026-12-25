@@ -379,7 +379,14 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   .bar nav a { font-size: clamp(12px, 3.5vw, 14px); }
   .kicker { margin-bottom: 12px; }
   .lede, .matter > p, .steps p, .brochure > p { font-size: 17px; }
-  .buttons { gap: 9px; margin-block: 22px 14px; }
+  /* The way in is on the first screen: the buttons come before the paragraph.
+     The source order (paragraph, buttons, note) reads as well, and the links
+     are reached in the same order in both. */
+  .invitation { display: flex; flex-direction: column; }
+  .invitation > * { order: 2; }
+  .invitation > .kicker, .hero h1 { order: 0; }
+  .buttons { order: 1; gap: 9px; margin-block: 18px 0; }
+  .invitation .small { margin-top: 16px; }
   .contents ol { columns: 1; }
   .contents a { padding-block: 6px; }
   .facing { display: flex; flex-direction: column; gap: 26px; }

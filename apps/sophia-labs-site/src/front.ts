@@ -67,7 +67,7 @@ export function frontHtml(config: SiteConfig): string {
             ${turn(links.reader, 'Try it in this tab', 'primary')}
             ${links.desktop ? `<a href="${e(links.desktop)}" class="secondary">Download the desktop app</a>` : ''}
           </div>
-          <p class="small">${e(HERO.small)} <a href="#offline">Work offline</a></p>
+          <p class="small">${e(HERO.small)} <a href="#offline" aria-label="Work offline: download the reader">Work offline</a></p>
         </div>
         ${plate('keeper')}
       </section>
@@ -105,7 +105,7 @@ export function frontHtml(config: SiteConfig): string {
             </tbody>
           </table>
           <p>The example puts the three records side by side. You can keep both dates, write down which one you would cite and why, and save the note with the citations.</p>
-          <p>The editors of the <cite>Correspondence</cite> explain the October date. Lyell and Hooker took it from Darwin’s note on the back of his draft; Darwin then wrote to Gray to find the right one; the printed text was not corrected (${out(letters[4].url, 'letter 2299', 'Letter 2299, note 6, Darwin Correspondence Project')}, note 6).</p>
+          <p>The editors of the <cite>Correspondence</cite> explain the October date. Lyell and Hooker took it from Darwin’s note on the back of his draft of the abstract; Darwin then wrote to Gray to find the right one; the printed text was not corrected (${out(letters[4].url, 'letter 2299', 'Letter 2299, note 6, Darwin Correspondence Project')}, note 6).</p>
           ${turn(links.darwin, 'Open the three records')}
           <p>A second version separates what a passage reports from what a catalogue asserts. Two of its graphs describe the printed pages; the third is a catalogue entry we wrote for the exercise, and only that one asserts a date.</p>
           ${turn(links.claims, 'Open the catalogue exercise')}
@@ -155,13 +155,13 @@ export function frontHtml(config: SiteConfig): string {
             <thead role="rowgroup"><tr role="row"><td role="cell"></td><th scope="col" role="columnheader">Where your files are</th><th scope="col" role="columnheader">What leaves your machine</th></tr></thead>
             <tbody role="rowgroup">
               <tr role="row"><th scope="row" role="rowheader">The reader, here or offline</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In the memory of the tab. Nothing is stored unless you save a file, and there is no account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Nothing you open or type. Here, the page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
-              <tr role="row"><th scope="row" role="rowheader">The desktop app</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In a folder called <code>sophia</code> in your home folder, unless Sophia already keeps one elsewhere on this computer. There is no account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> These, when you use them, and nothing else that we know of. Chat, and Sophia Compute once you enable it, send your messages, and what the model reads to answer, to the model provider (OpenRouter). The image-editing tool sends it the image and your instruction. Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
+              <tr role="row"><th scope="row" role="rowheader">The desktop app</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> In a folder called <code>sophia</code> in your home folder, unless Sophia already keeps one elsewhere on this computer. There is no account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> These, when you use them, and nothing else that we know of. Chat, and the agents in a Sophia Compute workflow, send your messages or the workflow’s instructions, and what the model reads, to the model provider (OpenRouter). The image tools send it the image, if there is one, and the instruction. Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
               <tr role="row"><th scope="row" role="rowheader">Garden</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> On hosted servers, under your account.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> Everything you put in it.</td></tr>
               <tr role="row"><th scope="row" role="rowheader">This site</th><td role="cell"><span class="cell-label" aria-hidden="true">Where your files are</span> It has no forms and no accounts.</td><td role="cell"><span class="cell-label" aria-hidden="true">What leaves your machine</span> The request for the page. There is no analytics script.</td></tr>
             </tbody>
           </table>
           <h3>Language models</h3>
-          <p>The reader uses none. Its comparisons, paths and queries are ordinary programs, and they do not guess. In the desktop app three things call a model on the provider’s servers: chat, the agents of Sophia Compute, and the image-editing tool. Each needs a model key of your own. Chat starts with the app; Sophia Compute does not start with it until you enable it. Semantic search uses a small model that runs on your own machine.</p>
+          <p>The reader uses none. Its comparisons, paths and queries are ordinary programs, and they do not guess. In the desktop app these call a model on the provider’s servers: chat, the agents of Sophia Compute, and the tools that make or edit an image. Each needs a model key of your own. Chat starts with the app. Sophia Compute starts when a workflow is run, or with the app once you enable it. Semantic search uses a small model that runs on your own machine.</p>
           <h3>Formats</h3>
           <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N&#8209;Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N&#8209;Quads, queries as SPARQL text, and their answers as SPARQL Results JSON.</p>
           <h3>If the project ends</h3>

@@ -13,18 +13,18 @@ export const ENGINE_VERSION = '0.1.4'
 export const CITATION = `Sophia Labs. Sophia (desktop app, version ${DESKTOP_VERSION}). December 2026. https://sophia-labs.com/`
 
 export const HERO = {
-  kicker: 'A workspace for historians and editors',
+  kicker: 'A reader for historians and editors',
   headline: 'Footnotes',
   continuation: 'you can query.',
   lede: 'Sophia’s reader keeps a passage together with its citation, as data: the edition, and the page or line where the source gives one. It compares two passages word by word, and follows a correspondent through a set of letters. A colleague who loads the same files can check a finding against them. The reader runs in your browser and uploads nothing.',
-  small: `The desktop app is a separate program: a local editor, graph and chat. Version ${DESKTOP_VERSION}, for macOS, Windows and Linux, is a preview, not yet signed, and does not include the reader. Its files are kept in a folder on your computer. Chat, once you give it a model key, sends what you ask, and what the model reads to answer, to the model provider.`,
+  small: `The desktop app is a separate program: a local editor, graph and chat. Version ${DESKTOP_VERSION}, for macOS, Windows and Linux, is a preview, not yet signed, and does not include the reader.`,
 } as const
 
 export const PAGES = {
   front: {
     path: '/',
     title: 'Sophia Labs: footnotes you can query',
-    description: 'For historians and editors. Compare two passages, follow a correspondence, and pass on a finding with its sources. Runs in the browser, or offline from one file.',
+    description: 'A reader for historians and editors. Compare two passages, follow a correspondence, and pass on a finding with its sources. Runs in the browser, or offline from one file.',
   },
   tools: {
     path: '/tools/',
@@ -147,7 +147,7 @@ export const BROCHURES: readonly Brochure[] = [
     what: 'The engine keeps documents, files and RDF statements in a folder on your machine and answers SPARQL over them.',
     use: '`sophia up` starts it. It is kept in `~/.local/share/sophia-cli/engines`, on a Mac in `~/Library/Application Support/sophia-cli/engines`, and is not on your PATH. It serves the app, a REST API and an MCP endpoint on 127.0.0.1. Its semantic index is computed on your machine, by a model it downloads when you ask for it. It looks for a newer release at most once a day, unless `GARDEN_NO_UPDATE_CHECK=1` is set.',
     command: 'sophia status',
-    commandNote: 'Names the engine in use',
+    commandNote: 'Says whether it is running',
     state: `Released: version ${ENGINE_VERSION}, for Linux and macOS (x86_64 and arm64). Its archives carry the app and its services beside the engine.`,
     link: 'engine',
     linkLabel: 'sophia-labs/gardend',
@@ -196,8 +196,8 @@ export const BROCHURES: readonly Brochure[] = [
     name: 'Sophia Compute',
     navLabel: 'Compute',
     what: 'Sophia Compute runs workflows whose steps are programs and agents, over a graph.',
-    use: 'A workflow is a script. Its agent steps read and write the graph through the engine’s tools and never hold a model key. Workflows start from the engine’s MCP tools or its local API. To turn it on, run `gardend service enable choreograph --profile` and the path of your home. `gardend` is the engine’s own program, in the folder named under Garden above.',
-    state: 'Ships with the engine from 0.1.4. It does not start with the engine until you enable it.',
+    use: 'A workflow is a script. Its agent steps read and write the graph through the engine’s tools and never hold a model key. Workflows start from the engine’s MCP tools or its local API. To have it start with the engine, run `gardend service enable choreograph --profile` and the path of your home. `gardend` is the engine’s own program, in the folder named under Garden above.',
+    state: 'Ships with the engine from 0.1.4.',
     bring: 'Your own model provider key (an OpenRouter key, the same one chat uses) and Node.js 22.19 or later.',
     link: 'compute',
     linkLabel: 'sophia-labs/choreograph',
@@ -224,7 +224,7 @@ export const BROCHURES: readonly Brochure[] = [
 /** The services group: what it is, and what BYOK means, said once. */
 export const SERVICES_INTRO = {
   title: 'Services',
-  body: 'These run beside the engine. Chat starts with it; Sophia Compute waits until you enable it. Each uses a model key you supply: bring your own key (BYOK). What a model reads is sent to the provider of that key.',
+  body: 'These run beside the engine. Chat starts with it. Sophia Compute starts when a workflow is run, or with the engine once you enable it. Each uses a model key you supply: bring your own key (BYOK). What a model reads is sent to the provider of that key.',
   badge: 'BYOK',
 } as const
 
