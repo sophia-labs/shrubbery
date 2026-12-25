@@ -770,8 +770,11 @@ export class HojaEditor extends LitElement {
     }
     hoja-editor .hoja-editor__outliner-menu button:hover,
     hoja-editor .hoja-editor__outliner-menu button:focus-visible {
-      outline: none;
       background: var(--mn-color-surface-hover, #edf6ef);
+    }
+    hoja-editor .hoja-editor__outliner-menu button:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, #3d7f5f);
+      outline-offset: -2px;
     }
 
     @media (max-width: 640px) {

@@ -374,9 +374,9 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
     :host([data-skin='emporium']) input {
       border-color: var(--mn-control-edge, var(--mn-color-text-tertiary));
     }
-    /* The browser's own grey is 4.15:1 here at night. */
-    :host([data-skin='emporium']) input::placeholder {
-      color: var(--mn-color-text-tertiary);
+    /* The browser's own grey is under 4.5:1 on several of the skins' grounds. */
+    input::placeholder {
+      color: var(--mn-color-text-tertiary, #6b7280);
       opacity: 1;
     }
     /* The browser's own clear mark is blue by day: the same cross in the ink of the words. */

@@ -1217,6 +1217,7 @@ export class ShEditorHost extends LitElement {
         --mn-color-text-primary: var(--mn-editor-word-toolbar-ink, #252932);
         --mn-color-text-secondary: #343944;
         --mn-color-text-tertiary: #515762;
+        --mn-color-text-muted: #515762;
         --mn-color-border-subtle: var(--mn-editor-word-toolbar-border, #8b9098);
         --mn-color-border-default: var(--mn-editor-word-toolbar-border, #8b9098);
         --mn-radius-control: 2px;
@@ -1272,6 +1273,7 @@ export class ShEditorHost extends LitElement {
       --mn-color-warning-surface-strong: var(--mn-editor-sheet-wash);
       --mn-color-search-match: var(--mn-editor-sheet-raised);
       --mn-color-search-current: var(--mn-editor-sheet-sunken);
+      --editor-search-ink: var(--mn-editor-sheet-ink);
       --mn-color-border-subtle: var(--mn-editor-sheet-rule);
       --mn-color-border-default: var(--mn-editor-sheet-rule);
       --mn-color-border-strong: var(--mn-editor-sheet-rule);
@@ -2711,7 +2713,7 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror .search-match {
       border-radius: var(--mn-flat-region-radius, 2px);
       background: var(--mn-color-search-match, #fff1a8);
-      color: inherit;
+      color: var(--editor-search-ink, #1f2933); /* the yellows are light at night too, so the words on them stay dark */
     }
     .editor-mount .ProseMirror .search-match-current {
       background: var(--mn-color-search-current, #ffd166);
@@ -2846,6 +2848,7 @@ export class ShEditorHost extends LitElement {
     :host([editor-skin='emporium']) .editor-mount .ProseMirror .search-match {
       background: var(--mn-color-surface-active);
       box-shadow: inset 0 -1px 0 var(--mn-color-border-accent);
+      color: inherit;
     }
     :host([editor-skin='emporium']) .editor-mount .ProseMirror .search-match-current {
       background: var(--mn-color-accent);
