@@ -79,6 +79,10 @@ def sliver(x,y,x1,y1,w):
     d=max(.001,(a*a+b*b)**.5)
     return polygon((x+b*w/d/2,y-a*w/d/2),(x1,y1),(x-b*w/d/2,y+a*w/d/2))
 
+def lamp(shape,rim=1.2,dx=1.6,dy=2):
+    """A dark thing at night: a hairline all round, fuller where the light meets it."""
+    return shape.buffer(rim/2).difference(shape.buffer(-rim/2).intersection(translate(shape,dx,dy)))
+
 class Print:
     def __init__(self,w,h,seed=2012):
         self.layers=[]

@@ -23,24 +23,36 @@ MARKS = {
 }
 PLATES = {
     'keeper': 'observatory()',
+    'keeper-night': 'observatory(night=True)',
     'yorick': 'yorick()',
     'yorick-night': 'yorick(night=True)',
     'post': 'field_post()',
+    'post-night': 'field_post(night=True)',
     'swift': 'swift_post()',
+    'swift-night': 'swift_post(night=True)',
     'shelves': 'shelves()',
+    'shelves-night': 'shelves(night=True)',
     'quill': 'facing()',
+    'quill-night': 'facing(night=True)',
     'meridian': 'meridian()',
     'lyre': 'lyre()',
+    'lyre-night': 'lyre(night=True)',
     'gate': 'gate()',
+    'gate-night': 'gate(night=True)',
     'thread': 'thread()',
+    'thread-night': 'thread(night=True)',
     'orangery': 'orangery()',
+    'orangery-night': 'orangery(night=True)',
 }
 # Each reduced cut has the same aspect ratio as its parent. Lossless: a lossy
 # file is larger for line work and brings back stray hues.
 SMALL = {
     'gate': (APP / 'src/engraving/gate.webp', 462),
+    'gate-night': (APP / 'src/engraving/gate-night.webp', 462),
     'thread': (APP / 'src/engraving/thread.webp', 320),
+    'thread-night': (APP / 'src/engraving/thread-night.webp', 320),
     'orangery': (LIB / 'orangery.webp', 410),
+    'orangery-night': (LIB / 'orangery-night.webp', 410),
 }
 SHEETS = ['inks', *MARKS, *PLATES]
 

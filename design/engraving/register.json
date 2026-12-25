@@ -83,6 +83,20 @@
       "apps/sophia-labs-site/public/plates/keeper.webp": "16968274458a6d6a61f43cff12e7154f24200b012ef8e7ee795ac67de1353fee"
     }
   },
+  "keeper-night": {
+    "sheet": [
+      1400,
+      1120
+    ],
+    "seed": 1857,
+    "impressions": 84196,
+    "ticks": 9,
+    "residual": 5.346373654901981e-15,
+    "photograph": "d112a4772fc1990873b8d063ac9230dd3259273400bd92ad57878c7c2fbed340",
+    "files": {
+      "apps/sophia-labs-site/public/plates/keeper-night.webp": "c8458650784518a28e17aeff9d7f0d9b0ba7d0940772b867df37cf9fb89b5a6f"
+    }
+  },
   "yorick": {
     "sheet": [
       560,
@@ -125,6 +139,20 @@
       "apps/sophia-labs-site/public/plates/post.webp": "d10abb5cb5d2114746f900d718b3290a5cf7ee333506c143c71f554f3e06e2b4"
     }
   },
+  "post-night": {
+    "sheet": [
+      720,
+      572
+    ],
+    "seed": 1857,
+    "impressions": 37810,
+    "ticks": 4,
+    "residual": 1.5121191541698797e-15,
+    "photograph": "b5eb617844415af3382f72bde43e11ed76810400debf3b7a0dfb6b4d9281e665",
+    "files": {
+      "apps/sophia-labs-site/public/plates/post-night.webp": "90c91689f0918a8ef799fceb41d3bfd999d0aa61f86d259241a9997cacc8821c"
+    }
+  },
   "swift": {
     "sheet": [
       788,
@@ -137,6 +165,20 @@
     "photograph": "2d9d88450f0881ca7485ecee3465dada056001a3530c55f913dc2c462c2c75d3",
     "files": {
       "apps/sophia-labs-site/public/plates/swift.webp": "a0b160e26dad287f288d18d3a8d7722e7d3fa723235b4ead5943a53882a073f6"
+    }
+  },
+  "swift-night": {
+    "sheet": [
+      788,
+      370
+    ],
+    "seed": 1857,
+    "impressions": 30840,
+    "ticks": 4,
+    "residual": 7.585859512565313e-16,
+    "photograph": "328e5a03d468cfa8ca5229de37e425bd8bca2f2ada587fc9835147fb1dc2d119",
+    "files": {
+      "apps/sophia-labs-site/public/plates/swift-night.webp": "47e5d56d130002594bef9f47d24c02510c488e64022c9f02a6e32a24241bcd28"
     }
   },
   "shelves": {
@@ -153,6 +195,20 @@
       "apps/sophia-labs-site/public/plates/shelves.webp": "67a437424535e6d1befd24a5492e4c033193ad1e931c7725adf41741459244ba"
     }
   },
+  "shelves-night": {
+    "sheet": [
+      480,
+      288
+    ],
+    "seed": 1857,
+    "impressions": 10975,
+    "ticks": 2,
+    "residual": 1.9755428665495642e-15,
+    "photograph": "6c399ca5e4378c1a94e5524460f3d93b63af13db6a6944de4cfcd4197ea33fec",
+    "files": {
+      "apps/sophia-labs-site/public/plates/shelves-night.webp": "3f2e265e0b71ee280b4f8b30d29e9413cf8c840c45918d25a826a69364d359b3"
+    }
+  },
   "quill": {
     "sheet": [
       480,
@@ -165,6 +221,20 @@
     "photograph": "7849cd218a4846a00eab6188e2a02e8f55565f7cef6866e157cfcaf70d75a82a",
     "files": {
       "apps/sophia-labs-site/public/plates/quill.webp": "67cf4847bec6a80127a0c21bc76b36d4438208ac6a43ee0fedd635dd4ea4bbb6"
+    }
+  },
+  "quill-night": {
+    "sheet": [
+      480,
+      288
+    ],
+    "seed": 1857,
+    "impressions": 14483,
+    "ticks": 2,
+    "residual": 1.0327817613465917e-15,
+    "photograph": "ee7f403004d3dc05d604693680153cadddc11daceefd1354bd6b613495b6a1d2",
+    "files": {
+      "apps/sophia-labs-site/public/plates/quill-night.webp": "91f5e451d6448b8147063393fc454096e74e0e591f4f546ae01c75e1ece4a93c"
     }
   },
   "meridian": {
@@ -195,6 +265,20 @@
       "apps/sophia-labs-site/public/plates/lyre.webp": "0e692591e7a5e1b060d095b1ebfdf142d7451489e0c927f778ccd2caba8c0cc7"
     }
   },
+  "lyre-night": {
+    "sheet": [
+      540,
+      430
+    ],
+    "seed": 1857,
+    "impressions": 22381,
+    "ticks": 3,
+    "residual": 2.5879166464114353e-15,
+    "photograph": "bc6ab1887921d3de464ff633fdcfd4b07033405c852e7ce40b1142ea7516054a",
+    "files": {
+      "apps/sophia-labs-site/public/plates/lyre-night.webp": "729f2fe6d8266769757439f0f300c0d64e7dcf4a4c0d63d450cf4a01c262432c"
+    }
+  },
   "gate": {
     "sheet": [
       960,
@@ -208,6 +292,21 @@
     "files": {
       "apps/sophia-labs-site/public/plates/gate.webp": "ebfb0a882edb331aac4a3670ce489e24577916aea5baa51d47a35d95d5a97715",
       "apps/organism/src/engraving/gate.webp": "0168df7957b9a34b50d7859edcb5aa9e09e53e1bf7180b570b4e45acdf6eb709"
+    }
+  },
+  "gate-night": {
+    "sheet": [
+      960,
+      592
+    ],
+    "seed": 1857,
+    "impressions": 56616,
+    "ticks": 6,
+    "residual": 2.9252760214149017e-15,
+    "photograph": "19467ca715252412192f20c2423e55be26ae7df4425ab35f2ae60adc62b858de",
+    "files": {
+      "apps/sophia-labs-site/public/plates/gate-night.webp": "32af31a3b5c31d3c1ef8f57e4b80b3173487ea0425cce5f202854d4c73910ed3",
+      "apps/organism/src/engraving/gate-night.webp": "94450df43c5a748a83d60720de7698a3355f7331c3dbf79e31c898d89bae8ece"
     }
   },
   "thread": {
@@ -224,6 +323,20 @@
       "apps/organism/src/engraving/thread.webp": "582d448eae58a115fe514bbef50d94f67e4ac72cc53f2ae34af7865e1e16300a"
     }
   },
+  "thread-night": {
+    "sheet": [
+      840,
+      328
+    ],
+    "seed": 1857,
+    "impressions": 29024,
+    "ticks": 3,
+    "residual": 1.7350127260821561e-15,
+    "photograph": "c875edd9f53eb9ceb666a9188149d00a5a080e4c93768fd8e266f776b29dcab8",
+    "files": {
+      "apps/organism/src/engraving/thread-night.webp": "b618bb7d1c6b3ae6fd24b22dcca693f8d3f1c192d8167e48f12836dbbbeefacc"
+    }
+  },
   "orangery": {
     "sheet": [
       820,
@@ -236,6 +349,20 @@
     "photograph": "a263ebf4b4c5e1c7915e988790ffdc9851a3c76b0a14ee83d083b8b6580e4b14",
     "files": {
       "packages/components/src/orangery.webp": "173639ad9929301c41f32f471b797809e5e70a2abd170699d323290a85f2d1ec"
+    }
+  },
+  "orangery-night": {
+    "sheet": [
+      820,
+      336
+    ],
+    "seed": 1857,
+    "impressions": 32569,
+    "ticks": 4,
+    "residual": 1.8364674267282914e-15,
+    "photograph": "539861dead156febf743148152c7a78a1589d5fb7f0e38489aa534174eada56d",
+    "files": {
+      "packages/components/src/orangery-night.webp": "2f42cae6a2c00ab0da841a5e9e8db86b72762617b8fae0658e65b167a76582bd"
     }
   }
 }
