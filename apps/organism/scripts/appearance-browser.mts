@@ -181,6 +181,12 @@ try {
     check(on !== lost, `${theme}: a lost connection's dot differs from a live one's`, { on, lost })
 
     // ── Selected is more than a wash ──
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
+    await sidebar.locator('.column-row[data-node-id="box"]').click({ button: 'right' }); await page.keyboard.press('Escape')
+    const column = sidebar.locator('.column-row.selected[data-node-id="box"]')
+    await column.waitFor(); await page.mouse.move(1000, 700); await page.waitForTimeout(300)
+    check(await style(column, 'box-shadow') !== 'none', `${theme}: a selected row in the sidebar's columns has an edge`)
+    await page.getByRole('button', { name: 'Return to normal width' }).click()
     await sidebar.locator('[data-action-id="open-files"]').click()
     const face = page.locator('.mn-files-pane .seg button[aria-checked="true"]')
     await face.waitFor(); await page.mouse.move(720, 700)

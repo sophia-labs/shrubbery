@@ -172,8 +172,34 @@ describe('DefaultOrganismSettingsService', () => {
     const none = new MemoryStorage()
     none.setItem(key, JSON.stringify({ theme: 'dark' }))
     expect(readAppearancePreferences(none)).toEqual({ skin: 'emporium', theme: 'dark' })
-    expect(JSON.parse(none.getItem(key) ?? '{}')).toMatchObject({ skinDefault: 2, theme: 'dark' })
-    expect(JSON.parse(none.getItem(key) ?? '{}')).not.toHaveProperty('skin')
+    expect(JSON.parse(none.getItem(key) ?? '{}')).toEqual({ theme: 'dark' })
+  })
+
+  it('marks a record only beside a skin, so an older build cannot pin its own default', async () => {
+    const key = 'shrubbery.organism.settings.v1'
+    // What the build before the change does with any theme change: its defaults, skin included, under the record.
+    const olderBuildSetsTheme = (storage: MemoryStorage, theme: string): void => {
+      storage.setItem(key, JSON.stringify({ skin: 'garden', ...JSON.parse(storage.getItem(key) ?? '{}'), theme }))
+    }
+    const stored = (storage: MemoryStorage) => JSON.parse(storage.getItem(key) ?? '{}')
+
+    const byChrome = new MemoryStorage()
+    persistAppearancePreferences(byChrome, { theme: 'dark' })
+    const bySettings = new MemoryStorage()
+    await createDefaultSettingsService({ runtimeMode: 'local', storage: bySettings })
+      .select({ sectionId: 'appearance', settingId: 'theme', value: 'dark' })
+    const markedAlone = new MemoryStorage()
+    markedAlone.setItem(key, JSON.stringify({ skinDefault: 2, theme: 'dark' }))
+    expect(readAppearancePreferences(markedAlone)).toEqual({ skin: 'emporium', theme: 'dark' })
+
+    for (const storage of [byChrome, bySettings, markedAlone]) {
+      expect(stored(storage)).not.toHaveProperty('skinDefault')
+      olderBuildSetsTheme(storage, 'light')
+      expect(stored(storage)).toMatchObject({ skin: 'garden', theme: 'light' })
+      // The reader never chose Garden, and sees Sophia.
+      expect(readAppearancePreferences(storage)).toEqual({ skin: 'emporium', theme: 'light' })
+      expect(stored(storage)).toMatchObject({ skin: 'emporium', skinDefault: 2 })
+    }
   })
 
   it('persists the editor font, line width and text size, and rejects values outside the catalog', async () => {
