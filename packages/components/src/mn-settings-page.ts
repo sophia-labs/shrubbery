@@ -861,6 +861,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     .progress-bar {
+      display: block;  /* a span: inline, it takes no width and the bar never fills */
       height: 100%;
       border-radius: inherit;
       background: var(--mn-color-accent, #2563eb);
@@ -1479,13 +1480,14 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       to { transform: rotate(360deg); }
     }
 
+    /* An outline and not a shadow: a skin that gives a control its own shadow would take the ring away. */
     button:focus-visible,
     select:focus-visible,
     summary:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
-      outline: none;
-      box-shadow: var(--mn-focus-ring, 0 0 0 2px currentColor);
+      outline: 2px solid var(--mn-focus-ring-color, currentColor);
+      outline-offset: 2px;
     }
 
     /* 98 treats Settings as a real control-panel window: the chrome and
@@ -1920,16 +1922,6 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       --sophia-hair: 1px solid var(--mn-color-border-subtle);
     }
 
-    /* Focus is an outline with a gap, so it shows on solid ink, and the mark of
-       the open section keeps its place under it. */
-    :host([data-skin='emporium']) :is(button, select, summary, input, textarea):focus-visible {
-      outline: 2px solid var(--mn-focus-ring-color);
-      outline-offset: 2px;
-    }
-    :host([data-skin='emporium']) :is(button, select, summary, input, textarea):not([data-active='true']):focus-visible {
-      box-shadow: none;
-    }
-
     :host([data-skin='emporium']) .nav-item[data-active='true'] {
       border-radius: 0 var(--mn-flat-control-radius) var(--mn-flat-control-radius) 0;
     }
@@ -2224,9 +2216,6 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .progress {
       height: 3px;
       background: var(--mn-color-border-default);
-    }
-    :host([data-skin='emporium']) .progress-bar {
-      display: block;  /* a span: inline, it takes no width and the bar never fills */
     }
 
     /* History: the rules part the points; the rail beside them said it again. */
