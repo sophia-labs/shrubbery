@@ -237,7 +237,8 @@ async function folio(page, file) {
       for (const print of prints) assert.equal(print.embedded, file, 'Only the standalone reader embeds the print')
     }
     if (!file) {
-      const prints = fetched.filter(name => name.endsWith('.webp'))
+      // WebKit asks for the same file again when the page is resized.
+      const prints = [...new Set(fetched.filter(name => name.endsWith('.webp')))]
       assert.equal(prints.length, 1, theme + ' fetches one print: ' + prints)
       assert.equal(prints[0].includes('thread-night'), theme === 'dark', theme + ' fetches ' + prints)
     }
