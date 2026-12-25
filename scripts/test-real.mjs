@@ -46,6 +46,7 @@ const engines = (() => {
 const SUITES = [
   { name: 'editor-arrow-across-blocks', filter: '@shrubbery/organism', script: 'test:editor-arrow-across-blocks', engines: ['chromium', 'webkit'] },
   { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
+  { name: 'night-plates', filter: '@shrubbery/organism', script: 'test:night-plates', engines: ['chromium', 'webkit'] },
   { name: 'editor-find', filter: '@shrubbery/organism', script: 'test:editor-find', engines: ['chromium', 'webkit'] },
   { name: 'whiteboard-drop-persist', filter: '@shrubbery/organism', script: 'test:whiteboard-drop-persist', engines: ['chromium', 'webkit'] },
   { name: 'value-gutter-zone', filter: '@shrubbery/organism', script: 'test:value-gutter-zone', engines: ['chromium', 'webkit'] },

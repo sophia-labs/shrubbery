@@ -44,7 +44,8 @@
           --mn-color-danger-surface: #593b33;
           --mn-color-danger-text: #eccdbb;
         }
-        /* The plate is ink on nothing. At night its ink turns pale and its red stays red. */
+        /* The plate is ink on nothing. At night its ink turns pale and its red stays red.
+           The <picture> below brings the night drawing on the same query: one file is fetched, never both. */
         .threshold { filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07); }
       }
       * { box-sizing: border-box }
@@ -85,6 +86,7 @@
         align-items: center;
         column-gap: clamp(36px, 5vw, 78px);
       }
+      picture { display: contents }
       .threshold {
         display: block;
         width: 100%;
@@ -149,7 +151,10 @@
       <a href="/try/">Try Explorer ↗</a>
     </header>
     <div class="entry">
-      <img class="threshold" src="/src/engraving/gate.webp" width="462" height="285" loading="lazy" decoding="async" fetchpriority="low" alt="">
+      <picture>
+        <source srcset="/src/engraving/gate-night.webp" media="(prefers-color-scheme: dark)">
+        <img class="threshold" src="/src/engraving/gate.webp" width="462" height="285" loading="lazy" decoding="async" fetchpriority="low" alt="">
+      </picture>
       <div id="host">
         <div class="organism-route-auth" data-organism-route="auth">
           <p class="loading" role="status">Opening sign-in…</p>
