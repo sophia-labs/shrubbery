@@ -23,7 +23,7 @@ describe('site.css', () => {
   it('takes every custom property from the design system or from its own five for the night', () => {
     const own = [...css.matchAll(/(--site-[a-z-]+)\s*:/g)].map((m) => m[1])
     expect(new Set(own).size).toBe(5)
-    for (const m of css.matchAll(/var\((--[a-z0-9-]+)/g)) expect(m[1].startsWith('--mn-') || own.includes(m[1]), m[1]).toBe(true)
+    for (const m of css.matchAll(/var\((--[a-z0-9-]+)/g)) expect(m[1].startsWith('--mn-') || own.includes(m[1]) || m[1] === '--site-night', m[1]).toBe(true)
   })
 
   it('gives every weight, tracking and display leading its share of the night', () => {

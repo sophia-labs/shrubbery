@@ -14,7 +14,9 @@ install: pnpm 9.0 otherwise fetches that package even for this filter.)
 The build writes `apps/sophia-labs-site/dist/`. Run it from a full Shrubbery checkout.
 It reads the public example data, engraving and path search from `apps/organism/src/explorer/`
 at build time. It requires the packages above, with no extra app install or live garden.
-The build checks the pinned `install.sh` and prints the install command and SHA-256.
+It writes two pages: `/`, the front matter (`src/front.ts`), and `/tools/`, for
+people who install the software (`src/tools.ts`). The build checks the pinned
+`install.sh` and prints the install command and SHA-256; both are on `/tools/`.
 The same build emits the guest reader at `/try/` and the downloadable
 `Sophia-reader.zip`. Node 22, pnpm and the filtered install above suffice.
 The reader runs in its own Web Worker. It has no gateway credentials, backend
@@ -50,7 +52,9 @@ pnpm --filter @shrubbery/sophia-labs-site check:links   # every link resolves or
 pnpm --filter @shrubbery/sophia-labs-site check:reader
 pnpm --filter @shrubbery/sophia-labs-site check:reader --webkit
 pnpm --filter @shrubbery/sophia-labs-site check:browser # Chromium (Playwright), 320 to 1440 px, light, dark, no script
-                                                        # no command clipped, nothing scrolls sideways, a clean console
+                                                        # both pages, under the rules of dist/_headers: the CSP holds,
+                                                        # no command clipped, nothing scrolls sideways, a clean console,
+                                                        # no night plate by day, and the reader answers the printed query
 ```
 
 ## What the host serves
@@ -59,7 +63,9 @@ Everything in `dist/`, as static files:
 
 | Path | What |
 |---|---|
-| `/` (`index.html`) | the page; it reads without JavaScript |
+| `/` (`index.html`) | the front page; it reads without JavaScript |
+| `/tools/` (`tools/index.html`) | the desktop app, the command line, a local project, the components; it reads without JavaScript too |
+| `/plates/*` | the engraved plates, day and night, and the link preview (`keeper.png`) |
 | `/install.sh` | the install script, byte for byte; serve it as `text/plain; charset=utf-8` |
 | `/theme.js` | follows the reader's light or dark setting before first paint |
 | `/assets/*` | script, stylesheet and fonts; names carry a content hash, so they can be cached for a year |
@@ -106,12 +112,37 @@ none).
 | `installScriptUrl` | `SITE_INSTALL_URL` | `https://sophia-labs.com/install.sh` | the command on the page is `curl -fsSL <this> \| sh` |
 | `origin` | `SITE_ORIGIN` | `https://sophia-labs.com` | the canonical and Open Graph URL |
 | `releaseVersion` | `SITE_RELEASE_VERSION` | none | names `sophia <version>` beside the command, and switches the CLI's state line to "Released" |
-| `licenseLine` | `SITE_LICENSE_LINE` | none | a license line in the footer; none is printed by default |
-| `contactEmail` | `SITE_CONTACT_EMAIL` | none | a contact address in the footer |
+| `licenseLine` | `SITE_LICENSE_LINE` | none | a license line in the footer; the license itself is named in the colophon |
+| `contactEmail` | `SITE_CONTACT_EMAIL` | none | a contact address in the colophon |
+| `links.license` | | Shrubbery's `LICENSE` | the license named in the colophon |
 | `links.<id>` | | the public repositories | each brochure's link |
 | `states.<id>` | | none | a brochure's state line; none shows the default in `src/content.ts`, true today: the CLI unreleased, Grapevine not yet in the engine bundle |
 
-The words themselves (hero, steps, brochures) are in `src/content.ts`.
+The words are in `src/content.ts` (hero, steps, components), `src/front.ts`
+and `src/tools.ts`.
+
+When the words change, set `REVISED` in `src/content.ts`: the colophon prints it.
+When a release changes, change `DESKTOP_VERSION` or `ENGINE_VERSION` there and
+read §6 and the two cautions again: they name the engine version with the fault.
+
+## Old addresses
+
+Everything that was on the front page and is now on `/tools/` keeps its anchor
+on `/`: `#install`, `#next`, `#components`, `#services` and each component lands
+in the index at the foot of the front page, on a link to the same anchor of
+`/tools/`. No redirect is needed (a server never sees an anchor) and no script runs.
+
+## Day and night
+
+`/theme.js` sets `data-theme` from the system before first paint; without
+script the page is light. `NIGHT_PLATES` in `src/plates.ts` is the one list of
+plates that have a night drawing. By day no night file is fetched. At night the
+page fetches the day frontispiece (49 kB) as well as its night drawing.
+`src/night.css` holds the night's ground and inks until `@shrubbery/tokens`
+carries them; its header says when to delete it.
+
+After a change to the hero, render the link preview again from the build with
+`design/engraving/share.py` and copy it to `public/plates/keeper.png`.
 
 ## The install script
 
@@ -144,7 +175,7 @@ that checkout's.
    behavior and the desktop bundle independently. Keep the data safety notice
    until the published engine includes the linked fix.
 4. When the installer changes, re-sync, rebuild and compare the served script
-   to the hash displayed on the page.
+   to the hash displayed on `/tools/`.
 5. Keep `releaseVersion` (or `SITE_RELEASE_VERSION`) aligned with the published
    CLI. Use a disposable profile when testing startup and connection commands.
    Stop the test engine and remove temporary client grants afterward.

@@ -45,8 +45,8 @@ try {
       // The plates below the fold load lazily.
       await page.evaluate(async () => {
         const images = [...document.images]
-        for (const image of images) image.loading = 'eager'
-        await Promise.all(images.map((image) => image.decode().catch(() => {})))
+        for (const image of images) if (image.offsetParent) image.loading = 'eager'
+        await Promise.all(images.filter((image) => image.offsetParent).map((image) => image.decode().catch(() => {})))
         await document.fonts.ready
       })
       const file = join(out, `${name}${suffix}-${width}${colorScheme === 'dark' ? '-dark' : ''}.png`)

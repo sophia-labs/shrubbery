@@ -6,6 +6,9 @@ export function e(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 
+/** Words with `commands` in them, escaped, the commands set as code. */
+export const prose = (words: string): string => e(words).replace(/`([^`]+)`/g, '<code>$1</code>')
+
 export const arrow = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>`
 
 export function header({ links }: SiteConfig, page: 'front' | 'tools'): string {

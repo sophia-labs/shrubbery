@@ -8,8 +8,8 @@
 /* ── Day and night ───────────────────────────────────────────────────────── */
 /* White letters swell on a dark ground. So at night every weight comes down a
    tenth, tracking opens a hair, lines get a little more room, the smallest
-   labels go up a pixel, and display sizes are set with a lower optical size,
-   whose hairlines are stouter. Each rule below names its daytime value and
+   labels go up a pixel, and the headline is cut for 48 px instead of its own 80,
+   so its hairlines are stouter (the smaller heads are below 48 already). Each rule below names its daytime value and
    takes its share of these five; tests/style.test.ts refuses one that does not. */
 :root {
   --site-ink: 1;
@@ -23,7 +23,7 @@
   --site-air: .006em;
   --site-lead: 1.03;
   --site-small: 1px;
-  --site-optics: "opsz" 36;
+  --site-optics: "opsz" 48;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -73,11 +73,10 @@ section, article, h3, li, dl { scroll-margin-block-start: 24px; }
 .skip:focus { top: 8px; background: var(--mn-color-surface-base); padding: 8px 12px; }
 
 /* ── Type roles ──────────────────────────────────────────────────────────── */
-/* Display: Literata, with the night's optics. */
+/* Display: Literata. */
 h1, h2, h3, .wordmark, .slip blockquote, .reading, #path-sample strong, .foot > span:first-of-type {
   font-family: var(--mn-font-prose);
   color: var(--mn-color-text-title);
-  font-variation-settings: var(--site-optics);
 }
 h1, h2 {
   margin: 0;
@@ -111,8 +110,7 @@ h3 {
 }
 .kicker, .edition, .headnote { font-size: calc(11px + var(--site-small)); letter-spacing: calc(.13em + var(--site-air)); text-transform: uppercase; }
 /* Notes: citations and asides. */
-.small, .matter > .cite, .cite, .brochure > .cite {
-  margin: 0;
+.small, .cite, .matter > .cite {
   font-family: var(--mn-font-chrome);
   font-size: calc(13px + var(--site-small));
   line-height: calc(1.6 * var(--site-lead));
@@ -162,13 +160,13 @@ main { flex: 1 0 auto; }
 .plate { display: block; max-width: 100%; height: auto; user-select: none; }
 /* A plate is ink on nothing: the page is its paper. At night the ink turns
    pale and the red stays red. A plate with a night drawing (src/plates.ts) is
-   printed twice and the page's theme shows one; the drawing is in the same
-   dark ink, so the filter reverses both. The steps are in an order that never
+   followed by a box that holds it, and the page's theme shows one; the drawing
+   is in the same dark ink, so the filter reverses both. The steps are in an order that never
    drives the red past full brightness: Safari draws its soft edges scarlet if
    one does. */
 [data-theme="dark"] .plate { filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07); }
 [data-theme="dark"] .by-day, .by-night { display: none; }
-[data-theme="dark"] .by-night { display: block; }
+[data-theme="dark"] .by-night { display: block; background: var(--site-night) center / 100% 100% no-repeat; }
 
 /* ── The hero ────────────────────────────────────────────────────────────── */
 .hero {
@@ -182,7 +180,8 @@ main { flex: 1 0 auto; }
 .kicker { margin: 0 0 20px; }
 .hero h1 { font-size: clamp(40px, 5.5vw, 80px); line-height: calc(1.08 * var(--site-lead)); letter-spacing: calc(-.05em + var(--site-air)); }
 .hero h1 em { display: block; font-weight: calc(410 * var(--site-ink)); }
-.lede { max-width: 33em; margin: 24px 0 0; font-size: clamp(17px, 1.36vw, 19px); }
+.lede { max-width: min(33em, 94%); margin: 24px 0 0; font-size: clamp(17px, 1.36vw, 19px); }
+p.edition, .invitation .small, .slip .cite { margin-block: 0; }
 .invitation .small { max-width: 62ch; text-wrap: pretty; }
 .small a { white-space: nowrap; }
 /* The sheet has bare margins of its own. The plate is moved by them so that
@@ -191,7 +190,7 @@ main { flex: 1 0 auto; }
 
 /* The contents, as in the front matter of an edition. */
 .contents { border-block: 1px solid var(--mn-color-border-strong); padding-block: 22px; }
-.contents ol { list-style: none; margin: 0; padding: 0; columns: 3; column-gap: clamp(24px, 4vw, 60px); }
+.contents ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: clamp(24px, 4vw, 60px); }
 .contents li { break-inside: avoid; }
 .contents a { display: flex; gap: 12px; align-items: baseline; padding-block: 5px; font-family: var(--mn-font-prose); font-size: 16px; line-height: 1.4; text-decoration: none; }
 .contents a:hover span:last-child { text-decoration: underline; }
@@ -207,10 +206,9 @@ main { flex: 1 0 auto; }
 .part + .part { border-top: 1px solid var(--mn-color-border-strong); }
 .head, .matter, .aside { min-width: 0; }
 .head .number { margin-bottom: 8px; font-size: calc(13px + var(--site-small)); }
+.matter > * { margin-block: 0; }
 .matter > * + * { margin-top: 18px; }
-.matter > p, .matter > dl, .matter > ul { margin-bottom: 0; }
 .matter > p { max-width: 62ch; }
-.matter > :first-child { margin-top: 0; }
 .head + .matter > p:first-child { margin-top: 3px; }
 .matter > h3 { margin-top: 40px; }
 .matter > h3 + * { margin-top: 10px; }
@@ -230,6 +228,7 @@ main { flex: 1 0 auto; }
 .slip { grid-row: 1; min-width: 0; }
 .slip + .slip { grid-column: 3; }
 .edition, .headnote { justify-content: space-between; gap: 10px; margin: 0; }
+.headnote span:last-child, .address { white-space: nowrap; }
 .edition { padding-bottom: 10px; border-bottom: 1px solid var(--mn-color-border-strong); }
 .slip blockquote { margin: 18px 0 20px; font-size: clamp(22px, 2.78vw, 40px); font-weight: calc(430 * var(--site-ink)); line-height: calc(1.3 * var(--site-lead)); letter-spacing: calc(-.034em + var(--site-air)); }
 .slip mark { background: transparent; color: inherit; font-style: italic; }
@@ -289,9 +288,8 @@ main { flex: 1 0 auto; }
 
 /* ── The colophon and the index ──────────────────────────────────────────── */
 .imprint { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px 24px; margin: 0; }
-.imprint dt { padding-top: .42em; }
+.imprint dt { margin: 0; padding-top: .25em; }
 .imprint dd { margin: 0; max-width: 62ch; overflow-wrap: anywhere; }
-.matter > .imprint { font-size: 17px; }
 .works { list-style: none; margin: 0; padding: 0; }
 .works li { padding-left: 1.4em; text-indent: -1.4em; }
 .works li + li { margin-top: 8px; }
@@ -305,18 +303,16 @@ main { flex: 1 0 auto; }
 .title { padding-block: clamp(44px, 5vw, 76px) clamp(38px, 4vw, 60px); border-bottom: 1px solid var(--mn-color-border-strong); }
 .title h1 { font-size: clamp(40px, 4.6vw, 64px); }
 .title .lede { max-width: 38em; }
-.facts { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px 20px; margin: 0; }
+.facts { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px 20px; }
 .facts dt { padding-top: .12em; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .matter > .facts, .brochure > .facts { font-family: var(--mn-font-chrome); font-size: 15px; line-height: calc(1.55 * var(--site-lead)); }
 .steps { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 34px; }
-.steps li > * + * { margin-top: 12px; }
-.steps p { margin-bottom: 0; }
+.steps li > *, .brochure > * { margin-block: 0; }
+.steps li > * + *, .brochure > * + * { margin-top: 14px; }
 .brochures { display: grid; gap: 40px; }
 .brochure { min-width: 0; }
 .brochure + .brochure { padding-top: 34px; border-top: 1px solid var(--mn-color-border-default); }
-.brochure > * + * { margin-top: 12px; }
-.brochure > p { margin-bottom: 0; }
 .badge { margin-left: 8px; }
 .hash { overflow-wrap: anywhere; letter-spacing: 0; }
 .verify { font-size: 15px; }
@@ -332,15 +328,19 @@ mn-code-block { display: block; letter-spacing: 0; }
   --mn-color-border-subtle: transparent;
   --mn-radius-surface: var(--mn-radius-control);
 }
+mn-code-block:not(:defined) > .cite { display: block; margin-bottom: 6px; }
 mn-code-block:not(:defined) > .fallback { margin: 0; padding: 12px; border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-control); font-size: 14px; }
 mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Only where the headline is larger than 48 px: below, this would thin it. */
+@media (min-width: 480px) { .hero h1 { font-variation-settings: var(--site-optics); } }
+@media (min-width: 1081px) { .title h1 { font-variation-settings: var(--site-optics); } }
 
 /* ── Narrower ────────────────────────────────────────────────────────────── */
 @media (max-width: 1080px) {
   .keeper { width: 107%; }
   .bar { gap: 22px; min-height: 84px; }
   .primary, .secondary { padding-inline: 16px; gap: 9px; font-size: 14px; }
-  .contents ol { columns: 2; }
   .part { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); }
 }
 @media (max-width: 900px) {
@@ -374,7 +374,7 @@ mn-code-block:not(:defined) > .fallback code { white-space: pre-wrap; overflow-w
   .garden { min-height: 38px; }
   .bar nav a { font-size: clamp(12px, 3.5vw, 14px); }
   .kicker { margin-bottom: 12px; }
-  .lede, .matter > p, .steps p, .brochure > p, .matter > .imprint { font-size: 17px; }
+  .lede, .matter > p, .steps p, .brochure > p { font-size: 17px; }
   .buttons { gap: 9px; margin-block: 22px 14px; }
   .contents ol { columns: 1; }
   .contents a { padding-block: 6px; }

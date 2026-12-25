@@ -131,10 +131,10 @@ try {
         }).catch(() => {})
         await page.waitForLoadState('networkidle')
         const night = fetched.filter((file) => file.endsWith('-night.webp'))
-        const shown = await page.locator('.plate').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').map((el) => [el.classList.contains('by-night'), el.classList.contains('by-day'), el.naturalWidth > 0]))
+        const shown = await page.locator('.plate').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').map((el) => [el.classList.contains('by-night'), el.classList.contains('by-day'), el.localName !== 'img' || el.naturalWidth > 0]))
         check(shown.every(([, , loaded]) => loaded), `${tag}: a plate did not load`)
         if (scheme === 'light') check(night.length === 0 && shown.every(([isNight]) => !isNight), `${tag}: night plates by day: ${night}`)
-        else check(shown.every(([, isDay]) => !isDay), `${tag}: a day plate at night`)
+        else check(shown.every(([, isDay]) => !isDay) && night.length === shown.filter(([isNight]) => isNight).length, `${tag}: at night ${shown.length} plates, night files ${night}`)
         if (name === 'front') {
           await letters(page, tag)
           check(await page.locator('.slip').count() === 2, tag + ' early printings')

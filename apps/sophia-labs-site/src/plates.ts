@@ -1,5 +1,5 @@
 /**
- * plates.ts — the engraved plates the pages print, and which of them have a
+ * plates.ts — the engraved plates the site publishes, and which of them have a
  * drawing of their own for the night.
  *
  * To add a night drawing: put `<plate>-night.webp` (same sheet) beside the day
@@ -9,27 +9,30 @@
  */
 const sheets = {
   keeper: [1400, 1120], yorick: [560, 560], swift: [788, 370], shelves: [480, 288],
+  post: [720, 572], quill: [480, 288], meridian: [480, 288], lyre: [540, 430], gate: [960, 592],
 } as const
 
 export type Plate = keyof typeof sheets
 
 /** The one list: plates with a night file. */
-export const NIGHT_PLATES: readonly Plate[] = ['yorick']
+export const NIGHT_PLATES: readonly Plate[] = ['keeper', 'yorick', 'swift', 'shelves', 'post', 'quill', 'lyre', 'gate']
 
 export const PLATES = Object.keys(sheets) as Plate[]
 
 /**
- * The cuts are ornamental, so `alt` is empty. With a night drawing the plate is
- * printed twice and the page's theme shows one (theme.js sets it, not the
- * system, so with script off the page is light and shows the day). The night
- * image is lazy and not displayed by day, so a reader by day never fetches it.
+ * The cuts are ornamental, so `alt` is empty. A plate with a night drawing is
+ * followed by a box of the same shape that names the night file in a custom
+ * property. site.css shows one of the two by the page's theme, and only the
+ * dark theme uses the property, so by day the night file is never fetched.
+ * (A hidden lazy <img> would do, but with script off browsers load it.)
+ * theme.js sets the theme, not the system: with script off the page is light
+ * and shows the day. The frontispiece is asked for at once by day; at night
+ * that costs its day file, 49 kB, as well.
  */
 export function plate(name: Plate, night: readonly Plate[] = NIGHT_PLATES): string {
   const [width, height] = sheets[name]
-  const lazy = 'loading="lazy" decoding="async"'
-  const img = (file: string, classes: string, priority: string) =>
-    `<img class="plate ${classes}" alt="" src="/plates/${file}.webp" width="${width}" height="${height}" ${priority}>`
+  const priority = name === 'keeper' ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'
   const has = night.includes(name)
-  const day = img(name, has ? `${name} by-day` : name, name === 'keeper' ? 'fetchpriority="high"' : lazy)
-  return has ? day + img(`${name}-night`, `${name} by-night`, lazy) : day
+  const day = `<img class="plate ${name}${has ? ' by-day' : ''}" alt="" src="/plates/${name}.webp" width="${width}" height="${height}" ${priority}>`
+  return has ? `${day}<span class="plate ${name} by-night" style="aspect-ratio: ${width} / ${height}; --site-night: url(/plates/${name}-night.webp)"></span>` : day
 }

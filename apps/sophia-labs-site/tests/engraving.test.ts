@@ -33,38 +33,40 @@ describe('The engraved edition', () => {
     }
   })
 
-  it('reserves the exact dimensions of each plate without script and prioritizes only the frontispiece', () => {
-    const images = body.match(/<img\b[^>]+src="\/plates\/[^"]+\.webp"[^>]*>/g) ?? []
-    expect(images).toHaveLength(PLATES.length + NIGHT_PLATES.length)
-    for (const tag of images) {
-      const name = /src="\/plates\/([^"]+)\.webp"/.exec(tag)![1]
+  it('reserves the exact dimensions of each plate it shows, gives each its night drawing, and prioritizes only the frontispiece', () => {
+    const images = [...body.matchAll(/<img\b[^>]+src="\/plates\/([^"]+)\.webp"[^>]*>(<span class="plate [^>]*><\/span>)?/g)]
+    expect(images.map(([, name]) => name)).toEqual(['keeper', 'yorick', 'swift', 'shelves'])
+    for (const [tag, name, swap] of images) {
       const [w, h] = register[name].sheet
       expect(tag, name).toContain(`width="${w}" height="${h}"`)
       expect(tag).toContain('alt=""')
       expect(tag.includes('fetchpriority="high"'), name).toBe(name === 'keeper')
       expect(tag.includes('loading="lazy"'), name).toBe(name !== 'keeper')
+      // The register is the witness, not the list in plates.ts: a printed night drawing must be offered, at the day's shape.
+      const night = register[name + '-night']
+      if (night) {
+        expect(night.sheet, name).toEqual([w, h])
+        expect(swap, name).toContain(`style="aspect-ratio: ${w} / ${h}; --site-night: url(/plates/${name}-night.webp)"`)
+      } else expect(swap, name).toBeUndefined()
     }
     expect(bodyHtml(config, checkInstallScript(), 'tools')).not.toContain('/plates/')
   })
 
-  it('has one list of night drawings, and it matches the files', () => {
+  it('has one list of night drawings, and it is the list of files', () => {
     const files = readdirSync(join(repo, site, 'plates')).filter(name => name.endsWith('-night.webp')).map(name => name.replace('-night.webp', ''))
-    for (const name of NIGHT_PLATES) expect(files).toContain(name)
-    // A night drawing of a plate the site prints has to be in the list, or nobody sees it.
-    for (const name of files) if ((PLATES as string[]).includes(name)) expect(NIGHT_PLATES).toContain(name)
+    expect([...NIGHT_PLATES].sort()).toEqual(files.sort())
   })
 
-  it('prints a plate with a night drawing twice, lazily, and lets the page theme choose one', () => {
+  it('lets the page theme choose between day and night, and names the night file nowhere a light page would fetch it', () => {
     for (const name of PLATES) {
       const both = plate(name, [name])
-      expect(both.match(/<img class="[^"]+"/g)).toEqual([`<img class="plate ${name} by-day"`, `<img class="plate ${name} by-night"`])
-      expect(both.slice(both.indexOf('by-night'))).toContain(`src="/plates/${name}-night.webp"`)
-      expect(both.slice(both.indexOf('by-night'))).toContain('loading="lazy"')
+      expect(both.match(/<\w+ class="[^"]+"/g)).toEqual([`<img class="plate ${name} by-day"`, `<span class="plate ${name} by-night"`])
+      expect(both).not.toMatch(/(src|srcset|background[^"]*)[=:][^"]*"?[^"]*-night/)
       expect(plate(name, [])).not.toContain('by-')
     }
     const css = read('apps/sophia-labs-site/src/site.css').toString()
     expect(css).toContain('[data-theme="dark"] .by-day, .by-night { display: none; }')
-    expect(css).toContain('[data-theme="dark"] .by-night { display: block; }')
+    expect(css.match(/^.*var\(--site-night\).*$/gm)).toEqual([expect.stringMatching(/^\[data-theme="dark"\] \.by-night \{ display: block;/)])
   })
 
   it('reverses the ink with one recipe wherever a plate meets a dark ground', () => {

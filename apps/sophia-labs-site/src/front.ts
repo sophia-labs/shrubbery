@@ -149,16 +149,16 @@ export function frontHtml(config: SiteConfig): string {
             <tbody>
               <tr><th scope="row">The reader, here or offline</th><td>In the memory of the tab. Nothing is stored unless you save a file.</td><td>Nothing you open or type. The page fetches its own code from this site, and its security policy blocks requests to any other.</td></tr>
               <tr><th scope="row">The desktop app</th><td>In a folder called <code>sophia</code> in your home folder.</td><td>Nothing until you ask. With a model key, chat sends your messages, and what the model reads to answer them, to the model provider (OpenRouter). Setting up semantic search downloads a model. Importing a web page fetches it.</td></tr>
-              <tr><th scope="row">Garden</th><td>On hosted servers, under your account.</td><td>Everything you put in it. The rest of this page is not about Garden.</td></tr>
+              <tr><th scope="row">Garden</th><td>On hosted servers, under your account.</td><td>Everything you put in it.</td></tr>
               <tr><th scope="row">This site</th><td>It has no forms and no accounts.</td><td>The request for the page. There is no analytics script.</td></tr>
             </tbody>
           </table>
           <h3>Language models</h3>
           <p>The reader uses none. Its comparisons, paths and queries are ordinary programs that give the same answer each time. In the desktop app a model answers only in chat, which first asks for a key of your own, and in Sophia Compute, which is off until you turn it on.</p>
           <h3>Formats</h3>
-          <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N-Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N-Quads, and queries and their answers in the standard SPARQL formats.</p>
+          <p>The reader opens CSL JSON, CSV, TSV, Turtle, TriG, N-Triples and N&#8209;Quads. It writes notebooks as JSON, findings as Markdown or plain text, statements as N-Quads, and queries and their answers in the standard SPARQL formats.</p>
           <h3>If the project ends</h3>
-          <p>The offline reader is a file you have, and it will go on opening your notebooks. A notebook is JSON with its statements inside as N-Quads, which other RDF software reads. The source of the reader, the desktop app and the engine is public, and its license lets you change it for noncommercial use.</p>
+          <p>The offline reader is a file you have, and it opens your notebooks without this site. A notebook is JSON with its statements inside as N-Quads, which other RDF software reads. The source of the reader, the desktop app and the engine is public, and its license lets you change it for noncommercial use.</p>
           <h3>A known fault</h3>
           <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)} can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release. This is the engine the <a href="/tools/#install">command-line tools</a> install. The desktop app ${e(DESKTOP_VERSION)} was built from later source that has the fix.</p>
         </div>`)}${part('colophon', `<dl class="matter imprint">
@@ -169,7 +169,7 @@ export function frontHtml(config: SiteConfig): string {
           <dt>License</dt>
           <dd>${out(links.license, 'PolyForm Noncommercial 1.0.0')} for the reader, the desktop app and the engine. The source is public. Anyone may use it for noncommercial purposes, and an educational institution or public research organization may use it whatever its funding. Commercial use needs a separate agreement. The command-line tools are under the MIT license.</dd>
           <dt>To cite</dt>
-          <dd>${e(CITATION)}</dd>
+          <dd>${e(CITATION).replace(/https:\S+$/, '<span class="address">$&</span>')}</dd>
           <dt>Sources</dt>
           <dd><ul class="works">
             <li><cite>Hamlet</cite>, Q1 and Q2. Transcriptions, Internet Shakespeare Editions: ${out(quartos[0].url, 'Q1')}, ${out(quartos[1].url, 'Q2')}, ${out(exampleContext, 'textual introduction')}.</li>
