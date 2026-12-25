@@ -188,6 +188,16 @@ describe('<sh-chat-panel> light DOM', () => {
     expect(css).toContain('.prompt-card')
     expect(css).toContain('::-webkit-scrollbar-thumb')
   })
+
+  it("takes Sophia's head edges from the day rules at night too, and leaves the other skins their own", () => {
+    const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
+    const others = "sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) "
+    for (const part of ['.header', '.super-bar', '.slot-indicator', '.model-selector-trigger', '.empty-suggestions', '.composer']) {
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule =>
+        rule[1]!.trim().endsWith(` ${part}`) && rule[1]!.includes("[data-theme='dark']") && /border[a-z-]*color:/.test(rule[2]!))
+      expect(rules.map(rule => rule[1]!.trim()), part).toEqual([`${others}${part}`])
+    }
+  })
 })
 
 describe('<sh-chat-panel> tool-call badges', () => {
@@ -1013,7 +1023,8 @@ describe('<sh-chat-panel> composer → onSend', () => {
     el.onSend = (text) => sent.push(text)
     await settle(el)
 
-    expect(el.querySelector('.empty-eyebrow')?.textContent).toBe('A conversation with Sophia')
+    // The tab and the composer's label already name Sophia, so nothing above the question does.
+    expect(el.querySelector('.empty-state')?.textContent).not.toContain('A conversation with')
     expect(el.querySelector('.empty-title')?.textContent).toBe('What are you thinking about?')
     const buttons = Array.from(el.querySelectorAll('.suggestion-btn')) as HTMLButtonElement[]
     expect(buttons.map((btn) => btn.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -1396,7 +1407,10 @@ describe('<sh-chat-panel> read-only is a HOST boolean, NOT inferred from the err
 
     // The error renders (banner), but the composer is NOT read-only-gated by it.
     expect(composer(el).disabled).toBe(false)
-    expect(composer(el).placeholder).toBe('Press Enter to send')
+    // The hint above the field says how to send; the field does not say it again.
+    expect(composer(el).placeholder).toBe('')
+    expect(el.querySelector('.composer-hint')?.textContent).toBe('Enter sends · Shift+Enter adds a line')
+    expect(composerInput(el).getAttribute('aria-label')).toBe('Message Sophia')
   })
 })
 

@@ -579,7 +579,8 @@ export interface ChatKernelOptions {
   draftIdentity?: string | null
   /** Host-owned graph-scoped reference lookup. Hoja never imports Garden. */
   composerReferenceResolver?: HojaWikiLinkResolver
-  /** Host-projected composer placeholder for specialized sidebar chats. */
+  /** Host-projected composer placeholder for specialized sidebar chats. Empty by default:
+   * the hint above the field already says how to send. */
   composerPlaceholder?: string
   /** Host-projected empty-state copy + prompt starters. */
   emptyIcon?: string
@@ -722,7 +723,7 @@ export class ShChatPanel extends LitElement {
   @property({ attribute: false }) draftDetail: HojaComposerDetail | null = null
   @property({ type: String }) draftIdentity: string | null = null
   @property({ attribute: false }) composerReferenceResolver?: HojaWikiLinkResolver
-  @property({ type: String }) composerPlaceholder = 'Press Enter to send'
+  @property({ type: String }) composerPlaceholder = ''
   @property({ type: String }) emptyIcon = '✦'
   @property({ type: String }) emptyTitle = 'What are you thinking about?'
   @property({ type: String }) emptyDescription = 'I can...'
@@ -3037,7 +3038,6 @@ export class ShChatPanel extends LitElement {
     return html`
       <div class="empty-state">
         <div class="empty-icon">${this.emptyIcon}</div>
-        <p class="empty-eyebrow">${t('chat.conversationWith', { name: this.assistantLabel })}</p>
         <h3 class="empty-title">${localizeLabel(this.emptyTitle)}</h3>
         <p class="empty-description">${localizeLabel(this.emptyDescription)}</p>
         ${suggestions.length > 0
@@ -3617,7 +3617,7 @@ export class ShChatPanel extends LitElement {
       flex: 1 1 auto;
       padding: 4px 8px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -3641,8 +3641,8 @@ export class ShChatPanel extends LitElement {
       font-size: 13px;
       font-family: var(--mn-font-display, var(--mn-font-prose, Georgia, serif));
       font-weight: 650;
-      letter-spacing: 0.045em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.045em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .super-bar-sep {
@@ -3677,9 +3677,9 @@ export class ShChatPanel extends LitElement {
       height: 24px;
       padding: 0;
       border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
-      border-radius: 5px;
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: transparent;
-      color: var(--mn-color-text-tertiary, #9b9b9b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #9b9b9b));
       cursor: pointer;
       font: 11px/1 var(--mn-font-sans, system-ui, sans-serif);
     }
@@ -3750,9 +3750,9 @@ export class ShChatPanel extends LitElement {
       height: 28px;
       padding: 0;
       border: 1px solid transparent;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
-      color: var(--mn-color-text-secondary, #6b6b6b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #6b6b6b));
       cursor: pointer;
       font: 14px/1 var(--mn-font-sans, system-ui, sans-serif);
     }
@@ -3797,7 +3797,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 6px 10px;
       border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -3855,9 +3855,9 @@ export class ShChatPanel extends LitElement {
       min-width: 360px;
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-raised, #f5f5f5);
-      box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.14));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.14)));
     }
 
     sh-chat-panel .model-picker-backdrop,
@@ -3983,11 +3983,11 @@ export class ShChatPanel extends LitElement {
       flex-direction: column;
       gap: 18px;
       background:
-        linear-gradient(
+        var(--mn-flat-region-image, linear-gradient(
           180deg,
           color-mix(in srgb, var(--mn-color-accent, #587a69) 2.5%, transparent),
           transparent 180px
-        ),
+        )),
         var(--mn-color-surface-base, #fbfaf7);
     }
 
@@ -4003,10 +4003,10 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       padding: 0;
       border: none;
-      border-radius: 50%;
+      border-radius: var(--mn-flat-control-radius, 50%);
       background: var(--mn-color-surface-raised, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      box-shadow: var(--mn-flat-region-shadow, 0 2px 8px rgba(0, 0, 0, 0.15));
       cursor: pointer;
       font: 16px/1 var(--mn-font-sans, system-ui, sans-serif);
       transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
@@ -4029,7 +4029,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .scroll-to-bottom:hover {
       background: var(--mn-color-surface-hover, #ececec);
       color: var(--mn-color-text-primary, #1a1a1a);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      box-shadow: var(--mn-flat-region-shadow, 0 4px 12px rgba(0, 0, 0, 0.2));
       transform: scale(1.05);
     }
 
@@ -4096,8 +4096,8 @@ export class ShChatPanel extends LitElement {
       gap: 8px;
       color: var(--mn-color-text-tertiary, #7e7a72);
       font: 650 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .message.user .message-byline {
@@ -4117,7 +4117,7 @@ export class ShChatPanel extends LitElement {
       height: 6px;
       border-radius: 999px;
       background: var(--mn-color-accent, #587a69);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #587a69) 12%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #587a69) 12%, transparent));
       content: '';
     }
 
@@ -4146,8 +4146,9 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel .message.user .message-bubble.streaming {
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)),
-        0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #587a69) 22%, transparent);
+      box-shadow: var(--mn-flat-region-shadow,
+        var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)),
+        0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #587a69) 22%, transparent));
     }
 
     sh-chat-panel .message.assistant .message-bubble {
@@ -4163,10 +4164,10 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .message.user .message-bubble {
       max-width: min(88%, 36rem);
       padding: 10px 15px;
-      border-radius: var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px));
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)));
     }
 
     sh-chat-panel .message-content {
@@ -4294,14 +4295,14 @@ export class ShChatPanel extends LitElement {
       overflow-x: auto;
       background: var(--mn-color-surface-sunken, #f1efe9);
       padding: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
     }
 
     /* Inline code was font-only — a monospace run with no chip, so it read as
        a font accident rather than a marked token. */
     sh-chat-panel .markdown-content code {
       padding: 0.1em 0.32em;
-      border-radius: var(--mn-radius-sm, 2px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 2px));
       background: var(--mn-color-surface-sunken, #f1efe9);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: 0.9em;
@@ -4385,7 +4386,7 @@ export class ShChatPanel extends LitElement {
       height: 7px;
       border-radius: 50%;
       background: var(--transcript-accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--transcript-accent) 14%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--transcript-accent) 14%, transparent));
     }
 
     sh-chat-panel .transcript-title {
@@ -4422,7 +4423,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 9px;
       border: 1px solid color-mix(in srgb, var(--transcript-accent) 26%, var(--mn-color-border, #e5e5e5));
-      border-radius: 6px;
+      border-radius: var(--mn-flat-region-radius, 6px);
       background: color-mix(in srgb, var(--transcript-accent) 5%, var(--mn-color-surface-subtle, #f8f8f8));
       color: var(--mn-color-text-primary, #1a1a1a);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -4445,7 +4446,7 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-size: 11px;
       font-variant-numeric: tabular-nums;
-      color: var(--mn-color-text-tertiary, #9b9b9b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #9b9b9b));
       box-sizing: border-box;
     }
 
@@ -4490,7 +4491,7 @@ export class ShChatPanel extends LitElement {
       cursor: pointer;
       color: inherit;
       padding: 2px 4px;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       transition: background var(--mn-transition-fast, 110ms ease), color var(--mn-transition-fast, 110ms ease);
     }
 
@@ -4515,7 +4516,7 @@ export class ShChatPanel extends LitElement {
       margin-top: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 30%, transparent));
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-danger-surface, color-mix(in srgb, var(--mn-color-danger, #dc2626) 7%, transparent));
       color: var(--mn-color-text-danger, var(--mn-color-danger, #dc2626));
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
@@ -4533,7 +4534,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .message.user .code-block { color: var(--mn-chat-code-ink, inherit); }
     sh-chat-panel .code-block {
       margin: var(--mn-space-3, 12px) 0;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
       background: var(--mn-color-surface-sunken, #f1efe9);
@@ -4571,8 +4572,8 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: var(--mn-font-weight-semibold, 600);
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .code-copy-btn {
@@ -4580,7 +4581,7 @@ export class ShChatPanel extends LitElement {
       align-items: center;
       gap: 4px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       padding: 2px 6px;
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
@@ -4635,7 +4636,7 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel .tool-call {
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-region-radius, 8px);
       margin: 4px 0;
       background: var(--mn-color-surface-base, #fff);
     }
@@ -4688,7 +4689,7 @@ export class ShChatPanel extends LitElement {
       align-items: center;
       min-height: 18px;
       padding: 0 5px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: 10px;
       font-weight: 750;
       letter-spacing: .02em;
@@ -4812,8 +4813,8 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .tool-json,
@@ -4823,7 +4824,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 8px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 6px;
+      border-radius: var(--mn-flat-region-radius, 6px);
       background: var(--mn-color-surface-subtle, #f8f8f8);
       color: var(--mn-color-text-primary, #1a1a1a);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -4915,7 +4916,7 @@ export class ShChatPanel extends LitElement {
       gap: 8px;
       padding: 8px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-base, #fff);
       cursor: pointer;
       text-align: left;
@@ -4944,9 +4945,9 @@ export class ShChatPanel extends LitElement {
       min-width: 190px;
       padding: 4px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+      box-shadow: var(--mn-flat-float-shadow, 0 14px 34px rgba(0, 0, 0, 0.16));
     }
 
     sh-chat-panel .chat-menu-item {
@@ -4957,7 +4958,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 5px 8px;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: var(--mn-color-text-primary, #1a1a1a);
       font: inherit;
@@ -5057,14 +5058,6 @@ export class ShChatPanel extends LitElement {
       opacity: 0.85;
     }
 
-    sh-chat-panel .empty-eyebrow {
-      margin: 2px 0 4px;
-      color: var(--mn-color-accent, #587a69);
-      font: 700 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
-    }
-
     sh-chat-panel .empty-title {
       margin: 0;
       color: var(--mn-color-text-primary, #1a1a1a);
@@ -5101,7 +5094,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 5px 8px;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
       font: 14px/1.35 var(--mn-font-prose, Georgia, 'Times New Roman', serif);
@@ -5223,7 +5216,7 @@ export class ShChatPanel extends LitElement {
       min-height: 26px;
       padding: 3px 9px;
       border: 1px solid currentColor;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -5244,7 +5237,7 @@ export class ShChatPanel extends LitElement {
       margin: 0 0 8px;
       padding: 4px 8px;
       border: 1px solid var(--mn-color-border-subtle, var(--mn-color-border, #e5e7eb));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: 13px;
@@ -5261,7 +5254,7 @@ export class ShChatPanel extends LitElement {
       min-height: 32px;
       padding: 3px 9px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -5328,11 +5321,11 @@ export class ShChatPanel extends LitElement {
       transform: translateX(-50%);
       z-index: var(--mn-z-toast, 1600);
       padding: 6px 12px;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-text-primary, #1a1a1a);
       color: var(--mn-color-surface-base, #fff);
       font-size: 13px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+      box-shadow: var(--mn-flat-float-shadow, 0 10px 28px rgba(0, 0, 0, 0.18));
       pointer-events: none;
     }
 
@@ -5380,9 +5373,9 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .prompt-card {
       padding: 10px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.03));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.03)));
     }
 
     sh-chat-panel .prompt-card-head {
@@ -5398,9 +5391,9 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .prompt-card-kicker {
@@ -5433,7 +5426,7 @@ export class ShChatPanel extends LitElement {
       min-width: 0;
       padding: 8px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #1a1a1a);
       cursor: pointer;
@@ -5486,7 +5479,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 7px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -5512,7 +5505,7 @@ export class ShChatPanel extends LitElement {
       padding: 6px 8px;
       resize: vertical;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: inherit;
       font: inherit;
@@ -5529,7 +5522,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 0 10px;
       border: 0;
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -5559,9 +5552,9 @@ export class ShChatPanel extends LitElement {
       gap: 6px;
       padding: 3px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #f7f7f7);
-      box-shadow: var(--mn-shadow-sm, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, none));
     }
 
     sh-chat-panel .composer-control-group.disabled {
@@ -5574,7 +5567,7 @@ export class ShChatPanel extends LitElement {
       font-size: 11px;
       font-weight: 650;
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
     }
 
@@ -5589,7 +5582,7 @@ export class ShChatPanel extends LitElement {
       min-height: 24px;
       padding: 0 8px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -5653,7 +5646,7 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       padding: 0;
       border: none;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-raised, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -5675,7 +5668,7 @@ export class ShChatPanel extends LitElement {
       width: 40px;
       height: 40px;
       padding: 0;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: none;
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
@@ -5688,7 +5681,7 @@ export class ShChatPanel extends LitElement {
        control itself. */
     sh-chat-panel .send-button:hover:not(:disabled) {
       background: var(--mn-color-accent-hover, #1d4ed8);
-      box-shadow: var(--mn-shadow-sm, 0 1px 3px rgba(30, 27, 22, 0.18));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 3px rgba(30, 27, 22, 0.18)));
     }
 
     sh-chat-panel .send-button:active:not(:disabled) {
@@ -5734,7 +5727,7 @@ export class ShChatPanel extends LitElement {
       max-width: 100%;
       padding-inline-start: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     }
 
     sh-chat-panel .context-name {
@@ -5818,17 +5811,19 @@ export class ShChatPanel extends LitElement {
     /* ═══════════════════════ DARK MODE ═══════════════════════
        EVERY selector here is sh-chat-panel[data-theme="dark"] — the rename is
        load-bearing: against the OLD mn-chat-panel host these would silently
-       no-op. Activated by applyTheme() writing data-theme on the host. */
+       no-op. Activated by applyTheme() writing data-theme on the host.
+       A rule for :where(:not([data-skin='emporium'])) restates a border that Sophia
+       takes from its day rule instead, so that its day and night agree. */
     sh-chat-panel[data-theme='dark'] {
       background: var(--mn-color-surface-panel, var(--mn-color-surface-base, #1a1a1a));
       color: var(--mn-color-text-primary, #e8e8e8);
     }
 
-    sh-chat-panel[data-theme='dark'] .header {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .header {
       border-bottom-color: var(--mn-color-rule, var(--mn-color-border, #333));
     }
 
-    sh-chat-panel[data-theme='dark'] .super-bar {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .super-bar {
       border-bottom-color: var(--mn-color-rule, #333);
     }
 
@@ -5845,8 +5840,11 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel[data-theme='dark'] .slot-indicator {
-      border-color: var(--mn-color-border-default, #333);
       color: var(--mn-color-text-muted, #777);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .slot-indicator {
+      border-color: var(--mn-color-border-default, #333);
     }
 
     sh-chat-panel[data-theme='dark'] .slot-indicator.filled {
@@ -5865,7 +5863,7 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel[data-theme='dark'] .icon-button {
-      color: var(--mn-color-text-secondary, #aaa);
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #aaa));
     }
 
     sh-chat-panel[data-theme='dark'] .icon-button:hover:not(:disabled) {
@@ -5879,8 +5877,11 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel[data-theme='dark'] .model-selector-trigger {
       background: var(--mn-color-surface-raised, #242424);
-      border-color: var(--mn-color-border-default, #333);
       color: var(--mn-color-text-secondary, #aaa);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .model-selector-trigger {
+      border-color: var(--mn-color-border-default, #333);
     }
 
     sh-chat-panel[data-theme='dark'] .model-selector-trigger:hover:not(:disabled) {
@@ -5892,7 +5893,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .model-picker {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .model-picker-providers {
@@ -5926,13 +5927,13 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom {
       background: var(--mn-color-surface-raised, #242424);
       color: var(--mn-color-text-secondary, #aaa);
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.32));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.32)));
     }
 
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom:hover {
       background: var(--mn-color-surface-hover, #333);
       color: var(--mn-color-text-primary, #e8e8e8);
-      box-shadow: var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.4));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.4)));
     }
 
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom.has-new {
@@ -5974,10 +5975,13 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel[data-theme='dark'] .tool-call {
       background: var(--mn-color-surface-subtle, #1e1e1e);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call {
       border-color: var(--mn-color-border-default, #333);
     }
 
-    sh-chat-panel[data-theme='dark'] .tool-call:hover {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call:hover {
       border-color: var(--mn-color-border-strong, #444);
     }
 
@@ -5989,7 +5993,7 @@ export class ShChatPanel extends LitElement {
       border-top-color: var(--mn-color-border-default, #333);
     }
 
-    sh-chat-panel[data-theme='dark'] .tool-call.error {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call.error {
       border-color: var(--mn-color-danger, #ef4444);
     }
 
@@ -6009,13 +6013,13 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .chat-message-menu {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .header-actions-menu {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .header-action-menu-item {
@@ -6056,10 +6060,6 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-accent, #60a5fa);
     }
 
-    sh-chat-panel[data-theme='dark'] .empty-eyebrow {
-      color: var(--mn-color-accent, #86b49e);
-    }
-
     sh-chat-panel[data-theme='dark'] .empty-title {
       color: var(--mn-color-text-primary, #e8e8e8);
     }
@@ -6068,7 +6068,7 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #aaa);
     }
 
-    sh-chat-panel[data-theme='dark'] .empty-suggestions {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .empty-suggestions {
       border-top-color: var(--mn-color-border-default, #333);
     }
 
@@ -6089,7 +6089,7 @@ export class ShChatPanel extends LitElement {
       background: var(--mn-color-text-muted, #777);
     }
 
-    sh-chat-panel[data-theme='dark'] .composer {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .composer {
       border-top-color: var(--mn-color-rule, #333);
     }
 
@@ -6279,9 +6279,9 @@ export class ShChatPanel extends LitElement {
         gap: 4px 8px;
         flex: 0 0 auto;
         padding: max(4px, env(safe-area-inset-top)) 8px 8px;
-        border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
+        border-bottom: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
         background: var(--mn-chat-header-bg, var(--mn-color-surface-panel, #fff));
-        box-shadow: var(--mn-shadow-chrome, 0 1px 0 rgba(0, 0, 0, 0.02));
+        box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-chrome, 0 1px 0 rgba(0, 0, 0, 0.02)));
         box-sizing: border-box;
       }
 
@@ -6314,7 +6314,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .slot-indicator {
         width: var(--sh-chat-compact-target);
         height: var(--sh-chat-compact-target);
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 13px;
       }
 
@@ -6353,7 +6353,7 @@ export class ShChatPanel extends LitElement {
         height: var(--sh-chat-compact-target);
         padding: 0;
         border: 0;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         background: transparent;
         color: var(--mn-color-text-secondary, #6b6b6b);
         cursor: pointer;
@@ -6379,9 +6379,9 @@ export class ShChatPanel extends LitElement {
         gap: 2px;
         padding: 6px;
         border: 1px solid var(--mn-color-border, #e5e5e5);
-        border-radius: var(--mn-radius-surface, 12px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 12px));
         background: var(--mn-color-surface-elevated, var(--mn-color-surface-base, #fff));
-        box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.16));
+        box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.16)));
       }
 
       sh-chat-panel .header-action-menu-item {
@@ -6392,7 +6392,7 @@ export class ShChatPanel extends LitElement {
         min-height: var(--sh-chat-compact-target);
         padding: 0 12px;
         border: 0;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         background: transparent;
         color: var(--mn-color-text-primary, #1a1a1a);
         cursor: pointer;
@@ -6425,7 +6425,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .model-selector-trigger {
         min-height: var(--sh-chat-compact-target);
         padding: 0 12px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 13px;
       }
 
@@ -6444,7 +6444,7 @@ export class ShChatPanel extends LitElement {
         width: auto;
         min-width: 0;
         max-height: min(72dvh, 560px);
-        border-radius: var(--mn-radius-surface, 16px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 16px));
       }
 
       sh-chat-panel .model-picker-head {
@@ -6462,7 +6462,7 @@ export class ShChatPanel extends LitElement {
         width: var(--sh-chat-compact-target);
         height: var(--sh-chat-compact-target);
         flex: 0 0 var(--sh-chat-compact-target);
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       }
 
       sh-chat-panel .model-picker-body {
@@ -6493,7 +6493,7 @@ export class ShChatPanel extends LitElement {
         min-width: max-content;
         min-height: var(--sh-chat-compact-target);
         padding: 0 16px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 14px;
       }
 
@@ -6506,7 +6506,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .model-picker-model {
         min-height: var(--sh-chat-compact-target);
         padding: 0 12px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 15px;
       }
 
@@ -6549,7 +6549,7 @@ export class ShChatPanel extends LitElement {
 
       sh-chat-panel .message-bubble {
         padding: 12px 14px;
-        border-radius: var(--mn-radius-surface, 14px);
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 14px));
         line-height: 1.6;
       }
 
@@ -6563,7 +6563,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .message.user .message-bubble {
         max-width: 90%;
         padding: 11px 15px;
-        border-radius: var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px);
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px));
       }
 
       sh-chat-panel .message-byline,
@@ -6623,7 +6623,7 @@ export class ShChatPanel extends LitElement {
         inset: auto 8px max(8px, var(--mn-viewport-inset-bottom, env(safe-area-inset-bottom))) 8px !important;
         min-width: 0;
         padding: 6px;
-        border-radius: var(--mn-radius-surface, 14px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 14px));
       }
 
       sh-chat-panel .chat-menu-item {
@@ -6788,13 +6788,13 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .header-status { display: none; }
       sh-chat-panel .model-selector-trigger {
         min-height: 36px;
-        border-radius: 12px;
+        border-radius: var(--mn-flat-control-radius, 12px);
         background: var(--mn-color-surface-raised, #fff);
       }
       sh-chat-panel .slot-indicator {
         width: 36px;
         height: 36px;
-        border-radius: 11px;
+        border-radius: var(--mn-flat-control-radius, 11px);
       }
       sh-chat-panel .messages-container { padding: 18px 16px 24px; }
       sh-chat-panel .empty-state {
@@ -6806,11 +6806,10 @@ export class ShChatPanel extends LitElement {
         height: 56px;
         margin-bottom: 5px;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #d8ded9));
-        border-radius: 18px;
+        border-radius: var(--mn-flat-control-radius, 18px);
         background: var(--mn-color-surface-accent, #edf6ef);
         opacity: 1;
       }
-      sh-chat-panel .empty-eyebrow { font-size: 10px; }
       sh-chat-panel .empty-title { font-size: clamp(25px, 7vw, 31px); letter-spacing: -0.04em; }
       sh-chat-panel .empty-description { max-width: 31ch; font-size: 14px; line-height: 1.45; }
       sh-chat-panel .empty-suggestions {
@@ -6827,7 +6826,7 @@ export class ShChatPanel extends LitElement {
         align-items: flex-start;
         padding: 9px 14px;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #d8ded9));
-        border-radius: 14px;
+        border-radius: var(--mn-flat-control-radius, 14px);
         background: var(--mn-color-surface-raised, #fff);
         box-shadow: var(--mn-garden-card-shadow, none);
         font: 13px/1.35 var(--mn-font-sans, system-ui, sans-serif);
@@ -7000,7 +6999,7 @@ export class ShChatPanel extends LitElement {
       min-height: 32px;
       padding: 6px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #1a1a1a);
       font: 13px/1.3 var(--mn-font-sans, system-ui, sans-serif);
@@ -7025,8 +7024,8 @@ export class ShChatPanel extends LitElement {
       padding: 8px 14px 2px;
       color: var(--mn-color-text-tertiary, #7e7a72);
       font: 650 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .model-picker-model-note {
@@ -7054,7 +7053,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .voice-badge {
       padding: 0 6px;
       border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: 10px;
       line-height: 16px;
       letter-spacing: 0.02em;
@@ -7111,7 +7110,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 4px 10px;
       border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -7167,7 +7166,7 @@ export class ShChatPanel extends LitElement {
       gap: 5px;
       padding: 3px 8px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #6b6b6b);
       font: 11px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-variant-numeric: tabular-nums;
@@ -7300,7 +7299,7 @@ export class ShChatPanel extends LitElement {
       margin-bottom: 8px;
       padding: 8px 12px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: 13px;
@@ -7492,7 +7491,7 @@ export class ShChatPanel extends LitElement {
       margin: 6px 0 2px;
       padding: 8px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-subtle, #f8f7f4);
       font: 12px/1.45 var(--mn-font-chrome, system-ui, sans-serif);
     }
@@ -7502,8 +7501,8 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-tertiary, #817d75);
       font-size: 11px;
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .turn-change-list {
@@ -7602,7 +7601,7 @@ export class ShChatPanel extends LitElement {
       margin: 6px 0 2px;
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -7615,6 +7614,198 @@ export class ShChatPanel extends LitElement {
       border-radius: var(--mn-radius-surface, 8px);
       background: var(--mn-color-surface-raised);
       box-shadow: var(--mn-shadow-card, none);
+    }
+
+    /* ═══════════════════════ SOPHIA ═══════════════════════
+       What the second state needs and a flat token cannot say. Everything else above
+       takes a --mn-flat-* role, with the older value as its fallback. One block for day
+       and night: these rules name roles, never a colour of either theme. */
+
+    /* The reader's own words: plain text at the right, under "You", closed by a hairline
+       as Sophia's column is opened by one. The prose marks inside follow the ink. */
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
+      --mn-color-text-on-accent: var(--mn-color-text-primary);
+      padding: 2px 14px 4px 4px;
+      border: 0;
+      border-right: 1px solid color-mix(in srgb, var(--mn-color-text-primary) 32%, transparent);
+      background: transparent;
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.user .message-content code {
+      background: var(--mn-color-surface-code);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.user .message-content pre,
+    sh-chat-panel[data-skin='emporium'] .message.user .message-content pre code {
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
+      padding-right: 15px;
+    }
+
+    /* Labels in lower case need a little more size than the capitals did. */
+    sh-chat-panel[data-skin='emporium'] .message-byline {
+      font-size: 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(
+      .code-lang-badge,
+      .tool-data-label,
+      .model-picker-group-label,
+      .prompt-card-kicker,
+      .prompt-card-count
+    ) {
+      font-size: 11px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .super-bar-chat-title {
+      font-family: var(--mn-font-prose);
+    }
+
+    /* Slots are numerals. The open one is framed in ink, a kept conversation is underlined,
+       an empty slot is the bare numeral. */
+    sh-chat-panel[data-skin='emporium'] .slot-indicator.filled {
+      border-color: var(--mn-chat-head-edge, var(--mn-color-border-strong));
+      background: transparent;
+      box-shadow: inset 0 -2px 0 currentColor;
+      color: var(--mn-flat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .slot-indicator.active {
+      border-color: currentColor;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.slot-indicator, .icon-button):is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+
+    /* The voice picker floats. In a list, hover is a wash; chosen is an ink edge as well. */
+    sh-chat-panel[data-skin='emporium'] :is(.model-selector-trigger:not(:disabled), .model-picker-provider, .model-picker-model:not(:disabled)):hover {
+      background: var(--mn-color-surface-hover);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-picker-pinned {
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.model-picker-provider.active, .model-picker-model.selected) {
+      background: var(--mn-color-interactive-selected);
+      box-shadow: inset 2px 0 0 var(--mn-color-text-primary);
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-picker-model.selected :is(.model-picker-model-meta, .model-picker-model-note) {
+      opacity: 1;
+    }
+
+    /* Fields: a boundary at 3:1 or better, and two pixels of ink on focus. */
+    sh-chat-panel[data-skin='emporium'] :is(
+      .model-picker-search-input,
+      .prompt-freeform-input,
+      hoja-editor[posture='composer'] .hoja-editor__frame
+    ) {
+      border-color: var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      border-radius: var(--mn-flat-control-radius);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.model-picker-search-input, .prompt-freeform-input)::placeholder {
+      color: var(--mn-flat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-freeform-input:focus,
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] .hoja-editor__frame:focus-within {
+      border-color: var(--mn-color-border-focus);
+      box-shadow: 0 0 0 1px var(--mn-color-border-focus);
+    }
+
+    /* Send is solid ink when there is something to send, and its faint arrow when there is not. */
+    sh-chat-panel[data-skin='emporium'] .send-button:disabled {
+      background: transparent;
+      color: var(--mn-flat-quiet);
+      opacity: 1;
+    }
+
+    /* The way back to the end lies over the text: paper, with an edge where its shadow was. */
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom {
+      border: 1px solid var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom:not(.has-new):hover {
+      border-color: var(--mn-color-text-primary);
+      background: var(--mn-color-surface-raised);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom.has-new {
+      border-color: transparent;
+      animation: shChatFabIn var(--mn-transition-normal, 180ms ease) both;
+    }
+
+    /* A question's answers: hover is a wash, focus is the ring, chosen is an ink edge. */
+    sh-chat-panel[data-skin='emporium'] .prompt-option:is(:hover, :focus-visible):not(:disabled) {
+      border-color: var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      background: var(--mn-color-surface-hover);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option.selected:not(:disabled) {
+      border-color: var(--mn-color-text-primary);
+      background: var(--mn-color-interactive-selected);
+      box-shadow: inset 2px 0 0 var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(
+      .prompt-option:not(:disabled),
+      .chat-menu-item,
+      .header-action-menu-item
+    ):focus-visible {
+      outline: 2px solid var(--mn-color-border-focus);
+      outline-offset: -2px;
+    }
+
+    /* What kind of tool, and what its answer testifies: words, not coloured chips. */
+    sh-chat-panel[data-skin='emporium'] .tool-call .tool-kind {
+      padding: 0;
+      background: transparent;
+      color: var(--mn-flat-quiet);
+      font-size: 11px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-testimony .tool-testimony-label {
+      border-color: var(--mn-color-border-default);
+      border-radius: var(--mn-flat-control-radius);
+      background: transparent;
+      color: var(--mn-color-text-secondary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .transcript-part:not(.warning) {
+      --transcript-accent: var(--mn-color-text-secondary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .transcript-part.warning {
+      --transcript-accent: var(--mn-color-warning);
+    }
+
+    /* No layer defines --mn-color-warning-text, and its fallback is unreadable at night. */
+    sh-chat-panel[data-skin='emporium'] :is(.account-note.low, .voice-badge.premium, .connection-banner.readonly) {
+      color: var(--mn-color-text-warning);
+    }
+
+    /* A banner keeps its colour in its words and its rule; the ground stays paper. */
+    sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly) {
+      border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+      background: transparent;
+      box-shadow: inset 2px 0 0 currentColor;
+    }
+
+    /* The suggestions are lines to touch; a phone frames them as cards in the other skins. */
+    sh-chat-panel[data-skin='emporium'] :is(.empty-icon, .suggestion-btn) {
+      border-color: var(--mn-chat-head-edge, var(--mn-color-border-default));
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.empty-icon, .suggestion-btn:not(:hover)) {
+      background: transparent;
     }
   `
 }
