@@ -3,6 +3,8 @@
  * hovered, selected, dragging and over a folder; connections; the list; Trash; a picture, a text and a PDF; the notes; Show info.
  * Keeps a picture of each and `geometry.json` (every card's and control's box), so two revisions can be compared.
  * In Sophia it also checks what a page without boxes must still show: focus, selection, the drop target, the notes' edge.
+ * A second pass draws the rarer states: an empty folder, a new folder being named, cut, contested and refused cards, the Source switch, a long
+ * note with its link picker open, the running head of a scrolled page, more contrast and forced colours. PASS=main or PASS=states runs one.
  *
  *   SKINS=emporium,garden,glass SHOTS_DIR=/path node --import tsx scripts/files-flat-browser.mts     (exit 1 on any failed check)
  */
@@ -69,6 +71,7 @@ const server = await createServer({ root: appDir, configFile: resolve(appDir, 'v
 await server.listen()
 const browser = await chromium.launch({ headless: process.env.SHRUBBERY_HEADED !== '1' })
 const errors: string[] = []
+const pass = process.env.PASS ?? 'all'
 const geometry: Record<string, unknown> = {}
 
 /** One painted colour of an element against the ground under it, through shadow roots. */
@@ -95,7 +98,7 @@ const boxes = (page: Page) => page.evaluate(() => {
 })
 
 try {
-  for (const skin of skins) for (const theme of ['light', 'dark']) {
+  if (pass !== 'states') for (const skin of skins) for (const theme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' })
     await context.addInitScript('window.__name = (f) => f')
     const page = await context.newPage(); page.setDefaultTimeout(20_000)
@@ -152,7 +155,7 @@ try {
 
     await open('heron.png'); await page.locator('.fpage .picture img').waitFor(); await look('picture')
     const title = page.locator('.mn-files-pane .reader-row .title')
-    check(label('the picture\'s name is said once: the heading, not the row too'), await page.locator('.fpage h1').innerText() === 'heron.png' && await title.count() === 0)
+    check(label('the picture\'s name is said once: the heading, not the row too'), await page.locator('.fpage h1').innerText() === 'heron.png' && !await title.isVisible() && await title.getAttribute('aria-hidden') === 'true')
     check(label('the count is out of sight while a file is open, and still in the live region'), await page.locator('.mn-files-pane > footer').evaluate(el => el.getBoundingClientRect().height <= 1)
       && /\d+ items/.test(await page.locator('.mn-files-pane > footer [role="status"][aria-live="polite"]').textContent() ?? ''))
     if (flat) {
@@ -202,6 +205,82 @@ try {
     const row = await page.locator('.mn-files-pane .reader-row').evaluate(el => { const r = el.getBoundingClientRect(), at = (a: string) => el.querySelector(`[data-action="${a}"]`)!.getBoundingClientRect()
       return { oneRow: Math.abs(at('back').y - at('download').y) < 2, ends: at('back').x - r.x < 20 && r.right - at('download').right < 20, spill: el.scrollWidth - el.clientWidth } })
     check(label('narrow: one row, Back and Download at its ends, nothing spills'), row.oneRow && row.ends && row.spill <= 0, row)
+    await context.close()
+  }
+
+  // The rarer states, last: they add a file and move a card, which would change every picture above.
+  if (pass !== 'main') {
+    const web = new FormData(); web.set('file', new File(['<h1>Marsh log</h1><p>Two herons at the weir.</p>'], 'marsh-log.html', { type: 'text/html' }))
+    const sent = await fetch(`${cell.base}/artifacts/${cell.graphId}/files`, { method: 'POST', headers: { Authorization: `Bearer ${cell.token}` }, body: web })
+    if (!sent.ok) throw new Error(`seed marsh-log.html: ${sent.status}`)
+  }
+  if (pass !== 'main') for (const skin of skins) for (const theme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' })
+    await context.addInitScript('window.__name = (f) => f')
+    const canvas = '.mn-files-pane mn-files-canvas', flat = skin === 'emporium'
+    const label = (what: string) => `${skin} ${theme}: ${what}`
+    const start = async (): Promise<Page> => {
+      const page = await context.newPage(); page.setDefaultTimeout(20_000); page.on('pageerror', e => errors.push(e.message))
+      await page.goto(`http://127.0.0.1:${port}/files-rudiments-browser-harness.html?cell=/files-cell&token=${cell.token}&graph=${cell.graphId}`)
+      await page.evaluate(([s, t]) => { document.documentElement.dataset.theme = t; if (s !== 'garden') document.documentElement.dataset.skin = s }, [skin, theme] as const)
+      await page.waitForFunction(() => (window as any).__filesHarness?.state?.visible === true)
+      await page.evaluate(() => (window as any).__openFiles()); await page.locator('.mn-files-pane [data-face="canvas"]').click()
+      await page.locator(`${canvas} .card[title="heron.png"]`).first().waitFor(); await page.waitForTimeout(1500)
+      return page
+    }
+    const page = await start()
+    const look = async (screen: string, of: Page = page): Promise<void> => { await of.waitForTimeout(450); await of.screenshot({ path: resolve(shots, `${skin}-${screen}-${theme}.png`) }) }
+    const card = (name: string, of: Page = page) => of.locator(`${canvas} .card[role="option"][title="${name}"]:not([data-role="ghost"])`)
+    const back = () => page.locator('.mn-files-pane [data-action="back"]').click()
+
+    await page.emulateMedia({ contrast: 'more' }); await page.mouse.move(700, 780); await look('contrast-more')
+    if (flat) check(label('more contrast frames a card at rest again, 3:1'), await contrastOf(page, `${canvas} .card[title="tide-tables.pdf"]`, 'border-top-color') >= 3)
+    await page.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' }); await card('heron.png').click(); await page.mouse.move(700, 780); await look('forced-colours')
+    await page.emulateMedia({ contrast: null, forcedColors: null })
+    if (flat) for (const end of ['counts.csv', 'reading-list.md']) check(label(`${end} is an end of a line and has an edge to end at`), await css(page, `${canvas} .card[title="${end}"]`, 'border-top-color') !== 'rgba(0, 0, 0, 0)')
+
+    await card('heron.png').click(); await page.keyboard.press('Control+x'); await page.locator(`${canvas} .card[data-cut]`).waitFor(); await page.mouse.move(700, 780); await look('cut')
+    await page.keyboard.press('Escape')
+    await page.locator('.mn-files-pane button', { hasText: 'New folder' }).click(); await page.locator(`${canvas} .card[data-role="draft"]`).waitFor(); await look('draft')
+    await page.keyboard.press('Escape')
+    await card('Field notes').dblclick(); await page.locator('.mn-files-pane .files-empty, mn-files-canvas .files-empty').first().waitFor(); await page.mouse.move(700, 880); await look('empty-folder')
+    await page.locator('.mn-files-pane nav button').first().click(); await card('heron.png').waitFor()
+
+    // A long note: its picker opens beside the button that opened it.
+    const row = page.locator('.mn-files-pane .reader-row .title'), body = page.locator('.fpage'), file = page.locator('.mn-files-pane')
+    const said = async () => (await file.ariaSnapshot()).split('\n').filter(l => /heron\.png/.test(l) && !/button|article|region|img|toolbar/.test(l)).length
+    await card('heron.png').dblclick(); await page.locator('.fpage .picture img').waitFor()
+    check(label('the heading in view: the row does not repeat the name; it is said once'), !await row.isVisible() && await said() === 1, await said())
+    const note = page.locator('.fpage .fp-notes .ProseMirror'); await note.click(); await page.keyboard.press('Control+End')
+    if (!/line 30/.test(await note.innerText())) for (let i = 1; i <= 30; i++) { await page.keyboard.type(`Heron at the weir, line ${i}`); await page.keyboard.press('Enter') }
+    const link = page.locator('.fpage .fp-notes button[aria-label="Link a document"]'); await link.scrollIntoViewIfNeeded(); await link.click()
+    const tray = page.locator('.fpage .hoja-editor__wikilink-tray'); await tray.waitFor(); await look('note-picker')
+    const at = { tray: (await tray.boundingBox())!, link: (await link.boundingBox())! }
+    if (flat) check(label('the link picker opens beside its button, in view'), Math.abs(at.tray.y + at.tray.height - at.link.y) < 24 && at.tray.y < 860 && at.tray.y + at.tray.height > 90, at)
+    await page.keyboard.press('Escape')
+
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight }); await page.waitForTimeout(300); await look('running-head')
+    check(label('the heading scrolled away: the row names the file, quietly, and it is still said once'),
+      await row.isVisible() && await row.innerText() === 'heron.png' && await css(page, '.mn-files-pane .reader-row .title', 'font-weight') === '400' && await said() === 1, await said())
+    if (flat) check(label('the running head is 4.5:1'), await contrastOf(page, '.mn-files-pane .reader-row .title', 'color') >= 4.5)
+    await body.evaluate(el => { el.scrollTop = 0 }); await page.waitForTimeout(300)
+    check(label('the heading back in view: the row is silent again'), !await row.isVisible() && await said() === 1)
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight }); await page.waitForTimeout(300); await back()
+    await card('marsh-log.html').dblclick(); await page.locator('.mn-files-pane [data-action="source"]').waitFor(); await page.waitForTimeout(800)
+    check(label('the next file opens with its heading in view and a silent row'), !await row.isVisible())
+    await look('source'); await page.locator('.mn-files-pane [data-action="source"]').click(); await page.mouse.move(700, 880); await look('source-on'); await back()
+
+    // A contest is two tabs moving one card from the same base; a refused card is drawn from the state the component takes (no server path gives one).
+    const drag = async (of: Page, dx: number, dy: number) => { const b = (await card('old-draft.txt', of).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2
+      await of.bringToFront(); await of.mouse.move(x, y); await of.mouse.down(); await of.mouse.move(x + dx, y + dy, { steps: 12 }); await of.mouse.up(); await of.waitForTimeout(900) }
+    await drag(page, 20, 170)      // placed once, so both tabs move it from a position the cell holds
+    const other = await start()
+    await drag(page, 0, 60); await drag(other, 230, -40)
+    await other.locator(`${canvas} .card[data-role="ghost"]`).waitFor(); await other.mouse.move(1000, 780); await look('contested', other)
+    await other.locator(`${canvas} .card[data-role="ghost"]`).click(); await other.waitForTimeout(1200); await other.close()
+    await page.locator(canvas).evaluate(el => { const c = el as unknown as { input: Record<string, unknown> }; const key = el.shadowRoot!.querySelector('.card[title="heron.png"]')!.getAttribute('data-card-key')!
+      c.input = { ...c.input, placementStates: { [key]: 'rejected' } } })
+    await page.locator(`${canvas} .card[data-state="rejected"]`).waitFor(); await look('refused')
     await context.close()
   }
 } catch (error) {

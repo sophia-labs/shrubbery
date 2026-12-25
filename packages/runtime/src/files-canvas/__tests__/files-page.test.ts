@@ -65,13 +65,15 @@ describe('a file\'s page', () => {
     expect(calls).toEqual(['back'])
   })
 
-  it('leaves the name out of the row when the page\'s heading is the same text (a picture); Back and Download stay', () => {
+  it('the page\'s heading says the same name (a picture): the row holds it as a running head, unsaid to a screen reader; Back and Download stay', () => {
     const calls: string[] = []
     const picture: FilesPanePage = { key: 'artifact:heron', name: 'heron.png', caption: 'PNG', title: 'heron.png', chips: [], lines: [{ text: 'PNG file' }],
       sections: [{ id: 'source', title: 'Contents', face: 'source', open: true, body: { face: 'source' } }] }
     const host = mount(options(picture, calls, { preview: { kind: 'image', name: 'heron.png', status: 'ready', error: '', url: 'blob:heron' }, onDownload: () => calls.push('download') }))
     expect(host.querySelector('.fpage h1')!.textContent).toBe('heron.png')
-    expect(host.querySelector('.reader-row .title')).toBeNull()
+    const running = host.querySelector('.reader-row .title')!
+    expect([running.textContent, running.classList.contains('running'), running.getAttribute('aria-hidden')]).toEqual(['heron.png', true, 'true'])
+    expect(host.querySelector('.mn-files-pane')!.hasAttribute('data-heading-away')).toBe(false)
     expect(host.querySelector('.reader-row [data-action="download"]')!.getAttribute('aria-label')).toBe('Download heron.png')
     for (const action of ['back', 'download']) host.querySelector<HTMLButtonElement>(`.reader-row [data-action="${action}"]`)!.click()
     expect(calls).toEqual(['back', 'download'])
@@ -92,7 +94,9 @@ describe('a file\'s page', () => {
     expect(foot(mount(options(page(), [], { status })))).toEqual([true, true, '20 items · 1 selected'])
     expect(foot(mount(options(page(), [], { status: { ...status, message: 'Saved.' } })))).toEqual([false, true, '20 items · 1 selected · Saved.'])
     expect(foot(mount(options(page(), [], { status: { ...status, undoLabel: 'Undo' } })))[0]).toBe(false)
-    expect(foot(mount(options(page(), [], { status: { ...status, busy: true } })))[0]).toBe(false)
+    // A sheet queued and no page number yet: the count is all the line has to say, so it says it.
+    expect(foot(mount(options(page(), [], { status: { ...status, text: '12 items · 2 queued', busy: true } })))).toEqual([false, false, '12 items · 2 queued'])
+    expect(foot(mount(options(page(), [], { status: { ...status, busy: true, message: 'Reading page 3 of 40' } })))).toEqual([false, true, '20 items · 1 selected · Reading page 3 of 40'])
     expect(foot(mount(options(page(), [], { status, page: null, preview: null })))).toEqual([false, false, '20 items · 1 selected'])
   })
 

@@ -603,7 +603,8 @@ export class MnMobileFileList extends LitElement {
       max-height: min(72dvh, 620px);
       overflow-y: auto;
       box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal));
-      outline: none;
+      /* Flat at night has no shadow: this hairline is the sheet's edge. Transparent in every other skin. */
+      outline: 1px solid var(--mn-flat-quiet, transparent);
       box-sizing: border-box;
     }
 

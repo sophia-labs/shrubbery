@@ -9,6 +9,7 @@
 import { localizeLabel, t } from '@shrubbery/nucleus'
 import { html, nothing, type TemplateResult } from 'lit'
 import { live } from 'lit/directives/live.js'
+import { ref } from 'lit/directives/ref.js'
 import { repeat } from 'lit/directives/repeat.js'
 
 /** A fact: a label and a text; a verb when it has an action (said back through `onPageAction`). */
@@ -227,12 +228,14 @@ export const FILES_PAGE_STYLE = html`<style>
   .mn-files-pane .fpage .fp-sec .body > .fp-notes { border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
     border-top: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-subtle)));
     border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px)); }
-  .mn-files-pane .fp-notes:focus-within { outline: 2px solid var(--mn-flat-quiet, transparent); }
+  .mn-files-pane .fp-notes:focus-within { outline: 2px solid transparent; }
+  :root[data-skin='emporium'] .mn-files-pane .fp-notes:focus-within { outline-color: var(--mn-color-border-focus); }
   .mn-files-pane .fp-notes hoja-editor { display: block; min-height: 5.5rem; }
   .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__content { min-block-size: 5rem; }
-  /* The two tools stand above the text behind a rule; flat, they come after it (order 0, as they are written) and need none. */
-  .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__footer { min-height: 34px; order: var(--mn-flat-region-radius, -2);
-    border-bottom: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #d8ded9)); }
+  .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__footer { min-height: 34px; }
+  /* In Sophia the two tools come after the text, as they are written, and need no rule; what the link tool opens comes with it, just above. */
+  :root[data-skin='emporium'] .mn-files-pane .fp-notes hoja-editor[posture='page'] :is(.hoja-editor__footer, .hoja-editor__wikilink-tray) { order: 0; }
+  :root[data-skin='emporium'] .mn-files-pane .fp-notes hoja-editor[posture='page'] .hoja-editor__footer { border-bottom: 0; }
   .mn-files-pane .fp-notes-status { color: var(--mn-color-text-secondary); font-size: var(--mn-text-xs, 11px); font-weight: 400; }
   .mn-files-pane .fp-notes-status[data-status='error'] { color: var(--mn-color-text-danger); }
   .mn-files-pane .fp-source { height: clamp(22rem, 78vh, 70rem); min-height: 0; display: flex; flex-direction: column; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
@@ -368,13 +371,34 @@ function renderSection(section: FilesPageSection, h: FilesPageHandlers): Templat
 }
 
 /** The page: the file's head, then its sections (each folded or open). */
+const headings = new WeakMap<Element, IntersectionObserver>()
+/** Says on the pane (`data-heading-away`) that the page's heading is scrolled out of view: the row's running head shows then. */
+function watchHeading(el: Element | undefined): void {
+  if (!el || typeof IntersectionObserver === 'undefined') return
+  // The ref is told of the heading before the page is in the document.
+  queueMicrotask(() => {
+    const pane = el.closest('.mn-files-pane'), page = el.closest('.fpage')
+    if (!pane || !page) return
+    headings.get(pane)?.disconnect()
+    pane.removeAttribute('data-heading-away')
+    const observer = new IntersectionObserver(entries => {
+      const last = entries.at(-1)!
+      if (el.isConnected) { pane.toggleAttribute('data-heading-away', !last.isIntersecting); return }
+      observer.disconnect()
+      if (headings.get(pane) === observer) { headings.delete(pane); pane.removeAttribute('data-heading-away') }
+    }, { root: page })
+    headings.set(pane, observer)
+    observer.observe(el)
+  })
+}
+
 export function renderFilesPage(page: FilesPanePage, h: FilesPageHandlers): TemplateResult {
   return html`<article class="fpage" aria-label=${`About ${page.name}`} data-page=${page.key}>
     <div class="fp-inner">
       <header class="fp-head">
         <mn-file-glyph kind="file" type=${page.caption} size="40"></mn-file-glyph>
         <div>
-          <h1>${page.title}</h1>
+          <h1 ${ref(watchHeading)}>${page.title}</h1>
           ${page.lines.length ? html`<p class="fp-lines">${page.lines.map(l => html`<span title=${l.title ?? nothing}>${l.text}</span>`)}</p>` : nothing}
           ${page.chips.length ? html`<ul class="fp-chips" aria-label=${t('Parts this document covers')}>${page.chips.map(c => html`<li ?data-current=${c.current === true}
             title=${c.title ?? nothing}>${c.text}</li>`)}</ul>` : nothing}

@@ -170,6 +170,8 @@ export class MnFilesCanvas extends LitElement {
     }
     .card:hover { background-color: var(--mn-color-interactive-hover); }
     .card:focus-visible { box-shadow: var(--mn-focus-ring); }
+    /* A line needs an edge to end at. */
+    .card[data-connected] { border-color: var(--mn-color-border-subtle); }
     .card[aria-selected='true'] {
       background-color: var(--mn-color-interactive-selected);
       border-color: var(--mn-color-border-accent);
@@ -223,6 +225,8 @@ export class MnFilesCanvas extends LitElement {
       border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       padding: 0 var(--mn-space-1, 4px);
     }
+    /* A dispute or a refusal of the placement keeps the frame on its word. */
+    .annunciator[data-state] { border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .annunciator[data-tone='attention'] { font-weight: 600; border-color: currentColor; }
     .annunciator[data-tone='danger'] { font-weight: 600; border-style: dashed; border-color: currentColor; }
     /*
@@ -234,7 +238,8 @@ export class MnFilesCanvas extends LitElement {
     .card[data-evidence] .annunciator { color: var(--mn-files-label-ink, var(--mn-color-text-primary)); opacity: 0.85;
       max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* What the reading says plainly is a word; a dispute or a failure keeps its frame. */
-    .card[data-evidence] .annunciator:not([data-tone]) { border: var(--mn-flat-region-border, 1px solid currentColor); border-width: 1px; border-style: solid; }
+    .card[data-evidence] .annunciator:not([data-tone], [data-state]) { border: var(--mn-flat-region-border, 1px solid currentColor); border-width: 1px; border-style: solid; }
+    .card[data-evidence] .annunciator[data-state]:not([data-tone]) { border-color: currentColor; }
     .card[data-evidence] .sheet { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 1px; color: var(--mn-files-label-ink, var(--mn-color-text-primary)); }
     .sheet .part {
       font-size: var(--mn-text-md, 14px); font-weight: 600; line-height: 1.2; text-align: center;
@@ -402,8 +407,8 @@ export class MnFilesCanvas extends LitElement {
     /* A reader who asks for more contrast keeps the frames, in every skin. */
     @media (prefers-contrast: more) {
       .card:not([aria-selected='true'], [data-cut], [data-state='rejected'], [data-stance='contested'], [data-role='draft']),
-      .annunciator:not([data-tone]) { border-color: var(--mn-color-border-subtle); }
-      .controls button:not([aria-pressed='true']) { border-color: var(--mn-color-border-default); }
+      .annunciator:not([data-tone], [data-state]) { border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
+      .controls button:not([aria-pressed='true']) { border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
       .card[data-evidence] .annunciator:not([data-tone]) { border-color: currentColor; }
     }
   `
@@ -823,6 +828,7 @@ export class MnFilesCanvas extends LitElement {
       const base = this.routes(scene, engine)
       routes = dragging && delta ? engine.reroute(moveCards(routingScene(scene), [...dragging], delta), dragging, base, { pad: ROUTE_PAD }) : base
     }
+    const connected = new Set(wires ? scene.connectors.filter(c => routes.has(c.id)).flatMap(c => [c.from, c.to]) : [])
     const connectionsById = new Map((input.connections ?? []).map(c => [c.id, c]))
     const gesture = mode.kind === 'dragging' || mode.kind === 'panning' || mode.kind === 'pinching'
     const cardsInOrder = [...scene.cards].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
@@ -852,6 +858,7 @@ export class MnFilesCanvas extends LitElement {
         data-role=${card.role}
         data-stance=${card.role === 'ghost' ? 'contested' : nothing}
         data-state=${state && state !== 'applied' ? state : nothing}
+        ?data-connected=${connected.has(card.key)}
         ?data-dragging=${dragging?.has(card.key) ?? false}
         ?data-drop-target=${dropTarget === card.key}
         ?data-cut=${card.ref !== null && cut.has(card.key)}
@@ -872,7 +879,7 @@ export class MnFilesCanvas extends LitElement {
             @pointerdown=${(e: Event) => e.stopPropagation()} />
           ${naming!.error ? html`<span class="name-error" role="alert">${naming!.error}</span>` : nothing}`
           : html`<span class="label">${displayLabel(card.label, iconSize)}</span>`}
-        ${annunciator ? html`<span class="annunciator" data-tone=${badgeTone} title=${annunciator}>${annunciator}</span>` : nothing}
+        ${annunciator ? html`<span class="annunciator" data-tone=${badgeTone} data-state=${card.role === 'real' && (state === 'contested' || state === 'rejected') ? state : nothing} title=${annunciator}>${annunciator}</span>` : nothing}
         ${caps.connect && card.role === 'real' && !isNaming ? html`<span class="handle" data-handle=${card.key} ?data-active=${connecting} aria-hidden="true"></span>` : nothing}
       </div>`
     }
