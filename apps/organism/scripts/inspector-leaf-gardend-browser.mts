@@ -43,6 +43,7 @@ const comment = (commentId: string, args: Record<string, unknown>): Promise<stri
 const [firstBlock] = await blockIds(server.mcp, 'salt-pannes')
 const board = /"documentId"\s*:\s*"([^"]+)"/.exec(await call('whiteboard_create', { title: 'Creek food web' }))![1]!
 await call('create_folder', { folderId: 'fld-field', name: 'Field notes', section: 'documents' })
+await call('workflow_plan_create', { title: 'Survey plan' })
 {
   const form = new FormData()
   form.append('file', new Blob(['High water at 06:12 and 18:40.'], { type: 'text/plain' }), 'tide-times.txt')
@@ -123,6 +124,20 @@ const turn = (page: Page, to: string): Promise<void> => page.evaluate((id) => {
   document.querySelector('sh-pane-tabs[data-pane="right"]')!.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true }))
 }, to)
 const away = (page: Page): Promise<void> => page.mouse.move(700, 5)
+/** Remember the chat and the editor as they are now. `kept` then says of each whether it is still the same node. */
+const remember = (page: Page): Promise<void> => page.evaluate(() => {
+  const host = document.querySelector('sh-editor-host')!
+  const nodes = () => [document.querySelector('sh-chat-host'), document.querySelector('sh-chat-host')?.shadowRoot?.firstElementChild ?? null, document.querySelector('sh-editor-host'), host.shadowRoot!.querySelector('.editor-mount [contenteditable="true"]')]
+  const held = nodes()
+  Object.assign(window, { __same: () => nodes().map((node, at) => node !== null && node === held[at]), __gone: 0 })
+  new MutationObserver((records) => {
+    for (const { removedNodes } of records) for (const node of removedNodes) {
+      if (node instanceof Element && (node.matches('sh-chat-host, sh-editor-host') || node.querySelector('sh-chat-host, sh-editor-host'))) (window as unknown as { __gone: number }).__gone += 1
+    }
+  }).observe(document.body, { childList: true, subtree: true })
+})
+const kept = (page: Page): Promise<boolean[]> => page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same())
+const keptChat = async (page: Page): Promise<boolean[]> => (await kept(page)).slice(0, 2)
 
 interface App {
   readonly page: Page
@@ -274,6 +289,13 @@ const steps: [string, () => Promise<void>][] = [
       title: 'supports -> Transect protocol', type: 'Wire', chips: { Graph: GRAPH, Wire: 'w-bands' }, groups: {}, says: null, actions: [],
     }, 'what it says of the wire')
     await picture(page, 'inspector-wire')
+    // The page keeps the choice: it is still made after the panel has shown the chat and is turned back.
+    await tab(page, 'chat').click()
+    await composer(page).waitFor()
+    equal(await channels(page), { document: 'year', selection: 'wire w-bands' }, 'what is selected while the chat shows')
+    await turn(page, 'inspector')
+    await comes(shows(page, 'title', 'type'), ['supports -> Transect protocol', 'Wire'], 'the wire, with the Inspector shown again')
+    equal(await channels(page), { document: 'year', selection: 'wire w-bands' }, 'what is selected then')
     await show(page, 'questions')
     await comes(() => channels(page), { document: 'questions', selection: 'document questions' }, 'on another document')
     await comes(shows(page, 'title'), ['questions'], 'the other document')
@@ -330,23 +352,13 @@ const steps: [string, () => Promise<void>][] = [
     await tab(page, 'chat').click()
     await composer(page).click()
     await page.keyboard.type('A question not yet asked')
-    await page.evaluate(() => {
-      const host = document.querySelector('sh-editor-host')!
-      const nodes = () => [document.querySelector('sh-chat-host'), document.querySelector('sh-chat-host')?.shadowRoot?.firstElementChild ?? null, document.querySelector('sh-editor-host'), host.shadowRoot!.querySelector('.editor-mount [contenteditable="true"]')]
-      const held = nodes()
-      Object.assign(window, { __same: () => nodes().map((node, at) => node !== null && node === held[at]), __gone: 0 })
-      new MutationObserver((records) => {
-        for (const { removedNodes } of records) for (const node of removedNodes) {
-          if (node instanceof Element && (node.matches('sh-chat-host, sh-editor-host') || node.querySelector('sh-chat-host, sh-editor-host'))) (window as unknown as { __gone: number }).__gone += 1
-        }
-      }).observe(document.body, { childList: true, subtree: true })
-    })
+    await remember(page)
     for (const id of ['inspector', 'chat', 'inspector', 'comments', 'inspector', 'wires', 'inspector', 'chat']) {
       if (id === 'inspector') await turn(page, id)
       else await tab(page, id).click()
       await (id === 'inspector' ? panel(page) : id === 'comments' ? page.locator('mn-comments-panel [data-comment-id="c-water"]') : id === 'wires' ? page.locator('sh-wires-panel') : composer(page)).waitFor()
       if (id === 'inspector') await comes(shows(page, 'title'), ['salt-pannes'], 'the Inspector, each time it is turned to')
-      equal(await page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same()), [true, true, true, true], `the same nodes after ${id}`)
+      equal(await kept(page), [true, true, true, true], `the same nodes after ${id}`)
     }
     equal(await page.evaluate(() => (window as unknown as { __gone: number }).__gone), 0, 'times one of them left the page')
     equal((await composer(page).innerText()).trim(), 'A question not yet asked', 'the draft')
@@ -355,11 +367,40 @@ const steps: [string, () => Promise<void>][] = [
     await comes(shows(page, 'title'), ['salt-pannes'], 'the Inspector')
     await sidebarRow(page, 'fld-field').click()
     await comes(shows(page, 'chips'), [{ Location: 'Files', Contains: '0 items' }], 'what Files has chosen, where the Inspector was')
-    equal((await page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same())).slice(0, 2), [true, true], 'the same chat under what the page drew')
+    equal(await keptChat(page), [true, true], 'the same chat under what the page drew')
     await tab(page, 'chat').click()
     await composer(page).waitFor()
-    equal((await page.evaluate(() => (window as unknown as { __same(): boolean[] }).__same())).slice(0, 2), [true, true], 'the same chat, shown again')
+    equal(await keptChat(page), [true, true], 'the same chat, shown again')
     equal((await composer(page).innerText()).trim(), 'A question not yet asked', 'the draft, after that')
+    await done(app)
+  }],
+
+  ['a workflow opened in the centre leaves the chat as it is, with the Inspector showing and with the Chat', async () => {
+    const app = await appWith('year')
+    const { page } = app
+    const workflow = page.locator('mn-sidebar-panel [role="treeitem"]', { hasText: 'Survey plan' }).first()
+    await tab(page, 'chat').click()
+    await composer(page).click()
+    await page.keyboard.type('A question not yet asked')
+    await remember(page)
+    await turn(page, 'inspector')
+    await comes(shows(page, 'title'), ['year'], 'the Inspector')
+    // A workflow has an inspector of its own, which the page draws where this one was. The centre then shows nothing of a graph.
+    await workflow.click()
+    await page.locator('sh-workflow-scene').waitFor()
+    await page.locator('sh-workflow-inspector').waitFor()
+    equal(await panel(page).count(), 0, 'Inspector panels beside the workflow\'s own')
+    equal(await keptChat(page), [true, true], 'the same chat under the workflow\'s inspector')
+    await show(page, 'year')
+    await comes(shows(page, 'title'), ['year'], 'the Inspector, with a document open again')
+    equal(await keptChat(page), [true, true], 'the same chat with a document open again')
+    await tab(page, 'chat').click()
+    await composer(page).waitFor()
+    await workflow.click()
+    await page.locator('sh-workflow-scene').waitFor()
+    await page.waitForTimeout(500)
+    equal(await keptChat(page), [true, true], 'the same chat, showing, when a workflow is opened')
+    equal((await composer(page).innerText()).trim(), 'A question not yet asked', 'the draft')
     await done(app)
   }],
 
@@ -493,6 +534,16 @@ const steps: [string, () => Promise<void>][] = [
     await comes(shows(page, 'title', 'type', 'groups', 'says'), ['This page needs a map.', BY_THE_READER, PANNES, null], 'a comment of a document that is not the open one')
     await setContext(page, 'selection', null)
     await comes(() => facts(page), YEAR, 'the open document again')
+    // Alone there is no page to keep a choice: the leaf says it on the channel, until something else is selected.
+    await row(page, 'wires', 'w-bands').click()
+    await comes(shows(page, 'title', 'type'), ['supports -> Transect protocol', 'Wire'], 'a wire chosen in the leaf')
+    await setContext(page, 'selection', { kind: 'document', graphId: GRAPH, documentId: 'questions' })
+    await comes(shows(page, 'title'), ['questions'], 'what is selected elsewhere after that')
+    await panel(page).dispatchEvent('pointerdown', { bubbles: true, composed: true })
+    await page.waitForTimeout(300)
+    equal(await shows(page, 'title', 'type')(), ['questions', 'Document'], 'after a press in the leaf')
+    await setContext(page, 'selection', null)
+    await comes(() => facts(page), YEAR, 'the open document, once more')
     await setContext(page, 'active-document', null)
     await settled(page, 'empty')
     equal(errors, [], 'errors')

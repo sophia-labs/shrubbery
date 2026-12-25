@@ -6,8 +6,9 @@
  * one following, of `selection`, that falls back to `active-document`, as the
  * registration below declares. Titles and kinds come from the graph index. The
  * wires, comments and backlinks shown are those of one document, read through
- * the services the Wires and Comments leaves read through. Choosing a row is
- * said on the selection channel or asked of the page.
+ * the services the Wires and Comments leaves read through. A row that is chosen
+ * is given to the page to keep where there is one, and said on the selection
+ * channel where the leaf is alone.
  */
 import { resourceForChannel, sameContextValue, t, type Disposer, type SelectedObject } from '@shrubbery/nucleus'
 import type { ConcreteResourceLocator, ResourceLocator, ViewDescriptor } from '@shrubbery/nucleus/layout'
@@ -63,8 +64,11 @@ export interface InspectorPage {
   leaving(): void
   /** The person has deleted a comment here. `marked`: its passage was marked in the text. */
   deleted(graphId: string, documentId: string, commentId: string, marked: boolean): void
-  /** Called when the page has been drawn again: the answer of `canChange` may be another now. */
-  subscribe(listener: () => void): Disposer
+  /**
+   * A row has been chosen here. The page keeps what is selected in it: the choice is then still made after this leaf
+   * has been put away and shown again, which a leaf's own word on the channel is not.
+   */
+  select(selection: SelectedObject): void
 }
 
 export interface InspectorResourceOptions {
@@ -76,6 +80,11 @@ export interface InspectorResourceOptions {
   /**
    * May the person change this document's comments? Required, so that no page offers a viewer Delete by omission.
    * An answer known at once is given at once; until a promised one comes, nothing that writes is offered.
+   *
+   * It is asked for what is offered when a document is taken and when the graph's index changes, and asked again by
+   * the handler at the moment of each act. It is not asked at each drawing of the page: an answer that changes while
+   * one comment stays shown can leave an action offered, or not offered, until the subject changes, and the handler
+   * refuses it all the same.
    */
   readonly canChange: (graphId: string, documentId: string) => boolean | Promise<boolean>
   readonly page?: InspectorPage
@@ -164,7 +173,7 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
   let mayChange = false
   let asked = 0
   let choices = 0
-  /** What was chosen here, as the selection channel has it from this leaf. */
+  /** What was chosen here, as the selection channel has it from this leaf. A leaf in a page says nothing there. */
   let chosen: SelectedObject | null = null
   let disposed = false
 
@@ -176,6 +185,12 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
   /** Once something else is selected, the choice made here is over. Kept, it would come back at the next press in this leaf. */
   const heedSelection = (): void => {
     if (chosen && !sameContextValue(host.context.get('selection'), chosen)) choice(null)
+  }
+  /** A row is chosen: the page keeps the choice, and alone the leaf says it. */
+  const choose = (selection: SelectedObject): void => {
+    const { page } = resource
+    if (page) page.select(selection)
+    else choice(selection)
   }
 
   /** The subject as a selection: the selection itself while it is the subject, which may say more than a locator can. */
@@ -350,13 +365,7 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
     for (const stop of stops) stop()
     resource = next
     panel.showClose = next.page !== undefined
-    stops = [
-      next.graph.index.subscribe(refresh),
-      ...(next.page ? [next.page.subscribe(() => {
-        // Whose graph this is, and as whom it is read, can be learnt after the document has been drawn.
-        askWhetherItMayChange()
-      })] : []),
-    ]
+    stops = [next.graph.index.subscribe(refresh)]
     take(documentToRead())
     askWhetherItMayChange()
     show()
@@ -373,8 +382,8 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
     about.comments.point(commentId)
     // The page shows the passage, and arriving there can select the document: what is chosen is said after that.
     void host.navigation.open({ target: { kind: 'document', graphId, documentId }, at, origin: 'inspector' }).then(() => {
-      if (disposed || request !== choices) return
-      choice({ kind: 'comment', graphId, documentId, ...at })
+      if (disposed || request !== choices || held !== about) return
+      choose({ kind: 'comment', graphId, documentId, ...at })
       heedSelection()
     })
   }
@@ -414,23 +423,39 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
         })
         return
       }
-      choice({ kind: 'wire', graphId, wireId: id })
+      choose({ kind: 'wire', graphId, wireId: id })
     }
   }
 
-  /** The handler asks again what the panel was told: an action is refused where the person may not change the document. */
+  /**
+   * An action is refused where the person may not change the document. That is asked now, of whoever knows, and not
+   * taken from what the panel was told when it was drawn.
+   */
   function act({ id }: WorkspaceInspectorActionDetail): void {
     const { subject, page } = resource
     const about = held
-    if (!mayChange || subject.kind !== 'comment' || !about || about.documentId !== subject.documentId) return
-    const comment = about.comments.list.find((candidate) => candidate.id === subject.commentId)
-    if (!comment) return
-    if (id === 'comment.resolve') {
-      about.comments.resolve(comment.id, !comment.resolved)
-    } else if (id === 'comment.delete') {
-      const { marked } = about.comments.remove(comment.id)
-      page?.deleted(subject.graphId, about.documentId, comment.id, marked)
+    if (subject.kind !== 'comment' || !about || about.documentId !== subject.documentId) return
+    const perform = (): void => {
+      const comment = about.comments.list.find((candidate) => candidate.id === subject.commentId)
+      if (!comment) return
+      if (id === 'comment.resolve') {
+        about.comments.resolve(comment.id, !comment.resolved)
+      } else if (id === 'comment.delete') {
+        const { marked } = about.comments.remove(comment.id)
+        page?.deleted(subject.graphId, about.documentId, comment.id, marked)
+      }
     }
+    const allowed = resource.canChange(about.documentId)
+    if (typeof allowed === 'boolean') {
+      if (allowed) perform()
+      return
+    }
+    allowed.then((yes) => {
+      // An answer that comes later is acted on only while the same comment is still shown.
+      if (yes && !disposed && held === about && resource.subject === subject) perform()
+    }, (error: unknown) => {
+      console.warn('[inspector] whether this document may be changed is not known, so nothing was done', error)
+    })
   }
 
   /** Answered here, so it goes no further. Closing is not: the page that put the Inspector there takes it away. */
@@ -450,7 +475,21 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
     }),
     host.context.subscribe('active-document', refresh),
   ]
-  attach(first)
+  const dispose = (): void => {
+    if (disposed) return
+    disposed = true
+    for (const stop of [...unsubscribe, ...stops, ...heldStops]) stop()
+    held?.release()
+    held = null
+    panel.remove()
+  }
+  // A first read that throws leaves nothing subscribed and nothing held: no view is returned to dispose of later.
+  try {
+    attach(first)
+  } catch (error) {
+    dispose()
+    throw error
+  }
   target.replaceChildren(panel)
 
   return {
@@ -463,14 +502,7 @@ function createInspectorView(target: HTMLElement, first: InspectorResource, host
       control?.focus()
       return control != null
     },
-    dispose(): void {
-      if (disposed) return
-      disposed = true
-      for (const stop of [...unsubscribe, ...stops, ...heldStops]) stop()
-      held?.release()
-      held = null
-      panel.remove()
-    },
+    dispose,
   }
 }
 

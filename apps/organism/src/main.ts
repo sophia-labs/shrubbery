@@ -4758,7 +4758,6 @@ function docCommentsLeafServices(contract: CellContractOfStore): DocCommentsReso
 }
 
 let inspectorLeafOf: { readonly contract: CellContractOfStore; readonly services: InspectorResourceOptions } | null = null
-const inspectorPageListeners = new Set<() => void>()
 
 /**
  * What the Inspector leaf reads through: the wires and comments the two leaves above read, the graph index, and who
@@ -4781,10 +4780,8 @@ function inspectorLeafServices(contract: CellContractOfStore): InspectorResource
           back: currentPlaceBack,
           leaving: leaveObjectPage,
           deleted: commentDeleted,
-          subscribe(listener) {
-            inspectorPageListeners.add(listener)
-            return () => { inspectorPageListeners.delete(listener) }
-          },
+          // A wire or a comment chosen in the Inspector is selected as anything else is: this page keeps it.
+          select: setInspectorSelection,
         },
       },
     }
@@ -10755,6 +10752,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
           chatHost: {
             service: chat.service,
             sessionId: chat.sessionId,
+            graphId: currentGraphId,
             presentation: chatPresentation,
             composerReferenceResolver: resolveChatWikiLinks,
             onSurfaceAction: handleChatSurfaceAction,
@@ -10816,7 +10814,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   clearCellErrorPanel(hostEl)
   applyOpenDocumentAccess(paneEditorHosts, workspaceSnapshot.editorDocumentAccess ?? null)
   renderWorkspace(config, { container: hostEl, ...workspaceSnapshot, editorCommentPaint: currentCommentPaint(), surface: true })
-  for (const listener of [...commentsPageListeners, ...inspectorPageListeners]) listener()
+  for (const listener of [...commentsPageListeners]) listener()
   publishActiveBlock()
   tellOutlinePage()
   // Install the config's selection edges over the real faces + bus, right after

@@ -1581,6 +1581,11 @@ export interface RenderWorkspaceOptions {
   readonly chatHost?: {
     readonly service: ChatService | null
     readonly sessionId: string | null
+    /**
+     * The graph the chat is of. The chat's leaf is named by the graph the centre shows, and by this one where the
+     * centre shows nothing of a graph, as with a workflow: the chat is then the same leaf, and is not built again.
+     */
+    readonly graphId?: string | null
     readonly presentation?: ChatPresentation
     readonly composerReferenceResolver?: HojaWikiLinkResolver
     readonly onSurfaceAction?: (action: ChatSurfaceActionIntent) => void
@@ -4611,8 +4616,9 @@ function componentResourceForSurface(
   opts: RenderWorkspaceOptions,
   graphId: string | null,
 ): ResourceLocator {
-  if (tag === 'mn-chat-panel' && graphId && opts.chatHost?.sessionId) {
-    return { kind: 'chat', graphId, sessionId: opts.chatHost.sessionId }
+  const chatGraphId = graphId ?? opts.chatHost?.graphId ?? null
+  if (tag === 'mn-chat-panel' && chatGraphId && opts.chatHost?.sessionId) {
+    return { kind: 'chat', graphId: chatGraphId, sessionId: opts.chatHost.sessionId }
   }
   if (tag === 'mn-graph-panel' && graphId) return { kind: 'graph', graphId }
   return surfaceResource(`${tag}:${id}`)
