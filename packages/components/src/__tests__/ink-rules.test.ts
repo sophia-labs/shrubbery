@@ -5,7 +5,7 @@
  *   2. a flat role is always written with its old value as the fallback, so an unset role paints as before;
  *   3. tracked capitals, and shadows under what floats, are read from the flat roles.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { CSSResultGroup } from 'lit'
 import { inkChosen, inkField, inkFocus, inkRows, inkScrim, inkText } from '../ink-rules.js'
 import { MnAdvancedWireMenu } from '../mn-advanced-wire-menu.js'
@@ -16,6 +16,7 @@ import { MnContextMenu } from '../mn-context-menu.js'
 import { MnDialog } from '../mn-dialog.js'
 import { MnDocumentSwitcher } from '../mn-document-switcher.js'
 import { MnDropdownButton } from '../mn-dropdown-button.js'
+import '../mn-error-boundary.js'
 import { MnExportDialog } from '../mn-export-dialog.js'
 import { MnFolderPickerDialog } from '../mn-folder-picker-dialog.js'
 import { MnGardenHome } from '../mn-garden-home.js'
@@ -80,6 +81,27 @@ describe('the flat roles in the components', () => {
     for (const component of [MnConfirmationDialog, MnInputDialog, MnFolderPickerDialog]) {
       expect(cssOf(component.styles)).toMatch(/\.confirm-button:focus-visible \{ outline: 2px solid [^}]*outline-offset: 2px/)
     }
+  })
+})
+
+describe('an element that mirrors Sophia alone', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-skin')
+    document.documentElement.removeAttribute('data-theme')
+  })
+
+  it('takes the attribute in Sophia and stays bare in every other skin', async () => {
+    const boundary = document.createElement('mn-error-boundary')
+    document.documentElement.setAttribute('data-theme', 'dark')
+    document.documentElement.setAttribute('data-skin', 'glass')
+    document.body.append(boundary)
+    expect(boundary.hasAttribute('data-skin')).toBe(false)
+    expect(boundary.hasAttribute('data-theme')).toBe(false)
+    document.documentElement.setAttribute('data-skin', 'emporium')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(boundary.getAttribute('data-skin')).toBe('emporium')
+    expect(boundary.getAttribute('data-theme')).toBe('dark')
+    boundary.remove()
   })
 })
 

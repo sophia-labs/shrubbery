@@ -14,7 +14,7 @@ import { inkFocus, inkText } from './ink-rules.js'
 export type MnErrorBoundaryVariant = 'error' | 'warning' | 'not-found' | 'network'
 
 @customElement('mn-error-boundary')
-export class MnErrorBoundary extends SkinAware(LitElement) {
+export class MnErrorBoundary extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`

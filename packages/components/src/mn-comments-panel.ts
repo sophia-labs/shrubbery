@@ -398,6 +398,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkRows('.comment-card')}
+    :host([data-skin='emporium']) .comment-actions { margin-top: var(--mn-space-1, 4px); border-top-width: 0; }
     :host([data-skin='emporium']) .comment-card:is(:hover, .hovered) { border-color: var(--mn-color-border-default); background: var(--mn-color-surface-hover); }
     :host([data-skin='emporium']) .header-count { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
     :host([data-skin='emporium']) .comment-quoted-text { border-left-width: 1px; border-left-color: var(--mn-color-border-strong); background: transparent; }

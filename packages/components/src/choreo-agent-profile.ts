@@ -12,7 +12,7 @@ function labelForMode(modes: readonly ChoreoMode[], iri: string): string {
 }
 
 @customElement('choreo-agent-profile')
-export class ChoreoAgentProfile extends SkinAware(LitElement) {
+export class ChoreoAgentProfile extends SkinAware(LitElement, 'emporium') {
   @property({ attribute: false }) agent: ChoreoAgent | null = null
   @property({ attribute: false }) modes: readonly ChoreoMode[] = []
   @property({ attribute: false }) catalogue: readonly ChoreoToolDescriptor[] = []

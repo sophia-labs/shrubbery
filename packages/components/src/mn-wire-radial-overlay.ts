@@ -163,7 +163,7 @@ function closestSeparation(nodes: readonly OverlayNode[]): number {
 }
 
 @customElement('mn-wire-radial-overlay')
-export class MnWireRadialOverlay extends SkinAware(LitElement) {
+export class MnWireRadialOverlay extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   private static readonly NS = 'http://www.w3.org/2000/svg'

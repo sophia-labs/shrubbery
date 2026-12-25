@@ -70,7 +70,7 @@ function errorText(error: unknown): string {
 }
 
 @customElement('choreo-modes-surface')
-export class ChoreoModesSurface extends SkinAware(LitElement) {
+export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   /** The active graph's modes port; setting a new port reloads. */
   @property({ attribute: false }) port: ChoreoModesPort | null = null
   /** Optional workflow run history, separate from graph mode configuration. */

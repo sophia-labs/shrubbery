@@ -27,7 +27,7 @@ export interface MnArtifactEditorGenerateDetail extends MnArtifactEditorSaveDeta
 }
 
 @customElement('mn-artifact-editor')
-export class MnArtifactEditor extends SkinAware(LitElement) {
+export class MnArtifactEditor extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
