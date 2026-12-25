@@ -9,12 +9,13 @@
     <title>Sophia · Source explorer</title>
     <style>
       *{box-sizing:border-box}
-      html{color-scheme:light;--ink:#213438;--paper:#f7f6f1;--edge:#21343835}
-      @media(prefers-color-scheme:dark){html{color-scheme:dark;--ink:#f7f6f1;--paper:#131f21;--edge:#a3b7b05c}}
+      html{color-scheme:light;--ink:#213438;--paper:#f7f6f1;--edge:#c1c3be}
+      @media(prefers-color-scheme:dark){html{color-scheme:dark;--ink:#f7f6f1;--paper:#0c1011;--edge:#494c4b}}
       body{background:var(--paper);color:var(--ink);margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:14px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
       header{display:flex;align-items:center;gap:16px;padding:10px clamp(15px,3vw,52px);border-bottom:1px solid var(--edge);flex:none}
       a{color:inherit;text-decoration:none}
       a:hover{text-decoration:underline;text-underline-offset:4px}
+      a:focus-visible{outline:2px solid;outline-offset:3px;border-radius:3px}
       header a:first-child{font:600 22px Georgia,serif;letter-spacing:-.037em;display:flex;align-items:center;gap:9px;margin-right:auto}
       header a:last-child{font-weight:550}
       header span{font-size:13px}

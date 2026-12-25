@@ -67,7 +67,9 @@ Pasted excerpts are limited to 32,000 characters per side. The same pair in
 the same order generates the same local record identifiers.
 
 - [Which Hamlet are you quoting?](https://sophia-labs.com/try/?example=hamlet) Compare the first
-  and second quartos. Keep both readings and open the two transcriptions.
+  and second quartos. Keep both readings and open the edition’s two pages:
+  an old-spelling transcription of the first, and modern-spelling text of
+  the second.
 - [When did Darwin write to Asa Gray?](https://sophia-labs.com/try/?example=darwin) Check two
   dates in the same printed paper against the letter. Keep both values
   and explain which date you would cite.

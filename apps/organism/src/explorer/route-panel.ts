@@ -106,7 +106,7 @@ export function routePanel(ctx: Context, req: Request) {
     : `<p class="empty">${!canRun ? (start === end && start != null ? 'Choose two different resources.' : 'Choose two resources to look for a path.') : 'No path found in five steps. Try another relationship, direction or graph.'}</p>`
   return `<section class="route-panel">
    <div class="meta">${h(intro)}</div><h1>${fixed ? correspondenceQuestion : 'Find a path'}</h1>
-   ${fixed ? '<p>Who wrote to whom? Start with senders and recipients. Then see what changes when a passing mention counts as a link.</p>' : ''}
+   ${fixed ? '<p>Who wrote to whom? Start with senders and recipients. Then see what changes when being named in a letter counts as a link.</p>' : ''}
    <div class="route-choices">${picker('start', 'From')}${button('swapPoints', 0, '⇄<span class="route-sr">Swap endpoints</span>', 'plain swap', 'Swap endpoints')}${picker('end', 'To')}</div>
    <div class="route-settings">
    <label>Relationships<select id="via">${(mail || via === 'mail' ? opt('mail', 'Senders and recipients') : '') + opt('any', 'All resource links') + relations.map((i) => opt(String(i), cut(verb(i), 80), text(i))).join('')}</select></label>

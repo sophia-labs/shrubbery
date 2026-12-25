@@ -2,14 +2,7 @@
   box-sizing: border-box;
 }
 :host {
-  --green: #295644;
-  --ink: #213438;
-  --muted: #496361;
-  --line: #d4d4ce;
-  --paper: #fdfcfb;
-  --wash: #e2ebe5;
   --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --serif: Charter, "Iowan Old Style", Georgia, serif;
   --side: 246px;
   --rail: 306px;
 }
@@ -42,12 +35,12 @@ button {
 }
 button:hover,
 a:hover {
-  color: #295644;
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 :focus-visible {
-  outline: 2px solid #44675e;
+  outline: 2px solid var(--ink);
 }
 .spacer {
   flex: 1;
@@ -72,26 +65,20 @@ nav,
 header {
   height: 52px;
   padding: 0 20px;
-  color: #213438;
-  background: #dae7e0;
-  border-bottom: 1px solid #c1c3be;
+  color: var(--ink);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
 }
 .brand {
   font: 700 21px var(--serif);
   padding-right: 20px;
-  border-right: 1px solid #c1c3be;
+  border-right: 1px solid var(--hair);
   line-height: 1.25;
 }
 .brand svg {
-  background: var(--green);
-  color: #f7f6f1;
   width: 28px;
   height: 28px;
   padding: 3px;
-  border-radius: 7px;
-}
-.brand circle {
-  fill: var(--green);
 }
 .project {
   font: 600 16px var(--serif);
@@ -106,22 +93,23 @@ header {
 }
 .tools {
   height: 52px;
-  background: #fdfcfb;
+  background: var(--paper);
   padding: 0 16px;
   gap: 22px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
 }
 .search {
   width: calc(var(--side) - 20px);
   padding: 6px 8px;
   gap: 6px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
   color: var(--muted);
   font-size: 13px;
 }
 .search:focus-within {
-  box-shadow: 0 0 0 2px #90bfac;
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 .search input {
   width: 0;
@@ -136,9 +124,9 @@ header {
 }
 kbd {
   font: 12px var(--mono);
-  border: 1px solid var(--line);
+  border: 1px solid var(--hair);
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 #toggle {
   display: none;
@@ -160,11 +148,11 @@ nav button,
 nav button:hover,
 #relations button:hover {
   text-decoration: none;
-  border-color: #9da3a0;
+  border-color: var(--edge);
 }
 button.chosen {
-  border-color: var(--green) !important;
-  color: var(--green) !important;
+  border-color: var(--ink) !important;
+  color: var(--ink) !important;
   font-weight: 650 !important;
 }
 #scope,
@@ -192,16 +180,16 @@ main {
   overflow-wrap: anywhere;
 }
 aside {
-  background: var(--garden);
+  background: var(--paper);
   padding: 22px 16px;
 }
 #index {
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--hair);
 }
 #rail {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--hair);
   padding: 24px 20px;
-  background: var(--garden);
+  background: var(--paper);
 }
 main {
   padding: 30px clamp(20px, 3vw, 64px) 55px;
@@ -209,10 +197,8 @@ main {
 .meta,
 .heading,
 dt {
-  font-size: 10.5px;
-  font-weight: 680;
-  text-transform: uppercase;
-  letter-spacing: 0.105em;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--muted);
 }
 .meta {
@@ -226,7 +212,7 @@ dt {
 }
 hr {
   border: none;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   margin: 19px 0;
 }
 .line {
@@ -234,7 +220,7 @@ hr {
   gap: 7px;
   width: 100%;
   padding: 7px 8px;
-  border-radius: 6px;
+  border-radius: 3px;
   font-size: 13px;
 }
 .line > span:first-of-type {
@@ -256,8 +242,10 @@ hr {
   text-decoration: none;
 }
 .active {
-  color: var(--green);
-  background: var(--wash);
+  color: var(--ink);
+  background: var(--selected);
+  border-radius: 0;
+  box-shadow: inset 2px 0 var(--ink);
   font-weight: 600;
 }
 .dot {
@@ -274,7 +262,7 @@ hr {
 }
 .d-1 {
   background: transparent;
-  border: 1.5px solid var(--green);
+  border: 1.5px solid var(--ink);
 }
 .d1 {
   background: #5666a2;
@@ -306,39 +294,22 @@ hr {
     550 12px / 1.3 -apple-system,
     BlinkMacSystemFont,
     sans-serif;
-  color: var(--green);
   padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid #d6dbd2;
-  background: #fffefad9;
   white-space: nowrap;
-}
-header .plain {
-  border-color: #c1c3be;
-  background: var(--glass);
-}
-.primary {
-  color: white;
-  background: var(--green);
-  border-color: var(--green);
-}
-.primary:hover {
-  color: white;
-  text-decoration: none;
-  background: #154f39;
 }
 .link,
 .property {
-  color: var(--green);
+  color: var(--ink);
   font-weight: 520;
   overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
 }
 .tag {
   display: inline-block;
-  color: var(--green);
-  background: var(--wash);
-  border-radius: 4px;
-  padding: 3px 6px;
+  color: var(--soft);
+  padding: 3px 0;
   font: 11px / 1.35 var(--mono);
   overflow-wrap: anywhere;
   max-width: 100%;
@@ -399,10 +370,8 @@ blockquote {
   margin-top: 9px;
 }
 .comparison {
-  background: var(--wash);
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  padding: 18px 0;
+  border-block: 1px solid var(--hair);
 }
 .comparison > .row {
   justify-content: space-between;
@@ -419,19 +388,21 @@ blockquote {
   gap: 18px;
 }
 .pair > div + div {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--hair);
   padding-left: 18px;
 }
 blockquote {
   margin: 7px 0 3px;
 }
 mark {
-  background: var(--highlight);
-  padding: 0 2px;
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--rubric);
+  text-underline-offset: 3px;
 }
 #relations {
   height: 44px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   margin: 17px 0 12px;
   overflow-x: auto;
   white-space: nowrap;
@@ -447,7 +418,7 @@ mark {
   grid-template-columns: 1fr 0.9fr 1.35fr 0.8fr 65px;
   gap: 10px;
   align-items: baseline;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   padding: 12px 0;
   font-size: 13px;
 }
@@ -496,7 +467,7 @@ mark {
 }
 .branch {
   margin: 0 0 12px 5px;
-  border-left: 1px solid #bccdc0;
+  border-left: 1px solid var(--rule);
   padding: 0 0 0 17px;
 }
 .step {
@@ -508,7 +479,7 @@ mark {
   position: absolute;
   width: 12px;
   height: 1px;
-  background: #bccdc0;
+  background: var(--rule);
   top: 24px;
   left: -17px;
 }
@@ -518,7 +489,7 @@ mark {
 }
 .hit {
   padding: 12px 5px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   width: 100%;
   justify-content: space-between;
   font-size: 12px;
@@ -527,7 +498,6 @@ mark {
 }
 .hit strong {
   font-size: 15px;
-  color: var(--green);
   margin-right: 5px;
 }
 .hit small {
@@ -540,16 +510,17 @@ pre {
   width: 100%;
   padding: 14px;
   margin: 16px 0;
-  background: var(--garden);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  border-radius: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 textarea {
   height: 210px;
   resize: vertical;
-  color: var(--green);
+  border-color: var(--edge);
+  border-radius: 3px;
   font-size: 14px;
 }
 .scroll {
@@ -563,7 +534,7 @@ td,
 th {
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   min-width: 115px;
   padding: 9px 5px;
   overflow-wrap: anywhere;
@@ -584,13 +555,12 @@ th {
     gap: 5px;
     min-height: 36px;
     font-size: 13px;
-    color: var(--green);
     cursor: pointer;
   }
   .compare-columns input {
     width: 16px;
     height: 16px;
-    accent-color: var(--green);
+    accent-color: var(--ink);
   }
   .compare-columns + .bindings.by-row {
     table, tbody, tr {
@@ -606,7 +576,7 @@ th {
     }
     tbody tr {
       padding: 10px 0 12px;
-      border-top: 1px solid var(--line);
+      border-top: 1px solid var(--hair);
     }
     tbody tr::before {
       content: attr(data-row);
@@ -638,20 +608,6 @@ th {
 summary {
   cursor: pointer;
 }
-dialog {
-  padding: 24px 28px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  color: inherit;
-  background: var(--paper);
-  max-width: min(635px, 94vw);
-  max-height: 85dvh;
-  box-shadow: 0 18px 60px #263e3021;
-  overflow-wrap: anywhere;
-}
-dialog::backdrop {
-  background: #172b2544;
-}
 dd {
   margin: 4px 0 16px;
   white-space: pre-wrap;
@@ -662,9 +618,9 @@ dd {
   left: 50%;
   transform: translate(-50%, 20px);
   opacity: 0;
-  color: white;
-  background: #1f4736;
-  border-radius: 8px;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 3px;
   padding: 8px 14px;
   pointer-events: none;
   transition: 0.15s;
@@ -683,9 +639,7 @@ dd {
 }
 .plot {
   position: relative;
-  background:
-    radial-gradient(#d7dcd4 0.7px, transparent 0.9px) 0 0 / 18px 18px,
-    #fcfbf6;
+  background: var(--paper);
 }
 #cy {
   position: absolute;
@@ -707,13 +661,13 @@ dd {
 .boardFoot {
   padding: 10px 14px;
   gap: 6px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   overflow-x: auto;
   min-width: 0;
 }
 .boardFoot {
   border-bottom: none;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
@@ -726,7 +680,7 @@ dd {
 }
 .sep {
   height: 22px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--hair);
   margin: 0 3px;
 }
 .emptyCanvas {
@@ -852,7 +806,7 @@ dd {
     height: auto;
   }
   #rail {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--hair);
     padding: 18px;
   }
   .canvas main {
@@ -927,8 +881,8 @@ select {
   width: 100%;
   padding: 9px;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
   font:
     14px -apple-system,
     Arial,
@@ -936,16 +890,9 @@ select {
   color: var(--ink);
 }
 .diff {
-  border-left: 3px solid #98aaa1;
+  border-left: 1px solid var(--edge);
   padding-left: 10px;
   margin: 10px 0;
-  background: var(--garden);
-}
-.diff.added {
-  border-color: #43885f;
-}
-.diff.removed {
-  border-color: #c37352;
 }
 @media (max-width: 990px) {
   nav {
@@ -988,7 +935,7 @@ header,
   align-items: center;
   gap: 10px;
   padding: 10px 4px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   font: 13px var(--mono);
   overflow-wrap: anywhere;
 }
@@ -1000,9 +947,10 @@ header,
   color: var(--muted);
 }
 .partial {
-  background: var(--honey);
+  border-bottom: 1px solid var(--rule);
   font-size: 13px;
-  padding: 6px 14px;
+  font-weight: 550;
+  padding: 6px 20px;
 }
 @media (max-width: 680px) {
   header {
@@ -1019,7 +967,6 @@ button:disabled {
 }
 summary {
   cursor: pointer;
-  color: var(--green);
   font-weight: 550;
 }
 .narrow {
@@ -1032,9 +979,9 @@ summary {
   display: block;
   width: 100%;
   padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--solid);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--paper);
   font-size: 15px;
   margin-top: 5px;
 }
@@ -1046,13 +993,12 @@ summary {
   justify-content: space-between;
   gap: 14px;
   padding: 12px 4px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   overflow-wrap: anywhere;
 }
 .relrow span:last-child {
   font: 13px var(--mono);
   white-space: nowrap;
-  color: var(--green);
 }
 .relrow small {
   display: block;
@@ -1065,21 +1011,16 @@ summary {
   text-decoration: none;
 }
 .highlight {
-  padding: 17px 21px;
-  background: var(--wash);
-  border-radius: 9px;
-  border: 1px solid var(--line);
+  padding: 17px 0;
+  border-block: 1px solid var(--hair);
   margin: 20px 0;
-}
-.highlight .meta {
-  color: var(--green);
 }
 .highlight .row {
   margin-top: 12px;
 }
 .linkcard {
   padding: 19px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
 }
 .linkcard h3 {
   margin: 5px 0 12px;
@@ -1102,7 +1043,7 @@ summary {
   gap: 6px;
   padding: 8px 0;
   font-size: 13px;
-  border-color: var(--line);
+  border-color: var(--hair);
 }
 .evidenceLine button {
   max-width: 100%;
@@ -1114,7 +1055,7 @@ summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-  border-block: 1px solid var(--line);
+  border-block: 1px solid var(--hair);
   margin-block: 20px;
 }
 .duo article {
@@ -1123,7 +1064,7 @@ summary {
   overflow: auto;
 }
 .duo article + article {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--hair);
   padding-left: 20px;
 }
 .duo .prose {
@@ -1149,7 +1090,7 @@ summary {
     display: block;
   }
   .duo article + article {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--hair);
     padding-left: 8px;
     border-left: 0;
   }
@@ -1179,15 +1120,11 @@ summary {
 }
 .excerpt {
   padding: 16px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   min-width: 0;
 }
 .sample {
   font: 19px / 1.55 var(--serif);
-}
-.sample mark {
-  background: #ffdfa0;
-  color: #593a14;
 }
 .contextPair {
   font: 19px / 1.4 var(--serif);
@@ -1198,7 +1135,7 @@ summary {
 .memo {
   min-height: 72px;
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--paper);
   font: 15px / 1.45 var(--serif);
   padding: 10px;
@@ -1230,11 +1167,8 @@ details .prose {
 
 .query-help {
   margin: 12px 0;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--wash);
-  color: var(--ink);
+  padding: 12px 0;
+  border-block: 1px solid var(--hair);
 }
 .query-help summary {
   cursor: pointer;
@@ -1259,7 +1193,6 @@ details .prose {
   min-width: 0;
 }
 .query-help a {
-  color: var(--green);
   text-underline-offset: 2px;
 }
 .answer-pages {
@@ -1281,8 +1214,8 @@ details .prose {
   padding: 5px 3px 5px 7px;
   margin-left: 3px;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
 }
 .answer-pages button:disabled,
 .answer-pages input:disabled {

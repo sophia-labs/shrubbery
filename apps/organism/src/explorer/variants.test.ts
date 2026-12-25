@@ -45,7 +45,7 @@ describe('Comparing the wording of two sources', () => {
     expect(html).toContain('Edit passages')
     expect(html).toContain('Keep both in notebook')
     expect(html).toContain('1 difference in context')
-    expect(html).not.toContain('Textual history')
+    expect(html).not.toContain('Textual introduction')
     expect(sources.terms).toContainEqual(['l', a.text, '', ''])
     expect(sources.terms).toContainEqual(['i', a.url])
     expect(sources.terms).not.toContainEqual(['l', 'no text here', '', ''])

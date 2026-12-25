@@ -22,13 +22,14 @@ interface Record {
 // An editorial selection of names, not a transcript or a complete register.
 // Follow the DCP heading for each address, including the organizational recipient
 // of 2299. Square brackets in dates mark editorial supplies.
+// Mentions are of people named in the letter itself, not in its enclosures.
 const register: Record[] = [
   {
     id: 2136,
     date: '5 September [1857]',
     senders: ['darwin'],
     recipient: 'gray',
-    mentions: [],
+    mentions: ['hooker'],
     text: 'Darwin sent Asa Gray an outline of his theory. An abstract appeared in print the following year.',
   },
   {
@@ -37,7 +38,7 @@ const register: Record[] = [
     senders: ['darwin'],
     recipient: 'lyell',
     mentions: ['wallace'],
-    text: 'Darwin asks Lyell to read Wallace’s manuscript and return it.',
+    text: 'Darwin forwards Wallace’s manuscript to Lyell and asks for it back.',
   },
   {
     id: 2294,

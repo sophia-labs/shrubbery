@@ -26,7 +26,7 @@ const pages = [
   {
     place: 'Title page', graph: 'Weimar · 8', url: volume + '8/', copy: volume,
     citation: 'Herzogin Anna Amalia Bibliothek, C 4577, scan 8.',
-    text: 'Below the author’s name, the printer announces a new edition with an attempt at self-criticism. That essay begins on scan 10.',
+    text: 'Below the author’s name, the title page announces a new edition with an attempt at self-criticism. That essay begins on scan 10.',
     reading: later, fields: false,
   },
   {
@@ -82,7 +82,7 @@ export function titleStudy(): Dataset {
     terms, rows, graphs,
     claimStudy: {
       title: 'How many titles does one book have?',
-      text: 'Read the cover, the title page and the inner heading in Weimar’s copy of Nietzsche’s The Birth of Tragedy, C 4577. Then compare the 1872 title page in Basel. Open any reading to check its scan. We regularized capitals and omitted final periods.',
+      text: 'Read the cover, the title page and the inner heading in a Weimar copy (C 4577) of the new edition of Nietzsche’s The Birth of Tragedy, catalogued as [1886]. Then compare the 1872 title page in Basel. Open any reading to check its scan. We regularized capitals and omitted final periods.',
       compare: 'Compare titles',
       references: pages.map(({ citation, text, url }) => ({ citation, text, url })),
     },
