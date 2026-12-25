@@ -2317,15 +2317,15 @@ const WORKFLOW_PLAN_STYLE = `
 .wfp-pill {
   position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 3;
   display: inline-flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); box-sizing: border-box;
-  padding: 6px 6px 6px 14px; border-radius: 999px; white-space: nowrap;
+  padding: 6px 6px 6px 14px; border-radius: var(--mn-flat-control-radius, 999px); white-space: nowrap;
   background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-default);
-  box-shadow: var(--mn-shadow-raised, 0 4px 18px rgb(0 0 0 / .12));
+  box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 4px 18px rgb(0 0 0 / .12)));
   font: 13px/1.2 var(--mn-font-chrome); color: var(--mn-color-text-primary);
 }
 .wfp-pill .words { overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
 .wfp-pill .words[data-tone='invalid'] { color: var(--mn-color-text-danger); }
 .wfp-pill button {
-  font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: 999px; cursor: pointer;
+  font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
   border: 1px solid var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent, #fff);
 }
 .wfp-pill button:hover:not([disabled]) { background: var(--mn-color-accent-hover, var(--mn-color-accent)); }
@@ -2394,18 +2394,18 @@ const OBJECT_PAGE_STYLE = `
   background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.5 var(--mn-font-chrome); }
 .objp-bar { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 10px 16px;
   border-bottom: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
-.objp-bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; flex: none;
+.objp-bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--mn-flat-control-radius, 999px); flex: none;
   border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; }
 .objp-bar .up:hover { border-color: var(--mn-color-border-accent); }
 .objp-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
-.objp-crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--mn-color-text-secondary); cursor: pointer; }
+.objp-crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: var(--mn-flat-control-radius, 4px); color: var(--mn-color-text-secondary); cursor: pointer; }
 .objp-crumbs button:hover { color: var(--mn-color-text-primary); background: var(--mn-color-surface-hover); }
 .objp-crumbs .sep { color: var(--mn-color-text-secondary); }
 .objp-crumbs .cls { font: 500 11.5px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); padding: 2px 4px; }
 .objp-crumbs .here { font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px; }
 .objp-scroll { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 96px; }
 .objp-page { max-width: 880px; margin: 0 auto; }
-.objp-state { padding: 18px; border: 1px dashed var(--mn-color-border-default); border-radius: 8px; color: var(--mn-color-text-secondary); }
+.objp-state { padding: 18px; border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default)); border-radius: var(--mn-flat-region-radius, 8px); color: var(--mn-color-text-secondary); }
 .objp-state code { font: 11.5px var(--mn-font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 `
 
@@ -2577,7 +2577,7 @@ function parkedReasonChip(reason: string): TemplateResult {
   const tone = PARKED_REASON_TONE[reason] ?? PARKED_REASON_TONE.orphaned!
   const style =
     `display:inline-flex;align-items:center;gap:var(--mn-space-1);`
-    + `padding:0 var(--mn-space-2);border-radius:var(--mn-radius-pill);`
+    + `padding:0 var(--mn-space-2);border-radius:var(--mn-flat-control-radius, var(--mn-radius-pill));`
     + `font-size:var(--mn-text-xs);font-weight:var(--mn-font-weight-medium);`
     + `color:${tone.ink};border:1px ${tone.dashed ? 'dashed' : 'solid'} ${tone.edge};`
   return html`<span data-parked-reason-chip=${reason} style=${style} title=${PARKED_REASON_HELP[reason] ?? ''}>
@@ -2616,7 +2616,7 @@ function renderParkedDocumentRow(
 ): TemplateResult {
   const style =
     `padding:var(--mn-space-3);border:1px solid var(--mn-color-border-default);`
-    + `border-radius:var(--mn-radius-default);margin-bottom:var(--mn-space-2);`
+    + `border-radius:var(--mn-flat-region-radius, var(--mn-radius-default));margin-bottom:var(--mn-space-2);`
     + (focused ? `outline:2px solid var(--mn-color-accent);outline-offset:1px;` : '')
   return html`<li
     data-parked-document
@@ -3120,6 +3120,21 @@ function rightPanelModeForChrome(
   return null
 }
 
+/** Whether the left pane of this frame is the files' sidebar, which shows the item count itself. */
+function sidebarCountsItems(
+  config: WorkspaceConfig,
+  plan: WorkspaceSpinePlan,
+  chrome: NonNullable<RenderWorkspaceOptions['chrome']>,
+): boolean {
+  if ((chrome.leftPanelMode ?? 'files') !== 'files') return false
+  let at: WorkspaceSpinePlan['spine'] | null = plan.spine
+  while (at) {
+    if (resolveSurfaceTag(config, at.regionId) === 'mn-sidebar-panel') return true
+    at = at.kind === 'split' ? at.child : null
+  }
+  return false
+}
+
 function renderChromeSurface(
   tag: string,
   opts: {
@@ -3129,6 +3144,8 @@ function renderChromeSurface(
     leftCollapsed: boolean
     rightCollapsed: boolean
     chrome: NonNullable<RenderWorkspaceOptions['chrome']>
+    /** The open sidebar is the files', whose section heads count the items. */
+    sidebarCounts?: boolean
   },
 ): TemplateResult {
   if (tag === 'mn-top-bar') {
@@ -3194,6 +3211,7 @@ function renderChromeSurface(
       .leftCollapsed=${opts.leftCollapsed}
       .rightCollapsed=${opts.rightCollapsed}
       .itemCount=${opts.chrome.itemCount ?? null}
+      .itemCountInSidebar=${opts.sidebarCounts ?? false}
       .documentStats=${opts.chrome.documentStats ?? null}
       .documentExportAvailable=${opts.chrome.documentExportAvailable ?? false}
       .presence=${opts.chrome.presence ?? []}
@@ -3898,24 +3916,25 @@ function renderSurfaceToc(
   </div>`
 }
 
-/** Where the pane's document is filed. The title itself follows, once. */
+/** Where the pane's document is filed. When the title follows (`named`), a slash leads to it. */
 function renderSurfaceFolderPath(
   pane: CenterPaneProjection,
   group: WorkspaceCenterPanesOptions,
+  named: boolean,
 ): unknown {
   const folders = group.paneFolders?.get(pane.id) ?? []
   if (folders.length === 0) return nothing
   // Flat templates per folder: the nested-sub-template form silently drops under happy-dom.
   const open = group.onFolderOpen
-  return html`<span class="pane-folders" role="group" aria-label=${t('Folder path')}>${folders.map(folder => open
+  return html`<span class="pane-folders" role="group" aria-label=${t('Folder path')} ?data-lead-end=${!named}>${folders.map((folder, index) => open
     ? html`<button
         type="button"
         class="pane-folder"
         data-pane-folder=${folder.id}
         title=${folder.label}
         @click=${() => open({ paneId: pane.id, folderId: folder.id })}
-      >${folder.label}</button><span class="pane-folder-separator" aria-hidden="true">/</span>`
-    : html`<span class="pane-folder" title=${folder.label}>${folder.label}</span><span class="pane-folder-separator" aria-hidden="true">/</span>`)}</span>`
+      >${folder.label}</button><span class="pane-folder-separator" aria-hidden="true" ?hidden=${!named && index === folders.length - 1}>/</span>`
+    : html`<span class="pane-folder" title=${folder.label}>${folder.label}</span><span class="pane-folder-separator" aria-hidden="true" ?hidden=${!named && index === folders.length - 1}>/</span>`)}</span>`
 }
 
 /** One flat template — the nested-sub-template form silently drops under happy-dom. */
@@ -3944,6 +3963,12 @@ function renderSurfacePaneHeader(
     active: pane.active,
     surfacePart: 'pane-header',
   })
+  // With one pane open, a document whose first heading is its name is not named again here, and pressing the name
+  // did nothing: it focuses its pane, which is then the active one. A document with no heading, or another one, has
+  // its whole name only here (the breadcrumb and the sidebar cut a long one). In a split it says which pane is which.
+  const named = group.projection.split || pane.current.kind !== 'document'
+    || group.paneHeadings?.get(pane.id)?.[0]?.text.trim() !== pane.title.trim()
+  const filed = (group.paneFolders?.get(pane.id) ?? []).length > 0
   const splitCommand = group.projection.splitCommand
   const requestSplit = (): void => {
     if (splitCommand.disabled) return
@@ -3969,7 +3994,7 @@ function renderSurfacePaneHeader(
     @focusin=${(event: FocusEvent) =>
       requestSurfacePaneFocusFromEvent(event, pane, group, 'focus')}
   >
-    <span class="pane-position" aria-hidden="true"></span>
+    <span class="pane-position" aria-hidden="true" ?data-only-pane=${!group.projection.split}></span>
     <button
       class="pane-command"
       data-pane-back=${pane.id}
@@ -3981,18 +4006,19 @@ function renderSurfacePaneHeader(
     <button
       class="pane-command"
       data-pane-forward=${pane.id}
+      ?data-lead-end=${!named && !filed}
       aria-label=${`Go forward in ${pane.title}`}
       title=${surfaceEventTitle(pane.capabilities.navigateDisabledReason, t('Go forward'))}
       ?disabled=${!pane.canGoForward}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'forward' })}
     >→</button>
-    ${renderSurfaceFolderPath(pane, group)}
-    <button
+    ${renderSurfaceFolderPath(pane, group, named)}
+    ${named ? html`<button
       class="pane-title"
       type="button"
       title=${pane.title}
       @click=${() => requestSurfacePaneFocus(pane, group, 'pointer')}
-    >${pane.title}</button>
+    >${pane.title}</button>` : nothing}
     ${renderSurfaceToc(pane, group)}
     <button
       class="pane-command"
@@ -4189,7 +4215,7 @@ function renderFragmentStatus(
   const containerStyle =
     `margin:var(--mn-space-4);padding:var(--mn-space-3) var(--mn-space-4);` +
     `font-family:var(--mn-font-sans);font-size:var(--mn-text-sm);color:var(--mn-color-text-secondary);` +
-    `background:${vars.wash};border-left:3px solid ${vars.edge};border-radius:var(--mn-radius-default);`
+    `background:${vars.wash};border-left:3px solid ${vars.edge};border-radius:var(--mn-flat-region-radius, var(--mn-radius-default));`
   const headlineStyle =
     `margin:0 0 var(--mn-space-1) 0;color:${vars.ink};font-weight:var(--mn-font-weight-medium);`
   return html`<div
@@ -5452,6 +5478,7 @@ function renderWorkspaceSurfaceFrame(
       ${hasBottomBar
         ? html`<footer role="contentinfo" data-region="region-bottom-bar">${renderChromeSurface(bottomBarTag!, {
             activeApp: app ?? 'garden',
+            sidebarCounts: sidebarCountsItems(config, plan, chrome),
             apps: appTabs,
             leftCollapsed,
             rightCollapsed,
@@ -5785,6 +5812,7 @@ export function renderWorkspaceTemplate(
       ${hasBottomBar
         ? html`<footer role="contentinfo" data-region="region-bottom-bar">${renderChromeSurface(bottomBarTag!, {
             activeApp: app ?? 'garden',
+            sidebarCounts: sidebarCountsItems(config, plan, chrome),
             apps: appTabs,
             leftCollapsed,
             rightCollapsed,

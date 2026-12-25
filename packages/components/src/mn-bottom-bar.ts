@@ -197,7 +197,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       user-select: none;
       position: relative;
       box-sizing: border-box;
-      box-shadow: 0 -1px 5px rgba(30, 45, 36, 0.045);
+      box-shadow: var(--mn-flat-region-shadow, 0 -1px 5px rgba(30, 45, 36, 0.045));
       z-index: 2;
     }
 
@@ -220,8 +220,14 @@ export class MnBottomBar extends SkinAware(LitElement) {
       padding-bottom: 2px;
       border-right: 1px solid var(--mn-bottom-bar-border, #e5e7eb);
     }
+    /* With the sidebar closed there is no pane above to line up with: the count takes its own width, or nothing. */
     :host([left-collapsed]) .left-section {
       display: none;
+    }
+    :host([left-collapsed]) .left-section[data-counting] {
+      display: flex;
+      flex: 0 0 auto;
+      border-right: 0;
     }
 
     /* ── CENTER section (inert data slot) ── */
@@ -278,7 +284,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
     .source-indicator {
       display: inline-flex; align-items: center; gap: 5px;
       min-height: 24px; padding: 2px 7px; border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 5px); background: transparent;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px)); background: transparent;
       color: var(--mn-bottom-bar-text, #374151); font: inherit; cursor: pointer;
       white-space: nowrap;
     }
@@ -297,10 +303,10 @@ export class MnBottomBar extends SkinAware(LitElement) {
       box-sizing: border-box; width: min(320px, calc(100vw - 16px));
       max-height: calc(100vh - 16px); overflow: auto;
       padding: 12px; border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18)));
       font: 12px/1.5 var(--mn-font-utility, system-ui, sans-serif);
       text-align: left; user-select: text; overflow-wrap: anywhere; z-index: 1000;
     }
@@ -363,7 +369,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       border: none;
       background: transparent;
       padding: 0;
-      color: var(--mn-bottom-bar-text, #374151);
+      color: var(--mn-flat-quiet, var(--mn-bottom-bar-text, #374151));
       font: inherit;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
@@ -456,8 +462,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
       color: var(--mn-bottom-bar-text, #374151);
       font-size: 9px;
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .presence-overflow-trigger {
@@ -488,9 +494,9 @@ export class MnBottomBar extends SkinAware(LitElement) {
       overflow: auto;
       padding: 5px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2)));
     }
     .presence-overflow-person {
       display: grid;
@@ -500,7 +506,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 4px 6px;
       border: 0;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -541,6 +547,40 @@ export class MnBottomBar extends SkinAware(LitElement) {
     }
     :host([data-skin='emporium']) .right-section {
       border-left: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #e5e7eb));
+    }
+    /* The skin file hides the whole left part, from when the count always repeated the sidebar's. It is drawn now
+       only when it does not. */
+    :host([data-skin='emporium']) .left-section [data-item-count] { visibility: visible; }
+    /* Where the data lives, when nothing beside it says so: a word after a hairline, not a badge. */
+    :host([data-skin='emporium']) .runtime-pill {
+      padding: 0 0 0 var(--mn-space-2, 6px);
+      border-width: 0 0 0 1px;
+      border-radius: 0;
+      font-size: inherit;
+      font-weight: inherit;
+    }
+    :host([data-skin='emporium']) .runtime-pill::first-letter { text-transform: uppercase; }
+    /* One person needs no colour to be told from another: a ring of ink. From two on, each keeps the colour of
+       their cursor. */
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar {
+      border: 1px solid currentColor;
+      background: transparent;
+      color: var(--mn-color-text-secondary, #374151);
+    }
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar:is(:hover, [aria-expanded='true']) {
+      color: var(--mn-color-text-primary, #111827);
+    }
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar[aria-expanded='true'] {
+      box-shadow: 0 0 0 1px currentColor;
+    }
+    :host([data-skin='emporium']) :is(.export-btn, .presence-overflow-trigger):focus-visible {
+      color: var(--mn-color-text-primary, #111827);
+      outline: 2px solid var(--mn-color-border-focus, #2563eb);
+      outline-offset: 2px;
+    }
+    :host([data-skin='emporium']) .presence-overflow-person:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, #2563eb);
+      outline-offset: -2px;
     }
 
     :host(${BEVELLED}) {
@@ -583,6 +623,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
 
   /** Live data projections supplied by the shell; null keeps the legacy slot. */
   @property({ attribute: false }) itemCount: number | null = null
+  /** The open sidebar shows the count at its head; the bar then gives it only while the sidebar is closed. */
+  @property({ type: Boolean, attribute: 'item-count-in-sidebar' }) itemCountInSidebar = false
   @property({ attribute: false }) documentStats: ChromeDocumentStats | null = null
   /** Whether the shell can export the currently open document right now. */
   @property({ type: Boolean, attribute: 'document-export-available' }) documentExportAvailable = false
@@ -733,6 +775,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
         ${badges.length ? html`<ul>${badges.map(badge => html`<li>
           ${this._renderSourceBadge(badge)}<p>${badge.accessibleName}</p><p class="source-note">${badge.hint}</p>
         </li>`)}</ul>` : html`<p>${summary}</p>`}
+        ${this.runtimeMode ? html`<p data-runtime-mode=${this.runtimeMode}>${this.runtimeMode === 'local'
+          ? t('This workspace is running in local mode.') : t('This workspace is running in hosted mode.')}</p>` : nothing}
         <p class="source-note">${t('Local-copy state is separate from connection and cloud-save status. Opening these details does not change your data.')}</p>
       </section>
     </span>`
@@ -780,6 +824,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       .selfPresenceEditable=${this.selfPresenceEditable}
       .presenceColors=${this.presenceColors}
       .showClose=${true}
+      ?alone=${this.presence.length === 1}
     ></mn-presence-inspector>`
   }
 
@@ -789,8 +834,11 @@ export class MnBottomBar extends SkinAware(LitElement) {
     const inspectedPerson = this.openPresenceId
       ? this.presence.find(person => person.id === this.openPresenceId) ?? null
       : null
+    const showItemCount = this.itemCount != null && (this.leftCollapsed || !this.itemCountInSidebar)
+    // "Local copy", beside it, already says where the work is; its details give the mode. Hosted is always said.
+    const showRuntimeMode = this.runtimeMode != null && !(this.runtimeMode === 'local' && this.sourceStatus !== null)
     return html`
-      <div class="left-section" part="left-section">
+      <div class="left-section" part="left-section" ?data-counting=${showItemCount}>
         <!--
           INERT left-status slot. Garden shows a live item count here (sourced
           from the filesystem). Empty unless a shell binds a count in — never a
@@ -798,7 +846,9 @@ export class MnBottomBar extends SkinAware(LitElement) {
         -->
         ${this.itemCount == null
           ? html`<slot name="left-status" data-inert-slot="left-status"></slot>`
-          : html`<span class="status-value" data-item-count>${this.itemCount} ${this.itemCount === 1 ? 'item' : 'items'}</span>`}
+          : showItemCount
+            ? html`<span class="status-value" data-item-count>${this.itemCount} ${this.itemCount === 1 ? 'item' : 'items'}</span>`
+            : nothing}
       </div>
 
       <!--
@@ -860,7 +910,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
         ${this.presence.length > 0 || this.syncState !== 'idle' || this.runtimeMode != null
           ? html`<span class="status-group live-group" part="live-group" aria-live="off" aria-label=${t('Live session')} data-live-status>
               ${this.presence.length > 0
-                ? html`<span class="presence-stack" aria-label=${`${this.presence.length} present`}>
+                ? html`<span class="presence-stack" ?data-alone=${this.presence.length === 1} aria-label=${`${this.presence.length} present`}>
                     ${visiblePresence.map((person) => html`<button
                       type="button"
                       class="presence-avatar"
@@ -892,7 +942,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
               <span class="sync-state" data-state=${this.syncState} title=${this._syncLabel()}>
                 <span class="sync-dot" aria-hidden="true"></span><span>${this._syncLabel()}</span>
               </span>
-              ${this.runtimeMode ? html`<span class="runtime-pill">${this.runtimeMode}</span>` : nothing}
+              ${showRuntimeMode ? html`<span class="runtime-pill">${this.runtimeMode}</span>` : nothing}
             </span>`
           : nothing}
         ${this.presenceOverflowOpen && overflowPresence.length > 0

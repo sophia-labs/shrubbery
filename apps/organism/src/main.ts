@@ -7942,6 +7942,15 @@ function liveEditorOfDocument(graphId: string, documentId: string): ShEditorHost
 // come from.
 let currentTocOpenPaneId: CenterPaneId | null = null
 
+/** The panes, each named as its document is named now: a location keeps the title it was opened with, and a rename came after. */
+function currentCenterPanes(): typeof centerPanesController.projection {
+  const projection = centerPanesController.projection
+  return { ...projection, panes: projection.panes.map(pane => {
+    if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) return pane
+    return { ...pane, title: graphEntry(pane.current.documentId)?.title || pane.title }
+  }) }
+}
+
 /** The folders each pane's document is filed under, for the line before its title. */
 function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
   const byPane = new Map<CenterPaneId, readonly PaneFolder[]>()
@@ -9350,12 +9359,12 @@ function ensureEdgeOverlayHost(): MnRelations {
   host.setAttribute('data-edge-overlay', '')
   host.style.cssText =
     'position:fixed;right:12px;bottom:12px;z-index:var(--mn-z-toast, 1600);max-width:320px;'
-    + 'padding:10px 12px;border-radius:8px;background:var(--mn-color-surface-raised,#fff);'
-    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:0 4px 16px rgba(0,0,0,0.18);'
+    + 'padding:10px 12px;border-radius:var(--mn-flat-control-radius, 8px);background:var(--mn-color-surface-raised,#fff);'
+    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:var(--mn-flat-float-shadow, 0 4px 16px rgba(0,0,0,0.18));'
     + 'font:11px/1.4 system-ui,sans-serif'
   const title = document.createElement('div')
   title.textContent = 'config.edges'
-  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:uppercase;letter-spacing:0.06em'
+  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:var(--mn-flat-label-case, uppercase);letter-spacing:var(--mn-flat-label-tracking, 0.06em)'
   const relationsEl = document.createElement('mn-relations') as MnRelations
   host.append(title, relationsEl)
   document.body.appendChild(host)
@@ -10312,7 +10321,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(centerPanesVisible
       ? {
           centerPanes: {
-            projection: centerPanesController.projection,
+            projection: currentCenterPanes(),
             editorHosts: paneEditorHosts,
             paneHeadings: centerPaneHeadings(),
             paneFolders: centerPaneFolders(),

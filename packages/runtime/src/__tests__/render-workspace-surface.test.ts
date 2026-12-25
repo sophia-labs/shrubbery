@@ -238,6 +238,62 @@ describe('renderWorkspace Surface production path', () => {
     expect(opened.calls).toEqual([{ paneId: primaryId, folderId: 'folder-methods' }])
   })
 
+  it('with one pane open, leaves the name out only when the first heading is the same text', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const head = async (headings: readonly string[], split = false) => {
+      renderWorkspace(GARDEN_DEFAULT, { container, surface: true, centerPanes: {
+        projection: projectCenterPanes(createCenterPanesState({
+          graphId: 'graph-a',
+          primaryLocation: { kind: 'document', graphId: 'graph-a', documentId: 'doc-a', title: 'Transect protocol' },
+          ...(split ? { secondaryLocation: { kind: 'home', graphId: 'graph-a', title: 'Second path' } } : {}),
+        })),
+        editorHosts: new Map(),
+        paneHeadings: new Map(headings.length ? [['center-primary', headings.map((text, n) => ({ id: `h${n}`, level: 1, text }))]] : []),
+        paneFolders: new Map([['center-primary', [{ id: 'f1', label: 'Field' }, { id: 'f2', label: 'Methods' }]]]),
+        onFolderOpen: () => {},
+      } })
+      await workspaceSurfaceReady(container)
+      const header = container.querySelector<HTMLElement>('.surface-pane-header')!
+      expect(header.getAttribute('aria-label')).toBe('Transect protocol navigation')
+      return {
+        name: header.querySelector('.pane-title')?.textContent ?? null,
+        slashes: [...header.querySelectorAll<HTMLElement>('.pane-folder-separator')].map(slash => !slash.hidden),
+        // What stands last on the left pushes the commands to the right, as the name does.
+        leadEnd: [...header.querySelectorAll('[data-lead-end]')].map(node => node.className),
+        onlyPane: header.querySelector('.pane-position')!.hasAttribute('data-only-pane'),
+      }
+    }
+    try {
+      const shown = { name: 'Transect protocol', slashes: [true, true], leadEnd: [], onlyPane: true }
+      const left = { name: null, slashes: [true, false], leadEnd: ['pane-folders'], onlyPane: true }
+      expect(await head([])).toEqual(shown)
+      expect(await head(['Stakes and quadrats'])).toEqual(shown)
+      expect(await head(['Stakes and quadrats', 'Transect protocol'])).toEqual(shown)
+      expect(await head([' Transect protocol '])).toEqual(left)
+      // The heading is edited while the document is open, and put back.
+      expect(await head(['Transect protocol, revised'])).toEqual(shown)
+      expect(await head(['Transect protocol'])).toEqual(left)
+      // In a split it says which pane is which, whatever the heading.
+      expect(await head(['Transect protocol'], true)).toEqual({ ...shown, onlyPane: false })
+    } finally { container.remove() }
+  })
+
+  it('tells the status bar when the open left pane is the Files list, which counts the items itself', async () => {
+    // The bar shows its count when this is false or its own leftCollapsed is true (mn-bottom-bar.test.ts).
+    const bar = async (chrome: object, leftCollapsed = false) => {
+      const container = renderWorkspace(GARDEN_DEFAULT, { surface: true, leftCollapsed, centerPanes: centerOptions(50), chrome: { itemCount: 16, ...chrome } })
+      await workspaceSurfaceReady(container)
+      const { itemCountInSidebar, leftCollapsed: closed } = container.querySelector('mn-bottom-bar') as HTMLElement & { itemCountInSidebar?: boolean; leftCollapsed?: boolean }
+      return [itemCountInSidebar, closed]
+    }
+    expect(await bar({})).toEqual([true, false])
+    expect(await bar({ leftPanelMode: 'files' })).toEqual([true, false])
+    expect((await bar({ leftPanelMode: 'files' }, true))[1]).toBe(true)
+    expect(await bar({ leftPanelMode: 'outline' })).toEqual([false, false])
+    expect(await bar({ leftPanelMode: 'graph' })).toEqual([false, false])
+  })
+
   it('shows no trigger for a pane with no headings', async () => {
     const container = renderWorkspace(GARDEN_DEFAULT, {
       surface: true,

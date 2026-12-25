@@ -157,7 +157,7 @@
         min-height: 0;
         display: flex;
         border: 1px solid var(--mn-color-border-default);
-        border-radius: 10px;
+        border-radius: var(--mn-flat-region-radius, 10px);
         overflow: hidden;
       }
       #host .chat-debug-panel > sh-chat-host {
@@ -254,7 +254,7 @@
         font-size: 12px;
         padding: 4px 8px;
         border: 1px solid #d1d5db;
-        border-radius: 4px;
+        border-radius: var(--mn-flat-control-radius, 4px);
         background: #fff;
         cursor: pointer;
       }
@@ -299,8 +299,8 @@
         color: #6b7280;
         background: #f9fafb;
         border-bottom: 1px solid #e5e7eb;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        text-transform: var(--mn-flat-label-case, uppercase);
+        letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       }
       #host {
         flex: 1;
@@ -337,7 +337,7 @@
       }
       #host .boot-placeholder__label {
         font-size: 13px;
-        letter-spacing: 0.02em;
+        letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       }
       @keyframes boot-fade {
         0%, 100% { opacity: 0.4; transform: scale(0.97); }
@@ -381,14 +381,14 @@
         color: var(--mn-color-text-danger, #b91c1c);
         background: var(--mn-color-surface-sunken, #fef2f2);
         border: 1px solid var(--mn-color-border-default, #fecaca);
-        border-radius: 8px;
+        border-radius: var(--mn-flat-region-radius, 8px);
       }
       #host .cell-error-panel__retry {
         font: inherit;
         font-size: 13px;
         padding: 6px 16px;
         border: 1px solid var(--mn-color-border-default, #d1d5db);
-        border-radius: 6px;
+        border-radius: var(--mn-flat-control-radius, 6px);
         background: var(--mn-color-surface-raised, #fff);
         color: var(--mn-color-text-primary, #111827);
         cursor: pointer;
@@ -537,20 +537,20 @@
         padding: 0;
         border: 1px solid var(--mn-color-border-default, #d1d5db);
         background: var(--mn-color-panel-bg, #fff);
-        color: var(--mn-color-text-muted, #6b7280);
+        color: var(--mn-flat-quiet, var(--mn-color-text-muted, #6b7280));
         cursor: pointer;
         font: inherit;
       }
       #host .panel-edge-btns button:first-child {
         border-bottom: 0;
-        border-radius: 4px 0 0 0;
+        border-radius: var(--mn-flat-control-radius, 4px) 0 0 0;
       }
       #host .panel-edge-btns button:last-child {
-        border-radius: 0 0 0 4px;
+        border-radius: 0 0 0 var(--mn-flat-control-radius, 4px);
       }
       #host .panel-edge-btn {
         border-left: 0;
-        border-radius: 0 4px 4px 0;
+        border-radius: 0 var(--mn-flat-control-radius, 4px) var(--mn-flat-control-radius, 4px) 0;
       }
       #host .panel-edge-btn:hover,
       #host .panel-edge-btn:focus-visible,
@@ -735,7 +735,11 @@
       }
       #host [data-surface-part='pane-header'][data-active='true'] .pane-position {
         background: var(--mn-color-accent, #4d8768);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #4d8768) 15%, transparent);
+        box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #4d8768) 15%, transparent));
+      }
+      /* Sophia: the dot says which pane is active, so one pane alone has none. */
+      :root[data-skin='emporium'] #host .surface-pane-header .pane-position[data-only-pane] {
+        display: none;
       }
       #host .surface-pane-header button {
         box-sizing: border-box;
@@ -751,8 +755,8 @@
         min-width: 27px;
         height: 27px;
         padding: 0 6px;
-        border-radius: 5px;
-        color: var(--mn-color-text-secondary, #627068);
+        border-radius: var(--mn-flat-control-radius, 5px);
+        color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #627068));
         cursor: pointer;
       }
       #host .surface-pane-header .pane-command:hover:not(:disabled),
@@ -764,6 +768,10 @@
       #host .surface-pane-stage .empty-open:focus-visible {
         outline: 2px solid var(--mn-color-border-focus, #4d8768);
         outline-offset: -1px;
+      }
+      /* Quiet at rest means full ink once reached, by the keyboard too. */
+      :root[data-skin='emporium'] #host .surface-pane-header :is(.pane-command, .split-command):focus-visible {
+        color: var(--mn-color-text-primary, #28332d);
       }
       #host .surface-pane-header :is(.pane-command, .split-command):disabled {
         opacity: 0.34;
@@ -786,7 +794,7 @@
         min-width: 2em;
         padding: 0 2px;
         overflow: hidden;
-        border-radius: 3px;
+        border-radius: var(--mn-flat-control-radius, 3px);
         text-overflow: ellipsis;
       }
       #host .surface-pane-header button.pane-folder {
@@ -808,7 +816,7 @@
         z-index: var(--mn-z-popover, 1100);
         padding: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
         border: 1px solid var(--mn-color-border-default, #d0d7de);
-        border-radius: var(--mn-radius-control, 6px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
         background: var(--mn-color-surface-raised, #fffdf8);
         color: var(--mn-color-text-secondary, #536159);
         font: 500 var(--mn-text-xs, 0.75rem)/1.45 var(--mn-font-ui, system-ui, sans-serif);
@@ -835,6 +843,10 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         cursor: pointer;
+      }
+      /* With one pane open its head leaves the document's name out: the last thing on the left holds the right side in place. */
+      #host .surface-pane-header [data-lead-end] {
+        margin-inline-end: auto;
       }
       /* A companion's head (sh-leaf-head): the leaf's name, then the one fact it gives. */
       #host sh-leaf-head {
@@ -877,11 +889,18 @@
         gap: 5px;
         padding: 2px 7px;
         border: 1px solid transparent;
-        border-radius: 5px;
+        border-radius: var(--mn-flat-control-radius, 5px);
         background: none;
         color: var(--mn-color-text-secondary, #536159);
         cursor: pointer;
         font: 500 12px/1.45 var(--mn-font-ui, system-ui, sans-serif);
+      }
+      /* Sophia: the head's words are one size, and its contents arrow as quiet as its neighbours. */
+      :root[data-skin='emporium'] #host .surface-pane-header :is(.toc-btn, [data-pane-open]) {
+        font-size: 11px;
+      }
+      :root[data-skin='emporium'] #host .toc-btn:not(:hover, :focus-visible, [aria-expanded='true']) {
+        color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #536159));
       }
       #host .toc-btn:hover {
         border-color: var(--mn-color-border-subtle, #ddd8ce);
@@ -906,9 +925,9 @@
         overflow-y: auto;
         padding: 4px;
         border: 1px solid var(--mn-color-border-subtle, #ddd8ce);
-        border-radius: 8px;
+        border-radius: var(--mn-flat-control-radius, 8px);
         background: var(--mn-color-surface-base, #fffdf8);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        box-shadow: var(--mn-flat-float-shadow, 0 4px 12px rgba(0, 0, 0, 0.15));
       }
       #host .toc-dropdown:not([popover-open]):not(:popover-open) {
         display: none;
@@ -920,7 +939,7 @@
         width: 100%;
         padding: 5px 10px;
         border: 0;
-        border-radius: 5px;
+        border-radius: var(--mn-flat-control-radius, 5px);
         background: none;
         color: var(--mn-color-text-secondary, #536159);
         cursor: pointer;
@@ -957,9 +976,8 @@
         gap: 10px;
         padding: 24px;
         color: var(--mn-color-text-secondary, #65716a);
-        background:
-          radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mn-color-accent, #4d8768) 8%, transparent), transparent 42%),
-          var(--mn-color-surface-editor, #fffdf8);
+        background-color: var(--mn-color-surface-editor, #fffdf8);
+        background-image: var(--mn-flat-region-image, radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mn-color-accent, #4d8768) 8%, transparent), transparent 42%));
         font: 13px/1.45 var(--mn-font-ui, system-ui, sans-serif);
         text-align: center;
       }
@@ -967,7 +985,7 @@
         min-height: 32px;
         padding: 0 12px;
         border: 1px solid var(--mn-color-border-default, #c8c2b7);
-        border-radius: 6px;
+        border-radius: var(--mn-flat-control-radius, 6px);
         color: var(--mn-color-accent-strong, #2f684b);
         background: var(--mn-color-surface-raised, #fff);
         cursor: pointer;
@@ -1067,8 +1085,8 @@
         color: var(--mn-color-text-muted, #6b7280);
         padding: 4px 8px 4px 0;
         border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        text-transform: var(--mn-flat-label-case, uppercase);
+        letter-spacing: var(--mn-flat-label-tracking, 0.04em);
         font-size: 10px;
       }
       #host .vocab-pack__ns td,
