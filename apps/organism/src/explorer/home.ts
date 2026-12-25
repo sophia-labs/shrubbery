@@ -110,7 +110,7 @@ export function homeLayout(title: string, live: boolean, guest: boolean, client 
     '<section class="glass specimen"><div class="eyebrow">Worked examples</div>' +
     '<h2>' +
     question +
-    '</h2><p>Put two early printings side by side. Check the difference against the transcriptions.</p>' +
+    '</h2><p>Put two early printings side by side. Check the difference against the edition’s pages.</p>' +
     '<button id="example" class="link">Compare the quartos ' +
     icon('arrow') +
     '</button><h2>' +

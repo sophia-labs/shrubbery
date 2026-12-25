@@ -28,7 +28,7 @@ const register: Record[] = [
     date: '5 September [1857]',
     senders: ['darwin'],
     recipient: 'gray',
-    mentions: [],
+    mentions: ['hooker'],
     text: 'Darwin sent Asa Gray an outline of his theory. An abstract appeared in print the following year.',
   },
   {

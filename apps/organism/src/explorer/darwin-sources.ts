@@ -8,7 +8,7 @@ export const sources = [
     url: journal + '#1',
     citation:
       'Lyell and Hooker, introduction to Darwin and Wallace, Journal of the Proceedings of the Linnean Society, Zoology 3 (1858), p. 45, item 2. Darwin Online F350.',
-    text: 'In the covering letter, Lyell and Hooker list the abstract under October.',
+    text: 'In the covering letter, Lyell and Hooker list the abstract under October. The editors of Darwin’s Correspondence explain that they took the date from Darwin’s note on the back of his draft of the abstract (letter 2299, note 6).',
   },
   {
     name: 'Journal · p. 50',
