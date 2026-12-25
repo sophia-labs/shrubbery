@@ -418,7 +418,7 @@ header .plain {
   width: 16px;
 }
 .inventory-foot {
-  margin-top: auto;
+  margin: auto -8px 0 0;
   gap: 5px;
 }
 .inventory-foot button {
@@ -438,7 +438,7 @@ header .plain {
   flex-direction: column;
 }
 .paths h2 {
-  margin: 4px 0 10px;
+  margin: 2px 0 10px;
 }
 .way {
   width: 100%;
@@ -611,11 +611,8 @@ dialog .primary {
 .graph-workspace:has(.library) #toggle {
   display: none;
 }
-/* The page takes focus when it changes. Keep its ring whole, inside the edge. */
-#main:focus-visible {
-  outline: 1px solid var(--edge);
-  outline-offset: -1px;
-}
+/* The page takes focus when it changes, but it is not a tab stop. No ring. */
+#main:focus,
 .library #main:focus {
   outline: 0;
 }
@@ -864,6 +861,7 @@ dialog .primary {
   .facets {
     position: static;
     max-height: 260px;
+    border-bottom: 1px solid var(--rule);
   }
   .reading .plain {
     padding: 8px 11px;
@@ -1007,7 +1005,7 @@ dialog .primary {
     margin: 0;
   }
   .reading .meta {
-    font-size: 10px;
+    font-size: 12px;
   }
   .reading blockquote {
     font-size: 18px;
@@ -1235,6 +1233,10 @@ dialog .primary {
 .reading > .meta {
   overflow-wrap: anywhere;
 }
+/* Field names arrive as they are in the data. */
+.reading > .meta::first-letter {
+  text-transform: uppercase;
+}
 .lookup {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1395,6 +1397,10 @@ dialog .primary {
 .endpoint-option:focus {
   background: var(--wash);
 }
+/* The list clips its overflow. */
+.endpoint-option:focus-visible {
+  outline-offset: -2px;
+}
 .endpoint-option small {
   display: block;
   color: var(--muted);
@@ -1462,6 +1468,9 @@ dialog .primary {
   font: 600 17px / 1.15 var(--serif);
   overflow-wrap: anywhere;
   text-align: center;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
 }
 .waypoint:hover {
   background: var(--wash);
@@ -1838,7 +1847,9 @@ dialog.transcriptions {
   white-space: nowrap;
   font: italic 14px / 1.5 var(--serif);
   color: var(--muted);
-  margin-inline: 3px;
+  margin-inline: 0.25em;
+  text-decoration: underline 2px var(--rubric);
+  text-underline-offset: 3px;
 }
 
 /* Reports keep the described statement separate from the source rows. */
@@ -2097,5 +2108,19 @@ button.claimItem:hover {
   .readingRole button.readingSource {
     padding: 8px;
     line-height: 1.35;
+  }
+}
+/* Last, so that it wins over the quiet buttons above. */
+@media (prefers-contrast: more) {
+  header .plain,
+  .boardBar .plain,
+  .switch button,
+  .claimFilters [aria-pressed="false"] {
+    border-color: var(--edge);
+  }
+  /* With every edge drawn, the chosen one needs more than its edge. */
+  .switch [aria-pressed="true"],
+  .claimFilters [aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
 }

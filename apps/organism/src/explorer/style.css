@@ -291,9 +291,9 @@ hr {
 .primary,
 .inspect {
   font:
-  550 12px / 1.3 -apple-system,
-  BlinkMacSystemFont,
-  sans-serif;
+    550 12px / 1.3 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
   padding: 7px 10px;
   white-space: nowrap;
 }

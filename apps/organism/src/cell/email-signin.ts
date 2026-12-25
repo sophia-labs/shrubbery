@@ -63,7 +63,7 @@ export class SophiaEmailSignin extends LitElement {
     button[disabled] { opacity: .55; cursor: default; }
     button.link { padding: 0; color: var(--mn-color-text-secondary, #4b5563); background: none; border: none; font-weight: 500; text-decoration: underline; }
     .row { display: flex; gap: var(--mn-space-3, 12px); align-items: center; flex-wrap: wrap; }
-    .banner { padding: 9px 12px; border-radius: var(--mn-radius-lg, 8px); border: 1px solid var(--mn-color-border-subtle, #d1d5db); background: var(--mn-color-surface-sunken, #f8fafc); line-height: 1.4; }
+    .banner { padding: var(--signin-banner-padding, 9px 12px); border-radius: var(--signin-banner-radius, var(--mn-radius-lg, 8px)); border: solid var(--mn-color-border-subtle, #d1d5db); border-width: var(--signin-banner-border, 1px); background: var(--mn-color-surface-sunken, #f8fafc); line-height: 1.4; }
     .banner.error { border-color: var(--mn-color-danger-border, #fecaca); background: var(--mn-color-danger-surface, #fef2f2); color: var(--mn-color-danger-text, #991b1b); }
     .fine { font-size: 12px; }
   `
