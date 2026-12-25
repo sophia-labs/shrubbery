@@ -5,7 +5,7 @@
  *   ONLY=02,05 (shot groups) · EXPLORE=1 (dump visible controls instead) · SHOTS_DIR=<dir> · DC_PORT=5347
  *   ONLY=proof takes a file, a document and Settings, light and dark, and uploads two files to the notebook.
  *     PROOF_SKINS=default,garden: `default` stores no skin, so the page wears what a new reader gets.
- *     PROOF_STATES=1 adds hover, focus, menu, comments, wires, graph, chat turns (one with a tool call, one with code), the Files grid and list, two dialogs,
+ *     PROOF_STATES=1 adds hover, focus, menu, comments, wires, graph, chat turns (one with a tool call, one with code), the Files grid and list, a split, the sidebar closed, two dialogs,
  *     a popover and three more settings sections.
  *     PROOF_AUDIT=1 prints what each screen paints. PROOF_CHECK=1 audits and FAILS on text under WCAG AA:
  *     `pnpm -C apps/organism test:painted-contrast`.
@@ -367,6 +367,13 @@ async function proof(): Promise<void> {
       await look(p, name('state-dialog-move')); await p.keyboard.press('Escape'); await sleep(p, 500)
       await p.locator('mn-bottom-bar button[aria-label^="Local copy status"]').click(); await sleep(p); await look(p, name('state-popover'))
     })
+    if (process.env.PROOF_STATES) await group('proof', async () => {
+      const p = await docPage({ settings })
+      await openSplit(p); await p.locator('sh-editor-host').nth(1).waitFor(); await sleep(p, 4000); await p.mouse.move(720, 890); await sleep(p, 500); await look(p, name('state-split'))
+      // The handle on the divider shows on hover; the press is the reader's own.
+      await p.locator('[data-panel-controls="left"] [data-panel-mode="collapsed"]').first().click({ force: true }); await p.mouse.move(720, 890); await sleep(p, 1500)
+      await look(p, name('state-sidebar-closed'))
+    })
     await group('proof', async () => {
       const p = await boot({ settings }); await openSettings(p, 'appearance'); await look(p, name('settings'))
       if (!process.env.PROOF_STATES) return
@@ -389,8 +396,8 @@ async function proof(): Promise<void> {
       if (/transparent|, 0\)$/.test(frame)) throw new Error(`${part} has no edge, ${theme}: ${frame}`)
     }
   })
-  // Per skin and theme: a file, a document and Settings; with the states, 23 screens.
-  if (process.env.PROOF_CHECK) checkContrast(skins.length * 2 * (process.env.PROOF_STATES ? 23 : 3))
+  // Per skin and theme: a file, a document and Settings; with the states, 25 screens.
+  if (process.env.PROOF_CHECK) checkContrast(skins.length * 2 * (process.env.PROOF_STATES ? 25 : 3))
 }
 
 async function shots(): Promise<void> {

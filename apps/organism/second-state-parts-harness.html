@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Second state: parts</title><style>
+    * { box-sizing: border-box; } html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); font: 13px/1.5 var(--mn-font-chrome); }
+    #root { position: relative; width: 100%; height: 100%; }
+    .stack { display: flex; flex-direction: column; gap: 12px; padding: 16px; height: 100%; overflow: auto; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; height: 100%; }
+  </style></head>
+  <body><div id="root"></div><script type="module" src="/src/harness/second-state-parts-main.ts"></script></body>
+</html>
