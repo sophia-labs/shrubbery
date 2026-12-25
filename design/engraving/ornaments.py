@@ -199,15 +199,20 @@ def moth():
                     (178,358,200,365,219,352),(264,372,274,328,288,315))
     back=both(hind,310)
     p.add('book',back.buffer(3))
-    for i in range(14):
-        a=radians(76+7*i)
-        # Long and short rays: the red margin of the first state is now their interval.
-        k=.97 if i%2 else .8
-        x,y=287+166*k*cos(a),197+140*k*sin(a)
-        pair('paper',graver(curve((308,227),(262,210+i*5),(x,y)),13,.68,.09,1),back)
-        pair('book',graver(curve((308,232),(262,215+i*5),(x-4,y)),2.8,.7,.2,.8),back)
+    # Rays of paper, cut outward from the body almost to the scallops. What is
+    # left between them is line, so the hindwing is a half-tone.
+    leaf=back.buffer(-4.5)
+    for i in range(21):
+        a=radians(73+5*i)
+        k=1.17 if i%2 else 1
+        x,y=287+166*k*cos(a),200+146*k*sin(a)
+        q=curve((306,229),(264,212+i*3.4),(x,y))
+        pair('paper',graver(q,12 if i%2 else 9.5,1.5,.1,.97),leaf)
+        if i%2:
+            pair('book',graver(q,2.6,1.3,.35,.95),back)
     for i in range(7):
         a=radians(102+8*i)
+        pair('book',disk(240+106*cos(a),256+87*sin(a),8),back)
         pair('paper',disk(240+106*cos(a),256+87*sin(a),5),back)
     upper=silhouette((302,233),(271,175,139,68,31,73),
         (17,125,54,190,99,222),(151,268,198,243,257,255),(290,264,303,250,302,233))
