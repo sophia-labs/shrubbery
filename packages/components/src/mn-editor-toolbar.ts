@@ -379,6 +379,19 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary);
       opacity: 1;
     }
+    /* The browser's own clear mark is blue by day: the same cross in the ink of the words. */
+    @media (forced-colors: none) {
+      :host([data-skin='emporium']) input::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 9px;
+        height: 9px;
+        margin: 0 3px;
+        background: currentColor;
+        clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%);
+        cursor: pointer;
+      }
+    }
 
     .find-count {
       flex: 0 0 auto;
@@ -559,7 +572,8 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
   @property({ type: String }) blockType: MnEditorBlockType = 'paragraph'
   @property({ type: String }) textAlign: MnEditorTextAlign = 'left'
   @property({ type: Boolean }) inTable = false
-  @property({ type: Boolean }) searchOpen = false
+  /** On the element too: while the find box is open the bar is in use, wherever the pointer is (editor-host's quiet bar). */
+  @property({ type: Boolean, reflect: true, attribute: 'search-open' }) searchOpen = false
   @property({ type: String }) searchQuery = ''
   @property({ type: String }) replaceQuery = ''
   @property({ type: Number }) searchResultCount = 0

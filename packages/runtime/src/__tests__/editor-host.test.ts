@@ -145,13 +145,34 @@ describe('computeHostVars — pure rect math (R-FIXED-CB)', () => {
     expect(selector).toContain(':not([editor-material])')
   })
 
-  it('changes no size in the rules that only Sophia has: the caret and the value gutter measure the blocks', () => {
+  it('only paints in the rules that Sophia adds: the caret and the value gutter measure the blocks', () => {
     const css = ShEditorHost.styles.cssText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
-    const blocks = [...css.matchAll(/:host\(\[editor-skin='emporium'\][^{}]*\{([^{}]*)\}/g)].map(([, body]) => body!)
-    expect(blocks.length).toBeGreaterThan(8)
-    for (const body of blocks) {
-      expect(body).not.toMatch(/(?:^|[;\s])(?:margin|padding|width|height|(?:min|max)-|line-height|font|letter-spacing|display|position|border(?:-(?:left|right|top|bottom))?(?:-width)?\s*:)/)
-    }
+    // The innermost rules: a selector (without the @media around it) and its declarations.
+    const rules = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+      selector: selector!.trim(),
+      declarations: body!.split(/;(?![^(]*\))/).map((line) => line.trim()).filter(Boolean).map((line) => {
+        const colon = line.indexOf(':')
+        return { property: line.slice(0, colon).trim(), value: line.slice(colon + 1).trim() }
+      }),
+    }))
+    // An allow-list: what is not known to be paint is refused. A custom property is allowed by a name that says
+    // it holds a colour, or `none`-or-colour, never a size.
+    const PAINT = /^(?:color|background(?:-[a-z]+)*|border-color|border-image(?:-[a-z]+)?|box-shadow|outline(?:-[a-z]+)?|text-decoration(?:-[a-z]+)*|opacity|fill|stroke|caret-color|--mn-color-[a-z-]+|--editor-(?:comment|pulse|search)-[a-z-]+)$/
+    // On the base already: the margin column makes room beside the page on a wide window.
+    const MARGIN_COLUMN = [":host-context([data-skin='emporium']) .editor-mount .ProseMirror", ":host-context([data-skin='emporium']) .mg-widget"]
+    const sophia = rules.filter(({ selector }) => selector.includes('emporium') && !MARGIN_COLUMN.includes(selector))
+    expect(sophia.length).toBeGreaterThan(12)
+    expect(sophia.flatMap(({ selector, declarations }) =>
+      declarations.filter(({ property }) => !PAINT.test(property)).map(({ property }) => `${selector} { ${property} }`))).toEqual([])
+
+    // A shared rule that reads a flat role changes in Sophia too. The case and tracking of two labels do change their
+    // width; both are outside the text column (a diagram's own bar, the margin's predicate).
+    const LABELS = /mermaid|\.mg-/
+    const flat = rules.flatMap(({ selector, declarations }) =>
+      declarations.filter(({ value }) => value.includes('--mn-flat-')).map(({ property }) => ({ selector, property })))
+    expect(flat.length).toBeGreaterThan(30)
+    expect(flat.filter(({ selector, property }) => !(PAINT.test(property) || property === 'border-radius'
+      || (/^(?:letter-spacing|text-transform)$/.test(property) && LABELS.test(selector))))).toEqual([])
   })
 
   it('keeps the yellow desk around the Hotdog Stand page at phone widths too (Vera: "at every width")', () => {

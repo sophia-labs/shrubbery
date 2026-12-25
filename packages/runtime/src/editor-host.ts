@@ -1659,7 +1659,7 @@ export class ShEditorHost extends LitElement {
     .editor-mount .ProseMirror .comment-mark {
       padding: 0 1px;
       border-bottom: 2px solid var(--editor-comment-line, var(--mn-color-warning-border, #f59e0b));
-      border-radius: 2px;
+      border-radius: var(--mn-flat-region-radius, 2px);
       background: var(--editor-comment-ground, var(--mn-color-warning-surface, #fff7ed));
       cursor: pointer;
       transition: background 120ms ease, border-color 120ms ease;
@@ -2825,10 +2825,10 @@ export class ShEditorHost extends LitElement {
     }
     :host([editor-skin='emporium']) .editor-mount .ProseMirror [data-wire-highlighted='true'] {
       --editor-pulse-ch: var(--mn-color-accent-ch);
-      background: transparent; /* the ink outline is the mark; a wash would stop short of it at the foot */
     }
-    :host([editor-skin='emporium'][editor-material]) .editor-mount .ProseMirror [data-wire-highlighted='true'] {
-      --editor-pulse-ch: var(--mn-editor-paper-accent-ch);
+    /* The ink outline is the mark: a wash would stop short of it at the foot. A selected block keeps its own. */
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror [data-wire-highlighted='true']:not(.block-selected) {
+      background: transparent;
     }
     /* A comment is an ink underline and, under the pointer or when open, a wash. Given as values and not
        as declarations, so a highlight a reader made keeps the colour the reader chose (paintComments). */
@@ -2837,6 +2837,10 @@ export class ShEditorHost extends LitElement {
       --editor-comment-line-strong: var(--mn-color-border-accent);
       --editor-comment-ground: transparent;
       --editor-comment-ground-strong: var(--mn-color-surface-active);
+    }
+    /* The open one has a frame: a reader's own colour keeps its ground and underline, and a found word has those too. */
+    :host([editor-skin='emporium']) .editor-mount .ProseMirror .comment-mark[data-active='true'] {
+      box-shadow: 0 0 0 1px var(--mn-color-border-accent);
     }
     /* Found words: a wash and an underline; the one you are at is ink with the words in paper. */
     :host([editor-skin='emporium']) .editor-mount .ProseMirror .search-match {
@@ -2854,11 +2858,20 @@ export class ShEditorHost extends LitElement {
       outline: 2px solid var(--mn-color-border-focus);
       outline-offset: -2px;
     }
+    /* Classic Word's bar is light at night too: what is pressed and what is ringed are in the page's ink. */
+    @media (min-width: 761px) {
+      :host([editor-skin='emporium'][editor-material='classic-word']) mn-editor-toolbar {
+        --mn-color-text-accent: var(--mn-editor-paper-accent);
+        --mn-color-border-accent: var(--mn-editor-paper-accent);
+      }
+    }
     /* The formatting bar is in the faint ink until the pointer or the focus is in this pane. Nothing in it hides
        or moves, and what is on keeps the full ink. A touch screen has no pointer to wake it, and Classic Word's
-       bar has its own inks on its own grey, so neither changes; nor does it for a reader who asks for more contrast. */
+       bar has its own inks on its own grey, so neither changes; nor does it for a reader who asks for more contrast.
+       :focus-within alone is not enough: in Chromium it stops at an open popover, so with the focus in the find box
+       or in a menu of the bar the pane does not match it. data-focus-inside is kept by focus events, which do cross. */
     @media (hover: hover) and (not (prefers-contrast: more)) {
-      :host([editor-skin='emporium']:not([editor-material='classic-word']):not(:hover):not(:focus-within)) mn-editor-toolbar {
+      :host([editor-skin='emporium']:not([editor-material='classic-word']):not(:hover):not(:focus-within):not([data-focus-inside])) mn-editor-toolbar:not([search-open]) {
         --mn-color-text-primary: var(--mn-flat-quiet);
         --mn-color-text-secondary: var(--mn-flat-quiet);
       }
@@ -3304,6 +3317,8 @@ export class ShEditorHost extends LitElement {
       this._onWireHighlightEvent as EventListener,
     )
     this.ownerDocument.addEventListener('keydown', this._onDocumentKeyDown, { capture: true })
+    this.ownerDocument.addEventListener('focusin', this._onDocumentFocus, { capture: true })
+    this.ownerDocument.addEventListener('focusout', this._onDocumentFocus, { capture: true })
     this._subscribe()
     // Reconnect after a real DOM reparent (e.g. the layout-as-data interpreter
     // relocating this host's wrapper under a new split ancestor — LAY-007/
@@ -3341,6 +3356,9 @@ export class ShEditorHost extends LitElement {
       this._onWireHighlightEvent as EventListener,
     )
     this.ownerDocument.removeEventListener('keydown', this._onDocumentKeyDown, { capture: true })
+    this.ownerDocument.removeEventListener('focusin', this._onDocumentFocus, { capture: true })
+    this.ownerDocument.removeEventListener('focusout', this._onDocumentFocus, { capture: true })
+    this.removeAttribute('data-focus-inside')
     this._unsub?.()
     this._unsub = null
     this._providerLifecycleUnsub?.()
@@ -3366,6 +3384,14 @@ export class ShEditorHost extends LitElement {
     // survive (see `onDocumentContentChanged`); only the armed windows drop.
     this._cancelPendingContentNotify()
     super.disconnectedCallback()
+  }
+
+  /** Whether the focus is in this pane, its popovers included (see the quiet bar at the end of the styles). */
+  private readonly _onDocumentFocus = (event: FocusEvent): void => {
+    const inside = event.composedPath().includes(this)
+    // Focus that leaves for another element is settled by that element's focusin.
+    if (event.type === 'focusin') this.toggleAttribute('data-focus-inside', inside)
+    else if (inside && !event.relatedTarget) this.removeAttribute('data-focus-inside')
   }
 
   /** Paint the comments named in `commentPaint` in their colours (a constructed sheet: no runtime <style>, CSP-safe). */

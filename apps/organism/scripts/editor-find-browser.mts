@@ -219,6 +219,87 @@ try {
   } finally {
     console.log(JSON.stringify({ engine: engineName, steps, pageErrors }, null, 2))
   }
+  await page.close()
+
+  // The formatting bar goes faint when neither the pointer nor the focus is in the pane. What is typed in a field of
+  // the bar never does: it would look like a placeholder. The pointer is at the foot of the window, outside the pane.
+  for (const theme of ['light', 'dark'] as const) {
+    const themed = await browser.newPage({ viewport: { width: 1400, height: 800 } })
+    await themed.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page lacks
+    await themed.addInitScript((value) => {
+      localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ skinDefault: 2, skin: 'emporium', theme: value }))
+    }, theme)
+    await openDoc(themed)
+    await themed.mouse.click(first.x, first.y)
+    await themed.keyboard.press(`${mod}+f`)
+    for (const field of ['search', 'replace'] as const) {
+      const input = themed.locator(`sh-editor-host mn-editor-toolbar input[data-${field}-input]`)
+      if (field === 'replace') await input.click()
+      await themed.waitForFunction((name) => {
+        const bar = document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('mn-editor-toolbar')
+        return (bar?.shadowRoot?.activeElement as HTMLElement | null)?.matches(`[data-${name}-input]`) === true
+      }, field, { timeout: 10_000 })
+      await themed.keyboard.type('needle', { delay: 40 })
+      await themed.mouse.move(700, 797)
+      await themed.waitForTimeout(500)
+      const seen = await input.evaluate((el: HTMLInputElement) => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--mn-color-text-primary)'
+        document.body.append(probe)
+        const ink = getComputedStyle(probe).color
+        probe.style.color = 'var(--mn-flat-quiet)'
+        const faint = getComputedStyle(probe).color
+        probe.remove()
+        const host = document.querySelector('sh-editor-host')!
+        return {
+          value: el.value, typed: getComputedStyle(el).color, ink, faint, hover: host.matches(':hover'),
+          skin: document.documentElement.dataset.skin, theme: document.documentElement.dataset.theme,
+        }
+      })
+      console.log('typed ink', theme, field, JSON.stringify(seen))
+      assert(seen.skin === 'emporium' && seen.theme === theme, `${theme}: the page is in Sophia, ${theme}`)
+      assert(!seen.hover, `${theme}: the pointer is outside the pane`)
+      assert(seen.value === 'needle', `${theme}: the ${field} field holds what was typed (${seen.value})`)
+      assert(seen.ink !== seen.faint, `${theme}: the ink and the faint ink differ`)
+      assert(seen.typed === seen.ink, `${theme}: what is typed in the ${field} field is in the full ink (${seen.typed}, not ${seen.ink})`)
+    }
+    // The same for a menu of the bar opened from the keyboard, and the bar is faint again once the focus has left.
+    const menuInk = (): Promise<{ item: string | null; bar: string; ink: string; faint: string }> => themed.evaluate(() => {
+      const host = document.querySelector('sh-editor-host')!
+      const bar = host.shadowRoot!.querySelector('mn-editor-toolbar')!
+      let at: Element | null = document.activeElement
+      while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+      const probe = document.createElement('span')
+      document.body.append(probe)
+      const read = (value: string, under: ParentNode): string => {
+        under.append(probe)
+        probe.style.color = value
+        return getComputedStyle(probe).color
+      }
+      const ink = read('var(--mn-color-text-primary)', document.body)
+      const faint = read('var(--mn-flat-quiet)', document.body)
+      const inBar = read('var(--mn-color-text-primary)', bar.shadowRoot!)
+      probe.remove()
+      return { item: at?.matches('.menu-item') ? getComputedStyle(at).color : null, bar: inBar, ink, faint }
+    })
+    await themed.keyboard.press('Escape')
+    await themed.waitForTimeout(300)
+    await themed.locator('sh-editor-host mn-editor-toolbar').getByRole('button').first().focus()
+    await themed.keyboard.press('End')
+    await themed.keyboard.press('Enter')
+    await themed.waitForTimeout(400)
+    const inMenu = await menuInk()
+    console.log('menu ink', theme, JSON.stringify(inMenu))
+    assert(inMenu.item === inMenu.ink, `${theme}: a menu of the bar opened from the keyboard is in the full ink (${inMenu.item}, not ${inMenu.ink})`)
+    assert(inMenu.bar === inMenu.ink, `${theme}: the bar is in the full ink while its menu has the focus`)
+    await themed.keyboard.press('Escape')
+    await themed.locator('mn-sidebar-panel input').first().focus()
+    await themed.waitForTimeout(400)
+    const left = await menuInk()
+    assert(left.bar === left.faint, `${theme}: the bar is faint again when the focus has left the pane (${left.bar}, not ${left.faint})`)
+    await themed.close()
+  }
+  console.log('\nWhat is typed in the find box is in the full ink, by day and at night.')
   console.log('\nFind brings each match on screen, including one inside a folded block.')
 } finally {
   await browser?.close()
