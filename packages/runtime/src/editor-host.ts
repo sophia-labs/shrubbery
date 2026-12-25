@@ -2854,6 +2854,15 @@ export class ShEditorHost extends LitElement {
       outline: 2px solid var(--mn-color-border-focus);
       outline-offset: -2px;
     }
+    /* The formatting bar is in the faint ink until the pointer or the focus is in this pane. Nothing in it hides
+       or moves, and what is on keeps the full ink. A touch screen has no pointer to wake it, and Classic Word's
+       bar has its own inks on its own grey, so neither changes; nor does it for a reader who asks for more contrast. */
+    @media (hover: hover) and (not (prefers-contrast: more)) {
+      :host([editor-skin='emporium']:not([editor-material='classic-word']):not(:hover):not(:focus-within)) mn-editor-toolbar {
+        --mn-color-text-primary: var(--mn-flat-quiet);
+        --mn-color-text-secondary: var(--mn-flat-quiet);
+      }
+    }
   `
 
   /** The injected reactive seam (D4). The host READS only — get()/subscribe(). */
