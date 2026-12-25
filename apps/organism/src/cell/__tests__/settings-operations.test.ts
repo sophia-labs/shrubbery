@@ -241,7 +241,7 @@ describe('GardendSettingsOperations', () => {
     ])
   })
 
-  it('duplicates, exports real TriG bytes, and imports a graph archive without claiming archive export', async () => {
+  it('duplicates, exports real TriG bytes, and imports a graph archive', async () => {
     const backend = successfulBackend()
     const archive = file('garden-backup.tar.gz')
     const prompts = ['settings-copy', 'Settings Copy', 'settings-imported', 'Imported Settings']
@@ -263,7 +263,7 @@ describe('GardendSettingsOperations', () => {
       new_title: 'Settings Copy',
     })
 
-    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph' })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph-statements' })
     expect(saved).toHaveLength(1)
     expect(saved[0]!.filename).toBe('settings-oracle.trig')
     expect(await saved[0]!.blob.text()).toBe('<s> <p> <o> .\n')
@@ -275,6 +275,37 @@ describe('GardendSettingsOperations', () => {
     expect((graphImport.body as FormData).get('new_graph_id')).toBe('settings-imported')
     expect((graphImport.body as FormData).get('new_title')).toBe('Imported Settings')
     expect(operations.snapshot().current?.detail).toContain('settings-imported')
+  })
+
+  it('offers the TriG file as the quieter way beside the archive, in the row of Export graph', () => {
+    const operations = new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', { fetch: successfulBackend().fetch })
+    const [section] = operations.decorateSections([{
+      id: 'graph-ops', title: 'Graph Ops', actions: [{ id: 'export-graph', label: 'Export graph' }, { id: 'import-graph', label: 'Import graph' }],
+    }])
+    expect(section!.actions!.map(action => [action.id, action.secondary?.id, action.secondary?.label])).toEqual([
+      ['export-graph', 'export-graph-statements', 'Export statements (TriG)'],
+      ['import-graph', undefined, undefined],
+    ])
+    expect(operations.supports('export-graph-statements')).toBe(true)
+  })
+
+  it.each([
+    [409, 'An archive of graph settings-oracle is being exported. Wait for it to finish, then export again.'],
+    [422, 'This graph’s archive is 501.0 MiB, and Import graph refuses an archive over 500.0 MiB. Nothing was exported.'],
+  ])('shows the engine’s own words, alone, when it refuses an export with %i', async (status, error) => {
+    const operations = new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', { fetch: async () => json({ error }, status) })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph' })
+    expect(operations.snapshot().current).toMatchObject({ status: 'failed', detail: error })
+  })
+
+  it('does not promise that nothing changed when an import fails without the engine saying so', async () => {
+    const operations = new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', {
+      fetch: async () => json({ error: 'disk full' }, 500),
+      pickFiles: async () => [file('garden-backup.tar.gz')],
+      prompt: async () => 'settings-imported',
+    })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'import-graph' })
+    expect(operations.snapshot().current?.detail).toBe('This did not finish. Not known whether anything changed. Check before you try again.\ndisk full')
   })
 
   it('defaults promptValue to contract.ui.prompt (themed dialog), never a native window.prompt, when no override is given', async () => {

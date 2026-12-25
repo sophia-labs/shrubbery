@@ -320,6 +320,48 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     ])
   })
 
+  it('reports a graph operation in its own row, with its quieter way, its notes and every warning', async () => {
+    const actions: string[] = []
+    const warnings = Array.from({ length: 7 }, (_, index) => `warning ${index + 1}`)
+    const el = await mount((node) => {
+      node.activeSection = 'graph-ops'
+      node.sections = [{
+        id: 'graph-ops',
+        title: 'Graph Ops',
+        actions: [
+          {
+            id: 'export-graph', label: 'Export graph', description: 'An archive.',
+            secondary: { id: 'export-graph-statements', label: 'Export statements (TriG)', description: 'Statements only.' },
+          },
+          { id: 'import-graph', label: 'Import graph', description: 'From an archive.' },
+        ],
+        jobs: [{ id: 'import-graph', label: 'Import graph', status: 'succeeded', detail: 'Imported.', notes: ['2 memories.'], warnings }],
+      }]
+    })
+    el.addEventListener('mn-settings-action', (event) => actions.push((event as CustomEvent<MnSettingsActionDetail>).detail.actionId))
+    const card = (id: string) => sr(el).querySelector(`article[data-action-id="${id}"]`)!
+    ;(card('export-graph').querySelector('[data-action-id="export-graph-statements"] .button') as HTMLButtonElement).click()
+    expect(actions).toEqual(['export-graph-statements'])
+
+    const job = card('import-graph').querySelector('[data-job-id="import-graph"]')!
+    expect(sr(el).querySelectorAll('[data-job-id]')).toHaveLength(1)
+    expect(job.querySelector('.job-note')?.textContent).toBe('2 memories.')
+    expect([...job.querySelector('.job-warnings')!.querySelectorAll('li')].map(item => item.textContent)).toEqual(warnings.slice(0, 5))
+    expect(job.querySelector('summary')?.textContent).toBe('2 more warnings')
+    expect([...job.querySelectorAll('details li')].map(item => item.textContent)).toEqual(warnings.slice(5))
+    expect(job.querySelector('details')?.hasAttribute('open')).toBe(false)
+
+    // The statements' own report stands in the row that offers them; one of no row stands above.
+    el.sections = [{ ...el.sections[0]!, jobs: [
+      { id: 'export-graph-statements', label: 'Export statements', status: 'running' },
+      { id: 'elsewhere', label: 'Elsewhere', status: 'running' },
+    ] }]
+    await el.updateComplete
+    expect(card('export-graph').querySelector('[data-job-id="export-graph-statements"]')).not.toBeNull()
+    expect(sr(el).querySelector('.context-card [data-job-id="elsewhere"]')).not.toBeNull()
+    expect(sr(el).querySelector('.job-report')).toBeNull()
+  })
+
   it('presents importers, graph operations, history, and endpoints with their real action IDs', async () => {
     const actions: MnSettingsActionDetail[] = []
     const el = await mount((node) => {

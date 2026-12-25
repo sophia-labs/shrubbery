@@ -98,6 +98,10 @@ export interface MnSettingsJob {
   readonly progress?: number | null
   readonly actionLabel?: string | null
   readonly disabled?: boolean
+  /** What the reader must know of the outcome. */
+  readonly notes?: readonly string[]
+  /** The engine's warnings, shown whole; past five the rest are folded. */
+  readonly warnings?: readonly string[]
 }
 
 export interface MnSettingsAction {
@@ -107,6 +111,8 @@ export interface MnSettingsAction {
   readonly icon?: string | null
   readonly variant?: 'default' | 'danger'
   readonly disabled?: boolean
+  /** A quieter way to do the same thing, offered in the same row (Graph Ops). */
+  readonly secondary?: Omit<MnSettingsAction, 'secondary'>
 }
 
 export interface MnSettingsSection {
@@ -299,6 +305,9 @@ function jobStatusLabel(status: string): string {
     default: return status || t('Unknown')
   }
 }
+
+/** Warnings of an outcome shown before the rest are folded. */
+const JOB_WARNINGS_SHOWN = 5
 
 function noteTone(note: string): 'neutral' | 'warning' | 'danger' {
   const normalized = note.trim().toLowerCase()
@@ -1034,6 +1043,74 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       /* A plain sentence, then the exact value on its own line. */
       white-space: pre-line;
       overflow-wrap: anywhere;
+    }
+
+    .job-report {
+      grid-column: 1 / -1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    .job-report p {
+      margin: 0;
+    }
+
+    .job-report p + p {
+      margin-top: var(--mn-space-2, 8px);
+    }
+
+    .job-warnings-title {
+      color: var(--mn-color-text-primary, #25231f);
+      font-weight: 600;
+    }
+
+    .job-warnings {
+      display: grid;
+      gap: var(--mn-space-2, 8px);
+      margin: var(--mn-space-2, 8px) 0 0;
+      padding: 0 0 0 var(--mn-space-4, 16px);
+    }
+
+    .job-warnings-more {
+      margin-top: var(--mn-space-2, 8px);
+    }
+
+    .job-warnings-more summary {
+      width: fit-content;
+      padding: var(--mn-space-1, 4px) 0;
+      cursor: pointer;
+    }
+
+    /* An operation's second way, and what it reports, under its own row. */
+    .card-secondary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
+      align-items: center;
+      justify-content: space-between;
+      margin-top: var(--mn-space-4, 16px);
+      padding-top: var(--mn-space-3, 12px);
+      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+    }
+
+    .card-secondary-copy {
+      margin: 0;
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    /* One card's report does not stretch its neighbours. */
+    .card-grid:has(.graph-operation-card .inline-job) {
+      align-items: start;
+    }
+
+    .graph-operation-card .inline-job {
+      grid-template-columns: minmax(0, 1fr);
+      margin: var(--mn-space-4, 16px) 0 0;
     }
 
     .endpoint-list {
@@ -1988,6 +2065,29 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .card-copy:empty {
       display: none;
     }
+    :host([data-skin='emporium']) .card-secondary {
+      grid-column: 1 / -1;
+      margin-top: var(--mn-space-1, 4px);
+      padding: 0;
+      border: 0;
+    }
+    :host([data-skin='emporium']) .card-secondary-copy {
+      font-size: var(--mn-text-xs, 12px);
+      line-height: 1.4;
+    }
+    :host([data-skin='emporium']) .card-secondary .button {
+      background: transparent;
+      color: var(--mn-flat-quiet);
+    }
+    :host([data-skin='emporium']) .card-secondary .button:is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) .graph-operation-card .inline-job {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1fr) auto;
+      margin: var(--mn-space-4, 16px) 0 0;
+    }
     /* The switch sits inside its heading; the row wants it at the far right. */
     :host([data-skin='emporium']) .feature-toggle-card {
       padding-right: 66px;
@@ -2212,7 +2312,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
     @media not (prefers-contrast: more) {
-      :host([data-skin='emporium']) .section-header .button {
+      :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
         border-color: transparent;
       }
       /* A state is a word, not a button. */
@@ -2461,6 +2561,14 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         grid-area: 3 / 1 / auto / span 2;
         justify-content: flex-start;
         margin: var(--mn-space-3, 12px) 0 0;
+      }
+      :host([data-skin='emporium']) .card-secondary {
+        flex-direction: column;
+        align-items: flex-start;
+        margin-top: var(--mn-space-4, 16px);
+      }
+      :host([data-skin='emporium']) .graph-operation-card .inline-job {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -2949,6 +3057,23 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     `
   }
 
+  private _renderJobReport(job: MnSettingsJob): TemplateResult | typeof nothing {
+    const notes = job.notes ?? []
+    const warnings = job.warnings ?? []
+    if (!notes.length && !warnings.length) return nothing
+    const list = (items: readonly string[]) => html`<ul class="job-warnings">${items.map(item => html`<li>${item}</li>`)}</ul>`
+    const folded = warnings.slice(JOB_WARNINGS_SHOWN)
+    return html`<div class="job-report">
+      ${notes.map(note => html`<p class="job-note">${note}</p>`)}
+      ${warnings.length ? html`<p class="job-warnings-title">${t('{count} warnings', { count: warnings.length })}</p>` : nothing}
+      ${warnings.length ? list(warnings.slice(0, JOB_WARNINGS_SHOWN)) : nothing}
+      ${folded.length ? html`<details class="job-warnings-more">
+        <summary>${t('{count} more warnings', { count: folded.length })}</summary>
+        ${list(folded)}
+      </details>` : nothing}
+    </div>`
+  }
+
   private _renderInlineJobs(jobs: readonly MnSettingsJob[] = []): readonly TemplateResult[] | typeof nothing {
     if (!jobs.length) return nothing
     return jobs.map((job) => html`
@@ -2958,6 +3083,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
           ${trimmed(job.detail) ? html`<div class="row-description">${job.detail}</div>` : nothing}
         </div>
         ${this._renderJobControls(job)}
+        ${this._renderJobReport(job)}
       </div>
     `)
   }
@@ -3071,17 +3197,21 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
   private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string } {
     if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy' }
-    if (actionId === 'export-graph') return { eyebrow: 'For other tools', icon: 'download' }
+    if (actionId === 'export-graph') return { eyebrow: 'To a graph archive', icon: 'download' }
     if (actionId === 'import-graph') return { eyebrow: 'From a graph archive', icon: 'upload' }
     return { eyebrow: 'Graph operation', icon: 'database' }
   }
 
   private _renderGraphOps(section: MnSettingsSection): TemplateResult {
     const actions = section.actions ?? []
+    const jobs = section.jobs ?? []
+    // What an operation reports stands in that operation's row.
+    const jobsOf = (action: MnSettingsAction) => jobs.filter(job => job.id === action.id || job.id === action.secondary?.id)
+    const placed = new Set(actions.flatMap(jobsOf))
     return this._renderSectionFrame(section, [
       html`<section class="context-card" aria-label=${t('Graph context')}>
         <div class="card-eyebrow">${t('Current graph')}</div>
-        ${[this._renderMetrics(section.metrics), this._renderInlineJobs(section.jobs)]}
+        ${[this._renderMetrics(section.metrics), this._renderInlineJobs(jobs.filter(job => !placed.has(job)))]}
       </section>`,
       actions.length ? html`<div class="card-grid" data-columns="3" aria-label=${t('Graph operations')}>
         ${actions.map((action) => {
@@ -3092,6 +3222,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Run this operation against the active graph.')}</p>
               <div class="card-footer">${this._renderActionButton(action)}</div>
+              ${action.secondary ? html`<div class="card-secondary" data-action-id=${action.secondary.id}>
+                <p class="card-secondary-copy">${action.secondary.description}</p>
+                ${this._renderActionButton(action.secondary)}
+              </div>` : nothing}
+              ${this._renderInlineJobs(jobsOf(action))}
             </article>
           `
         })}

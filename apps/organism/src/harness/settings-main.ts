@@ -291,9 +291,21 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && url.pathname.endsWith(`/graphs/${GRAPH_ID}/export`)) {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>
-    if (body.include_artifacts !== false || Object.keys(body).length !== 1) {
+    const { format, ...rest } = body
+    if (rest.include_artifacts !== false || Object.keys(rest).length !== 1 || (format !== undefined && format !== 'archive')) {
       backendContractViolations.push(`Unexpected export body: ${JSON.stringify(body)}`)
       return json({ error: 'Unexpected export body' }, 400)
+    }
+    if (format === 'archive') {
+      return new Response('deterministic Garden graph archive', {
+        headers: {
+          'content-type': 'application/gzip',
+          'x-sophia-archive-documents': '2',
+          'x-sophia-archive-statements': '1',
+          'x-sophia-archive-documents-left-out': '1',
+          'x-sophia-archive-files-left-out': '0',
+        },
+      })
     }
     jobResults.set('job-export', {
       format: 'trig',

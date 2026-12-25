@@ -11,8 +11,9 @@ import type {
   MnSettingsJob,
   MnSettingsSection,
 } from '@shrubbery/components'
-import type { ShrubberyContract } from '@shrubbery/nucleus'
+import { t, type ShrubberyContract } from '@shrubbery/nucleus'
 import { cellAuthHeaders } from './cell-auth-headers.js'
+import { readGraphArchiveManifest } from './graph-archive-manifest.js'
 import {
   GardendDocumentTransferService,
   pickDocumentFiles,
@@ -45,6 +46,10 @@ export interface SettingsOperationProgress {
   readonly status: SettingsOperationStatus
   readonly detail: string
   readonly progress: number | null
+  /** What the reader must know of a finished operation, one sentence or two each. */
+  readonly notes?: readonly string[]
+  /** The engine's own warnings, as it gave them. */
+  readonly warnings?: readonly string[]
 }
 
 export interface GardendSettingsOperationsSnapshot {
@@ -103,8 +108,24 @@ const ARCHIVE_ACTIONS = new Set([
 const GRAPH_ACTIONS = new Set([
   'duplicate-graph',
   'export-graph',
+  'export-graph-statements',
   'import-graph',
 ])
+
+/** A failure whose message is the whole report: what happened, and that nothing was changed. */
+class CompleteFailure extends Error {}
+
+class RequestFailure extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+/** The engine refused before it did anything, and its text says so. */
+function isRefusal(error: unknown): error is Error {
+  if (error instanceof RequestFailure && (error.status === 409 || error.status === 422)) return true
+  return error instanceof Error && /Nothing was (?:imported|exported)\.$/.test(error.message.trim())
+}
 
 const HISTORY_ACTIONS = new Set([
   'refresh-history',
@@ -125,6 +146,16 @@ function text(value: unknown): string {
 
 function finiteNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+/** A count the engine gave, or `null` when it gave none. Zero is a count. */
+function countOf(...values: unknown[]): number | null {
+  for (const value of values) {
+    if (value === null || value === undefined || value === '') continue
+    const count = Number(value)
+    if (Number.isSafeInteger(count) && count >= 0) return count
+  }
+  return null
 }
 
 function nested(record: JsonRecord, ...keys: string[]): JsonRecord {
@@ -213,6 +244,8 @@ function operationJob(current: SettingsOperationProgress | null): MnSettingsJob[
     status: current.status,
     detail: current.detail,
     progress: current.progress,
+    notes: current.notes,
+    warnings: current.warnings,
     disabled: true,
   }]
 }
@@ -220,8 +253,9 @@ function operationJob(current: SettingsOperationProgress | null): MnSettingsJob[
 function actionDescription(actionId: string): string {
   switch (actionId) {
     case 'duplicate-graph': return 'Makes an independent copy of this graph.'
-    case 'export-graph': return 'Downloads this graph’s statements as a TriG file for other tools. Attached files are left out, and Import graph cannot read this file.'
-    case 'import-graph': return 'Reads a Garden graph archive (.tar.gz) into a new graph. It cannot read the TriG file that Export graph makes.'
+    case 'export-graph': return t('Downloads this graph’s documents, statements and memories as one archive (.tar.gz) that can be read back by Import graph; attached files and images are not included.')
+    case 'export-graph-statements': return t('Statements only, as a TriG file for other tools.')
+    case 'import-graph': return t('Makes a new graph from an archive (.tar.gz) that Export graph made.')
     case 'import-files': return 'Choose documents to add to this graph.'
     case 'import-obsidian': return 'Import an Obsidian or Logseq vault ZIP; wikilinks become wires.'
     case 'import-notion': return 'Import a Notion Markdown & CSV export ZIP.'
@@ -344,13 +378,18 @@ export class GardendSettingsOperations {
     this.setCurrent({ ...this.current, detail, progress, status })
   }
 
-  private succeed(detail: string): void {
-    this.update(detail, 100, 'succeeded')
+  private succeed(detail: string, told: Pick<SettingsOperationProgress, 'notes' | 'warnings'> = {}): void {
+    if (!this.current) return
+    this.setCurrent({ ...this.current, ...told, detail, progress: 100, status: 'succeeded' })
   }
 
   private fail(error: unknown): void {
+    if (error instanceof CompleteFailure) {
+      this.update(error.message, null, 'failed')
+      return
+    }
     // A plain sentence first; the exact error follows, complete.
-    const readOnly = this.current?.id === 'export-graph' || this.current?.id === 'refresh-history'
+    const readOnly = this.current?.id.startsWith('export-graph') || this.current?.id === 'refresh-history'
     const plain = readOnly
       ? 'This did not finish. Nothing was changed. You can try again.'
       : 'This did not finish. Not known whether anything changed. Check before you try again.'
@@ -371,16 +410,22 @@ export class GardendSettingsOperations {
     return new Headers(cellAuthHeaders(this.contract, extra))
   }
 
-  private async request(path: string, init: RequestInit = {}, label = 'Settings operation'): Promise<unknown> {
+  private async respond(path: string, init: RequestInit, label: string): Promise<Response> {
     const response = await this.fetchImpl(`${this.apiBase()}${path}`, {
       ...init,
       headers: this.headers(Object.fromEntries(new Headers(init.headers).entries())),
     })
-    const payload = await responseValue(response)
     if (!response.ok) {
-      throw new Error(errorText(payload, `${label} failed: HTTP ${response.status}`))
+      throw new RequestFailure(
+        errorText(await responseValue(response), `${label} failed: HTTP ${response.status}`),
+        response.status,
+      )
     }
-    return payload
+    return response
+  }
+
+  private async request(path: string, init: RequestInit = {}, label = 'Settings operation'): Promise<unknown> {
+    return responseValue(await this.respond(path, init, label))
   }
 
   private async json(path: string, method: 'POST' | 'PUT', body: unknown, label: string): Promise<unknown> {
@@ -511,17 +556,83 @@ export class GardendSettingsOperations {
   }
 
   private async exportGraph(): Promise<void> {
-    this.start('export-graph', 'Export graph', 'graph-ops', `Exporting ${this.graphId} as TriG…`)
+    this.start('export-graph', 'Export graph', 'graph-ops', `Making an archive of ${this.graphId}…`)
+    const tooOld = (): CompleteFailure => new CompleteFailure(
+      t('This version of the Garden engine cannot make a graph archive, so nothing was downloaded. Export statements (TriG) still works.'),
+    )
+    let response: Response
+    try {
+      response = await this.respond(`/graphs/${encodeURIComponent(this.graphId)}/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format: 'archive', include_artifacts: false }),
+      }, 'Export graph')
+    } catch (error) {
+      if (error instanceof RequestFailure && error.status === 400 && /format/i.test(error.message)) throw tooOld()
+      if (isRefusal(error)) throw new CompleteFailure(error.message)
+      throw error
+    }
+    // An engine from before the archive does not know `format`: it passes over it and starts a TriG job.
+    if (!/gzip/i.test(response.headers.get('content-type') ?? '')) throw tooOld()
+
+    const archive = await response.blob()
+    // The page can read a response header only where the engine names it for other origins, and engines leave
+    // some of these unnamed. The archive's own manifest says the same.
+    const manifest = asRecord(await readGraphArchiveManifest(archive))
+    const leftOut = nested(manifest, 'left_out')
+    const header = (name: string): string | null => response.headers.get(`x-sophia-archive-${name}`)
+    const filename = safeGraphFilename(this.graphId, 'tar.gz')
+    this.saveValue(archive, filename)
+
+    const documentsLeftOut = countOf(header('documents-left-out'), nested(leftOut, 'documents_without_ydoc').count)
+    const trashed = countOf(leftOut.trashed_documents)
+    const files = countOf(
+      header('files-left-out'),
+      finiteNumber(leftOut.attached_files) + finiteNumber(leftOut.images),
+    )
+    this.succeed(this.withCounts(t('Saved {filename}.', { filename }), {
+      documents: countOf(header('documents'), manifest.document_count),
+      statements: countOf(header('statements'), manifest.rdf_triple_count),
+      memories: countOf(nested(manifest, 'carried').memories),
+    }), {
+      notes: [
+        documentsLeftOut === null
+          ? t('The engine did not say whether any documents were left out of the archive.')
+          : documentsLeftOut
+            ? t('Left out of the archive: {count} documents whose text is kept only in their record, not as an editable page. Lists of archived memories are kept this way. They are still in this graph.', { count: documentsLeftOut })
+            : '',
+        trashed ? t('Left out of the archive: the contents of {count} documents in the Trash.', { count: trashed }) : '',
+        files ? t('Left out of the archive: {count} attached files and images. They are still in this graph.', { count: files }) : '',
+      ].filter(Boolean),
+    })
+  }
+
+  /** `sentence`, then the counts that are known, on their own line. */
+  private withCounts(sentence: string, counts: {
+    readonly documents: number | null
+    readonly statements?: number | null
+    readonly memories: number | null
+  }): string {
+    const known = [
+      counts.documents === null ? '' : t('Documents: {number}', { number: counts.documents }),
+      counts.statements == null ? '' : t('Statements: {number}', { number: counts.statements }),
+      counts.memories === null ? '' : t('Memories: {number}', { number: counts.memories }),
+    ].filter(Boolean).join(' · ')
+    return known ? `${sentence}\n${known}` : sentence
+  }
+
+  private async exportStatements(): Promise<void> {
+    this.start('export-graph-statements', 'Export statements (TriG)', 'graph-ops', `Exporting ${this.graphId} as TriG…`)
     const submit = asRecord(await this.json(
       `/graphs/${encodeURIComponent(this.graphId)}/export`,
       'POST',
       { include_artifacts: false },
-      'Export graph',
+      'Export statements',
     ))
-    const terminal = await this.waitForJob(submit, 'Export graph')
+    const terminal = await this.waitForJob(submit, 'Export statements')
     const result = terminal.result ?? nested(terminal.status, 'detail', 'result_inline', 'resultInline')
     const data = typeof result.data === 'string' ? result.data : ''
-    if (!data) throw new Error('Export graph completed without RDF data')
+    if (!data) throw new Error('Export statements completed without RDF data')
     const mediaType = text(result.mediaType ?? result.media_type) || 'application/trig'
     const filename = safeGraphFilename(this.graphId, 'trig')
     this.saveValue(new Blob([data], { type: mediaType }), filename)
@@ -548,14 +659,29 @@ export class GardendSettingsOperations {
     }
     const newTitle = text(titleAnswer)
     this.update(`Uploading ${file.name} as ${newGraphId}…`, 5)
-    const submit = await this.submitMultipart('/graphs/import', file, {
-      new_graph_id: newGraphId,
-      ...(newTitle ? { new_title: newTitle } : {}),
-    }, 'Import graph archive')
-    const terminal = await this.waitForJob(submit, 'Import graph archive')
+    let terminal: JobResult
+    try {
+      const submit = await this.submitMultipart('/graphs/import', file, {
+        new_graph_id: newGraphId,
+        ...(newTitle ? { new_title: newTitle } : {}),
+      }, 'Import graph archive')
+      terminal = await this.waitForJob(submit, 'Import graph archive')
+    } catch (error) {
+      // A refusal can be the answer to the upload, or the end of the job.
+      if (isRefusal(error)) throw new CompleteFailure(error.message)
+      throw error
+    }
     const result = terminal.result ?? nested(terminal.status, 'detail', 'result_inline', 'resultInline')
     const resultId = text(result.graphId ?? result.graph_id ?? result.newGraphId ?? result.new_graph_id) || newGraphId
-    this.succeed(`Graph archive imported as ${resultId}.`)
+    const memoriesNote = text(result.memoriesNote ?? result.memories_note)
+    this.succeed(this.withCounts(t('Graph archive imported as {graph}.', { graph: resultId }), {
+      // Its `rdf_triple_count` is everything in the new graph's store, projections too: not what was imported.
+      documents: countOf(result.document_count, result.documentCount),
+      memories: countOf(result.memories_restored, result.memoriesRestored),
+    }), {
+      notes: memoriesNote ? [memoriesNote] : [],
+      warnings: Array.isArray(result.warnings) ? result.warnings.map(text).filter(Boolean) : [],
+    })
   }
 
   async refreshHistory(emit = true): Promise<void> {
@@ -660,6 +786,7 @@ export class GardendSettingsOperations {
       else if (detail.actionId === 'import-roam') await this.importArchive('roam')
       else if (detail.actionId === 'duplicate-graph') await this.duplicateGraph()
       else if (detail.actionId === 'export-graph') await this.exportGraph()
+      else if (detail.actionId === 'export-graph-statements') await this.exportStatements()
       else if (detail.actionId === 'import-graph') await this.importGraph()
       else if (detail.actionId === 'refresh-history') {
         this.start('refresh-history', 'Refresh graph history', 'history', 'Loading restore points…')
@@ -687,6 +814,13 @@ export class GardendSettingsOperations {
           description: GRAPH_ACTIONS.has(action.id)
             ? actionDescription(action.id)
             : action.description,
+          ...(action.id === 'export-graph' ? {
+            secondary: {
+              id: 'export-graph-statements',
+              label: t('Export statements (TriG)'),
+              description: actionDescription('export-graph-statements'),
+            },
+          } : {}),
         }))
         return {
           ...section,

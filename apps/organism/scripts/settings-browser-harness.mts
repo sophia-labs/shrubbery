@@ -206,7 +206,7 @@ try {
   assert(!(await notionJob.textContent())?.includes('complete:'), 'failed import displayed a false success')
 
   await settings.getByRole('button', { name: 'Graph Ops', exact: true }).click()
-  for (const label of ['Duplicate graph', 'Export graph', 'Import graph']) {
+  for (const label of ['Duplicate graph', 'Export graph', 'Export statements (TriG)', 'Import graph']) {
     assert(await settings.getByRole('button', { name: label, exact: true }).isEnabled(), `${label} is not enabled`)
   }
 
@@ -216,7 +216,11 @@ try {
 
   await settings.getByRole('button', { name: 'Export graph', exact: true }).click()
   const exportJob = await waitForJob(settings, 'export-graph', 'succeeded')
-  assert((await exportJob.textContent())?.includes('settings-browser.trig'), 'export result did not identify the saved TriG file')
+  assert((await exportJob.textContent())?.includes('settings-browser.tar.gz'), 'export result did not identify the saved archive')
+  assert((await exportJob.locator('.job-note').textContent())?.includes('1 document whose text'), 'export result did not say what was left out')
+  await settings.getByRole('button', { name: 'Export statements (TriG)', exact: true }).click()
+  const statementsJob = await waitForJob(settings, 'export-graph-statements', 'succeeded')
+  assert((await statementsJob.textContent())?.includes('settings-browser.trig'), 'export result did not identify the saved TriG file')
 
   const graphChooser = page.waitForEvent('filechooser')
   await settings.getByRole('button', { name: 'Import graph', exact: true }).click()
@@ -312,7 +316,7 @@ try {
   }
   assert(Number(state.authenticatedRequests) === requestedPaths.length, 'not every backend request crossed the authenticated seam')
   assert(Number(state.historyReads) >= 4, 'graph history did not reload after mutations')
-  assert(state.savedExports === 1, 'export bytes did not reach the save seam')
+  assert(state.savedExports === 2, 'export bytes did not reach the save seam')
   assert(state.duplicateJobs === 1, 'duplicate did not reach the backend')
   assert(state.graphImportJobs === 1, 'graph import did not reach the backend')
   assert(state.createdRestorePoints === 1, 'create restore point did not reach the backend')

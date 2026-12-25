@@ -238,7 +238,7 @@ describe('Settings operations — real gardend', () => {
       expect(operations.snapshot().current, actionId).toMatchObject({ status: 'succeeded', progress: 100 })
     }
 
-    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph' })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph-statements' })
     expect(operations.snapshot().current).toMatchObject({ status: 'succeeded' })
     expect(saved).toHaveLength(1)
     expect(saved[0]!.filename).toBe(`${GRAPH_ID}.trig`)
