@@ -14,6 +14,8 @@ import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { icon, iconStyles } from './icons.js'
+import { inkSegment } from './ink-rules.js'
+import { SkinAware } from './skin-aware.js'
 
 export type MnMobileTab = 'home' | 'browse' | 'sophia'
 export type MnMobileCenterMode = 'document' | 'home'
@@ -23,7 +25,7 @@ export interface MnMobileTabDetail {
 }
 
 @customElement('mn-mobile-tabs')
-export class MnMobileTabs extends LitElement {
+export class MnMobileTabs extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
@@ -64,7 +66,7 @@ export class MnMobileTabs extends LitElement {
       background: transparent;
       border: none;
       padding: 5px;
-      border-radius: 14px;
+      border-radius: var(--mn-flat-control-radius, 14px);
       cursor: pointer;
       color: var(--mn-bottom-bar-text-muted, var(--mn-color-text-muted));
       transition:
@@ -96,7 +98,7 @@ export class MnMobileTabs extends LitElement {
     .destination:focus-visible {
       outline: var(--mn-focus-ring-width, 2px) solid var(--mn-focus-ring-color, currentColor);
       outline-offset: -4px;
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
     }
 
     .tab-icon {
@@ -115,7 +117,7 @@ export class MnMobileTabs extends LitElement {
       white-space: nowrap;
       font-size: 0.72rem;
       font-weight: 650;
-      letter-spacing: 0.02em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       line-height: 1;
     }
 
@@ -134,6 +136,9 @@ export class MnMobileTabs extends LitElement {
         animation: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkSegment(".destination[data-active='true']")}
   `
 
   @property({ type: String })

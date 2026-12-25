@@ -43,7 +43,7 @@ export class MnSkinPicker extends SkinAware(LitElement) {
       padding: 0 var(--mn-space-1, 4px) 0 var(--mn-space-2, 6px);
       gap: 2px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-top-bar-text-muted, #6b7280);
     }

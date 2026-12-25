@@ -143,7 +143,7 @@ export class MnAvatar extends SkinAware(LitElement) {
       position: absolute;
       border: 2px solid var(--mn-color-surface-base, #fff);
       border-radius: 999px;
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12)));
     }
 
     .size-xs .presence {
@@ -197,6 +197,10 @@ export class MnAvatar extends SkinAware(LitElement) {
     .presence-busy {
       background: var(--mn-color-danger, #ef4444);
     }
+
+    /* Sophia: rules, not boxes. */
+    /* A colour tells people apart; one account on its own is a ring of ink. The colour is set inline. */
+    :host([data-skin='emporium'][alone]) .initials { background-color: transparent !important; color: var(--mn-color-text-primary); box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
   `
 
   @property({ type: String, reflect: true }) size: MnAvatarSize = 'md'

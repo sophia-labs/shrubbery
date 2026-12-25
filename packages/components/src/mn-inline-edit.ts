@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
+import { inkFocus } from './ink-rules.js'
 
 export interface MnInlineEditSaveDetail {
   readonly value: string
@@ -38,7 +39,7 @@ export class MnInlineEdit extends SkinAware(LitElement) {
       margin: -2px -4px;
       padding: 2px 4px;
       overflow: hidden;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       cursor: text;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -66,7 +67,7 @@ export class MnInlineEdit extends SkinAware(LitElement) {
       margin: -2px -6px;
       padding: 2px 6px;
       border: 2px solid var(--mn-color-border-accent, #2563eb);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: inherit;
       box-shadow: var(--mn-focus-ring, 0 0 0 3px rgba(37, 99, 235, 0.16));
@@ -87,7 +88,7 @@ export class MnInlineEdit extends SkinAware(LitElement) {
       max-width: min(280px, 90vw);
       padding: 4px 8px;
       border: 1px solid var(--mn-color-danger-border, #fecaca);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-danger-surface, #fef2f2);
       color: var(--mn-color-text-danger, #b91c1c);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -103,6 +104,10 @@ export class MnInlineEdit extends SkinAware(LitElement) {
     :host([editing]) .label {
       display: none;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.label')}
+    :host([data-skin='emporium']) .input:not(.error) { box-shadow: none; }
   `
 
   @property({ type: String }) value = ''

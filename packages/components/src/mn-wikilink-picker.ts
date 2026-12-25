@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
 export type MnWikiLinkPickerPhase = 'document' | 'block' | 'predicate'
 
@@ -119,9 +120,9 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       max-width: min(90vw, calc(100vw - var(--mn-space-4, 16px)));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.18)));
       animation: picker-slide-in var(--mn-transition-fast, 150ms) ease-out;
     }
 
@@ -153,13 +154,13 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     .phase-badge {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1-5, 6px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent, #e0ecff);
       color: var(--mn-color-text-accent-strong, #1d4ed8);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .phase-badge.block,
@@ -230,7 +231,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       height: 24px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: currentColor;
       cursor: pointer;
@@ -312,8 +313,8 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .item {
@@ -380,7 +381,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     .badge {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1-5, 6px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-2xs, 10px);
@@ -411,7 +412,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     kbd {
       display: inline-block;
       padding: 1px var(--mn-space-1, 4px);
-      border-radius: 3px;
+      border-radius: var(--mn-flat-control-radius, 3px);
       background: var(--mn-color-surface-sunken, #f3f4f6);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: var(--mn-text-2xs, 10px);
@@ -449,7 +450,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       flex: 1 1 0;
       padding: 3px var(--mn-space-1-5, 6px);
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -499,9 +500,13 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.context-back, .direction')}
+    ${inkChosen('.item.selected, .drum-row.selected')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false

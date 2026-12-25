@@ -20,10 +20,13 @@
  */
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { styleMap } from 'lit/directives/style-map.js'
 import { SkinAware } from './skin-aware.js'
 import './mn-mus-take-player.js'
 import { formatClock, type MnMusTakeLike } from './mn-mus-take-player.js'
+import { inkFocus, inkRegion, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 /** The parts of `MusCheckReport` (`@shrubbery/hoja/mus`) this face reads. */
 export interface MnMusDiagnostic {
@@ -115,11 +118,13 @@ const LEDGER: ReadonlyArray<{ key: keyof MnMusWorldReceipt; label: string }> = [
 
 @customElement('mn-mus-verdict')
 export class MnMusVerdict extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     :host { display: block; min-width: 0; font-family: var(--mn-font-sans, system-ui, sans-serif); color: var(--mn-color-text-primary, #1d2420); font-size: 14px; line-height: 1.45; }
-    section { padding: 12px 14px; border: 1px solid var(--mn-color-border-subtle, #dfe5e1); border-radius: var(--mn-radius-md, 10px); background: var(--mn-color-surface-raised, #fff); }
+    section { padding: 12px 14px; border: 1px solid var(--mn-color-border-subtle, #dfe5e1); border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 10px)); background: var(--mn-color-surface-raised, #fff); }
     section + section { margin-top: 10px; }
-    h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mn-color-text-secondary, #4d5952); }
+    h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: var(--mn-flat-label-tracking, 0.04em); text-transform: var(--mn-flat-label-case, uppercase); color: var(--mn-color-text-secondary, #4d5952); }
     .status { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     .status strong { font-family: var(--mn-font-serif, Literata, Georgia, serif); font-size: 16px; font-weight: 600; }
     .clean strong { color: var(--mn-color-text-success, #2f7a45); }
@@ -128,22 +133,22 @@ export class MnMusVerdict extends SkinAware(LitElement) {
     ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
     li button {
       all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
-      padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--sev, #768079); background: color-mix(in srgb, var(--sev, #768079) 7%, transparent);
+      padding: 6px 8px; border-radius: var(--mn-flat-control-radius, 6px); border-left: 3px solid var(--sev, #768079); background: color-mix(in srgb, var(--sev, #768079) 7%, transparent);
     }
     li button:focus-visible { outline: 2px solid var(--mn-color-border-focus, #39765a); outline-offset: 1px; }
     li.error { --sev: var(--mn-color-danger, #b3261e); }
     li.warning { --sev: var(--mn-color-warning, #9a6400); }
     li.info { --sev: var(--mn-color-text-muted, #768079); }
-    .sev { font-weight: 700; color: var(--sev); font-size: 12px; text-transform: uppercase; }
+    .sev { font-weight: 700; color: var(--sev); font-size: 12px; text-transform: var(--mn-flat-label-case, uppercase); }
     .loc { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; color: var(--mn-color-text-secondary, #4d5952); overflow-wrap: anywhere; }
     .msg { grid-column: 1 / -1; overflow-wrap: anywhere; }
     .render { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .go {
-      font: inherit; font-weight: 700; letter-spacing: 0.06em; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+      font: inherit; font-weight: 700; letter-spacing: var(--mn-flat-label-tracking, 0.06em); padding: 8px 16px; border-radius: var(--mn-flat-control-radius, 8px); cursor: pointer;
       border: 1px solid var(--mn-color-accent, #39765a); background: var(--mn-color-accent, #39765a); color: var(--mn-color-text-on-accent, #fff);
     }
     .go:disabled { cursor: default; opacity: 0.45; }
-    .ghost { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer; border: 1px solid var(--mn-color-border-default, #c9d1cc); background: transparent; color: inherit; }
+    .ghost { font: inherit; padding: 6px 12px; border-radius: var(--mn-flat-control-radius, 8px); cursor: pointer; border: 1px solid var(--mn-color-border-default, #c9d1cc); background: transparent; color: inherit; }
     .bar { flex: 1 1 160px; height: 8px; border-radius: 99px; background: var(--mn-color-surface-sunken, #eef2ef); overflow: hidden; min-width: 120px; }
     .bar > div { height: 100%; background: var(--mn-color-accent, #39765a); transition: width 120ms linear; }
     .num { font-family: var(--mn-font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
@@ -159,6 +164,14 @@ export class MnMusVerdict extends SkinAware(LitElement) {
     .note { margin-top: 6px; font-size: 12px; color: var(--mn-color-text-muted, #768079); }
     .player { margin-top: 10px; }
     .err { color: var(--mn-color-text-danger, #b3261e); }
+
+    /* Sophia: rules, not boxes. */
+    ${inkRegion('section')}
+    :host([data-skin='emporium']) .bar { background: var(--mn-color-border-default); }
+    :host([data-skin='emporium']) li button { border-left-width: 2px; background: transparent; }
+    :host([data-skin='emporium']) li button:hover { background: var(--mn-color-surface-hover); }
+    ${inkText('.ghost')}
+    ${inkFocus('button')}
   `
 
   /** The newest verdict (or null before the first). */
@@ -243,7 +256,7 @@ export class MnMusVerdict extends SkinAware(LitElement) {
     return html`<div class="verdict">${head}
       ${report.diagnostics.length ? html`<ul aria-label="Diagnostics">${report.diagnostics.map(d => html`
         <li class=${d.severity}><button type="button" data-code=${d.code} @click=${() => this.emit('mn-mus-reveal', { diagnostic: d })}>
-          <span class="sev">${d.severity}</span><span class="loc">${where(d)}</span>
+          <span class="sev">${displayValue(d.severity)}</span><span class="loc">${where(d)}</span>
           <span class="msg">${d.message}</span>
         </button></li>`)}</ul>` : nothing}</div>`
   }

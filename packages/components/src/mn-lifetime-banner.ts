@@ -18,6 +18,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 /** Why this client's mirror no longer matches this graph id's current
  *  lifetime. All three are fences (Law VI); none is a Law IV contest. */
@@ -88,7 +89,7 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       margin: var(--mn-space-2, 8px) var(--mn-space-4, 16px) 0;
       padding: var(--mn-space-3, 12px) var(--mn-space-4, 16px);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-warning-surface, #fffbeb);
       color: var(--mn-color-warning-strong, #92400e);
       font-size: var(--mn-type-ui-size, var(--mn-text-sm, 13px));
@@ -179,7 +180,7 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-1-5, 6px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-warning, #d97706);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -201,7 +202,7 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
       justify-content: center;
       padding: var(--mn-space-1-5, 6px) var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-warning, #d97706);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: transparent;
       color: var(--mn-color-warning-strong, #92400e);
       cursor: pointer;
@@ -243,6 +244,16 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
     :host([mobile]) .secondary-btn {
       min-height: 44px;
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .banner { border-left: 2px solid var(--mn-color-text-warning); color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .banner-text strong { color: var(--mn-color-text-warning); }
+    :host([data-skin='emporium']) :is(.banner-counts, .banner-previous-life, .banner-disclosure summary, .testimony) { color: inherit; }
+    :host([data-skin='emporium']) .secondary-btn { color: var(--mn-color-text-primary); }
+    ${inkFocus('button, summary')}
+    :host([data-skin='emporium']) .primary-btn { background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .primary-btn:hover:not(:disabled) { background: var(--mn-color-accent-hover); }
+    ${inkText('.secondary-btn')}
   `
 
   /** Null renders NOTHING — no reserved space, no placeholder. */

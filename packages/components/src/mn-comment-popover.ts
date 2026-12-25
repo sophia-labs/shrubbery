@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnCommentPopoverMode = 'peek' | 'pinned'
 
@@ -85,9 +86,9 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       max-width: 320px;
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18)));
       box-sizing: border-box;
     }
 
@@ -99,8 +100,8 @@ export class MnCommentPopover extends SkinAware(LitElement) {
     .popover.pinned {
       border-color: var(--mn-color-border-accent, #93c5fd);
       box-shadow:
-        var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)),
-        0 0 0 2px var(--mn-color-border-accent, #93c5fd);
+        var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)),
+        0 0 0 2px var(--mn-color-border-accent, #93c5fd));
       pointer-events: auto;
     }
 
@@ -111,7 +112,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       border-right: 0;
       border-bottom: 0;
       border-left: 0;
-      border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) 0 0;
     }
 
     .header {
@@ -158,7 +159,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -200,7 +201,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
     .comment-text.editable {
       margin: calc(-1 * var(--mn-space-2, 8px));
       padding: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       cursor: text;
     }
 
@@ -218,7 +219,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       min-height: 72px;
       padding: var(--mn-space-2, 8px);
       border: 2px solid var(--mn-color-border-accent, #93c5fd);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -264,7 +265,7 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -290,6 +291,13 @@ export class MnCommentPopover extends SkinAware(LitElement) {
       background: var(--mn-color-danger-surface, #fef2f2);
       color: var(--mn-color-danger, #b91c1c);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.action')}
+    :host([data-skin='emporium']) .textarea { box-shadow: none; }
+    :host([data-skin='emporium']) .action.delete:hover { color: var(--mn-color-text-primary); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .actions { margin-inline: calc(-1px - var(--mn-space-2, 8px)); } }
   `
 
   @property({ type: String, attribute: 'comment-id' }) commentId = ''

@@ -199,8 +199,8 @@ export class MnGraph extends SkinAware(LitElement) {
       rx: var(--mn-radius-none, 0);
     }
     :host([data-skin='emporium']) .node-label {
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
     }
   `
 

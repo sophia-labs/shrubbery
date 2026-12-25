@@ -13,6 +13,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField, inkFocus } from './ink-rules.js'
 
 export interface MnZoteroLibraryItem {
   readonly key: string
@@ -101,7 +102,7 @@ export class MnZoteroLibraryPanel extends SkinAware(LitElement) {
       height: var(--mn-control-height, 30px);
       padding: 0 var(--mn-space-2, 8px) 0 30px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: inherit;
       font: inherit;
@@ -132,8 +133,8 @@ export class MnZoteroLibraryPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .row,
@@ -144,7 +145,7 @@ export class MnZoteroLibraryPanel extends SkinAware(LitElement) {
       margin: 0 var(--mn-space-1, 4px);
       padding: var(--mn-space-1-5, 6px) var(--mn-space-2-5, 10px);
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -232,6 +233,10 @@ export class MnZoteroLibraryPanel extends SkinAware(LitElement) {
     .state.error {
       color: var(--mn-color-danger-700, #b91c1c);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField('input')}
+    ${inkFocus('.row, .collection', -2)}
   `
 
   @property({ type: String }) query = ''

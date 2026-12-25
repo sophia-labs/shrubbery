@@ -56,7 +56,7 @@ export class MnTagChipSpecimen extends SkinAware(LitElement) {
       margin: 0 0.1em;
       padding: 0.05em 0.4em;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-secondary, #374151);
       font-size: 0.85em;
@@ -100,7 +100,7 @@ export class MnTagChipSpecimen extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .chip {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
     }
 
     .name {

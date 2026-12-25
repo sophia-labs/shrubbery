@@ -10,6 +10,8 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, state } from 'lit/decorators.js'
 import { Canvas, FabricImage, PencilBrush, Point, Rect, filters } from 'fabric'
 import { icon, iconStyles } from './icons.js'
+import { SkinAware } from './skin-aware.js'
+import { inkField, inkSegment, inkText } from './ink-rules.js'
 
 export type MnArtifactEditorTool = 'pan' | 'draw' | 'crop'
 export type MnArtifactEditorGenerateTarget = 'version' | 'artifact'
@@ -25,7 +27,7 @@ export interface MnArtifactEditorGenerateDetail extends MnArtifactEditorSaveDeta
 }
 
 @customElement('mn-artifact-editor')
-export class MnArtifactEditor extends LitElement {
+export class MnArtifactEditor extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
@@ -89,7 +91,7 @@ export class MnArtifactEditor extends LitElement {
       gap: 5px;
       padding: 0 9px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -148,7 +150,7 @@ export class MnArtifactEditor extends LitElement {
       height: 30px;
       padding: 2px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -170,7 +172,7 @@ export class MnArtifactEditor extends LitElement {
       min-height: 32px;
       padding: 0 10px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       box-sizing: border-box;
@@ -218,6 +220,11 @@ export class MnArtifactEditor extends LitElement {
       box-sizing: border-box;
       pointer-events: none;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText('button:not(.active, .primary)')}
+    ${inkSegment('button.active')}
+    ${inkField("select, .prompt, input[type='color']")}
   `
 
   @property({ type: String }) srcUrl = ''

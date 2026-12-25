@@ -82,7 +82,7 @@ export class MnLoading extends SkinAware(LitElement) {
     .skeleton {
       width: 100%;
       min-width: 10rem;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: linear-gradient(
         90deg,
         var(--mn-color-surface-sunken, #f3f4f6) 25%,

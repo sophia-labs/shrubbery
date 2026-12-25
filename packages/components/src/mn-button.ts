@@ -21,6 +21,7 @@ import { ifDefined } from 'lit/directives/if-defined.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon as renderIcon, iconStyles, type IconName } from './icons.js'
+import { inkText } from './ink-rules.js'
 
 export type MnButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'toolbar'
 export type MnButtonSize = 'xs' | 'sm' | 'md' | 'lg'
@@ -51,7 +52,7 @@ export class MnButton extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       overflow: hidden;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
       font: inherit;
       font-size: var(--mn-text-sm, 13px);
@@ -112,7 +113,7 @@ export class MnButton extends SkinAware(LitElement) {
     .variant-primary:hover:not(:disabled) {
       border-color: var(--mn-color-accent-hover, #1d4ed8);
       background: var(--mn-color-accent-hover, #1d4ed8);
-      box-shadow: var(--mn-shadow-primary, 0 2px 8px rgba(37, 99, 235, 0.24));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-primary, 0 2px 8px rgba(37, 99, 235, 0.24)));
     }
 
     .variant-secondary {
@@ -134,7 +135,7 @@ export class MnButton extends SkinAware(LitElement) {
     }
 
     .variant-toolbar {
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
     }
 
     .variant-ghost:hover:not(:disabled),
@@ -152,7 +153,7 @@ export class MnButton extends SkinAware(LitElement) {
     .variant-danger:hover:not(:disabled) {
       border-color: var(--mn-color-danger-strong, #991b1b);
       background: var(--mn-color-danger-strong, #991b1b);
-      box-shadow: var(--mn-shadow-status-danger, 0 2px 8px rgba(185, 28, 28, 0.24));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-status-danger, 0 2px 8px rgba(185, 28, 28, 0.24)));
     }
 
     .pressed {
@@ -269,6 +270,14 @@ export class MnButton extends SkinAware(LitElement) {
       background: linear-gradient(180deg, rgba(112, 221, 239, 0.96), var(--mn-color-accent));
       text-shadow: 0 1px 1px rgba(0, 38, 66, 0.42);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText('.variant-secondary')}
+    :host([data-skin='emporium']) .variant-secondary { background: transparent; }
+    /* The destructive step is framed, its word and its edge in the danger red; it is never a filled block. */
+    :host([data-skin='emporium']) .variant-danger { border-color: var(--mn-color-danger); background: transparent; color: var(--mn-color-danger); }
+    :host([data-skin='emporium']) .variant-danger:hover:not(:disabled) { border-color: var(--mn-color-danger); background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) .control.pressed { border-color: var(--mn-color-text-primary); background: var(--mn-color-interactive-selected); }
   `
 
   @property({ type: String, reflect: true }) variant: MnButtonVariant = 'primary'

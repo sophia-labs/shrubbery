@@ -14,6 +14,7 @@ import { classMap } from 'lit/directives/class-map.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkRows } from './ink-rules.js'
 
 export interface MnComment {
   readonly id: string
@@ -134,8 +135,8 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
       font-weight: var(--mn-font-weight-semibold, 650);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .header-count {
@@ -145,7 +146,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-width: 22px;
       height: 20px;
       padding: 0 7px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-warning-surface, #fff7ed);
       color: var(--mn-color-warning-strong, #9a3412);
       font-size: var(--mn-text-xs, 12px);
@@ -176,7 +177,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       width: 100%;
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fff));
       color: inherit;
       text-align: left;
@@ -189,7 +190,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     .comment-card.hovered {
       border-color: var(--mn-color-warning-border, #f59e0b);
       background: var(--mn-color-warning-surface, #fff7ed);
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08)));
     }
 
     .comment-card.resolved {
@@ -215,7 +216,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin: calc(-1 * var(--mn-space-1, 4px)) 0 var(--mn-space-1-5, 6px);
       color: var(--mn-color-text-tertiary, #8a9099);
       font-size: var(--mn-text-xs, 12px);
-      letter-spacing: 0.02em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -232,7 +233,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px);
       border-left: 2px solid var(--mn-color-warning-border, #f59e0b);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-warning-surface, #fff7ed);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-serif, Georgia, serif);
@@ -272,7 +273,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     .comment-text {
       margin: calc(-1 * var(--mn-space-2, 8px));
       padding: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-serif, Georgia, serif);
       font-size: var(--mn-text-sm, 13px);
@@ -298,7 +299,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-height: 64px;
       padding: var(--mn-space-2, 8px);
       border: 2px solid var(--mn-color-warning-border, #f59e0b);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -335,7 +336,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-height: 26px;
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -393,6 +394,19 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.5;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkRows('.comment-card')}
+    :host([data-skin='emporium']) .comment-actions { margin-top: var(--mn-space-1, 4px); margin-inline: calc(-1 * var(--mn-space-2, 8px)); border-top-width: 0; }
+    :host([data-skin='emporium']) .comment-action-btn.delete:hover { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .comment-card.resolved { opacity: 1; color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .comment-card.resolved :is(.comment-author, .comment-text, .comment-quoted-text) { color: inherit; }
+    :host([data-skin='emporium']) .comment-card:is(:hover, .hovered) { border-color: var(--mn-color-border-default); background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) .header-count { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .comment-quoted-text { border-left-width: 1px; border-left-color: var(--mn-color-border-strong); background: transparent; }
+    :host([data-skin='emporium']) .comment-card[data-color] .comment-quoted-text { border-left: 2px solid var(--mn-comment-stripe); }
+    :host([data-skin='emporium']) .comment-edit-textarea { border-color: var(--mn-color-text-primary); }
   `
 
   @property({ attribute: false }) comments: readonly MnComment[] = []

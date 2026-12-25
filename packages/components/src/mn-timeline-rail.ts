@@ -11,6 +11,8 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export interface MnTimelineSnapshot {
   readonly snapshot_id: string
@@ -48,14 +50,6 @@ interface RailRow {
   readonly sublabel: string
   readonly tier?: string
   readonly snapshot?: MnTimelineSnapshot
-}
-
-const TIER_BADGE: Record<string, string> = {
-  '20min': '20m',
-  '2h': '2h',
-  '12h': '12h',
-  daily: 'day',
-  weekly: 'wk',
 }
 
 function timestamp(value: string | number | Date | null | undefined): number {
@@ -128,8 +122,8 @@ export class MnTimelineRail extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .rail-cursor-summary {
@@ -156,7 +150,7 @@ export class MnTimelineRail extends SkinAware(LitElement) {
       min-height: 28px;
       padding: 3px 8px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: inherit;
@@ -275,7 +269,7 @@ export class MnTimelineRail extends SkinAware(LitElement) {
       width: 24px;
       height: 24px;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -303,10 +297,10 @@ export class MnTimelineRail extends SkinAware(LitElement) {
       align-items: center;
       height: 18px;
       padding: 0 5px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       font-size: 10px;
       font-weight: 700;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .tier-badge {
@@ -329,6 +323,17 @@ export class MnTimelineRail extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 12px);
       text-align: center;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.rail-row', -2)}
+    ${inkText('.action-button')}
+    :host([data-skin='emporium']) .icon-button { color: var(--mn-flat-quiet); opacity: 1; }
+    :host([data-skin='emporium']) .icon-button:is(:hover, :focus-visible) { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .rail-row[data-cursor~='older'] { border-left-color: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) .rail-row:is([data-cursor~='newer'], [data-cursor~='both']) { border-left-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .row-cursor [data-active='true'][data-side='older'] { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .tier-badge, :host([data-skin='emporium']) .count-chip { background: transparent; color: var(--mn-color-text-muted); }
   `
 
   @property({ attribute: false }) snapshots: readonly MnTimelineSnapshot[] = []
@@ -518,7 +523,7 @@ export class MnTimelineRail extends SkinAware(LitElement) {
           ${row.snapshot && (row.snapshot.snapshot_count ?? 0) > 1
             ? html`<span class="count-chip" title=${t('Consolidates earlier auto-saves')}>${row.snapshot.snapshot_count}x</span>`
             : nothing}
-          ${row.tier ? html`<span class="tier-badge">${TIER_BADGE[row.tier] ?? row.tier}</span>` : nothing}
+          ${row.tier ? html`<span class="tier-badge">${displayValue(row.tier)}</span>` : nothing}
           ${row.snapshot && !row.snapshot.is_manual ? html`
             <button
               type="button"

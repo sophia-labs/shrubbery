@@ -54,7 +54,7 @@ export class MnEmptyState extends SkinAware(LitElement) {
       width: 64px;
       height: 64px;
       margin-bottom: var(--mn-space-4, 16px);
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       color: var(--mn-color-text-tertiary, #6b7280);
       background: var(--mn-color-surface-sunken, #f3f4f6);
     }
@@ -130,8 +130,8 @@ export class MnEmptyState extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .icon-container {
-      border-radius: var(--mn-radius-control, 4px);
-      border: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #d1d5db));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
+      background: transparent;
     }
     :host(${BEVELLED}) .icon-container {
       border: 0;

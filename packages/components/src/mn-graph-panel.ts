@@ -21,6 +21,7 @@ import type {
 import './mn-empty-state.js'
 import './mn-graph-three.js'
 import './mn-loading.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnGraphPanelStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnGraphPanelNodeKind = MnGraphThreeNodeKind
@@ -127,8 +128,8 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       font-weight: 700;
       line-height: 1.2;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
     }
 
     .subtitle {
@@ -157,7 +158,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       min-width: 22px;
       height: 20px;
       padding: 0 7px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-accent, #eef2ff);
       color: var(--mn-color-text-accent, #1d4ed8);
       font-size: var(--mn-text-xs, 12px);
@@ -173,7 +174,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       height: 30px;
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -187,7 +188,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: 700 var(--mn-text-xs, 12px)/1 var(--mn-font-chrome, system-ui, sans-serif);
@@ -224,7 +225,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .text-button {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
 
     @media (max-width: 460px) {
@@ -237,6 +238,13 @@ export class MnGraphPanel extends SkinAware(LitElement) {
         display: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.icon-button, .text-button')}
+    :host([data-skin='emporium']) .text-button { gap: 6px; }
+    :host([data-skin='emporium']) .count { padding: 0; background: transparent; color: var(--mn-color-text-muted); font-weight: 400; }
+    :host([data-skin='emporium']) .body { background: var(--mn-graph-stage); }
   `
 
   @property({ type: String }) title = 'Workspace Graph'

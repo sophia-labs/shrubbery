@@ -41,7 +41,7 @@ export class MnMusTakePlayer extends SkinAware(LitElement) {
     :host { display: block; font-family: var(--mn-font-sans, system-ui, sans-serif); color: var(--mn-color-text-primary, #1d2420); }
     .row { display: flex; align-items: center; gap: 10px; min-width: 0; }
     button {
-      flex: none; width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
+      flex: none; width: 34px; height: 34px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
       border: 1px solid var(--mn-color-border-default, #c9d1cc);
       background: var(--mn-color-accent, #39765a); color: var(--mn-color-text-on-accent, #fff);
       font: inherit; font-size: 13px; display: grid; place-items: center;

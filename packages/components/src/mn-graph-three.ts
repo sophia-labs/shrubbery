@@ -24,6 +24,8 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type { MnGraphEdge, MnGraphNode } from './mn-graph.js'
+import { inkContrast, inkFocus, inkScrim, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 interface LayoutPoint {
   x: number
@@ -662,7 +664,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       min-height: inherit;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background:
         var(--mn-graph-stage, var(--mn-color-surface-sunken, #eee6da));
       box-sizing: border-box;
@@ -684,7 +686,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       height: auto;
       min-height: 0;
       border-color: var(--mn-color-border-accent, var(--mn-color-accent, #2f7d5f));
-      box-shadow: var(--mn-shadow-modal, 0 24px 72px rgba(15, 23, 42, 0.36));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 72px rgba(15, 23, 42, 0.36)));
     }
 
     .stage {
@@ -734,7 +736,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       max-width: 18ch;
       padding: 3px 6px;
       border: 1px solid color-mix(in srgb, var(--mn-color-border-subtle, #d8e2dc) 72%, transparent);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: color-mix(in srgb, var(--mn-color-surface-raised, #fff) 86%, transparent);
       color: var(--mn-color-text-primary, #111827);
       font-size: var(--mn-text-2xs, 10px);
@@ -743,7 +745,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+      box-shadow: var(--mn-flat-region-shadow, 0 4px 14px rgba(15, 23, 42, 0.08));
       translate: -50% -50%;
       user-select: none;
       opacity: 0;
@@ -786,11 +788,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
       height: 30px;
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: color-mix(in srgb, var(--mn-color-surface-raised, #fdfcfb) 86%, transparent);
       color: var(--mn-color-text-secondary, #385453);
       cursor: pointer;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+      box-shadow: var(--mn-flat-region-shadow, 0 6px 18px rgba(15, 23, 42, 0.12));
     }
 
     .graph-tool:hover,
@@ -823,7 +825,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     .context-lost button {
       padding: 6px 12px;
       border: 1px solid var(--mn-color-border-strong, #9da3a0);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       font: inherit;
@@ -836,12 +838,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
       max-width: min(280px, calc(100% - 24px));
       padding: 8px 10px;
       border: 1px solid var(--mn-color-border-default, #d4d4ce);
-      border-radius: 7px;
+      border-radius: var(--mn-flat-control-radius, 7px);
       background: var(--mn-color-surface-elevated, #fdfcfb);
       color: var(--mn-color-text-primary, #202a36);
       font-size: 12px;
       line-height: 1.35;
-      box-shadow: 0 9px 24px rgba(0, 0, 0, 0.16);
+      box-shadow: var(--mn-flat-float-shadow, 0 9px 24px rgba(0, 0, 0, 0.16));
       pointer-events: none;
       transform: translate(12px, 12px);
     }
@@ -851,8 +853,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .node-card {
@@ -861,10 +863,10 @@ export class MnGraphThree extends SkinAware(LitElement) {
       width: min(270px, calc(100% - 16px));
       padding: 14px;
       border: 1px solid var(--mn-color-border-default, #d4d4ce);
-      border-radius: 10px;
+      border-radius: var(--mn-flat-control-radius, 10px);
       background: var(--mn-color-surface-elevated, #fdfcfb);
       color: var(--mn-color-text-primary, #202a36);
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.2);
+      box-shadow: var(--mn-flat-float-shadow, 0 16px 38px rgba(0, 0, 0, 0.2));
     }
 
     .node-card header {
@@ -879,8 +881,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .node-card h3 {
@@ -915,7 +917,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       width: 100%;
       margin-top: 12px;
       padding: 8px 10px;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       font-weight: 700;
     }
 
@@ -929,8 +931,18 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .shell {
-      border-radius: var(--mn-radius-none, 0);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-none, 0));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkScrim('.modal-backdrop')}
+    :host([data-skin='emporium']) .modal-backdrop { background: var(--mn-color-backdrop); }
+    ${inkText('.card-close, .card-open, .edge-nav')}
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']:not([data-fullscreen])) .shell { border-color: transparent; }
+    }
+    ${inkContrast('.shell')}
   `
 
   /** Same graph node contract as mn-graph. */
@@ -2169,7 +2181,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
               style=${`left:${this._tooltip.x}px;top:${this._tooltip.y}px`}
               role="status"
             >
-              <div class="tooltip-kind">${this._tooltip.kind}</div>
+              <div class="tooltip-kind">${displayValue(this._tooltip.kind)}</div>
               ${this._tooltip.label}
             </div>`
           : nothing}
@@ -2181,7 +2193,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
               @click=${(event: Event) => event.stopPropagation()}
             >
               <header>
-                <span class="badge">${(this._expanded.node.kind ?? 'node').replaceAll('-', ' ')}</span>
+                <span class="badge">${displayValue(this._expanded.node.kind ?? 'node')}</span>
                 <button
                   class="card-close"
                   type="button"

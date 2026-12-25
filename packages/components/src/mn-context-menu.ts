@@ -105,10 +105,10 @@ export class MnContextMenu extends SkinAware(LitElement) {
       /* Floating control layer: Garden's glass material when the skin defines
          it (tokens/css/material-garden.css), the skin's solid surface otherwise. */
       border: 1px solid var(--mn-material-popover-edge, var(--mn-color-border-default, #d1d5db));
-      border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, var(--mn-radius-lg, 8px)));
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
     }
@@ -121,7 +121,7 @@ export class MnContextMenu extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, var(--mn-radius-md, 6px)));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -202,8 +202,8 @@ export class MnContextMenu extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 650;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
       user-select: none;
     }
 
@@ -248,6 +248,9 @@ export class MnContextMenu extends SkinAware(LitElement) {
     .menu-custom {
       padding: var(--mn-space-2, 8px);
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .menu-item.danger:is(:hover, .focused) { background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: Array }) items: readonly MnContextMenuEntry[] = []

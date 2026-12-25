@@ -4,6 +4,7 @@ import { LitElement, css, html, nothing, type TemplateResult, type PropertyValue
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
+import { inkChosen, inkField, inkRegion, inkText } from './ink-rules.js'
 
 export interface WfAgentStatusReport {
   readonly bodyId: string
@@ -53,7 +54,7 @@ export class WfAgentStatusView extends SkinAware(LitElement) {
     h4 { font-size:13px; font-weight:600; }
     .muted { color:var(--mn-color-text-secondary,#64748b); }
     .scope { overflow-wrap:anywhere; font-size:12px; }
-    button,select { font:inherit; color:inherit; background:var(--mn-color-surface-base,#fff); border:1px solid var(--mn-color-border-subtle,#d1d5db); border-radius:var(--mn-radius-control,6px); }
+    button,select { font:inherit; color:inherit; background:var(--mn-color-surface-base,#fff); border:1px solid var(--mn-color-border-subtle,#d1d5db); border-radius:var(--mn-flat-control-radius, var(--mn-radius-control,6px)); }
     button { padding:7px 10px; cursor:pointer; }
     button:focus-visible,select:focus-visible { outline:2px solid var(--mn-color-accent,#2563eb); outline-offset:2px; }
     button:hover { background:var(--mn-color-surface-hover,#f3f4f6); }
@@ -68,7 +69,7 @@ export class WfAgentStatusView extends SkinAware(LitElement) {
     .dot { width:7px; height:7px; flex:none; border-radius:50%; background:var(--mn-color-text-muted,#94a3b8); }
     .presence[data-current=true] .dot { background:var(--mn-color-accent,#2563eb); }
     .detail { padding:20px; }
-    .report { margin-top:16px; padding:14px; border:1px solid var(--mn-color-border-subtle,#ddd); border-radius:var(--mn-radius-md,8px); }
+    .report { margin-top:16px; padding:14px; border:1px solid var(--mn-color-border-subtle,#ddd); border-radius:var(--mn-flat-region-radius, var(--mn-radius-md,8px)); }
     .activity { margin:8px 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; }
     dl { display:grid; grid-template-columns:minmax(85px,auto) minmax(0,1fr); gap:5px 12px; margin:12px 0; font-size:12px; }
     dt { color:var(--mn-color-text-secondary,#64748b); }
@@ -88,6 +89,13 @@ export class WfAgentStatusView extends SkinAware(LitElement) {
       dl { grid-template-columns:minmax(0,1fr); gap:2px; }
       dd { margin-bottom:7px; }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText("button:not([aria-pressed='true'])")}
+    ${inkField('select')}
+    ${inkChosen(".agent[aria-pressed='true']")}
+    :host([data-skin='emporium']) .agent[aria-pressed='true'] { border-color: transparent; }
+    ${inkRegion('.report')}
   `
 
   connectedCallback(): void {

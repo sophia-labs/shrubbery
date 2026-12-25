@@ -15,6 +15,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkFocus, inkRegion } from './ink-rules.js'
 
 export type MnTagViewStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -81,7 +82,7 @@ export class MnTagView extends SkinAware(LitElement) {
       overflow: hidden;
       color: var(--mn-color-text-primary, #111827);
       background:
-        linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px),
+        var(--mn-flat-region-image, linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px)),
         var(--mn-color-surface-base, #fff);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: var(--mn-text-sm, 13px);
@@ -113,7 +114,7 @@ export class MnTagView extends SkinAware(LitElement) {
       justify-content: center;
       width: 34px;
       height: 34px;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       color: var(--mn-color-text-accent, #1d4ed8);
       background: var(--mn-color-surface-accent, #eef2ff);
       flex: 0 0 auto;
@@ -150,12 +151,12 @@ export class MnTagView extends SkinAware(LitElement) {
       align-items: center;
       min-height: 20px;
       padding: 0 7px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: var(--mn-font-weight-semibold, 600);
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .icon-button {
@@ -166,7 +167,7 @@ export class MnTagView extends SkinAware(LitElement) {
       height: var(--mn-control-height, 32px);
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -201,7 +202,7 @@ export class MnTagView extends SkinAware(LitElement) {
 
     .group {
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-panel-bg, #fff);
       overflow: hidden;
     }
@@ -290,8 +291,14 @@ export class MnTagView extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .glyph,
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .group {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 4px));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.icon-button')}
+    ${inkFocus('.block-row', -2)}
+    ${inkRegion('.group', 'border-width: 0;')}
+    :host([data-skin='emporium']) .glyph, :host([data-skin='emporium']) .scope { background: transparent; }
   `
 
   @property({ type: String }) tag = ''

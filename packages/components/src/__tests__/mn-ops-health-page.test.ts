@@ -165,7 +165,7 @@ describe('mn-ops-health-page - real custom element', () => {
       node.snapshot = snapshot
     })
 
-    expect(text(sr(el).querySelector('.meta')!)).toContain('degraded')
+    expect(text(sr(el).querySelector('.meta')!)).toContain('Degraded')
     expect(text(sr(el))).toContain('queue_depth_high: Core queue is above threshold')
     expect(text(sr(el))).toContain('Core Queue')
     expect(text(sr(el))).toContain('Embeddings Queue')

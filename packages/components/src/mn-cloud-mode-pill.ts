@@ -10,6 +10,7 @@ import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
+import { inkText } from './ink-rules.js'
 
 export type MnCloudMode = 'local' | 'hosted'
 export type MnCloudModeStatus = 'local' | 'connected' | 'stale' | 'signed-out'
@@ -38,16 +39,16 @@ export class MnCloudModePill extends SkinAware(LitElement) {
       height: 20px;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
       font: inherit;
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 600;
-      letter-spacing: var(--mn-type-label-tracking, 0.05em);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-type-label-tracking, 0.05em));
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       transition:
         color var(--mn-transition-fast, 120ms ease),
         background var(--mn-transition-fast, 120ms ease),
@@ -145,6 +146,12 @@ export class MnCloudModePill extends SkinAware(LitElement) {
         transition: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText('button')}
+    :host([data-skin='emporium']) button { min-height: 24px; }
+    :host([data-skin='emporium']) .connected { background: transparent; }
+    :host([data-skin='emporium']) .local { opacity: 1; }
   `
 
   @property({ type: String, reflect: true }) mode: MnCloudMode = 'local'

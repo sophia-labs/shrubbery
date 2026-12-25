@@ -53,7 +53,7 @@ export class MnChip extends SkinAware(LitElement) {
       padding: 1px 8px;
       /* Skin radius role: Garden full pill, Emporium square (the radius-control
          under Emporium is 0; full collapses to the surface rounding). */
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
@@ -61,7 +61,7 @@ export class MnChip extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 11px);
       line-height: 18px;
       white-space: nowrap;
-      letter-spacing: var(--mn-tracking-label, 0);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0));
     }
     .glyph {
       color: var(--mn-color-text-muted, #9ca3af);
@@ -119,8 +119,8 @@ export class MnChip extends SkinAware(LitElement) {
        square like every other control. The color is already Sophia Blue via the
        inherited role tokens — only the SHAPE needs a structural rule. */
     :host([data-skin='emporium']) .chip {
-      border-radius: var(--mn-radius-surface, 4px);
-      text-transform: uppercase;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
   `
 

@@ -13,6 +13,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
+import { inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnAuthMode = 'signin' | 'signup' | 'verify'
 export type MnAuthStatus = 'idle' | 'loading' | 'success' | 'error'
@@ -109,7 +110,7 @@ const authStyles = css`
     gap: var(--mn-space-2, 8px);
     padding: var(--mn-space-2-5, 10px) var(--mn-space-3, 12px);
     border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-    border-radius: var(--mn-radius-lg, 8px);
+    border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
     background: var(--mn-color-surface-sunken, #f8fafc);
     color: var(--mn-color-text-secondary, #374151);
     line-height: 1.4;
@@ -150,7 +151,7 @@ const authStyles = css`
     min-height: 38px;
     padding: 0 var(--mn-space-3, 12px);
     border: 1px solid var(--mn-color-border-default, #d1d5db);
-    border-radius: var(--mn-radius-control, 6px);
+    border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     background: var(--mn-color-surface-base, #fff);
     color: var(--mn-color-text-primary, #111827);
     font: inherit;
@@ -219,7 +220,7 @@ const authStyles = css`
     align-items: center;
     justify-content: center;
     gap: var(--mn-space-2, 8px);
-    border-radius: var(--mn-radius-control, 6px);
+    border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     cursor: pointer;
     font: inherit;
     font-weight: 650;
@@ -264,6 +265,14 @@ const authStyles = css`
     cursor: pointer;
     padding: 0;
   }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField('input')}
+    ${inkFocus('.submit, .secondary-action, .link-button, a')}
+    ${inkText('.secondary-action')}
+    :host([data-skin='emporium']) .banner { border-width: 0 0 0 2px; margin-bottom: var(--mn-space-4, 16px); }
+    :host([data-skin='emporium']) .banner.success { color: var(--mn-color-text-success); }
+    :host([data-skin='emporium']) .banner.error { color: var(--mn-color-text-danger); }
 `
 
 class AuthBase extends SkinAware(LitElement) {
@@ -662,10 +671,10 @@ export class MnAuthPage extends AuthBase {
       height: 30px;
       align-items: center;
       justify-content: center;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-accent, #1d4ed8);
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08)));
     }
 
     .brand {
@@ -682,7 +691,7 @@ export class MnAuthPage extends AuthBase {
       justify-content: center;
       padding: var(--mn-space-8, 32px) var(--mn-space-5, 20px);
       background:
-        linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px),
+        var(--mn-flat-region-image, linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px)),
         var(--mn-color-surface-base, #fff);
       box-sizing: border-box;
     }
@@ -691,9 +700,9 @@ export class MnAuthPage extends AuthBase {
       width: min(100%, 430px);
       padding: var(--mn-space-7, 28px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-lg, 0 18px 42px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-lg, 0 18px 42px rgba(15, 23, 42, 0.12)));
       box-sizing: border-box;
     }
 
@@ -711,6 +720,10 @@ export class MnAuthPage extends AuthBase {
         padding: var(--mn-space-5, 20px);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkRegion('.card', 'border-color: transparent;')}
+    :host([data-skin='emporium']) .header { background: transparent; }
   `
 
   @property({ type: String }) mode: MnAuthMode = 'signin'

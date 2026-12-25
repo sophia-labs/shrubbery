@@ -12,6 +12,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkChosen, inkFocus, inkRows } from './ink-rules.js'
 
 export type MnWirePickerPhase = 'options' | 'predicate' | 'document' | 'block'
 export type MnWirePickerDirection = 'forward' | 'reverse' | 'bidirectional'
@@ -129,9 +130,9 @@ export class MnWirePicker extends SkinAware(LitElement) {
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)));
       transform: translate(-50%, -50%);
       box-sizing: border-box;
     }
@@ -152,7 +153,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-accent, #2563eb);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 750;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .source-text {
@@ -184,12 +185,12 @@ export class MnWirePicker extends SkinAware(LitElement) {
     .phase-badge {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1-5, 6px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent, #e0ecff);
       color: var(--mn-color-text-accent-strong, #1d4ed8);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 750;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .phase-badge.alt {
@@ -227,7 +228,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       min-height: 42px;
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: inherit;
       cursor: pointer;
@@ -246,7 +247,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 750;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .option-value {
@@ -291,7 +292,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: currentColor;
       cursor: pointer;
@@ -346,7 +347,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 750;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .item {
@@ -415,7 +416,7 @@ export class MnWirePicker extends SkinAware(LitElement) {
     .badge {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1-5, 6px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-2xs, 10px);
@@ -436,11 +437,19 @@ export class MnWirePicker extends SkinAware(LitElement) {
     kbd {
       display: inline-block;
       padding: 1px var(--mn-space-1, 4px);
-      border-radius: 3px;
+      border-radius: var(--mn-flat-control-radius, 3px);
       background: var(--mn-color-surface-sunken, #f3f4f6);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: var(--mn-text-2xs, 10px);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.back')}
+    ${inkRows('.option-row')}
+    :host([data-skin='emporium']) .options { gap: 0; }
+    :host([data-skin='emporium']) .option-row:hover { background: var(--mn-color-surface-hover); }
+    ${inkChosen('.item.selected, .option-row.focused')}
+    :host([data-skin='emporium']) .option-row:is(.focused, :hover) { border-color: var(--mn-color-border-subtle); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

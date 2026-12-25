@@ -10,6 +10,8 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles, type IconName } from './icons.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnNodeLinkKind = 'document' | 'artifact'
 
@@ -81,10 +83,10 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, rgba(0, 0, 0, 0.13));
-      border-radius: var(--mn-radius-xl, 12px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #18181b);
-      box-shadow: var(--mn-shadow-modal, 0 12px 40px rgba(0, 0, 0, 0.25));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 12px 40px rgba(0, 0, 0, 0.25)));
       font: inherit;
     }
 
@@ -125,7 +127,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -151,7 +153,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       min-height: 36px;
       padding: var(--mn-space-2, 8px) var(--mn-space-2-5, 10px);
       border: 0;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -192,8 +194,8 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       color: var(--mn-color-text-secondary, #71717a);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .empty {
@@ -202,6 +204,11 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       text-align: center;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.close')}
+    :host([data-skin='emporium']) .row:hover { background: var(--mn-color-surface-hover); }
+    ${inkChosen('.row.selected')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false
@@ -314,7 +321,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       >
         <span class="row-icon" aria-hidden="true">${icon(this.iconName(candidate), { size: 16 })}</span>
         <span class="title">${candidate.title}</span>
-        <span class="badge">${candidate.kind}</span>
+        <span class="badge">${displayValue(candidate.kind)}</span>
       </button>
     `
   }

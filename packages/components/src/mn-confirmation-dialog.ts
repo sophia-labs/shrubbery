@@ -11,6 +11,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
+import { inkFocus, inkScrim } from './ink-rules.js'
 
 export type MnConfirmationVariant = 'default' | 'warning' | 'danger'
 
@@ -87,9 +88,9 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-overlay, #fff);
-      box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22)));
     }
 
     .dialog:focus {
@@ -111,7 +112,7 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
       flex: 0 0 auto;
       align-items: center;
       justify-content: center;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-text-accent, #2563eb);
     }
@@ -167,7 +168,7 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
     button {
       min-height: var(--mn-control-height, 30px);
       padding: 0 var(--mn-space-3, 12px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
       font: inherit;
       font-size: var(--mn-text-sm, 13px);
@@ -258,7 +259,7 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) 0 0;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
       }
@@ -282,6 +283,13 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
         min-height: 48px;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkScrim('.overlay')}
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .icon-container { width: auto; height: auto; background: transparent; }
+    :host([data-skin='emporium']) .variant-danger .confirm-button { border-color: var(--mn-color-danger); background: transparent; color: var(--mn-color-danger); }
+    :host([data-skin='emporium']) .variant-danger .confirm-button:hover:not(:disabled) { border-color: var(--mn-color-danger); background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false
