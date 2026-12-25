@@ -69,7 +69,9 @@ try {
   assert(await settings.getByRole('button', { name: 'Refresh', exact: true }).count() === 0, 'generic global Refresh control should be absent')
   assert(await settings.locator('[data-action-id="rename-graph"]').count() === 0, 'rename placeholder should be absent')
   assert(await settings.locator('[data-job-id="graph-maintenance"]').count() === 0, 'graph-maintenance placeholder should be absent')
-  assert((await settings.locator('.section-kicker').textContent())?.trim() === 'Workspace', 'section provenance is absent')
+  const currentGroup = settings.locator('.nav-group', { has: page.locator('[aria-current="page"]') }).locator('.nav-label')
+  assert((await currentGroup.textContent())?.trim() === 'Workspace', 'section provenance is absent')
+  assert(!await settings.locator('.section-kicker').isVisible(), 'the group is named twice beside its own navigation')
   assert(await settings.locator('[data-section-id="imports"]').getAttribute('aria-current') === 'page', 'active Settings navigation lacks page semantics')
 
   // Appearance is the same persisted identity system as the workspace chrome.
@@ -94,6 +96,13 @@ try {
   const skinSelect = settings.getByLabel('Skin', { exact: true })
   assert(await skinSelect.locator('option').allTextContents().then(values => values.join('|'))
     === 'Garden|Sophia|98|Glass|Mithras|Hotdog Stand', 'Settings does not expose the complete skin set')
+  await skinSelect.selectOption('emporium')
+  await page.waitForFunction(() => document.documentElement.dataset.skin === 'emporium')
+  const sophiaPanel = await settings.locator('.panel').first().evaluate(panel => {
+    const { borderTopWidth, borderRadius, boxShadow, overflow } = getComputedStyle(panel)
+    return [borderTopWidth, borderRadius, boxShadow, overflow].join('|')
+  })
+  assert(sophiaPanel === '0px|0px|none|visible', `Sophia Settings panel is not flat: ${sophiaPanel}`)
   await skinSelect.selectOption('98')
   await page.waitForFunction(() => document.documentElement.dataset.skin === '98')
   const ninetyEightMaterials = await settings.evaluate((element) => {
@@ -142,6 +151,7 @@ try {
   assert(blankRefreshes === 0, 'Settings blanked its current section during an appearance refresh')
 
   await page.setViewportSize({ width: 640, height: 820 })
+  assert(await settings.locator('.section-kicker').isVisible(), 'no group is named where the strip hides its labels')
   const compactNavigation = await settings.evaluate((element) => {
     const root = element.shadowRoot!
     return {

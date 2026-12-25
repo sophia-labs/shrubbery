@@ -62,7 +62,7 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     expect(styles).toContain('border-bottom: 1px solid var(--mn-top-bar-border')
     expect(styles).toContain('background: var(--mn-color-surface-panel')
     expect(styles).toContain('background: var(--mn-color-surface-raised')
-    expect(styles).toContain('box-shadow: var(--mn-shadow-card')
+    expect(styles).toContain('box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card')
     expect(styles).toContain('width: 220px')
     expect(styles).toContain('max-width: 760px')
     expect(styles).toContain('max-width: 1200px')
@@ -101,7 +101,7 @@ describe('mn-settings-page - controlled Garden settings page', () => {
 
     const active = sr(el).querySelector('[data-section-id="appearance"]')!
     expect(active.getAttribute('aria-current')).toBe('page')
-    expect(sr(el).querySelector('.section-kicker')?.textContent).toBe('Personal')
+    expect(active.closest('.nav-group')?.querySelector('.nav-label')?.textContent).toBe('Personal')
     expect(Array.from(sr(el).querySelectorAll('.panel-title')).map((title) => title.textContent)).toEqual([
       'Reading room',
       'Motion',
@@ -501,6 +501,18 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     expect(styles).toContain('.nav-group + .nav-group')
     expect(styles).not.toContain('.toggle-track')
     expect(styles).not.toContain('.metric-card')
+  })
+
+  it('names the group once: in the navigation, and over the title only where the strip hides its labels', async () => {
+    const el = await mount((node) => {
+      node.activeSection = 'history'
+      node.sections = [{ id: 'account', title: 'Account' }, { id: 'history', title: 'History' }]
+    })
+    expect(sr(el).querySelector('.section-kicker')?.textContent).toBe('Workspace')
+    const styles = (MnSettingsPage.styles as unknown as { cssText: string }).cssText
+    const phoneAt = styles.indexOf('@media (max-width: 760px)')
+    expect(styles.slice(0, phoneAt)).toMatch(/\n    \.section-kicker \{[^}]*display: none;/)
+    expect(styles.slice(phoneAt)).toMatch(/\.section-kicker \{\s*display: block;/)
   })
 
   it('at phone width the section strip holds its own visually hidden labels, so they cannot widen the page', () => {

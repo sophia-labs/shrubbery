@@ -347,7 +347,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       padding: 0 var(--mn-space-5, 20px);
       border-bottom: 1px solid var(--mn-top-bar-border, #cbd8c3);
       background: var(--mn-top-bar-bg, #eef3e9);
-      box-shadow: var(--mn-shadow-chrome, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-chrome, none));
       box-sizing: border-box;
     }
 
@@ -373,7 +373,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-top-bar-text-muted, #587451);
       cursor: pointer;
@@ -421,9 +421,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .nav-item {
@@ -434,7 +434,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -479,7 +479,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       margin-left: auto;
       padding: 1px 6px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
@@ -499,7 +499,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-accent, #587451);
       cursor: pointer;
@@ -553,14 +553,16 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     .section-kicker {
+      /* The navigation beside the page names the group. Only the strip it folds into hides those names. */
+      display: none;
       margin: 0 0 var(--mn-space-2, 8px);
       color: var(--mn-color-text-accent, #587451);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
-      letter-spacing: 0.09em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .section-title {
@@ -591,10 +593,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .metric {
       min-width: 0;
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #e5e7eb));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       box-sizing: border-box;
     }
 
@@ -603,8 +605,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .metric-value {
@@ -632,11 +634,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .panel {
       margin-bottom: var(--mn-space-6, 24px);
-      border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #e5e7eb));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       overflow: hidden;
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .panel-heading {
@@ -744,7 +746,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-height: 34px;
       padding: 0 10px;
       border: 1px solid var(--mn-control-edge, var(--mn-color-border-subtle, #d1d5db));
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
@@ -759,14 +761,14 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: 6px;
       padding: 0 11px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      box-shadow: var(--mn-shadow-xs, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-xs, none));
       transition:
         background var(--mn-transition-fast, 120ms ease),
         border-color var(--mn-transition-fast, 120ms ease),
@@ -797,7 +799,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-height: 22px;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-xs, 12px);
       white-space: nowrap;
@@ -845,7 +847,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       width: 150px;
       height: 6px;
       overflow: hidden;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-region-radius, 999px);
       background: var(--mn-color-surface-sunken, #f3f4f6);
     }
 
@@ -898,10 +900,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-height: 150px;
       flex-direction: column;
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       box-sizing: border-box;
     }
 
@@ -933,8 +935,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .card-copy {
@@ -958,10 +960,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       max-width: 540px;
       margin-bottom: var(--mn-space-6, 24px);
       padding: var(--mn-space-6, 24px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .identity-heading {
@@ -1022,8 +1024,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
       margin-bottom: var(--mn-space-4, 16px);
       padding: var(--mn-space-4, 16px);
-      border: 1px solid var(--mn-color-border-accent, #cbd8c3);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #cbd8c3));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
     }
 
@@ -1043,10 +1045,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .endpoint-card {
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .endpoint-value {
@@ -1063,7 +1065,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       overflow-x: auto;
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f4f4f1);
       color: var(--mn-color-text-primary, #25231f);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -1302,8 +1304,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .context-card {
       margin-bottom: var(--mn-space-5, 20px);
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-accent, #cbd8c3);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #cbd8c3));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
     }
 
@@ -1329,8 +1331,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       place-items: center;
       margin-bottom: var(--mn-space-6, 24px);
       padding: var(--mn-space-6, 24px);
-      border: 1px dashed var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: color-mix(in srgb, var(--mn-color-surface-raised, #fffefa) 68%, transparent);
       color: var(--mn-color-text-secondary, #4b5563);
       text-align: center;
@@ -1375,8 +1377,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       margin: 0 auto var(--mn-space-4, 16px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border: 1px solid var(--mn-color-border-accent, #b7c9ad);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #b7c9ad));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
       color: var(--mn-color-text-secondary, #4b5563);
       box-sizing: border-box;
@@ -1752,7 +1754,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
     }
     :host(:is(:not([data-skin]), [data-skin='garden'])) .section-mark {
-      grid-row: 1 / span 2;
+      grid-row: 1;
     }
     :host(:is(:not([data-skin]), [data-skin='garden'])) .section-kicker {
       margin-bottom: 4px;
@@ -1832,6 +1834,397 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       background: var(--mn-color-accent, #326f4c);
     }
 
+    /* ── SOPHIA: ruled lists, not cards ─────────────────────────────────────
+       The flat tokens above take the frames, corners and shadows away. What is
+       left here is what a token cannot say: a card laid out as a row, and which
+       control leads. Everything starts at the page's left edge and ends at its
+       right one, and hairlines part the rows. */
+    :host([data-skin='emporium']) .content {
+      --sophia-hair: 1px solid var(--mn-color-border-subtle);
+    }
+
+    /* Focus is an outline with a gap, so it shows on solid ink, and the mark of
+       the open section keeps its place under it. */
+    :host([data-skin='emporium']) :is(button, select, summary, input, textarea):focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color);
+      outline-offset: 2px;
+    }
+    :host([data-skin='emporium']) :is(button, select, summary, input, textarea):not([data-active='true']):focus-visible {
+      box-shadow: none;
+    }
+
+    :host([data-skin='emporium']) .nav-item[data-active='true'] {
+      border-radius: 0 var(--mn-flat-control-radius) var(--mn-flat-control-radius) 0;
+    }
+    :host([data-skin='emporium']) .section-kicker {
+      color: var(--mn-color-text-tertiary);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) select {
+      text-overflow: ellipsis;
+    }
+    :host([data-skin='emporium']) .nav-badge {
+      border-color: transparent;
+    }
+
+    /* Panels: a heading, one rule under it, rows. */
+    :host([data-skin='emporium']) .panel {
+      margin-bottom: var(--mn-space-10, 40px);
+      overflow: visible;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .panel-heading {
+      padding: 0 0 var(--mn-space-2, 8px);
+      border-bottom-color: var(--mn-color-border-default);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .panel-title {
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .row {
+      padding-inline: 0;
+    }
+    :host([data-skin='emporium']) .row-title {
+      font-weight: 500;
+    }
+
+    /* A list that opens the page hangs from the rule under the page's title. */
+    :host([data-skin='emporium']) .section-header:has(+ :is(.metric-grid, .history-summary, .card-grid, .identity-card, .endpoint-list, .capability-state)) {
+      margin-bottom: 0;
+    }
+
+    /* Figures: the label at the left, the value at the right. */
+    :host([data-skin='emporium']) .metric-grid {
+      display: block;
+    }
+    :host([data-skin='emporium']) .metric {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+      column-gap: var(--mn-space-6, 24px);
+      align-items: baseline;
+      padding: var(--mn-space-3, 12px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .metric:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .metric-label {
+      color: var(--mn-color-text-secondary);
+      font-size: var(--mn-text-sm, 13px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .metric-value {
+      margin-top: 0;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      font-size: var(--mn-text-base, 15px);
+      font-weight: 500;
+      text-align: right;
+      white-space: normal;
+    }
+    :host([data-skin='emporium']) .metric-detail {
+      grid-column: 1 / -1;
+    }
+    /* The frame carried the tone; now the value does. */
+    :host([data-skin='emporium']) .metric[data-tone='warning'] .metric-value {
+      color: var(--mn-color-text-warning);
+    }
+    :host([data-skin='emporium']) .metric[data-tone='danger'] .metric-value {
+      color: var(--mn-color-text-danger);
+    }
+
+    /* Cards become rows: the name, its kind beside it, what it does, and its control at the right. */
+    :host([data-skin='emporium']) .card-grid {
+      display: block;
+    }
+    :host([data-skin='emporium']) .feature-card {
+      position: relative;
+      display: grid;
+      min-height: 64px;
+      grid-template-columns: fit-content(60%) minmax(0, 1fr) auto;
+      column-gap: var(--mn-space-3, 12px);
+      align-items: baseline;
+      align-content: center;
+      padding: var(--mn-space-4, 16px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .feature-card:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .card-heading {
+      grid-area: 1 / 1;
+      margin: 0;
+      font-size: var(--mn-text-base, 15px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .card-icon {
+      display: none;
+    }
+    :host([data-skin='emporium']) .card-eyebrow {
+      grid-area: 1 / 2;
+      margin: 0;
+      font-size: var(--mn-text-xs, 12px);
+      font-weight: 400;
+    }
+    :host([data-skin='emporium']) .card-copy {
+      grid-area: 2 / 1 / auto / span 2;
+      margin: 3px 0 0;
+      font-size: var(--mn-text-xs, 12px);
+      line-height: 1.4;
+    }
+    :host([data-skin='emporium']) .card-footer {
+      grid-area: 1 / 3 / span 2;
+      align-self: center;
+      justify-content: flex-end;
+      margin: 0 0 0 var(--mn-space-3, 12px);
+    }
+    :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) {
+      align-items: center;
+    }
+    :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) .card-footer {
+      grid-row: 1;
+    }
+    :host([data-skin='emporium']) .card-copy:empty {
+      display: none;
+    }
+    /* The switch sits inside its heading; the row wants it at the far right. */
+    :host([data-skin='emporium']) .feature-toggle-card {
+      padding-right: 66px;
+    }
+    :host([data-skin='emporium']) .feature-toggle-card .toggle {
+      position: absolute;
+      top: calc(50% - 12px);
+      right: 0;
+    }
+    /* What cannot be used now is faint, and still readable. */
+    :host([data-skin='emporium']) :is(.feature-card, .local-ai-row)[data-muted='true'] {
+      opacity: 1;
+    }
+    :host([data-skin='emporium']) .feature-card[data-muted='true'] :is(.card-heading, .card-copy),
+    :host([data-skin='emporium']) .local-ai-row[data-muted='true'] :is(.local-ai-status-label, .local-ai-row-copy) {
+      color: var(--mn-flat-quiet);
+    }
+
+    /* Account. */
+    :host([data-skin='emporium']) .identity-card {
+      max-width: none;
+      padding: 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .identity-heading {
+      margin-bottom: 0;
+      padding: var(--mn-space-4, 16px) 0;
+    }
+    :host([data-skin='emporium']) .identity-mark {
+      background: transparent;
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .identity-row {
+      align-items: baseline;
+    }
+    :host([data-skin='emporium']) .field-label {
+      font-size: var(--mn-text-xs, 12px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .identity-row .field-label {
+      margin-bottom: 0;
+    }
+
+    /* What else is known of the account goes on as more rows of the same list. */
+    :host([data-skin='emporium']) .identity-card:has(+ .metric-grid) {
+      margin-bottom: 0;
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric {
+      grid-template-columns: 140px minmax(0, 1fr);
+      column-gap: var(--mn-space-4, 16px);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-label {
+      color: var(--mn-color-text-tertiary);
+      font-size: var(--mn-text-xs, 12px);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-value {
+      font-weight: 400;
+      text-align: left;
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-detail {
+      grid-column: 2;
+    }
+
+    /* The graph's own figures, under their name. */
+    :host([data-skin='emporium']) .context-card {
+      margin-bottom: var(--mn-space-6, 24px);
+      padding: 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .context-card + .card-grid {
+      border-top: 1px solid var(--mn-color-border-default);
+    }
+    :host([data-skin='emporium']) .context-card > .card-eyebrow {
+      padding-bottom: var(--mn-space-2, 8px);
+      border-bottom: 1px solid var(--mn-color-border-default);
+      color: var(--mn-color-text-primary);
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .context-card .metric {
+      padding: var(--mn-space-3, 12px) 0;
+    }
+
+    /* Endpoints. */
+    :host([data-skin='emporium']) .endpoint-list {
+      gap: 0;
+    }
+    :host([data-skin='emporium']) .endpoint-card {
+      padding: var(--mn-space-4, 16px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .endpoint-card:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .endpoint-value code {
+      padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
+      border-color: transparent;
+      background: var(--mn-color-surface-code);
+    }
+
+    /* What the app reports: a rule at the left, no ground. */
+    :host([data-skin='emporium']) :is(.inline-job, .status-banner) {
+      padding: var(--mn-space-1, 4px) 0 var(--mn-space-1, 4px) var(--mn-space-4, 16px);
+      border-left: 2px solid var(--mn-color-border-accent);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .inline-job {
+      margin-block: var(--mn-space-5, 20px);
+    }
+    :host([data-skin='emporium']) .inline-job[data-status='failed'],
+    :host([data-skin='emporium']) .status-banner[data-tone='danger'] {
+      border-left-color: var(--mn-color-danger);
+    }
+    :host([data-skin='emporium']) .note {
+      padding-block: var(--mn-space-1, 4px);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .progress {
+      height: 3px;
+      background: var(--mn-color-border-default);
+    }
+    :host([data-skin='emporium']) .progress-bar {
+      display: block;  /* a span: inline, it takes no width and the bar never fills */
+    }
+
+    /* History: the rules part the points; the rail beside them said it again. */
+    :host([data-skin='emporium']) .timeline {
+      padding-left: 0;
+      border-top: 1px solid var(--mn-color-border-default);
+    }
+    :host([data-skin='emporium']) .timeline::before,
+    :host([data-skin='emporium']) .timeline-row::before {
+      content: none;
+    }
+
+    /* Nothing here: a sentence on the page's own left edge, under one rule. */
+    :host([data-skin='emporium']) .capability-state {
+      min-height: 0;
+      place-items: start;
+      padding: var(--mn-space-5, 20px) 0;
+      border-top: 1px solid var(--mn-color-border-default);
+      background: transparent;
+      text-align: left;
+    }
+    :host([data-skin='emporium']) .section-header + .capability-state {
+      border-top: 0;
+    }
+    :host([data-skin='emporium']) .capability-state > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: var(--mn-space-3, 12px);
+      align-items: center;
+    }
+    :host([data-skin='emporium']) .capability-state-icon {
+      width: auto;
+      height: auto;
+      margin: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--mn-color-text-tertiary);
+    }
+    :host([data-skin='emporium']) .capability-state-title {
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .capability-state-copy {
+      grid-column: 2;
+    }
+
+    /* Local AI: the rule under each heading is enough; the last row ends the list. */
+    :host([data-skin='emporium']) :is(.local-ai-ledger, .local-ai-list) {
+      border-bottom: 0;
+    }
+    :host([data-skin='emporium']) .local-ai-stack .panel {
+      margin-bottom: 0;
+    }
+    :host([data-skin='emporium']) .local-ai-group-header {
+      margin-bottom: var(--mn-space-2, 8px);
+    }
+    :host([data-skin='emporium']) :is(.local-ai-status-value, .local-ai-status-label) {
+      font-weight: 500;
+    }
+    /* Ready is a dot of ink, unknown a ring; only trouble has a colour. */
+    :host([data-skin='emporium']) .local-ai-status-mark {
+      box-sizing: border-box;
+      border: 1px solid var(--mn-color-text-muted);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark:is([data-tone='success'], [data-tone='accent']) {
+      border-color: var(--mn-color-text-primary);
+      background: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark[data-tone='warning'] {
+      border-color: var(--mn-color-warning);
+      background: var(--mn-color-warning);
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark[data-tone='danger'] {
+      border-color: var(--mn-color-danger);
+      background: var(--mn-color-danger);
+    }
+
+    /* Commands. The page's own is quiet; the one the page is for is solid ink. */
+    :host([data-skin='emporium']) .section-header .button {
+      margin-inline: -12px;  /* its words, not its box, meet the page's edges */
+      background: transparent;
+      color: var(--mn-flat-quiet);
+    }
+    :host([data-skin='emporium']) .section-header .button:is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button {
+      border-color: var(--mn-color-accent);
+      background: var(--mn-color-accent);
+      color: var(--mn-color-text-on-accent);
+    }
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button:hover:not(:disabled) {
+      border-color: var(--mn-color-accent-hover);
+      background: var(--mn-color-accent-hover);
+      color: var(--mn-color-text-on-accent);
+    }
+
+    /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .section-header .button {
+        border-color: transparent;
+      }
+      /* A state is a word, not a button. */
+      :host([data-skin='emporium']) :is(.secret-state, .job-state) {
+        padding-inline: 0 var(--mn-space-2, 8px);
+        border-color: transparent;
+      }
+      :host([data-skin='emporium']) :is(.secret-state, .job-state):last-child {
+        padding-right: 0;
+      }
+    }
+
     @media (max-width: 760px) {
       .layout {
         flex-direction: column;
@@ -1885,6 +2278,15 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         flex: 0 0 auto;
         gap: var(--mn-space-1, 4px);
         margin: 0;
+      }
+
+      /* The strip above hides the groups' names, so the page says its own. */
+      .section-kicker {
+        display: block;
+      }
+
+      :host(:is(:not([data-skin]), [data-skin='garden'])) .section-mark {
+        grid-row: 1 / span 2;
       }
 
       .nav-group + .nav-group {
@@ -2016,6 +2418,49 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       .row,
       .panel-heading {
         padding-inline: var(--mn-space-4, 16px);
+      }
+    }
+
+    /* Sophia's rows again: the rules above outrank the shared ones at these widths. */
+    @media (max-width: 760px) {
+      :host([data-skin='emporium']) .panel-heading {
+        gap: 2px;
+      }
+
+      /* A switch is small enough to keep its place at the right; a button is as wide as its words. */
+      :host([data-skin='emporium']) .row:has(> .toggle) {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      :host([data-skin='emporium']) :is(.row, .timeline-row) > .button {
+        justify-self: start;
+      }
+
+      :host([data-skin='emporium']) :is(.row, .timeline-row, .inline-job) {
+        row-gap: var(--mn-space-3, 12px);
+      }
+      :host([data-skin='emporium']) :is(.local-ai-status-row, .local-ai-row) {
+        row-gap: var(--mn-space-2, 8px);
+      }
+      :host([data-skin='emporium']) .local-ai-row-control select {
+        width: 100%;
+      }
+      :host([data-skin='emporium']) .identity-card + .metric-grid .metric {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--mn-space-1, 4px);
+      }
+      :host([data-skin='emporium']) .identity-card + .metric-grid .metric-detail {
+        grid-column: 1;
+      }
+
+      :host([data-skin='emporium']) .feature-card {
+        grid-template-columns: fit-content(65%) minmax(0, 1fr);
+      }
+
+      :host([data-skin='emporium']) .feature-card .card-footer,
+      :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) .card-footer {
+        grid-area: 3 / 1 / auto / span 2;
+        justify-content: flex-start;
+        margin: var(--mn-space-3, 12px) 0 0;
       }
     }
 
