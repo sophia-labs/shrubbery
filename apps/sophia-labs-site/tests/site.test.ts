@@ -51,9 +51,13 @@ describe('the config', () => {
     expect(config.licenseLine).toBeNull()
     const front = render(config, checkInstallScript())
     expect(readFileSync(join(APP_DIR, '../../LICENSE'), 'utf8')).toContain('# PolyForm Noncommercial License 1.0.0')
-    expect(readFileSync(join(APP_DIR, '../../NOTICE.md'), 'utf8')).toContain('Copyright Veronica Chambers')
     expect(front).toContain(`<a href="${config.links.license}">PolyForm Noncommercial 1.0.0</a>`)
-    expect(front).toContain('Copyright Veronica Chambers')
+    // The copyright holder is named in the license files; neither page repeats the name.
+    const [, holder] = readFileSync(join(APP_DIR, '../../NOTICE.md'), 'utf8').match(/Copyright ([A-Z]\w+ [A-Z]\w+)/)!
+    expect(front).toContain('<dd>Sophia Labs.</dd>')
+    for (const page of ['front', 'tools'] as const) {
+      for (const name of holder.split(' ')) expect(headHtml(config, page) + render(config, checkInstallScript(), page)).not.toContain(name)
+    }
     expect(front).not.toContain('class="license"')
   })
 
