@@ -136,8 +136,8 @@ in the index at the foot of the front page, on a link to the same anchor of
 
 `/theme.js` sets `data-theme` from the system before first paint; without
 script the page is light. `NIGHT_PLATES` in `src/plates.ts` is the one list of
-plates that have a night drawing. By day no night file is fetched. At night the
-page fetches the day frontispiece (49 kB) as well as its night drawing.
+plates that have a night drawing. By day no night file is fetched. At night no
+day file is fetched where there is a night drawing.
 `src/night.css` holds the night's ground and inks until `@shrubbery/tokens`
 carries them; its header says when to delete it.
 

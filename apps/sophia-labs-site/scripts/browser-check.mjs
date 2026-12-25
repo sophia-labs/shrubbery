@@ -8,7 +8,7 @@
 //   - a command's copied text is not one line, or differs from the text shown;
 //   - a page scrolls sideways, text is clipped by its box, or the console reports an error (a CSP violation is one);
 //   - either page is served without the site's CSP;
-//   - a page in the light fetches a night plate, or a page in the dark shows a day plate that has a night drawing;
+//   - a page in the light fetches a night plate, or a page in the dark shows or fetches a day plate that has a night drawing;
 //   - the reader does not give the answer §1 prints for the query §1 prints.
 // With <out-dir>, writes full-page screenshots (deviceScaleFactor 2) and the phone hero alone.
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
@@ -135,6 +135,8 @@ try {
         check(shown.every(([, , loaded]) => loaded), `${tag}: a plate did not load`)
         if (scheme === 'light') check(night.length === 0 && shown.every(([isNight]) => !isNight), `${tag}: night plates by day: ${night}`)
         else check(shown.every(([, isDay]) => !isDay) && night.length === shown.filter(([isNight]) => isNight).length, `${tag}: at night ${shown.length} plates, night files ${night}`)
+        const both = night.map((file) => file.replace('-night', '')).filter((file) => fetched.includes(file))
+        check(both.length === 0, `${tag}: day plates fetched at night: ${both}`)
         if (name === 'front') {
           await letters(page, tag)
           check(await page.locator('.slip').count() === 2, tag + ' early printings')

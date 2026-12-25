@@ -41,7 +41,7 @@ describe('The engraved edition', () => {
       expect(tag, name).toContain(`width="${w}" height="${h}"`)
       expect(tag).toContain('alt=""')
       expect(tag.includes('fetchpriority="high"'), name).toBe(name === 'keeper')
-      expect(tag.includes('loading="lazy"'), name).toBe(name !== 'keeper')
+      expect(tag, name).toContain('loading="lazy"')
       // The register is the witness, not the list in plates.ts: a printed night drawing must be offered, at the day's shape.
       const night = register[name + '-night']
       if (night) {

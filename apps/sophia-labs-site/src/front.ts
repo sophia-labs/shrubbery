@@ -163,7 +163,7 @@ export function frontHtml(config: SiteConfig): string {
           <p class="caution">Keep backups. Engine ${e(ENGINE_VERSION)} can overwrite an existing document when it retries a failed creation. ${links.repair ? `<a href="${e(links.repair)}">The fix is in the source</a>` : 'The fix is in the source'} but not yet in an engine release. This is the engine the <a href="/tools/#install">command-line tools</a> install. The desktop app ${e(DESKTOP_VERSION)} was built from later source that has the fix.</p>
         </div>`)}${part('colophon', `<dl class="matter imprint">
           <dt>Made by</dt>
-          <dd>Sophia Labs. Copyright Veronica Chambers.</dd>${config.contactEmail ? `
+          <dd>Sophia Labs.</dd>${config.contactEmail ? `
           <dt>Contact</dt>
           <dd><a href="mailto:${e(config.contactEmail)}">${e(config.contactEmail)}</a></dd>` : ''}
           <dt>License</dt>

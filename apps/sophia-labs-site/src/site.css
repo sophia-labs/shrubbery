@@ -272,7 +272,7 @@ p.edition, .invitation .small, .slip .cite { margin-block: 0; }
 #path-sample ul { list-style: none; margin: 12px 0 0; padding: 0; }
 #path-sample li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; border-top: 1px solid var(--mn-color-border-default); font-size: 15px; }
 #path-sample li span:last-child { display: flex; align-items: center; gap: 8px; font-family: var(--mn-font-mono); font-size: calc(13px + var(--site-small)); }
-#path-sample i { position: relative; width: 38px; height: 1px; background: var(--mn-color-text-title); }
+#path-sample i { font-style: normal; position: relative; width: 38px; height: 1px; background: var(--mn-color-text-title); }
 #path-sample i::before, #path-sample i::after { content: ""; position: absolute; top: -2px; width: 5px; height: 5px; border: 1px solid var(--mn-color-text-title); border-radius: 100%; background: var(--mn-color-surface-base); }
 #path-sample i::after { right: 0; }
 #path-sample p { margin: 10px 0 0; font-size: 16px; }
