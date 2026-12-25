@@ -152,7 +152,8 @@ function shortHash(value: string): string {
 export class ShObjectCardView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
-  static styles = [FLAT_MARKS, css`
+  static styles = css`
+    ${FLAT_MARKS}
     ${OBJECT_KIND_STYLES}
     :host {
       display: flex;
@@ -341,7 +342,7 @@ export class ShObjectCardView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       color: var(--mn-color-text-tertiary);
     }
-  `]
+  `
 
   @property({ type: String }) status: ObjectCardViewStatus = 'loading'
   @property({ type: String }) error = ''

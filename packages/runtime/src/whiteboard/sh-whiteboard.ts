@@ -314,7 +314,8 @@ export class ShWhiteboard extends LitElement {
     this.editingTitle = false
   }
 
-  static override styles = [FLAT_MARKS, css`
+  static override styles = css`
+    ${FLAT_MARKS}
     :host { display: flex; flex-direction: column; height: 100%; min-height: 240px; box-sizing: border-box;
       background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.4 var(--mn-font-chrome); }
     header { flex: none; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 16px;
@@ -341,7 +342,7 @@ export class ShWhiteboard extends LitElement {
     .selbar button:focus-visible { outline: 2px solid var(--mn-color-border-accent, #326f4c); outline-offset: -2px; }
     .selbar-note { padding: 0 8px; color: var(--mn-color-text-secondary); font-size: 12px; }
     .state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mn-color-text-secondary); padding: 24px; text-align: center; }
-  `]
+  `
 
   override render() {
     const page = this.page

@@ -141,7 +141,8 @@ export class ShObjectView extends LitElement {
     this.noActions = false
   }
 
-  static override styles = [FLAT_MARKS, css`
+  static override styles = css`
+    ${FLAT_MARKS}
     ${OBJECT_KIND_STYLES}
     :host {
       display: block;
@@ -225,6 +226,7 @@ export class ShObjectView extends LitElement {
       font-weight: 600; margin: 0 0 6px;
     }
     .pane { gap: 18px; }
+    .pane[data-stance='unfit'] { padding-left: var(--sh-state-inset, 0); }
     .pane header { display: grid; gap: 4px; }
     .pane .lines { display: grid; gap: 4px; }
     .pane .lines .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
@@ -242,7 +244,7 @@ export class ShObjectView extends LitElement {
     .chip .chip-title { overflow: hidden; text-overflow: ellipsis; }
     .chip[data-stance='unfit'] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .empty { color: var(--mn-color-text-secondary); font-style: italic; }
-  `]
+  `
 
   private get slotName(): ObjectViewSlot {
     return isSlot(this.faceSlot) ? this.faceSlot : 'card'

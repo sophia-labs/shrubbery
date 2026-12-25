@@ -52,7 +52,8 @@ const WORD_LABELS: Readonly<Record<string, string>> = { yes: 'Yes', no: 'No', de
 export class ShInboxRoomView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
-  static styles = [FLAT_MARKS, css`
+  static styles = css`
+    ${FLAT_MARKS}
     :host {
       display: flex;
       width: 100%;
@@ -223,7 +224,7 @@ export class ShInboxRoomView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       color: var(--mn-color-text-muted);
     }
-  `]
+  `
 
   @property({ type: String }) status: InboxRoomViewStatus = 'loading'
   @property({ type: String }) error = ''

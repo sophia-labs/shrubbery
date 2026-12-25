@@ -395,7 +395,8 @@ export class ShWorkflowScene extends LitElement {
     this.addEventListener('keydown', this.onKeyDown)
   }
 
-  static override styles = [FLAT_MARKS, css`
+  static override styles = css`
+    ${FLAT_MARKS}
     :host {
       display: block;
       position: relative;
@@ -511,7 +512,7 @@ export class ShWorkflowScene extends LitElement {
       position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
       color: var(--mn-color-text-secondary); font-size: var(--mn-text-md, 14px); text-align: center; padding: 24px;
     }
-  `]
+  `
 
   override connectedCallback(): void {
     super.connectedCallback()

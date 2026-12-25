@@ -60,7 +60,8 @@ export class ShInjerto extends LitElement {
     this.classLabel = ''
   }
 
-  static override styles = [FLAT_MARKS, css`
+  static override styles = css`
+    ${FLAT_MARKS}
     :host {
       display: block; box-sizing: border-box; margin: 6px 0; max-width: 100%;
       color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px) / 1.5 var(--mn-font-chrome, system-ui, sans-serif);
@@ -111,7 +112,7 @@ export class ShInjerto extends LitElement {
     .absent .snapshot { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .absent code { font: 11px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .waiting { padding: 10px 12px; color: var(--mn-color-text-secondary); }
-  `]
+  `
 
   private open(): void {
     const intent: ObjectViewIntent = { kind: 'open-object', iri: this.model?.iri ?? this.iri, graphId: this.graphId || null }

@@ -19,5 +19,7 @@ export const FLAT_MARKS = css`
     --sh-focus-ring: 2px solid var(--sh-ink);
     /* The same ring drawn inside, where a clipping parent would cut it off: -2px. */
     --sh-focus-inset: calc(0 * var(--mn-flat-control-radius) - 2px);
+    /* Room between a state's edge and the text of a pane that has no padding of its own: 12px. */
+    --sh-state-inset: calc(0 * var(--mn-flat-control-radius) + 12px);
   }
 `

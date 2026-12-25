@@ -62,7 +62,8 @@ export class ShChoiceDialog extends LitElement {
     this.active = 0
   }
 
-  static override styles = [FLAT_MARKS, css`
+  static override styles = css`
+    ${FLAT_MARKS}
     :host {
       position: fixed; inset: 0; z-index: var(--mn-z-modal, 1400); display: flex; align-items: flex-start; justify-content: center;
       padding: 12vh 16px 16px; box-sizing: border-box; background: var(--mn-color-backdrop);
@@ -93,7 +94,7 @@ export class ShChoiceDialog extends LitElement {
     .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sub { grid-column: 2; font-size: 11.5px; color: var(--mn-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .empty { padding: 10px 14px 14px; color: var(--mn-color-text-secondary); }
-  `]
+  `
 
   override firstUpdated(): void {
     this.shadowRoot?.querySelector('input')?.focus()
