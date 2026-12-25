@@ -221,7 +221,7 @@ a svg { flex: none; }
    pale and the red stays red. The skull has a night drawing of its own, since
    reversed sockets would glow; the page's theme chooses, not the system's, so
    the two agree when script is off. */
-[data-theme="dark"] .plate { filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) brightness(.95); }
+[data-theme="dark"] .plate { filter: contrast(2.3) invert(1) hue-rotate(182deg) saturate(4) saturate(.75) brightness(.96); }
 [data-theme="dark"] .yorick, .yorick-night { display: none; }
 [data-theme="dark"] .yorick-night { display: block; }
 /* The sheets have bare margins of their own. Each plate is moved by its margin
@@ -425,6 +425,7 @@ a svg { flex: none; }
 .skip { z-index: 3; }
 
 @media (max-width: 1080px) {
+  .keeper { width: 107%; }
   .bar { gap: 22px; min-height: 84px; }
   .primary, .secondary { font-size: 14px; padding-inline: 16px; gap: 9px; }
   .invitation .kicker { font-size: 10px; }
