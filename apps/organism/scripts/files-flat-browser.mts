@@ -192,6 +192,16 @@ try {
     await page.waitForTimeout(400)
     const phone = page.locator('#phone .workspace-btn'); if (await phone.count()) await phone.click()
     await look('phone-sheet')
+    // A narrow pane: the row stays one row, Back at one end and the tools at the other.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${page.url()}&forcePane=1`)
+    await page.evaluate(([s, t]) => { document.documentElement.dataset.theme = t; if (s !== 'garden') document.documentElement.dataset.skin = s }, [skin, theme] as const)
+    await page.waitForFunction(() => (window as any).__filesHarness?.state?.visible === true)
+    await page.evaluate(() => (window as any).__openFiles()); await page.locator('.mn-files-pane [data-face="list"]').click()
+    await open('heron.png'); await page.locator('.fpage .picture img').waitFor(); await look('narrow-picture')
+    const row = await page.locator('.mn-files-pane .reader-row').evaluate(el => { const r = el.getBoundingClientRect(), at = (a: string) => el.querySelector(`[data-action="${a}"]`)!.getBoundingClientRect()
+      return { oneRow: Math.abs(at('back').y - at('download').y) < 2, ends: at('back').x - r.x < 20 && r.right - at('download').right < 20, spill: el.scrollWidth - el.clientWidth } })
+    check(label('narrow: one row, Back and Download at its ends, nothing spills'), row.oneRow && row.ends && row.spill <= 0, row)
     await context.close()
   }
 } catch (error) {
