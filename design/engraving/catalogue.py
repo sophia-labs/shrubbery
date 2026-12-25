@@ -23,17 +23,26 @@ MARKS = {
 }
 PLATES = {
     'keeper': 'observatory()',
+    'keeper-night': 'observatory(night=True)',
     'yorick': 'yorick()',
     'yorick-night': 'yorick(night=True)',
     'post': 'field_post()',
+    'post-night': 'field_post(night=True)',
     'swift': 'swift_post()',
+    'swift-night': 'swift_post(night=True)',
     'shelves': 'shelves()',
+    'shelves-night': 'shelves(night=True)',
     'quill': 'facing()',
+    'quill-night': 'facing(night=True)',
     'meridian': 'meridian()',
     'lyre': 'lyre()',
+    'lyre-night': 'lyre(night=True)',
     'gate': 'gate()',
+    'gate-night': 'gate(night=True)',
     'thread': 'thread()',
+    'thread-night': 'thread(night=True)',
     'orangery': 'orangery()',
+    'orangery-night': 'orangery(night=True)',
 }
 # Each reduced cut has the same aspect ratio as its parent. Lossless: a lossy
 # file is larger for line work and brings back stray hues.

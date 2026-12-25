@@ -270,7 +270,7 @@ def house(p,x,w,h,roof,steps=False,back=0,door=None,windows=0,night=False):
         front=union([box(x,e,a,y)]+[box(x+i*w/9,e-(i+1)*roof/5,a-i*w/9,y) for i in range(5)])
     p.add('paper',front.buffer(5))
     if night:
-        return house_night(p,front,x,w,y,e,roof,back,door,windows,night)
+        return house_night(p,front,x,w,y,e,roof,back,door,windows)
     if not back:
         # The shadow lies along the page and runs out.
         for j in range(5):
@@ -291,36 +291,28 @@ def house(p,x,w,h,roof,steps=False,back=0,door=None,windows=0,night=False):
         p.add('book',arch(x+w*door-7,y-27,14,27))
 
 
-def house_night(p,front,x,w,y,e,roof,back,door,windows,night):
+def house_night(p,front,x,w,y,e,roof,back,door,windows):
     """The same house with the lamp out. Its shade is the ground; its windows are lights."""
     mid=x+w/2
     low=box(0,0,1400,y-8 if back else 1400)
-    p.rim('book',front,2 if back else 2.6,low)
-    p.rim('book',front,3 if back else 5,box(0,0,mid,y-8))
-    if night=='moon':
-        lit=front.buffer(-4).intersection(box(x,e-roof,x+w*.44,y-34 if back else y))
-        p.hatch('book',lit,-47,8.4,2 if not back else 1.6,.25)
-    else:
-        # The gable is turned to the sky, so its courses take a little light. The wall does not.
-        n=round(roof/7)
-        for j in range(1,n):
-            t=(j+.3)/n
-            a=mid-(w/2)*t
-            p.add('book',sliver(a-3,e-roof+roof*t,a+w*t*(.30+.22*((j*3+int(x))%4)/3),e-roof+roof*t,3.4 if not back else 2.4),front)
-    p.stroke('book',[(x,e),(x+w,e)],2)
-    p.add('book',ring(mid,e-roof*.28,max(3.4,w*.085),max(3.4,w*.085)-1.7))
+    p.rim('book',front,2.8 if back else 3.6,low)
+    p.rim('book',front,4.4 if back else 7,box(0,0,mid,y-8))
+    # The gable is turned to the sky, so its courses take a little light. The wall does not.
+    n=round(roof/7)
+    for j in range(1,n):
+        t=(j+.3)/n
+        a=mid-(w/2)*t
+        p.add('book',sliver(a-3,e-roof+roof*t,a+w*t*(.30+.22*((j*3+int(x))%4)/3),e-roof+roof*t,3.4 if not back else 2.4),front)
+    p.stroke('book',[(x,e),(x+w,e)],2.8)
+    p.add('book',ring(mid,e-roof*.28,max(3.4,w*.085),max(3.4,w*.085)-2.2))
     for i in range(windows):
-        u,v=x+w*(.2+.25*(i%2)),e+15+31*(i//2)
-        pane=box(u-4.4,v-.5,u+4.4,v+15.5)
-        if night=='moon':
-            p.add('paper',pane.buffer(2.5))
-            p.rim('book',pane,1.7)
-        else:
-            p.add('book',pane)
+        # A little larger than by day, or the walls outshine them.
+        u,v=x+w*(.27+.27*(i%2)),e+14+31*(i//2)
+        p.add('book',box(u-5.2,v,u+5.2,v+18))
     if door:
         way=arch(x+w*door-7,y-27,14,27)
         p.add('paper',way.buffer(2.5))
-        p.rim('book',way,1.8,box(0,0,1400,y))
+        p.rim('book',way,2.6,box(0,0,1400,y))
 
 
 def belfry(p,x,w,h,tip,back=14,night=False):
@@ -332,7 +324,7 @@ def belfry(p,x,w,h,tip,back=14,night=False):
     face=box(left,top,right,y)
     p.add('paper',face.buffer(5))
     if night:
-        return belfry_night(p,face,x,w,y,top,peak,night)
+        return belfry_night(p,face,x,w,y,top,peak)
     p.hatch('book',box(x+w*.15,top,right,y),-47,5.8,3.3,.25)
     p.rim('book',face,4,box(0,0,1400,y-20))
     # Eaves in shadow, then the roof.
@@ -355,24 +347,21 @@ def belfry(p,x,w,h,tip,back=14,night=False):
     p.stroke('book',[(left,top+44+w*.52),(right,top+44+w*.52)],2.4)
 
 
-def belfry_night(p,face,x,w,y,top,peak,night):
+def belfry_night(p,face,x,w,y,top,peak):
     """The tower at night: its lit edge, the ridge of the roof, and the lamp in the belfry."""
     left,right=x-w/2,x+w/2
     low=box(0,0,1400,y-20)
-    p.rim('book',face,2.6,low)
-    p.rim('book',face,5,low.intersection(box(0,0,x-4,1400)))
-    if night=='moon':
-        p.hatch('book',box(left+4,top+18,x-w*.1,y-60),-47,8.4,2,.25)
-    else:
-        for j in range(int((y-top-30)/11)):
-            v=top+28+11*j
-            p.add('book',sliver(left,v,left+w*(.13+.09*((j*5)%7)/6),v,3))
-    p.stroke('book',[(left,top+17),(right,top+17)],1.7)
+    p.rim('book',face,3.6,low)
+    p.rim('book',face,7,low.intersection(box(0,0,x-4,1400)))
+    for j in range(int((y-top-30)/11)):
+        v=top+28+11*j
+        p.add('book',sliver(left,v,left+w*(.13+.09*((j*5)%7)/6),v,3))
+    p.stroke('book',[(left,top+17),(right,top+17)],2.4)
     roof=polygon((left-10,top),(x,peak),(right+10,top))
     p.add('paper',roof.buffer(3))
-    p.rim('book',roof,2.6)
-    p.rim('book',roof,5,box(0,0,x,top-3))
-    p.stroke('book',[(x,peak),(x+w*.12,top)],1.7)
+    p.rim('book',roof,3.6)
+    p.rim('book',roof,7,box(0,0,x,top-3))
+    p.stroke('book',[(x,peak),(x+w*.12,top)],2.4)
     # A few courses of slate take the light at the lit eave.
     tip=top-peak
     n=int(tip/9)
@@ -381,17 +370,13 @@ def belfry_night(p,face,x,w,y,top,peak,night):
         v=peak+tip*t
         a=x-(w/2+10)*t
         p.add('book',sliver(a,v,a+(x-a)*(.35+.45*((j*5)%7)/7),v,3.6),roof)
-    p.stroke('book',[(x,peak),(x,peak-22)],2.4)
-    p.add('book',disk(x,peak-18,4.6))
-    window=arch(x-w*.17,top+30,w*.34,w*.52)
+    p.stroke('book',[(x,peak),(x,peak-22)],3)
+    p.add('book',disk(x,peak-18,5.4))
+    window=arch(x-w*.17-1,top+28,w*.34+2,w*.52+2)
     p.add('paper',window.buffer(3))
-    if night=='moon':
-        p.rim('book',window,2)
-        p.stroke('book',[(x,top+30),(x,top+30+w*.52)],1.7)
-    else:
-        p.add('book',window)
-        p.stroke('paper',[(x,top+28),(x,top+30+w*.52)],2.4)
-    p.stroke('book',[(left,top+44+w*.52),(right,top+44+w*.52)],1.7)
+    p.add('book',window)
+    p.stroke('paper',[(x,top+26),(x,top+30+w*.52)],2.8)
+    p.stroke('book',[(left,top+44+w*.52),(right,top+44+w*.52)],2.4)
 
 
 def bridge(p,night=False):
@@ -403,8 +388,8 @@ def bridge(p,night=False):
     if not night:
         p.hatch('book',wall.intersection(box(736,800,770,888)),-47,7,2.3,.3)
         p.hatch('book',polygon(*arch_).intersection(box(640,840,760,866)),0,5.5,2.4,.2)
-    p.stroke('book',oval(700,893,48,42,180,360,n=60) if night else arch_,2.4 if night else 3.8)
-    p.add('book',graver(deck,6,1,.2,.8))
+    p.stroke('book',oval(700,893,48,42,180,360,n=60) if night else arch_,3.4 if night else 3.8)
+    p.add('book',graver(deck,7 if night else 6,1,.2,.8))
     for x in (-59,-40,-21,0,21,40,59):
         p.stroke('book',[(702+x,846-abs(x)*.03),(702+x,836+abs(x)*.12)],2.4)
 
@@ -422,8 +407,8 @@ def river(p,night=False):
         a,_,b,_=water.intersection(box(0,y-1,1400,y+1)).bounds
         w=b-a
         if not night:p.add('book',sliver(b-1,y,b-w*(.3+.2*((j*5)%4)/3),y,3.8),water)
-        if j%3!=1:p.add('book',graver([(a+w*(.08+.05*(j%4)+.3*t/12),y+3) for t in range(13)],2.8),water)
-        elif night:p.add('book',graver([(a+w*(.58+.03*j+.2*t/12),y+3) for t in range(13)],2.6),water)
+        if j%3!=1:p.add('book',graver([(a+w*(.08+.05*(j%4)+.3*t/12),y+3) for t in range(13)],3.6 if night else 2.8),water)
+        elif night:p.add('book',graver([(a+w*(.58+.03*j+.2*t/12),y+3) for t in range(13)],3.6),water)
     # The current. The lines sway together, then slip over the edge.
     for x,y,w in [(-9,985,3.2),(-3,962,3.6),(3,973,3.4),(9,951,3.6)]:
         c=curve((700+x*2.6-9,y),(700+x*1.6+13,y+34),(700+x*.9-9,1030),(700+x*.45,1088),n=50)
@@ -431,7 +416,7 @@ def river(p,night=False):
     p.add('book',graver(left,3.6,1,.2,.97))
     p.add('book',graver([(1400-x,v) for x,v in left],3.6,1,.2,.97))
     for q in (bank,[(1400-x,v) for x,v in bank]):
-        p.add('book',graver(q,3.2 if night else 4.4,1,.15,.9))
+        p.add('book',graver(q,4 if night else 4.4,1,.15,.9))
 
 
 def pages(p,night=False):
@@ -439,15 +424,15 @@ def pages(p,night=False):
     def two(c,s):p.add(c,both(s,700))
     deep=1.24
     if night:
-        # The top leaf takes the light. Below it a few edges, and the board as a contour.
-        two('book',graver(leaf(0),6.4,.75,.06,.98))
-        for d,a,b,w in [(.13,0,49,3.2),(.27,4,36,3),(.40,0,54,3),(.54,7,42,2.8),(.68,0,50,2.8),(.82,3,33,2.6),(.97,0,55,2.6),(1.11,6,44,2.5)]:
+        # The top leaf takes the light. Below it a few firm edges, and the board as a contour.
+        two('book',graver(leaf(0),8.4,.75,.06,.98))
+        for d,a,b,w in [(.22,0,48,4.6),(.42,5,37,4.2),(.62,0,53,4.4),(.83,4,41,4),(1.04,0,49,4.2)]:
             two('book',graver(leaf(d)[a:b],w,.8,.05,.98))
-        two('book',graver(leaf(deep),3.4,.75,.06,.98))
-        two('book',line([leaf(deep*j/20)[0] for j in range(21)],2.4))
+        two('book',graver(leaf(deep),5,.75,.06,.98))
+        two('book',line([leaf(deep*j/20)[0] for j in range(21)],3.6))
         board=graver(path((36,972),(276,1046,508,1048,703,1115)),30,.62,.03,.88)
         whole=both(board,700)
-        p.add('book',lamp(whole,2.2,0,2.4))
+        p.add('book',lamp(whole,3.2,0,2.6))
         return
     n=11
     for j in range(n+1):
@@ -467,7 +452,7 @@ def pages(p,night=False):
 def observatory(night=False):
     """A town rises out of an open book, and the river runs down the gutter.
 
-    night is drawn to be reversed: True lights the windows, 'moon' the walls."""
+    night is drawn to be reversed, and its windows are lit."""
     p=Print(1400,1200)
     pages(p,night)
     belfry(p,266,60,226,88,night=night)
@@ -489,7 +474,7 @@ def observatory(night=False):
     ribbon=ribbon.intersection(polygon(*slot,(700,1200),(1400,1200)))
     p.add('paper',ribbon.buffer(3.5))
     p.add('rust',ribbon)
-    p.stroke('book',slot,2.4 if night else 3.4,box(940,900,1014,1100))
+    p.stroke('book',slot,3 if night else 3.4,box(940,900,1014,1100))
     out=Print(1400,1120)
     out.compose(p,y=-176)
     return out
