@@ -26,7 +26,7 @@ import type {
   WfRunProvenance,
   WfTelemetryRun,
 } from './wf-choreograph-view.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkField, inkFocus, inkRegion, inkSegment, inkText } from './ink-rules.js'
 
 export type WfStudioScreen = 'home' | 'runs' | 'run' | 'launch' | 'anatomy' | 'gates' | 'compare' | string
 
@@ -675,12 +675,16 @@ export class WfStudioShell extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
+    ${inkFocus('.nav-button', -2)}
     ${inkText("button:not(.primary, [data-active='true'])")}
     ${inkField('select, input, textarea')}
+    :host([data-skin='emporium']) :is(select, input, textarea):focus { outline-color: var(--mn-focus-ring-color); }
     :host([data-skin='emporium']) .primary { color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) .primary:hover:not(:disabled) { background: var(--mn-color-accent-hover); filter: none; }
-    :host([data-skin='emporium']) .nav-button[data-active='true'] { border-color: transparent; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 var(--mn-color-text-primary); }
-    :host([data-skin='emporium']) .panel, :host([data-skin='emporium']) .phase-card { border-width: 1px 0 0; }
+    ${inkSegment(".nav-button[data-active='true']")}
+    ${inkRegion('.panel, .phase-card')}
+    :host([data-skin='emporium']) .pill { padding-inline: 0; border-color: transparent; background: transparent; font-size: 11px; }
+    :host([data-skin='emporium']) .pill + .pill { margin-inline-start: var(--mn-space-2, 8px); }
     :host([data-skin='emporium']) .validation, :host([data-skin='emporium']) .notice { border-width: 0 0 0 2px; background: transparent; }
     :host([data-skin='emporium']) .workflow-copy { border-left-width: 2px; background: transparent; }
     :host([data-skin='emporium']) .brand { border-color: transparent; }

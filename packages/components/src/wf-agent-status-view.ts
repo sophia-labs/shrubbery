@@ -4,7 +4,7 @@ import { LitElement, css, html, nothing, type TemplateResult, type PropertyValue
 import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
-import { inkChosen, inkField, inkText } from './ink-rules.js'
+import { inkChosen, inkField, inkRegion, inkText } from './ink-rules.js'
 
 export interface WfAgentStatusReport {
   readonly bodyId: string
@@ -94,7 +94,8 @@ export class WfAgentStatusView extends SkinAware(LitElement) {
     ${inkText("button:not([aria-pressed='true'])")}
     ${inkField('select')}
     ${inkChosen(".agent[aria-pressed='true']")}
-    :host([data-skin='emporium']) .report { border-width: 1px 0 0; }
+    :host([data-skin='emporium']) .agent[aria-pressed='true'] { border-color: transparent; }
+    ${inkRegion('.report')}
   `
 
   connectedCallback(): void {

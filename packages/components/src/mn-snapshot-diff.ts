@@ -237,7 +237,11 @@ export class MnSnapshotDiff extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .line { border-bottom-color: var(--mn-color-border-subtle); }
     :host([data-skin='emporium']) .line[data-kind='added'] { background: color-mix(in srgb, var(--mn-color-success) 12%, transparent); }
     :host([data-skin='emporium']) .line[data-kind='removed'] { background: color-mix(in srgb, var(--mn-color-danger) 10%, transparent); }
-    :host([data-skin='emporium']) .line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 13%, transparent); }
+    :host([data-skin='emporium']) .line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 12%, transparent); }
+    /* The three tints share one lightness, so each line also carries its sign. */
+    :host([data-skin='emporium']) .line[data-side][data-kind='added'] .line-text::before { content: '+ '; }
+    :host([data-skin='emporium']) .line[data-side][data-kind='removed'] .line-text::before { content: '- '; }
+    :host([data-skin='emporium']) .line[data-side][data-kind='changed'] .line-text::before { content: '~ '; }
     :host([data-skin='emporium']) .annotation { border-left-width: 2px; background: transparent; }
   `
 

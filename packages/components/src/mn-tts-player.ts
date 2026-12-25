@@ -185,6 +185,8 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button, select')}
     ${inkField('select')}
+    :host([data-skin='emporium']) .tts-btn.stop { color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .tts-btn.stop:is(:hover, :focus-visible) { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
   `
 
   @property({ type: String, reflect: true }) status: MnTtsStatus = 'idle'

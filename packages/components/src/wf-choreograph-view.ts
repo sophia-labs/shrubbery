@@ -14,7 +14,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type WfChoreographMode = 'history' | 'monitor'
 export type WfChoreographStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'unavailable' | 'error' | 'connecting'
@@ -521,8 +521,11 @@ export class WfChoreographView extends SkinAware(LitElement) {
     ${inkText('button:not(.node-summary)')}
     ${inkField('.run-input')}
     :host([data-skin='emporium']) .run-input:focus { box-shadow: var(--mn-focus-ring); }
-    :host([data-skin='emporium']) .section, :host([data-skin='emporium']) .phase-card { border-width: 1px 0 0; }
-    :host([data-skin='emporium']) .status-pill { background: transparent; }
+    ${inkRegion('.section, .phase-card')}
+    :host([data-skin='emporium']) .status-pill { padding-inline: 0; border-color: transparent; background: transparent; }
+    :host([data-skin='emporium']) .status-pill[data-tone='finished'] { color: var(--mn-color-text-success); }
+    :host([data-skin='emporium']) .status-pill[data-tone='failed'] { color: var(--mn-color-text-danger); }
+    :host([data-skin='emporium']) .meta-label { font-size: 11px; }
   `
 
   @property({ type: String }) mode: WfChoreographMode = 'monitor'

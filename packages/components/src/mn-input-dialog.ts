@@ -12,7 +12,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
-import { inkField, inkScrim } from './ink-rules.js'
+import { inkField, inkFocus, inkScrim } from './ink-rules.js'
 
 export interface MnInputDialogConfirmDetail {
   readonly value: string
@@ -266,7 +266,9 @@ export class MnInputDialog extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkScrim('.overlay')}
     ${inkField('.input')}
-    :host([data-skin='emporium']) .icon-container { background: transparent; }
+    ${inkFocus('button, .input')}
+    /* One file icon stood for a new folder and a new name alike; the title says which. */
+    :host([data-skin='emporium']) .icon-container { display: none; }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

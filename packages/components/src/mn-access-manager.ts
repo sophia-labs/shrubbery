@@ -28,7 +28,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { live } from 'lit/directives/live.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnAccessRole = 'viewer' | 'editor' | 'owner'
 export type MnAccessCurrentRole = MnAccessRole | 'unknown'
@@ -806,10 +806,11 @@ export class MnAccessManager extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkText('.retry, .copy, .dismiss, .leave')}
     ${inkField('.field input, .field select, .role-select, .created-link input, .public-link input')}
-    :host([data-skin='emporium']) .field input:focus, :host([data-skin='emporium']) .field select:focus { box-shadow: var(--mn-focus-ring); }
-    @media not (prefers-contrast: more) {
-      :host([data-skin='emporium']) .member-list { border-color: transparent; }
-    }
+    ${inkFocus('.field input, .field select, .role-select, .created-link input, .public-link input')}
+    ${inkRegion('.member-list', 'border-color: transparent;')}
+    /* The word that leads to a loss is ink; the host's confirmation carries the red. */
+    :host([data-skin='emporium']) .leave { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .remove:hover:not(:disabled) { color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .error, :host([data-skin='emporium']) .validation, :host([data-skin='emporium']) .notice { border-left: 2px solid currentColor; border-radius: 0; background: transparent; }
   `
 

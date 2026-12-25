@@ -16,7 +16,7 @@ import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
 import { readerPlate } from './reader-plates.js'
 import { workspaceDisambiguatedTitle, workspaceDisplayPath, workspaceKey } from './mn-workspace-selector-model.js'
-import { inkText } from './ink-rules.js'
+import { inkRegion, inkText } from './ink-rules.js'
 import type {
   MnWorkspaceRole,
   MnWorkspaceSummary,
@@ -600,17 +600,18 @@ export class MnGardenHome extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. Each heading's rule opens its section, and a hairline parts the rows under it. */
-    ${inkText('.access, .explore, .retry-create, .discard-create, .create-toggle')}
+    ${inkText('.access, .explore, .retry-create, .discard-create, .create-toggle:not(.create-graph)')}
     :host([data-skin='emporium']) :is(.recent-list, .graph-list) { gap: 0; }
     :host([data-skin='emporium']) :is(.recent-list, .graph-list) > li { border-bottom: 1px solid var(--mn-color-border-subtle); }
-    :host([data-skin='emporium']) :is(.recent-card, .graph-card, .side-card, .state) { border: 0; padding-inline: 0; }
+    ${inkRegion('.recent-card, .graph-card, .side-card, .state', 'border-width: 0; padding-inline: 0;')}
     :host([data-skin='emporium']) :is(.recent-list, .graph-list, .side-card) { margin-top: calc(-1 * var(--mn-space-3, 0.75rem)); }
     :host([data-skin='emporium']) .recent-card { min-height: 60px; padding-block: var(--mn-space-3, 0.75rem); }
     :host([data-skin='emporium']) .recent-card:hover:not(:disabled) { transform: none; background: var(--mn-color-surface-hover); }
     :host([data-skin='emporium']) .recent-glyph { width: 24px; background: transparent; }
     :host([data-skin='emporium']) .explore:not(:hover) { background: transparent; }
     :host([data-skin='emporium']) .create-toggle { background: transparent; }
-    :host([data-skin='emporium']) .create-toggle:hover:not(:disabled) { background: var(--mn-color-surface-hover); }
+    /* The second choice has no icon to say it can be followed. */
+    :host([data-skin='emporium']) .reader-actions .explore + .explore { text-decoration: underline; text-underline-offset: 3px; }
     /* A text button's words stand on the column's edge; its ground reaches past it on hover. */
     @media not (prefers-contrast: more) {
       :host([data-skin='emporium']) .reader-actions { margin-inline-start: -10px; }
@@ -671,6 +672,7 @@ export class MnGardenHome extends SkinAware(LitElement) {
             @click=${() => this.emit('mn-garden-home-account', { account: this.account! })}
           >
             <mn-avatar
+              alone
               size="sm"
               .src=${this.account.avatarUrl ?? ''}
               .alt=${this.account.displayName || this.account.email || t('Account')}

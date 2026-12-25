@@ -14,7 +14,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
-import { inkFocus, inkText } from './ink-rules.js'
+import { inkFocus, inkSegment, inkText } from './ink-rules.js'
 
 export type MnDocHistoryCursorId = 'live' | string
 export type MnDocHistoryFocusedSide = 'older' | 'newer'
@@ -626,10 +626,20 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkFocus('.rail-row', -2)}
     ${inkText(".ghost-button, .toggle-button:not([data-active='true'])")}
+    ${inkSegment(".toggle-button[data-active='true']")}
     :host([data-skin='emporium']) .diff-line { border-bottom-color: var(--mn-color-border-subtle); }
     :host([data-skin='emporium']) .diff-line[data-kind='added'] { background: color-mix(in srgb, var(--mn-color-success) 12%, transparent); }
     :host([data-skin='emporium']) .diff-line[data-kind='removed'] { background: color-mix(in srgb, var(--mn-color-danger) 10%, transparent); }
     :host([data-skin='emporium']) .diff-line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 12%, transparent); }
+    /* The three tints share one lightness, so each line also carries its sign. */
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='added'] .line-text::before { content: '+ '; }
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='removed'] .line-text::before { content: '- '; }
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='changed'] .line-text::before { content: '~ '; }
+    /* Older is not a warning: a lighter ink than newer's. Restoring the older one is, and keeps its colour. */
+    :host([data-skin='emporium']) .rail-row[data-cursor~='older'] { border-left-color: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) .rail-row[data-cursor~='newer'] { border-left-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .cursor-mark [data-active='true'][data-side='older'] { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .side-pill[data-side='older'] { background: transparent; color: var(--mn-color-text-secondary); }
   `
 
   @property({ type: String }) status: MnDocHistoryStatus = 'ready'

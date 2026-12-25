@@ -59,6 +59,10 @@ export class ChoreoAgentProfile extends SkinAware(LitElement, 'emporium') {
 
     /* Sophia: rules, not boxes. */
     ${inkRows('.identity > div, .stat, .tool-list li, .object-list li')}
+    /* The letter keeps the agent's own hue; it needs no tile. */
+    :host([data-skin='emporium']) .mark { border-color: transparent; background: transparent; }
+    :host([data-skin='emporium']) :is(.identity, .stat-grid) { column-gap: 0; }
+    :host([data-skin='emporium']) :is(.eyebrow, .identity dt, .stat small) { font-size: 11px; }
     :host([data-skin='emporium']) .tag { padding-inline: 0; background: transparent; color: var(--mn-color-text-secondary); }
     :host([data-skin='emporium']) .tag.write { color: var(--mn-color-text-warning); }
   `

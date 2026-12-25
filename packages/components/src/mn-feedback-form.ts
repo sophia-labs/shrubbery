@@ -213,6 +213,7 @@ export class MnFeedbackForm extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkField('.textarea')}
+    :host([data-skin='emporium']) .star:is(:hover, .hovered, .filled) { color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .type-chip:hover:not(.selected) { border-color: var(--mn-color-border-strong); }
   `
 

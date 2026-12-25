@@ -336,8 +336,10 @@ export class MnTimelineRail extends SkinAware(LitElement) {
     ${inkFocus('.rail-row', -2)}
     ${inkText('.action-button')}
     :host([data-skin='emporium']) .icon-button { color: var(--mn-flat-quiet); opacity: 1; }
-    :host([data-skin='emporium']) .icon-button:is(:hover, :focus-visible) { color: var(--mn-color-text-primary); }
-    :host([data-skin='emporium']) .icon-button[data-tone='danger']:hover { color: var(--mn-color-danger-strong); }
+    :host([data-skin='emporium']) .icon-button:is(:hover, :focus-visible) { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .rail-row[data-cursor~='older'] { border-left-color: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) .rail-row:is([data-cursor~='newer'], [data-cursor~='both']) { border-left-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .row-cursor [data-active='true'][data-side='older'] { color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .tier-badge, :host([data-skin='emporium']) .count-chip { background: transparent; color: var(--mn-color-text-muted); }
   `
 

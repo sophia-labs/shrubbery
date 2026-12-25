@@ -66,7 +66,7 @@ import {
   type MnEnergyTrace,
   type MnWaveformPeaks,
 } from './audio-visuals.js'
-import { inkChosen, inkFocus } from './ink-rules.js'
+import { inkChosen, inkFocus, inkRegion, inkSegment } from './ink-rules.js'
 
 export interface MnAudioTrack {
   /** Identity (the graph IRI). */
@@ -920,7 +920,8 @@ export class MnAudioPlayer extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('.scrub, .btn')}
     ${inkChosen(".row[aria-selected='true']")}
-    :host([data-skin='emporium']) .deck, :host([data-skin='emporium']) .list-card { border-width: 1px 0 0; }
+    ${inkRegion('.deck, .list-card')}
+    ${inkSegment(".modes button[aria-pressed='true']")}
     `,
   ]
 

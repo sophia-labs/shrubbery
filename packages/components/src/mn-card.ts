@@ -27,6 +27,7 @@ import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
+import { inkContrast } from './ink-rules.js'
 
 @customElement('mn-card')
 export class MnCard extends SkinAware(LitElement) {
@@ -83,10 +84,19 @@ export class MnCard extends SkinAware(LitElement) {
     }
 
     /* ── EMPORIUM skin: one rule above, no box ──── */
-    :host([data-skin='emporium']) .card {
-      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 4px));
-      border: 0;
-      border-top: var(--mn-rule-frame, 1px solid var(--mn-color-border-strong, #ccc));
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .card {
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 4px));
+        border: 0;
+        border-top: var(--mn-rule-frame, 1px solid var(--mn-color-border-strong, #ccc));
+      }
+    }
+    ${inkContrast('.card')}
+    /* A card that is a dialog's own surface floats: it has its hairline all round and the one shadow. */
+    :host([data-skin='emporium'][role='dialog']) .card {
+      border: 1px solid var(--mn-color-border-default);
+      border-radius: var(--mn-flat-control-radius);
+      box-shadow: var(--mn-flat-float-shadow);
     }
     :host([data-skin='emporium']) .header {
       border-bottom: var(--mn-rule-line, 1px solid var(--mn-color-border-default));

@@ -17,7 +17,7 @@ import {
 } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkFocus, inkRows, inkText } from './ink-rules.js'
+import { inkChosen, inkFocus, inkRows, inkText } from './ink-rules.js'
 
 export type MnWireDirection = 'forward' | 'reverse' | 'bidirectional'
 
@@ -306,6 +306,11 @@ export class MnAdvancedWireMenu extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkText('.predicate:not(.selected), .direction:not(.selected), .action.cancel')}
     ${inkRows('.group')}
+    :host([data-skin='emporium']) .predicate { text-align: start; }
+    ${inkChosen('.predicate.selected, .direction.selected')}
+    :host([data-skin='emporium']) :is(.predicate, .direction).selected { border-color: transparent; color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) :is(.direction, .action):hover:not(:focus-visible) { outline: none; }
+    :host([data-skin='emporium']) .action.confirm:hover { background: var(--mn-color-accent-hover); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

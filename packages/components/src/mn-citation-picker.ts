@@ -207,6 +207,7 @@ export class MnCitationPicker extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('.close')}
+    :host([data-skin='emporium']) .item:hover { background: var(--mn-color-surface-hover); }
     ${inkChosen('.item.selected')}
   `
 

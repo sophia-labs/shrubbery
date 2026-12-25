@@ -24,7 +24,7 @@ import { styleMap } from 'lit/directives/style-map.js'
 import { SkinAware } from './skin-aware.js'
 import './mn-mus-take-player.js'
 import { formatClock, type MnMusTakeLike } from './mn-mus-take-player.js'
-import { inkFocus, inkText } from './ink-rules.js'
+import { inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 /** The parts of `MusCheckReport` (`@shrubbery/hoja/mus`) this face reads. */
 export interface MnMusDiagnostic {
@@ -162,7 +162,8 @@ export class MnMusVerdict extends SkinAware(LitElement) {
     .err { color: var(--mn-color-text-danger, #b3261e); }
 
     /* Sophia: rules, not boxes. */
-    :host([data-skin='emporium']) section { border-width: 1px 0 0; }
+    ${inkRegion('section')}
+    :host([data-skin='emporium']) .bar { background: var(--mn-color-border-default); }
     :host([data-skin='emporium']) li button { border-left-width: 2px; background: transparent; }
     :host([data-skin='emporium']) li button:hover { background: var(--mn-color-surface-hover); }
     ${inkText('.ghost')}

@@ -206,6 +206,7 @@ export class MnResearchSourceCard extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkRows('article')}
     :host([data-skin='emporium']) article { border-bottom-color: var(--mn-color-border-subtle); }
+    :host([data-skin='emporium']) article.selected { box-shadow: inset 2px 0 0 var(--mn-color-text-primary); }
     ${inkFocus('button')}
     :host([data-skin='emporium']) button.primary { border-color: var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) button.primary:hover:not(:disabled) { background: var(--mn-color-accent-hover); color: var(--mn-color-text-on-accent); }

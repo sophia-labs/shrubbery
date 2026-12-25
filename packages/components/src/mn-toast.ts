@@ -232,6 +232,7 @@ export class MnToast extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
+    :host([data-skin='emporium']) .toast { border-left-width: 2px; }
   `
 
   @property({ type: String, reflect: true }) type: MnToastType = 'info'

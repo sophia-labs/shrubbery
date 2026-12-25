@@ -9,7 +9,7 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { icon, iconStyles } from './icons.js'
 import { SkinAware } from './skin-aware.js'
-import { inkFocus, inkText } from './ink-rules.js'
+import { inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnErrorBoundaryVariant = 'error' | 'warning' | 'not-found' | 'network'
 
@@ -207,7 +207,7 @@ export class MnErrorBoundary extends SkinAware(LitElement, 'emporium') {
     ${inkText('.details-toggle, .secondary-action')}
     ${inkFocus('button')}
     :host([data-skin='emporium']) .icon-container { background: transparent; }
-    :host([data-skin='emporium']) .details-content { border-width: 1px 0 0; }
+    ${inkRegion('.details-content')}
   `
 
   @property({ type: String, reflect: true })

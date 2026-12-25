@@ -242,7 +242,8 @@ export class MnGraphPanel extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkText('.icon-button, .text-button')}
-    :host([data-skin='emporium']) .count { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .text-button { gap: 6px; }
+    :host([data-skin='emporium']) .count { padding: 0; background: transparent; color: var(--mn-color-text-muted); font-weight: 400; }
     :host([data-skin='emporium']) .body { background: var(--mn-graph-stage); }
   `
 

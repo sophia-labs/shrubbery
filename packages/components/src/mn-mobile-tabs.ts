@@ -14,6 +14,8 @@ import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { icon, iconStyles } from './icons.js'
+import { inkSegment } from './ink-rules.js'
+import { SkinAware } from './skin-aware.js'
 
 export type MnMobileTab = 'home' | 'browse' | 'sophia'
 export type MnMobileCenterMode = 'document' | 'home'
@@ -23,7 +25,7 @@ export interface MnMobileTabDetail {
 }
 
 @customElement('mn-mobile-tabs')
-export class MnMobileTabs extends LitElement {
+export class MnMobileTabs extends SkinAware(LitElement, 'emporium') {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
@@ -134,6 +136,9 @@ export class MnMobileTabs extends LitElement {
         animation: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkSegment(".destination[data-active='true']")}
   `
 
   @property({ type: String })

@@ -17,7 +17,7 @@ import { containTab, deepestActiveElement } from './modal-focus.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-context-menu.js'
 import type { MnContextMenu } from './mn-context-menu.js'
-import { inkChosen, inkFocus, inkText } from './ink-rules.js'
+import { inkChosen, inkFocus, inkSegment, inkText } from './ink-rules.js'
 
 export type MnDocumentSwitcherScope = 'all' | 'documents' | 'blocks' | 'actions'
 export type MnDocumentSwitcherSort = 'smart' | 'exact' | 'alphabetical'
@@ -485,6 +485,7 @@ export class MnDocumentSwitcher extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkText(".semantic-button:not([aria-pressed='true']), .scope-button:not([data-active='true']), .sort-button:not([data-active='true'])")}
+    ${inkSegment(".semantic-button[aria-pressed='true'], .scope-button[data-active='true'], .sort-button[data-active='true']")}
     ${inkChosen(".row[data-selected='true']")}
   `
 

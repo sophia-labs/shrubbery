@@ -21,7 +21,7 @@ import type {
   MnNodeLinkKind,
   MnNodeLinkPickDetail,
 } from './mn-node-link-picker.js'
-import { inkFocus, inkText } from './ink-rules.js'
+import { inkFocus, inkRows, inkText } from './ink-rules.js'
 
 export type MnExcalidrawCanvasStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnSceneSaveStatus = 'idle' | 'saving' | 'saved' | 'error'
@@ -550,11 +550,16 @@ export class MnExcalidrawCanvas extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
-    ${inkText('.action')}
+    ${inkText('.action:not(.primary)')}
+    ${inkRows('.metric')}
+    :host([data-skin='emporium']) .metric-grid { column-gap: 0; }
+    :host([data-skin='emporium']) .metric { padding-inline: 0; }
+    :host([data-skin='emporium']) .action.danger { color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .action.danger:hover:not(:disabled) { color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .stage { background: var(--mn-color-surface-base); }
     :host([data-skin='emporium']) .status { background: transparent; }
     :host([data-skin='emporium']) .status:is(.loading, .running, .saving) { border-color: var(--mn-color-border-default); color: var(--mn-color-text-secondary); }
-    :host([data-skin='emporium']) .status:is(.ready, .saved, .success) { color: var(--mn-color-text-success); }
+    :host([data-skin='emporium']) .status:is(.ready, .saved, .success) { padding-inline: 0; border-color: transparent; color: var(--mn-color-text-muted); }
   `
 
   @property({ type: String }) graphId = ''

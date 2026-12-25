@@ -7,7 +7,7 @@ import type {DevelopmentWorkspaceViewState,DevelopmentWorkspaceIntent,Developmen
 import {SkinAware} from './skin-aware.js'
 import './wf-development-terminal.js'
 import './wf-repository-tree.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkChosen, inkField, inkFocus, inkText } from './ink-rules.js'
 
 const PANELS:readonly [IdePanel,string][]=[['problems','Problems'],['terminal','Terminal & tasks'],['search','Search'],['references','Navigation'],['changes','Changes'],['preview','Preview'],['team','Team & environment']]
 const basename=(path:string)=>path.split('/').at(-1)??path
@@ -38,9 +38,16 @@ export class WfDevelopmentIde extends SkinAware(LitElement){
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
-    ${inkText('button:not(.primary, .active, .tab, .close-tab, .result)')}
+    ${inkFocus('.tab, .close-tab, .panel-tabs button, .tools button, .result', -2)}
+    ${inkText('button:not(.primary, .danger, .active, .tab, .close-tab, .result), .tools .danger')}
+    ${inkChosen('.quick .result.active')}
     ${inkField('input, textarea, select')}
     :host([data-skin='emporium']) .overlay { background: var(--mn-color-backdrop); }
+    :host([data-skin='emporium']) .tools .danger { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .dialog .danger { border-color: var(--mn-color-danger); }
+    :host([data-skin='emporium']) .dialog .danger:hover { background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) :is(.tools button, .breadcrumbs button) { min-height: 24px; }
+    :host([data-skin='emporium']) :is(.breadcrumbs button, .tools button, .task-list button) { font-size: 11px; }
     :host([data-skin='emporium']) .before-after pre:first-child { background: color-mix(in srgb, var(--mn-color-danger) 6%, transparent); }
     :host([data-skin='emporium']) .before-after pre:last-child { background: color-mix(in srgb, var(--mn-color-success) 6%, transparent); }
   `

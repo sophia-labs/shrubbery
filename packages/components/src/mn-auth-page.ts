@@ -13,7 +13,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnAuthMode = 'signin' | 'signup' | 'verify'
 export type MnAuthStatus = 'idle' | 'loading' | 'success' | 'error'
@@ -270,7 +270,7 @@ const authStyles = css`
     ${inkField('input')}
     ${inkFocus('.submit, .secondary-action, .link-button, a')}
     ${inkText('.secondary-action')}
-    :host([data-skin='emporium']) .banner { border-width: 0 0 0 2px; }
+    :host([data-skin='emporium']) .banner { border-width: 0 0 0 2px; margin-bottom: var(--mn-space-4, 16px); }
     :host([data-skin='emporium']) .banner.success { color: var(--mn-color-text-success); }
     :host([data-skin='emporium']) .banner.error { color: var(--mn-color-text-danger); }
 `
@@ -722,9 +722,8 @@ export class MnAuthPage extends AuthBase {
     }
 
     /* Sophia: rules, not boxes. */
-    @media not (prefers-contrast: more) {
-      :host([data-skin='emporium']) .card { border-color: transparent; }
-    }
+    ${inkRegion('.card', 'border-color: transparent;')}
+    :host([data-skin='emporium']) .header { background: transparent; }
   `
 
   @property({ type: String }) mode: MnAuthMode = 'signin'

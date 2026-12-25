@@ -169,6 +169,9 @@ export class MnContinuityStatus extends SkinAware(LitElement) {
         font-size: var(--mn-text-xs, 12px);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .status:is([data-state='offline'], [data-state='reconnecting'], [data-state='error']) { border: 0; border-left: 2px solid currentColor; border-radius: 0; background: transparent; }
   `
 
   @property({ type: String, reflect: true }) state: MnContinuityState = 'ready'

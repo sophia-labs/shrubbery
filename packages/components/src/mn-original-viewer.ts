@@ -17,7 +17,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
-import { inkChosen, inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkChosen, inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnOriginalViewerKind = 'auto' | 'pdf' | 'html' | 'text' | 'epub' | 'image' | 'file'
 export type MnOriginalViewerStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'unavailable'
@@ -627,12 +627,10 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button, .file-action')}
     ${inkFocus('.chapter-button, .annotation-button', -2)}
-    ${inkText('button, .file-action')}
+    ${inkText('button:not(.annotation-button), .file-action')}
     ${inkChosen(".chapter-button[aria-current='true']")}
     ${inkField('.pdf-navigation input, .source-mapping select')}
-    @media not (prefers-contrast: more) {
-      :host([data-skin='emporium']) .file-panel { border-color: transparent; }
-    }
+    ${inkRegion('.file-panel', 'border-color: transparent;')}
   `
 
   @property({ type: String }) graphId = ''

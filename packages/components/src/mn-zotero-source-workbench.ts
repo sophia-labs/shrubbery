@@ -340,6 +340,9 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     ${inkFocus('button, .btn')}
     ${inkText('button, .btn')}
     ${inkRows('.incoming')}
+    :host([data-skin='emporium']) .promote { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .incoming .rel { color: var(--mn-color-text-secondary); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .actions { margin-inline-start: -13px; } }
     /* The left edge is the highlight's own colour: it stays. */
     :host([data-skin='emporium']) .annotation { border-width: 0 0 1px 2px; border-radius: 0; background: transparent; }
   `

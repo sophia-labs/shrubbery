@@ -296,6 +296,8 @@ export class MnCommentPopover extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkText('.action')}
     :host([data-skin='emporium']) .textarea { box-shadow: none; }
+    :host([data-skin='emporium']) .action.delete:hover { color: var(--mn-color-text-primary); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .actions { margin-inline: calc(-1px - var(--mn-space-2, 8px)); } }
   `
 
   @property({ type: String, attribute: 'comment-id' }) commentId = ''

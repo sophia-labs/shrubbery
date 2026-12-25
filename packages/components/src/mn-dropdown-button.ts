@@ -321,6 +321,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkText('.variant-default')}
     ${inkChosen('.menu-item.selected')}
+    :host([data-skin='emporium']) .menu-item.danger:is(:hover, .focused) { background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: String }) label = ''

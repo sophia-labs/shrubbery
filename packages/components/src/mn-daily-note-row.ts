@@ -12,6 +12,7 @@ import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { addDaysToDateKey, parseDateKey, relativeTime } from './mn-daily-note-utils.js'
+import { inkFocus } from './ink-rules.js'
 import './mn-icon-button.js'
 import type {
   MnDailyNoteCalendarAnchorRequestDetail,
@@ -183,6 +184,9 @@ export class MnDailyNoteRow extends SkinAware(LitElement) {
       outline: none;
       box-shadow: var(--mn-focus-ring, 0 0 0 2px var(--mn-focus-ring-color, #2563eb));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.row, .today-link', -2)}
   `
 
   @property({ type: String, attribute: 'displayed-date' }) displayedDate = ''

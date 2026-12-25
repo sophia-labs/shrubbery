@@ -24,7 +24,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type { MnGraphEdge, MnGraphNode } from './mn-graph.js'
-import { inkFocus, inkScrim, inkText } from './ink-rules.js'
+import { inkContrast, inkFocus, inkScrim, inkText } from './ink-rules.js'
 
 interface LayoutPoint {
   x: number
@@ -941,6 +941,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     @media not (prefers-contrast: more) {
       :host([data-skin='emporium']:not([data-fullscreen])) .shell { border-color: transparent; }
     }
+    ${inkContrast('.shell')}
   `
 
   /** Same graph node contract as mn-graph. */

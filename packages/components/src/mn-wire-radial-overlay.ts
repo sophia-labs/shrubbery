@@ -373,6 +373,10 @@ export class MnWireRadialOverlay extends SkinAware(LitElement, 'emporium') {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button, .node')}
     :host([data-skin='emporium']) .node:not(.suggestion) { border-color: var(--mn-color-border-default); }
+    /* A dashed line says "suggested"; it needs no second colour to say it. */
+    :host([data-skin='emporium']) .node.suggestion { border-color: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) svg.lines line { stroke: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) .suggestion-badge { color: var(--mn-color-text-secondary); }
     :host([data-skin='emporium']) .node:hover { border-color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .predicate { color: var(--mn-color-text-secondary); }
     :host([data-skin='emporium']) .corner:hover { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }

@@ -11,7 +11,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { Canvas, FabricImage, PencilBrush, Point, Rect, filters } from 'fabric'
 import { icon, iconStyles } from './icons.js'
 import { SkinAware } from './skin-aware.js'
-import { inkField, inkText } from './ink-rules.js'
+import { inkField, inkSegment, inkText } from './ink-rules.js'
 
 export type MnArtifactEditorTool = 'pan' | 'draw' | 'crop'
 export type MnArtifactEditorGenerateTarget = 'version' | 'artifact'
@@ -223,6 +223,7 @@ export class MnArtifactEditor extends SkinAware(LitElement, 'emporium') {
 
     /* Sophia: rules, not boxes. */
     ${inkText('button:not(.active, .primary)')}
+    ${inkSegment('button.active')}
     ${inkField("select, .prompt, input[type='color']")}
   `
 

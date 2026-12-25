@@ -218,10 +218,9 @@ export class MnQuickClip extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
-    ${inkFocus('button')}
+    ${inkFocus('button, input')}
     ${inkText('.another')}
     ${inkField('input')}
-    :host([data-skin='emporium']) input:focus { box-shadow: var(--mn-focus-ring); }
   `
 
   @property({ type: Boolean }) disabled = false

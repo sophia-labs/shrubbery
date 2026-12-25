@@ -347,6 +347,9 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
     :host([data-skin='emporium'][open]) { backdrop-filter: none; }
     ${inkFocus('button')}
     ${inkText('.ghost, .danger')}
+    /* Going back to local can be undone at any time, so it is not a danger. */
+    :host([data-skin='emporium']) .danger { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) :is(.section-label, .action, .footer) { font-size: 11px; }
     :host([data-skin='emporium']) .card, :host([data-skin='emporium']) .title-bar, :host([data-skin='emporium']) .section, :host([data-skin='emporium']) .footer { border-color: var(--mn-color-border-default); }
   `
 

@@ -12,7 +12,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type Te
 import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkChosen, inkFocus } from './ink-rules.js'
+import { inkChosen, inkFocus, inkRows } from './ink-rules.js'
 
 export type MnWirePickerPhase = 'options' | 'predicate' | 'document' | 'block'
 export type MnWirePickerDirection = 'forward' | 'reverse' | 'bidirectional'
@@ -445,7 +445,11 @@ export class MnWirePicker extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('.back')}
-    ${inkChosen('.item.selected')}
+    ${inkRows('.option-row')}
+    :host([data-skin='emporium']) .options { gap: 0; }
+    :host([data-skin='emporium']) .option-row:hover { background: var(--mn-color-surface-hover); }
+    ${inkChosen('.item.selected, .option-row.focused')}
+    :host([data-skin='emporium']) .option-row:is(.focused, :hover) { border-color: var(--mn-color-border-subtle); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

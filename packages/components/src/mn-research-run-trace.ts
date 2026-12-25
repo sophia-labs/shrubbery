@@ -213,6 +213,7 @@ export class MnResearchRunTrace extends SkinAware(LitElement) {
     ${inkChosen('button.active')}
     ${inkFocus('button', -2)}
     :host([data-skin='emporium']) .marker { background: transparent; }
+    :host([data-skin='emporium']) .status-running .marker { color: var(--mn-color-text-primary); }
   `
 
   @property({ type: String }) title = 'Run trace'

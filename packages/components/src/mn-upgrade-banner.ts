@@ -155,11 +155,12 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
-    :host([data-skin='emporium']) .banner { border-left: 2px solid currentColor; }
+    /* An offer, not a warning. */
+    :host([data-skin='emporium']) .banner { border-left: 2px solid var(--mn-color-border-default); color: var(--mn-color-text-primary); }
     ${inkFocus('button')}
     :host([data-skin='emporium']) .upgrade-btn { background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) .upgrade-btn:hover { background: var(--mn-color-accent-hover); }
-    :host([data-skin='emporium']) .dismiss-btn { opacity: 1; }
+    :host([data-skin='emporium']) .dismiss-btn { opacity: 1; color: var(--mn-color-text-secondary); }
   `
 
   @property({ type: Boolean, reflect: true }) visible = false

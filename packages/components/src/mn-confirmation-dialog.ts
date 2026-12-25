@@ -11,7 +11,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
-import { inkScrim } from './ink-rules.js'
+import { inkFocus, inkScrim } from './ink-rules.js'
 
 export type MnConfirmationVariant = 'default' | 'warning' | 'danger'
 
@@ -286,7 +286,10 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkScrim('.overlay')}
-    :host([data-skin='emporium']) .icon-container { background: transparent; }
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .icon-container { width: auto; height: auto; background: transparent; }
+    :host([data-skin='emporium']) .variant-danger .confirm-button { border-color: var(--mn-color-danger); background: transparent; color: var(--mn-color-danger); }
+    :host([data-skin='emporium']) .variant-danger .confirm-button:hover:not(:disabled) { border-color: var(--mn-color-danger); background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

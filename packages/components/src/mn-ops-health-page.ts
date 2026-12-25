@@ -9,7 +9,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkFocus, inkText } from './ink-rules.js'
+import { inkFocus, inkRegion, inkRows, inkText } from './ink-rules.js'
 
 export type MnOpsHealthStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -361,9 +361,12 @@ export class MnOpsHealthPage extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkText('.btn')}
-    :host([data-skin='emporium']) .meta-card, :host([data-skin='emporium']) .card { border-width: 1px 0 0; }
-    :host([data-skin='emporium']) .queue > div { border-width: 0 0 1px; }
-    :host([data-skin='emporium']) .error, :host([data-skin='emporium']) .alert { border-width: 0 0 0 2px; }
+    :host([data-skin='emporium']) .btn { font-family: var(--mn-font-chrome); }
+    ${inkRegion('.meta-card, .card')}
+    ${inkRows('.queue > div')}
+    /* Rows in columns: with no gap between them each line runs the whole width. */
+    :host([data-skin='emporium']) :is(.meta, .queue) { column-gap: 0; }
+    :host([data-skin='emporium']) .error:not(.status), :host([data-skin='emporium']) .alert { border-width: 0 0 0 2px; }
   `
 
   @property({ type: String })

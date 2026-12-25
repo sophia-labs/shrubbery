@@ -206,6 +206,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('.close')}
+    :host([data-skin='emporium']) .row:hover { background: var(--mn-color-surface-hover); }
     ${inkChosen('.row.selected')}
   `
 

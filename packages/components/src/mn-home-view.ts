@@ -11,6 +11,7 @@ import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
+import { inkFocus } from './ink-rules.js'
 import './mn-daily-note-row.js'
 
 export interface MnHomeDocument {
@@ -372,6 +373,8 @@ export class MnHomeView extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.open', -2)}
     :host([data-skin='emporium']) .pin { color: var(--mn-flat-quiet); opacity: 1; }
     :host([data-skin='emporium']) .pin:is(:hover, :focus-visible) { color: var(--mn-color-text-primary); }
     @media (max-width: 620px) {

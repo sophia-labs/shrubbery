@@ -15,7 +15,7 @@ import { classMap } from 'lit/directives/class-map.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkFocus, inkRows } from './ink-rules.js'
+import { inkFocus, inkRegion, inkRows } from './ink-rules.js'
 
 export interface MnInspectorIdentityChip {
   readonly label: string
@@ -480,7 +480,9 @@ export class MnInspector extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkFocus('.relation-item, .action-btn', -2)}
     ${inkRows('.relation-item')}
-    :host([data-skin='emporium']) .identity-card { border-width: 0; }
+    ${inkRegion('.identity-card', 'border-width: 0;')}
+    :host([data-skin='emporium']) .action-btn.danger { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .action-btn.danger:hover { background: var(--mn-color-surface-hover); }
     :host([data-skin='emporium']) .identity-icon { background: transparent; }
   `
 

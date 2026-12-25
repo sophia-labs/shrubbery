@@ -248,6 +248,9 @@ export class MnContextMenu extends SkinAware(LitElement) {
     .menu-custom {
       padding: var(--mn-space-2, 8px);
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .menu-item.danger:is(:hover, .focused) { background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: Array }) items: readonly MnContextMenuEntry[] = []

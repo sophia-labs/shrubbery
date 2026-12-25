@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
+import { inkChosen } from './ink-rules.js'
 
 export interface MnTagSuggestion {
   readonly name: string
@@ -147,8 +148,12 @@ export class MnTagAutocompletePopover extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
-    /* The left edge is the tag's own tone, so the chosen row is framed instead. */
-    :host([data-skin='emporium']) .item.selected { background: var(--mn-color-interactive-selected); box-shadow: inset 0 0 0 1px var(--mn-color-text-primary); }
+    /* An ink edge at the left means the chosen row and nothing else, so a tag's tone goes to its sign. */
+    :host([data-skin='emporium']) .item { border-left-width: 0; }
+    ${inkChosen('.item.selected')}
+    :host([data-skin='emporium']) .item.core-todo .name::before { color: var(--mn-color-text-warning); }
+    :host([data-skin='emporium']) .item.core-decision .name::before { color: var(--mn-color-text-success); }
+    :host([data-skin='emporium']) .item.core-tension .name::before { color: var(--mn-color-text-danger); }
   `
 
   @property({ attribute: false }) items: readonly MnTagSuggestion[] = []

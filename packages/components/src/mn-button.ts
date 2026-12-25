@@ -274,7 +274,9 @@ export class MnButton extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkText('.variant-secondary')}
     :host([data-skin='emporium']) .variant-secondary { background: transparent; }
-    :host([data-skin='emporium']) .variant-secondary:hover:not(:disabled) { background: var(--mn-color-surface-hover); }
+    /* The destructive step is framed, its word and its edge in the danger red; it is never a filled block. */
+    :host([data-skin='emporium']) .variant-danger { border-color: var(--mn-color-danger); background: transparent; color: var(--mn-color-danger); }
+    :host([data-skin='emporium']) .variant-danger:hover:not(:disabled) { border-color: var(--mn-color-danger); background: var(--mn-color-surface-hover); }
     :host([data-skin='emporium']) .control.pressed { border-color: var(--mn-color-text-primary); background: var(--mn-color-interactive-selected); }
   `
 

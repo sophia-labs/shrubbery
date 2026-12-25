@@ -149,7 +149,9 @@ export class MnCloudModePill extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkText('button')}
+    :host([data-skin='emporium']) button { min-height: 24px; }
     :host([data-skin='emporium']) .connected { background: transparent; }
+    :host([data-skin='emporium']) .local { opacity: 1; }
   `
 
   @property({ type: String, reflect: true }) mode: MnCloudMode = 'local'

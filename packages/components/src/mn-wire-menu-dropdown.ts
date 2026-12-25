@@ -279,6 +279,8 @@ export class MnWireMenuDropdown extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     ${inkFocus('.icon-button, .navigate', -2)}
+    :host([data-skin='emporium']) .icon-button.danger { color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .icon-button.danger:is(:hover, :focus-visible) { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

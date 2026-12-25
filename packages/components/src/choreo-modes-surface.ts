@@ -19,7 +19,7 @@ import {
   validateModeDraft,
 } from './choreo-modes-model.js'
 import { SkinAware } from './skin-aware.js'
-import { inkChosen, inkField, inkFocus, inkRows, inkText } from './ink-rules.js'
+import { inkChosen, inkField, inkFocus, inkRegion, inkRows, inkSegment, inkText } from './ink-rules.js'
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type ChoreoScreen = 'overview' | 'agents' | 'modes' | 'runs'
@@ -1329,14 +1329,21 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button, .run-row, .agent-card')}
     ${inkFocus('.studio-nav-item, .mode-item, .run-row, .tool-inspect', -2)}
-    ${inkText('.button:not(.primary)')}
+    ${inkText(".button:not(.primary, [data-action='confirm-delete'])")}
     ${inkRows('.agent-card')}
     ${inkChosen(".mode-item[data-selected='true'], .run-row[data-selected='true'], .tool-row[data-inspected='true'], .agent-card[aria-pressed='true']")}
-    @media (min-width: 701px) { ${inkChosen(".studio-nav-item[aria-current='page']")} }
+    @media (min-width: 701px) {
+      ${inkChosen(".studio-nav-item[aria-current='page']")}
+      :host([data-skin='emporium']) .studio-nav-item[aria-current='page'] { border-color: transparent; }
+    }
+    :host([data-skin='emporium']) .mode-item[data-selected='true'] { border-color: transparent; }
     ${inkField('.input')}
-    :host([data-skin='emporium']) .overview-banner, :host([data-skin='emporium']) .card, :host([data-skin='emporium']) .tool-workspace, :host([data-skin='emporium']) .group { border-width: 1px 0 0; }
+    ${inkRegion('.overview-banner, .card, .tool-workspace, .group')}
     :host([data-skin='emporium']) .notice, :host([data-skin='emporium']) .warning { border-width: 0 0 0 2px; }
-    :host([data-skin='emporium']) .segment[data-active='true'] { border-color: var(--mn-color-text-primary); }
+    ${inkSegment(".segment[data-active='true']")}
+    :host([data-skin='emporium']) .badge:is([data-access='write'], [data-effect='write']) { color: var(--mn-color-text-warning); }
+    :host([data-skin='emporium']) .button[data-action='delete'] { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .button[data-action='confirm-delete'] { border-color: var(--mn-color-danger); color: var(--mn-color-danger); }
     :host([data-skin='emporium']) .agent-card-mark { background: var(--mn-color-surface-hover); }
   `
 }

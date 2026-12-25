@@ -10,7 +10,7 @@ import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
-import { inkField, inkRows, inkText } from './ink-rules.js'
+import { inkField, inkRegion, inkRows, inkText } from './ink-rules.js'
 
 export type MnApiKeyScope = 'graphs.read' | 'graphs.write' | 'mcp.read' | 'mcp.write'
 
@@ -146,10 +146,11 @@ export class MnApiKeyManager extends SkinAware(LitElement) {
     @media (max-width:560px) { .panel { padding:16px; } .row { grid-template-columns:1fr; align-items:stretch; } .row button { width:100%; } }
 
     /* Sophia: rules, not boxes. */
-    ${inkText('button:not(.primary, .danger)')}
+    ${inkText('button:not(.primary, .danger), .danger[data-revoke-key-id]')}
     ${inkField('input')}
     ${inkRows('.key')}
-    :host([data-skin='emporium']) .panel { border-width: 1px 0 0; }
+    ${inkRegion('.panel')}
+    :host([data-skin='emporium']) .danger[data-revoke-key-id] { color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .secret, :host([data-skin='emporium']) .confirm { border-width: 0 0 0 2px; }
     :host([data-skin='emporium']) .tag { padding-inline: 0; }
   `

@@ -6,7 +6,7 @@ import { keyed } from 'lit/directives/keyed.js'
 import type { DevelopmentWorkspaceViewState, DevelopmentWorkspaceIntent, DevelopmentRun, DevelopmentFile } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
 import './wf-development-ide.js'
-import { inkField, inkFocus, inkText } from './ink-rules.js'
+import { inkChosen, inkField, inkFocus, inkText } from './ink-rules.js'
 
 function short(value?: string | null): string { return value ? (value.length > 18 ? `${value.slice(0, 15)}…` : value) : 'Not recorded' }
 function date(value: string): string { return Number.isNaN(Date.parse(value)) ? value : new Date(value).toLocaleString() }
@@ -51,6 +51,8 @@ export class WfDevelopmentWorkspace extends SkinAware(LitElement) {
     ${inkFocus('button')}
     ${inkText('button:not(.primary)')}
     ${inkField('select')}
+    ${inkChosen(".file[aria-current='true']")}
+    :host([data-skin='emporium']) .file-kind { opacity: 1; color: var(--mn-color-text-muted); font-size: 11px; }
     :host([data-skin='emporium']) .primary { color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) .primary:hover { background: var(--mn-color-accent-hover); }
     :host([data-skin='emporium']) .side, :host([data-skin='emporium']) .tree { border-color: var(--mn-color-border-subtle); }

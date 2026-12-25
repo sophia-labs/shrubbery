@@ -246,7 +246,10 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
-    :host([data-skin='emporium']) .banner { border-left: 2px solid currentColor; }
+    :host([data-skin='emporium']) .banner { border-left: 2px solid var(--mn-color-text-warning); color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .banner-text strong { color: var(--mn-color-text-warning); }
+    :host([data-skin='emporium']) :is(.banner-counts, .banner-previous-life, .banner-disclosure summary, .testimony) { color: inherit; }
+    :host([data-skin='emporium']) .secondary-btn { color: var(--mn-color-text-primary); }
     ${inkFocus('button, summary')}
     :host([data-skin='emporium']) .primary-btn { background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) .primary-btn:hover:not(:disabled) { background: var(--mn-color-accent-hover); }

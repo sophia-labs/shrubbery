@@ -13,6 +13,7 @@ import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
 export interface MnFolderPickerOption {
   readonly id: string
@@ -363,6 +364,9 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     :host([data-skin='emporium']) .overlay { background: var(--mn-color-backdrop); }
     :host([data-skin='emporium']) .folder-icon { color: var(--mn-color-text-secondary); }
+    ${inkFocus('.close-button, .folder-item, .footer button')}
+    ${inkChosen('.folder-item.selected')}
+    :host([data-skin='emporium']) .folder-item.selected { border-color: transparent; }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

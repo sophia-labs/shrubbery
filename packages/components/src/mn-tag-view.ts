@@ -15,7 +15,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
-import { inkFocus } from './ink-rules.js'
+import { inkFocus, inkRegion } from './ink-rules.js'
 
 export type MnTagViewStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -297,7 +297,7 @@ export class MnTagView extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('.icon-button')}
     ${inkFocus('.block-row', -2)}
-    :host([data-skin='emporium']) .group { border-width: 0; }
+    ${inkRegion('.group', 'border-width: 0;')}
     :host([data-skin='emporium']) .glyph, :host([data-skin='emporium']) .scope { background: transparent; }
   `
 
