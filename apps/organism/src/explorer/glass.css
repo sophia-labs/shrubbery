@@ -2120,6 +2120,7 @@ button.claimItem:hover {
   }
   /* With every edge drawn, the chosen one needs more than its edge. */
   .switch [aria-pressed="true"],
+  .shelf [aria-pressed="true"],
   .claimFilters [aria-pressed="true"] {
     box-shadow: inset 0 0 0 1px var(--ink);
   }

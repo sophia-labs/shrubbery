@@ -274,9 +274,9 @@ export function library(collection: Collection) {
           h(exampleDescription) +
           ' <a href="' +
           exampleContext +
-          '" target="_blank" rel="noopener noreferrer">Textual history ↗</a></p><p class="caption">TLN is the through line number, taken from the First Folio of 1623. The Q line numbers are the edition’s. Follow either source to check the reading in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources →</button></div></div>'
+          '" target="_blank" rel="noopener noreferrer">Textual introduction, David Bevington ↗</a></p><p class="caption">TLN is the through line number, taken from the First Folio of 1623. The Q line numbers are the edition’s. Follow either source to check the reading in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources →</button></div></div>'
         : editions
-          ? '<div class="reading-note"><h3>What would settle it?</h3><p>Both translators fit. The publisher or ISBN would distinguish these editions. The years above date these copies. A later printing can carry an older translation.</p><p>Open each publisher’s record to check the credit. Then try a collection of your own. Choose <b>Check citations</b> to find repeated titles.</p><div class="row wrap"><button class="plain" data-act="downloadEditions">Download both records · CSL JSON</button><button class="link" data-act="home">Open your own collection →</button></div></div>'
+          ? '<div class="reading-note"><h3>What would settle it?</h3><p>Both translators fit. The publisher or ISBN would distinguish these editions. The years above date these editions, not the translations. A later printing can carry an older translation.</p><p>Open each publisher’s record to check the credit. Then try a collection of your own. Choose <b>Check citations</b> to find repeated titles.</p><div class="row wrap"><button class="plain" data-act="downloadEditions">Download both records · CSL JSON</button><button class="link" data-act="home">Open your own collection →</button></div></div>'
           : shared(s)) +
       '</section>'
     )
