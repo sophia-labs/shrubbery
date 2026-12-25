@@ -202,9 +202,17 @@ try {
     await page.waitForFunction(() => (window as any).__filesHarness?.state?.visible === true)
     await page.evaluate(() => (window as any).__openFiles()); await page.locator('.mn-files-pane [data-face="list"]').click()
     await open('heron.png'); await page.locator('.fpage .picture img').waitFor(); await look('narrow-picture')
-    const row = await page.locator('.mn-files-pane .reader-row').evaluate(el => { const r = el.getBoundingClientRect(), at = (a: string) => el.querySelector(`[data-action="${a}"]`)!.getBoundingClientRect()
+    const rowShape = () => page.locator('.mn-files-pane .reader-row').evaluate(el => { const r = el.getBoundingClientRect(), at = (a: string) => el.querySelector(`[data-action="${a}"]`)!.getBoundingClientRect()
       return { oneRow: Math.abs(at('back').y - at('download').y) < 2, ends: at('back').x - r.x < 20 && r.right - at('download').right < 20, spill: el.scrollWidth - el.clientWidth } })
+    const row = await rowShape()
     check(label('narrow: one row, Back and Download at its ends, nothing spills'), row.oneRow && row.ends && row.spill <= 0, row)
+    // A name no heading repeats stays in the row at this width too.
+    const named = async (screen: string, name: string): Promise<void> => {
+      await look(screen); const shape = await rowShape()
+      check(label(`narrow: the row names ${name}, on one row, nothing spills`), await title.isVisible() && await title.innerText() === name && shape.oneRow && shape.ends && shape.spill <= 0, shape)
+    }
+    await back(); await open('tide-tables.pdf'); await page.locator('.mn-files-pane mn-reader .pdfViewer .page canvas').first().waitFor(); await named('narrow-pdf', 'tide-tables.pdf')
+    await back(); await open('Datasheets'); await card('ti-opa2134_DS.pdf').dblclick(); await page.locator('.fpage h1', { hasText: 'OPA2134' }).waitFor(); await named('narrow-sheet-page', 'ti-opa2134_DS.pdf')
     await context.close()
   }
 
@@ -236,6 +244,14 @@ try {
     await page.emulateMedia({ contrast: 'more' }); await page.mouse.move(700, 780); await look('contrast-more')
     if (flat) check(label('more contrast frames a card at rest again, 3:1'), await contrastOf(page, `${canvas} .card[title="tide-tables.pdf"]`, 'border-top-color') >= 3)
     await page.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' }); await card('heron.png').click(); await page.mouse.move(700, 780); await look('forced-colours')
+    const outline = (selector: string, part?: string) => page.locator(`${canvas} ${selector}`).first().evaluate((el, pseudo) => { const s = getComputedStyle(el, pseudo); return s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) }, part)
+    check(label('forced colours: the selected card is outlined, the others are not'), await outline('.card[aria-selected="true"]', '::after') >= 2 && await outline('.card[title="Datasheets"]', '::after') === 0)
+    await page.keyboard.press('ArrowRight'); await look('forced-colours-focus')
+    check(label('forced colours: the card with the keyboard is outlined'), await outline('.card:focus-visible') >= 2)
+    const [lift, over] = [(await card('heron.png').boundingBox())!, (await card('Field notes').boundingBox())!]
+    await page.mouse.move(lift.x + 72, lift.y + 60); await page.mouse.down(); await page.mouse.move(over.x + 84, over.y + 70, { steps: 12 }); await look('forced-colours-drop')
+    check(label('forced colours: the drop target is outlined'), await outline('.card[data-drop-target]') >= 2)
+    await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(300)
     await page.emulateMedia({ contrast: null, forcedColors: null })
     if (flat) for (const end of ['counts.csv', 'reading-list.md']) check(label(`${end} is an end of a line and has an edge to end at`), await css(page, `${canvas} .card[title="${end}"]`, 'border-top-color') !== 'rgba(0, 0, 0, 0)')
 

@@ -187,6 +187,12 @@ export class MnFilesCanvas extends LitElement {
     .card[data-stance='contested'] { opacity: 0.55; border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .card[data-state='rejected'] { border-color: var(--mn-color-text-danger); }
     .card[data-role='draft'] { border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
+    /* Forced colours drop shadows and washes: an outline each, in every skin. Selected has its own layer, so a focused selected card shows both. */
+    @media (forced-colors: active) {
+      .card[aria-selected='true']::after { content: ''; position: absolute; inset: 0; outline: 3px solid Highlight; outline-offset: -3px; pointer-events: none; }
+      .card:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
+      .card[data-drop-target] { outline: 3px dashed Highlight; outline-offset: 2px; }
+    }
     .label {
       max-width: 100%;
       padding: 0 var(--mn-space-1, 4px);

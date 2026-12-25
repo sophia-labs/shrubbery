@@ -360,11 +360,10 @@ const STYLE = html`<style>
     .mn-files-pane .reader-row .kind { border-color: var(--mn-color-border-subtle); }
     :root[data-skin='emporium'] .mn-files-pane { --mn-flat-quiet: var(--mn-color-text-secondary); }
   }
-  /* One row at every width: below 520px the buttons keep their glyph and lose their word, and the name gives way. */
+  /* One row at every width: below 520px the buttons keep their glyph and lose their word, and the name is cut short. */
   @container (max-width: 520px) {
     .mn-files-pane .reader-row .label, .mn-files-pane .reader-row .kind { display: none; }
     .mn-files-pane .reader-row .of { display: inline; }
-    .mn-files-pane .reader-row .title:not(.running) { display: none; }
     .mn-files-pane .reader-row .pages { margin-inline-end: auto; }
   }
   @container (max-width: 560px) { .mn-files-pane .list [role='row'] { grid-template-columns: minmax(0, 1fr) 5rem; } .mn-files-pane .list .size { display: none; }
@@ -581,6 +580,7 @@ function renderPreview(value: WorkspaceFilesOptions, preview: FilesPanePreview):
     return html`<section class="opened pdf" aria-label=${`Original of ${preview.name}`}><mn-reader
       .source=${preview.data ? pdfReaderSource(preview.fileKey || preview.name, preview.data) : null}
       .title=${preview.name}
+      hide-file-name
       .status=${preview.status === 'loading' ? 'loading' : preview.status === 'error' ? 'error' : 'ready'}
       .error=${preview.status === 'error' ? preview.error : ''}
       annotate-note="Import the PDF to highlight it and write notes on it."

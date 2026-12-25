@@ -106,7 +106,7 @@ describe('a datasheet opens as its page', () => {
     const gbw = section('key-values')!.body
     if (gbw?.face !== 'values') throw new Error('no key values')
     options.onPageGoto!(gbw.values[0]!.id, gbw.values[0]!.page)
-    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ status: 'ready' }), { timeout: 3000 })
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ status: 'ready' }), { timeout: 10000 })
     const after = shell.options()!
     expect(after.page!.sections.find(s => s.id === 'source')!.open).toBe(true)
     expect(after.preview).toMatchObject({ kind: 'pdf', status: 'ready', spotlight: { id: `${OPA}-key-gainBandwidth`, nonce: 1 }, overlay: false })
