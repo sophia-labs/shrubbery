@@ -16,6 +16,7 @@ import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
 import { inkFocus, inkRows, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnArtifactHistoryStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnArtifactRevisionTrigger = 'manual' | 'checkpoint' | string
@@ -358,7 +359,7 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
         <span class="meta">
           <span class="label">
             <span class="label-text">${label}</span>
-            ${isCurrent ? html`<span class="badge">${t('current')}</span>` : nothing}
+            ${isCurrent ? html`<span class="badge">${displayValue('current')}</span>` : nothing}
           </span>
           <span class="sub" title=${absoluteTime(revision.createdAt)}>${sub}</span>
           ${filename ? html`<span class="file">${filename}</span>` : nothing}

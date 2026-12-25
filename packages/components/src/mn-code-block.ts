@@ -104,6 +104,13 @@ function say(key: MnCodeBlockTextKey, params: Readonly<Record<string, string>> =
   return MN_CODE_BLOCK_ENGLISH[key].replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match)
 }
 
+/** A language is a proper name: the same in every locale, so it needs no catalog. An unlisted tag shows as given. */
+const LANGUAGES: Readonly<Record<string, string>> = {
+  bash: 'Bash', css: 'CSS', html: 'HTML', javascript: 'JavaScript', js: 'JavaScript', json: 'JSON', python: 'Python',
+  rust: 'Rust', sh: 'Shell', shell: 'Shell', sparql: 'SPARQL', sql: 'SQL', toml: 'TOML', ts: 'TypeScript',
+  turtle: 'Turtle', typescript: 'TypeScript', yaml: 'YAML',
+}
+
 @customElement('mn-code-block')
 export class MnCodeBlock extends SkinAware(LitElement) {
 
@@ -318,7 +325,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     return html`<div class="block" part="block">
       <div class="head">
         <span class="label">${this.label}</span>
-        ${this.language ? html`<span class="language">${this.language}</span>` : nothing}
+        ${this.language ? html`<span class="language">${LANGUAGES[this.language] ?? this.language}</span>` : nothing}
         <button
           class="copy"
           type="button"

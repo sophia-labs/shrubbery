@@ -20,11 +20,13 @@
  */
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { styleMap } from 'lit/directives/style-map.js'
 import { SkinAware } from './skin-aware.js'
 import './mn-mus-take-player.js'
 import { formatClock, type MnMusTakeLike } from './mn-mus-take-player.js'
 import { inkFocus, inkRegion, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 /** The parts of `MusCheckReport` (`@shrubbery/hoja/mus`) this face reads. */
 export interface MnMusDiagnostic {
@@ -116,6 +118,8 @@ const LEDGER: ReadonlyArray<{ key: keyof MnMusWorldReceipt; label: string }> = [
 
 @customElement('mn-mus-verdict')
 export class MnMusVerdict extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     :host { display: block; min-width: 0; font-family: var(--mn-font-sans, system-ui, sans-serif); color: var(--mn-color-text-primary, #1d2420); font-size: 14px; line-height: 1.45; }
     section { padding: 12px 14px; border: 1px solid var(--mn-color-border-subtle, #dfe5e1); border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 10px)); background: var(--mn-color-surface-raised, #fff); }
@@ -252,7 +256,7 @@ export class MnMusVerdict extends SkinAware(LitElement) {
     return html`<div class="verdict">${head}
       ${report.diagnostics.length ? html`<ul aria-label="Diagnostics">${report.diagnostics.map(d => html`
         <li class=${d.severity}><button type="button" data-code=${d.code} @click=${() => this.emit('mn-mus-reveal', { diagnostic: d })}>
-          <span class="sev">${d.severity}</span><span class="loc">${where(d)}</span>
+          <span class="sev">${displayValue(d.severity)}</span><span class="loc">${where(d)}</span>
           <span class="msg">${d.message}</span>
         </button></li>`)}</ul>` : nothing}</div>`
   }

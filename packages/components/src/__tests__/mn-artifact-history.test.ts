@@ -72,7 +72,7 @@ describe('mn-artifact-history - real custom element', () => {
     expect(cards).toHaveLength(2)
     expect(cards[0].getAttribute('data-current')).toBe('true')
     expect(cards[0].textContent).toContain('Edited image')
-    expect(cards[0].textContent).toContain('current')
+    expect(cards[0].textContent).toContain('Current')
     expect((cards[0].querySelector('img') as HTMLImageElement | null)?.getAttribute('src')).toBe('blob:current')
     expect(cards[1].textContent).toContain('Snapshot')
   })

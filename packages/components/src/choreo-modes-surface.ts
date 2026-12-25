@@ -457,7 +457,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     const recordedTokens = measuredRuns.reduce((sum, run) => sum + (run.totalTokens ?? 0), 0)
     return html`<div class="overview">
       <section class="overview-banner" aria-label="Workspace configuration summary">
-        <div><span class="overview-eyebrow">CURRENT GRAPH · CONFIGURATION</span><h2>Workspace state</h2>
+        <div><span class="overview-eyebrow">Current graph · Configuration</span><h2>Workspace state</h2>
           <p>Mode definitions and agent assignments read from ${this.port?.graphId ?? 'the active graph'}.</p></div>
         <div class="overview-metrics">
           <span><strong>${this.modes.length}</strong> modes</span>
@@ -467,7 +467,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       </section>
       <div class="overview-grid">
         <section class="card overview-run-panel" aria-label="Recent workflow runs">
-          <div class="section-heading"><div><span class="overview-eyebrow">CHOREOGRAPH · WORKFLOW HISTORY</span><h2>Recent runs</h2></div>
+          <div class="section-heading"><div><span class="overview-eyebrow">Choreograph · Workflow history</span><h2>Recent runs</h2></div>
             <button class="text-button" @click=${() => { this.screen = 'runs' }}>Open history →</button></div>
           ${this.runOverview.kind === 'ok' && runs.length > 0 ? html`<div class="run-summary" aria-label="Loaded run metrics">
             <span><strong>${activeRuns}</strong><small>Active</small></span>
@@ -491,7 +491,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
           <p class="panel-provenance">Source: Choreograph workflow run list for this graph. Token totals appear only when recorded; this feed does not attribute them to modes or split input from output.</p>
         </section>
         <section class="card overview-mode-panel" aria-label="Mode inventory">
-          <div class="section-heading"><div><span class="overview-eyebrow">CONFIGURATION</span><h2>Mode inventory</h2></div>
+          <div class="section-heading"><div><span class="overview-eyebrow">Configuration</span><h2>Mode inventory</h2></div>
             <button class="text-button" @click=${() => { this.screen = 'modes' }}>Open workspace →</button></div>
           <div class="overview-facts"><span><strong>${this.modes.filter(mode => mode.access === 'read').length}</strong><small>Read ceilings</small></span>
             <span><strong>${this.modes.filter(mode => mode.access === 'write').length}</strong><small>Write ceilings</small></span>
@@ -501,7 +501,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
         </section>
       </div>
       ${this.agents.length ? html`<section class="directory-preview" aria-label="Agent directory preview">
-        <div class="section-heading"><div><span class="overview-eyebrow">AGENT ASSIGNMENTS</span><h2>Agents</h2></div>
+        <div class="section-heading"><div><span class="overview-eyebrow">Agent assignments</span><h2>Agents</h2></div>
           <button class="text-button" @click=${() => { this.screen = 'agents' }}>View directory →</button></div>
         <div class="agent-cards">${this.agents.slice(0, 4).map(agent => this.renderAgentCard(agent))}</div>
       </section>` : nothing}
@@ -520,7 +520,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     const runs = this.runOverview.runs
     const selected = runs.find(run => run.runId === this.selectedRunId) ?? runs[0] ?? null
     return html`<div class="runs-workspace">
-      <div class="run-source-line"><span class="overview-eyebrow">SOURCE · CHOREOGRAPH WORKFLOW RUN LIST</span>
+      <div class="run-source-line"><span class="overview-eyebrow">Source · Choreograph workflow run list</span>
         <span>${runs.length} ${runs.length === 1 ? 'run' : 'runs'} returned for ${this.port?.graphId}</span></div>
       ${runs.length === 0 ? html`<div class="card empty">No workflow runs were returned for this graph.</div>` : html`
         <div class="runs-layout">
@@ -535,7 +535,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
               </button>`)}</div>
           </section>
           ${selected ? html`<aside class="card run-inspector" aria-label="Run details">
-            <span class="overview-eyebrow">WORKFLOW RUN</span><h2>${selected.workflowName || selected.runId}</h2>
+            <span class="overview-eyebrow">Workflow run</span><h2>${selected.workflowName || selected.runId}</h2>
             <dl><div><dt>Status</dt><dd>${selected.status}</dd></div>
               <div><dt>Started</dt><dd>${this.formatRunDate(selected.startedAt)}</dd></div>
               <div><dt>Ended</dt><dd>${selected.endedAt ? this.formatRunDate(selected.endedAt) : 'Not recorded'}</dd></div>
@@ -618,7 +618,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       <div class="columns">
         <section class="card list" aria-label="Modes">
           <div class="card-heading">
-            <div><span class="workbench-eyebrow">CONFIGURATIONS</span><h2 class="card-title">Modes <span class="list-total">${this.modes.length}</span></h2></div>
+            <div><span class="workbench-eyebrow">Configurations</span><h2 class="card-title">Modes <span class="list-total">${this.modes.length}</span></h2></div>
             <button class="button primary" data-action="new-mode" @click=${() => this.openNew()}>New mode</button>
           </div>
           ${this.modes.length === 0
@@ -635,7 +635,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   private renderModeLanding(): TemplateResult {
     const namedTools = new Set(this.modes.flatMap(mode => mode.allowsTools))
     return html`<section class="card mode-landing" aria-label="Mode workspace">
-      <span class="workbench-eyebrow">MODE WORKSPACE</span>
+      <span class="workbench-eyebrow">Mode workspace</span>
       <h2>Shape the agent’s working world.</h2>
       <p>Select a mode to inspect its effective tools, the language used to describe them, graph scope, and approval gates.</p>
       <div class="landing-stats">
@@ -687,7 +687,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     return html`
       <section class="card editor" aria-label="Mode editor" data-editor=${editor.isNew ? 'new' : editor.slug}>
         <div class="card-heading">
-          <div><span class="workbench-eyebrow">${editor.isNew ? 'NEW CONFIGURATION' : 'MODE CONFIGURATION'}</span>
+          <div><span class="workbench-eyebrow">${editor.isNew ? 'New configuration' : 'Mode configuration'}</span>
             <h2 class="card-title">${editor.isNew ? 'New mode' : editor.label || editor.slug}</h2></div>
           <span class="count" data-role="exposes">Exposes ${exposed} of ${this.catalogue.length} tools</span>
         </div>
@@ -811,7 +811,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       ?? exposed[0] ?? visible[0] ?? null
     return html`<section class="tool-workbench" aria-label="Tool catalogue and description analysis">
       <div class="workbench-head">
-        <div><span class="workbench-eyebrow">AGENT TOOL SURFACE</span><h3>Catalogue & description review</h3>
+        <div><span class="workbench-eyebrow">Agent tool surface</span><h3>Catalogue & description review</h3>
           <p>Inspect the exact live description text and compare its length across tools.</p></div>
       </div>
       <div class="analysis-strip" aria-label="Tool description summary">
@@ -838,7 +838,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       </div>
       <div class="tool-workspace">
         <div class="catalogue-pane">
-          <div class="catalogue-column-head"><span>${visible.length} of ${this.catalogue.length} tools</span><span>DESCRIPTION</span><span>≈ TOKENS</span></div>
+          <div class="catalogue-column-head"><span>${visible.length} of ${this.catalogue.length} tools</span><span>Description</span><span>≈ Tokens</span></div>
           ${visible.length ? html`<div class="tool-rows" role="list" aria-label="Tools">
             ${visible.map(tool => {
               const isSelected = selected.has(tool.name)
@@ -870,7 +870,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     const effective = isToolEffective(tool, editor.access)
     const length: DescriptionLength = descriptionLength(tool.description)
     return html`
-      <span class="workbench-eyebrow">TOOL INSPECTOR</span>
+      <span class="workbench-eyebrow">Tool inspector</span>
       <h4>${tool.name}</h4>
       <div class="inspector-badges"><span class="badge" data-effect=${tool.effect}>${tool.effect}</span>
         <span class="badge">${tool.family}</span><span class="badge">${chosen ? (effective ? 'Exposed' : 'Blocked by access') : 'Not in mode'}</span></div>
@@ -1001,7 +1001,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     .overview-workbench .body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
     .overview-workbench .columns { grid-template-columns: minmax(0, 1fr); }
     .overview-banner { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 24px 28px; border: 1px solid var(--mn-garden-card-edge, #d8ded9); border-radius: var(--mn-flat-region-radius, 18px); background: var(--mn-color-surface-raised, #fff); }
-    .overview-eyebrow { color: var(--mn-color-text-accent, #376d57); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, 0.13em); }
+    .overview-eyebrow { color: var(--mn-color-text-accent, #376d57); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, 0.13em); text-transform: var(--mn-flat-label-case, uppercase); }
     .overview-banner h2 { margin: 7px 0 5px; font: 600 clamp(27px, 3vw, 38px)/1.1 var(--mn-font-display, Georgia, serif); letter-spacing: -0.04em; }
     .overview-banner p { margin: 0; color: var(--mn-color-text-secondary, #58665c); font-size: 13px; }
     .overview-metrics { display: flex; gap: 22px; flex: 0 0 auto; }
@@ -1152,7 +1152,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     .mode-name { font-weight: 600; }
     .mode-footprint { color: var(--mn-color-text-accent, #376d57); font: 600 11px/1.3 var(--mn-font-utility, system-ui, sans-serif); }
     .mode-footprint span { color: var(--mn-color-text-muted, #67625b); font-weight: 400; }
-    .workbench-eyebrow { color: var(--mn-color-text-muted, #67625b); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .1em); }
+    .workbench-eyebrow { color: var(--mn-color-text-muted, #67625b); font: 700 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .1em); text-transform: var(--mn-flat-label-case, uppercase); }
     .list-total { margin-left: 4px; color: var(--mn-color-text-muted, #67625b); font: 500 12px/1 var(--mn-font-utility, system-ui, sans-serif); }
     .rail-note { margin: 18px 3px 2px; padding-top: 14px; border-top: 1px solid var(--mn-color-border-subtle, #d8ded9); color: var(--mn-color-text-muted, #67625b); font: 11px/1.5 var(--mn-font-chrome, system-ui, sans-serif); }
     .mode-landing { display: flex; min-height: 350px; flex-direction: column; justify-content: center; align-items: flex-start; padding: 36px; background: var(--mn-flat-region-image, linear-gradient(140deg, var(--mn-color-surface-raised, #fffefa), var(--mn-color-surface-accent, #edf6ef))); }
@@ -1194,6 +1194,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     .tool-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 34%); min-height: 420px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-region-radius, 10px); overflow: hidden; }
     .catalogue-pane { min-width: 0; }
     .catalogue-column-head { display: grid; grid-template-columns: minmax(115px, .9fr) minmax(100px, 1.3fr) 75px; gap: 8px; padding: 9px 11px 9px 36px; border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9); background: var(--mn-color-surface-canvas, #f7f4ec); color: var(--mn-color-text-muted, #67625b); font: 700 9px/1.2 var(--mn-font-utility, system-ui, sans-serif); letter-spacing: var(--mn-flat-label-tracking, .06em); }
+    .catalogue-column-head span + span { text-transform: var(--mn-flat-label-case, uppercase); }
     .catalogue-column-head span:last-child { text-align: right; }
     .tool-rows { max-height: 530px; overflow-y: auto; }
     .tool-row { display: flex; align-items: stretch; min-width: 0; border-bottom: 1px solid var(--mn-color-border-subtle, #d8ded9); }

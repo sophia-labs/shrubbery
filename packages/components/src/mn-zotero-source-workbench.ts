@@ -16,6 +16,7 @@ import { styleMap } from 'lit/directives/style-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { inkFocus, inkRows, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export interface MnZoteroSourceItem {
   readonly key?: string | null
@@ -476,7 +477,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
         ${hasQuote ? html`<div class="quote">${annotation.text}</div>` : nothing}
         ${hasComment ? html`<div class="note">${annotation.comment}</div>` : nothing}
         <div class="annotation-meta">
-          <span class="kind">${annotation.kind || 'annotation'}</span>
+          <span class="kind">${displayValue(annotation.kind || 'annotation')}</span>
           ${clean(annotation.page) ? html`<span>p. ${annotation.page}</span>` : nothing}
           ${promoted
             ? html`<span class="promoted">${icon('check', { size: 13 })}Promoted</span>`

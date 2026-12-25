@@ -400,6 +400,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
     }
 
     .meta-label {
+      display: block;
       color: var(--mn-color-text-muted, #6b7280);
       font-size: 10px;
       font-weight: 800;
@@ -408,6 +409,7 @@ export class WfChoreographView extends SkinAware(LitElement) {
     }
 
     .meta-value {
+      display: block;
       margin-top: 2px;
       overflow: hidden;
       font-family: var(--mn-font-mono, ui-monospace, monospace);

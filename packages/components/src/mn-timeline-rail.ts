@@ -12,6 +12,7 @@ import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { inkFocus, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export interface MnTimelineSnapshot {
   readonly snapshot_id: string
@@ -49,14 +50,6 @@ interface RailRow {
   readonly sublabel: string
   readonly tier?: string
   readonly snapshot?: MnTimelineSnapshot
-}
-
-const TIER_BADGE: Record<string, string> = {
-  '20min': '20m',
-  '2h': '2h',
-  '12h': '12h',
-  daily: 'day',
-  weekly: 'wk',
 }
 
 function timestamp(value: string | number | Date | null | undefined): number {
@@ -530,7 +523,7 @@ export class MnTimelineRail extends SkinAware(LitElement) {
           ${row.snapshot && (row.snapshot.snapshot_count ?? 0) > 1
             ? html`<span class="count-chip" title=${t('Consolidates earlier auto-saves')}>${row.snapshot.snapshot_count}x</span>`
             : nothing}
-          ${row.tier ? html`<span class="tier-badge">${TIER_BADGE[row.tier] ?? row.tier}</span>` : nothing}
+          ${row.tier ? html`<span class="tier-badge">${displayValue(row.tier)}</span>` : nothing}
           ${row.snapshot && !row.snapshot.is_manual ? html`
             <button
               type="button"

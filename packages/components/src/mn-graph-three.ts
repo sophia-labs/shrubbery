@@ -25,6 +25,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type { MnGraphEdge, MnGraphNode } from './mn-graph.js'
 import { inkContrast, inkFocus, inkScrim, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 interface LayoutPoint {
   x: number
@@ -2180,7 +2181,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
               style=${`left:${this._tooltip.x}px;top:${this._tooltip.y}px`}
               role="status"
             >
-              <div class="tooltip-kind">${this._tooltip.kind}</div>
+              <div class="tooltip-kind">${displayValue(this._tooltip.kind)}</div>
               ${this._tooltip.label}
             </div>`
           : nothing}
@@ -2192,7 +2193,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
               @click=${(event: Event) => event.stopPropagation()}
             >
               <header>
-                <span class="badge">${(this._expanded.node.kind ?? 'node').replaceAll('-', ' ')}</span>
+                <span class="badge">${displayValue(this._expanded.node.kind ?? 'node')}</span>
                 <button
                   class="card-close"
                   type="button"

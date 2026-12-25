@@ -11,6 +11,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles, type IconName } from './icons.js'
 import { inkChosen, inkFocus } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnNodeLinkKind = 'document' | 'artifact'
 
@@ -320,7 +321,7 @@ export class MnNodeLinkPicker extends SkinAware(LitElement) {
       >
         <span class="row-icon" aria-hidden="true">${icon(this.iconName(candidate), { size: 16 })}</span>
         <span class="title">${candidate.title}</span>
-        <span class="badge">${candidate.kind}</span>
+        <span class="badge">${displayValue(candidate.kind)}</span>
       </button>
     `
   }

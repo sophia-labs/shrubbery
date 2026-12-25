@@ -2,10 +2,12 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { beingFaceMark, knownBeingFace } from './being-face-mark.js'
 import { customElement, property } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { agentMark } from '@shrubbery/nucleus/kinds'
 import { type ChoreoAgent, type ChoreoMode, type ChoreoToolDescriptor, isToolEffective } from './choreo-modes-model.js'
 import { SkinAware } from './skin-aware.js'
 import { inkRows } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 function labelForMode(modes: readonly ChoreoMode[], iri: string): string {
   return modes.find(mode => mode.iri === iri)?.label ?? iri.split(':').at(-1) ?? iri
@@ -13,6 +15,8 @@ function labelForMode(modes: readonly ChoreoMode[], iri: string): string {
 
 @customElement('choreo-agent-profile')
 export class ChoreoAgentProfile extends SkinAware(LitElement, 'emporium') {
+  protected readonly _locale = new LocaleController(this)
+
   @property({ attribute: false }) agent: ChoreoAgent | null = null
   @property({ attribute: false }) modes: readonly ChoreoMode[] = []
   @property({ attribute: false }) catalogue: readonly ChoreoToolDescriptor[] = []
@@ -115,7 +119,7 @@ export class ChoreoAgentProfile extends SkinAware(LitElement, 'emporium') {
           <div class="stat"><strong>${approvalCount}</strong><small>Approval gates</small></div>
         </div>
         <p class="mode-note">A mode limits what a session may see. The runtime grant may narrow access further.</p>
-        ${effective.length ? html`<ul class="tool-list">${effective.map(tool => html`<li><strong>${tool.name}</strong><span class="tag ${tool.effect}">${tool.effect}</span><p>${tool.description || 'No tool description in the live catalogue.'}</p></li>`)}</ul>`
+        ${effective.length ? html`<ul class="tool-list">${effective.map(tool => html`<li><strong>${tool.name}</strong><span class="tag ${tool.effect}">${displayValue(tool.effect)}</span><p>${tool.description || 'No tool description in the live catalogue.'}</p></li>`)}</ul>`
           : html`<p class="empty">No effective tools are visible through the default mode.</p>`}
       </section>
       <section aria-label="Mode permissions"><div class="section-head"><h3>Mode permissions</h3><small>${agent.mayUseModes.length} configured</small></div>

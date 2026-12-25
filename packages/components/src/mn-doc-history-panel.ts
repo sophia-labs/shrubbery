@@ -15,6 +15,7 @@ import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
 import { inkFocus, inkSegment, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnDocHistoryCursorId = 'live' | string
 export type MnDocHistoryFocusedSide = 'older' | 'newer'
@@ -106,23 +107,6 @@ function absoluteTime(value: string | number | Date): string {
     hour: 'numeric',
     minute: '2-digit',
   })
-}
-
-function tierBadge(tier: string | null | undefined): string {
-  switch (tier) {
-    case '20min':
-      return '20m'
-    case '2h':
-      return '2h'
-    case '12h':
-      return '12h'
-    case 'daily':
-      return 'day'
-    case 'weekly':
-      return 'wk'
-    default:
-      return tier || 'snap'
-  }
 }
 
 /** Beyond this many cells (about 2000 by 2000 changed lines) the exact comparison costs too much, and lines pair by position. */
@@ -775,7 +759,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
           <span class="row-sublabel">${row.sublabel}</span>
         </span>
         <span class="row-actions">
-          ${row.snapshot ? html`<span class="tier">${tierBadge(row.snapshot.tier)}</span>` : nothing}
+          ${row.snapshot ? html`<span class="tier">${displayValue(row.snapshot.tier || 'snap')}</span>` : nothing}
           ${row.snapshot && !this.readOnly ? html`
             <button
               type="button"

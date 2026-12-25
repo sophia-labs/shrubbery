@@ -7,10 +7,12 @@
 
 import { LitElement, css, html, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { classMap } from 'lit/directives/class-map.js'
 import { ifDefined } from 'lit/directives/if-defined.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles, type IconName } from './icons.js'
+import { displayValue } from './display-value.js'
 
 export type MnResearchSourceKind =
   | 'paper'
@@ -60,6 +62,8 @@ function cleanScore(score: number | null | undefined): string {
 
 @customElement('mn-research-source-chip')
 export class MnResearchSourceChip extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     ${unsafeCSS(iconStyles)}
 
@@ -200,7 +204,7 @@ export class MnResearchSourceChip extends SkinAware(LitElement) {
     return html`
       <span class="kind-icon" aria-hidden="true">${icon(iconForKind(this.kind), { size: 13 })}</span>
       <span class="dot" aria-hidden="true"></span>
-      <span class="label">${this.label || this.kind}</span>
+      <span class="label">${this.label || displayValue(this.kind)}</span>
       <span class="score" ?hidden=${!score}>${score}</span>
     `
   }
@@ -210,7 +214,7 @@ export class MnResearchSourceChip extends SkinAware(LitElement) {
       chip: true,
       [`status-${this.status}`]: true,
     }
-    const title = `${this.label || this.kind} - ${this.status}`
+    const title = `${this.label || displayValue(this.kind)} - ${this.status}`
 
     return this.interactive
       ? html`

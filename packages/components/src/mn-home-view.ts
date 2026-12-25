@@ -13,6 +13,7 @@ import { icon, iconStyles } from './icons.js'
 import { sophiaMark } from './sophia-mark.js'
 import { inkFocus } from './ink-rules.js'
 import './mn-daily-note-row.js'
+import { sentenceForm } from './display-value.js'
 
 export interface MnHomeDocument {
   readonly graphId: string
@@ -436,7 +437,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       <div class="home-inner">
         <header class="heading">
           <span class="bookplate" aria-hidden="true"><span class="mark">${sophiaMark(40)}</span></span>
-          ${this.graphTitle || this.graphId ? html`<p class="workspace">${this.graphTitle || this.graphId}</p>` : nothing}
+          ${this.graphTitle || this.graphId ? html`<p class="workspace">${this.graphTitle || sentenceForm(this.graphId)}</p>` : nothing}
           <h1>Garden</h1>
           <p class="welcome-copy">${t('A little room for what’s growing.')}</p>
         </header>

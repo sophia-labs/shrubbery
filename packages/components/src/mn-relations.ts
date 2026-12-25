@@ -28,8 +28,10 @@
 
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
+import { displayValue } from './display-value.js'
 
 /** One directed relation edge: from → (predicate) → to. */
 export interface MnRelation {
@@ -50,6 +52,8 @@ export interface MnRelation {
 
 @customElement('mn-relations')
 export class MnRelations extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     :host {
       display: block;
@@ -166,7 +170,7 @@ export class MnRelations extends SkinAware(LitElement) {
         <span class="arrow" aria-hidden="true">→</span>
       </span>
       <span class="socket to" part="socket-to">${rel.to}</span>
-      <span class="kind" part="kind">${kind}</span>
+      <span class="kind" part="kind">${displayValue(kind)}</span>
     `
     const cls = classMap({ edge: true, [kind]: true })
     const title = rel.note

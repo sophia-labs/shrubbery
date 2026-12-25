@@ -14,6 +14,7 @@ choreo-modes-surface | .studio-sidebar-footer | text-transform: uppercase
 choreo-modes-surface | .studio-sidebar-footer | letter-spacing: 0.1em
 choreo-modes-surface | .overview-banner | border-radius: 18px
 choreo-modes-surface | .overview-eyebrow | letter-spacing: 0.13em
+choreo-modes-surface | .overview-eyebrow | text-transform: uppercase
 choreo-modes-surface | .overview-metrics span | text-transform: uppercase
 choreo-modes-surface | .overview-metrics span | letter-spacing: 0.06em
 choreo-modes-surface | .source-tag | border-radius: 6px
@@ -30,11 +31,13 @@ choreo-modes-surface | .button | box-shadow: var(--mn-garden-control-shadow, non
 choreo-modes-surface | .button:active:not(:disabled) | box-shadow: var(--mn-garden-control-shadow-active, none)
 choreo-modes-surface | .mode-item | border-radius: 14px
 choreo-modes-surface | .workbench-eyebrow | letter-spacing: .1em
+choreo-modes-surface | .workbench-eyebrow | text-transform: uppercase
 choreo-modes-surface | .mode-landing | background: linear-gradient(140deg, var(--mn-color-surface-raised, #fffefa), var(--mn-color-surface-accent, #edf6ef))
 choreo-modes-surface | .badge | border-radius: var(--mn-radius-full, 999px)
 choreo-modes-surface | .analysis-strip | border-radius: 10px
 choreo-modes-surface | .tool-workspace | border-radius: 10px
 choreo-modes-surface | .catalogue-column-head | letter-spacing: .06em
+choreo-modes-surface | .catalogue-column-head span + span | text-transform: uppercase
 choreo-modes-surface | .inspector-section h5 | letter-spacing: .05em
 choreo-modes-surface | .inspector-section h5 | text-transform: uppercase
 choreo-modes-surface | .inspector-measures span | border-radius: 6px

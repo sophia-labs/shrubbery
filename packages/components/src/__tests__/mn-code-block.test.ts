@@ -42,7 +42,7 @@ describe('mn-code-block — real custom element', () => {
   it('shows the label, the language tag and the code exactly', async () => {
     const el = await mount((c) => { c.label = 'Start it'; c.language = 'sh'; c.code = 'echo hi' })
     expect(sr(el).querySelector('.label')?.textContent).toBe('Start it')
-    expect(sr(el).querySelector('.language')?.textContent).toBe('sh')
+    expect(sr(el).querySelector('.language')?.textContent).toBe('Shell')
     expect(sr(el).querySelector('code')?.textContent).toBe('echo hi')
     expect(sr(el).querySelector('pre')?.getAttribute('tabindex')).toBe('0')
   })

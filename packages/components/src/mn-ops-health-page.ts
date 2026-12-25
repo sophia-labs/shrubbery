@@ -7,9 +7,11 @@
  */
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { inkFocus, inkRegion, inkRows, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnOpsHealthStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -106,6 +108,8 @@ interface NodeRow {
 
 @customElement('mn-ops-health-page')
 export class MnOpsHealthPage extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     ${unsafeCSS(iconStyles)}
 
@@ -493,7 +497,7 @@ export class MnOpsHealthPage extends SkinAware(LitElement) {
         data-testid="ops-health-status"
         role="status"
         aria-live="polite"
-      >${label}</span>
+      >${displayValue(label)}</span>
     `
   }
 

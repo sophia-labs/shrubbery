@@ -169,7 +169,7 @@ describe('mn-wire-radial-overlay', () => {
     }
     await el.updateComplete
 
-    expect(sr(el).querySelector('.expanded-mode')?.textContent).toBe('contents')
+    expect(sr(el).querySelector('.expanded-mode')?.textContent).toBe('Contents')
     expect(Array.from(sr(el).querySelectorAll('.expanded-block')).map(node => node.textContent)).toEqual([
       'Intro',
       'Target text',

@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { inkFocus } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 /**
  * The card's RENDERED height, which is not `NODE_H`.
@@ -669,7 +670,7 @@ export class MnWireRadialOverlay extends SkinAware(LitElement, 'emporium') {
     }
     return html`
       <div class="expanded">
-        <div class="expanded-mode">${data.mode === 'toc' ? 'contents' : 'text'}</div>
+        <div class="expanded-mode">${displayValue(data.mode === 'toc' ? 'contents' : 'text')}</div>
         ${data.blocks.map(block => html`
           <div class=${block.isTarget ? 'expanded-block is-target' : 'expanded-block'}>${block.text}</div>
         `)}
@@ -679,7 +680,7 @@ export class MnWireRadialOverlay extends SkinAware(LitElement, 'emporium') {
 
   private renderFooter(node: OverlayNode): TemplateResult {
     if (node.isSuggestion) {
-      return html`<span class="suggestion-badge">${t('suggested')}</span>`
+      return html`<span class="suggestion-badge">${displayValue('suggested')}</span>`
     }
     if (node.bidirectional || node.isOutgoing) {
       return html`<span class="dir">${t('here')}</span><span class="predicate">${node.predicateLabel}</span><span class="dir">${t('there')}</span>`
