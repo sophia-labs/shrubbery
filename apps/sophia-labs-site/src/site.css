@@ -212,6 +212,7 @@ p.edition, .invitation .small, .slip .cite { margin-block: 0; }
 .head + .matter > p:first-child { margin-top: 3px; }
 .matter > h3 { margin-top: 40px; }
 .matter > h3 + * { margin-top: 10px; }
+.matter > :is(h3, table):first-child { margin-top: 0; }
 .matter > .turn { margin-top: 8px; }
 .aside { grid-column: 1; }
 
