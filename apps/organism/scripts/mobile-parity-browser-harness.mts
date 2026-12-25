@@ -1138,8 +1138,8 @@ try {
   // where the shared app switcher is visible, before entering Choreograph.
   await mobileShell.locator('mn-mobile-tabs button').first().click()
   await page.waitForFunction(() => document.querySelector('.organism-mobile-shell')?.getAttribute('data-root') === 'home')
-  await page.locator('.organism-mobile-apps').waitFor({ state: 'visible' })
-  await page.locator('.organism-mobile-apps').selectOption('choreograph')
+  await page.locator('.organism-mobile-chrome .app-picker').click()
+  await page.locator('.organism-mobile-chrome .app-switcher-btn[data-app-id="choreograph"]').click()
   await page.waitForFunction(() => (window as unknown as {
     __organism?: { state: { activeApp?: string } }
   }).__organism?.state.activeApp === 'choreograph')

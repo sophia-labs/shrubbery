@@ -944,6 +944,7 @@ export class ShChatPanel extends LitElement {
     // A finished conversation reads from the top: nothing scrolls it to the end,
     // and there is no new message to announce.
     if (this.transcriptOnly) return
+    this.nameTheEnterKey()
     if (changed.has('messages')) {
       // A streaming assistant edits the final message in place semantically: the
       // array identity changes, but its length does not. Treat every post-mount
@@ -1214,6 +1215,14 @@ export class ShChatPanel extends LitElement {
 
   private composerElement(): HojaEditor | null {
     return this.querySelector<HojaEditor>('hoja-editor[posture="composer"]')
+  }
+
+  /** A touch keyboard writes "send" on the key that sends. The field exists once the editor has drawn itself. */
+  private nameTheEnterKey(): void {
+    const composer = this.composerElement()
+    void composer?.updateComplete.then(() => {
+      composer.querySelector('.ProseMirror')?.setAttribute('enterkeyhint', 'send')
+    })
   }
 
   private handleComposerChange(detail: HojaComposerDetail): void {
@@ -2968,8 +2977,8 @@ export class ShChatPanel extends LitElement {
       <section class="prompt-card" data-prompt-id=${prompt.id}>
         <div class="prompt-card-head">
           ${prompt.header ? html`<span class="prompt-card-kicker">${prompt.header}</span>` : nothing}
-          ${prompt.options.length > 1
-            ? html`<span class="prompt-card-count">${prompt.multi ? 'multiple' : 'choose one'}</span>`
+          ${prompt.options.length > 0
+            ? html`<span class="prompt-card-count">${prompt.multi && prompt.options.length > 1 ? 'multiple' : 'choose one'}</span>`
             : nothing}
         </div>
         <div class="prompt-card-question">${prompt.question}</div>
@@ -3094,10 +3103,12 @@ export class ShChatPanel extends LitElement {
     if (this.sendState === 'uncertain') return 'Check status before sending again'
     if (this.effectiveConversationState() !== 'ready') return 'Available when the conversation is ready'
     if (this.sendDisabled) return 'Sending is unavailable'
-    const escape = this.canStop() ? ' · Esc stops' : ''
+    // A touch keyboard has no Esc, and may not report Shift with Enter: promise only what it can do.
+    const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+    const escape = this.canStop() && !touch ? ' · Esc stops' : ''
     if (this.streaming && this.steerWhileStreaming) return `Enter steers ${this.assistantLabel} while it is responding${escape}`
     if (this.streaming) return `${this.assistantLabel} is responding${escape}`
-    return 'Enter sends · Shift+Enter adds a line'
+    return touch ? t('chat.enterSends') : 'Enter sends · Shift+Enter adds a line'
   }
 
   private continuityAction(action: ChatContinuityAction): void {
@@ -7633,6 +7644,11 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-primary);
     }
 
+    /* A reply still arriving brightens its rule, by night as by day. */
+    sh-chat-panel[data-skin='emporium'] .message.assistant .message-bubble.streaming {
+      border-left-color: var(--mn-color-text-primary);
+    }
+
     /* The reader's column is narrower than Sophia's, so that a long thread still shows two voices. */
     sh-chat-panel[data-skin='emporium'] .message.user :is(.message-byline, .message-meta) {
       width: min(78%, 32rem);
@@ -7859,7 +7875,30 @@ export class ShChatPanel extends LitElement {
       box-shadow: inset 2px 0 0 currentColor;
     }
 
-    /* A conversation on its way: three still lines, drawn as rules are (1.64:1 by day, 2.20:1 by night). */
+    /* What became of the last message: a line above the field, not a box. While it is being sent
+       the line says so, and the hint keeps its place without repeating it. */
+    sh-chat-panel[data-skin='emporium'] .send-continuity {
+      padding-inline: 2px;
+      border: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .send-continuity.saving ~ .composer-heading .composer-hint {
+      visibility: hidden;
+    }
+
+    /* A closed field says what to do next: its words are not faded. */
+    sh-chat-panel[data-skin='emporium'] hoja-editor[disabled] .hoja-editor__frame {
+      opacity: 1;
+    }
+
+    /* A conversation on its way: three still lines, drawn as rules are (1.64:1 by day, 2.20:1 by
+       night), where its first message will stand. */
+    sh-chat-panel[data-skin='emporium'] .conversation-loading {
+      margin: 0;
+      padding: 24px 16px;
+    }
+
     sh-chat-panel[data-skin='emporium'] .conversation-loading span {
       height: 2px;
       border-radius: 0;
@@ -7881,7 +7920,16 @@ export class ShChatPanel extends LitElement {
       background: transparent;
     }
 
-    /* Asked for more contrast, every edge here is 3:1 or better and quiet ink steps up. */
+    /* Forced colours drop washes and shadows, the marks of a chosen answer: it gets a thick edge.
+       Not an outline, which is how focus is drawn. */
+    @media (forced-colors: active) {
+      sh-chat-panel .prompt-option.selected[aria-pressed='true'] {
+        border-left: 4px solid Highlight;
+      }
+    }
+
+    /* Asked for more contrast, the pane's edges, the speakers' rules and the banners' rules are 3:1
+       or better, and quiet ink steps up. */
     @media (prefers-contrast: more) {
       sh-chat-panel[data-skin='emporium'] {
         --mn-chat-edge-more: color-mix(in srgb, var(--mn-color-text-primary) 60%, transparent);
@@ -7892,6 +7940,18 @@ export class ShChatPanel extends LitElement {
         --mn-color-border-strong: var(--mn-chat-edge-more);
         --mn-color-rule: var(--mn-chat-edge-more);
         --mn-flat-quiet: var(--mn-color-text-secondary);
+      }
+
+      sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
+        border-right-color: var(--mn-chat-edge-more);
+      }
+
+      sh-chat-panel[data-skin='emporium'] :is(.message.assistant, .message.assistant.window) .message-bubble:not(.streaming) {
+        border-left-color: var(--mn-chat-edge-more);
+      }
+
+      sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
+        border-bottom-color: currentColor;
       }
     }
   `

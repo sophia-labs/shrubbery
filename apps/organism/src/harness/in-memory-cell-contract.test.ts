@@ -59,6 +59,19 @@ describe('InMemoryCellContract', () => {
     contract.destroy()
   })
 
+  // The fixture recognises the query by calling the function the sidebar calls, so it cannot see the query change.
+  // This text can: when it fails, make `taggedBlockRows` in in-memory-cell-contract.ts answer the new query, then update it.
+  it('knows the tagged-block query as it is written today; taggedBlockRows must change with it', () => {
+    expect(taggedBlocksSparql('g')).toMatchInlineSnapshot(`
+      "PREFIX doc: <http://mnemosyne.dev/doc#>
+      SELECT ?block ?tags WHERE {
+        GRAPH ?g { ?block doc:data-tags ?tags . }
+        BIND(IRI(STRBEFORE(STR(?block), "#")) AS ?docUri)
+        GRAPH <urn:mnemosyne:local:graph:g:projection:workspace> { ?docUri a doc:TipTapDocument . }
+      }"
+    `)
+  })
+
   it('answers the tagged-block query as gardend does, so the sidebar counts the seeded tags', async () => {
     const contract = new InMemoryCellContract(BROWSER_HARNESS_SEED)
     const result = await contract.rest.query(GRAPH_ID, taggedBlocksSparql(GRAPH_ID))

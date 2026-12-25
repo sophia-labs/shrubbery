@@ -210,6 +210,32 @@ describe('<sh-chat-panel> light DOM', () => {
     expect(hint.length).toBeGreaterThan(0)
     for (const [, , body] of hint) expect(body).not.toMatch(/display:\s*none/)
   })
+
+  it('promises a touch keyboard only the key it has, and names that key', async () => {
+    const touch = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true })
+    try {
+      const el = mount()
+      el.onHeaderAction = () => {}
+      await settle(el)
+      expect(el.querySelector('.composer-hint')?.textContent).toBe('Enter sends')
+      expect(composerInput(el).getAttribute('enterkeyhint')).toBe('send')
+      el.streaming = true
+      await settle(el)
+      expect(el.querySelector('.stop-button')).not.toBeNull()
+      expect(el.querySelector('.composer-hint')?.textContent).toBe('Sophia is responding')
+    } finally {
+      if (touch) Object.defineProperty(navigator, 'maxTouchPoints', touch)
+      else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints
+    }
+  })
+
+  it('says of a single answer too that it can be chosen', async () => {
+    const el = mount()
+    el.promptCards = [{ id: 'one', question: 'Shall I go on?', options: [{ label: 'Go on' }] }]
+    await settle(el)
+    expect(el.querySelector('.prompt-card-count')?.textContent).toBe('choose one')
+  })
 })
 
 describe('<sh-chat-panel> tool-call badges', () => {

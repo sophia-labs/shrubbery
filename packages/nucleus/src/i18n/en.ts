@@ -2096,6 +2096,7 @@ export const en = {
   'chat.confirmVoice': 'Confirm {name}',
   'chat.contextTokens': '{count} tokens of context',
   'chat.conversationWith': 'A conversation with {name}',
+  'chat.enterSends': 'Enter sends',
   'chat.messageTo': 'Message {name}',
   'chat.noVoices': 'No voices match “{query}”.',
   'chat.runningTool': 'Running {name}...',

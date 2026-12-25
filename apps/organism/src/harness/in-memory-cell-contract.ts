@@ -383,8 +383,8 @@ export class InMemoryCellContract implements ShrubberyContract {
 
   /**
    * What gardend answers for `taggedBlocksSparql`: one row for each tagged block, its tags as one JSON-array
-   * literal. The query promises no order; a real cell answered by block IRI, so this does too. A seed gives its tags
-   * to the document; its first block carries them here.
+   * literal. gardend promises no order and the readers sort; these are by block IRI only so that a run repeats.
+   * A seed gives its tags to the document; its first block carries them here.
    */
   private taggedBlockRows(): { result_type: 'solutions'; variables: string[]; rows: Array<Record<string, string>> } {
     const rows = [...this.documents.values()].flatMap((document) => {
