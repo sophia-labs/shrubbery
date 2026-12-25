@@ -20,6 +20,8 @@
     "./dropdown-button": "./src/mn-dropdown-button.ts",
     "./input-dialog": "./src/mn-input-dialog.ts",
     "./comments-panel": "./src/mn-comments-panel.ts",
+    "./inspector": "./src/mn-inspector.ts",
+
     "./doc-history-panel": "./src/mn-doc-history-panel.ts",
     "./document-outline": "./src/mn-document-outline.ts",
     "./code-block": "./src/mn-code-block.ts",

@@ -1134,6 +1134,8 @@ export const en = {
   'Nothing of yours was waiting.': 'Nothing of yours was waiting.',
   'Nothing selected': 'Nothing selected',
   'Nothing to choose from.': 'Nothing to choose from.',
+  'Nothing to inspect.': 'Nothing to inspect.',
+
   'Nothing to configure here': 'Nothing to configure here',
   'Nothing to link to yet.': 'Nothing to link to yet.',
   'Nothing to play': 'Nothing to play',

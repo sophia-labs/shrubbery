@@ -185,6 +185,10 @@ describe('resourceForChannel', () => {
       .toEqual({ kind: 'wire', graphId: 'g', wireId: 'w1' })
     expect(resourceForChannel('selection', { kind: 'comment', graphId: 'g', documentId: 'd', commentId: 'c1', blockId: 'b' }))
       .toEqual({ kind: 'comment', graphId: 'g', documentId: 'd', commentId: 'c1' })
+    expect(resourceForChannel('selection', { kind: 'block', graphId: 'g', documentId: 'd', blockId: 'b', label: 'A paragraph' }))
+      .toEqual({ kind: 'block', graphId: 'g', documentId: 'd', blockId: 'b' })
+    expect(resourceForChannel('selection', { kind: 'folder', graphId: 'g', folderId: 'f', label: 'Field notes', parentId: null }))
+      .toEqual({ kind: 'folder', graphId: 'g', folderId: 'f' })
   })
 
   it('gives null for nothing, for the wrong kind and for a thing no locator names', () => {
@@ -192,6 +196,9 @@ describe('resourceForChannel', () => {
     expect(resourceForChannel('active-document', { kind: 'graph', graphId: 'g' })).toBeNull()
     expect(resourceForChannel('active-block', { kind: 'block', graphId: 'g', documentId: 'd', blockId: 'b' })).toBeNull()
     expect(resourceForChannel('selection', { kind: 'comment', commentId: 'c' })).toBeNull()
+    expect(resourceForChannel('selection', { kind: 'block', graphId: 'g', blockId: 'b' })).toBeNull()
+    expect(resourceForChannel('selection', { kind: 'run', graphId: 'g' })).toBeNull()
+
     expect(resourceForChannel('selection', { kind: 'document', graphId: 'g', documentId: '' })).toBeNull()
   })
 })

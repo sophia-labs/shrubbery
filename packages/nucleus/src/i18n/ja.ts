@@ -1136,6 +1136,8 @@ export const ja = {
   'Nothing of yours was waiting.': '保留中の作業はありませんでした。',
   'Nothing selected': '選択されていません',
   'Nothing to choose from.': '選択できる項目がありません。',
+  'Nothing to inspect.': '確認する対象がありません。',
+
   'Nothing to configure here': '設定する項目がありません',
   'Nothing to link to yet.': 'リンク先の候補はまだありません。',
   'Nothing to play': '再生できる項目がありません',

@@ -1,27 +1,23 @@
 /**
- * inspector-projection.ts — shell-side pure projection for the right rail.
+ * inspector-projection.ts: what the Inspector says of a selected thing, from what has been read of its document.
  *
- * Garden's inspector derives its model from the selected-object bus plus the
- * already-loaded active document data. This keeps the same no-extra-fetch rule:
- * if the selected object is not in the active document, relations are marked
- * inactive instead of faking a read.
+ * Pure. The connections shown are those of the document that is read (`activeDocumentId`); a thing of another
+ * document is named, and its connections are marked inactive instead of faking a read.
  */
 
 import { writerByline } from '@shrubbery/nucleus'
 import type { SelectedObject } from '@shrubbery/nucleus'
+import { type WireBoardFields, wireBoardProvenance, wireEndOf } from '../../editor-services/document-links.js'
+import type { WireBundle, WireSummary } from '../../editor-services/wire-bundle-service.js'
 import type {
-  WbBacklink,
-  WbBacklinkKind,
-  WireBundle,
-  WireSummary,
   WorkspaceComment,
   WorkspaceInspectorAction,
   WorkspaceInspectorModel,
   WorkspaceInspectorRelationGroup,
   WorkspaceInspectorRelationItem,
   WorkspaceInspectorRelations,
-} from '@shrubbery/runtime'
-import { type WireBoardFields, wireBoardProvenance, wireEndOf } from './whiteboard-navigation.js'
+} from '../../render-workspace.js'
+import type { WbBacklink, WbBacklinkKind } from '../../whiteboard/semantic-types.js'
 
 export interface InspectorProjectionInput {
   readonly selection: SelectedObject | null

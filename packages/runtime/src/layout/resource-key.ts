@@ -42,6 +42,9 @@ export function locatorKey(locator: ResourceLocator): string {
     case 'tag': return resourceKeyTuple('tag', locator.graphId, locator.tagName)
     case 'wire': return resourceKeyTuple('wire', locator.graphId, locator.wireId)
     case 'comment': return resourceKeyTuple('comment', locator.graphId, locator.documentId, locator.commentId)
+    case 'block': return resourceKeyTuple('block', locator.graphId, locator.documentId, locator.blockId)
+    case 'folder': return resourceKeyTuple('folder', locator.graphId, locator.folderId)
+
     case 'channel': return resourceKeyTuple('channel', locator.channel)
   }
 }

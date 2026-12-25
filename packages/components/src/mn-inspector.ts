@@ -479,6 +479,8 @@ export class MnInspector extends SkinAware(LitElement) {
   @property({ attribute: false }) model: MnInspectorModel | null = null
   @property({ attribute: false }) actions: readonly MnInspectorAction[] = []
   @property({ type: Boolean, attribute: 'show-close' }) showClose = true
+  /** Why there is nothing to show of what was asked for, in a sentence. Shown in place of the model. */
+  @property() problem = ''
 
   private emit<T>(type: string, detail: T): void {
     this.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true }))
@@ -664,9 +666,11 @@ export class MnInspector extends SkinAware(LitElement) {
 
   override render(): TemplateResult {
     const model = this.model
-    const body =
-      model === null
+    const body = this.problem
+      ? [html`<div class="empty" role="status" data-empty-state="problem">${this.problem}</div>`]
+      : model === null
         ? [this.renderNoSelection()]
+
         : [
             this.renderIdentity(model.identity),
             this.renderRelations(model.relations),

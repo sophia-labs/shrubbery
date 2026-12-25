@@ -264,8 +264,6 @@ import {
   withSalienceScore,
   rollbackSalienceScore,
   type WorkspaceComment,
-  type WorkspaceInspectorActionDetail,
-  type WorkspaceInspectorRelationOpenDetail,
   type WorkspaceHomeDocument,
   type WorkspacePanelRepositionDetail,
   type WorkspaceFragmentsOptions,
@@ -291,7 +289,6 @@ import {
   type ObjectUsage,
   objectModelOfRead,
   type WorkflowStackClassView,
-  type WireSummary,
   type WbBacklink,
   type WbDemoteRequest,
   type WbPickLinkRequest,
@@ -582,7 +579,6 @@ import { readBeingRef } from './cell/being-reader.js'
 import { makeTypedObjectReader, type ClassLookup, type TypedObjectReader } from './cell/typed-object-reader.js'
 import { makeBacklinksReader, type BacklinksReader } from './cell/backlinks-reader.js'
 import {
-  openingOfBacklink,
   predicateSeedFromLabel,
   readAppliedWires,
   routeWhiteboardLink,
@@ -624,13 +620,8 @@ import {
 import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from './cell/reader/reader-model.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
 import { readerAskText } from './cell/reader/ask-text.js'
-import {
-  activeDocumentSelection,
-  backlinkRowId,
-  projectInspectorActions,
-  projectInspectorModel,
-  type InspectorProjectionInput,
-} from './cell/inspector-projection.js'
+import type { InspectorResourceOptions } from '@shrubbery/runtime/layout/faces/inspector-face'
+import { activeDocumentSelection } from '@shrubbery/runtime/layout/faces/inspector-projection'
 import {
   detectOrganismAppRoute,
   lifetimeBannerTemplate,
@@ -1396,10 +1387,17 @@ function setTagLens(lens: CurrentTagLens | null): void {
   publishActiveDocument()
 }
 
-/** What is explicitly selected. Null leaves the active document as the inspector's subject. */
+/**
+ * What is explicitly selected. Null leaves the active document as the inspector's subject. The channel is the only
+ * place it is kept: a leaf says there what is chosen in it, and the page reads it back from there.
+ */
 function setInspectorSelection(selection: SelectedObject | null): void {
-  currentInspectorSelection = selection
   shellServices.context.set('selection', selection)
+}
+
+/** What is selected now, whoever said so: this page or a leaf. */
+function selectedNow(): SelectedObject | null {
+  return shellServices.context.get('selection')
 }
 
 if (import.meta.env.DEV) {
@@ -1610,16 +1608,14 @@ async function recoverMobileFileOperation(detail: {
 let currentDailyNotes: DailyNoteDocument[] = []
 let currentDailyNotePopover: DailyNotePopoverState | null = null
 let latestDailyNotesRequest = 0
-let currentInspectorSelection: SelectedObject | null = null
 
 // ── Semantic edge overlay, slice 1 — selection bus + per-face select emitters ──
 // The Tier-A coupling graph→editor (reveals) is lifted out of the imperative
 // handlers below and installed by the edge-interpreter from `config.edges`. The
 // Comments leaf publishes and navigates for itself. The bus is
-// the single reactive selection hub; `inspector.reflect` is ONE ADDITIONAL
-// writer of `currentInspectorSelection` (the ~16 other writers stay). Seeded
-// with the current inspector selection so the `currentInspectorSelection ??
-// activeDocumentSelection(…)` null-fallback parity holds until the first publish.
+// the single reactive selection hub; `inspector.reflect` is one more writer of
+// the `selection` channel, beside the page's own (all through
+// `setInspectorSelection`) and the leaves'. Nothing is selected when it starts.
 //
 // A per-face emitter is a REAL Set-of-subscribers + emit (not a mock): the
 // Tier-A handlers push their raw select detail into it, and the interpreter
@@ -1654,7 +1650,7 @@ const graphSelectEmitter = createFaceSelectEmitter<GraphPanelNodeSelectDetail>()
 // face:sidebar's `onOpen` replay it and `toResource` normalizes it to a NavResource.
 const graphOpenEmitter = createFaceSelectEmitter<GraphPanelNodeOpenDetail>()
 const sidebarOpenEmitter = createFaceSelectEmitter<{ documentId: string }>()
-const selectionBus: SelectionBus = createSelectionBus(currentInspectorSelection)
+const selectionBus: SelectionBus = createSelectionBus(null)
 // The interpreter's disposer from the last install. Run before re-installing on
 // config reload (idempotence) so bus/emitter subscriptions never leak.
 let disposeEdgeInterpreter: (() => void) | null = null
@@ -2729,23 +2725,6 @@ async function refreshBacklinks(graphId: string, documentId: string): Promise<vo
   }
 }
 
-/** Open the source of a "Linked from" row: a board opens as a board, a document at the block. */
-function openBacklinkRow(row: WbBacklink): void {
-  const opening = openingOfBacklink(row, documentKindOf)
-  leaveObjectPage()
-  if (opening.surface === 'board') {
-    void shellServices.navigation.open({
-      target: { kind: 'document', graphId: currentGraphId, documentId: opening.documentId },
-      view: { faceId: NAVIGATION_FACE.whiteboard },
-    })
-    return
-  }
-  void shellServices.navigation.open({
-    target: { kind: 'document', graphId: currentGraphId, documentId: opening.documentId },
-    ...(opening.blockId ? { at: { blockId: opening.blockId } } : {}),
-  })
-}
-
 // ── The cast (world-UX slice A, 2026-10-21): who a being is, and the door to its page in its workflow ──────────────────────────
 const beingLookups = new Map<string, Promise<BeingRef | null>>()
 
@@ -3480,29 +3459,6 @@ function currentCommentPaint(): ReadonlyMap<string, { readonly kind: 'comment' |
   return paint.size ? paint : null
 }
 
-function currentInspectorInput(): InspectorProjectionInput {
-  const surfaceId = shellServices.context.get('active-document')?.documentId ?? null
-  const selection = shellServices.context.get('selection') ?? activeDocumentSelection(currentGraphId, surfaceId)
-  const surfaceTitle = surfaceId ? graphEntry(surfaceId)?.title : undefined
-  const linkedFrom = currentBacklinks && surfaceId && currentBacklinks.graphId === currentGraphId && currentBacklinks.documentId === surfaceId
-    ? currentBacklinks.rows
-    : undefined
-  return {
-    selection,
-    graphId: currentGraphId,
-    graphTitle: currentGraphId,
-    activeDocumentId: surfaceId,
-    // A board has no id worth reading: it is named by its title.
-    activeDocumentTitle: activeTextDocumentId() ?? surfaceTitle ?? surfaceId,
-    activeDocumentKind: (surfaceId ? documentKindOf(surfaceId) : null) ?? null,
-    titleOf: id => graphEntry(id)?.title,
-    wireBundle: currentWireBundle,
-    comments: currentDocumentComments(),
-    commentsClosed: openComments !== null && documentIsClosedToPerson(openComments.comments.graphId, openComments.comments.documentId),
-    ...(linkedFrom ? { backlinks: linkedFrom } : {}),
-  }
-}
-
 function currentDocumentGraphProjection(): {
   readonly nodes: readonly GraphPanelNode[]
   readonly edges: readonly GraphPanelEdge[]
@@ -3823,7 +3779,7 @@ function takeComments(contract: CellContractOfStore, graphId: string, documentId
     if (comments.list === list && comments.pointed === pointed) return
     if (comments.pointed !== pointed) liveEditorOfDocument(graphId, documentId)?.setActiveComment(comments.pointed, { scroll: false })
     // Whoever deleted it: what is gone is not selected.
-    const selected = currentInspectorSelection
+    const selected = selectedNow()
     const isIt = ({ id }: WorkspaceComment): boolean => selected?.kind === 'comment' && id === selected.commentId
     if (list.some(isIt) && !comments.list.some(isIt)) setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
     ;({ list, pointed } = comments)
@@ -3985,56 +3941,6 @@ function handleReaderAnnotationChange(detail: ReaderAnnotationChangeDetail | und
   if (detail.action === 'recolor' && detail.color) comments.update(detail.id, { color: detail.color })
   else if (detail.action === 'edit' && typeof detail.text === 'string') comments.update(detail.id, { text: detail.text })
   else if (detail.action === 'delete') comments.remove(detail.id)
-}
-
-function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetail): void {
-  if (detail.groupKey === 'comments') {
-    if (openComments?.comments.list.some(({ id }) => id === detail.id)) chooseComment(detail.id)
-    return
-  }
-  if (detail.groupKey === 'linked-from') {
-    const row = currentBacklinks?.rows.find(candidate => backlinkRowId(candidate) === detail.id)
-    if (row) openBacklinkRow(row)
-    return
-  }
-  if (detail.groupKey === 'drawn-on') {
-    const boardId = detail.id.startsWith('board:') ? detail.id.slice('board:'.length) : ''
-    if (boardId) void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId: boardId } })
-    return
-  }
-  if (detail.groupKey === 'wires' || detail.groupKey === 'backlinks') {
-    const wire = [...(currentWireBundle?.outgoingWires ?? []), ...(currentWireBundle?.incomingWires ?? [])].find(item => item.id === detail.id) as
-      | (WireSummary & { readonly otherIri?: string | null })
-      | undefined
-    // A wire that reaches an object opens the object's page.
-    if (wire?.otherIri && !wire.otherDocumentId) {
-      void shellServices.navigation.open({
-        target: { kind: 'graph', graphId: wire.otherGraphId || currentGraphId, subjectIri: wire.otherIri },
-        back: currentPlaceBack(),
-      })
-      return
-    }
-    setInspectorSelection({
-      kind: 'wire',
-      graphId: currentGraphId,
-      wireId: detail.id,
-    })
-    rerenderCurrentSource()
-  }
-}
-
-function handleInspectorAction(detail: WorkspaceInspectorActionDetail): void {
-  const selection = currentInspectorSelection
-  if (!selection || selection.kind !== 'comment') return
-  const comments = openComments?.comments
-  const comment = comments?.list.find(({ id }) => id === selection.commentId)
-  if (!comments || !comment || documentIsClosedToPerson(comments.graphId, comments.documentId)) return
-  if (detail.id === 'comment.resolve') {
-    comments.resolve(comment.id, !comment.resolved)
-  } else if (detail.id === 'comment.delete') {
-    const { marked } = comments.remove(comment.id)
-    commentDeleted(comments.graphId, comments.documentId, comment.id, marked)
-  }
 }
 
 function normalizeTagName(value: string): string | null {
@@ -4389,10 +4295,8 @@ async function handleArtifactEditorGenerate(detail: ArtifactEditorGenerateDetail
   artifactImageGenerationAbort?.abort()
   const abort = new AbortController()
   artifactImageGenerationAbort = abort
-  const generatedParentId = currentInspectorSelection?.kind === 'artifact'
-    && typeof currentInspectorSelection.parentId === 'string'
-    ? currentInspectorSelection.parentId
-    : null
+  const selected = selectedNow()
+  const generatedParentId = selected?.kind === 'artifact' && typeof selected.parentId === 'string' ? selected.parentId : null
   currentArtifactSurface = {
     ...surface,
     editorPrompt: detail.prompt,
@@ -4851,6 +4755,41 @@ function docCommentsLeafServices(contract: CellContractOfStore): DocCommentsReso
     }
   }
   return docCommentsLeafOf.services
+}
+
+let inspectorLeafOf: { readonly contract: CellContractOfStore; readonly services: InspectorResourceOptions } | null = null
+const inspectorPageListeners = new Set<() => void>()
+
+/**
+ * What the Inspector leaf reads through: the wires and comments the two leaves above read, the graph index, and who
+ * links to a document. One object for each contract, like the ones above.
+ */
+function inspectorLeafServices(contract: CellContractOfStore): InspectorResourceOptions {
+  if (inspectorLeafOf?.contract !== contract) {
+    inspectorLeafOf = {
+      contract,
+      services: {
+        graphIndexes,
+        wires: docWiresLeafServices(contract).wires,
+        comments: docCommentsLeafServices(contract).comments,
+        get backlinks() {
+          return backlinksReader()
+        },
+        // As for the Comments leaf: an imported document is commented on like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
+        page: {
+          back: currentPlaceBack,
+          leaving: leaveObjectPage,
+          deleted: commentDeleted,
+          subscribe(listener) {
+            inspectorPageListeners.add(listener)
+            return () => { inspectorPageListeners.delete(listener) }
+          },
+        },
+      },
+    }
+  }
+  return inspectorLeafOf.services
 }
 
 let docOutlineLeafOf: { readonly contract: CellContractOfStore; readonly services: DocOutlineResourceOptions } | null = null
@@ -6595,9 +6534,8 @@ async function moveFolderFromSidebar(
       currentSidebarExpandedFolders = new Set(currentSidebarExpandedFolders)
       currentSidebarExpandedFolders.add(folderId)
       if (parentId) currentSidebarExpandedFolders.add(parentId)
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        setInspectorSelection({ ...currentInspectorSelection, parentId })
-      }
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) setInspectorSelection({ ...selected, parentId })
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder move could be checked.')
       }
@@ -6624,8 +6562,9 @@ async function renameDocumentFromSidebar(documentId: string, title: string): Pro
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the document rename could be checked.')
       }
-      if (currentInspectorSelection?.kind === 'document' && currentInspectorSelection.documentId === documentId) {
-        setInspectorSelection({ ...currentInspectorSelection, title })
+      const selected = selectedNow()
+      if (selected?.kind === 'document' && selected.documentId === documentId) {
+        setInspectorSelection({ ...selected, title })
         rerenderCurrentSource()
       }
     },
@@ -6692,8 +6631,9 @@ async function renameFolderFromSidebar(folderId: string, name: string): Promise<
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder rename could be checked.')
       }
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        setInspectorSelection({ ...currentInspectorSelection, label: name })
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) {
+        setInspectorSelection({ ...selected, label: name })
         rerenderCurrentSource()
       }
     },
@@ -6722,9 +6662,8 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
       currentSidebarExpandedFolders = new Set(currentSidebarExpandedFolders)
       currentSidebarExpandedFolders.delete(folderId)
       if (currentSidebarSelectedId === folderId) currentSidebarSelectedId = null
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        setInspectorSelection(null)
-      }
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) setInspectorSelection(null)
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder deletion could be checked.')
       }
@@ -6757,7 +6696,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
     // sidebar →drivesSelection→ inspector is now installed by the edge-interpreter:
     // publishing the SelectedFolder (same shape as the old stamp, matching
     // selectionForSidebarNode) makes face:inspector.reflect write
-    // currentInspectorSelection + rerender — net one rerender, preserved.
+    // the selection + rerender — net one rerender, preserved.
     // NOTE (deferred-handler pattern): the publish is inline here (shell-owned)
     // while the reflect is edge-driven — so this coupling depends on the
     // sidebar→inspector edge existing in config; GARDEN_DEFAULT ships it, and I8
@@ -9698,10 +9637,8 @@ function graphNodeToSelected(raw: GraphPanelNodeSelectDetail): SelectedObject | 
 // authoritative face registry; nucleus's KNOWN_FACE_IDS is its commit-gate MIRROR
 // (I8) and MUST stay in lockstep — adding a face here means adding it there too.
 const EDGE_FACES: Record<string, FacePort> = {
-  // Reflect sink — one ADDITIONAL writer of currentInspectorSelection. Writes the
-  // published selection and triggers the SAME rerender the handlers used to run,
-  // so the inspector updates identically. Never deletes the variable or its
-  // other writers (behavior-preserving two-write-path).
+  // Reflect sink: one more writer of the selection. Writes what an edge
+  // published and triggers the same rerender the handlers used to run.
   'face:inspector': {
     reflect: (sel) => {
       setInspectorSelection(sel)
@@ -10443,7 +10380,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   const zoteroSource = currentZoteroSourceSurface
   const artifactSurface = currentArtifactSurface
   const docHistorySurface = currentDocHistorySurface
-  const inspectorInput = currentInspectorInput()
   const dailyNotes = sourceSelect.value === 'CELL_LIVE' ? dailyNoteRenderState() : null
   const mobileHome = sourceSelect.value === 'CELL_LIVE' ? currentHomeOptions() : null
   const home = dailyNotes?.showHomeRow ? mobileHome : null
@@ -10492,7 +10428,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
     shell: shellServices,
-    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract), outlineService: docOutlineLeafServices(store.contract) } : {}),
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract), outlineService: docOutlineLeafServices(store.contract), inspectorService: inspectorLeafServices(store.contract) } : {}),
     ...(store && (app === undefined || app === 'garden') && (companions.centre || companions.right)
       ? { companions: { ...companions, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
       : {}),
@@ -10638,11 +10574,9 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         onRename: detail => { void filesShellNow.infoRename(detail.name) },
         onAction: detail => { void filesShellNow.infoAction(detail.action) },
       } : null,
-      model: filesInspector ?? projectInspectorModel(inspectorInput),
-      actions: filesInspector ? [] : projectInspectorActions(inspectorInput),
+      // What Files has chosen is the page's to show. Anything else is the Inspector leaf's, which follows the selection.
+      model: filesInspector,
       onClose: () => setRightPanel('none', 'inspector close'),
-      onAction: handleInspectorAction,
-      onRelationOpen: handleInspectorRelationOpen,
       workflow: objectPage ? null : workflowPlan,
     },
     graphPanel: currentGraphPanelOptions(),
@@ -10882,7 +10816,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   clearCellErrorPanel(hostEl)
   applyOpenDocumentAccess(paneEditorHosts, workspaceSnapshot.editorDocumentAccess ?? null)
   renderWorkspace(config, { container: hostEl, ...workspaceSnapshot, editorCommentPaint: currentCommentPaint(), surface: true })
-  for (const listener of [...commentsPageListeners]) listener()
+  for (const listener of [...commentsPageListeners, ...inspectorPageListeners]) listener()
   publishActiveBlock()
   tellOutlinePage()
   // Install the config's selection edges over the real faces + bus, right after

@@ -242,6 +242,8 @@ const RESOURCE_LOCATOR_KEYS: Readonly<Record<(typeof RESOURCE_LOCATOR_KINDS)[num
   tag: ['kind', 'graphId', 'tagName'],
   wire: ['kind', 'graphId', 'wireId'],
   comment: ['kind', 'graphId', 'documentId', 'commentId'],
+  block: ['kind', 'graphId', 'documentId', 'blockId'],
+  folder: ['kind', 'graphId', 'folderId'],
   channel: ['kind', 'channel'],
 }
 
@@ -299,6 +301,11 @@ export function isWellShapedResourceLocator(value: unknown): value is ResourceLo
       return isNonEmptyString(value.graphId) && isNonEmptyString(value.wireId)
     case 'comment':
       return isNonEmptyString(value.graphId) && isNonEmptyString(value.documentId) && isNonEmptyString(value.commentId)
+    case 'block':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.documentId) && isNonEmptyString(value.blockId)
+    case 'folder':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.folderId)
+
     case 'channel':
       return isNonEmptyString(value.channel) && contextNameOf(value.channel) !== null
     default:

@@ -9,7 +9,6 @@ const SETTER_OF: Readonly<Record<string, string>> = {
   openDocId: 'setOpenDocument',
   currentWhiteboard: 'setWhiteboard',
   currentTagLens: 'setTagLens',
-  currentInspectorSelection: 'setInspectorSelection',
 }
 
 const parse = (text: string): ts.SourceFile => ts.createSourceFile('main.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
@@ -67,8 +66,23 @@ describe('the shell writes what its context channels publish through setters', (
       expect(declared, setter).toHaveLength(1)
       const body = declared[0].body!.getText(main)
       expect(body, setter).toContain(`${name} = `)
-      expect(body, setter).toMatch(/publishActiveDocument\(\)|shellServices\.context\.set\('selection'/)
+      expect(body, setter).toContain('publishActiveDocument()')
     }
+  })
+
+  // What is selected is kept in its channel and nowhere else: a copy of it in main could say otherwise than the channel,
+  // which leaves write too.
+  it('keeps the selection only in its channel, which main writes in one place', () => {
+    const text = main.getFullText()
+    expect(text).not.toMatch(/\bcurrentInspectorSelection\b/)
+    const writers: string[] = []
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && node.expression.getText(main) === 'shellServices.context.set'
+        && node.arguments[0]?.getText(main) === "'selection'") writers.push(functionAround(node) ?? '(module)')
+      ts.forEachChild(node, visit)
+    }
+    visit(main)
+    expect(writers).toEqual(['setInspectorSelection'])
   })
 
   it('sees a bare write in each of its forms, and not a comparison or a local read', () => {
@@ -77,8 +91,8 @@ describe('the shell writes what its context channels publish through setters', (
       function openThing() { currentTagLens ??= null }
       const close = () => { currentWhiteboard = null };
       [openDocId] = ['a'];
-      ({ id: currentInspectorSelection } = { id: null })
-    `))).toEqual(['2: openDocId', '3: currentTagLens', '4: currentWhiteboard', '5: openDocId', '6: currentInspectorSelection'])
+      ({ id: currentTagLens } = { id: null })
+    `))).toEqual(['2: openDocId', '3: currentTagLens', '4: currentWhiteboard', '5: openDocId', '6: currentTagLens'])
     expect(bareWrites(parse(`
       let openDocId = null
       function setOpenDocument(id) { openDocId = id }

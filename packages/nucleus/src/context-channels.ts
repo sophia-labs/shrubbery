@@ -16,7 +16,8 @@ import type { SelectedObject } from './selection.js'
 export interface ContextValues {
   'active-document': Extract<ResourceLocator, { kind: 'document' }> | null
   selection: SelectedObject | null
-  /** Where the person is within the active document. Written on a pause. No locator names a block yet, so no leaf can follow it: it is read. */
+  /** Where the person is within the active document. Written on a pause. No face follows it yet: it is read. */
+
   'active-block': { readonly kind: 'block'; readonly graphId: string; readonly documentId: string; readonly blockId: string } | null
 }
 export type ContextName = keyof ContextValues
@@ -145,6 +146,9 @@ function locatorForSelection(selection: Readonly<Record<string, unknown>>): unkn
     case 'wire': return { kind: 'wire', graphId: selection.graphId, wireId: selection.wireId }
     case 'comment':
       return { kind: 'comment', graphId: selection.graphId, documentId: selection.documentId, commentId: selection.commentId }
+    case 'block':
+      return { kind: 'block', graphId: selection.graphId, documentId: selection.documentId, blockId: selection.blockId }
+    case 'folder': return { kind: 'folder', graphId: selection.graphId, folderId: selection.folderId }
     default: return null
   }
 }

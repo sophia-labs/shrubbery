@@ -145,6 +145,12 @@ import type { FaceRegistry } from './layout/face-registry.js'
 import type { CuentaVerbSeam } from './layout/faces/card-cuenta-face.js'
 import { CARD_OBJECT_FACE_ID } from './layout/faces/card-object-face.js'
 import {
+  createInspectorFace,
+  createInspectorResourceAdapter,
+  INSPECTOR_FACE_ID,
+  type InspectorResourceOptions,
+} from './layout/faces/inspector-face.js'
+import {
   createDocCommentsFace,
   createDocCommentsResourceAdapter,
   DOC_COMMENTS_FACE_ID,
@@ -1049,6 +1055,10 @@ export interface WorkspaceFileInfoRenameDetail { readonly name: string }
 export interface WorkspaceFileInfoActionDetail { readonly action: string }
 
 export interface WorkspaceInspectorOptions {
+  /**
+   * What the page itself has to say in the Inspector's place, such as the file chosen in Files. While it is null and
+   * the page gives an `inspectorService`, the Inspector is its leaf, which follows what is selected by itself.
+   */
   readonly model?: WorkspaceInspectorModel | null
   readonly actions?: readonly WorkspaceInspectorAction[]
   readonly showClose?: boolean
@@ -1484,6 +1494,8 @@ export interface RenderWorkspaceOptions {
   readonly commentsService?: DocCommentsResourceOptions
   /** The same for the Outline leaf and the Outline view of the left panel. Absent: it is drawn from `outlinePanel`. */
   readonly outlineService?: DocOutlineResourceOptions
+  /** The same for the Inspector leaf and the Inspector view. Absent: it is drawn from `inspector.model`. */
+  readonly inspectorService?: InspectorResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -2037,6 +2049,8 @@ export interface SurfaceEngineServices {
   readonly comments: DocCommentsResourceOptions | null
   /** The Outline leaf's. */
   readonly outline: DocOutlineResourceOptions | null
+  /** The Inspector leaf's. */
+  readonly inspector: InspectorResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -2050,6 +2064,7 @@ let engineServicesMemo: {
   readonly wi: unknown
   readonly c: unknown
   readonly ol: unknown
+  readonly i: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -2064,6 +2079,7 @@ function engineServicesFor(
   wires: DocWiresResourceOptions | null = null,
   comments: DocCommentsResourceOptions | null = null,
   outline: DocOutlineResourceOptions | null = null,
+  inspector: InspectorResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -2077,11 +2093,12 @@ function engineServicesFor(
     && engineServicesMemo.wi === wires
     && engineServicesMemo.c === comments
     && engineServicesMemo.ol === outline
+    && engineServicesMemo.i === inspector
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires, comments, outline })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, c: comments, ol: outline, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires, comments, outline, inspector })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, c: comments, ol: outline, i: inspector, value }
   return value
 }
 
@@ -3755,13 +3772,24 @@ const rightPanelLeaf = (panelId: PanelId, faceId: string): SurfaceLeaf => ({
 })
 const WIRES_LEAF = rightPanelLeaf('wires', DOC_WIRES_FACE_ID)
 const COMMENTS_LEAF = rightPanelLeaf('comments', DOC_COMMENTS_FACE_ID)
+/** The Inspector follows what is selected. Its face says where it looks when nothing is. */
+const INSPECTOR_LEAF: SurfaceLeaf = {
+  id: 'workspace-panel:right:inspector',
+  descriptor: { schemaVersion: 1, faceId: INSPECTOR_FACE_ID, resource: { kind: 'channel', channel: 'selection' } },
+}
 
 /** The leaf that a view of the right panel is, wherever the page can feed it. Null: the page draws the view itself. */
 function leafOfRightPanel(tag: string, panelId: PanelId | undefined, opts: RenderWorkspaceOptions): SurfaceLeaf | null {
   if (!opts.shell) return null
   if (panelId === 'wires' && tag === 'mn-wires-panel' && opts.wiresService) return WIRES_LEAF
   if (panelId === 'comments' && tag === 'mn-comments-panel' && opts.commentsService) return COMMENTS_LEAF
+  if (panelId === 'inspector' && tag === 'mn-inspector' && opts.inspectorService && !pageInspects(opts.inspector)) return INSPECTOR_LEAF
   return null
+}
+
+/** The page has something of its own to show where the Inspector is: a file's details, a workflow, or what Files has chosen. */
+function pageInspects(inspector: WorkspaceInspectorOptions | null | undefined): boolean {
+  return Boolean(inspector?.info || inspector?.workflow || inspector?.model)
 }
 
 /** With nothing open, the right panel has always shown the panel itself, empty. */
@@ -3772,6 +3800,7 @@ function emptyWiresPanel(): HTMLElement {
 }
 
 const emptyCommentsPanel = (): HTMLElement => document.createElement('mn-comments-panel')
+const emptyInspectorPanel = (): HTMLElement => document.createElement('mn-inspector')
 
 const OUTLINE_LEAF: SurfaceLeaf = {
   id: 'workspace-panel:left:outline',
@@ -3794,7 +3823,8 @@ function renderSurfaceComponent(
   let body: unknown
   const leaf = leafOfRightPanel(state.tag, state.panelId, opts)
   if (leaf) {
-    body = html`<sh-surface-leaf .leaf=${leaf}></sh-surface-leaf>`
+    // The Inspector's close button is the page's to answer: the page put the panel there.
+    body = html`<sh-surface-leaf .leaf=${leaf} @mn-inspector-close=${() => opts.inspector?.onClose?.()}></sh-surface-leaf>`
   } else if (state.panelId) {
     body = renderPanelBody(
       state.tag,
@@ -4436,6 +4466,7 @@ function ensureWorkspaceSurfaceDefined(): void {
       createDocWiresFace({ emptyElement: emptyWiresPanel }),
       createDocCommentsFace({ loadPanel: async () => {}, emptyElement: emptyCommentsPanel }),
       createDocOutlineFace({ loadPanel: async () => {}, emptyElement: () => document.createElement('mn-document-outline') }),
+      createInspectorFace({ loadPanel: async () => {}, emptyElement: emptyInspectorPanel }),
     ],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
@@ -4518,6 +4549,13 @@ function ensureWorkspaceSurfaceDefined(): void {
         }
         return service
       })
+      const inspector = createInspectorResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.inspector ?? null
+        if (!service) {
+          throw new Error('workspace surface: inspector needs an inspector service, but the shell supplied no inspectorService for this session')
+        }
+        return service
+      })
       return [
         ...createFragmentResourceAdapters(
           delegating,
@@ -4531,6 +4569,7 @@ function ensureWorkspaceSurfaceDefined(): void {
         wires as ResourceAdapter,
         comments as ResourceAdapter,
         outline as ResourceAdapter,
+        inspector as ResourceAdapter,
       ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
@@ -4935,7 +4974,8 @@ function assembleWorkspaceSurface(
     }
     // Keep one stable surface leaf across panel selection so the live chat host
     // can remain mounted in a hidden sibling while another panel is shown.
-    if (leafOfRightPanel(tag, requested, opts) && opts.chatHost?.service) {
+    // The Inspector has it whether its leaf or the page draws it: a file's details or a workflow can take its place.
+    if ((leafOfRightPanel(tag, requested, opts) || (requested === 'inspector' && tag === 'mn-inspector')) && opts.chatHost?.service) {
       // The chat's own face and resource: going from one to the other is then no change of leaf, and the chat stays.
       return addLeaf(
         'workspace-panel:right',
@@ -5306,6 +5346,7 @@ function workspaceSurfaceModel(
         currentOptions.wiresService ?? null,
         currentOptions.commentsService ?? null,
         currentOptions.outlineService ?? null,
+        currentOptions.inspectorService ?? null,
       )
       const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {

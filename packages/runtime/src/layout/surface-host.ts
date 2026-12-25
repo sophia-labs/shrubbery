@@ -205,9 +205,10 @@ export class LayoutSurfaceController {
   private followChannels(document: LayoutDocument): void {
     const context = this.leafHosts()?.context
     const named = new Set<ChannelId>()
-    const note = ({ resource }: ViewDescriptor): void => {
-      if (resource.kind === 'channel') named.add(resource.channel)
+    const note = (descriptor: ViewDescriptor): void => {
+      for (const channel of this.registry.channelsOf(descriptor)) named.add(channel)
     }
+
     for (const node of Object.values(document.nodes)) {
       if (node.kind === 'leaf') note(node.descriptor)
       else if (node.kind === 'grid' && node.children.kind === 'fixed') node.children.cells.forEach((cell) => note(cell.descriptor))

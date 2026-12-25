@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { SelectedObject } from '@shrubbery/nucleus'
-import type { WireBundle, WorkspaceComment } from '@shrubbery/runtime'
+import type { WireBundle } from '../../editor-services/wire-bundle-service.js'
+import type { WorkspaceComment } from '../../render-workspace.js'
 import {
   activeDocumentSelection,
   backlinkRowId,
   projectInspectorActions,
   projectInspectorModel,
-} from '../inspector-projection.js'
+} from '../faces/inspector-projection.js'
 
 const wireBundle: WireBundle = {
   outgoingWires: [

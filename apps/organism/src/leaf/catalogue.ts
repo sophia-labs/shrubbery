@@ -129,4 +129,40 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
       }
     },
   },
+  inspector: {
+    title: 'Inspector',
+    about: 'What a selected thing is and what it is connected to: with nothing selected, the open document.',
+    example: 'document',
+    async load() {
+      const [face, wires, comments, rooms, access, graphs, backlinks] = await Promise.all([
+        import('@shrubbery/runtime/layout/faces/inspector-face'),
+        import('@shrubbery/runtime/editor-services/document-wires'),
+        import('@shrubbery/runtime/editor-services/document-comments'),
+        import('@shrubbery/runtime/collab/editor-room-pool'),
+        import('../cell/document-access.js'),
+        import('./graph-index.js'),
+        import('../cell/backlinks-reader.js'),
+      ])
+      return {
+        registration: face.createInspectorFace({ loadPanel: () => import('@shrubbery/components/inspector') }),
+        adapters: ({ crdt, mcp, rest, restBase, headers }) => {
+          const pool = new rooms.EditorRoomPool(crdt)
+          const graphIndexes = graphs.createLeafGraphIndexes({ rest, mcp }, pool)
+          return [face.createInspectorResourceAdapter({
+            graphIndexes,
+            wires: wires.createDocumentWires({
+              rest,
+              pool,
+              wire: { delete: async (graphId, wireId) => void await mcp.toolsCall('delete', { graphId, type: 'wires', wireId }) },
+              baseUrl: () => restBase,
+              headers: () => headers,
+            }),
+            comments: comments.createDocumentComments({ pool, graphIndexes }),
+            backlinks: backlinks.makeBacklinksReader({ callTool: (name, args) => mcp.toolsCall(name, args) }),
+            canChange: (graphId) => access.graphCanBeChanged(rest, graphId),
+          }) as ResourceAdapter]
+        },
+      }
+    },
+  },
 }

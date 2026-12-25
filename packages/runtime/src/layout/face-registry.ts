@@ -25,6 +25,7 @@ import {
   type ResourceLocator,
   type ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
+import type { ChannelId } from '@shrubbery/nucleus'
 import { isSealedOpenFaceParamsSchema, type FaceRegistration } from './types.js'
 
 export type FaceValidationFailureReason =
@@ -122,8 +123,13 @@ export class FaceRegistry {
     if (isSealedOpenFaceParamsSchema(registration.paramsSchema) && !this.allowOpenParamsFaceIds.has(registration.faceId)) {
       throw new UnallowlistedOpenFaceParamsError(registration.faceId)
     }
+    const next = registration.followsElse
+    if (next && !(registration.follows?.includes(next.channel) && registration.follows.includes(next.then))) {
+      throw new Error(`face '${registration.faceId}' falls back from '${next.channel}' to '${next.then}', and must follow both`)
+    }
     this.byId.set(registration.faceId, registration)
   }
+
 
   /** Freezes the catalog. Idempotent. After this, every `register()` call throws `RegistrySealedError`. */
   seal(): void {
@@ -143,7 +149,20 @@ export class FaceRegistry {
     return this.byId.has(faceId)
   }
 
+  /**
+   * The channels a follower's subject is looked for in, in order: the one its layout names, then the one its face
+   * falls back to. A suffix is kept, so `selection/left` falls back to `active-document/left`. None for a fixed leaf.
+   */
+  channelsOf({ faceId, resource }: ViewDescriptor): readonly ChannelId[] {
+    if (resource.kind !== 'channel') return []
+    const next = this.byId.get(faceId)?.followsElse
+    const name = contextNameOf(resource.channel)
+    if (!next || name !== next.channel) return [resource.channel]
+    return [resource.channel, `${next.then}${resource.channel.slice(name.length)}` as ChannelId]
+  }
+
   /** Every registered face id, for diagnostics/inspection only — never used to authorize a mutation. */
+
   registeredFaceIds(): readonly string[] {
     return Array.from(this.byId.keys())
   }

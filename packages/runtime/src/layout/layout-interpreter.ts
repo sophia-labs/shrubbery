@@ -922,10 +922,15 @@ export class LayoutInterpreter {
   private resolveSubject(descriptor: ViewDescriptor): Subject {
     const { resource } = descriptor
     if (resource.kind !== 'channel') return { descriptor, key: locatorKey(resource) }
-    const value = this.leafHosts()?.context.get(resource.channel) ?? null
-    const concrete = resourceForChannel(resource.channel, value)
-    if (!concrete || !this.registry.accepts(descriptor.faceId, concrete)) return { descriptor: null, key: NO_SUBJECT_KEY }
-    return { descriptor: { ...descriptor, resource: concrete }, key: locatorKey(concrete) }
+    const context = this.leafHosts()?.context
+    for (const channel of this.registry.channelsOf(descriptor)) {
+      const concrete = resourceForChannel(channel, context?.get(channel) ?? null)
+      if (concrete && this.registry.accepts(descriptor.faceId, concrete)) {
+        return { descriptor: { ...descriptor, resource: concrete }, key: locatorKey(concrete) }
+      }
+    }
+    return { descriptor: null, key: NO_SUBJECT_KEY }
+
   }
 
   private openHost(leafId: string): { readonly host: ManagedLeafHost; readonly hosted: boolean } {

@@ -36,6 +36,9 @@ describe('leafAddress', () => {
     expect(subject('resource=tag&graph=g&tag-name=tides')).toEqual({ kind: 'tag', graphId: 'g', tagName: 'tides' })
     expect(subject('resource=wire&graph=g&wire=w1')).toEqual({ kind: 'wire', graphId: 'g', wireId: 'w1' })
     expect(subject('resource=comment&graph=g&document=d&comment=c1')).toEqual({ kind: 'comment', graphId: 'g', documentId: 'd', commentId: 'c1' })
+    expect(subject('resource=block&graph=g&document=d&block=b1')).toEqual({ kind: 'block', graphId: 'g', documentId: 'd', blockId: 'b1' })
+    expect(subject('resource=folder&graph=g&folder=f1')).toEqual({ kind: 'folder', graphId: 'g', folderId: 'f1' })
+
   })
 
   it('carries params, view state in any script, and the box', () => {

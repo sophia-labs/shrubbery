@@ -4,6 +4,7 @@ import {
   CommandRegistryImpl,
   createContextChannels,
   createShellNavigation,
+  type SelectedObject,
   type ShellServices,
 } from '@shrubbery/nucleus'
 import type { LayoutDocument, ViewDescriptor } from '@shrubbery/nucleus/layout'
@@ -32,14 +33,17 @@ interface Mounted {
 }
 
 /** A face that says what happened to it. `rebinds` decides whether it can take a new subject in place. A document called `breaks` breaks it. */
-function followerFace(options: { readonly rebinds?: boolean } = {}) {
+function followerFace(options: { readonly rebinds?: boolean; readonly selects?: boolean } = {}) {
   const mounts: Mounted[] = []
   const registration: FaceRegistration = {
     faceId: FACE,
     persistence: 'persistent-relocatable',
     resourceAdapterId: 'test.document-store',
-    accepts: (locator) => locator.kind === 'document' && locator.documentId !== 'refused',
-    follows: ['active-document'],
+    accepts: (locator) => (locator.kind === 'document' && locator.documentId !== 'refused') || (options.selects === true && locator.kind === 'tag'),
+    // `selects`: it follows what is selected, and with nothing selected the open document.
+    ...(options.selects
+      ? { follows: ['selection', 'active-document'] as const, followsElse: { channel: 'selection', then: 'active-document' } as const }
+      : { follows: ['active-document'] as const }),
     emptyText: () => 'Open something.',
     paramsSchema: noFaceParams,
     mount({ target, descriptor, host }) {
@@ -213,6 +217,56 @@ describe('following a channel', () => {
     expect(await face.mounts[0].host.confirm({ message: 'Sure?' })).toBe(false)
     face.mounts[0].input.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     expect(face.mounts[0].log).not.toContain('activated')
+  })
+})
+
+describe('a follower with somewhere else to look', () => {
+  const selecting: ViewDescriptor = { schemaVersion: 1, faceId: FACE, resource: { kind: 'channel', channel: 'selection' } }
+
+  it('shows what is selected, and the open document when nothing it can show is', async () => {
+    const face = followerFace({ rebinds: true, selects: true })
+    const { shell, show, setActive, controller } = surface(face)
+    const select = async (selection: SelectedObject | null) => {
+      shell.context.set('selection', selection)
+      await controller.whenReady()
+    }
+    await setActive('a')
+    await show(pair(fixed('x'), selecting))
+    const { subjects } = face.mounts[1]
+    expect(subjects).toEqual(['a'])
+    await select({ kind: 'tag', graphId: 'g1', tagName: 'marsh' })
+    expect(subjects).toEqual(['a', 'tag'])
+    // The open document changes under a selection: the subject does not.
+    await setActive('b')
+    expect(subjects).toEqual(['a', 'tag'])
+    // A wire is nothing this face shows, and a run is nothing a locator names: both leave the open document.
+    await select({ kind: 'wire', graphId: 'g1', wireId: 'w' })
+    expect(subjects).toEqual(['a', 'tag', 'b'])
+    await select({ kind: 'run', graphId: 'g1' })
+    await select(null)
+    expect(subjects).toEqual(['a', 'tag', 'b'])
+    await select({ kind: 'document', graphId: 'g1', documentId: 'c' })
+    expect(subjects).toEqual(['a', 'tag', 'b', 'c'])
+    await setActive(null)
+    await select(null)
+    expect(face.mounts).toHaveLength(2)
+    expect(controller.currentInterpreter().leafWrapperElement('right')!.dataset.layoutEmptyReason).toBe('no-subject')
+  })
+
+  it('is refused a fallback it does not follow', () => {
+    const { registration } = followerFace()
+    expect(() => new FaceRegistry().register({ ...registration, followsElse: { channel: 'selection', then: 'active-document' } }))
+      .toThrow(/must follow both/)
+  })
+
+  it('keeps a channel\'s suffix when it falls back', () => {
+    const registry = new FaceRegistry()
+    registry.register(followerFace({ selects: true }).registration)
+    const of = (channel: string) => registry.channelsOf({ ...selecting, resource: { kind: 'channel', channel } } as ViewDescriptor)
+    expect(of('selection')).toEqual(['selection', 'active-document'])
+    expect(of('selection/left')).toEqual(['selection/left', 'active-document/left'])
+    expect(of('active-document')).toEqual(['active-document'])
+    expect(registry.channelsOf(fixed('a'))).toEqual([])
   })
 })
 

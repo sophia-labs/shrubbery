@@ -369,6 +369,13 @@ export interface FaceRegistration<D extends ViewDescriptor = ViewDescriptor> {
   accepts(locator: ResourceLocator): boolean
   /** Channels this face may follow. Absent: it can only be fixed. */
   readonly follows?: readonly ContextName[]
+  /**
+   * Where a follower of `channel` looks next: when that channel holds nothing this face shows, its subject is what
+   * `then` holds. Both are in `follows`. The Inspector follows the selection, and with nothing selected it shows the
+   * open document.
+   */
+  readonly followsElse?: { readonly channel: ContextName; readonly then: ContextName }
+
   /** What an unfilled leaf says when its channel holds nothing. */
   readonly emptyText?: () => string
   /** Draws that state instead of the words, for a pane that has always looked like itself when it is empty. */

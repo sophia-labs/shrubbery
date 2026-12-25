@@ -52,6 +52,8 @@ const FIELDS = {
   tag: ['graphId', 'tagName'],
   wire: ['graphId', 'wireId'],
   comment: ['graphId', 'documentId', 'commentId'],
+  block: ['graphId', 'documentId', 'blockId'],
+  folder: ['graphId', 'folderId'],
 } as const satisfies Record<ConcreteResourceLocator['kind'], readonly string[]>
 
 /** `graphId` is `graph`, `subjectIri` is `subject-iri`. */
