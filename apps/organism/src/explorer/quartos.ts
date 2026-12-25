@@ -1,8 +1,11 @@
 /**
  * Public example used by the site, the guest reader and the workspace.
- * TLN is the through line number assigned by the edition, not a printed page.
- * Make the transcription we consulted the link target, rather than claiming
- * to have inspected a surviving copy. Two short excerpts, no silent emendation.
+ * TLN is the through line number, taken from the First Folio of 1623 to align
+ * the texts. It is not a printed page. The Q line numbers are the edition's.
+ * Make the page we consulted the link target, rather than claiming to have
+ * inspected a surviving copy. The Q1 page is an old-spelling transcription.
+ * The Q2 page serves modern-spelling text, though the edition's menu calls it
+ * a transcription: do not cite it for the quarto's spelling.
  */
 export const quartos = [
   {
@@ -18,7 +21,7 @@ export const quartos = [
   },
   {
     title: 'Second quarto',
-    year: '1604',
+    year: '1604/5',
     code: 'Q2',
     author: 'William Shakespeare',
     publication: 'Hamlet',
@@ -30,5 +33,5 @@ export const quartos = [
 ] as const
 export const question = 'Which Hamlet are you quoting?'
 export const exampleDescription =
-  'These transcriptions agree through the second “be”. The first quarto prints “I” for the sound we now write “ay”. The difference alone cannot tell us who changed the line.'
+  'These excerpts agree through the second “be”. In the first quarto “I” is a usual spelling of the time for the word we write “ay”. The first link is an old-spelling transcription; the second is modern-spelling text. The difference alone cannot tell us which reading came first, or how the first quarto’s came to be printed.'
 export const exampleContext = 'https://internetshakespeare.uvic.ca/doc/Ham_TextIntro/'
