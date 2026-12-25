@@ -1635,6 +1635,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
     :host(${BEVELLED}) button:focus-visible,
     :host(${BEVELLED}) select:focus-visible,
+    :host(${BEVELLED}) summary:focus-visible,
     :host(${BEVELLED}) input:focus-visible,
     :host(${BEVELLED}) textarea:focus-visible {
       outline: 1px dotted currentColor;
