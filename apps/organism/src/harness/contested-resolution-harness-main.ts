@@ -62,11 +62,23 @@ interface ContestedResolutionHarnessBridge {
   /** `resolving`/`awaitingEpoch`/`contestedObjects` straight off the real
    *  `SourceMirrorState` — the non-optimistic-window proof needs these. */
   mirrorState(): { readonly resolving: readonly string[]; readonly awaitingEpoch: readonly { readonly conflictId: string; readonly remainingConflictId: string | null }[]; readonly contestedObjects: number }
+  /** Keep every state the mirror publishes from now on, with the card's stance at that moment. The window between a
+   *  receipt and the pull that follows it lasts one loopback request: it can be recorded, not polled for. */
+  recordMirror(): void
+  /** What `recordMirror` kept, oldest first. */
+  mirrorHistory(): readonly MirrorSample[]
   /** Re-open a FRESH `SourceMirrorRuntime` over the SAME IndexedDB — the
    *  cold-reload proof (a real second contract, the same pattern
    *  `card-object-harness-main.ts`'s `readAuthority` already uses). */
   reopenColdAndListOutbox(): Promise<readonly SourceOutboxRecord[]>
   lastError(): string | null
+}
+
+export interface MirrorSample {
+  readonly resolving: readonly string[]
+  readonly awaitingEpoch: readonly string[]
+  readonly contestedObjects: number
+  readonly stance: string | null
 }
 
 declare global {
@@ -112,6 +124,8 @@ async function boot(): Promise<void> {
 
   let state: ContestedSurfaceState = { graphId: GRAPH_ID, selection: null }
   let lastError: string | null = null
+  const history: MirrorSample[] = []
+  let recording = false
   let activeResolutionMenu: {
     readonly objectKey: string
     readonly conflictId: string
@@ -280,6 +294,19 @@ async function boot(): Promise<void> {
         contestedObjects: current.contestedObjects,
       }
     },
+    recordMirror() {
+      if (recording) return
+      recording = true
+      contract.sourceMirror.manager(GRAPH_ID).subscribe((current) => {
+        history.push({
+          resolving: [...current.resolving],
+          awaitingEpoch: current.awaitingEpoch.map(entry => entry.conflictId),
+          contestedObjects: current.contestedObjects,
+          stance: document.querySelector('sh-object-card-view')?.getAttribute('data-stance') ?? null,
+        })
+      })
+    },
+    mirrorHistory: () => history,
     async reopenColdAndListOutbox() {
       const cold = createGardendContract({ transport: { mcpUrl: '/cell/mcp', healthUrl: '/cell/health' } })
       await cold.sourceMirror.open(GRAPH_ID)
