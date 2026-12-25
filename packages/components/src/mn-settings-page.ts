@@ -743,7 +743,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-width: 180px;
       min-height: 34px;
       padding: 0 10px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
+      border: 1px solid var(--mn-control-edge, var(--mn-color-border-subtle, #d1d5db));
       border-radius: var(--mn-radius-md, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);

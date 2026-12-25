@@ -95,7 +95,7 @@ export interface DefaultSettingsServiceOptions {
 }
 
 interface PreferenceState {
-  [key: string]: string | boolean | undefined
+  [key: string]: string | number | boolean | undefined
 }
 
 const STORAGE_KEY = 'shrubbery.organism.settings.v1'
@@ -107,10 +107,35 @@ export interface OrganismAppearancePreferences {
   readonly theme: OrganismThemePreference
 }
 
+/**
+ * What someone who never chose a skin wears: the site's own default (Sophia), or
+ * Flow's on the Mithras deployment (VITE_SHRUBBERY_FLOW_APP=1).
+ *
+ * It is NOT one of the DEFAULTS below. Those are written to the settings record
+ * whole the first time any preference changes; a default skin written there
+ * reads afterwards exactly like a choice, and pins the reader to it when the
+ * default moves (Garden to Sophia, 2026-12-25). The record holds a skin only
+ * when one was chosen; SKIN_DEFAULT_MARK below settles the older ones.
+ */
+export const DEFAULT_SKIN: VisualIdentitySkin = defaultSkinForBuild(
+  import.meta.env as Readonly<Record<string, unknown>> | undefined,
+  GARDEN_SITE_BUNDLE.appearance.defaultSkin,
+)
+
+/**
+ * Marks the skin in a settings record (`skinDefault`) as written since Sophia
+ * became the default. An unmarked 'garden' was chosen or only filled in, so
+ * `readPreferences` moves it to Sophia, once, and marks it. From then on a
+ * stored 'garden' is a choice and is kept. A record without a skin carries no
+ * mark: an older build still open in another tab fills in its own 'garden', and
+ * beside a mark that would read as a choice. An app that writes a
+ * chosen skin to this record itself must write the mark too (apps/koch does), and
+ * public/first-paint.js reads it by these rules.
+ */
+const SKIN_DEFAULT_MARK = 2
+
 const DEFAULTS: PreferenceState = {
   theme: 'system',
-  // The Mithras deployment (VITE_SHRUBBERY_FLOW_APP=1) defaults to Flow's skin.
-  skin: defaultSkinForBuild(import.meta.env as Readonly<Record<string, unknown>> | undefined, GARDEN_SITE_BUNDLE.appearance.defaultSkin),
   density: 'comfortable',
   reducedMotion: false,
   reducedTransparency: false,
@@ -131,15 +156,26 @@ const DEFAULTS: PreferenceState = {
   analytics: false,
 }
 
-function visualIdentitySkinFrom(preferences: PreferenceState): VisualIdentitySkin {
+/** The skin the reader chose, or undefined when they never chose one the catalog still has. */
+function chosenSkinFrom(preferences: PreferenceState): VisualIdentitySkin | undefined {
   const value = preferences.skin
   if (value === 'sophia') return 'emporium'
-  return isVisualIdentitySkin(value) ? value : DEFAULTS.skin as VisualIdentitySkin
+  return isVisualIdentitySkin(value) ? value : undefined
+}
+
+function visualIdentitySkinFrom(preferences: PreferenceState): VisualIdentitySkin {
+  return chosenSkinFrom(preferences) ?? DEFAULT_SKIN
 }
 
 function themePreferenceFrom(preferences: PreferenceState): OrganismThemePreference {
   const value = preferences.theme
   return value === 'light' || value === 'dark' ? value : 'system'
+}
+
+/** Write the whole record, with the mark exactly when it holds a skin. */
+function writePreferences(storage: DefaultSettingsServiceOptions['storage'], preferences: PreferenceState): void {
+  const { skinDefault: _, ...record } = preferences
+  storage?.setItem(STORAGE_KEY, JSON.stringify(record.skin === undefined ? record : { ...record, skinDefault: SKIN_DEFAULT_MARK }))
 }
 
 function readPreferences(storage: DefaultSettingsServiceOptions['storage']): PreferenceState {
@@ -153,18 +189,21 @@ function readPreferences(storage: DefaultSettingsServiceOptions['storage']): Pre
     const migratedMaterial = stored.editorMaterial == null && stored.paperPage === true
       ? { editorMaterial: 'paper' }
       : {}
-    const merged: PreferenceState = { ...DEFAULTS, ...stored, ...migratedMaterial }
+    const unmarked = stored.skinDefault === undefined
+    // On the Mithras build a stored 'garden' was always a choice: its default was never Garden.
+    const movedSkin = unmarked && stored.skin === 'garden' && DEFAULT_SKIN === 'emporium' ? { skin: DEFAULT_SKIN } : {}
+    const merged: PreferenceState = { ...DEFAULTS, ...stored, ...migratedMaterial, ...movedSkin }
     const normalized: PreferenceState = {
       ...merged,
-      skin: visualIdentitySkinFrom(merged),
+      skin: chosenSkinFrom(merged),
       theme: themePreferenceFrom(merged),
     }
     // Pre-release values have no compatibility contract: replace anything
     // outside the current catalog immediately so retired identities do not
     // linger invisibly in the settings record.
-    if (normalized.skin !== merged.skin || normalized.theme !== merged.theme) {
+    if (unmarked === (stored.skin !== undefined) || normalized.skin !== merged.skin || normalized.theme !== merged.theme) {
       try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+        writePreferences(storage, normalized)
       } catch {
         // A read-only browser store still receives the normalized in-memory view.
       }
@@ -214,7 +253,7 @@ export function persistAppearancePreferences(
     const preferences = readPreferences(storage)
     if (patch.skin !== undefined) preferences.skin = patch.skin
     if (patch.theme !== undefined) preferences.theme = patch.theme
-    storage.setItem(STORAGE_KEY, JSON.stringify(preferences))
+    writePreferences(storage, preferences)
   } catch {
     // Storage denial must not make a chrome action fail.
   }
@@ -378,7 +417,7 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
 
   private persist(): void {
     try {
-      this.options.storage?.setItem(STORAGE_KEY, JSON.stringify(this.preferences))
+      writePreferences(this.options.storage, this.preferences)
     } catch {
       // Private browsing/storage denial must not make a setting interaction crash.
     }

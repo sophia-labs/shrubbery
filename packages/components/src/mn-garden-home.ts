@@ -25,6 +25,7 @@ import './mn-badge.js'
 import './mn-button.js'
 
 const orangery = new URL('./orangery.webp', import.meta.url).href
+const orangeryNight = new URL('./orangery-night.webp', import.meta.url).href
 
 export type MnGardenHomeStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnGardenHomeCreateStatus = 'idle' | 'creating' | 'error'
@@ -216,6 +217,11 @@ export class MnGardenHome extends SkinAware(LitElement) {
     :host([data-skin='observatory']) .orangery {
       filter: invert(1) hue-rotate(180deg) brightness(.79) saturate(.33) contrast(4.8) brightness(.94) sepia(.07);
     }
+    /* Two drawings of one plate, chosen by the same signal as the filter. Lazy, so the hidden one is not fetched. */
+    :host([data-theme='dark']:not([data-skin='mithras'])) .orangery-day,
+    :host([data-skin='observatory']) .orangery-day,
+    :host(:not([data-theme='dark'], [data-skin='observatory'])) .orangery-night,
+    :host([data-skin='mithras']) .orangery-night { display: none; }
     @container (min-width: 760px) {
       .intro {
         grid-template-columns: minmax(0, 700px) min(30%, 284px);
@@ -981,7 +987,8 @@ export class MnGardenHome extends SkinAware(LitElement) {
               <h1 id="garden-home-title">${name ? `Welcome back, ${name}.` : 'Welcome to Garden.'}</h1>
               <p class="lede">${this.exploreHref ? t('Open a graph to read and write. Choose Explore to compare sources and follow connections.') : t('Open a graph to read and write, or create one for a new project.')}</p>
             </div>
-            <img class="orangery" alt="" width="410" height="168" loading="lazy" decoding="async" src=${orangery} />
+            <img class="orangery orangery-day" alt="" width="410" height="168" loading="lazy" decoding="async" src=${orangery} />
+            <img class="orangery orangery-night" alt="" width="410" height="168" loading="lazy" decoding="async" src=${orangeryNight} />
           </div>
           ${this.status !== 'ready'
             ? this.renderState()

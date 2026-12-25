@@ -110,8 +110,96 @@ describe('DefaultOrganismSettingsService', () => {
     storage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ skin: 'sophia' }))
     expect(readAppearancePreferences(storage).skin).toBe('emporium')
     storage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ skin: 'not-a-skin' }))
-    expect(readAppearancePreferences(storage).skin).toBe('garden')
-    expect(JSON.parse(storage.getItem('shrubbery.organism.settings.v1') ?? '{}').skin).toBe('garden')
+    expect(readAppearancePreferences(storage).skin).toBe('emporium')
+    expect(JSON.parse(storage.getItem('shrubbery.organism.settings.v1') ?? '{}')).not.toHaveProperty('skin')
+  })
+
+  it('wears Sophia until a skin is chosen, and keeps every choice, Garden included', async () => {
+    const key = 'shrubbery.organism.settings.v1'
+    const stored = (storage: MemoryStorage) => JSON.parse(storage.getItem(key) ?? '{}')
+    const never = new MemoryStorage()
+    expect(readAppearancePreferences(never).skin).toBe('emporium')
+    expect(never.getItem(key), 'reading stores nothing').toBeNull()
+
+    // Changing something else writes the record, and does not turn the default into a choice.
+    persistAppearancePreferences(never, { theme: 'dark' })
+    const service = createDefaultSettingsService({ runtimeMode: 'local', storage: never })
+    await service.toggle({ sectionId: 'interface', settingId: 'panelLabels', checked: false })
+    expect(stored(never)).toMatchObject({ theme: 'dark', panelLabels: false })
+    expect(stored(never)).not.toHaveProperty('skin')
+    expect(readAppearancePreferences(never)).toEqual({ skin: 'emporium', theme: 'dark' })
+    expect((await service.load()).sections.find(section => section.id === 'appearance')
+      ?.selects?.find(select => select.id === 'skin')?.value).toBe('emporium')
+
+    for (const skin of ['garden', 'emporium', '98', 'glass', 'mithras', 'hotdog-stand'] as const) {
+      const chrome = new MemoryStorage()
+      persistAppearancePreferences(chrome, { skin })
+      persistAppearancePreferences(chrome, { theme: 'light' })
+      expect(stored(chrome).skin).toBe(skin)
+      expect(readAppearancePreferences(chrome)).toEqual({ skin, theme: 'light' })
+      const settings = new MemoryStorage()
+      await createDefaultSettingsService({ runtimeMode: 'local', storage: settings })
+        .select({ sectionId: 'appearance', settingId: 'skin', value: skin })
+      expect(readAppearancePreferences(settings).skin).toBe(skin)
+    }
+  })
+
+  it('moves an unmarked garden record to Sophia once, and keeps Garden when it is chosen after that', async () => {
+    const key = 'shrubbery.organism.settings.v1'
+    const storage = new MemoryStorage()
+    const stored = () => JSON.parse(storage.getItem(key) ?? '{}')
+    storage.setItem(key, JSON.stringify({ skin: 'garden', theme: 'dark', density: 'compact', panelLabels: false }))
+    expect(readAppearancePreferences(storage)).toEqual({ skin: 'emporium', theme: 'dark' })
+    expect(stored()).toMatchObject({ skin: 'emporium', skinDefault: 2, theme: 'dark', density: 'compact', panelLabels: false })
+
+    // Each read below stands for a reload: the state is read from storage every time.
+    await createDefaultSettingsService({ runtimeMode: 'local', storage })
+      .select({ sectionId: 'appearance', settingId: 'skin', value: 'garden' })
+    for (let reload = 0; reload < 3; reload++) expect(readAppearancePreferences(storage).skin).toBe('garden')
+    persistAppearancePreferences(storage, { theme: 'light' })
+    expect(readAppearancePreferences(storage)).toEqual({ skin: 'garden', theme: 'light' })
+    expect(stored()).toMatchObject({ skin: 'garden', skinDefault: 2 })
+  })
+
+  it('marks every other record from before the change and leaves its skin alone', () => {
+    const key = 'shrubbery.organism.settings.v1'
+    for (const skin of ['98', 'glass', 'emporium', 'mithras', 'hotdog-stand'] as const) {
+      const storage = new MemoryStorage()
+      storage.setItem(key, JSON.stringify({ skin, theme: 'system' }))
+      expect(readAppearancePreferences(storage).skin).toBe(skin)
+      expect(JSON.parse(storage.getItem(key) ?? '{}')).toMatchObject({ skin, skinDefault: 2 })
+    }
+    const none = new MemoryStorage()
+    none.setItem(key, JSON.stringify({ theme: 'dark' }))
+    expect(readAppearancePreferences(none)).toEqual({ skin: 'emporium', theme: 'dark' })
+    expect(JSON.parse(none.getItem(key) ?? '{}')).toEqual({ theme: 'dark' })
+  })
+
+  it('marks a record only beside a skin, so an older build cannot pin its own default', async () => {
+    const key = 'shrubbery.organism.settings.v1'
+    // What the build before the change does with any theme change: its defaults, skin included, under the record.
+    const olderBuildSetsTheme = (storage: MemoryStorage, theme: string): void => {
+      storage.setItem(key, JSON.stringify({ skin: 'garden', ...JSON.parse(storage.getItem(key) ?? '{}'), theme }))
+    }
+    const stored = (storage: MemoryStorage) => JSON.parse(storage.getItem(key) ?? '{}')
+
+    const byChrome = new MemoryStorage()
+    persistAppearancePreferences(byChrome, { theme: 'dark' })
+    const bySettings = new MemoryStorage()
+    await createDefaultSettingsService({ runtimeMode: 'local', storage: bySettings })
+      .select({ sectionId: 'appearance', settingId: 'theme', value: 'dark' })
+    const markedAlone = new MemoryStorage()
+    markedAlone.setItem(key, JSON.stringify({ skinDefault: 2, theme: 'dark' }))
+    expect(readAppearancePreferences(markedAlone)).toEqual({ skin: 'emporium', theme: 'dark' })
+
+    for (const storage of [byChrome, bySettings, markedAlone]) {
+      expect(stored(storage)).not.toHaveProperty('skinDefault')
+      olderBuildSetsTheme(storage, 'light')
+      expect(stored(storage)).toMatchObject({ skin: 'garden', theme: 'light' })
+      // The reader never chose Garden, and sees Sophia.
+      expect(readAppearancePreferences(storage)).toEqual({ skin: 'emporium', theme: 'light' })
+      expect(stored(storage)).toMatchObject({ skin: 'emporium', skinDefault: 2 })
+    }
   })
 
   it('persists the editor font, line width and text size, and rejects values outside the catalog', async () => {

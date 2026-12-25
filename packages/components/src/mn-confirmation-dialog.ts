@@ -202,6 +202,13 @@ export class MnConfirmationDialog extends SkinAware(LitElement) {
       min-width: 92px;
     }
 
+    /* The ring is the fill's own ink in some skins: a gap keeps them apart. */
+    .confirm-button:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+
     .confirm-button:hover:not(:disabled) {
       background: var(--mn-color-accent-hover, #1d4ed8);
       border-color: var(--mn-color-accent-hover, #1d4ed8);

@@ -22,6 +22,7 @@ import {
   type WorkspaceSurfaceModel,
 } from '@shrubbery/runtime/layout'
 import type { LayoutDocument } from '@shrubbery/nucleus/layout'
+import { persistAppearance, readAppearance } from './appearance.js'
 import { WebAudioMorsePlayer, WebAudioStraightKey } from './audio.js'
 import {
   createKochBackend,
@@ -85,28 +86,13 @@ function initialGraphId(): string {
   return graphId
 }
 
-function initialAppearance(): { skin: VisualIdentitySkin; theme: Theme } {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem('shrubbery.organism.settings.v1') ?? '{}') as Record<string, unknown>
-    const skin = isVisualIdentitySkin(saved.skin) ? saved.skin : 'garden'
-    const theme = saved.theme === 'dark' ? 'dark' : saved.theme === 'light' ? 'light' : 'light'
-    return { skin, theme }
-  } catch {
-    return { skin: 'garden', theme: 'light' }
-  }
-}
-
-function persistAppearance(patch: { skin?: VisualIdentitySkin; theme?: Theme }): void {
-  try {
-    const key = 'shrubbery.organism.settings.v1'
-    const saved = JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, unknown>
-    window.localStorage.setItem(key, JSON.stringify({ ...saved, ...patch }))
-  } catch { /* appearance remains live even when browser storage is unavailable */ }
+function browserStorage(): Storage | null {
+  try { return window.localStorage } catch { return null }
 }
 
 const GRAPH_ID = initialGraphId()
 const SURFACE_TAG = 'koch-practice-surface'
-const APPEARANCE = initialAppearance()
+const APPEARANCE = readAppearance(browserStorage())
 const FALLBACK_ROOM: KochRoom = Object.freeze({
   graphId: GRAPH_ID,
   title: GRAPH_ID,
@@ -1599,7 +1585,7 @@ export class KochApp extends LitElement {
 
   private toggleTheme(): void {
     this.theme = this.theme === 'dark' ? 'light' : 'dark'
-    persistAppearance({ theme: this.theme })
+    persistAppearance(browserStorage(), { theme: this.theme })
     this.applyAppearance()
   }
 
@@ -1607,7 +1593,7 @@ export class KochApp extends LitElement {
     const chosen = event.detail?.skin
     if (!isVisualIdentitySkin(chosen)) return
     this.activeSkin = chosen
-    persistAppearance({ skin: this.activeSkin })
+    persistAppearance(browserStorage(), { skin: this.activeSkin })
     this.applyAppearance()
   }
 

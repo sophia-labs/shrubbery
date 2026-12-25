@@ -64,6 +64,7 @@ import {
 import type { ProviderSecretStore } from './provider-secret-store.js'
 import { GardendSettingsOperations } from './settings-operations.js'
 import {
+  DEFAULT_SKIN,
   readAppearancePreferences,
   readAccessibilityPreferences,
   readEditorMaterialPreference,
@@ -267,7 +268,7 @@ function applyPreference(
       { detail: { theme } },
     ))
   } else if ('value' in detail && detail.settingId === 'skin') {
-    const skin = isVisualIdentitySkin(detail.value) ? detail.value : 'garden'
+    const skin = isVisualIdentitySkin(detail.value) ? detail.value : DEFAULT_SKIN
     applySkin({ skin, target: root })
     applySkin({ skin, target: document.body })
     document.dispatchEvent(new CustomEvent<OrganismAppearanceChangeDetail>(

@@ -43,6 +43,7 @@ export const SOPHIA_INKS = {
   'pine': '#25453e',
   'copper': '#763c30',
   'mahogany': '#593b33',
+  'night': '#0c1011',
   'roof': '#111b1d',
   'well': '#10191b',
   'desk': '#131f21',

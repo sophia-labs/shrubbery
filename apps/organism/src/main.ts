@@ -753,6 +753,7 @@ import {
   type OrganismAppearanceChangeDetail,
 } from './cell/shell-features.js'
 import {
+  DEFAULT_SKIN,
   persistAppearancePreferences,
   readAppearancePreferences,
   resolveThemePreference,
@@ -1012,10 +1013,13 @@ const settingsOverlayTransition = createSettingsOverlayTransition({
   host: workspaceSurfaceEl,
   history: window.history,
   mount(routeHost, location, onClose): OrganismAppRouteMount | null {
-    return mountOrganismAppRoute(
+    const mounted = mountOrganismAppRoute(
       routeHost,
       organismAppRouteOptions(location, () => onClose()),
     )
+    // Settings brings a top bar of its own; it starts from the component's defaults, not from the live skin and theme.
+    if (mounted) for (const when of [Promise.resolve(), mounted.ready]) void when.then(reflectChromeState, reflectChromeState)
+    return mounted
   },
   onBeforeOpen: clearWorkspaceLifetimeAndReapply,
   onAfterClose: reflectWorkspaceLifetimeAndReapply,
@@ -12748,7 +12752,7 @@ const initialAppearance = readAppearancePreferences(appearanceStorage())
  * `skin-observatory.css` is a whole identity — deep-field ink surfaces, lit
  * bezels, an instrument glow — written for this dashboard, and until now
  * nothing ever selected it, so `?graph=observatory` rendered in whatever skin
- * the visitor last chose (Garden by default). The dashboard is an instrument
+ * the visitor last chose (Sophia by default). The dashboard is an instrument
  * panel; dressing it as the writing surface misrepresents what it is.
  *
  * `observatory` is a first-class `Skin` but deliberately NOT a
@@ -12795,7 +12799,7 @@ function applyCurrent(): void {
 }
 
 skinSelect.addEventListener('change', () => {
-  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : 'garden'
+  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : DEFAULT_SKIN
   persistAppearancePreferences(appearanceStorage(), { skin: currentSkin })
   applyCurrent()
 })

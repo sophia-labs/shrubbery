@@ -17,7 +17,7 @@ const preview: Preview = {
   globalTypes: {
     skin: {
       description: 'Skin (sux dim-skin)',
-      defaultValue: 'garden',
+      defaultValue: 'emporium',
       toolbar: {
         title: 'Skin',
         icon: 'paintbrush',
@@ -51,7 +51,7 @@ const preview: Preview = {
 
   decorators: [
     (story, context) => {
-      const skin = (context.globals.skin as Skin) ?? 'garden'
+      const skin = (context.globals.skin as Skin) ?? 'emporium'
       const theme = (context.globals.theme as Theme) ?? 'light'
       // Stamp [data-skin]/[data-theme] on <html> — the cascade re-skins the
       // story live, exactly as the organism does. The preview iframe's <html>

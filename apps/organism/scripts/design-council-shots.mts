@@ -3,6 +3,12 @@
  * small invented research notebook (the natural history of a salt marsh). Writes NN-slug.png into SHOTS_DIR.
  *   GARDEN_BIN=<gardend> pnpm -C apps/organism exec tsx scripts/design-council-shots.mts
  *   ONLY=02,05 (shot groups) · EXPLORE=1 (dump visible controls instead) · SHOTS_DIR=<dir> · DC_PORT=5347
+ *   ONLY=proof takes a file, a document and Settings, light and dark, and uploads two files to the notebook.
+ *     PROOF_SKINS=default,garden: `default` stores no skin, so the page wears what a new reader gets.
+ *     PROOF_STATES=1 adds hover, focus, menu, comments, wires, graph, chat turns (one with a tool call, one with code), the Files grid and list, two dialogs,
+ *     a popover and three more settings sections.
+ *     PROOF_AUDIT=1 prints what each screen paints. PROOF_CHECK=1 audits and FAILS on text under WCAG AA:
+ *     `pnpm -C apps/organism test:painted-contrast`.
  *   SERVE=1 takes no pictures: it seeds the notebook, serves the shell with live reload and stays up until Ctrl-C.
  */
 import { dirname, resolve, join } from 'node:path'
@@ -11,6 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { chromium, type Browser, type Page } from 'playwright'
 import { createServer } from 'vite'
+import { PNG } from 'pngjs'
 import { resolveGardendBin, spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 
@@ -131,6 +138,23 @@ async function seed(mcp: LoopbackMcpClient): Promise<void> {
   ] })
 }
 
+/** Two files beside the notebook's documents, for the proof's file screen. */
+async function uploadFiles(at: GardendCell): Promise<void> {
+  const png = new PNG({ width: 32, height: 32 })
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([40, 110, 80, 255], i)
+  const files: [string, string, string, Uint8Array][] = [
+    ['art-heron', 'heron.png', 'image/png', PNG.sync.write(png)],
+    ['zot-TIDES001', 'tide-tables.pdf', 'application/pdf', new TextEncoder().encode('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')],
+  ]
+  for (const [id, name, type, bytes] of files) {
+    const form = new FormData()
+    form.append('file', new Blob([new Uint8Array(bytes)], { type }), name)
+    form.append('artifactId', id)
+    const r = await fetch(`${at.apiUrl}/artifacts/${G}/files`, { method: 'POST', headers: { Authorization: `Bearer ${at.token}`, Origin: 'http://127.0.0.1' }, body: form })
+    if (!r.ok) throw new Error(`upload ${name}: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`)
+  }
+}
+
 // ── page helpers (Playwright locators pierce open shadow roots) ─────────────
 const sleep = (p: Page, ms = 900) => p.waitForTimeout(ms)
 
@@ -140,7 +164,7 @@ async function boot(opts: { w?: number; h?: number; dpr?: number; settings?: Rec
   const page = await ctx.newPage()
   page.on('pageerror', e => { if (process.env.EXPLORE) console.log('pageerror', e.message) })
   await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
-  await page.addInitScript((s) => { localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify(s)) }, { theme: 'light', ...(opts.settings ?? {}) })
+  await page.addInitScript((s) => { localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify(s)) }, { skinDefault: 2, theme: 'light', ...(opts.settings ?? {}) }) // marked, so a stored Garden is a choice
   await page.goto(`http://127.0.0.1:${port}${opts.path ?? `/g/${G}`}`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.body.dataset.organismMode === 'local-cell', undefined, { timeout: 90_000 })
   await sleep(page, 3500)
@@ -222,7 +246,155 @@ async function expandFolders(p: Page): Promise<void> {
   for (const id of ['field', 'species']) { await row(p, id).locator('button.expand').click(); await sleep(p, 500) }
 }
 
+/** What the page paints, through shadow roots: text under AA, and the distinct grounds, inks, faces, radii and shadows. */
+async function audit(p: Page, label: string): Promise<void> {
+  const found = await p.evaluate(() => {
+    type C = [number, number, number, number]
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
+    const pen = canvas.getContext('2d', { willReadFrequently: true })!
+    const read = (css: string): C => {
+      pen.clearRect(0, 0, 1, 1); pen.fillStyle = 'rgba(0,0,0,0)'; pen.fillStyle = css; pen.fillRect(0, 0, 1, 1)
+      const d = pen.getImageData(0, 0, 1, 1).data
+      return [d[0]!, d[1]!, d[2]!, d[3]! / 255]
+    }
+    const over = (a: C, b: C): C => [0, 1, 2].map(i => a[i]! * a[3] + b[i]! * (1 - a[3])).concat(1) as C
+    const lum = (c: C): number => { const f = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
+    const ratio = (a: C, b: C): number => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    const hex = (c: C): string => '#' + c.slice(0, 3).map(v => Math.round(v!).toString(16).padStart(2, '0')).join('')
+    const parent = (e: Element): Element | null => e.assignedSlot ?? e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)
+    const all: Element[] = []
+    const stack: (Document | ShadowRoot)[] = [document]
+    while (stack.length) for (const e of Array.from(stack.pop()!.querySelectorAll('*'))) { all.push(e); if (e.shadowRoot) stack.push(e.shadowRoot) }
+    const chain = (e: Element): Element[] => { const out: Element[] = []; for (let at: Element | null = e; at; at = parent(at)) out.push(at); return out }
+    const ground = (e: Element): C => chain(e).reverse().reduce<C>((under, at) => over(read(getComputedStyle(at).backgroundColor), under), [255, 255, 255, 1])
+    const sets = { grounds: new Map<string, number>(), inks: new Map<string, number>(), faces: new Map<string, number>(), radii: new Map<string, number>(), shadows: new Map<string, number>(), images: new Map<string, number>() }
+    const add = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
+    const low: string[] = []
+    const hosts: string[] = []
+    let boxes = 0
+    for (const e of all) {
+      const r = e.getBoundingClientRect(); const s = getComputedStyle(e)
+      if (r.width < 2 || r.height < 2 || s.visibility === 'hidden' || r.bottom < 0 || r.top > innerHeight) continue
+      if (e.shadowRoot) hosts.push(chain(e).filter(at => at.tagName.includes('-') || at.id).map(at => at.tagName.toLowerCase() + (at.getRootNode() === document ? '' : '*')).reverse().join(' > '))
+      if (chain(e).some(at => getComputedStyle(at).opacity === '0')) continue
+      if (read(s.backgroundColor)[3] > 0) add(sets.grounds, hex(ground(e)))
+      if (s.backgroundImage !== 'none') add(sets.images, `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').slice(0, 30)}`)
+      if (s.boxShadow.split(/,(?![^(]*\))/).some(one => read(one.match(/rgba?\([^)]*\)|color\([^)]*\)/)?.[0] ?? '#000')[3] > 0) && s.boxShadow !== 'none') add(sets.shadows, `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').slice(0, 30)}`)
+      if (s.borderTopWidth !== '0px' && s.borderBottomWidth !== '0px' && s.borderLeftWidth !== '0px' && s.borderRightWidth !== '0px' && read(s.borderTopColor)[3] > 0 && s.borderTopStyle !== 'none') { boxes++; add(sets.radii, s.borderTopLeftRadius) }
+      const text = Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent!.trim())
+      const field = (e.matches('input,textarea') && (e as HTMLInputElement).placeholder && !(e as HTMLInputElement).value)
+      if (!text && !field) continue
+      const under = ground(e); const own = read(field ? getComputedStyle(e, '::placeholder').color : s.color)
+      const opacity = chain(e).reduce((o, at) => o * Number(getComputedStyle(at).opacity), 1)
+      const ink = over([own[0], own[1], own[2], own[3] * opacity], under)
+      add(sets.inks, hex(ink)); add(sets.faces, s.fontFamily.split(',')[0]!.replace(/"/g, ''))
+      const need = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5
+      // WCAG 1.4.3 leaves out inactive controls and pure decoration.
+      const off = chain(e).some(at => at.matches(':disabled,[aria-disabled=true]')) ? ' (disabled)' : e.matches('[aria-hidden=true]') ? ' (decoration)' : ''
+      const got = ratio(ink, under)
+      if (got < need) low.push(`${got.toFixed(2)}${off} ${hex(ink)} on ${hex(under)} ${(parent(e)?.tagName ?? '').toLowerCase()} ${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} "${(field ? (e as HTMLInputElement).placeholder : e.textContent!).trim().slice(0, 30)}"`)
+    }
+    const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}×${n}`).join('  ')
+    return { boxes, low, hosts: [...new Set(hosts)], ...Object.fromEntries(Object.entries(sets).map(([k, m]) => [k, `(${m.size}) ${top(m)}`])) }
+  })
+  if (process.env.PROOF_AUDIT) console.log(`\nAUDIT ${label} ${JSON.stringify(found, null, 1)}`)
+  for (const line of found.low) if (!/^[\d.]+ \((disabled|decoration)\)/.test(line)) underAA.push(`${label}: ${line}`)
+  audited++
+}
+
+/** Text under AA, by screen: disabled controls and decoration apart, PROOF_CHECK allows none. */
+const underAA: string[] = []
+let audited = 0
+function checkContrast(expected: number): void {
+  for (const line of underAA) console.error(`UNDER AA  ${line}`)
+  const broken = notes.filter(note => note.startsWith('group proof'))
+  if (broken.length) throw new Error(`painted contrast: some screens were not reached: ${broken.join('; ')}`)
+  if (audited !== expected) throw new Error(`painted contrast: ${audited} screens were audited, not ${expected}`)
+  if (underAA.length) throw new Error(`painted contrast: ${underAA.length} text under AA on ${audited} screens`)
+  console.log(`painted contrast: ${audited} screens, no text under AA`)
+}
+
+/** The second-state proof: a file selected beside the chat, a document, and Settings. */
+async function proof(): Promise<void> {
+  const openSettings = async (p: Page, section?: string): Promise<void> => {
+    await p.locator('mn-top-bar button.settings-action').click()
+    await p.locator('mn-settings-page button.nav-item').first().waitFor({ timeout: 60_000 }); await sleep(p, 2000)
+    if (section) { await p.locator(`mn-settings-page button.nav-item[data-section-id="${section}"]`).click(); await sleep(p, 2000) }
+    await p.mouse.move(720, 890); await sleep(p, 500)
+  }
+  const skins = (process.env.PROOF_SKINS ?? 'default').split(',')
+  const look = async (p: Page, label: string): Promise<void> => {
+    await shot(p, label)
+    if (process.env.PROOF_AUDIT || process.env.PROOF_CHECK) await audit(p, label)
+  }
+  for (const skin of skins) for (const theme of ['light', 'dark']) {
+    const settings = skin === 'default' ? { theme } : { skin, theme }
+    const name = (screen: string) => `${skin}-${screen}-${theme}`
+    await group('proof', async () => {
+      const p = await boot({ settings })
+      await row(p, 'art-heron').click(); await sleep(p, 3000); await p.mouse.move(720, 890); await sleep(p, 500)
+      await look(p, name('file'))
+      if (!process.env.PROOF_STATES) return
+      await row(p, 'cordgrass').or(row(p, 'year')).first().hover(); await sleep(p, 500); await look(p, name('state-hover'))
+      for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); await sleep(p, 100) }
+      await look(p, name('state-focus'))
+      await newMenu(p).click(); await sleep(p); await look(p, name('state-menu'))
+    })
+    await group('proof', async () => {
+      const p = await docPage({ settings }); await p.mouse.move(720, 890); await sleep(p, 500); await look(p, name('document'))
+      if (!process.env.PROOF_STATES) return
+      await p.locator('sh-editor-host').getByText('Counts are converted').scrollIntoViewIfNeeded(); await sleep(p); await look(p, name('state-document-lower'))
+      await paneTab(p, 'right', 'comments').click(); await sleep(p, 2500); await look(p, name('state-comments'))
+      await paneTab(p, 'right', 'wires').click(); await sleep(p, 2500); await look(p, name('state-wires'))
+      await paneTab(p, 'right', 'graph').click(); await sleep(p, 5000); await look(p, name('state-graph'))
+      await paneTab(p, 'right', 'chat').click(); await sleep(p, 800)
+      await p.locator('sh-chat-panel hoja-editor .ProseMirror').click(); await p.keyboard.type('Which stake sits on the panne edge?'); await sleep(p, 500)
+      await look(p, name('state-chat-draft')); await p.keyboard.press('Enter'); await sleep(p, 4000); await look(p, name('state-chat-sent'))
+    })
+    if (process.env.PROOF_STATES) await group('proof', async () => {
+      const p = await boot({ settings })
+      await p.locator('mn-sidebar-panel [data-action-id="open-files"]').click(); await sleep(p, 3500)
+      await p.locator('.mn-files-pane [data-face="canvas"]').click(); await p.mouse.move(720, 700); await sleep(p, 1500); await look(p, name('state-files-grid')) // the face is remembered across pages
+      await p.locator('.mn-files-pane [data-face="list"]').click(); await sleep(p, 2000); await look(p, name('state-files-list'))
+    })
+    if (process.env.PROOF_STATES) await group('proof', async () => {
+      const p = await docPage({ settings })
+      await newMenu(p).click(); await sleep(p, 500); await p.locator('mn-sidebar-panel [data-menu-item-id="new-folder"]').click(); await sleep(p, 1500)
+      await look(p, name('state-dialog')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await footer(p, 'Export document').click(); await sleep(p, 1500); await look(p, name('state-dialog-export')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await p.locator('mn-sidebar-panel').getByText('Open questions', { exact: true }).first().click({ button: 'right' })
+      await p.locator('mn-context-menu button', { hasText: 'Move to Folder' }).click(); await p.locator('mn-folder-picker-dialog .folder-item', { hasText: 'Methods' }).click(); await sleep(p)
+      await look(p, name('state-dialog-move')); await p.keyboard.press('Escape'); await sleep(p, 500)
+      await p.locator('mn-bottom-bar button[aria-label^="Local copy status"]').click(); await sleep(p); await look(p, name('state-popover'))
+    })
+    await group('proof', async () => {
+      const p = await boot({ settings }); await openSettings(p, 'appearance'); await look(p, name('settings'))
+      if (!process.env.PROOF_STATES) return
+      for (const id of ['account', 'interface', 'history']) {
+        await p.locator(`mn-settings-page button.nav-item[data-section-id="${id}"]`).click(); await sleep(p, 2000); await look(p, name(`state-settings-${id}`))
+      }
+    })
+  }
+  // Last, because "add a footer" really changes the cell's interface config: a reply with a tool call, and code in a message.
+  if (process.env.PROOF_STATES) for (const skin of skins) for (const theme of ['light', 'dark']) await group('proof', async () => {
+    const p = await docPage({ settings: skin === 'default' ? { theme } : { skin, theme } })
+    await conversation(p)
+    const tool = chatPanel(p).locator('.tool-call-header').last()
+    await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-tool-${theme}`)
+    // The composer escapes a typed fence and the local driver writes none, so the fence goes to the panel's own send action.
+    await chatPanel(p).evaluate((panel) => { (panel as HTMLElement & { onSend(text: string): void }).onSend('Is this right?\n\n```python\nQUADRAT_M2 = 0.25\n```') })
+    await replied(p, 3); await chatPanel(p).locator('.code-block').last().scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-code-${theme}`)
+    for (const part of ['.code-block', '.tool-call']) {
+      const frame = await chatPanel(p).locator(part).last().evaluate(el => getComputedStyle(el).borderTopColor)
+      if (/transparent|, 0\)$/.test(frame)) throw new Error(`${part} has no edge, ${theme}: ${frame}`)
+    }
+  })
+  // Per skin and theme: a file, a document and Settings; with the states, 23 screens.
+  if (process.env.PROOF_CHECK) checkContrast(skins.length * 2 * (process.env.PROOF_STATES ? 23 : 3))
+}
+
 async function shots(): Promise<void> {
+  if (only?.has('proof')) return proof()
   await group('01', async () => { const p = await boot(); await shot(p, '01-home') })
   await group('02', async () => { const p = await docPage(); await shot(p, '02-document-three-pane') })
   await group('02b', async () => {
@@ -568,6 +740,7 @@ try {
   cell = await spawnGardend({ bin, readyTimeoutMs: 45_000 })
   const mcp = new LoopbackMcpClient({ mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1' })
   await seed(mcp)
+  if (only?.has('proof')) await uploadFiles(cell)
   // The dev proxy reads this manifest; keep it in the temp profile, not in the app directory.
   const manifest = join(cell.profileDir, 'design-council-loopback.json')
   writeFileSync(manifest, JSON.stringify({ apiUrl: cell.apiUrl, mcpUrl: cell.mcpUrl, token: cell.token, port: cell.manifest.port, graphId: G }))

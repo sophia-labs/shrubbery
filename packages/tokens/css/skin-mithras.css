@@ -59,6 +59,7 @@
   --mn-color-surface-warm:     var(--mn-ref-flow-paper-dim);
   /* derived: a recessed well, one step below paper-dim toward the line grey */
   --mn-color-surface-sunken:   color-mix(in srgb, var(--mn-ref-flow-line) 30%, var(--mn-ref-flow-paper-dim));
+  --mn-color-surface-code:     #f3f1ec;  /* the light default, pinned for a dark ancestor */
   /* Flow's own marquee wash (ink at 5%), and twice that for pressed */
   --mn-color-surface-hover:    color-mix(in srgb, var(--mn-ref-flow-ink) var(--mn-ref-flow-selection-wash), transparent);
   --mn-color-surface-active:   color-mix(in srgb, var(--mn-ref-flow-ink) calc(2 * var(--mn-ref-flow-selection-wash)), transparent);

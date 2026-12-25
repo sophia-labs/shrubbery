@@ -21,6 +21,7 @@
   --mn-color-surface-subtle:   var(--mn-ref-goo-parchment);                     /* Quiet grouped content */
   --mn-color-surface-warm:     var(--mn-ref-goo-linen);                     /* Editorial callouts */
   --mn-color-surface-sunken:   var(--mn-ref-goo-leather); /* Recessed wells */
+  --mn-color-surface-code:     #f3f1ec;                    /* Code blocks. Night: theme-dark.css. */
   --mn-color-surface-hover:    rgba(30, 69, 48, 0.055);     /* Botanical hover wash */
   --mn-color-surface-active:   rgba(30, 69, 48, 0.10);      /* Chrome pressed wash */
   --mn-color-surface-accent:   var(--mn-ref-goo-hint);       /* Tinted selected-item bg */

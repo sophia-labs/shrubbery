@@ -8,7 +8,7 @@ describe('leafAddress', () => {
   it('reads a fixed subject', () => {
     expect(read(`?face=doc.history&${DOCUMENT}`)).toEqual({
       kind: 'leaf',
-      appearance: { skin: 'garden', theme: 'light', width: null, height: null },
+      appearance: { skin: 'emporium', theme: 'light', width: null, height: null },
       faceId: 'doc.history',
       subject: { kind: 'document', graphId: 'marsh', documentId: 'year' },
       first: null,
