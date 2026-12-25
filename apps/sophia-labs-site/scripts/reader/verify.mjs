@@ -212,13 +212,13 @@ async function compare(file) {
 
 // The print is drawn once for each theme. The page shows the one of its theme,
 // on a desk and on a phone, and a hosted reader fetches no other.
-async function folio(page, file) {
-  const fetched = []
-  page.on('request', request => fetched.push(new URL(request.url()).pathname))
+async function folio(reader, file) {
   for (const theme of ['light', 'dark']) {
+    const page = await reader.context().newPage()
+    const fetched = []
+    page.on('request', request => fetched.push(new URL(request.url()).pathname))
     await page.emulateMedia({ colorScheme: theme })
-    fetched.length = 0
-    await page.reload({ waitUntil: 'networkidle' })
+    await page.goto(reader.url(), { waitUntil: 'networkidle' })
     const [shown, other] = theme === 'light' ? ['day', 'night'] : ['night', 'day']
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 800 })
@@ -242,10 +242,8 @@ async function folio(page, file) {
       assert.equal(prints.length, 1, theme + ' fetches one print: ' + prints)
       assert.equal(prints[0].includes('thread-night'), theme === 'dark', theme + ' fetches ' + prints)
     }
+    await page.close()
   }
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await page.reload()
 }
 
 // One statement in four sources. Merging the sources, listing their
