@@ -611,6 +611,11 @@ export class MnGardenHome extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .explore:not(:hover) { background: transparent; }
     :host([data-skin='emporium']) .create-toggle { background: transparent; }
     :host([data-skin='emporium']) .create-toggle:hover:not(:disabled) { background: var(--mn-color-surface-hover); }
+    /* A text button's words stand on the column's edge; its ground reaches past it on hover. */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .reader-actions { margin-inline-start: -10px; }
+      :host([data-skin='emporium']) .start-onboarding { margin-inline-start: calc(-1px - var(--mn-space-3, 0.75rem)); }
+    }
     /* The page's one action. */
     :host([data-skin='emporium']) .create-graph { border-color: var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
     :host([data-skin='emporium']) .create-graph:hover:not(:disabled) { background: var(--mn-color-accent-hover); color: var(--mn-color-text-on-accent); }
