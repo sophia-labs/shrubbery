@@ -7,6 +7,7 @@
  *     PROOF_SKINS=default,garden: `default` stores no skin, so the page wears what a new reader gets.
  *     PROOF_STATES=1 adds hover, focus, menu, comments, wires, graph, chat turns (one with a tool call, one with code), the Files grid and list, a split, the sidebar closed, two dialogs,
  *     a popover and three more settings sections.
+ *     PROOF_CONTRAST=1 takes every screen for a reader who asks for more contrast.
  *     PROOF_AUDIT=1 prints what each screen paints. PROOF_CHECK=1 audits and FAILS on text under WCAG AA:
  *     `pnpm -C apps/organism test:painted-contrast`.
  *   SERVE=1 takes no pictures: it seeds the notebook, serves the shell with live reload and stays up until Ctrl-C.
@@ -160,7 +161,7 @@ const sleep = (p: Page, ms = 900) => p.waitForTimeout(ms)
 
 async function boot(opts: { w?: number; h?: number; dpr?: number; settings?: Record<string, unknown>; path?: string } = {}): Promise<Page> {
   const w = opts.w ?? 1440
-  const ctx = await browser!.newContext({ viewport: { width: w, height: opts.h ?? 900 }, deviceScaleFactor: opts.dpr ?? 1, colorScheme: 'light', ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) })
+  const ctx = await browser!.newContext({ viewport: { width: w, height: opts.h ?? 900 }, deviceScaleFactor: opts.dpr ?? 1, colorScheme: 'light', ...(process.env.PROOF_CONTRAST ? { contrast: 'more' as const } : {}), ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) })
   const page = await ctx.newPage()
   page.on('pageerror', e => { if (process.env.EXPLORE) console.log('pageerror', e.message) })
   await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
