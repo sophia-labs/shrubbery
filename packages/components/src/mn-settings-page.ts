@@ -98,7 +98,9 @@ export interface MnSettingsJob {
   readonly progress?: number | null
   readonly actionLabel?: string | null
   readonly disabled?: boolean
-  /** What the reader must know of the outcome. */
+  /** What a finished job left behind for good. Its state then does not read as a plain "Complete". */
+  readonly losses?: readonly string[]
+  /** What else the reader must know of the outcome. */
   readonly notes?: readonly string[]
   /** The engine's warnings: how many is said, and what they are stands under a fold. */
   readonly warnings?: readonly string[]
@@ -1063,6 +1065,12 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .job-report p + p {
       margin-top: var(--mn-space-2, 8px);
+    }
+
+    /* Ink among the quiet notes: what is lost is not to be read past. */
+    .job-loss {
+      color: var(--mn-color-text-primary, #25231f);
+      font-weight: 600;
     }
 
     .job-warnings-title {
@@ -2750,6 +2758,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         this.activeSection = items[0]!.id
       }
     }
+    // The question belongs to the row it was asked in: it is not left open behind another section, nor for a later key.
+    if (this._confirming !== null) {
+      const asked = this._section()?.secrets?.find(secret => secret.id === this._confirming)
+      if (changed.has('activeSection') || !asked?.configured || asked.disabled) this._confirming = null
+    }
   }
 
   protected updated(): void {
@@ -3246,6 +3259,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   private _renderJobControls(job: MnSettingsJob, announced = false): TemplateResult {
     const progress = clampPercent(job.progress)
     const tone = jobTone(job.status)
+    const partial = tone === 'success' && Boolean(job.losses?.length)
     return html`
       <div class="row-actions">
         ${progress == null
@@ -3259,8 +3273,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               aria-valuenow=${progress}
             ><span class="progress-bar" style=${`width:${progress}%`}></span></span>`}
         <span class="job-state" data-tone=${tone} aria-live=${announced ? nothing : 'polite'}>
-          ${icon(tone === 'success' ? 'check' : tone === 'danger' ? 'alert-circle' : tone === 'accent' ? 'zap' : 'circle', { size: 12 })}
-          ${jobStatusLabel(job.status)}
+          ${icon(partial ? 'info' : tone === 'success' ? 'check' : tone === 'danger' ? 'alert-circle' : tone === 'accent' ? 'zap' : 'circle', { size: 12 })}
+          ${partial ? t('Complete, with parts left out') : jobStatusLabel(job.status)}
         </span>
         ${trimmed(job.actionLabel)
           ? html`<button type="button" class="button" ?disabled=${job.disabled} @click=${() => this._job(job)}>${job.actionLabel}</button>`
@@ -3270,12 +3284,14 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   }
 
   private _renderJobReport(job: MnSettingsJob): TemplateResult | typeof nothing {
+    const losses = job.losses ?? []
     const notes = job.notes ?? []
     const warnings = job.warnings ?? []
     const engine = trimmed(job.engine)
-    if (!notes.length && !warnings.length && !engine && !job.link) return nothing
+    if (!losses.length && !notes.length && !warnings.length && !engine && !job.link) return nothing
     return html`<div class="job-report">
       ${job.link ? html`<p><a class="job-link" href=${job.link.href}>${job.link.label}</a></p>` : nothing}
+      ${losses.map(loss => html`<p class="job-loss">${loss}</p>`)}
       ${notes.map(note => html`<p class="job-note">${note}</p>`)}
       ${warnings.length ? html`<p class="job-warnings-title">${t('{count} warnings', { count: warnings.length })}</p>` : nothing}
       ${engine || warnings.length ? html`<details class="job-engine">

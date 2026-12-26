@@ -337,6 +337,27 @@ describe('mn-settings-page - controlled Garden settings page', () => {
       { sectionId: 'api-keys', secretId: 'openai', action: 'configure' },
       { sectionId: 'api-keys', secretId: 'openai', action: 'delete' },
     ])
+
+    // The question is about this key: when the key goes, or its row does, it is not asked of the next one.
+    await el.updateComplete
+    expect(await ask()).not.toBeNull()
+    const [section] = el.sections
+    for (const configured of [false, true]) {
+      el.sections = [{ ...section!, secrets: [{ id: 'openai', label: 'OpenAI', configured }] }]
+      await el.updateComplete
+      expect(sr(el).querySelector('[role="alertdialog"]')).toBeNull()
+    }
+
+    // Two sections that show the same key: the question stays in neither when the reader goes from one to the other.
+    el.sections = [el.sections[0]!, { ...el.sections[0]!, id: 'local-ai', title: 'Local AI' }]
+    await el.updateComplete
+    sr(el).querySelector<HTMLButtonElement>('[data-delete-secret]')!.click()
+    await el.updateComplete
+    expect(sr(el).querySelector('[role="alertdialog"]')).not.toBeNull()
+    el.activeSection = 'local-ai'
+    await el.updateComplete
+    expect(sr(el).querySelector('[data-delete-secret]')).not.toBeNull()
+    expect(sr(el).querySelector('[role="alertdialog"]')).toBeNull()
   })
 
   it('says the verb alone in Sophia where the row names the action, and keeps the whole accessible name', async () => {
@@ -404,6 +425,13 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     expect(job.querySelector('summary')?.textContent).toBe('Details from the engine')
     expect(job.querySelector('.job-engine-text')?.textContent).toBe('raw')
     expect([...job.querySelectorAll('details li')].map(item => item.textContent)).toEqual(warnings)
+    // Something left behind: the word says so, and the loss stands before the rest.
+    expect(job.querySelector('.job-state')?.textContent?.trim()).toBe('Complete')
+    el.sections = [{ ...el.sections[0]!, jobs: [{ ...el.sections[0]!.jobs![0]!, losses: ['1 file is lost.'] }] }]
+    await el.updateComplete
+    const partial = card('import-graph').querySelector('[data-job-id="import-graph"]')!
+    expect(partial.querySelector('.job-state')?.textContent?.trim()).toBe('Complete, with parts left out')
+    expect([...partial.querySelectorAll('.job-report p')].map(item => item.className).slice(0, 3)).toEqual(['', 'job-loss', 'job-note'])
     // It came into a region that was there before it, and a failure comes into the one that is announced at once.
     const said = job.closest('[role="status"]')!
     const alarm = said.nextElementSibling!
