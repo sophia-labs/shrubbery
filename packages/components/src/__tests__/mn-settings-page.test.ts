@@ -339,13 +339,25 @@ describe('mn-settings-page - controlled Garden settings page', () => {
     ])
 
     // The question is about this key: when the key goes, or its row does, it is not asked of the next one.
-    await ask()
+    await el.updateComplete
+    expect(await ask()).not.toBeNull()
     const [section] = el.sections
     for (const configured of [false, true]) {
       el.sections = [{ ...section!, secrets: [{ id: 'openai', label: 'OpenAI', configured }] }]
       await el.updateComplete
       expect(sr(el).querySelector('[role="alertdialog"]')).toBeNull()
     }
+
+    // Two sections that show the same key: the question stays in neither when the reader goes from one to the other.
+    el.sections = [el.sections[0]!, { ...el.sections[0]!, id: 'local-ai', title: 'Local AI' }]
+    await el.updateComplete
+    sr(el).querySelector<HTMLButtonElement>('[data-delete-secret]')!.click()
+    await el.updateComplete
+    expect(sr(el).querySelector('[role="alertdialog"]')).not.toBeNull()
+    el.activeSection = 'local-ai'
+    await el.updateComplete
+    expect(sr(el).querySelector('[data-delete-secret]')).not.toBeNull()
+    expect(sr(el).querySelector('[role="alertdialog"]')).toBeNull()
   })
 
   it('says the verb alone in Sophia where the row names the action, and keeps the whole accessible name', async () => {

@@ -122,7 +122,10 @@ async function open(cell: GardendCell, graph: string, answers: (string | null)[]
   let broke = (_: Error): void => undefined
   const broken = new Promise<never>((_, reject) => { broke = reject })
   page.on('pageerror', broke)
-  await Promise.race([row(page, 'export-graph').waitFor({ timeout: 90_000 }), broken])
+  await Promise.race([row(page, 'export-graph').waitFor({ timeout: 90_000 }), broken, page.waitForFunction(() => {
+    const settings = document.querySelector('mn-settings-page')
+    return settings?.status === 'error' && settings.error
+  }, undefined, { timeout: 90_000 }).then(async (error) => { throw new Error(`Settings did not load: ${await error.jsonValue()}`) })])
   page.off('pageerror', broke)
   broken.catch(() => undefined)
   return page
@@ -525,8 +528,11 @@ try {
   answers.push('orchard-cancelled', '')
   await choose(page, 'orchard.tar.gz', archive)
   const { job_id: cancelling } = await (await sentOff).json() as { job_id: string }
-  const cancelled = await fetch(`${cell.apiUrl}/graphs/jobs/${cancelling}`, { method: 'DELETE', headers: auth })
-  assert(cancelled.ok, `the job is cancelled: ${cancelled.status}`)
+  // Once the engine has begun: a job that is cancelled as it starts can go on as if it had not been.
+  for (let tries = 0; tries < 60 && !(await graphs(cell)).includes('orchard-cancelled'); tries += 1) await page.waitForTimeout(250)
+  await page.waitForTimeout(1500)
+  const cancelled = await (await fetch(`${cell.apiUrl}/graphs/jobs/${cancelling}`, { method: 'DELETE', headers: auth })).json() as { cancelled: boolean; previous_status: string }
+  equal([cancelled.cancelled, cancelled.previous_status], [true, 'running'], 'the job is cancelled while it runs')
   said = await ended(page, 'unknown', 'import-graph')
   equal([await detail(said), await engine(said)], ['Lost track of the import. It may still finish as orchard-cancelled. Look for it in your graphs before trying again.', 'Job cancelled'], 'an import another cancelled')
 
@@ -584,8 +590,8 @@ try {
   for (let tries = 0; tries < 60 && !(await graphs(first)).includes('orchard-restart'); tries += 1) await new Promise((next) => setTimeout(next, 250))
   await restarted.waitForTimeout(1500)
   process.kill(first.pid, 'SIGKILL')
-  await restarted.waitForFunction(() => [...document.querySelector('mn-settings-page')!.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-action-id] button')].every((button) => !button.disabled), undefined, { timeout: 20_000 })
-  equal(await able(restarted), COMMANDS, 'no command waits for an engine that is gone')
+  await restarted.waitForFunction(() => [...document.querySelector('mn-settings-page')!.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-action-id] button')].every((button) => !button.disabled), undefined, { timeout: 6_000 })
+  equal([await able(restarted), await running.count()], [COMMANDS, 1], 'no command waits for an engine that is gone, though its import is not given up yet')
   rmSync(inTheWay, { recursive: true })
   const second = await spawnGardend({ env, profileDir: profile })
   cells.push(second)
