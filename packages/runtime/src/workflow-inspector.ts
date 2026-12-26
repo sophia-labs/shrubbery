@@ -205,9 +205,9 @@ export class ShWorkflowInspector extends LitElement {
     p { margin: 0 0 6px; }
     .status { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mn-color-border-default); flex: none; }
-    .dot[data-tone='ready'] { background: var(--mn-color-success-border); }
+    .dot[data-tone='ready'] { background: var(--sh-success-edge, var(--mn-color-success-border)); }
     .dot[data-tone='invalid'], .dot[data-tone='error'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
-    .dot[data-tone='running'] { background: var(--mn-color-warning-border); }
+    .dot[data-tone='running'] { background: var(--sh-warning-edge, var(--mn-color-warning-border)); }
     .problems { margin: 0; padding: 0; list-style: none; }
     .problems li { border-left: 2px solid var(--sh-danger-edge, var(--mn-color-danger-border)); padding: 2px 0 2px 8px; margin: 4px 0; }
     .problems button { margin-left: 4px; }

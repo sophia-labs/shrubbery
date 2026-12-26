@@ -62,6 +62,7 @@ function audit(): string[] {
     const ph = (e as HTMLInputElement).placeholder; const text = ph ? `placeholder ${ph}` : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join(' ').trim(); if (!text || ['STYLE', 'SCRIPT', 'OPTION'].includes(e.tagName)) continue
     const b = e.getBoundingClientRect(); if (b.width < 2 || b.height < 2 || (e as HTMLButtonElement).disabled) continue
     const chain: Element[] = []; for (let p: Element | null = e; p; p = parent(p)) chain.push(p)
+    if (chain.some((p) => p.matches('[aria-hidden=true]'))) continue // decoration
     let bg = [255, 255, 255]; for (const p of chain.reverse()) bg = px(getComputedStyle(p).backgroundColor, bg)
     const fg = px((ph ? getComputedStyle(e, '::placeholder') : getComputedStyle(e)).getPropertyValue(e instanceof SVGElement ? 'fill' : 'color'), bg); const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x); const ratio = (hi! + 0.05) / (lo! + 0.05)
     if (ratio < 4.5) { const k = `${ratio.toFixed(2)} ${e.tagName.toLowerCase()}.${e.className} "${text.slice(0, 40)}"`; if (!seen.has(k)) { seen.add(k); out.push(k) } } } }

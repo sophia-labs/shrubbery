@@ -13,6 +13,11 @@ export const FLAT_MARKS = css`
     --sh-ink: color-mix(in srgb, var(--mn-color-text-primary) 100%, var(--mn-flat-quiet));
     /* The edge of what is unfit, refused or failed: at least 3:1. */
     --sh-danger-edge: color-mix(in srgb, var(--mn-color-danger) 100%, var(--mn-flat-quiet));
+    /* What went well and what is under way, as strong as what failed. */
+    --sh-success-edge: color-mix(in srgb, var(--mn-color-success) 100%, var(--mn-flat-quiet));
+    --sh-warning-edge: color-mix(in srgb, var(--mn-color-warning) 100%, var(--mn-flat-quiet));
+    /* The frame of a button that is the browser's own in the other skins. */
+    --sh-button-border: 1px solid color-mix(in srgb, var(--mn-control-edge) 100%, var(--mn-flat-quiet));
     /* The edge of what two writers contest: at least 3:1. */
     --sh-contested-edge: 3px solid color-mix(in srgb, var(--mn-stance-contested-ink) 100%, var(--mn-flat-quiet));
     /* The focus ring of a control that has no rule of its own; elsewhere the browser's ring stays (revert). */

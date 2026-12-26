@@ -332,6 +332,9 @@ export class ShObjectCardView extends LitElement {
     .proposal-actions button,
     .compose-action button {
       font: inherit;
+      background: var(--mn-flat-region-image, revert);
+      border: var(--sh-button-border, revert);
+      border-radius: var(--mn-flat-control-radius, revert);
       cursor: pointer;
     }
     button:focus-visible { outline: var(--sh-focus-ring, revert); }

@@ -406,6 +406,9 @@
 
 /* ── Light DOM: pages without a shadow root, which mirror no skin ───────────── */
 
+/* The browser's own ticks and radios are ink, not its blue. The property inherits, so it reaches every shadow root. */
+:root[data-skin="emporium"] { accent-color: var(--mn-color-accent); }
+
 /* The edge handles have no focus rule of their own. */
 :root[data-skin="emporium"] #host :is(.panel-edge-btn, .panel-edge-btns button, .collapse-rail):focus-visible {
   outline: 2px solid var(--mn-color-border-focus);

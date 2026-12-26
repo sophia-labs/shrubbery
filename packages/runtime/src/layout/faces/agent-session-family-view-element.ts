@@ -153,11 +153,11 @@ export class ShAgentSessionFamilyView extends LitElement {
     }
     .alert {
       color: var(--mn-color-danger-strong);
-      background: color-mix(in srgb, var(--mn-color-danger-strong) 12%, transparent);
+      background: var(--mn-flat-region-image, color-mix(in srgb, var(--mn-color-danger-strong) 12%, transparent));
     }
     .warning {
       color: var(--mn-color-warning-strong, var(--mn-color-text-primary));
-      background: color-mix(in srgb, var(--mn-color-warning-strong, currentColor) 12%, transparent);
+      background: var(--mn-flat-region-image, color-mix(in srgb, var(--mn-color-warning-strong, currentColor) 12%, transparent));
     }
     .rows { flex: 0 0 auto; overflow: auto; }
     .ledger {
