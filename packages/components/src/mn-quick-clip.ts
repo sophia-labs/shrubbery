@@ -202,6 +202,11 @@ export class MnQuickClip extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
     }
 
+    /* The display above would otherwise outrank hidden: "Clipping…" and "Clipped!" stood side by side. */
+    :is(.status, .another)[hidden] {
+      display: none;
+    }
+
     .status.complete {
       color: var(--mn-color-text-success, #26734d);
     }
