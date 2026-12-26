@@ -433,6 +433,7 @@ const PRIVATE = /^--(mn-)?(98|glass|emporium|research|greenhouse|observatory|mit
 const FLAT_ROLES = new Set([
   '--mn-flat-region-radius', '--mn-flat-region-shadow', '--mn-flat-region-border', '--mn-flat-region-image',
   '--mn-flat-control-radius', '--mn-flat-float-shadow', '--mn-flat-label-case', '--mn-flat-label-caps', '--mn-flat-label-tracking', '--mn-flat-quiet',
+  '--mn-flat-ink', '--mn-flat-danger', '--mn-flat-success', '--mn-flat-warning', '--mn-flat-control-edge', '--mn-flat-contested', '--mn-flat-rule', '--mn-flat-danger-text',
 ])
 /** The edge Sophia gives a field at rest and a chosen row. Unset, each reader keeps its own old edge, as with a flat role. */
 const EDGE_ROLES = new Set(['--mn-control-edge', '--mn-selected-edge'])

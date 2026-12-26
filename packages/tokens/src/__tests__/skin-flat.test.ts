@@ -16,7 +16,9 @@ const FLAT = {
   '--mn-flat-label-tracking': '0',
 }
 const CSS = join(REPO_ROOT, TOKEN_CSS_DIR)
-const ALL = [...Object.keys(FLAT), '--mn-flat-float-shadow', '--mn-flat-quiet'].sort()
+/** The marks a flat skin draws strongly, read by the runtime's shadow roots through `flat-marks.ts`. Each names another role, so it has no value of its own to pin. */
+const MARKS = ['--mn-flat-ink', '--mn-flat-danger', '--mn-flat-success', '--mn-flat-warning', '--mn-flat-control-edge', '--mn-flat-contested', '--mn-flat-rule', '--mn-flat-danger-text']
+const ALL = [...Object.keys(FLAT), '--mn-flat-float-shadow', '--mn-flat-quiet', ...MARKS].sort()
 const WHITE: Rgba = [255, 255, 255, 1]
 
 describe('The flat roles', () => {

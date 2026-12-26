@@ -182,6 +182,15 @@
   --mn-flat-label-caps:     normal;
   --mn-flat-label-tracking: 0;
   --mn-flat-quiet:          var(--emporium-ink-faint);
+  /* The marks a flat skin must draw strongly, for the shadow roots that read them (runtime/flat-marks.ts). */
+  --mn-flat-ink:            var(--mn-color-text-primary);
+  --mn-flat-danger:         var(--mn-color-danger);
+  --mn-flat-success:        var(--mn-color-success);
+  --mn-flat-warning:        var(--mn-color-warning);
+  --mn-flat-control-edge:   var(--mn-control-edge);
+  --mn-flat-contested:      var(--mn-stance-contested-ink);
+  --mn-flat-rule:           var(--mn-color-border-default);
+  --mn-flat-danger-text:    var(--mn-color-text-danger);
 
   /* ── Controls: a field, a select or a switch at rest has an edge of 3:1, and
      what is chosen in a list has an edge of ink beside its wash ──────────── */
@@ -336,6 +345,15 @@
   --mn-flat-label-caps:     normal;
   --mn-flat-label-tracking: 0;
   --mn-flat-quiet:          var(--emporium-ink-faint);
+  /* The marks a flat skin must draw strongly, for the shadow roots that read them (runtime/flat-marks.ts). */
+  --mn-flat-ink:            var(--mn-color-text-primary);
+  --mn-flat-danger:         var(--mn-color-danger);
+  --mn-flat-success:        var(--mn-color-success);
+  --mn-flat-warning:        var(--mn-color-warning);
+  --mn-flat-control-edge:   var(--mn-control-edge);
+  --mn-flat-contested:      var(--mn-stance-contested-ink);
+  --mn-flat-rule:           var(--mn-color-border-default);
+  --mn-flat-danger-text:    var(--mn-color-text-danger);
   --mn-control-edge:        var(--emporium-edge);
   --mn-selected-edge:       inset 2px 0 0 var(--emporium-ink);
 }

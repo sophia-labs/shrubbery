@@ -243,14 +243,14 @@ export function createFilmstripFace(): FaceRegistration {
 }
 
 /**
- * A flat skin shows the strip on its own paper. Only such a skin sets `--mn-flat-quiet`; where it is unset these three
- * names are unset too, and the dark strip stays as it was.
+ * A flat skin shows the strip on its own paper. Only such a skin states these flat roles; where one is unset its name
+ * here is unset too, and the dark strip stays as it was. (No colour is mixed to test for the skin: see flat-marks.ts.)
  */
 const FLAT_STRIP = [
-  ['--sh-ink', '--mn-color-text-primary'],
-  ['--sh-strip-rule', '--mn-color-border-default'],
-  ['--sh-strip-danger', '--mn-color-text-danger'],
-].map(([name, colour]) => `${name}:color-mix(in srgb,var(${colour}) 100%,var(--mn-flat-quiet));`).join('')
+  ['--sh-ink', '--mn-flat-ink'],
+  ['--sh-strip-rule', '--mn-flat-rule'],
+  ['--sh-strip-danger', '--mn-flat-danger-text'],
+].map(([name, role]) => `${name}:var(${role});`).join('')
 
 function renderFrame(frame: FilmstripFrame, urls: string[]): HTMLElement {
   const figure = document.createElement('figure')
