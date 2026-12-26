@@ -777,6 +777,7 @@ async function renderSettingsRoute(
         ` : nothing}
       </mn-settings-page>
     `, options), host)
+    if (status === 'ready') service?.shown?.(snapshot.sections.find(section => section.id === activeSection))
   }
 
   const refresh = async (showLoading = true): Promise<void> => {

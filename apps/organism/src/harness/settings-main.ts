@@ -310,6 +310,10 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
     })
     return json({ job_id: 'job-export', status: 'queued' }, 202)
   }
+  if (method === 'POST' && url.pathname.endsWith('/api/sparql/query')) {
+    // What gardend answered for `orchard`: the text of its archived memory is one that no memory has.
+    return json({ rows: [{ count: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>' }] })
+  }
   if (method === 'GET' && url.pathname.endsWith('/graphs/catalog')) return json({ graphs: [{ graph_id: GRAPH_ID }] })
   if (method === 'POST' && url.pathname.endsWith('/graphs/import')) {
     const form = init.body as FormData

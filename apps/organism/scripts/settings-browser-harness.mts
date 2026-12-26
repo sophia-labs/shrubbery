@@ -236,7 +236,10 @@ try {
   await settings.getByRole('button', { name: 'Export graph', exact: true }).click()
   const exportJob = await waitForJob(settings, 'export-graph', 'succeeded')
   assert(/Download started: settings-browser-\d{4}-\d\d-\d\d\.tar\.gz/.test(await exportJob.textContent() ?? ''), 'export result did not identify the archive')
-  assert((await exportJob.locator('.job-loss').first().textContent())?.includes('1 document whose text'), 'export result did not say what was left out')
+  const exportLosses = (await exportJob.locator('.job-loss').allTextContents()).join('\n')
+  for (const lost of ['Records filed as memories through the Emporium, if there are any', '1 document whose text', '1 archived memory']) {
+    assert(exportLosses.includes(lost), `export result did not say what was left out: ${lost}`)
+  }
   await settings.getByRole('button', { name: 'Export statements (TriG)', exact: true }).click()
   const statementsJob = await waitForJob(settings, 'export-graph-statements', 'succeeded')
   assert((await statementsJob.textContent())?.includes('settings-browser.trig'), 'export result did not identify the saved TriG file')
