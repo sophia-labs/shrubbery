@@ -8,14 +8,16 @@
  *   --wait-queue-limit                             also: an import the engine stops waiting for, after its own ten minutes
  *   SHOTS_DIR=<folder>                             also: a picture of every state
  */
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createSocketServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
-import { chromium, type Download, type Locator, type Page } from 'playwright'
+import { chromium, type BrowserContext, type Download, type Locator, type Page } from 'playwright'
 import { createServer } from 'vite'
+import { GRAPH_FILES, RESERVED_GRAPHS } from '../src/cell/graph-archive-left-out.js'
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 import { spawnGardend, type GardendCell } from '../src/cell/spawn-gardend.js'
 
@@ -82,9 +84,11 @@ const padded = (bytes: Uint8Array): Uint8Array => {
 const client = (cell: GardendCell): LoopbackMcpClient => new LoopbackMcpClient({
   mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1',
 })
-async function tool(mcp: LoopbackMcpClient, name: string, args: Record<string, unknown>): Promise<void> {
-  const result = await mcp.toolsCall(name, args) as { isError?: boolean }
-  if (result.isError) throw new Error(`${name}: ${JSON.stringify(result)}`)
+async function tool(mcp: LoopbackMcpClient, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const result = await mcp.toolsCall(name, args) as { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { text?: string }[] }
+  if (result.isError || result.structuredContent?.ok === false) throw new Error(`${name}: ${JSON.stringify(result)}`)
+  if (result.structuredContent) return result.structuredContent
+  try { return JSON.parse(result.content?.[0]?.text ?? '{}') as Record<string, unknown> } catch { return {} }
 }
 const titles = async (mcp: LoopbackMcpClient, graph: string): Promise<string[]> => {
   const result = await mcp.toolsCall('get_workspace', { graph_id: graph, depth: 5 }) as { structuredContent?: { documents?: { title?: string }[] } }
@@ -110,8 +114,8 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const offered: string[] = []
 const TAKE = null
 /** Graph Ops of `graph` on `cell`. `answers` are what the reader types when asked, in order; `TAKE` takes what is offered. */
-async function open(cell: GardendCell, graph: string, answers: (string | null)[], extra: Record<string, string> = {}): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage()
+async function open(cell: GardendCell, graph: string, answers: (string | null)[], extra: Record<string, string> = {}, context?: BrowserContext): Promise<Page> {
+  const page = await (context ?? await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage()
   page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
   page.on('dialog', (dialog) => {
     offered.push(dialog.defaultValue())
@@ -199,6 +203,11 @@ try {
   // The list of an archived memory is a document whose text is in its record and in no Y.Doc: no archive carries it.
   await tool(mcp, 'archive_memories', { graph_id: GRAPH, keep: 2 })
 
+  // Where each pack of this engine files its records, by the engine's own list. What is filed there is told of by its name.
+  await tool(mcp, 'create_graph', { graph_id: 'registry', title: 'Registry' })
+  const sinks = [...new Set([...JSON.stringify(await tool(mcp, 'source_pull', { graphId: 'registry' })).matchAll(/"storeTarget":"(projection:[^"]+)"/g)].map((found) => found[1]!))]
+  assert(sinks.includes('projection:bookmark') && sinks.length > 10, `the engine’s packs: ${sinks.join(', ')}`)
+
   // Begun now, for it takes ten minutes: an import that cannot end, on an engine that does not give up trying.
   let patient: Page | null = null
   if (WAIT) {
@@ -257,7 +266,15 @@ try {
     carried: { memories: number }
     left_out: { document_history: { documents: number }; documents_without_ydoc: { count: number }; memory_archives: { memories: number }; reserved_graphs: Record<string, { statements: number }>; other_graph_files: string[] } & Record<string, unknown>
   }
-  const manifestOf = (bytes: Uint8Array): Manifest => JSON.parse(strFromU8(unpack(bytes)[0]!.bytes)) as Manifest
+  const readManifest = (bytes: Uint8Array): Manifest => JSON.parse(strFromU8(unpack(bytes)[0]!.bytes)) as Manifest
+  /** The manifest of an archive. A name in it that Settings does not know has to be sorted in graph-archive-left-out.ts. */
+  const manifestOf = (bytes: Uint8Array): Manifest => {
+    const read = readManifest(bytes)
+    const graphNames = Object.entries(read.left_out.reserved_graphs).filter(([, graph]) => graph.statements > 0).map(([name]) => name)
+    equal(graphNames.filter((name) => !Object.hasOwn(RESERVED_GRAPHS, name) && !sinks.includes(name)), [], 'reserved graphs Settings does not know')
+    equal(read.left_out.other_graph_files.filter((name) => !Object.hasOwn(GRAPH_FILES, name)), [], 'files of a graph Settings does not know')
+    return read
+  }
   const manifest = manifestOf(archive)
   console.log(`left_out: ${JSON.stringify(manifest.left_out)}`)
   let said = await ended(page, 'succeeded', 'export-graph')
@@ -267,7 +284,9 @@ try {
   const size = `${(archive.length / 1024).toFixed(1).replace(/\.0$/, '')} KB`
   equal(await detail(said), `Download started: ${download.suggestedFilename()} (${size}).\nDocuments: 3 · Statements: ${manifest.rdf_triple_count} · Memories: 2`, 'the export')
   equal(await losses(said), [
-    'Left out of the archive: 1 document whose text is kept only in its record, not as an editable page. Lists of archived memories are kept this way. It is still in this graph.',
+    // The archived memory is still in the projection, and nothing there tells it from a filed one.
+    'Records filed as memories through the Emporium, if there are any, are not in the archive.',
+    'Left out of the archive: 1 document whose text is kept only in its record, not as an editable page. Songs and lists of archived memories are kept this way. It is still in this graph.',
     '1 archived memory is not in the archive.',
   ], 'what is lost; what an import makes again is not worth a word')
   equal(await notes(said), [
@@ -319,7 +338,7 @@ try {
     `${filed} statements of records filed in this graph (bookmark) are not in the archive, and importing does not bring them back.`,
     `${agents} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.`,
     'Left out of the archive: 2 attached files and images. They are still in this graph.',
-    '1 memory has no statements and is not in the archive.',
+    '1 memory could not be put in the archive.',
   ], 'every loss')
   equal(await notes(said), [
     'Memories keep their text, not their sources, kind, tags or what they replaced.',
@@ -337,7 +356,16 @@ try {
   await ended(full, 'succeeded', 'export-graph', 'export-graph-statements')
   assert((await bytesOf(await fullTrig)).toString('utf8').includes('Pears of Kent'), 'the bookmark is in the TriG file')
   await choose(full, 'orchard-full.tar.gz', fullArchive)
-  await ended(full, 'succeeded', 'import-graph')
+  said = await ended(full, 'succeeded', 'import-graph')
+  equal([await state(said), await losses(said)], ['Complete, with parts left out', [
+    `This archive was made without ${filed} statements of records filed in its graph (bookmark).`,
+    `${agents} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.`,
+    'This archive was made without 2 attached files and images.',
+    '1 memory could not be put in the archive.',
+  ]], 'the one who imports is told what the archive lacks')
+  equal(await notes(said), ['1 memory came from the file. Recall gives what its author wrote as this graph’s own.',
+    'Records filed as memories through the Emporium, if there are any, are not in the archive.'], 'what the archive alone cannot tell')
+  await shoot(full, '24-imported-with-losses')
   const bookmarks = async (graph: string): Promise<boolean> => JSON.stringify(await mcp.toolsCall('sparql_query', {
     graphId: graph, query: 'SELECT ?t WHERE { GRAPH ?g { ?s <http://mnemosyne.dev/bookmark#title> ?t } }',
   })).includes('Pears of Kent')
@@ -348,18 +376,144 @@ try {
   await tool(mcp, 'create_graph', { graph_id: PLAIN, title: 'Orchard, plain' })
   await tool(mcp, 'write_document', { graph_id: PLAIN, document_id: 'pear', title: 'Pear', content: 'The pear.' })
   await tool(mcp, 'whiteboard_create', { graphId: PLAIN, title: 'Plan of the rows' })
+  // The engine's own bookkeeping of a read by the offline mirror, and of a document made once.
+  await tool(mcp, 'source_pull', { graphId: PLAIN })
+  await tool(mcp, 'create_document_once', { graph_id: PLAIN, document_id: 'once', title: 'Once', order: 1, tiptapJson: { type: 'doc', content: [{ type: 'paragraph', attrs: { 'data-block-id': 'b-once' }, content: [{ type: 'text', text: 'Made once.' }] }] } })
+  mkdirSync(inside(cell.profileDir, PLAIN, 'pending-uploads'), { recursive: true })
+  // A passage that points into a PDF: its statements are derived from the document.
+  const anchor = JSON.stringify({ version: 1, source: { sha256: '9518a533f83a3e96b86ab3b7fd14e4c6f56484709284a4b0f62af27aa668a7fb', byteLength: 1832, artifactId: 'artifact-fixture', revisionId: 'rev-1' }, textSha256: createHash('sha256').update('A leaf.').digest('hex'), relation: 'derived-from', precision: 'block', extraction: { approach: 'pdf.fast-text', version: 'fixture-v1' }, targets: [{ pageIndex: 1, space: 'pdf-user-space', viewBox: [-10, 20, 590, 820], userUnit: 2, rotation: 90, rects: [[20, 30, 80, 42]] }] })
+  await tool(mcp, 'write_document', { graph_id: PLAIN, document_id: 'leaf', title: 'Leaf', content: `<paragraph data-block-id="b-leaf" data-pdf-anchor="${anchor.replaceAll('"', '&quot;')}">A leaf.</paragraph>` })
   mkdirSync(inside(cell.profileDir, PLAIN, 'restore-points'), { recursive: true })
   writeFileSync(inside(cell.profileDir, PLAIN, 'restore-points', 'index.json'), 'not an index')
-  const plain = await open(cell, PLAIN, [])
+  const plain = await open(cell, PLAIN, [TAKE, ''])
   const plainDownload = plain.waitForEvent('download')
   await press(plain, 'Export graph')
   said = await ended(plain, 'succeeded', 'export-graph')
-  assert(manifestOf(await bytesOf(await plainDownload)).left_out.reserved_graphs['projection:whiteboard']!.statements > 0, 'the board’s statements are left out')
+  const plainArchive = await bytesOf(await plainDownload)
+  const plainLeft = manifestOf(plainArchive).left_out
+  console.log(`orchard-plain: ${JSON.stringify(plainLeft)}`)
+  const derived = ['projection:whiteboard', 'projection:pdf-source'].map((name) => plainLeft.reserved_graphs[name]?.statements ?? 0)
+  assert(derived.every((count) => count > 0), 'the statements of the board and of the PDF anchor are left out')
+  equal(['document-create-once', 'pending-uploads', 'source-sync'].filter((name) => !plainLeft.other_graph_files.includes(name)), [], 'so are the engine’s ledgers')
   equal([await state(said), await losses(said), await notes(said)], ['Complete', [], [
     'Restore points are not in the archive; the engine could not count them.',
-    'The version history of 2 documents is not in the archive.',
+    'The version history of 4 documents is not in the archive.',
   ]], 'nothing lost')
   await shoot(plain, '19-exported-whole')
+  await choose(plain, 'orchard-plain.tar.gz', plainArchive)
+  said = await ended(plain, 'succeeded', 'import-graph')
+  equal([await state(said), await losses(said), await notes(said)], ['Complete', [], []], 'nothing lost to the one who imports')
+  const exported = async (graph: string): Promise<Buffer> => {
+    const answer = await fetch(`${cell.apiUrl}/graphs/${graph}/export`, { method: 'POST', headers: { Authorization: `Bearer ${cell.token}`, 'Content-Type': 'application/json' }, body: '{"format":"archive"}' })
+    assert(answer.ok, `the archive of ${graph}: ${answer.status}`)
+    return Buffer.from(await answer.arrayBuffer())
+  }
+  const plainCopy = manifestOf(await exported('orchard-plain-copy')).left_out.reserved_graphs
+  equal(['projection:whiteboard', 'projection:pdf-source'].map((name) => plainCopy[name]?.statements), derived, 'an import makes the board’s and the anchor’s statements again')
+
+  // Records filed as memories: with nothing remembered beside them, with something, and with some of that archived.
+  const FILED = 'orchard-filed'
+  const claim = (content: string, more = {}) => ({ content, kind: 'ClaimMemory', scope: 'agent', contentOrientation: 'knowledge', visibility: 'private', status: 'active', clientRef: 'r1', sourceRefs: [{ sourceKind: 'DocumentBlock', blockId: 'b1', documentId: 'fig' }], ...more })
+  const file = async (graph: string, content: string, more = {}): Promise<string> =>
+    ((await tool(mcp, 'emporium_write', { graphId: graph, vocab: 'sophia-memory-core', publish: true, records: [claim(content, more)] })).results as { subject: string }[])[0]!.subject
+  await tool(mcp, 'create_graph', { graph_id: FILED, title: 'Orchard, filed' })
+  await tool(mcp, 'write_document', { graph_id: FILED, document_id: 'fig', title: 'Fig', content: 'The fig.' })
+  await file(FILED, 'The fig was filed.')
+  const filing = await open(cell, FILED, [TAKE, ''])
+  const exportOf = async (on: Page): Promise<Buffer> => {
+    const file = on.waitForEvent('download')
+    await press(on, 'Export graph')
+    said = await ended(on, 'succeeded', 'export-graph')
+    return bytesOf(await file)
+  }
+  const alone = manifestOf(await exportOf(filing)).left_out.reserved_graphs['projection:memory']!.statements
+  equal([await state(said), await losses(said)], ['Complete, with parts left out',
+    [`${alone} statements of records filed in this graph (memory) are not in the archive, and importing does not bring them back.`]], 'a filed memory alone')
+  await tool(mcp, 'remember', { graph_id: FILED, content: 'The fig was remembered.', block_ids: ['b-fig'] })
+  const both = await exportOf(filing)
+  manifestOf(both)
+  equal([await state(said), await losses(said)], ['Complete, with parts left out',
+    ['1 record filed as a memory through the Emporium is not in the archive, and importing does not bring it back.']], 'a filed memory beside a remembered one')
+  await shoot(filing, '25-exported-filed-memory')
+  await choose(filing, 'orchard-filed.tar.gz', both)
+  await ended(filing, 'succeeded', 'import-graph')
+  const anywhere = async (graph: string, words: string): Promise<boolean> => JSON.stringify(await mcp.toolsCall('sparql_query', {
+    graphId: graph, query: `SELECT ?o WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } FILTER(CONTAINS(STR(?o), "${words}")) }`,
+  })).includes(words)
+  const everywhere = async (words: string): Promise<boolean[]> => [await anywhere(FILED, words), await anywhere('orchard-filed-copy', words)]
+  equal([await everywhere('The fig was filed.'), await everywhere('The fig was remembered.')], [[true, false], [true, true]], 'and it is so')
+  // The engine does not say how many: it is not kept from the reader.
+  await filing.route('**/api/sparql/query', (route) => route.abort())
+  await exportOf(filing)
+  equal(await losses(said), ['Records filed as memories through the Emporium, if there are any, are not in the archive.'], 'filed memories that cannot be counted')
+  await filing.unroute('**/api/sparql/query')
+  await tool(mcp, 'remember', { graph_id: FILED, content: 'The fig ripened.', block_ids: ['b-fig'] })
+  await tool(mcp, 'archive_memories', { graph_id: FILED, keep: 1 })
+  manifestOf(await exportOf(filing))
+  equal((await losses(said)).filter((loss) => /memor/.test(loss) && !/lists of/.test(loss)),
+    ['Records filed as memories through the Emporium, if there are any, are not in the archive.', '1 archived memory is not in the archive.'], 'filed memories beside archived ones')
+
+  // Everything else the engine leaves out: each is called what it is, and none of it a filed record.
+  const ALL = 'orchard-all'
+  await tool(mcp, 'create_graph', { graph_id: ALL, title: 'Orchard, all' })
+  await tool(mcp, 'write_document', { graph_id: ALL, document_id: 'fig', title: 'Fig', content: '<paragraph data-block-id="b-fig">The fig.</paragraph>' })
+  await tool(mcp, 'value', { graph_id: ALL, document_id: 'fig', block_id: 'b-fig', importance: 3, valence: 1 })
+  const incarnation = (await tool(mcp, 'source_pull', { graphId: ALL })).graphIncarnation as string
+  const push = async (operation: Record<string, unknown>): Promise<void> => { await tool(mcp, 'source_push', { graphId: ALL, graphIncarnation: incarnation, operations: [{ kind: 'currentState', baseVersion: 'root', ...operation }] }) }
+  for (const title of ['Figs of Smyrna', 'Figs of Izmir']) {
+    await push({ operationId: title.replaceAll(' ', '-'), vocab: 'emporium-bookmark', class: 'Bookmark', objectId: 'b1', record: { kind: 'Bookmark', localId: 'b1', url: 'https://example.test/figs', title } })
+  }
+  const owner = 'user:local'
+  const viewId = `fv-${createHash('sha256').update([owner, ALL, incarnation, 'root', 'files-default', 'shared'].map(encodeURIComponent).join('/')).digest('hex')}`
+  await push({ operationId: 'view', vocab: 'garden-file-views', class: 'FolderView', objectId: viewId, record: { kind: 'FolderView', localId: viewId, schemaVersion: 1, ownerId: owner, graphId: ALL, graphIncarnation: incarnation, folderKey: 'root', viewId: 'files-default', audienceKind: 'shared', presentation: 'canvas', sort: 'name', direction: 'asc', iconSize: 'medium', snapToGrid: true } })
+  await tool(mcp, 'create_artifact_text', { graph_id: ALL, graph_incarnation: incarnation, artifact_id: 'file-fig', filename: 'fig.txt', mime_type: 'text/plain', text: 'fig', operation_id: 'fig-1' })
+  // Two that both take the place of one: the engine writes down that they contend.
+  const current = { isCurrent: true, validFrom: Date.now() }
+  const head = await file(ALL, 'The fig is a fruit.', current)
+  for (const content of ['The fig is a flower.', 'The fig is many flowers.']) await file(ALL, content, { ...current, supersedes: head })
+  console.log(`sweep: ${JSON.stringify(await tool(mcp, 'emporium_sweep', { graph_id: ALL }))}`)
+  // Last: this engine cannot file a source client's record in a graph that has a song.
+  await tool(mcp, 'sing', { graph_id: ALL, verse: 'The fig has no flower.' })
+  // What the engine kept of a graph that was moved: put there by hand.
+  mkdirSync(inside(cell.profileDir, ALL, '.migration', 'preservation-v2'), { recursive: true })
+  const all = await open(cell, ALL, [TAKE, ''])
+  const allArchive = await exportOf(all)
+  const allLeft = manifestOf(allArchive).left_out
+  console.log(`orchard-all: ${JSON.stringify(allLeft)}`)
+  const count = (...names: string[]): number => names.reduce((sum, name) => sum + (allLeft.reserved_graphs[name]?.statements ?? 0), 0)
+  for (const name of ['projection:sync-conflicts', 'projection:violations', 'projection:salience', 'projection:song']) assert(count(name) > 0, `${name} is left out`)
+  equal(['.migration', 'artifact-text-operations', 'file-views', 'narrative', 'source-sync', 'values'].filter((name) => !allLeft.other_graph_files.includes(name)), [], 'so are these')
+  equal(await losses(said), [
+    `${count('projection:bookmark', 'projection:memory')} statements of records filed in this graph (bookmark, memory) are not in the archive, and importing does not bring them back.`,
+    `${count('projection:salience', 'projection:song')} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.`,
+    `${count('projection:sync-conflicts')} statements about conflicting edits to filed records are not in the archive.`,
+    'Left out of the archive: 1 document whose text is kept only in its record, not as an editable page. Songs and lists of archived memories are kept this way. It is still in this graph.',
+    'Left out of the archive: 1 attached file or image. It is still in this graph.',
+    'How folders are laid out in Files is not in the archive.',
+  ], 'every loss by its name')
+  equal(await notes(said), [
+    'The version history of 1 document is not in the archive.',
+    'What the engine kept from before this graph was moved here is not in the archive.',
+    'The engine’s notes on records that broke a rule are not in the archive.',
+  ], 'and the rest')
+  await shoot(all, '26-exported-every-kind')
+  await choose(all, 'orchard-all.tar.gz', allArchive)
+  said = await ended(all, 'succeeded', 'import-graph')
+  equal([await losses(said), await notes(said)], [[
+    `This archive was made without ${count('projection:bookmark', 'projection:memory')} statements of records filed in its graph (bookmark, memory).`,
+    `${count('projection:salience', 'projection:song')} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.`,
+    `${count('projection:sync-conflicts')} statements about conflicting edits to filed records are not in the archive.`,
+    'This archive was made without 1 document whose text was kept only in its record, not as an editable page. Songs and lists of archived memories are kept this way.',
+    'This archive was made without 1 attached file or image.',
+    'How folders are laid out in Files is not in the archive.',
+  ], []], 'the same to the one who imports')
+  const allCopy = manifestOf(await exported('orchard-all-copy')).left_out
+  equal([Object.entries(allCopy.reserved_graphs).filter(([name, graph]) => graph.statements > 0 && RESERVED_GRAPHS[name] !== 'again').map(([name]) => name),
+    allCopy.other_graph_files.filter((name) => GRAPH_FILES[name] !== 'working')], [[], []], 'and none of it is in the copy')
+  // A name Settings does not know is told, though nobody can say yet what it is.
+  mkdirSync(inside(cell.profileDir, ALL, 'grafts'), { recursive: true })
+  await exportOf(all)
+  equal((await losses(said)).at(-1), 'The archive also leaves out these engine folders: grafts.', 'a folder nobody has sorted')
 
   // Importing, with the id that is offered. Meanwhile no other operation can write on its report, and leaving Settings loses nothing.
   held = new Promise<void>((free) => { release = free })
@@ -385,7 +539,10 @@ try {
   said = await ended(page, 'succeeded', 'import-graph')
   await page.unroute('**/graphs/jobs/**')
   equal(await detail(said), 'Graph archive imported as orchard-copy.\nDocuments: 3 · Memories: 2', 'the counts of the import are those of the export')
-  equal(await notes(said), ['2 memories came from the file. Recall gives what its author wrote as this graph’s own.'], 'the note on memories')
+  equal(await notes(said), ['2 memories came from the file. Recall gives what its author wrote as this graph’s own.',
+    'Records filed as memories through the Emporium, if there are any, are not in the archive.'], 'the notes on memories')
+  equal(await losses(said), ['This archive was made without 1 document whose text was kept only in its record, not as an editable page. Songs and lists of archived memories are kept this way.',
+    '1 archived memory is not in the archive.'], 'what the archive lacks, after Settings was left and opened again')
   equal(await said.locator('.job-warnings-title').innerText(), '1 warning', 'the warning')
   equal(await said.locator('summary').innerText(), 'Details from the engine', 'the fold')
   assert(!await said.locator('details li').first().isVisible(), 'the engine’s words are folded')
@@ -547,7 +704,7 @@ try {
   said = await ended(partly, 'failed', 'import-graph')
   console.log(`part of an archive: ${await engine(said)}`)
   equal([(await graphs(poor)).includes('orchard-part'), await detail(said)],
-    [true, 'The import failed. A graph named orchard-part is in your list with only part of the archive. Import again under another name.'], 'a graph with part of the archive')
+    [true, 'The import failed. A graph named orchard-part is in your list and may hold only part of the archive. Import again under another name.'], 'a graph with part of the archive')
   await shoot(partly, '12-import-partial')
 
   // The same, where the list could not be read before: the graph of that name may be one that was there.
@@ -603,12 +760,26 @@ try {
   await running.waitFor()
   equal(await able(restarted), COMMANDS, 'no command waits for an import taken up again')
   await shoot(restarted, '21-import-taken-up-again')
-  // Ten minutes and more later, by the page's clock: the engine would have said by now.
+  // Eleven minutes later, by the page's clock: the engine may still be writing what the import made.
   await restarted.clock.setSystemTime(Date.now() + 11 * 60_000)
   await restarted.reload()
+  await running.waitFor()
+  await restarted.waitForTimeout(3000)
+  equal([await running.count(), await detail(running)], [1, 'Importing orchard-restart…'], 'an import is waited for as long as it can take')
+  // Twenty and more: the engine would have said by now. The graph of the second is one that is not there.
+  const stored = (): Promise<string | null> => restarted.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((key) => key.includes('graph-import'))!))
+  const store = (jobs: unknown): Promise<void> => restarted.evaluate((value) => sessionStorage.setItem(Object.keys(sessionStorage).find((key) => key.includes('graph-import'))!, value), JSON.stringify(jobs))
+  const [kept] = JSON.parse((await stored())!) as Record<string, unknown>[]
+  await restarted.clock.setSystemTime(Date.now() + 21 * 60_000)
+  await restarted.reload()
   said = await ended(restarted, 'unknown', 'import-graph')
-  equal(await detail(said), 'The engine can no longer say how this ended. There is a graph named orchard-restart. Check what is in it before you rely on it.', 'an import nobody watches')
+  equal(await detail(said), 'The engine has not said how this import ended. There is a graph named orchard-restart; it may still be filling. Check what is in it before you rely on it.', 'an import nobody watches')
   await shoot(restarted, '22-import-unwatched')
+  await restarted.evaluate((key) => sessionStorage.setItem(key, '[]'), `shrubbery.organism.graph-import:settings-graph-archive-user:${second.apiUrl}:${GRAPH}`)
+  await store([{ ...kept, graph: 'orchard-nowhere' }])
+  await restarted.reload()
+  said = await ended(restarted, 'unknown', 'import-graph')
+  equal(await detail(said), 'The engine has not said how this import ended. There is no graph named orchard-nowhere yet. Look again before you import it a second time.', 'an import nobody watches, and no graph')
   await restarted.reload()
   await row(restarted, 'import-graph').waitFor()
   equal(await restarted.locator('.inline-job').count(), 0, 'it is forgotten')
@@ -671,6 +842,65 @@ try {
   equal(saved, 0, 'nothing is saved')
   await page.unroute('**/export')
   await shoot(page, '14-export-unreadable')
+  // A browser that cannot check says so.
+  const unable = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  await unable.addInitScript(() => { Reflect.deleteProperty(globalThis, 'DecompressionStream') })
+  const unchecked = await open(cell, PLAIN, [], {}, unable)
+  await exportOf(unchecked)
+  equal([await state(said), (await notes(said))[0]], ['Complete', 'This browser cannot check the file for damage.'], 'a file nobody checked')
+  await shoot(unchecked, '27-export-not-checked')
+
+  // Each import is told of until its end has been on show: one that another came after, one that ended while Settings
+  // was shut, and one that ended while the reader was in another section.
+  const kinds = await open(cell, GRAPH, ['orchard-one', '', 'orchard-two', ''])
+  const ends = kinds.locator('[data-action-id="import-graph"] [data-job-id="import-graph"][data-status="succeeded"] .row-description')
+  const told = async (): Promise<string[]> => (await ends.allInnerTexts()).map((words) => words.split('\n')[0]!)
+  await kinds.route('**/graphs/jobs/**', (route) => route.abort())
+  await choose(kinds, 'orchard.tar.gz', archive)
+  await ended(kinds, 'unknown', 'import-graph')
+  await choose(kinds, 'orchard.tar.gz', archive)
+  await ended(kinds, 'unknown', 'import-graph')
+  await kinds.unroute('**/graphs/jobs/**')
+  await kinds.reload()
+  await ends.nth(1).waitFor()
+  equal(await told(), ['Graph archive imported as orchard-two.', 'Graph archive imported as orchard-one.'], 'two imports lost track of are both told')
+  await shoot(kinds, '28-two-imports')
+  await kinds.reload()
+  await row(kinds, 'import-graph').waitFor()
+  equal(await kinds.locator('.inline-job').count(), 0, 'and forgotten once they were on show')
+  for (const [graph, away] of [
+    ['orchard-shut', () => kinds.evaluate(() => (window as unknown as { __leave(): void }).__leave())],
+    ['orchard-elsewhere', () => kinds.locator('mn-settings-page').getByRole('button', { name: 'Interface', exact: true }).click()],
+  ] as const) {
+    let go = (): void => undefined
+    const wait = new Promise<void>((free) => { go = free })
+    let answers = 0
+    await kinds.route('**/graphs/jobs/**', async (route) => { await wait; await route.continue() })
+    kinds.on('requestfinished', (request) => { if (request.url().endsWith('/result')) answers += 1 })
+    await kinds.evaluate((id) => { window.prompt = (_, offered) => offered === '' ? '' : id }, graph)
+    await choose(kinds, 'orchard.tar.gz', archive)
+    await report(kinds, 'import-graph').and(kinds.locator('[data-status="running"]')).waitFor()
+    await away()
+    go()
+    for (let tries = 0; tries < 100 && !answers; tries += 1) await kinds.waitForTimeout(100)
+    await kinds.waitForTimeout(500)
+    equal(await report(kinds, 'import-graph').count(), 0, `the end of ${graph} is not on show`)
+    await kinds.unroute('**/graphs/jobs/**')
+    await kinds.reload()
+    await ends.first().waitFor()
+    equal(await told(), [`Graph archive imported as ${graph}.`], `${graph} is told after a reload`)
+    await kinds.reload()
+    await row(kinds, 'import-graph').waitFor()
+    equal(await kinds.locator('.inline-job').count(), 0, `${graph} is told once`)
+  }
+  // A page whose clock is eleven minutes, or an hour, ahead of the engine's: how long an import takes is measured by one clock.
+  await kinds.clock.setSystemTime(Date.now() + 60 * 60_000)
+  await kinds.reload()
+  await row(kinds, 'import-graph').waitFor()
+  await kinds.evaluate(() => { window.prompt = (_, offered) => offered === '' ? '' : 'orchard-early' })
+  await choose(kinds, 'orchard.tar.gz', archive)
+  await ended(kinds, 'succeeded', 'import-graph')
+  equal(await told(), ['Graph archive imported as orchard-early.'], 'an import on a page whose clock is fast')
 
   // 409: another export of the graph is being made. Exports asked for by hand keep the engine busy until one meets it.
   let busy = true

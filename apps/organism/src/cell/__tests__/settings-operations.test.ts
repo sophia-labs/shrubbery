@@ -275,6 +275,13 @@ describe('GardendSettingsOperations', () => {
     expect((graphImport.body as FormData).get('new_graph_id')).toBe('settings-imported')
     expect((graphImport.body as FormData).get('new_title')).toBe('Imported Settings')
     expect(operations.snapshot().current?.detail).toContain('settings-imported')
+    // Its end is kept for a page after a reload until it has been on show.
+    const again = (): GardendSettingsOperations => new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', { fetch: backend.fetch, pollIntervalMs: 0 })
+    expect(again().snapshot().current).toMatchObject({ id: 'import-graph', status: 'running' })
+    operations.shown({ id: 'graph-ops', title: 'Graph Ops', jobs: [{ id: 'import-graph', label: 'Import', status: 'running' }] })
+    expect(again().snapshot().current).not.toBeNull()
+    operations.shown(operations.decorateSections([{ id: 'graph-ops', title: 'Graph Ops' }])[0])
+    expect(again().snapshot().current).toBeNull()
   })
 
   it('offers the TriG file as the quieter way beside the archive, in the row of Export graph', () => {

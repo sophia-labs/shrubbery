@@ -237,6 +237,8 @@ export interface SettingsPageService {
   job(detail: SettingsPageJobActionDetail): Promise<void>
   /** Optional live-operation invalidation (job progress, errors, history refresh) — mirrors `OrganismSettingsService.subscribe`. */
   subscribe?(callback: () => void): () => void
+  /** `section` of the snapshot is what the reader has before them — mirrors `OrganismSettingsService.shown`. */
+  shown?(section: SettingsPageSection | undefined): void
 }
 
 /** The (loosely typed) property/event surface `mn-settings-page` exposes — mirrors `app-routes.ts`'s `renderSettingsRoute` binding 1:1, plus `showClose` (this file's own header — wave1 review r1 WRONG fix). */
@@ -346,6 +348,10 @@ export function createSettingsPageFace(): FaceRegistration {
         }
       }
 
+      const showing = (): void => {
+        if (page.status === 'ready') service.shown?.(page.sections.find(section => section.id === page.activeSection))
+      }
+
       async function refresh(showLoading = true): Promise<void> {
         const requestId = ++requestSeq
         if (showLoading) page.status = 'loading'
@@ -357,6 +363,7 @@ export function createSettingsPageFace(): FaceRegistration {
           page.userEmail = snapshot.userEmail
           page.sections = snapshot.sections
           page.status = 'ready'
+          showing()
         } catch (error) {
           if (disposed || requestId !== requestSeq) return
           page.status = 'error'
@@ -368,6 +375,7 @@ export function createSettingsPageFace(): FaceRegistration {
       page.addEventListener('mn-settings-section-change', (event) => {
         const detail = (event as CustomEvent<{ sectionId: string }>).detail
         page.activeSection = detail.sectionId
+        showing()
       })
       page.addEventListener('mn-settings-toggle-change', (event) => {
         const detail = (event as CustomEvent<SettingsPageToggleChangeDetail>).detail

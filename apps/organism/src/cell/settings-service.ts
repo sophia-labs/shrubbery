@@ -58,6 +58,8 @@ export interface OrganismSettingsService {
   job(detail: MnSettingsJobActionDetail): Promise<void>
   /** Optional live-operation invalidation (job progress, errors, history refresh). */
   subscribe?(callback: () => void): () => void
+  /** `section` of the snapshot is what the reader has before them: a report that is there need not be kept for later. */
+  shown?(section: MnSettingsSection | undefined): void
 }
 
 export interface DefaultSettingsServiceOptions {
@@ -712,6 +714,10 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
       return
     }
     throw new Error(`Settings job is unavailable: ${detail.jobId}`)
+  }
+
+  shown(section: MnSettingsSection | undefined): void {
+    this.options.operations?.shown(section)
   }
 
   subscribe(callback: () => void): () => void {
