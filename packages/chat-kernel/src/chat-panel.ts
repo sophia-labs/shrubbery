@@ -4547,7 +4547,7 @@ export class ShChatPanel extends LitElement {
 
     /* CODE BLOCKS */
     /* In a filled message the block has a ground of its own; the message's ink may not hold on it. */
-    sh-chat-panel .message.user .code-block { color: var(--mn-chat-code-ink, var(--mn-color-text-primary, #1a1a1a)); }
+    sh-chat-panel .message.user .code-block { color: var(--mn-color-text-primary, #1a1a1a); }
     sh-chat-panel .code-block {
       margin: var(--mn-space-3, 12px) 0;
       border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
