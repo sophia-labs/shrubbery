@@ -234,7 +234,13 @@ try {
     await themed.keyboard.press(`${mod}+f`)
     for (const field of ['search', 'replace'] as const) {
       const input = themed.locator(`sh-editor-host mn-editor-toolbar input[data-${field}-input]`)
-      if (field === 'replace') await input.click()
+      if (field === 'replace') {
+        // A pointer press at the field's middle, not `locator.click()`: the bar is a popover inside two shadow roots, and
+        // Playwright's own hit test in WebKit stops at the outer host and waits for ever. The press itself lands on the field.
+        const box = await input.boundingBox()
+        assert(box !== null, `${theme}: the replace field has a place on the page`)
+        await themed.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      }
       await themed.waitForFunction((name) => {
         const bar = document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('mn-editor-toolbar')
         return (bar?.shadowRoot?.activeElement as HTMLElement | null)?.matches(`[data-${name}-input]`) === true
