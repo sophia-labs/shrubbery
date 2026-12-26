@@ -211,7 +211,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     }
 
     /* A skin may name its placeholder's ink; without one it stays the browser's own. */
-    .search-input::placeholder { color: var(--mn-field-placeholder, revert); }
+    .search-input::placeholder { color: var(--mn-color-text-tertiary); }
     .search-input:focus {
       border-color: var(--mn-color-border-focus, #2563eb);
       outline: none;

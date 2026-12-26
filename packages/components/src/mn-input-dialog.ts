@@ -144,8 +144,7 @@ export class MnInputDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
-    /* A skin may name its placeholder's ink; without one it stays the browser's own. */
-    .input::placeholder { color: var(--mn-field-placeholder, revert); }
+    .input::placeholder { color: var(--mn-color-text-tertiary); }
     .input:focus {
       border-color: var(--mn-focus-ring-color, #2563eb);
       outline: none;
