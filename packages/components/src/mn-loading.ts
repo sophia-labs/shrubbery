@@ -115,6 +115,11 @@ export class MnLoading extends SkinAware(LitElement) {
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
 
+    /* Still, the dots and the bar say "loading" by their shape and their label. */
+    @media (prefers-reduced-motion: reduce) {
+      .dot, .pulse, .skeleton { animation: none; }
+    }
+
     @keyframes mn-loading-bounce {
       0%, 80%, 100% { transform: scale(0); opacity: 0.5; }
       40% { transform: scale(1); opacity: 1; }

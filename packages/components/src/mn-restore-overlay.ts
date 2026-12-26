@@ -109,6 +109,10 @@ export class MnRestoreOverlay extends SkinAware(LitElement) {
       opacity: 0.92;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .spinner-ring { animation: none; }
+    }
+
     @keyframes restore-spin {
       to {
         transform: rotate(360deg);
