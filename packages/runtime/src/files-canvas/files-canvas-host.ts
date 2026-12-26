@@ -197,7 +197,7 @@ export class MnFilesCanvas extends LitElement {
       max-width: 100%;
       padding: 0 var(--mn-space-1, 4px);
       border-radius: var(--mn-radius-sm, 3px);
-      font-family: var(--mn-files-name-font, inherit);
+      font-family: var(--mn-name-font, inherit);
       font-size: var(--mn-text-sm, 12px);
       line-height: var(--mn-leading-ui, 1.3);
       text-align: center;
