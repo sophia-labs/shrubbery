@@ -199,7 +199,7 @@ export function createFilmstripFace(): FaceRegistration {
       const stage = document.createElement('section')
       stage.dataset.obsFilmstrip = 'true'
       stage.setAttribute('aria-label', title)
-      stage.style.cssText = FLAT_STRIP + 'box-sizing:border-box;width:100%;height:100%;overflow:auto;padding:12px;background:var(--mn-flat-region-image,var(--mn-surface-1,#111));color:var(--sh-ink,var(--mn-text,#eee))'
+      stage.style.cssText = FLAT_STRIP + 'box-sizing:border-box;width:100%;height:100%;overflow:auto;padding:12px;background:var(--mn-flat-region-image,#111);color:var(--sh-ink,#eee)'
       const heading = document.createElement('h3')
       heading.textContent = title
       heading.style.cssText = 'margin:0 0 10px;font:600 14px/1.3 system-ui'
@@ -254,7 +254,7 @@ const FLAT_STRIP = [
 
 function renderFrame(frame: FilmstripFrame, urls: string[]): HTMLElement {
   const figure = document.createElement('figure')
-  figure.style.cssText = 'margin:0;border:var(--mn-flat-region-border,1px solid var(--mn-border,#333));border-top:1px solid var(--sh-strip-rule,var(--mn-border,#333));border-radius:var(--mn-flat-region-radius,8px);overflow:hidden;background:var(--mn-flat-region-image,var(--mn-surface-2,#181818))'
+  figure.style.cssText = 'margin:0;border:var(--mn-flat-region-border,1px solid #333);border-top:1px solid var(--sh-strip-rule,#333);border-radius:var(--mn-flat-region-radius,8px);overflow:hidden;background:var(--mn-flat-region-image,#181818)'
   if (frame.status === 'ready') {
     const url = URL.createObjectURL(frame.screenshot)
     urls.push(url)
@@ -267,7 +267,7 @@ function renderFrame(frame: FilmstripFrame, urls: string[]): HTMLElement {
   } else {
     const error = document.createElement('div')
     error.textContent = `Evidence unavailable: ${frame.error}`
-    error.style.cssText = 'box-sizing:border-box;min-height:140px;padding:16px;color:var(--sh-strip-danger,var(--mn-danger,#f88))'
+    error.style.cssText = 'box-sizing:border-box;min-height:140px;padding:16px;color:var(--sh-strip-danger,#f88)'
     figure.append(error)
   }
   const caption = document.createElement('figcaption')

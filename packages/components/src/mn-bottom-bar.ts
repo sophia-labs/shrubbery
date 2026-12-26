@@ -536,21 +536,16 @@ export class MnBottomBar extends SkinAware(LitElement) {
 
     /* ── EMPORIUM skin (the "Sophia" skin) overrides ─────────────────────────
        Host carries data-skin=emporium (mirrored by SkinAware). Tightens the
-       floor to the row-height density and swaps the section dividers for the
-       skin's rules. */
+       floor to the row-height density and draws no dividers between its parts. */
     :host([data-skin='emporium']) {
       min-height: var(--mn-row-height, 24px);
       border-top: var(--mn-chrome-rule, 2px solid var(--mn-color-border-strong, #e5e7eb));
     }
-    :host([data-skin='emporium']) .left-section {
-      border-right: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #e5e7eb));
+    /* One line above the floor, and none inside it unless the reader asks for more contrast. */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .left-section { border-right: 0; }
+      :host([data-skin='emporium']) .right-section { border-left: 0; }
     }
-    :host([data-skin='emporium']) .right-section {
-      border-left: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #e5e7eb));
-    }
-    /* The skin file hides the whole left part, from when the count always repeated the sidebar's. It is drawn now
-       only when it does not. */
-    :host([data-skin='emporium']) .left-section [data-item-count] { visibility: visible; }
     /* Where the data lives, when nothing beside it says so: a word after a hairline, not a badge. */
     :host([data-skin='emporium']) .runtime-pill {
       padding: 0 0 0 var(--mn-space-2, 6px);

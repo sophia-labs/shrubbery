@@ -7859,15 +7859,6 @@ export class ShChatPanel extends LitElement {
       --transcript-accent: var(--mn-color-warning);
     }
 
-    /* Sophia does not define --mn-color-warning-text, and its fallback is unreadable at night. */
-    sh-chat-panel[data-skin='emporium'] :is(
-      .account-note.low,
-      .voice-badge.premium,
-      .connection-banner:is(.readonly, .offline, .reconnecting)
-    ) {
-      color: var(--mn-color-text-warning);
-    }
-
     /* A banner keeps its colour in its words and its rule; the ground stays paper. */
     sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
       border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent);
@@ -7928,26 +7919,14 @@ export class ShChatPanel extends LitElement {
       }
     }
 
-    /* Asked for more contrast, the pane's edges, the speakers' rules and the banners' rules are 3:1
-       or better, and quiet ink steps up. */
+    /* The skin's own hairlines and quiet ink step up with prefers-contrast; these three edges are mixed here. */
     @media (prefers-contrast: more) {
-      sh-chat-panel[data-skin='emporium'] {
-        --mn-chat-edge-more: color-mix(in srgb, var(--mn-color-text-primary) 60%, transparent);
-        --mn-chat-head-edge: var(--mn-chat-edge-more);
-        --mn-color-border: var(--mn-chat-edge-more);
-        --mn-color-border-default: var(--mn-chat-edge-more);
-        --mn-color-border-subtle: var(--mn-chat-edge-more);
-        --mn-color-border-strong: var(--mn-chat-edge-more);
-        --mn-color-rule: var(--mn-chat-edge-more);
-        --mn-flat-quiet: var(--mn-color-text-secondary);
-      }
-
       sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
-        border-right-color: var(--mn-chat-edge-more);
+        border-right-color: var(--mn-color-border-default);
       }
 
       sh-chat-panel[data-skin='emporium'] :is(.message.assistant, .message.assistant.window) .message-bubble:not(.streaming) {
-        border-left-color: var(--mn-chat-edge-more);
+        border-left-color: var(--mn-color-border-default);
       }
 
       sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {

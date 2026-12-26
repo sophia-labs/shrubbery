@@ -354,12 +354,6 @@ const STYLE = html`<style>
   .mn-files-pane > footer button { font: inherit; color: var(--mn-color-text-accent); background: transparent; border: 0; cursor: pointer;
     text-decoration: underline; padding: 0 var(--mn-space-1, 4px); }
   .mn-files-pane .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  /* A reader who asks for more contrast keeps the frames, in every skin. */
-  @media (prefers-contrast: more) {
-    .mn-files-pane .tool:not([aria-pressed='true']), .mn-files-pane .seg { border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
-    .mn-files-pane .reader-row .kind { border-color: var(--mn-color-border-subtle); }
-    :root[data-skin='emporium'] .mn-files-pane { --mn-flat-quiet: var(--mn-color-text-secondary); }
-  }
   /* One row at every width: below 520px the buttons keep their glyph and lose their word, and the name is cut short. */
   @container (max-width: 520px) {
     .mn-files-pane .reader-row .label, .mn-files-pane .reader-row .kind { display: none; }

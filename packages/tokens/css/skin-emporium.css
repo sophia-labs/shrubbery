@@ -92,6 +92,7 @@
   --mn-color-text-inverse:   var(--emporium-paper);
   --mn-color-text-danger:    var(--mn-color-danger);
   --mn-color-text-warning:   var(--mn-color-warning);
+  --mn-color-warning-text:   var(--mn-color-text-warning);
   --mn-color-text-success:   var(--mn-color-success);
 
   /* ── Borders and rules: they separate, they do not shout ─────────────── */
@@ -178,8 +179,14 @@
   --mn-flat-control-radius: 3px;
   --mn-flat-float-shadow:   var(--mn-shadow-lg);
   --mn-flat-label-case:     none;
+  --mn-flat-label-caps:     normal;
   --mn-flat-label-tracking: 0;
   --mn-flat-quiet:          var(--emporium-ink-faint);
+
+  /* ── Controls: a field, a select or a switch at rest has an edge of 3:1, and
+     what is chosen in a list has an edge of ink beside its wash ──────────── */
+  --mn-control-edge:  var(--emporium-edge);
+  --mn-selected-edge: inset 2px 0 0 var(--emporium-ink);
 
   /* The physical editor page stays paper-white in every theme; its ink
      accent is book ink. */
@@ -263,6 +270,7 @@
   --mn-color-text-inverse:   var(--emporium-paper);
   --mn-color-text-danger:    var(--mn-ref-sophia-red-300);
   --mn-color-text-warning:   var(--mn-ref-sophia-amber-300);
+  --mn-color-warning-text:   var(--mn-color-text-warning);
   --mn-color-text-success:   var(--mn-ref-sophia-green-300);
 
   /* ── Borders and rules ────────────────────────────────────────────────── */
@@ -325,8 +333,11 @@
   --mn-flat-control-radius: 3px;
   --mn-flat-float-shadow:   none;  /* on this ground a hairline does it */
   --mn-flat-label-case:     none;
+  --mn-flat-label-caps:     normal;
   --mn-flat-label-tracking: 0;
   --mn-flat-quiet:          var(--emporium-ink-faint);
+  --mn-control-edge:        var(--emporium-edge);
+  --mn-selected-edge:       inset 2px 0 0 var(--emporium-ink);
 }
 
 /* Text selection wears the wash channel in both themes. */
@@ -335,123 +346,78 @@
   background: rgb(var(--emporium-ink-ch) / 0.18);
 }
 
-/* More contrast: the quiet inks step up to secondary and the hairlines to the
-   strong border, in both themes. */
+/* More contrast: the faint ink becomes the soft one (7:1 or better) and every hairline a line of 3:1, in both themes.
+   Four steps, and each role made from them follows. A region that has no box at rest gets one. */
 @media (prefers-contrast: more) {
   [data-skin="emporium"],
   [data-design="emporium"],
   [data-theme="dark"][data-skin="emporium"],
   [data-theme="dark"][data-design="emporium"] {
-    --mn-color-text-tertiary:  var(--mn-color-text-secondary);
-    --mn-color-text-muted:     var(--mn-color-text-secondary);
-    --mn-color-text-quiet:     var(--mn-color-text-secondary);
-    --mn-color-border-subtle:  var(--mn-color-border-strong);
-    --mn-color-border-default: var(--mn-color-border-strong);
-    --mn-top-bar-text-muted:   var(--mn-top-bar-text);
+    --emporium-ink-faint: var(--emporium-ink-soft);
+    --emporium-rule:      var(--emporium-edge);
+    --emporium-hair:      var(--emporium-edge);
+    --mn-color-border-strong: var(--emporium-ink-soft);
+    --mn-flat-region-border:  1px solid var(--emporium-edge);
   }
 }
 
 /* ── One component at a time ─────────────────────────────────────────────────
-   A role re-pointed on one component's host inherits into its shadow root. Each
-   rule here stands for a change that belongs in the component; when it is made
-   there, the rule goes. HIDDEN marks a duplicate that wants a markup change. */
+   A role re-pointed on one component's host inherits into its shadow root. What a
+   component could say for itself, it says; each rule left here has its reason. */
 
-/* The masthead: its name in capitals, not tracked as well. */
-:root[data-skin="emporium"] mn-top-bar { --mn-tracking-label: 0; }
-
-/* The tree: the thread marks the reader's place, and nothing else on the page is red. */
+/* The tree. The red thread and the tight corner are this skin's own drawing, and no other skin has a name for them.
+   A count here is a numeral, not a chip, so the sunken ground goes; the storage meter keeps its track. */
 :root[data-skin="emporium"] mn-sidebar-panel {
-  --mn-row-mark: var(--mn-emporium-plate-rubric);
-  --mn-selected-edge: inset 2px 0 0 var(--emporium-ink);  /* columns have no thread: an ink edge says selected */
-  --mn-color-surface-sunken: transparent;  /* counts are numerals, not chips */
+  --mn-row-mark: var(--mn-emporium-plate-rubric);  /* the one spot of red: the reader's place */
+  --mn-color-surface-sunken: transparent;
   --mn-meter-track: var(--emporium-rule);
-  --mn-control-edge: var(--emporium-edge);
-  --mn-radius-control: 2px;                /* the red mark stays nearly straight */
-  --mn-field-placeholder: var(--emporium-ink-faint);  /* the browser's grey is 4.15:1 at night */
+  --mn-radius-control: 2px;                        /* the red mark stays nearly straight */
 }
-:root[data-skin="emporium"] mn-input-dialog { --mn-field-placeholder: var(--emporium-ink-faint); }
-/* No layer defines --mn-color-on-primary, so the picker's button text is white: unreadable on the pale fill of the night. */
+/* No layer defines --mn-color-on-primary, so the picker's button text is white: unreadable on the pale fill of the
+   night. The other skins keep their white. */
 :root[data-skin="emporium"] mn-folder-picker-dialog { --mn-picker-confirm-ink: var(--mn-color-text-on-accent); }
 
-/* The document: titles in the reader's serif; tags are words, not pills. */
-:root[data-skin="emporium"] sh-editor-host {
-  --mn-font-display: var(--mn-font-prose);
-  --mn-color-surface-accent: transparent;
-  --mn-radius-md: 0;
-}
+/* Three hosts read "display" for a title a reader reads: the document's, the page's, and Sophia's own words. The skin
+   as a whole sets display in the sans. In Settings the small headings ask for the serif, and are not titles. */
+:root[data-skin="emporium"] :is(sh-editor-host, mn-settings-page, sh-chat-host) { --mn-font-display: var(--mn-font-prose); }
+:root[data-skin="emporium"] mn-settings-page { --mn-font-serif: var(--mn-font-sans); }
 
-/* Settings: a page title in serif, everything under it in sans; ruled tables, not cards. */
-:root[data-skin="emporium"] mn-settings-page {
-  --mn-font-display: var(--mn-font-prose);
-  --mn-font-serif:   var(--mn-font-sans);
-  --mn-color-surface-sunken: var(--emporium-edge);  /* the track of a switch that is off */
-  --mn-control-edge: var(--emporium-edge);
-}
+/* A chosen block and a wired one have an ink edge in the document, so the wash behind them goes. */
+:root[data-skin="emporium"] sh-editor-host { --mn-color-surface-accent: transparent; }
 
-/* The chat: its panel lives in this host's shadow root, so only these tokens reach it.
-   Sophia speaks in the serif. By day the rules under its two head rows and over the
-   suggestions, and the frames of the slots and the model menu, go; code, tool calls,
-   fields and notices keep their edge. By night the panel's own dark rules draw the
-   head's frames, until the chat packet makes the two agree. */
-:root[data-skin="emporium"] sh-chat-host {
-  --mn-font-display: var(--mn-font-prose);
-  --mn-color-border: var(--mn-color-border-default);
-  --mn-chat-code-ink: var(--emporium-ink);
-}
+/* Settings paints the track of a switch that is off with the sunken ground, which is paper here: the track is a line's
+   strength instead. What other parts of the app put on the page keeps the paper to write on. */
+:root[data-skin="emporium"] mn-settings-page { --mn-color-surface-sunken: var(--emporium-edge); }
+:root[data-skin="emporium"] mn-settings-page > * { --mn-color-surface-sunken: var(--emporium-paper); }
 
-/* The floor: one line above it and none inside it; a healthy connection needs no colour. */
-:root[data-skin="emporium"] mn-bottom-bar {
-  --mn-color-success: var(--emporium-ink-faint);
-  box-shadow: none;
-}
-/* HIDDEN: "16 items" repeats the count beside Workspace. */
-:root[data-skin="emporium"] mn-bottom-bar::part(left-section) { visibility: hidden; }
+/* The floor: a healthy connection needs no colour. Only here: elsewhere green still says a thing went well. */
+:root[data-skin="emporium"] mn-bottom-bar { --mn-color-success: var(--emporium-ink-faint); }
 
 /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
 @media not (prefers-contrast: more) {
-  :root[data-skin="emporium"] mn-sidebar-panel {
-    --mn-color-border-default: transparent;  /* New and the type badges lose their boxes */
-    --mn-rule-line: 0 solid transparent;     /* the divider beside it already draws this edge */
-  }
+  /* New's frame is drawn inside mn-button, which takes its edge from the panel round it. */
+  :root[data-skin="emporium"] mn-sidebar-panel { --mn-color-border-default: transparent; }
+  /* The sheet's edge is a role of the page's material; a chosen material (Classic Word) keeps its own. */
   :root[data-skin="emporium"]:not([data-editor-material]) sh-editor-host { --mn-editor-sheet-border: 0 solid transparent; }
+  /* One name for eight edges of the chat's head, slots, menu and suggestions. */
   :root[data-skin="emporium"] sh-chat-host { --mn-chat-head-edge: transparent; }
-  :root[data-skin="emporium"] mn-bottom-bar { --mn-rule-line: 0 solid transparent; }
   :root[data-skin="emporium"] #host .surface-pane-header .split-command { border-color: transparent; }
-  :root[data-skin="emporium"] .mn-files-pane .tool { border-color: transparent; }
-  :root[data-skin="emporium"] .mn-files-pane .fp-source { border: 0; border-radius: 0; }
 }
 
-/* ── Light DOM ──────────────────────────────────────────────────────────── */
+/* ── Light DOM: pages without a shadow root, which mirror no skin ───────────── */
 
-/* Pane heads. */
-:root[data-skin="emporium"] #host .surface-pane-header .pane-position { box-shadow: none; }
+/* The edge handles have no focus rule of their own. */
 :root[data-skin="emporium"] #host :is(.panel-edge-btn, .panel-edge-btns button, .collapse-rail):focus-visible {
   outline: 2px solid var(--mn-color-border-focus);
   outline-offset: -2px;
 }
 
-/* A file's page. */
+/* A file's page: its name in the reader's serif; and chosen is an edge of ink, not only a stronger wash than hover's. */
 :root[data-skin="emporium"] .mn-files-pane .fp-head h1 { font-family: var(--mn-font-prose); }
-:root[data-skin="emporium"] .mn-files-pane .tool { background: transparent; }
-:root[data-skin="emporium"] .mn-files-pane .tool:hover { background: var(--mn-color-surface-hover); }
-/* Selected is an ink edge, not only a stronger wash than hover's. */
-:root[data-skin="emporium"] .mn-files-pane .tool[aria-pressed="true"] { background: var(--mn-color-interactive-selected); border-color: var(--emporium-ink); }
 :root[data-skin="emporium"] .mn-files-pane .seg button[aria-checked="true"]:not(:focus-visible) { box-shadow: inset 0 -2px 0 var(--emporium-ink); }
-:root[data-skin="emporium"] .mn-files-pane .list [role="row"][aria-selected="true"]:not(:focus-visible) { box-shadow: inset 2px 0 0 var(--emporium-ink); }
-:root[data-skin="emporium"] .mn-files-pane select { border-color: var(--emporium-edge); }
-:root[data-skin="emporium"] .mn-files-pane .fp-notes { border-color: var(--mn-color-border-default); border-radius: var(--mn-radius-control); }
-:root[data-skin="emporium"] .mn-files-pane .fp-notes .hoja-editor__footer { border-bottom: 0; }
-/* HIDDEN: the folder's count, while one file is open. The region stays in the tree and returns with any message or Undo. */
-:root[data-skin="emporium"] .mn-files-pane:has(.fpage) > footer:not(:has(button, .message, .pulse)) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
+:root[data-skin="emporium"] .mn-files-pane .list [role="row"][aria-selected="true"]:not(:focus-visible) { box-shadow: var(--mn-selected-edge); }
 
-/* Text fields: focus is a 2px ink edge. */
+/* The writing field knows no skin and draws a soft 3px glow; here focus is a 2px edge of ink. */
 :root[data-skin="emporium"] hoja-editor .hoja-editor__frame:focus-within {
   border-color: var(--mn-color-border-focus);
   box-shadow: 0 0 0 1px var(--mn-color-border-focus);

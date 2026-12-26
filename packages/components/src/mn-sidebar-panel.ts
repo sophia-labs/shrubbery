@@ -902,8 +902,9 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       font-style: italic;
     }
 
-    :host([data-skin='emporium']) {
-      border-right: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #d1d5db));
+    /* The divider beside the panel draws this edge at rest; more contrast does not leave it to a neighbour. */
+    @media (prefers-contrast: more) {
+      :host([data-skin='emporium']) { border-right: 1px solid var(--mn-color-border-default, #d1d5db); }
     }
 
     :host([data-skin='emporium']) .node-menu:is(:hover, :focus-visible) { color: var(--mn-color-text-primary, #111827); }

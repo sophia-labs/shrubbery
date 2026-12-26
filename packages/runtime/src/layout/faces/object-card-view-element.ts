@@ -187,7 +187,7 @@ export class ShObjectCardView extends LitElement {
     }
     .class-line {
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
     }
     h1.title {
@@ -215,7 +215,7 @@ export class ShObjectCardView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       white-space: nowrap;
       padding-top: 0.15em;
@@ -270,7 +270,7 @@ export class ShObjectCardView extends LitElement {
     section.proposals h2 {
       margin: 0;
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       color: var(--mn-color-text-muted);
     }

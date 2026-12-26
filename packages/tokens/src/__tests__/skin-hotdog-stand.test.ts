@@ -427,14 +427,17 @@ const PRIVATE = /^--(mn-)?(98|glass|emporium|research|greenhouse|observatory|mit
  *    inherits both themes' values, which is the contract. The graph view's inks are global the
  *    same way: one set reads on a light well and one on a dark well, whatever the skin.
  *  - Sophia's flat roles (FLAT_ROLES) — they mean "flat", and a component falls back to its own
- *    old value where they are absent. Stating one here would flatten Hotdog Stand.
+ *    old value where they are absent. Stating one here would flatten Hotdog Stand. EDGE_ROLES are
+ *    of the same kind.
  */
 const FLAT_ROLES = new Set([
   '--mn-flat-region-radius', '--mn-flat-region-shadow', '--mn-flat-region-border', '--mn-flat-region-image',
-  '--mn-flat-control-radius', '--mn-flat-float-shadow', '--mn-flat-label-case', '--mn-flat-label-tracking', '--mn-flat-quiet',
+  '--mn-flat-control-radius', '--mn-flat-float-shadow', '--mn-flat-label-case', '--mn-flat-label-caps', '--mn-flat-label-tracking', '--mn-flat-quiet',
 ])
+/** The edge Sophia gives a field at rest and a chosen row. Unset, each reader keeps its own old edge, as with a flat role. */
+const EDGE_ROLES = new Set(['--mn-control-edge', '--mn-selected-edge'])
 const NOT_THIS_SKINS_TO_STATE = /^--mn-(stance-annunciator-|stance-contested-|chart-|graph-)/
-const OTHER_SKINS_OWN_FEATURE = { has: (role: string) => NOT_THIS_SKINS_TO_STATE.test(role) || FLAT_ROLES.has(role) }
+const OTHER_SKINS_OWN_FEATURE = { has: (role: string) => NOT_THIS_SKINS_TO_STATE.test(role) || FLAT_ROLES.has(role) || EDGE_ROLES.has(role) }
 
 function otherSkinRoles(which: 'light' | 'dark'): Set<string> {
   const roles = new Set<string>()

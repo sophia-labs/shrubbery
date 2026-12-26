@@ -86,7 +86,7 @@ export class ShAgentEntryView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .band .type {
@@ -120,7 +120,7 @@ export class ShAgentEntryView extends LitElement {
     .identity dt {
       color: var(--mn-color-text-tertiary);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .identity dd {
@@ -150,7 +150,7 @@ export class ShAgentEntryView extends LitElement {
     .stat .label {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .stat .detail {
@@ -188,7 +188,7 @@ export class ShAgentEntryView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
       color: var(--mn-color-text-muted);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .verbatim {
@@ -287,7 +287,7 @@ export class ShAgentEntryView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
     .tile .scope {

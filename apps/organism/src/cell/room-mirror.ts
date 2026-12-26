@@ -788,7 +788,7 @@ export function roomMirrorStampText(state: RoomMirrorState, now: number = Date.n
 const STAMP_STYLE_ID = 'room-mirror-stamp-style'
 const STAMP_STYLE = `
 .room-mirror-stamp{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.3rem .8rem;font:12px/1.4 var(--mn-font-mono, ui-monospace, monospace);color:var(--mn-color-text-muted,#5b5f66);background:var(--mn-color-surface-sunken,rgba(0,0,0,.035));border-bottom:1px solid var(--mn-color-border-subtle,rgba(0,0,0,.08))}
-.room-mirror-stamp[data-status="ready"] .room-mirror-dot{color:var(--mn-color-status-good,#3a7d5c)}
+.room-mirror-stamp[data-status="ready"] .room-mirror-dot{color:var(--mn-flat-quiet,#3a7d5c)}
 .room-mirror-stamp[data-status="syncing"] .room-mirror-dot,.room-mirror-stamp[data-status="restoring"] .room-mirror-dot{color:var(--mn-color-status-warning,#b8860b)}
 .room-mirror-stamp[data-status="error"] .room-mirror-dot,.room-mirror-stamp[data-status="absent"] .room-mirror-dot{color:var(--mn-color-status-critical,#a33)}
 .room-mirror-stamp button{font:inherit;padding:.1rem .5rem;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}

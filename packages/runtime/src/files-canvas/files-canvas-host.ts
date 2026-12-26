@@ -410,13 +410,6 @@ export class MnFilesCanvas extends LitElement {
       pointer-events: none;
     }
     ${unsafeCSS(FILES_EMPTY_STYLE)}
-    /* A reader who asks for more contrast keeps the frames, in every skin. */
-    @media (prefers-contrast: more) {
-      .card:not([aria-selected='true'], [data-cut], [data-state='rejected'], [data-stance='contested'], [data-role='draft']),
-      .annunciator:not([data-tone], [data-state]) { border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
-      .controls button:not([aria-pressed='true']) { border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
-      .card[data-evidence] .annunciator:not([data-tone]) { border-color: currentColor; }
-    }
   `
 
   // --- public API -----------------------------------------------------------------------------------------------
