@@ -24,7 +24,9 @@ export const BEING_MARK_STYLES = css`
   .mark {
     display: inline-grid; place-items: center; flex: none; width: var(--being-mark-size, 22px); height: var(--being-mark-size, 22px);
     border: 1px solid color-mix(in srgb, var(--agent-color) 48%, transparent); border-radius: calc(var(--being-mark-size, 22px) * .3);
-    background: color-mix(in srgb, var(--agent-color) 18%, var(--mn-color-surface-raised, #fff)); color: var(--agent-color);
+    background: color-mix(in srgb, var(--agent-color) 18%, var(--mn-color-surface-raised, #fff));
+    /* The ground and the frame carry the being's colour; its letter is ink with some of it, 4.5:1 for every being. */
+    color: color-mix(in srgb, var(--agent-color) 40%, var(--mn-color-text-primary, #1c2420));
     font: 650 calc(var(--being-mark-size, 22px) * .48)/1 var(--mn-font-display, Georgia, serif); user-select: none;
   }
 `

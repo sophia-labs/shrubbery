@@ -65,7 +65,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
   },
   'apps/organism/src/cell/room-mirror.ts': {
     '--mn-color-status-critical': UNDEFINED_ROLE,
-    '--mn-color-status-good': UNDEFINED_ROLE,
     '--mn-color-status-warning': UNDEFINED_ROLE,
   },
   'apps/organism/src/cell/usage-explorer-view.ts': {
@@ -288,20 +287,8 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-kind-identity-text': UNDEFINED_ROLE,
     '--mn-kind-prose-text': UNDEFINED_ROLE,
   },
-  'packages/runtime/src/layout/faces/filmstrip-face.ts': {
-    '--mn-border': UNDEFINED_ROLE,
-    '--mn-danger': UNDEFINED_ROLE,
-    '--mn-surface-1': UNDEFINED_ROLE,
-    '--mn-surface-2': UNDEFINED_ROLE,
-    '--mn-text': UNDEFINED_ROLE,
-  },
   'packages/runtime/src/layout/faces/inbox-room-view-element.ts': {
-    '--mn-color-status-danger': UNDEFINED_ROLE,
-    '--mn-color-status-good': UNDEFINED_ROLE,
     '--mn-kind-state-good': UNDEFINED_ROLE,
-  },
-  'packages/runtime/src/layout/faces/my-work-view-element.ts': {
-    '--mn-color-status-danger': UNDEFINED_ROLE,
   },
   'packages/runtime/src/picker/install-glue.ts': {
     '--mn-type-ui-size': TYPOGRAPHY_KNOB,

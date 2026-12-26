@@ -45,6 +45,10 @@ export class MnUpgradeBanner extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .banner { animation: none; }
+    }
+
     @keyframes mn-upgrade-banner-in {
       from {
         max-height: 0;

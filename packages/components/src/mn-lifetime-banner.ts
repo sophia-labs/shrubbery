@@ -98,6 +98,10 @@ export class MnLifetimeBanner extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .banner { animation: none; }
+    }
+
     @keyframes mn-lifetime-banner-in {
       from { opacity: 0; transform: translateY(-8px); }
       to { opacity: 1; transform: translateY(0); }

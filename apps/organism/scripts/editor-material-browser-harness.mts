@@ -26,6 +26,18 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`editor-material-browser-harness assertion failed: ${message}`)
 }
 
+/** The page's mark in the skin's accent: the dot of the block that has the caret. All misses are reported together, at the end. */
+const wrongMarks: string[] = []
+async function expectMark(page: Page, colour: string): Promise<void> {
+  const read = () => page.evaluate(() => {
+    const dot = document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('.outliner-control[data-block-focused] .outliner-node-button')
+    return dot ? getComputedStyle(dot, '::before').backgroundColor : 'no marked block'
+  })
+  let seen = await read()
+  for (let tries = 0; tries < 20 && seen !== colour; tries++) { await page.waitForTimeout(100); seen = await read() }
+  if (seen !== colour) wrongMarks.push(`${await page.evaluate(() => `${document.documentElement.dataset.skin ?? 'garden'} ${document.documentElement.dataset.editorMaterial ?? ''}`)}: ${seen}, expected ${colour}`)
+}
+
 async function waitForSettings(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const state = (window as unknown as {
@@ -153,6 +165,7 @@ if (!port) throw new Error('Editor-material browser harness could not resolve it
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1800, height: 1100 } })
 const page = await context.newPage()
+await page.addInitScript('globalThis.__name = (f) => f') // tsx names the functions inside evaluate
 const pageErrors: string[] = []
 const consoleErrors: string[] = []
 page.on('pageerror', error => pageErrors.push(error.stack ?? error.message))
@@ -219,7 +232,7 @@ try {
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-light.png`, fullPage: false })
 
   // The page is orthogonal to skin: Emporium (Sophia) recolors the room and page
-  // affordances Sophia Blue without allowing Garden's green canvas to leak through.
+  // affordances in book ink without allowing Garden's green canvas to leak through.
   // The skin control is a picker (a drop-down listing every skin): open it and choose from the list.
   const chooseSkin = async (id: string): Promise<void> => {
     await page.locator('mn-top-bar mn-skin-picker button.trigger').click()
@@ -231,11 +244,7 @@ try {
   await page.evaluate(() => new Promise<void>(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   }))
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 53, 107)'
-  })
+  await expectMark(page, 'rgb(33, 52, 56)')
   const emporium = await page.locator('sh-editor-host').evaluate((host) => {
     const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
     const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -244,36 +253,42 @@ try {
     return {
       mountBackground: getComputedStyle(mount).backgroundColor,
       editorBackground: getComputedStyle(editor).backgroundColor,
-      markerBackground: getComputedStyle(heading, '::before').backgroundColor,
     }
   })
-  assert(emporium.mountBackground === 'rgb(241, 244, 247)', 'Emporium canvas leaked Garden material')
+  assert(emporium.mountBackground === 'rgb(247, 246, 241)', `the room round the page is not Sophia's paper: ${emporium.mountBackground}`)
   assert(emporium.editorBackground === 'rgb(255, 253, 248)', 'Emporium recolored the physical page')
-  assert(
-    emporium.markerBackground === 'rgb(0, 53, 107)',
-    `Emporium paper affordances did not turn Sophia Blue: ${emporium.markerBackground}`,
-  )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium.png`, fullPage: false })
+
+  // By night the room turns near-black and the sheet stays a sheet of paper, with its own dark ink.
+  const readSheet = () => page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { room: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror p').color, heading: at('.ProseMirror h1').color }
+  })
+  const setTheme = async (theme: 'light' | 'dark'): Promise<void> => {
+    await page.locator('mn-top-bar button[aria-label="Toggle theme"]').click()
+    await page.waitForFunction((want) => document.documentElement.dataset.theme === want, theme)
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+  await setTheme('dark')
+  const sophiaNight = await readSheet()
+  assert(
+    JSON.stringify(sophiaNight) === JSON.stringify({ room: 'rgb(12, 16, 17)', sheet: 'rgb(255, 253, 248)', ink: 'rgb(41, 39, 35)', heading: 'rgb(17, 17, 15)' }),
+    `Sophia's paper by night: ${JSON.stringify(sophiaNight)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium-dark.png`, fullPage: false })
+  await setTheme('light')
 
   // The same global control chooses 98 and Glass, then Garden.
   await chooseSkin('98')
   await page.waitForFunction(() => document.documentElement.dataset.skin === '98'
     && window.__organism?.state.skin === '98')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 0, 128)'
-  })
+  await expectMark(page, 'rgb(0, 0, 128)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-98.png`, fullPage: false })
 
   await chooseSkin('glass')
   await page.waitForFunction(() => document.documentElement.dataset.skin === 'glass'
     && window.__organism?.state.skin === 'glass')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(22, 140, 184)'
-  })
+  await expectMark(page, 'rgb(22, 140, 184)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-glass.png`, fullPage: false })
 
   await chooseSkin('garden')
@@ -421,8 +436,8 @@ try {
   await page.keyboard.press('Escape')
 
   const classicSkinAccents = {
-    garden: 'rgb(55, 109, 87)',
-    emporium: 'rgb(76, 29, 149)',
+    garden: 'rgb(50, 111, 76)',
+    emporium: 'rgb(33, 52, 56)',
     '98': 'rgb(0, 0, 128)',
     glass: 'rgb(22, 140, 184)',
     research: 'rgb(88, 111, 147)',
@@ -441,11 +456,7 @@ try {
     await page.evaluate(() => new Promise<void>(resolve => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     }))
-    await page.waitForFunction((accent) => {
-      const heading = document.querySelector('sh-editor-host')?.shadowRoot
-        ?.querySelector<HTMLElement>('.ProseMirror h1')
-      return heading && getComputedStyle(heading, '::before').backgroundColor === accent
-    }, expectedAccent)
+    await expectMark(page, expectedAccent)
     const skinMaterial = await page.locator('sh-editor-host').evaluate((host) => {
       const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
       const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -454,15 +465,10 @@ try {
       return {
         pasteboard: getComputedStyle(mount).backgroundColor,
         page: getComputedStyle(editor).backgroundColor,
-        accent: getComputedStyle(heading, '::before').backgroundColor,
       }
     })
     assert(skinMaterial.pasteboard === 'rgb(156, 161, 169)', `${skin} recolored the classic pasteboard`)
     assert(skinMaterial.page === 'rgb(255, 255, 255)', `${skin} recolored the classic page`)
-    assert(
-      skinMaterial.accent === expectedAccent,
-      `${skin} did not retain its classic-page accent (${skinMaterial.accent})`,
-    )
   }
   await page.evaluate(() => {
     document.documentElement.removeAttribute('data-skin')
@@ -517,6 +523,19 @@ try {
     `Chromium repainted the computed-white classic page: ${JSON.stringify(paintedPagePixel)}`,
   )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-dark.png`, fullPage: false })
+
+  // The same page in Sophia by night: the pasteboard, the sheet, its ink and its toolbar belong to Word, not to the skin.
+  await page.evaluate(() => { for (const el of [document.documentElement, document.body]) el.dataset.skin = 'emporium' })
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  const sophiaWord = await page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { board: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror').color, toolbar: at('mn-editor-toolbar').backgroundColor }
+  })
+  assert(
+    JSON.stringify(sophiaWord) === JSON.stringify({ board: 'rgb(156, 161, 169)', sheet: 'rgb(255, 255, 255)', ink: 'rgb(32, 33, 36)', toolbar: 'rgb(221, 223, 227)' }),
+    `Classic Word in Sophia by night: ${JSON.stringify(sophiaWord)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-emporium-dark.png`, fullPage: false })
 
   // Presentation-only still means live editing. Exercise the real ProseMirror
   // room under the classic toolbar rather than accepting a screenshot as proof.
@@ -579,6 +598,7 @@ try {
 
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join('\n')}`)
+  assert(!wrongMarks.length, `the page's mark is not in the skin's accent:\n${wrongMarks.join('\n')}`)
   process.stdout.write(`${JSON.stringify({
     ok: true,
     browser: 'chromium',

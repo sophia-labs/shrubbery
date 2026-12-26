@@ -4547,7 +4547,7 @@ export class ShChatPanel extends LitElement {
 
     /* CODE BLOCKS */
     /* In a filled message the block has a ground of its own; the message's ink may not hold on it. */
-    sh-chat-panel .message.user .code-block { color: var(--mn-chat-code-ink, var(--mn-color-text-primary, #1a1a1a)); }
+    sh-chat-panel .message.user .code-block { color: var(--mn-color-text-primary, #1a1a1a); }
     sh-chat-panel .code-block {
       margin: var(--mn-space-3, 12px) 0;
       border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
@@ -7690,17 +7690,33 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-prose);
     }
 
-    /* Slots are numerals. The open one is framed in ink, a kept conversation is underlined,
-       an empty slot is the bare numeral. */
+    /* Slots are numerals. The open one has the 2px line of ink that the tabs above have (a frame is how focus is drawn),
+       a kept conversation a fine one, and an empty slot is the bare numeral. */
+    sh-chat-panel[data-skin='emporium'] .slot-indicator:is(.filled, .active) {
+      border-radius: 0;
+    }
+
     sh-chat-panel[data-skin='emporium'] .slot-indicator.filled {
       border-color: var(--mn-chat-head-edge, var(--mn-color-border-strong));
       background: transparent;
-      box-shadow: inset 0 -2px 0 currentColor;
+      box-shadow: inset 0 -1px 0 currentColor;
       color: var(--mn-flat-quiet);
     }
 
     sh-chat-panel[data-skin='emporium'] .slot-indicator.active {
-      border-color: currentColor;
+      border-color: var(--mn-chat-head-edge, var(--mn-color-border-default));
+      background: transparent;
+      box-shadow: inset 0 -2px 0 currentColor;
+    }
+
+    /* Forced colours drop both lines; the open slot keeps a frame there. */
+    @media (forced-colors: active) {
+      sh-chat-panel[data-skin='emporium'] .slot-indicator.active { border-color: Highlight; }
+    }
+
+    /* A step that failed says so in its words and its cross; its frame is the same fine line as any other's. */
+    sh-chat-panel[data-skin='emporium'] .tool-call.error {
+      --mn-color-danger-border: var(--mn-color-border-default);
     }
 
     sh-chat-panel[data-skin='emporium'] :is(.slot-indicator, .icon-button):is(:hover, :focus-visible):not(:disabled) {
@@ -7859,15 +7875,6 @@ export class ShChatPanel extends LitElement {
       --transcript-accent: var(--mn-color-warning);
     }
 
-    /* Sophia does not define --mn-color-warning-text, and its fallback is unreadable at night. */
-    sh-chat-panel[data-skin='emporium'] :is(
-      .account-note.low,
-      .voice-badge.premium,
-      .connection-banner:is(.readonly, .offline, .reconnecting)
-    ) {
-      color: var(--mn-color-text-warning);
-    }
-
     /* A banner keeps its colour in its words and its rule; the ground stays paper. */
     sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
       border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent);
@@ -7928,26 +7935,14 @@ export class ShChatPanel extends LitElement {
       }
     }
 
-    /* Asked for more contrast, the pane's edges, the speakers' rules and the banners' rules are 3:1
-       or better, and quiet ink steps up. */
+    /* The skin's own hairlines and quiet ink step up with prefers-contrast; these three edges are mixed here. */
     @media (prefers-contrast: more) {
-      sh-chat-panel[data-skin='emporium'] {
-        --mn-chat-edge-more: color-mix(in srgb, var(--mn-color-text-primary) 60%, transparent);
-        --mn-chat-head-edge: var(--mn-chat-edge-more);
-        --mn-color-border: var(--mn-chat-edge-more);
-        --mn-color-border-default: var(--mn-chat-edge-more);
-        --mn-color-border-subtle: var(--mn-chat-edge-more);
-        --mn-color-border-strong: var(--mn-chat-edge-more);
-        --mn-color-rule: var(--mn-chat-edge-more);
-        --mn-flat-quiet: var(--mn-color-text-secondary);
-      }
-
       sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
-        border-right-color: var(--mn-chat-edge-more);
+        border-right-color: var(--mn-color-border-default);
       }
 
       sh-chat-panel[data-skin='emporium'] :is(.message.assistant, .message.assistant.window) .message-bubble:not(.streaming) {
-        border-left-color: var(--mn-chat-edge-more);
+        border-left-color: var(--mn-color-border-default);
       }
 
       sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {

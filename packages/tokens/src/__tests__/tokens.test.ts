@@ -73,6 +73,8 @@ type Block = Record<string, string>
 function parseBlocks(css: string): Map<string, Block> {
   // Strip comments first.
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    // What a reader gets who asks for more contrast is not the skin at rest.
+    .replace(/@media \(prefers-contrast: more\)\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
   const out = new Map<string, Block>()
   const re = /([^{}]+)\{([^{}]*)\}/g
   let m: RegExpExecArray | null

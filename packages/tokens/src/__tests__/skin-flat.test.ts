@@ -1,4 +1,4 @@
-/** The --mn-flat-* roles over the shipped CSS: Sophia sets all nine, in both themes, and nothing else sets any. */
+/** The --mn-flat-* roles over the shipped CSS: Sophia sets all ten, in both themes, and nothing else sets any. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ const FLAT = {
   '--mn-flat-region-image': 'none',
   '--mn-flat-control-radius': '3px',
   '--mn-flat-label-case': 'none',
+  '--mn-flat-label-caps': 'normal',
   '--mn-flat-label-tracking': '0',
 }
 const CSS = join(REPO_ROOT, TOKEN_CSS_DIR)

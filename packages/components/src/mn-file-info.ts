@@ -131,7 +131,7 @@ export class MnFileInfo extends SkinAware(LitElement) {
     }
     .note { color: var(--mn-color-text-muted, #6b7280); font-size: var(--mn-text-xs, 12px); }
     @media (prefers-contrast: more) {
-      .identity { border: 1px solid var(--mn-color-border-default, #d1d5db); padding-inline: var(--mn-space-3, 12px); }
+      .identity { padding-inline: var(--mn-space-3, 12px); } /* framed again, in the flat skin too */
     }
     @media (max-width: 560px) {
       .row { grid-template-columns: minmax(0, 1fr); gap: 0; }

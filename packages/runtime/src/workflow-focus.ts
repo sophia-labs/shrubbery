@@ -238,9 +238,9 @@ export class ShWorkflowFocus extends LitElement {
     td.quote .clamp { font-family: var(--mn-font-serif, Georgia, serif); font-size: 13px; }
     td.why { color: var(--mn-color-text-danger); }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mn-color-border-default); vertical-align: middle; }
-    .dot[data-state='done'] { background: var(--mn-color-success-border); }
+    .dot[data-state='done'] { background: var(--sh-success-edge, var(--mn-color-success-border)); }
     .dot[data-state='failed'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
-    .dot[data-state='running'] { background: var(--mn-color-warning-border); }
+    .dot[data-state='running'] { background: var(--sh-warning-edge, var(--mn-color-warning-border)); }
     .dot[data-state='refused'] { background: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .filter { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
     .filter input { font: inherit; flex: 0 1 320px; padding: 6px 10px; border-radius: var(--mn-flat-control-radius, 8px); border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-raised); color: inherit; }
@@ -250,7 +250,7 @@ export class ShWorkflowFocus extends LitElement {
     .timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--mn-color-border-subtle); }
     .timeline li { position: relative; padding: 0 0 12px 16px; }
     .timeline li::before { content: ''; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--mn-color-surface-canvas); border: 2px solid var(--mn-color-border-default); }
-    .timeline li[data-tone='done']::before { border-color: var(--mn-color-success-border); }
+    .timeline li[data-tone='done']::before { border-color: var(--sh-success-edge, var(--mn-color-success-border)); }
     .timeline li[data-tone='failed']::before { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .timeline .what { font-weight: 600; }
     .timeline .tool { font-family: var(--mn-font-mono, ui-monospace, monospace); font-size: 12px; font-weight: 600; }
@@ -258,7 +258,7 @@ export class ShWorkflowFocus extends LitElement {
     .timeline .detail { color: var(--mn-color-text-secondary); overflow-wrap: anywhere; }
     .verdict { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-top: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
     .verdict[data-passed='false'] { border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); }
-    .verdict[data-passed='true'] { border-left: 3px solid var(--mn-color-success-border); }
+    .verdict[data-passed='true'] { border-left: 3px solid var(--sh-success-edge, var(--mn-color-success-border)); }
     .verdict .what { font-weight: 600; }
     .failure { padding: 12px 14px; border-radius: var(--mn-flat-region-radius, 8px); border-left: 3px solid var(--sh-danger-edge, var(--mn-color-danger-border)); background: var(--mn-color-surface-raised); }
     .lineage { display: grid; gap: 8px; }

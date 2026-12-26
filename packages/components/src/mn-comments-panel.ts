@@ -398,11 +398,14 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     /* Sophia: rules, not boxes. */
     ${inkFocus('button')}
     ${inkRows('.comment-card')}
+    /* The rows of this pane and of Wires, its neighbour, are ruled alike: a hairline between two, none after the last. */
+    :host([data-skin='emporium']) .comment-card { padding-inline: 6px; border-color: var(--mn-color-border-subtle); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .comments-list > li:last-child .comment-card { border-bottom-color: transparent; } }
     :host([data-skin='emporium']) .comment-actions { margin-top: var(--mn-space-1, 4px); margin-inline: calc(-1 * var(--mn-space-2, 8px)); border-top-width: 0; }
     :host([data-skin='emporium']) .comment-action-btn.delete:hover { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
     :host([data-skin='emporium']) .comment-card.resolved { opacity: 1; color: var(--mn-color-text-muted); }
     :host([data-skin='emporium']) .comment-card.resolved :is(.comment-author, .comment-text, .comment-quoted-text) { color: inherit; }
-    :host([data-skin='emporium']) .comment-card:is(:hover, .hovered) { border-color: var(--mn-color-border-default); background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) .comment-card:is(:hover, .hovered) { border-color: var(--mn-color-border-subtle); background: var(--mn-color-surface-hover); }
     :host([data-skin='emporium']) .header-count { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
     :host([data-skin='emporium']) .comment-quoted-text { border-left-width: 1px; border-left-color: var(--mn-color-border-strong); background: transparent; }
     :host([data-skin='emporium']) .comment-card[data-color] .comment-quoted-text { border-left: 2px solid var(--mn-comment-stripe); }

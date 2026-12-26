@@ -2163,11 +2163,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       opacity: 1;
     }
 
-    /* What another part of the app puts on this page. The sunken ground is the switch's track here, too dark to
-       write on; and a heading that follows needs its space. */
-    :host([data-skin='emporium']) ::slotted(*) {
-      --mn-color-surface-sunken: var(--mn-color-surface-raised);
-    }
+    /* What another part of the app puts on this page: a heading that follows needs its space. */
     :host([data-skin='emporium']) .custom-content,
     :host([data-skin='emporium']) ::slotted([slot='api-key-manager']) {
       margin-bottom: var(--mn-space-10, 40px);

@@ -258,12 +258,6 @@ export const FILES_PAGE_STYLE = html`<style>
     .mn-files-pane .fp-spec.regs .r > .sym { display: block; grid-row: 2; grid-column: 1; }
     .mn-files-pane .fp-source { height: 70vh; }
   }
-  @media (prefers-contrast: more) {
-    .mn-files-pane .fp-head .fp-chips li:not([data-current]) { border-color: var(--mn-color-border-subtle); }
-    .mn-files-pane .fp-head .fp-chips li[data-current] { border-color: var(--mn-color-border-default); }
-    .mn-files-pane .fpage .fp-sec .body > .fp-notes { border: 1px solid var(--mn-color-border-subtle); border-top-color: var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-subtle))); }
-    .mn-files-pane .fp-source { border: 1px solid var(--mn-color-border-subtle); }
-  }
 </style>`
 
 const isHeading = (r: FilesPageRow | FilesPageSubheading): r is FilesPageSubheading => 'heading' in r

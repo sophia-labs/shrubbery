@@ -78,7 +78,7 @@ export class ShChoiceDialog extends LitElement {
     h2 { margin: 0; padding: 12px 14px 4px; font-size: 13px; font-weight: 600; }
     input {
       margin: 6px 12px 8px; font: inherit; padding: 7px 10px; border-radius: var(--mn-flat-control-radius, 8px); color: inherit;
-      border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-canvas);
+      border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); background: var(--mn-color-surface-raised);
     }
     input::placeholder { color: var(--mn-color-text-muted); opacity: 1; }
     input:focus { outline: 2px solid var(--mn-color-accent); outline-offset: 1px; }

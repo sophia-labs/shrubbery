@@ -94,7 +94,7 @@ export class ShSubjectCardView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       white-space: nowrap;
       padding-top: 0.15em;

@@ -133,7 +133,7 @@ export class ShBenchDashboard extends LitElement {
       margin: 0;
       font-size: var(--mn-text-sm, 13px);
       font-weight: 650;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       color: var(--mn-color-text-muted);
     }

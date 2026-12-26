@@ -197,6 +197,7 @@ export class MnFilesCanvas extends LitElement {
       max-width: 100%;
       padding: 0 var(--mn-space-1, 4px);
       border-radius: var(--mn-radius-sm, 3px);
+      font-family: var(--mn-name-font, inherit);
       font-size: var(--mn-text-sm, 12px);
       line-height: var(--mn-leading-ui, 1.3);
       text-align: center;
@@ -410,13 +411,6 @@ export class MnFilesCanvas extends LitElement {
       pointer-events: none;
     }
     ${unsafeCSS(FILES_EMPTY_STYLE)}
-    /* A reader who asks for more contrast keeps the frames, in every skin. */
-    @media (prefers-contrast: more) {
-      .card:not([aria-selected='true'], [data-cut], [data-state='rejected'], [data-stance='contested'], [data-role='draft']),
-      .annunciator:not([data-tone], [data-state]) { border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
-      .controls button:not([aria-pressed='true']) { border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
-      .card[data-evidence] .annunciator:not([data-tone]) { border-color: currentColor; }
-    }
   `
 
   // --- public API -----------------------------------------------------------------------------------------------

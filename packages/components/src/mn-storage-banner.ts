@@ -68,6 +68,10 @@ export class MnStorageBanner extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .banner { animation: none; }
+    }
+
     @keyframes mn-storage-banner-in {
       from {
         opacity: 0;

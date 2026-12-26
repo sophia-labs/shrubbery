@@ -86,7 +86,7 @@ export class ShInboxRoomView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
     }
     .eyebrow .kind {
@@ -116,7 +116,7 @@ export class ShInboxRoomView extends LitElement {
       margin: 0 0 var(--mn-space-2, 8px);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
       color: var(--mn-color-text-muted);
     }
@@ -161,12 +161,12 @@ export class ShInboxRoomView extends LitElement {
       border-radius: var(--mn-flat-control-radius, 999px);
       border: 1px solid var(--mn-color-border, currentColor);
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: var(--mn-flat-label-case, all-small-caps);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
       letter-spacing: var(--mn-flat-label-tracking, 0.04em);
       line-height: 1.6;
     }
     .pill[data-ready='true'] {
-      color: var(--mn-kind-state-good, var(--sh-ink, var(--mn-color-status-good, #2b6e3f)));
+      color: var(--mn-kind-state-good, var(--sh-ink, #2b6e3f));
       border-color: currentColor;
     }
     .pill[data-ready='false'] {
@@ -209,16 +209,16 @@ export class ShInboxRoomView extends LitElement {
       font-size: var(--mn-text-xs, 12px);
     }
     .verb-state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
+      color: var(--mn-color-text-danger, #a33);
     }
     .verb-state[data-tone='good'] {
-      color: var(--mn-flat-quiet, var(--mn-color-status-good, #2b6e3f));
+      color: var(--mn-flat-quiet, #2b6e3f);
     }
     .state {
       color: var(--mn-color-text-muted);
     }
     .state[data-tone='danger'] {
-      color: var(--mn-color-status-danger, var(--mn-color-text-danger, #a33));
+      color: var(--mn-color-text-danger, #a33);
     }
     .note {
       font-size: var(--mn-text-xs, 12px);
