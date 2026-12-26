@@ -219,7 +219,7 @@ try {
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-light.png`, fullPage: false })
 
   // The page is orthogonal to skin: Emporium (Sophia) recolors the room and page
-  // affordances Sophia Blue without allowing Garden's green canvas to leak through.
+  // affordances in book ink without allowing Garden's green canvas to leak through.
   // The skin control is a picker (a drop-down listing every skin): open it and choose from the list.
   const chooseSkin = async (id: string): Promise<void> => {
     await page.locator('mn-top-bar mn-skin-picker button.trigger').click()
@@ -234,7 +234,7 @@ try {
   await page.waitForFunction(() => {
     const heading = document.querySelector('sh-editor-host')?.shadowRoot
       ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 53, 107)'
+    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(33, 52, 56)'
   })
   const emporium = await page.locator('sh-editor-host').evaluate((host) => {
     const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
@@ -247,13 +247,32 @@ try {
       markerBackground: getComputedStyle(heading, '::before').backgroundColor,
     }
   })
-  assert(emporium.mountBackground === 'rgb(241, 244, 247)', 'Emporium canvas leaked Garden material')
+  assert(emporium.mountBackground === 'rgb(247, 246, 241)', `the room round the page is not Sophia's paper: ${emporium.mountBackground}`)
   assert(emporium.editorBackground === 'rgb(255, 253, 248)', 'Emporium recolored the physical page')
   assert(
-    emporium.markerBackground === 'rgb(0, 53, 107)',
-    `Emporium paper affordances did not turn Sophia Blue: ${emporium.markerBackground}`,
+    emporium.markerBackground === 'rgb(33, 52, 56)',
+    `the page's marks are not Sophia's book ink: ${emporium.markerBackground}`,
   )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium.png`, fullPage: false })
+
+  // By night the room turns near-black and the sheet stays a sheet of paper, with its own dark ink.
+  const readSheet = () => page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { room: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror p').color, heading: at('.ProseMirror h1').color }
+  })
+  const setTheme = async (theme: 'light' | 'dark'): Promise<void> => {
+    await page.locator('mn-top-bar button[aria-label="Toggle theme"]').click()
+    await page.waitForFunction((want) => document.documentElement.dataset.theme === want, theme)
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+  await setTheme('dark')
+  const sophiaNight = await readSheet()
+  assert(
+    JSON.stringify(sophiaNight) === JSON.stringify({ room: 'rgb(12, 16, 17)', sheet: 'rgb(255, 253, 248)', ink: 'rgb(41, 39, 35)', heading: 'rgb(17, 17, 15)' }),
+    `Sophia's paper by night: ${JSON.stringify(sophiaNight)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium-dark.png`, fullPage: false })
+  await setTheme('light')
 
   // The same global control chooses 98 and Glass, then Garden.
   await chooseSkin('98')
@@ -422,7 +441,7 @@ try {
 
   const classicSkinAccents = {
     garden: 'rgb(55, 109, 87)',
-    emporium: 'rgb(76, 29, 149)',
+    emporium: 'rgb(33, 52, 56)',
     '98': 'rgb(0, 0, 128)',
     glass: 'rgb(22, 140, 184)',
     research: 'rgb(88, 111, 147)',
@@ -517,6 +536,19 @@ try {
     `Chromium repainted the computed-white classic page: ${JSON.stringify(paintedPagePixel)}`,
   )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-dark.png`, fullPage: false })
+
+  // The same page in Sophia by night: the pasteboard, the sheet, its ink and its toolbar belong to Word, not to the skin.
+  await page.evaluate(() => { for (const el of [document.documentElement, document.body]) el.dataset.skin = 'emporium' })
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  const sophiaWord = await page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { board: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror').color, toolbar: at('mn-editor-toolbar').backgroundColor }
+  })
+  assert(
+    JSON.stringify(sophiaWord) === JSON.stringify({ board: 'rgb(156, 161, 169)', sheet: 'rgb(255, 255, 255)', ink: 'rgb(32, 33, 36)', toolbar: 'rgb(221, 223, 227)' }),
+    `Classic Word in Sophia by night: ${JSON.stringify(sophiaWord)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-emporium-dark.png`, fullPage: false })
 
   // Presentation-only still means live editing. Exercise the real ProseMirror
   // room under the classic toolbar rather than accepting a screenshot as proof.
