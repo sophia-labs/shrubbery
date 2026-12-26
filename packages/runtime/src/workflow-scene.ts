@@ -300,7 +300,7 @@ function tallyWords(step: WorkflowPlanStepView): string {
   if (!p) return ''
   const running = p.started - p.done - p.failed
   if (step.mode === 'perItem' && running > 0) return `${t('workflow.progress', { done: p.done + p.failed, total: p.started })}${p.failed ? ` · ${t('workflow.failed', { count: p.failed })}` : ''}`
-  if (running > 0) return t('working…')
+  if (running > 0) return step.activity ?? t('working…')
   return [t('workflow.done', { count: p.done }), p.failed ? t('workflow.failed', { count: p.failed }) : ''].filter(Boolean).join(' · ')
 }
 
