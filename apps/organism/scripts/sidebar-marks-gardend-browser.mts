@@ -87,12 +87,20 @@ async function marks(page: Page, expected: readonly string[], message: string): 
   equal(await marked(page), [...expected].sort(), `${message}, a moment later`)
 }
 
+/** The pages this suite is reloading now. */
+const reloading = new Set<Page>()
 interface App { readonly page: Page; readonly errors: string[] }
 async function app(): Promise<App> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const page = await context.newPage()
   const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+  // WebKit reports a request that a reload cut off as a page error (`… due to access control checks`). The reload below
+  // is this suite's own, and the sidebar may be reading its rows when it comes, so that one message is set aside for a
+  // second around a reload, as sidebar-truth does. At any other time it counts.
+  page.on('pageerror', (error) => {
+    if (reloading.has(page) && /due to access control checks/.test(error.message)) return
+    errors.push(error.stack ?? error.message)
+  })
   await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
   await page.goto(`${server.origin}/g/${GRAPH}`, { waitUntil: 'domcontentloaded' })
   await ready(page)
@@ -297,7 +305,9 @@ const steps: [string, (page: Page) => Promise<void>][] = [
     await openRow(page, 'transect')
     await bySwitcher(page, 'questions')
     await inEditor(page, 'questions')
+    reloading.add(page)
     await page.reload({ waitUntil: 'domcontentloaded' })
+    setTimeout(() => reloading.delete(page), 1000)
     await ready(page)
     await inEditor(page, 'questions')
     await marks(page, ['questions'], 'after a reload')
