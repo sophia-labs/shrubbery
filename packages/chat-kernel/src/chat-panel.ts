@@ -7690,17 +7690,33 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-prose);
     }
 
-    /* Slots are numerals. The open one is framed in ink, a kept conversation is underlined,
-       an empty slot is the bare numeral. */
+    /* Slots are numerals. The open one has the 2px line of ink that the tabs above have (a frame is how focus is drawn),
+       a kept conversation a fine one, and an empty slot is the bare numeral. */
+    sh-chat-panel[data-skin='emporium'] .slot-indicator:is(.filled, .active) {
+      border-radius: 0;
+    }
+
     sh-chat-panel[data-skin='emporium'] .slot-indicator.filled {
       border-color: var(--mn-chat-head-edge, var(--mn-color-border-strong));
       background: transparent;
-      box-shadow: inset 0 -2px 0 currentColor;
+      box-shadow: inset 0 -1px 0 currentColor;
       color: var(--mn-flat-quiet);
     }
 
     sh-chat-panel[data-skin='emporium'] .slot-indicator.active {
-      border-color: currentColor;
+      border-color: var(--mn-chat-head-edge, var(--mn-color-border-default));
+      background: transparent;
+      box-shadow: inset 0 -2px 0 currentColor;
+    }
+
+    /* Forced colours drop both lines; the open slot keeps a frame there. */
+    @media (forced-colors: active) {
+      sh-chat-panel[data-skin='emporium'] .slot-indicator.active { border-color: Highlight; }
+    }
+
+    /* A step that failed says so in its words and its cross; its frame is the same fine line as any other's. */
+    sh-chat-panel[data-skin='emporium'] .tool-call.error {
+      --mn-color-danger-border: var(--mn-color-border-default);
     }
 
     sh-chat-panel[data-skin='emporium'] :is(.slot-indicator, .icon-button):is(:hover, :focus-visible):not(:disabled) {

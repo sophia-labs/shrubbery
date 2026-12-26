@@ -399,6 +399,7 @@ export class MnExportDialog extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .title { font-size: var(--mn-text-lg, 17px); } /* as every dialog's title */
     :host([data-skin='emporium']) .dialog { border: 1px solid var(--mn-color-border-default); box-sizing: border-box; }
     ${inkFocus('button')}
     ${inkText('.action-button:not(.primary)')}

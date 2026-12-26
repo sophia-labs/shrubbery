@@ -412,8 +412,10 @@
   outline-offset: -2px;
 }
 
-/* A file's page: its name in the reader's serif; and chosen is an edge of ink, not only a stronger wash than hover's. */
-:root[data-skin="emporium"] .mn-files-pane .fp-head h1 { font-family: var(--mn-font-prose); }
+/* Files: a name someone gave is set in the reader's serif here as in the tree, in the grid, in the list and over its
+   own page; and chosen is an edge of ink, not only a stronger wash than hover's. */
+:root[data-skin="emporium"] .mn-files-pane { --mn-files-name-font: var(--mn-font-prose); }
+:root[data-skin="emporium"] .mn-files-pane :is(.fp-head h1, .list [role="row"][data-key] .name) { font-family: var(--mn-files-name-font); }
 :root[data-skin="emporium"] .mn-files-pane .seg button[aria-checked="true"]:not(:focus-visible) { box-shadow: inset 0 -2px 0 var(--emporium-ink); }
 :root[data-skin="emporium"] .mn-files-pane .list [role="row"][aria-selected="true"]:not(:focus-visible) { box-shadow: var(--mn-selected-edge); }
 

@@ -363,6 +363,7 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
 
     /* Sophia: rules, not boxes. */
     :host([data-skin='emporium']) .overlay { background: var(--mn-color-backdrop); }
+    :host([data-skin='emporium']) .title { font-family: var(--mn-font-display); } /* every dialog's title has one voice */
     :host([data-skin='emporium']) .folder-icon { color: var(--mn-color-text-secondary); }
     ${inkFocus('.close-button, .folder-item, .footer button')}
     ${inkChosen('.folder-item.selected')}
