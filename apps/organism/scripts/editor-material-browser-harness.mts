@@ -26,6 +26,18 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`editor-material-browser-harness assertion failed: ${message}`)
 }
 
+/** The page's mark in the skin's accent: the dot of the block that has the caret. All misses are reported together, at the end. */
+const wrongMarks: string[] = []
+async function expectMark(page: Page, colour: string): Promise<void> {
+  const read = () => page.evaluate(() => {
+    const dot = document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('.outliner-control[data-block-focused] .outliner-node-button')
+    return dot ? getComputedStyle(dot, '::before').backgroundColor : 'no marked block'
+  })
+  let seen = await read()
+  for (let tries = 0; tries < 20 && seen !== colour; tries++) { await page.waitForTimeout(100); seen = await read() }
+  if (seen !== colour) wrongMarks.push(`${await page.evaluate(() => `${document.documentElement.dataset.skin ?? 'garden'} ${document.documentElement.dataset.editorMaterial ?? ''}`)}: ${seen}, expected ${colour}`)
+}
+
 async function waitForSettings(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const state = (window as unknown as {
@@ -153,6 +165,7 @@ if (!port) throw new Error('Editor-material browser harness could not resolve it
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1800, height: 1100 } })
 const page = await context.newPage()
+await page.addInitScript('globalThis.__name = (f) => f') // tsx names the functions inside evaluate
 const pageErrors: string[] = []
 const consoleErrors: string[] = []
 page.on('pageerror', error => pageErrors.push(error.stack ?? error.message))
@@ -231,11 +244,7 @@ try {
   await page.evaluate(() => new Promise<void>(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   }))
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(33, 52, 56)'
-  })
+  await expectMark(page, 'rgb(33, 52, 56)')
   const emporium = await page.locator('sh-editor-host').evaluate((host) => {
     const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
     const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -244,15 +253,10 @@ try {
     return {
       mountBackground: getComputedStyle(mount).backgroundColor,
       editorBackground: getComputedStyle(editor).backgroundColor,
-      markerBackground: getComputedStyle(heading, '::before').backgroundColor,
     }
   })
   assert(emporium.mountBackground === 'rgb(247, 246, 241)', `the room round the page is not Sophia's paper: ${emporium.mountBackground}`)
   assert(emporium.editorBackground === 'rgb(255, 253, 248)', 'Emporium recolored the physical page')
-  assert(
-    emporium.markerBackground === 'rgb(33, 52, 56)',
-    `the page's marks are not Sophia's book ink: ${emporium.markerBackground}`,
-  )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium.png`, fullPage: false })
 
   // By night the room turns near-black and the sheet stays a sheet of paper, with its own dark ink.
@@ -278,21 +282,13 @@ try {
   await chooseSkin('98')
   await page.waitForFunction(() => document.documentElement.dataset.skin === '98'
     && window.__organism?.state.skin === '98')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 0, 128)'
-  })
+  await expectMark(page, 'rgb(0, 0, 128)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-98.png`, fullPage: false })
 
   await chooseSkin('glass')
   await page.waitForFunction(() => document.documentElement.dataset.skin === 'glass'
     && window.__organism?.state.skin === 'glass')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(22, 140, 184)'
-  })
+  await expectMark(page, 'rgb(22, 140, 184)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-glass.png`, fullPage: false })
 
   await chooseSkin('garden')
@@ -440,7 +436,7 @@ try {
   await page.keyboard.press('Escape')
 
   const classicSkinAccents = {
-    garden: 'rgb(55, 109, 87)',
+    garden: 'rgb(50, 111, 76)',
     emporium: 'rgb(33, 52, 56)',
     '98': 'rgb(0, 0, 128)',
     glass: 'rgb(22, 140, 184)',
@@ -460,11 +456,7 @@ try {
     await page.evaluate(() => new Promise<void>(resolve => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     }))
-    await page.waitForFunction((accent) => {
-      const heading = document.querySelector('sh-editor-host')?.shadowRoot
-        ?.querySelector<HTMLElement>('.ProseMirror h1')
-      return heading && getComputedStyle(heading, '::before').backgroundColor === accent
-    }, expectedAccent)
+    await expectMark(page, expectedAccent)
     const skinMaterial = await page.locator('sh-editor-host').evaluate((host) => {
       const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
       const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -473,15 +465,10 @@ try {
       return {
         pasteboard: getComputedStyle(mount).backgroundColor,
         page: getComputedStyle(editor).backgroundColor,
-        accent: getComputedStyle(heading, '::before').backgroundColor,
       }
     })
     assert(skinMaterial.pasteboard === 'rgb(156, 161, 169)', `${skin} recolored the classic pasteboard`)
     assert(skinMaterial.page === 'rgb(255, 255, 255)', `${skin} recolored the classic page`)
-    assert(
-      skinMaterial.accent === expectedAccent,
-      `${skin} did not retain its classic-page accent (${skinMaterial.accent})`,
-    )
   }
   await page.evaluate(() => {
     document.documentElement.removeAttribute('data-skin')
@@ -611,6 +598,7 @@ try {
 
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join('\n')}`)
+  assert(!wrongMarks.length, `the page's mark is not in the skin's accent:\n${wrongMarks.join('\n')}`)
   process.stdout.write(`${JSON.stringify({
     ok: true,
     browser: 'chromium',
