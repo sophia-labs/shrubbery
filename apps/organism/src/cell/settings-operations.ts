@@ -15,7 +15,7 @@ import { t, type ShrubberyContract } from '@shrubbery/nucleus'
 import { cellAuthHeaders } from './cell-auth-headers.js'
 import { formatFileSize } from './files-policy.js'
 import { gardenGraphHref } from './garden-home-route.js'
-import { readGraphArchiveManifest } from './graph-archive-manifest.js'
+import { isWholeGzip, readGraphArchiveManifest } from './graph-archive-manifest.js'
 import {
   GardendDocumentTransferService,
   pickDocumentFiles,
@@ -50,7 +50,9 @@ export interface SettingsOperationProgress {
   readonly status: SettingsOperationStatus
   readonly detail: string
   readonly progress: number | null
-  /** What the reader must know of a finished operation, one sentence or two each. */
+  /** What a finished operation left behind, and nothing brings back: it is not to be read past. */
+  readonly losses?: readonly string[]
+  /** What else the reader must know of a finished operation, one sentence or two each. */
   readonly notes?: readonly string[]
   /** The engine's own warnings, as it gave them. */
   readonly warnings?: readonly string[]
@@ -60,7 +62,7 @@ export interface SettingsOperationProgress {
   readonly link?: { readonly label: string; readonly href: string }
 }
 
-type Told = Pick<SettingsOperationProgress, 'notes' | 'warnings' | 'link'>
+type Told = Pick<SettingsOperationProgress, 'losses' | 'notes' | 'warnings' | 'link'>
 
 export interface GardendSettingsOperationsSnapshot {
   readonly current: SettingsOperationProgress | null
@@ -148,12 +150,18 @@ function isRefusal(error: unknown): error is RequestFailure {
 /** The job ended, and not well. */
 class JobFailure extends Error {}
 
-/** How a job ended is not known. `settled`: asking again will not tell. */
+/**
+ * How a job ended is not known. `unheard`: asking later may tell. `unwatched`: the engine stopped watching it, and its
+ * work goes on. `forgotten`: the engine will never say; only what is there can tell.
+ */
 class LostTrack extends Error {
-  constructor(message: string, readonly settled = false) {
+  constructor(message: string, readonly how: 'unheard' | 'unwatched' | 'forgotten' = 'unheard') {
     super(message)
   }
 }
+
+/** gardend will not make a graph of this id: there is one, or there was one. */
+const NAME_TAKEN = /\bgraph\b.*already exists/i
 
 /** gardend stops waiting for a job, records it as failed, and leaves its work in the queue to be done. */
 const STILL_QUEUED = /remains durably queued/i
@@ -162,8 +170,23 @@ const STILL_QUEUED = /remains durably queued/i
 const POLL_RETRIES = 5
 const POLL_TIMEOUT_MS = 30_000
 
+/**
+ * gardend waits this long for an import, then records how it stands. One that is still said to run half a minute later
+ * is one that nobody watches: the engine was stopped meanwhile, did the work when it came back, and left the record.
+ */
+const IMPORT_WATCHED_MS = 600_000 + 30_000
+
 /** Locks, and the search index the engine makes again: every graph has them, and nobody loses them. */
 const WORKING_FILES = ['.graph-record-lock', '.history-locks', 'LOCK', 'indexes']
+
+/**
+ * What the archive leaves out of the store because an import makes it again (seen: a copy has the same graphs, boards
+ * included), or because it is only the engine's own mark. `projection:memory` is what the sentence on memories tells of.
+ */
+const MADE_AGAIN = [
+  'main', 'projection:document', 'projection:flow', 'projection:graph', 'projection:memory', 'projection:seed',
+  'projection:whiteboard', 'projection:workspace',
+]
 
 /** The graphs that hold what an agent made for itself. An archive takes none of them. */
 const AGENT_GRAPHS = [
@@ -173,6 +196,8 @@ const AGENT_GRAPHS = [
 interface ImportUnderWay {
   readonly jobId: string
   readonly graph: string
+  /** No graph had this id when the import was sent, so one that has it now is the import's. */
+  readonly fresh: boolean
 }
 
 const HISTORY_ACTIONS = new Set([
@@ -318,6 +343,7 @@ function operationJob(current: SettingsOperationProgress | null): MnSettingsJob[
     status: current.status,
     detail: current.detail,
     progress: current.progress,
+    losses: current.losses,
     notes: current.notes,
     warnings: current.warnings,
     engine: current.engine,
@@ -330,9 +356,9 @@ function actionDescription(actionId: string, hosted = false): string {
   switch (actionId) {
     case 'duplicate-graph': return 'Makes an independent copy of this graph.'
     case 'export-graph': return hosted
-      ? t('Downloads this graph’s documents, statements and current memories as one archive (.tar.gz). Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, and agents’ own memories and sessions.')
-      : t('Downloads this graph’s documents, statements and current memories as one archive (.tar.gz) that Import graph can read. Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, and agents’ own memories and sessions.')
-    case 'export-graph-statements': return t('Statements only, as a TriG file for other tools. It includes the engine’s own projections, so it counts more statements than the archive.')
+      ? t('Downloads this graph’s documents, statements and current memories as one archive (.tar.gz). Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, records filed through the Emporium, and agents’ own memories and sessions.')
+      : t('Downloads this graph’s documents, statements and current memories as one archive (.tar.gz) that Import graph can read. Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, records filed through the Emporium, and agents’ own memories and sessions.')
+    case 'export-graph-statements': return t('Statements only, as a TriG file for other tools. It also holds the engine’s projections and filed records, which the archive does not.')
     case 'import-graph': return t('Makes a new graph from an archive (.tar.gz) that Export graph made.')
     case 'import-files': return 'Choose documents to add to this graph.'
     case 'import-obsidian': return 'Import an Obsidian or Logseq vault ZIP; wikilinks become wires.'
@@ -369,6 +395,10 @@ function disabledDescription(actionId: string, runtimeMode: 'local' | 'hosted'):
  */
 class OperationRun {
   said: SettingsOperationProgress
+  /** Whether the section's other operations wait for this one. */
+  holds = true
+  /** Whether its end was on show while Settings was open. */
+  seen = false
 
   constructor(
     said: Pick<SettingsOperationProgress, 'id' | 'label' | 'sectionId' | 'detail'>,
@@ -437,6 +467,8 @@ export class GardendSettingsOperations {
   private historyStatus: GardendSettingsOperationsSnapshot['historyStatus'] = 'idle'
   private historyError = ''
   private historyLoadedAt = 0
+  /** Ids the engine refused: a deleted graph keeps its own, and no list has it. */
+  private readonly refusedIds = new Set<string>()
 
   constructor(
     private contract: Pick<ShrubberyContract, 'auth' | 'runtime' | 'ui'>,
@@ -480,9 +512,22 @@ export class GardendSettingsOperations {
     })
   }
 
-  /** Settings is opened again on this graph: the reports stay, the connection and the open document are today's. */
+  /**
+   * Settings is opened again on this graph, with the connection and the open document of today. Work goes on and is
+   * reported; a report that was on show when Settings was left has been read, and is not told again.
+   */
   revisit(contract: Pick<ShrubberyContract, 'auth' | 'runtime' | 'ui'>, documentId: string | null): void {
     this.documentId = documentId
+    if (!this.subscribers.size) {
+      for (const [sectionId, run] of this.runs) {
+        if (run.active) continue
+        if (!run.seen) run.seen = true
+        else {
+          this.runs.delete(sectionId)
+          if (this.latest === run) this.latest = null
+        }
+      }
+    }
     if (contract === this.contract) return
     this.contract = contract
     this.transfer = this.transferService()
@@ -521,11 +566,15 @@ export class GardendSettingsOperations {
     sectionId: string,
     detail: string,
     work: (run: OperationRun) => Promise<void>,
+    holds = true,
   ): Promise<void> {
     if (sectionId === 'graph-ops' && this.graphBusy()) return
     const run = new OperationRun({ id, label, sectionId, detail }, changed => {
-      if (this.runs.get(changed.said.sectionId) === changed) this.emit()
+      if (this.runs.get(changed.said.sectionId) !== changed) return
+      changed.seen = !changed.active && this.subscribers.size > 0
+      this.emit()
     })
+    run.holds = holds
     this.runs.set(sectionId, run)
     this.latest = run
     this.emit()
@@ -537,7 +586,8 @@ export class GardendSettingsOperations {
   }
 
   private graphBusy(): boolean {
-    return this.runs.get('graph-ops')?.active ?? false
+    const run = this.runs.get('graph-ops')
+    return Boolean(run?.active && run.holds)
   }
 
   private apiBase(): string {
@@ -585,36 +635,53 @@ export class GardendSettingsOperations {
     return asRecord(await this.request(path, { method: 'POST', body: form }, label))
   }
 
-  /** Read how a job stands. A read that fails says nothing of the job, so it is tried again, later each time. */
-  private async poll(path: string, label: string): Promise<unknown> {
+  /**
+   * Read how a job stands. A read that fails says nothing of the job, so it is tried again, later each time; but an
+   * engine that answers that it has no such job will not find it later.
+   */
+  private async poll(path: string, label: string, failed?: () => void): Promise<unknown> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await this.request(path, { cache: 'no-store', signal: AbortSignal.timeout(POLL_TIMEOUT_MS) }, label)
       } catch (error) {
-        if (attempt >= POLL_RETRIES) throw new LostTrack(error instanceof Error ? error.message : String(error))
+        const reason = error instanceof Error ? error.message : String(error)
+        if (error instanceof RequestFailure && error.status === 404) throw new LostTrack(reason, 'forgotten')
+        failed?.()
+        if (attempt >= POLL_RETRIES) throw new LostTrack(reason)
         await this.sleep(this.pollIntervalMs * 2 ** attempt)
       }
     }
   }
 
-  private async waitForJob(run: OperationRun, submit: JsonRecord, label: string): Promise<JobResult> {
+  private async waitForJob(run: OperationRun, submit: JsonRecord, label: string, watchedMs = Infinity): Promise<JobResult> {
     const jobId = text(submit.job_id ?? submit.jobId)
-    if (!jobId) throw new LostTrack(`${label} did not return a job_id`, true)
+    if (!jobId) throw new LostTrack(`${label} did not return a job_id`, 'unwatched')
+    // An engine that does not answer may be starting again, and then the job's record never ends: nothing waits for that.
+    const letGo = (): void => {
+      if (!run.holds) return
+      run.holds = false
+      this.emit()
+    }
     const startedAt = this.now()
     while (true) {
       if (this.now() - startedAt > this.jobTimeoutMs) throw new LostTrack(`${label} timed out`)
-      const status = asRecord(await this.poll(`/graphs/jobs/${encodeURIComponent(jobId)}`, `Read ${label} status`))
+      const status = asRecord(await this.poll(`/graphs/jobs/${encodeURIComponent(jobId)}`, `Read ${label} status`, letGo))
       const phase = text(status.status).toLowerCase()
       const progress = nested(status, 'progress')
       const percent = typeof progress.percent === 'number' ? progress.percent : null
       const message = text(progress.message) || `${label}: ${phase || 'running'}`
       if (phase === 'failed' || phase === 'cancelled') {
         const reason = errorText(status.error ?? status.detail, `${label} ${phase}`)
-        throw STILL_QUEUED.test(reason) ? new LostTrack(reason, true) : new JobFailure(reason)
+        // Cancelling ends the engine's record of the job, not the work it has begun.
+        throw phase === 'cancelled' || STILL_QUEUED.test(reason) ? new LostTrack(reason, 'unwatched') : new JobFailure(reason)
+      }
+      const submittedAt = countOf(status.submitted_at, status.submittedAt)
+      if (phase !== 'succeeded' && submittedAt !== null && this.now() - submittedAt > watchedMs) {
+        throw new LostTrack(`${label}: ${phase || 'running'} since ${new Date(submittedAt).toLocaleString()}`, 'forgotten')
       }
       run.update(message, percent, phase === 'queued' ? 'queued' : 'running')
       if (phase === 'succeeded') {
-        const resultPayload = await this.poll(`/graphs/jobs/${encodeURIComponent(jobId)}/result`, `Read ${label} result`)
+        const resultPayload = await this.poll(`/graphs/jobs/${encodeURIComponent(jobId)}/result`, `Read ${label} result`, letGo)
         return { status, result: isRecord(resultPayload) ? resultPayload : null }
       }
       await this.sleep(this.pollIntervalMs)
@@ -688,12 +755,13 @@ export class GardendSettingsOperations {
   }
 
   private async duplicateGraph(run: OperationRun): Promise<void> {
-    const suggested = `${this.graphId}-copy`
-    const newGraphId = text(await this.promptValue('New graph ID', suggested))
+    const taken = await this.graphIds()
+    const newGraphId = text(await this.promptValue('New graph ID', this.freeId(this.graphId, taken)))
     if (!newGraphId) {
       run.cancel()
       return
     }
+    if (taken?.has(newGraphId)) throw new Outcome(t('A graph named {graph} already exists. Nothing was copied.', { graph: newGraphId }))
     const titleAnswer = await this.promptValue('New graph title (optional)', '')
     if (titleAnswer === null) {
       run.cancel()
@@ -711,7 +779,9 @@ export class GardendSettingsOperations {
     try {
       terminal = await this.waitForJob(run, submit, 'Duplicate graph')
     } catch (error) {
+      if (error instanceof JobFailure && NAME_TAKEN.test(error.message)) throw await this.nameTaken(newGraphId, 'copied', error.message)
       if (!(error instanceof LostTrack)) throw error
+      if (error.how === 'forgotten') throw await this.whatIsThere(newGraphId, error.message)
       throw new Outcome(
         t('Lost track of the copy. It may still finish as {graph}. Look for it in your graphs before trying again.', { graph: newGraphId }),
         error.message, 'unknown',
@@ -746,7 +816,7 @@ export class GardendSettingsOperations {
 
     const archive = await response.blob()
     const manifest = await readGraphArchiveManifest(archive)
-    if (!manifest) throw new Outcome(t('The archive the engine made could not be read. Nothing was saved.'))
+    if (!manifest || !await isWholeGzip(archive)) throw new Outcome(t('The archive the engine made could not be read. Nothing was saved.'))
     const filename = safeGraphFilename(`${this.graphId}-${localDate(this.now())}`, 'tar.gz')
     this.saveValue(archive, filename)
     const memories = countOf(nested(manifest, 'carried').memories)
@@ -754,7 +824,7 @@ export class GardendSettingsOperations {
       documents: countOf(manifest.document_count),
       statements: countOf(manifest.rdf_triple_count),
       memories,
-    }), { notes: this.leftOut(nested(manifest, 'left_out'), memories) })
+    }), this.leftOut(nested(manifest, 'left_out'), memories))
   }
 
   /** The page hands the file to the browser; whether it reached the disk, only the browser knows. */
@@ -762,31 +832,49 @@ export class GardendSettingsOperations {
     return t('Download started: {filename} ({size}).', { filename, size: formatFileSize(file.size) })
   }
 
-  /** What an archive does not hold of its graph, a sentence for each kind there is any of. */
-  private leftOut(leftOut: JsonRecord, memories: number | null): readonly string[] {
+  /**
+   * What an archive does not hold of its graph, a sentence for each kind there is any of. `losses` is what its people and
+   * agents made and a copy will not have; `notes` is the rest: history, the Trash, and how memories are kept. What an
+   * import makes again is not worth a word.
+   */
+  private leftOut(leftOut: JsonRecord, memories: number | null): Told {
     const some = (value: unknown, say: (count: number) => string): string => {
       const count = finiteNumber(value)
       return count > 0 ? say(count) : ''
     }
     const reserved = Object.entries(nested(leftOut, 'reserved_graphs'))
-      .map(([name, graph]) => ({ own: AGENT_GRAPHS.includes(name), count: finiteNumber(asRecord(graph).statements) }))
-    const statements = (own: boolean): number => reserved
-      .reduce((sum, graph) => graph.own === own ? sum + graph.count : sum, 0)
-    return [
-      some(nested(leftOut, 'documents_without_ydoc').count, count => t('Left out of the archive: {count} documents whose text is kept only in their record, not as an editable page. Lists of archived memories are kept this way. They are still in this graph.', { count })),
-      some(finiteNumber(leftOut.attached_files) + finiteNumber(leftOut.images), count => t('Left out of the archive: {count} attached files and images. They are still in this graph.', { count })),
-      some(leftOut.trashed_documents, () => t('Titles of documents in the Trash are in the archive; their contents are not.')),
-      memories ? t('Memories keep their text, not their sources, kind or tags.') : '',
-      some(nested(leftOut, 'memory_archives').memories, count => t('{count} archived memories are not in the archive.', { count })),
-      some(leftOut.memories_without_statements, count => t('{count} memories have no statements and are not in the archive.', { count })),
-      leftOut.restore_points === null
-        ? t('Restore points are not in the archive; the engine could not count them.')
-        : some(leftOut.restore_points, count => t('{count} restore points are not in the archive.', { count })),
-      some(nested(leftOut, 'document_history').documents, count => t('The version history of {count} documents is not in the archive.', { count })),
-      some(statements(true), count => t('{count} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.', { count })),
-      some(statements(false), count => t('{count} statements the engine keeps for itself, its projections among them, are not in the archive.', { count })),
-      some(Array.isArray(leftOut.other_graph_files) ? leftOut.other_graph_files.filter(name => !WORKING_FILES.includes(String(name))).length : 0, count => t('{count} other files the engine keeps for this graph are not in the archive.', { count })),
-    ].filter(Boolean)
+      .map(([name, graph]) => ({ name, count: finiteNumber(asRecord(graph).statements) }))
+      .filter(graph => graph.count > 0 && !MADE_AGAIN.includes(graph.name))
+    const agents = reserved.filter(graph => AGENT_GRAPHS.includes(graph.name))
+    // Whatever is not known to come back is said not to.
+    const filed = reserved.filter(graph => !AGENT_GRAPHS.includes(graph.name))
+    const statements = (graphs: typeof reserved): number => graphs.reduce((sum, graph) => sum + graph.count, 0)
+    const archived = finiteNumber(nested(leftOut, 'memory_archives').memories)
+    // `emporium` is the journal of what was filed and remembered: where that is told of, the folder is not told of again.
+    const told = [...WORKING_FILES, ...(memories || archived || reserved.length ? ['emporium'] : [])]
+    const files = (Array.isArray(leftOut.other_graph_files) ? leftOut.other_graph_files.map(String) : [])
+      .filter(name => !told.includes(name))
+    return {
+      losses: [
+        some(statements(filed), count => t('{count} statements of records filed in this graph ({names}) are not in the archive, and importing does not bring them back.', {
+          count, names: filed.map(graph => graph.name.replace(/^projection:/, '')).join(', '),
+        })),
+        some(statements(agents), count => t('{count} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.', { count })),
+        some(nested(leftOut, 'documents_without_ydoc').count, count => t('Left out of the archive: {count} documents whose text is kept only in their record, not as an editable page. Lists of archived memories are kept this way. They are still in this graph.', { count })),
+        some(finiteNumber(leftOut.attached_files) + finiteNumber(leftOut.images), count => t('Left out of the archive: {count} attached files and images. They are still in this graph.', { count })),
+        some(archived, count => t('{count} archived memories are not in the archive.', { count })),
+        some(leftOut.memories_without_statements, count => t('{count} memories have no statements and are not in the archive.', { count })),
+        files.length ? t('Not in the archive either: {names}.', { names: files.join(', ') }) : '',
+      ].filter(Boolean),
+      notes: [
+        memories ? t('Memories keep their text, not their sources, kind, tags or what they replaced.') : '',
+        some(leftOut.trashed_documents, () => t('Titles of documents in the Trash are in the archive; their contents are not.')),
+        leftOut.restore_points === null
+          ? t('Restore points are not in the archive; the engine could not count them.')
+          : some(leftOut.restore_points, count => t('{count} restore points are not in the archive.', { count })),
+        some(nested(leftOut, 'document_history').documents, count => t('The version history of {count} documents is not in the archive.', { count })),
+      ].filter(Boolean),
+    }
   }
 
   /** `sentence`, then the counts that are known, on their own line. */
@@ -825,14 +913,23 @@ export class GardendSettingsOperations {
     }))
   }
 
-  private async importGraph(run: OperationRun): Promise<void> {
+  /** The file is asked for before anything waits: a picker that is closed does not always say so. */
+  private async chooseGraphArchive(): Promise<void> {
+    if (this.graphBusy()) return
     const file = await this.chooseOne('.tar.gz,.tgz,application/gzip')
-    if (!file) {
-      run.cancel()
-      return
-    }
+    if (!file) return
+    while (this.graphBusy()) await this.sleep(Math.max(this.pollIntervalMs, 50))
+    return this.perform('import-graph', 'Import graph archive', 'graph-ops', t('Importing {graph}…', { graph: file.name }),
+      run => this.importGraph(run, file))
+  }
+
+  private freeId(graphId: string, taken: ReadonlySet<string> | null): string {
+    return copyId(graphId, new Set([...taken ?? [], ...this.refusedIds]))
+  }
+
+  private async importGraph(run: OperationRun, file: File): Promise<void> {
     const taken = await this.graphIds()
-    const newGraphId = text(await this.promptValue('Imported graph ID', copyId(graphIdFromFilename(file), taken)))
+    const newGraphId = text(await this.promptValue('Imported graph ID', this.freeId(graphIdFromFilename(file), taken)))
     if (!newGraphId) {
       run.cancel()
       return
@@ -857,9 +954,9 @@ export class GardendSettingsOperations {
       // The answer was lost, or was a server's error: the archive may have arrived.
       throw this.importLost(newGraphId, error)
     }
-    const jobId = text(submit.job_id ?? submit.jobId)
-    if (jobId) this.rememberImport({ jobId, graph: newGraphId })
-    await this.followImport(run, submit, newGraphId)
+    const job = { jobId: text(submit.job_id ?? submit.jobId), graph: newGraphId, fresh: taken !== null }
+    if (job.jobId) this.rememberImport(job)
+    await this.followImport(run, job)
   }
 
   private graphExists(graph: string, engine = ''): Outcome {
@@ -873,29 +970,60 @@ export class GardendSettingsOperations {
     )
   }
 
-  /** An import that the engine says failed. It makes the graph before it fills it, so look what is there. */
-  private async importFailed(graph: string, engine: string): Promise<Outcome> {
-    if (/\bgraph\b.*already exists/i.test(engine)) return this.graphExists(graph, engine)
+  /** The engine says the id is taken. When no graph has it, a deleted one keeps it. */
+  private async nameTaken(graph: string, done: 'imported' | 'copied', engine: string): Promise<Outcome> {
+    this.refusedIds.add(graph)
     const graphs = await this.graphIds()
-    if (!graphs) return new Outcome(t('The import failed. A graph named {graph} may be in your list with only part of the archive. Delete it before importing again.', { graph }), engine)
-    return new Outcome(graphs.has(graph)
-      ? t('The import failed. A graph named {graph} is in your list with only part of the archive. Delete it before importing again.', { graph })
-      : t('The import failed. Nothing was imported: there is no graph named {graph}.', { graph }), engine)
+    if (!graphs) {
+      return new Outcome(done === 'copied'
+        ? t('The name {graph} is already taken. Nothing was copied. Choose another name.', { graph })
+        : t('The name {graph} is already taken. Nothing was imported. Choose another name.', { graph }), engine)
+    }
+    if (graphs.has(graph)) {
+      return done === 'copied'
+        ? new Outcome(t('A graph named {graph} already exists. Nothing was copied.', { graph }), engine)
+        : this.graphExists(graph, engine)
+    }
+    return new Outcome(done === 'copied'
+      ? t('The name {graph} belonged to a graph that was deleted, and cannot be used again. Nothing was copied. Choose another name.', { graph })
+      : t('The name {graph} belonged to a graph that was deleted, and cannot be used again. Nothing was imported. Choose another name.', { graph }), engine)
   }
 
-  private async followImport(run: OperationRun, submit: JsonRecord, newGraphId: string): Promise<void> {
+  /** The engine will not say how it ended: say what there is. */
+  private async whatIsThere(graph: string, engine: string): Promise<Outcome> {
+    const graphs = await this.graphIds()
+    return new Outcome(!graphs
+      ? t('The engine can no longer say how this ended. Look for {graph} in your graphs.', { graph })
+      : graphs.has(graph)
+        ? t('The engine can no longer say how this ended. There is a graph named {graph}. Check what is in it before you rely on it.', { graph })
+        : t('The engine can no longer say how this ended. There is no graph named {graph}.', { graph }), engine, 'unknown')
+  }
+
+  /** An import that the engine says failed. It makes the graph before it fills it, so look what is there. */
+  private async importFailed({ graph, fresh }: ImportUnderWay, engine: string): Promise<Outcome> {
+    if (NAME_TAKEN.test(engine)) return this.nameTaken(graph, 'imported', engine)
+    const graphs = await this.graphIds()
+    if (graphs && !graphs.has(graph)) return new Outcome(t('The import failed. Nothing was imported: there is no graph named {graph}.', { graph }), engine)
+    return new Outcome(graphs && fresh
+      ? t('The import failed. A graph named {graph} is in your list with only part of the archive. Import again under another name.', { graph })
+      : t('The import failed. There may be a graph named {graph} with only part of the archive. Import again under another name.', { graph }), engine)
+  }
+
+  private async followImport(run: OperationRun, job: ImportUnderWay): Promise<void> {
+    const newGraphId = job.graph
     let terminal: JobResult
     try {
-      terminal = await this.waitForJob(run, submit, 'Import graph archive')
+      terminal = await this.waitForJob(run, { job_id: job.jobId }, 'Import graph archive', IMPORT_WATCHED_MS)
     } catch (error) {
       if (error instanceof JobFailure) {
-        this.rememberImport(null)
-        throw await this.importFailed(newGraphId, error.message)
+        this.forgetImport(run, job)
+        throw await this.importFailed(job, error.message)
       }
-      if (error instanceof LostTrack && error.settled) this.rememberImport(null)
+      if (error instanceof LostTrack && error.how !== 'unheard') this.forgetImport(run, job)
+      if (error instanceof LostTrack && error.how === 'forgotten') throw await this.whatIsThere(newGraphId, error.message)
       throw this.importLost(newGraphId, error)
     }
-    this.rememberImport(null)
+    this.forgetImport(run, job)
     const result = terminal.result ?? nested(terminal.status, 'detail', 'result_inline', 'resultInline')
     const resultId = text(result.graphId ?? result.graph_id ?? result.newGraphId ?? result.new_graph_id) || newGraphId
     const memories = countOf(result.memories_restored, result.memoriesRestored)
@@ -914,27 +1042,36 @@ export class GardendSettingsOperations {
     return `shrubbery.organism.graph-import:${this.contract.auth.userId()}:${this.apiBase()}:${this.graphId}`
   }
 
-  private rememberImport(job: ImportUnderWay | null): void {
+  private rememberedImport(): ImportUnderWay | null {
     try {
-      if (job) this.storage?.setItem(this.importKey(), JSON.stringify(job))
-      else this.storage?.removeItem(this.importKey())
+      const job = asRecord(JSON.parse(this.storage?.getItem(this.importKey()) ?? 'null'))
+      const [jobId, graph] = [text(job.jobId), text(job.graph)]
+      return jobId && graph ? { jobId, graph, fresh: job.fresh === true } : null
+    } catch {
+      return null
+    }
+  }
+
+  private rememberImport(job: ImportUnderWay): void {
+    try {
+      this.storage?.setItem(this.importKey(), JSON.stringify(job))
     } catch {
       // A browser that keeps nothing loses the report on a reload, and nothing else.
     }
   }
 
-  /** An import this tab started before it was reloaded goes on in the engine: take up its report again. */
+  /** It is over. One whose report another has taken the place of is kept, to be told after a reload. */
+  private forgetImport(run: OperationRun, job: ImportUnderWay): void {
+    if (this.runs.get('graph-ops') !== run || this.rememberedImport()?.jobId !== job.jobId) return
+    this.storage?.removeItem(this.importKey())
+  }
+
+  /** An import this tab started before it was reloaded goes on in the engine: take up its report again. Nothing waits for it. */
   private resumeImport(): void {
-    let job: JsonRecord
-    try {
-      job = asRecord(JSON.parse(this.storage?.getItem(this.importKey()) ?? 'null'))
-    } catch {
-      return
-    }
-    const [jobId, graph] = [text(job.jobId), text(job.graph)]
-    if (!jobId || !graph) return
-    void this.perform('import-graph', 'Import graph archive', 'graph-ops', t('Importing {graph}…', { graph }),
-      run => this.followImport(run, { job_id: jobId }, graph))
+    const job = this.rememberedImport()
+    if (!job) return
+    void this.perform('import-graph', 'Import graph archive', 'graph-ops', t('Importing {graph}…', { graph: job.graph }),
+      run => this.followImport(run, job), false)
   }
 
   async refreshHistory(emit = true): Promise<void> {
@@ -1050,7 +1187,7 @@ export class GardendSettingsOperations {
         return this.perform(actionId, 'Export statements (TriG)', 'graph-ops', `Exporting ${this.graphId} as TriG…`,
           run => this.exportStatements(run))
       case 'import-graph':
-        return this.perform(actionId, 'Import graph archive', 'graph-ops', t('Waiting for a graph archive…'), run => this.importGraph(run))
+        return this.chooseGraphArchive()
       case 'refresh-history':
         return this.perform(actionId, 'Refresh graph history', 'history', 'Loading restore points…', async run => {
           await this.refreshHistory(false)

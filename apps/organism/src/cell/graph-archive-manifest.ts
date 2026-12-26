@@ -40,3 +40,15 @@ export async function readGraphArchiveManifest(archive: Blob): Promise<GraphArch
   }
   return null
 }
+
+/** Whether every byte of a gzip arrived as it was sent: its last bytes hold the length and the checksum of all it packs. */
+export async function isWholeGzip(archive: Blob): Promise<boolean> {
+  // A browser that cannot unpack cannot tell, and that is no fault of the archive.
+  if (typeof DecompressionStream === 'undefined') return true
+  try {
+    await archive.stream().pipeThrough(new DecompressionStream('gzip')).pipeTo(new WritableStream())
+    return true
+  } catch {
+    return false
+  }
+}

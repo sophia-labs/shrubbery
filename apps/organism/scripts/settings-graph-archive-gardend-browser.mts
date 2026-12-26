@@ -5,9 +5,12 @@
  *   GARDEN_BIN=<gardend with the graph archive> pnpm -C apps/organism test:settings-graph-archive
  *   GARDEN_BIN_BEFORE_ARCHIVE=<an older gardend>   also: what is said when the engine cannot make an archive
  *   --require-old                                  fail when that older engine is not given
+ *   --wait-queue-limit                             also: an import the engine stops waiting for, after its own ten minutes
  *   SHOTS_DIR=<folder>                             also: a picture of every state
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer as createSocketServer, type AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
@@ -22,6 +25,7 @@ const OLDER = process.env.GARDEN_BIN_BEFORE_ARCHIVE
 const GRAPH = 'orchard'
 const LONG = 'orchard-long'
 const REQUIRE_OLD = process.argv.includes('--require-old')
+const WAIT = process.argv.includes('--wait-queue-limit')
 
 let checks = 0
 function assert(value: unknown, message: string): asserts value {
@@ -98,6 +102,7 @@ const address = vite.httpServer!.address()
 const origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
 const browser = await chromium.launch()
 const cells: GardendCell[] = []
+const profiles: string[] = []
 const errors: string[] = []
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
@@ -113,7 +118,13 @@ async function open(cell: GardendCell, graph: string, answers: (string | null)[]
     void dialog.accept((answers.length ? answers.shift() : '') ?? dialog.defaultValue())
   })
   await page.goto(`${origin}/settings-graph-archive-harness.html?${new URLSearchParams({ api: cell.apiUrl, token: cell.token, graph, ...extra })}`)
-  await row(page, 'export-graph').waitFor({ timeout: 90_000 })
+  // A page that breaks says how at once, not that its first row did not come.
+  let broke = (_: Error): void => undefined
+  const broken = new Promise<never>((_, reject) => { broke = reject })
+  page.on('pageerror', broke)
+  await Promise.race([row(page, 'export-graph').waitFor({ timeout: 90_000 }), broken])
+  page.off('pageerror', broke)
+  broken.catch(() => undefined)
   return page
 }
 const row = (page: Page, action: string): Locator => page.locator(`mn-settings-page article[data-action-id="${action}"]`)
@@ -132,11 +143,20 @@ async function ended(page: Page, status: 'succeeded' | 'failed' | 'unknown', act
 const detail = (said: Locator): Promise<string> => said.locator('.row-description').innerText()
 /** What stands under the fold: the engine's own words. */
 const engine = (said: Locator): Promise<string> => said.locator('details').evaluate((fold) => [...fold.querySelectorAll('.job-engine-text, li')].map((item) => item.textContent).join('\n'))
+const losses = (said: Locator): Promise<string[]> => said.locator('.job-loss').allInnerTexts()
+const state = async (said: Locator): Promise<string> => (await said.locator('.job-state').innerText()).trim()
 const notes = (said: Locator): Promise<string[]> => said.locator('.job-note').allInnerTexts()
 async function choose(page: Page, name: string, buffer: Buffer): Promise<void> {
   const chooser = page.waitForEvent('filechooser')
   await press(page, 'Import graph')
   await (await chooser).setFiles({ name, mimeType: 'application/gzip', buffer })
+}
+/** `graphs/{graph}/{path}` in the profile of `cell`. */
+const inside = (dir: string, graph: string, ...path: string[]): string => join(dir, 'graphs', graph, ...path)
+/** A folder where the engine must write the file of the document quince: it cannot, and tries again. */
+const obstruct = (dir: string, graph: string): string => {
+  mkdirSync(inside(dir, graph, 'ydocs', 'documents', 'quince', 'update-v1.bin', 'in-the-way'), { recursive: true })
+  return inside(dir, graph, 'ydocs', 'documents', 'quince', 'update-v1.bin')
 }
 const bytesOf = async (download: Download): Promise<Buffer> => readFileSync(await download.path())
 
@@ -176,6 +196,19 @@ try {
   // The list of an archived memory is a document whose text is in its record and in no Y.Doc: no archive carries it.
   await tool(mcp, 'archive_memories', { graph_id: GRAPH, keep: 2 })
 
+  // Begun now, for it takes ten minutes: an import that cannot end, on an engine that does not give up trying.
+  let patient: Page | null = null
+  if (WAIT) {
+    const patience = await spawnGardend({ env: { GARDEN_CRDT_MAX_RETRIES: '100000' } })
+    cells.push(patience)
+    await tool(client(patience), 'create_graph', { graph_id: GRAPH, title: 'Orchard' })
+    obstruct(patience.profileDir, 'orchard-stuck')
+    const made = await fetch(`${cell.apiUrl}/graphs/${GRAPH}/export`, { method: 'POST', headers: { Authorization: `Bearer ${cell.token}`, 'Content-Type': 'application/json' }, body: '{"format":"archive"}' })
+    patient = await open(patience, GRAPH, ['orchard-stuck', ''])
+    await choose(patient, 'orchard.tar.gz', Buffer.from(await made.arrayBuffer()))
+    await report(patient, 'import-graph').and(patient.locator(':is([data-status="running"], [data-status="queued"])')).waitFor()
+  }
+
   const answers: (string | null)[] = []
   const page = await open(cell, GRAPH, answers)
   const COMMANDS = ['Duplicate graph', 'Export graph', 'Export statements (TriG)', 'Import graph']
@@ -183,13 +216,13 @@ try {
     const enabled = await Promise.all(COMMANDS.map((name) => on.getByRole('button', { name, exact: true }).isEnabled()))
     return COMMANDS.filter((_, index) => enabled[index])
   }
-  const LEFT = 'Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, and agents’ own memories and sessions.'
+  const LEFT = 'Left out: attached files and images, version history and restore points, the contents of the Trash, archived memories, records filed through the Emporium, and agents’ own memories and sessions.'
 
   // Idle: each row says what it is for.
   equal(await row(page, 'export-graph').locator('.card-copy').innerText(),
     `Downloads this graph’s documents, statements and current memories as one archive (.tar.gz) that Import graph can read. ${LEFT}`, 'Export graph')
   equal(await row(page, 'export-graph').locator('.card-secondary-copy').innerText(),
-    'Statements only, as a TriG file for other tools. It includes the engine’s own projections, so it counts more statements than the archive.', 'Export statements')
+    'Statements only, as a TriG file for other tools. It also holds the engine’s projections and filed records, which the archive does not.', 'Export statements')
   equal(await row(page, 'import-graph').locator('.card-copy').innerText(), 'Makes a new graph from an archive (.tar.gz) that Export graph made.', 'Import graph')
   equal(await able(page), COMMANDS, 'every command can be given')
   await shoot(page, '01-idle')
@@ -230,15 +263,15 @@ try {
   equal([manifest.document_count, manifest.carried.memories, manifest.left_out.documents_without_ydoc.count, manifest.left_out.memory_archives.memories], [3, 2, 1, 1], 'the archive')
   const size = `${(archive.length / 1024).toFixed(1).replace(/\.0$/, '')} KB`
   equal(await detail(said), `Download started: ${download.suggestedFilename()} (${size}).\nDocuments: 3 · Statements: ${manifest.rdf_triple_count} · Memories: 2`, 'the export')
-  const kept = Object.values(manifest.left_out.reserved_graphs).reduce((sum, graph) => sum + graph.statements, 0)
-  equal(await notes(said), [
+  equal(await losses(said), [
     'Left out of the archive: 1 document whose text is kept only in its record, not as an editable page. Lists of archived memories are kept this way. It is still in this graph.',
-    'Memories keep their text, not their sources, kind or tags.',
     '1 archived memory is not in the archive.',
+  ], 'what is lost; what an import makes again is not worth a word')
+  equal(await notes(said), [
+    'Memories keep their text, not their sources, kind, tags or what they replaced.',
     'The version history of 3 documents is not in the archive.',
-    ...(kept ? [`${kept} statements the engine keeps for itself, its projections among them, are not in the archive.`] : []),
-    '1 other file the engine keeps for this graph is not in the archive.',
-  ], 'what was left out: the engine’s log of memories is the other file; its locks and its search index are not worth a word')
+  ], 'the rest')
+  equal(await state(said), 'Complete, with parts left out', 'not a plain Complete')
   equal(await said.locator('.row-title').count(), 0, 'the report does not name its own row again')
   equal(await said.getByRole('progressbar').count(), 0, 'a finished export has no bar')
   equal(await said.evaluate((job) => job.parentElement!.getAttribute('role')), 'status', 'it is announced')
@@ -249,24 +282,86 @@ try {
   }), 'export-graph', 'the focus is back on the command')
   await shoot(page, '03-exported')
 
-  // A graph with more to leave out: each kind is named.
-  await tool(mcp, 'create_graph', { graph_id: 'orchard-full', title: 'Orchard, full' })
-  for (const id of ['plum', 'sloe']) await tool(mcp, 'write_document', { graph_id: 'orchard-full', document_id: id, title: id, content: `The ${id}.` })
-  await tool(mcp, 'create_restore_point', { graph_id: 'orchard-full', label: 'before' })
-  const binned = await fetch(`${cell.apiUrl}/navigation/orchard-full/documents/sloe`, { method: 'DELETE', headers: { Authorization: `Bearer ${cell.token}`, 'Content-Type': 'application/json' } })
+  // A graph with more to leave out: each kind is named. A record filed through the Emporium is one nothing makes again.
+  const FULL = 'orchard-full'
+  await tool(mcp, 'create_graph', { graph_id: FULL, title: 'Orchard, full' })
+  for (const id of ['plum', 'sloe']) await tool(mcp, 'write_document', { graph_id: FULL, document_id: id, title: id, content: `The ${id}.` })
+  await tool(mcp, 'create_restore_point', { graph_id: FULL, label: 'before' })
+  const binned = await fetch(`${cell.apiUrl}/navigation/${FULL}/documents/sloe`, { method: 'DELETE', headers: { Authorization: `Bearer ${cell.token}`, 'Content-Type': 'application/json' } })
   assert(binned.ok, `sloe to the Trash: ${binned.status}`)
-  const full = await open(cell, 'orchard-full', [])
+  await tool(mcp, 'emporium_write', { graphId: FULL, vocab: 'emporium-bookmark', records: [{ kind: 'Bookmark', localId: 'b1', url: 'https://example.test/pears', title: 'Pears of Kent', note: 'my own note' }] })
+  await tool(mcp, 'remember', { graph_id: FULL, content: 'The plum fruits in August.', block_ids: ['b-plum'] })
+  await tool(mcp, 'remember', { graph_id: FULL, content: 'Only the keeper saw the hornets.', block_ids: ['b-hornets'], observer_agent_id: 'agent-0123456789abcdef' })
+  // The engine counts what stands in these folders, and the queue's records that have no statements: put there by hand.
+  for (const folder of ['artifacts', 'images']) {
+    mkdirSync(inside(cell.profileDir, FULL, folder), { recursive: true })
+    writeFileSync(inside(cell.profileDir, FULL, folder, 'plum.png'), 'x')
+  }
+  const queue = inside(cell.profileDir, FULL, 'memory', 'memory-queue.json')
+  const queued = JSON.parse(readFileSync(queue, 'utf8')) as { memories: Record<string, unknown>; nextNumber: number }
+  queued.memories['99'] = { number: 99, blockId: 'memory-99', content: 'A memory with no statements.', createdAt: '1798244894054', lastActive: '1798244894054' }
+  queued.nextNumber = 100
+  writeFileSync(queue, JSON.stringify(queued))
+  const full = await open(cell, FULL, [TAKE, ''])
+  const fullDownload = full.waitForEvent('download')
   await press(full, 'Export graph')
-  const told = await notes(await ended(full, 'succeeded', 'export-graph'))
-  console.log(`orchard-full says: ${JSON.stringify(told, null, 1)}`)
-  assert(told.includes('1 restore point is not in the archive.'), 'restore points')
-  assert(told.includes('Titles of documents in the Trash are in the archive; their contents are not.'), 'the Trash')
-  assert(!told.some((note) => /Memories|memor(y|ies) /.test(note)), 'nothing of memories where there are none')
+  said = await ended(full, 'succeeded', 'export-graph')
+  const fullArchive = await bytesOf(await fullDownload)
+  const left = manifestOf(fullArchive).left_out
+  console.log(`orchard-full: ${JSON.stringify(left)}`)
+  const [filed, agents] = ['projection:bookmark', 'projection:memory:agent'].map((name) => left.reserved_graphs[name]!.statements)
+  assert(filed! > 1 && agents! > 1, 'the bookmark and the agent’s memory are among what the engine left out')
+  assert(left.other_graph_files.includes('emporium'), 'the folder of the journal is left out too')
+  equal(await losses(said), [
+    `${filed} statements of records filed in this graph (bookmark) are not in the archive, and importing does not bring them back.`,
+    `${agents} statements of agents’ own memories, salience, songs, sessions and worlds are not in the archive.`,
+    'Left out of the archive: 2 attached files and images. They are still in this graph.',
+    '1 memory has no statements and is not in the archive.',
+  ], 'every loss')
+  equal(await notes(said), [
+    'Memories keep their text, not their sources, kind, tags or what they replaced.',
+    'Titles of documents in the Trash are in the archive; their contents are not.',
+    '1 restore point is not in the archive.',
+    'The version history of 2 documents is not in the archive.',
+  ], 'every note')
+  equal(await state(said), 'Complete, with parts left out', 'not a plain Complete')
   await shoot(full, '04-exported-more-left-out')
+
+  // It is so: the bookmark is in the TriG file, as its row says, and neither in the archive nor in a copy made from it.
+  assert(!unpack(fullArchive).some((member) => strFromU8(member.bytes, true).includes('Pears of Kent')), 'the bookmark is not in the archive')
+  const fullTrig = full.waitForEvent('download')
+  await press(full, 'Export statements (TriG)')
+  await ended(full, 'succeeded', 'export-graph', 'export-graph-statements')
+  assert((await bytesOf(await fullTrig)).toString('utf8').includes('Pears of Kent'), 'the bookmark is in the TriG file')
+  await choose(full, 'orchard-full.tar.gz', fullArchive)
+  await ended(full, 'succeeded', 'import-graph')
+  const bookmarks = async (graph: string): Promise<boolean> => JSON.stringify(await mcp.toolsCall('sparql_query', {
+    graphId: graph, query: 'SELECT ?t WHERE { GRAPH ?g { ?s <http://mnemosyne.dev/bookmark#title> ?t } }',
+  })).includes('Pears of Kent')
+  equal([await bookmarks(FULL), await bookmarks('orchard-full-copy')], [true, false], 'importing does not bring the bookmark back')
+
+  // A graph with nothing to lose is plainly complete, boards and all; restore points that cannot be counted are still told of.
+  const PLAIN = 'orchard-plain'
+  await tool(mcp, 'create_graph', { graph_id: PLAIN, title: 'Orchard, plain' })
+  await tool(mcp, 'write_document', { graph_id: PLAIN, document_id: 'pear', title: 'Pear', content: 'The pear.' })
+  await tool(mcp, 'whiteboard_create', { graphId: PLAIN, title: 'Plan of the rows' })
+  mkdirSync(inside(cell.profileDir, PLAIN, 'restore-points'), { recursive: true })
+  writeFileSync(inside(cell.profileDir, PLAIN, 'restore-points', 'index.json'), 'not an index')
+  const plain = await open(cell, PLAIN, [])
+  const plainDownload = plain.waitForEvent('download')
+  await press(plain, 'Export graph')
+  said = await ended(plain, 'succeeded', 'export-graph')
+  assert(manifestOf(await bytesOf(await plainDownload)).left_out.reserved_graphs['projection:whiteboard']!.statements > 0, 'the board’s statements are left out')
+  equal([await state(said), await losses(said), await notes(said)], ['Complete', [], [
+    'Restore points are not in the archive; the engine could not count them.',
+    'The version history of 2 documents is not in the archive.',
+  ]], 'nothing lost')
+  await shoot(plain, '19-exported-whole')
 
   // Importing, with the id that is offered. Meanwhile no other operation can write on its report, and leaving Settings loses nothing.
   held = new Promise<void>((free) => { release = free })
   await page.route('**/graphs/jobs/**', async (route) => { await held; await route.continue() })
+  offered.length = 0
   answers.push(TAKE, 'Orchard copy')
   await choose(page, download.suggestedFilename(), archive)
   await report(page, 'import-graph').and(page.locator('[data-status="running"]')).getByText('orchard-copy').waitFor()
@@ -279,6 +374,8 @@ try {
   await shoot(page, '05-importing-busy')
   await page.evaluate(() => (window as unknown as { __leave(): void }).__leave())
   equal(await page.locator('mn-settings-page').count(), 0, 'Settings is left')
+  // Nothing is written down for a new controller to take up: the report that comes back is the first one's own.
+  await page.evaluate(() => sessionStorage.clear())
   await page.evaluate(() => (window as unknown as { __visit(): Promise<void> }).__visit())
   await report(page, 'import-graph').and(page.locator('[data-status="running"]')).waitFor()
   release()
@@ -348,6 +445,49 @@ try {
   assert(!(await graphs(cell)).includes('orchard-refused'), 'a refused import leaves no graph')
   await shoot(page, '09-import-refused')
 
+  // A report that was read is not told again at the next visit.
+  await page.evaluate(() => (window as unknown as { __leave(): void }).__leave())
+  await page.evaluate(() => (window as unknown as { __visit(): Promise<void> }).__visit())
+  await row(page, 'import-graph').waitFor()
+  equal(await page.locator('.inline-job').count(), 0, 'an old report is gone at the next visit')
+
+  // A picker nobody answers holds nothing up.
+  const unanswered = page.waitForEvent('filechooser')
+  await press(page, 'Import graph')
+  await unanswered
+  await page.waitForTimeout(300)
+  equal([await able(page), await page.locator('.inline-job').count()], [COMMANDS, 0], 'the commands do not wait for a picker')
+
+  // The id of a graph that was deleted: free by the list, and refused by the engine. It is offered once.
+  const auth = { Authorization: `Bearer ${cell.token}` }
+  assert((await fetch(`${cell.apiUrl}/graphs/orchard-copy`, { method: 'DELETE', headers: auth })).ok, 'orchard-copy is deleted')
+  offered.length = 0
+  answers.push(TAKE, '')
+  await choose(page, download.suggestedFilename(), archive)
+  said = await ended(page, 'failed', 'import-graph')
+  equal(await detail(said), 'The name orchard-copy belonged to a graph that was deleted, and cannot be used again. Nothing was imported. Choose another name.', 'a deleted id')
+  assert(/already exists: orchard-copy/.test(await engine(said)), `the engine’s words: ${await engine(said)}`)
+  assert(!(await graphs(cell)).includes('orchard-copy'), 'there is no such graph')
+  await shoot(page, '20-import-deleted-id')
+  answers.push('orchard-copy', '')
+  await press(page, 'Duplicate graph')
+  said = await ended(page, 'failed', 'duplicate-graph')
+  equal([await detail(said), offered], ['The name orchard-copy belonged to a graph that was deleted, and cannot be used again. Nothing was copied. Choose another name.',
+    ['orchard-copy', '', 'orchard-copy-2', '']], 'a deleted id, for a duplicate; it is not offered again')
+
+  // Two reads of the job that fail are tried again.
+  let aborted = 0
+  await page.route('**/graphs/jobs/**', (route) => {
+    if (aborted === 2) return route.continue()
+    aborted += 1
+    return route.abort()
+  })
+  answers.push('orchard-flaky', '')
+  await choose(page, 'orchard.tar.gz', archive)
+  said = await ended(page, 'succeeded', 'import-graph')
+  equal([aborted, (await detail(said)).startsWith('Graph archive imported as orchard-flaky.')], [2, true], 'two reads lost, and the import reported')
+  await page.unroute('**/graphs/jobs/**')
+
   // 403: the graph's own address on this gardend holds one graph, as a hosted cell does, and refuses to make another.
   const door = await open(cell, GRAPH, ['orchard-door', ''], { api: `${cell.apiUrl}/o/user%3Aowner/g/${GRAPH}` })
   // That address answers only pages of its own origin, as hosted Sophia's is. The engine's own answers are let through to this one.
@@ -379,19 +519,113 @@ try {
   await row(page, 'import-graph').waitFor()
   equal(await page.locator('.inline-job').count(), 0, 'a finished import is not reported again')
 
+  // Cancelled by somebody else while the engine works: its record of the job ends, and its work may not.
+  obstruct(cell.profileDir, 'orchard-cancelled')
+  const sentOff = page.waitForResponse((response) => response.url().endsWith('/graphs/import') && response.request().method() === 'POST')
+  answers.push('orchard-cancelled', '')
+  await choose(page, 'orchard.tar.gz', archive)
+  const { job_id: cancelling } = await (await sentOff).json() as { job_id: string }
+  const cancelled = await fetch(`${cell.apiUrl}/graphs/jobs/${cancelling}`, { method: 'DELETE', headers: auth })
+  assert(cancelled.ok, `the job is cancelled: ${cancelled.status}`)
+  said = await ended(page, 'unknown', 'import-graph')
+  equal([await detail(said), await engine(said)], ['Lost track of the import. It may still finish as orchard-cancelled. Look for it in your graphs before trying again.', 'Job cancelled'], 'an import another cancelled')
+
   // Failed with a part of the archive in a new graph: a folder stands where the engine must write a document's file.
   const poor = await spawnGardend({ env: { GARDEN_CRDT_MAX_RETRIES: '1' } })
   cells.push(poor)
   await tool(client(poor), 'create_graph', { graph_id: GRAPH, title: 'Orchard' })
-  mkdirSync(join(poor.profileDir, 'graphs', 'orchard-part', 'ydocs', 'documents', 'quince', 'update-v1.bin', 'in-the-way'), { recursive: true })
+  obstruct(poor.profileDir, 'orchard-part')
   assert(!(await graphs(poor)).includes('orchard-part'), 'no such graph before')
   const partly = await open(poor, GRAPH, ['orchard-part', ''])
   await choose(partly, 'orchard.tar.gz', archive)
   said = await ended(partly, 'failed', 'import-graph')
   console.log(`part of an archive: ${await engine(said)}`)
   equal([(await graphs(poor)).includes('orchard-part'), await detail(said)],
-    [true, 'The import failed. A graph named orchard-part is in your list with only part of the archive. Delete it before importing again.'], 'a graph with part of the archive')
+    [true, 'The import failed. A graph named orchard-part is in your list with only part of the archive. Import again under another name.'], 'a graph with part of the archive')
   await shoot(partly, '12-import-partial')
+
+  // The same, where the list could not be read before: the graph of that name may be one that was there.
+  obstruct(poor.profileDir, 'orchard-perhaps')
+  const unread = await open(poor, GRAPH, ['orchard-perhaps', ''])
+  await unread.route('**/graphs/catalog', (route) => route.abort(), { times: 1 })
+  await choose(unread, 'orchard.tar.gz', archive)
+  said = await ended(unread, 'failed', 'import-graph')
+  equal(await detail(said), 'The import failed. There may be a graph named orchard-perhaps with only part of the archive. Import again under another name.', 'a graph that may be older')
+
+  // An engine that is stopped while it works, and one that answers at the address of another. Its imports cannot end while the folder stands in the way.
+  const port = await new Promise<number>((free) => {
+    const socket = createSocketServer().listen(0, '127.0.0.1', () => {
+      const found = (socket.address() as AddressInfo).port
+      socket.close(() => free(found))
+    })
+  })
+  const env = { GARDEN_LOOPBACK_PORT: String(port), GARDEN_LOOPBACK_TOKEN: 'settings-graph-archive-restart', GARDEN_CRDT_MAX_RETRIES: '100000' }
+  const profile = mkdtempSync(join(tmpdir(), 'settings-restart.'))
+  profiles.push(profile)
+  const first = await spawnGardend({ env, profileDir: profile })
+  cells.push(first)
+  await tool(client(first), 'create_graph', { graph_id: GRAPH, title: 'Orchard' })
+  const answered: (string | null)[] = []
+  const restarted = await open(first, GRAPH, answered)
+  const running = report(restarted, 'import-graph').and(restarted.locator(':is([data-status="running"], [data-status="queued"])'))
+  const sending = async (graph: string): Promise<string> => {
+    const taken = restarted.waitForResponse((response) => response.url().endsWith('/graphs/import') && response.request().method() === 'POST')
+    answered.push(graph, '')
+    await choose(restarted, 'orchard.tar.gz', archive)
+    const { job_id: job } = await (await taken).json() as { job_id: string }
+    await running.waitFor()
+    return job
+  }
+
+  // Stopped, and started again at the same address: it finishes the import, and its record of the job stays "running".
+  const inTheWay = obstruct(profile, 'orchard-restart')
+  const interrupted = await sending('orchard-restart')
+  equal(await able(restarted), [], 'the commands wait for an import that goes on')
+  for (let tries = 0; tries < 60 && !(await graphs(first)).includes('orchard-restart'); tries += 1) await new Promise((next) => setTimeout(next, 250))
+  await restarted.waitForTimeout(1500)
+  process.kill(first.pid, 'SIGKILL')
+  await restarted.waitForFunction(() => [...document.querySelector('mn-settings-page')!.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-action-id] button')].every((button) => !button.disabled), undefined, { timeout: 20_000 })
+  equal(await able(restarted), COMMANDS, 'no command waits for an engine that is gone')
+  rmSync(inTheWay, { recursive: true })
+  const second = await spawnGardend({ env, profileDir: profile })
+  cells.push(second)
+  const recordOf = async (): Promise<string> => (await (await fetch(`${second.apiUrl}/graphs/jobs/${interrupted}`, { headers: { Authorization: `Bearer ${second.token}` } })).json() as { status: string }).status
+  for (let tries = 0; tries < 120 && !(await titles(client(second), 'orchard-restart').catch((): string[] => [])).includes('Quince'); tries += 1) await new Promise((next) => setTimeout(next, 500))
+  assert((await titles(client(second), 'orchard-restart')).includes('Quince'), 'the engine finished the import')
+  equal(await recordOf(), 'running', 'and still says that it runs')
+  await restarted.reload()
+  await running.waitFor()
+  equal(await able(restarted), COMMANDS, 'no command waits for an import taken up again')
+  await shoot(restarted, '21-import-taken-up-again')
+  // Ten minutes and more later, by the page's clock: the engine would have said by now.
+  await restarted.clock.setSystemTime(Date.now() + 11 * 60_000)
+  await restarted.reload()
+  said = await ended(restarted, 'unknown', 'import-graph')
+  equal(await detail(said), 'The engine can no longer say how this ended. There is a graph named orchard-restart. Check what is in it before you rely on it.', 'an import nobody watches')
+  await shoot(restarted, '22-import-unwatched')
+  await restarted.reload()
+  await row(restarted, 'import-graph').waitFor()
+  equal(await restarted.locator('.inline-job').count(), 0, 'it is forgotten')
+  await restarted.clock.setSystemTime(Date.now())
+
+  // Another engine at the same address does not know the job: one question, and it is over.
+  await restarted.route('**/graphs/jobs/**', (route) => route.abort())
+  answered.push('orchard-gone', '')
+  await choose(restarted, 'orchard.tar.gz', archive)
+  await ended(restarted, 'unknown', 'import-graph')
+  await restarted.unroute('**/graphs/jobs/**')
+  await second.kill()
+  const other = await spawnGardend({ env })
+  cells.push(other)
+  let questions = 0
+  restarted.on('request', (request) => { if (/\/graphs\/jobs\//.test(request.url())) questions += 1 })
+  await restarted.reload()
+  said = await ended(restarted, 'unknown', 'import-graph')
+  equal([await detail(said), questions], ['The engine can no longer say how this ended. There is no graph named orchard-gone.', 1], 'a job the engine does not know')
+  await shoot(restarted, '23-import-not-known')
+  await restarted.reload()
+  await row(restarted, 'import-graph').waitFor()
+  equal(await restarted.locator('.inline-job').count(), 0, 'it is forgotten')
 
   // The statements for other tools.
   const trig = page.waitForEvent('download')
@@ -414,6 +648,19 @@ try {
   await press(page, 'Export graph')
   said = await ended(page, 'failed', 'export-graph')
   equal(await detail(said), 'The archive the engine made could not be read. Nothing was saved.', 'an archive that cannot be read')
+  await page.waitForTimeout(500)
+  equal(saved, 0, 'nothing is saved')
+  await page.unroute('**/export')
+  // Its beginning can be read, and one byte near its end is another.
+  await page.route('**/export', async (route) => {
+    const answer = await route.fetch()
+    const body = Buffer.from(await answer.body())
+    body[body.length - 40]! ^= 0xff
+    await route.fulfill({ response: answer, body })
+  })
+  await press(page, 'Export graph')
+  said = await ended(page, 'failed', 'export-graph')
+  equal(await detail(said), 'The archive the engine made could not be read. Nothing was saved.', 'an archive damaged after its manifest')
   await page.waitForTimeout(500)
   equal(saved, 0, 'nothing is saved')
   await page.unroute('**/export')
@@ -471,6 +718,15 @@ try {
     return quiet === second ? 'secondary' : `${quiet}, not ${second}`
   }), 'secondary', 'a quiet command with more contrast')
 
+  // The engine waits ten minutes for an import, says it failed, and goes on with it.
+  if (patient) {
+    said = report(patient, 'import-graph').and(patient.locator(':not([data-status="running"], [data-status="queued"])'))
+    await said.waitFor({ timeout: 640_000 })
+    equal([await said.getAttribute('data-status'), await detail(said)],
+      ['unknown', 'Lost track of the import. It may still finish as orchard-stuck. Look for it in your graphs before trying again.'], 'an import that stays in the queue')
+    assert((await engine(said)).includes('remains durably queued'), `the engine’s words: ${await engine(said)}`)
+  }
+
   // An engine from before the archive.
   if (OLDER) {
     const older = await spawnGardend({ bin: OLDER })
@@ -491,9 +747,10 @@ try {
   } else if (REQUIRE_OLD) throw new Error('--require-old: set GARDEN_BIN_BEFORE_ARCHIVE to a gardend from before the graph archive')
 
   equal(errors, [], 'page errors')
-  console.log(`settings graph archive: ok, ${checks} checks; ${OLDER ? 'old engine tested' : 'OLD ENGINE NOT TESTED (GARDEN_BIN_BEFORE_ARCHIVE is not set)'}`)
+  console.log(`settings graph archive: ok, ${checks} checks; ${OLDER ? 'old engine tested' : 'OLD ENGINE NOT TESTED (GARDEN_BIN_BEFORE_ARCHIVE is not set)'}; ${WAIT ? 'queue limit tested' : 'QUEUE LIMIT NOT TESTED (--wait-queue-limit)'}`)
 } finally {
   await browser.close()
   await vite.close()
   for (const cell of cells) await cell.kill()
+  for (const profile of profiles) rmSync(profile, { recursive: true, force: true })
 }
