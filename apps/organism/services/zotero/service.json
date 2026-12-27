@@ -1,0 +1,12 @@
+{
+  "serviceId": "zotero",
+  "displayName": "Zotero",
+  "command": "node",
+  "args": ["main.mjs"],
+  "requires": {"node": "22.19"},
+  "workingDir": ".",
+  "healthPath": "/health",
+  "proxyMount": "/services/zotero",
+  "autostart": true,
+  "memberAccess": "none"
+}

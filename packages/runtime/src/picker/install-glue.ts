@@ -119,6 +119,7 @@ export interface CitationGroundingRequest {
 }
 
 export interface CitationPickerService {
+  onError?(error: unknown): void
   search(query: string): Promise<readonly CitationPickerItem[]>
   materialize(item: CitationPickerItem): Promise<CitationMaterializedSource>
   ground(request: CitationGroundingRequest): Promise<void>
@@ -731,7 +732,7 @@ function openCitationPicker(
   }
   const sourceBlockId = opts.getEditor()?.getActiveBlockId?.() ?? null
   picker.open(citation, (item) => {
-    void onCitationSelect(opts, scope, sourceBlockId, item)
+    void onCitationSelect(opts, scope, sourceBlockId, item).catch(error => citation.onError?.(error))
   })
 }
 
@@ -913,7 +914,7 @@ async function onCitationSelect(
     sourceBlockId,
     targetArtifactId: artifactId,
   })
-  if (!currentSource(opts, scope, editor)) return
+  if (!currentSource(opts, scope, editor)) throw new Error('Editor changed during citation.')
   editor.insertCitation?.({
     artifactId,
     zoteroKey: item.key,

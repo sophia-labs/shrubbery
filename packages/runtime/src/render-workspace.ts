@@ -531,6 +531,7 @@ export interface ObjectPageOptions {
 }
 
 export interface ZoteroSourceItem {
+  readonly localPdfs?: readonly { key: string, title: string }[]
   readonly key?: string | null
   readonly title?: string | null
   readonly label?: string | null

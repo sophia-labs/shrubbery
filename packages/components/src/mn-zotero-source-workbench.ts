@@ -19,6 +19,7 @@ import { inkFocus, inkRows, inkText } from './ink-rules.js'
 import { displayValue } from './display-value.js'
 
 export interface MnZoteroSourceItem {
+  readonly localPdfs?: readonly { key: string, title: string }[]
   readonly key?: string | null
   readonly title?: string | null
   readonly label?: string | null
@@ -417,7 +418,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     }))
   }
 
-  private openZotero(event: Event): void {
+  private openZotero(event: Event, url = this.zoteroUrl()): void {
+    if (this.item?.localPdfs) event.preventDefault()
     const key = this.resolvedKey()
     if (!key) {
       event.preventDefault()
@@ -425,7 +427,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     }
     this.emit<MnZoteroSourceOpenZoteroDetail>('mn-zotero-source-open-zotero', {
       ...this.baseDetail(),
-      url: this.zoteroUrl(),
+      url,
     })
   }
 
@@ -568,6 +570,12 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
             <a class="btn" data-zotero-open href=${this.zoteroUrl()} @click=${this.openZotero}>
               ${icon('external-link', { size: 14 })}Open in Zotero
             </a>
+            ${this.item?.localPdfs?.map(pdf => html`
+              <button type="button" data-zotero-pdf title=${pdf.title}
+                @click=${(event: Event) => this.openZotero(event, 'zotero://open-pdf/library/items/' + pdf.key)}>
+                ${icon('external-link', { size: 14 })}Open PDF in Zotero
+              </button>
+            `)}
             <button type="button" data-zotero-reload @click=${this.reload}>
               ${icon('refresh-cw', { size: 14 })}Reload
             </button>

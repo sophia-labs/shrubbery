@@ -606,6 +606,7 @@ import {
   loadZoteroSource,
   materializedSourceArtifactId,
   materializeZoteroSource,
+  openLocalZotero,
   QUOTES_FROM_PREDICATE,
   searchZoteroItems,
   zoteroKeyFromArtifactId,
@@ -1128,6 +1129,9 @@ function makeEditorImageInserter(contract: OrganismCellContract, graphId: string
 
 function makeCitationPickerService(contract: OrganismCellContract, graphId: string): CitationPickerService {
   return {
+    onError(error) {
+      report({ what: "Couldn't finish inserting the citation.", work: 'not-known', next: "Check the source and retry.", error })
+    },
     search(query: string): Promise<readonly CitationPickerItem[]> {
       return searchZoteroItems(contract, graphId, query)
     },
@@ -5128,7 +5132,11 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
 }
 
 function handleZoteroSourceOpenZotero(detail: ZoteroSourceOpenZoteroDetail): void {
-  ok(`open Zotero source ${detail.zoteroKey}`)
+  if (store?.contract.runtime.mode() === 'local') {
+    void openLocalZotero(store.contract, currentGraphId, detail.url).catch(error => {
+      report({ what: "Couldn't open Zotero.", work: NOTHING_CHANGED, next: "Start Zotero and try again.", error })
+    })
+  }
 }
 
 async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Promise<void> {
@@ -5158,10 +5166,21 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
   if (surface.promotedAnnotationKeys.has(detail.annotationKey)) return
   const activeStore = liveSidebarMutationStore('promote Zotero annotation')
   if (!activeStore) return
+  const graphId = currentGraphId
+  currentZoteroSourceSurface = {
+    ...surface,
+    promotedAnnotationKeys: new Set([...surface.promotedAnnotationKeys, detail.annotationKey]),
+  }
+  rerenderCurrentSource()
   try {
     const todayKey = currentTodayKey()
-    const targetDocumentId = dailyNoteDocumentId(todayKey)
-    await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
+    await materializeZoteroSource(activeStore.contract, graphId, detail.zoteroKey)
+    if (store !== activeStore || currentGraphId !== graphId || currentZoteroSourceSurface?.artifactId !== detail.artifactId) return
+    await openDailyNoteByDate(todayKey)
+    const targetDocumentId = dailyNoteForDate(todayKey)?.id ?? dailyNoteDocumentId(todayKey)
+    if (store !== activeStore || currentGraphId !== graphId || openDocId !== targetDocumentId) {
+      throw new Error('The daily note is no longer open.')
+    }
     queueZoteroPromotion({
       annotationKey: detail.annotationKey,
       sourceGraphId: currentGraphId,
@@ -5172,15 +5191,13 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
       zoteroKey: detail.zoteroKey,
       citation: detail.citation,
     })
-    currentZoteroSourceSurface = {
-      ...surface,
-      promotedAnnotationKeys: new Set([...surface.promotedAnnotationKeys, detail.annotationKey]),
-    }
-    rerenderCurrentSource()
-    await openDailyNoteByDate(todayKey)
     schedulePendingZoteroPromotionDrain()
     ok(`queued Zotero annotation ${detail.annotationKey} for ${targetDocumentId}`)
   } catch (e) {
+    if (currentZoteroSourceSurface?.artifactId === detail.artifactId && currentGraphId === graphId) {
+      currentZoteroSourceSurface = surface
+      rerenderCurrentSource()
+    }
     report({ what: "Couldn't finish copying the annotation to your daily note.", work: 'not-known', next: "Open today's note and look before you try again.", error: e, log: 'Zotero annotation promotion error' })
   }
 }
@@ -5223,7 +5240,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
   const pending = pendingZoteroPromotionsByDoc.get(documentId)
   if (!pending?.length) return
 
-  const live = currentLiveEditor()
+  const live = liveEditorOfDocument(currentGraphId, documentId)
   if (!live) {
     if (attempt < 20) {
       window.setTimeout(() => void drainPendingZoteroPromotionsForOpenDoc(attempt + 1), 50)
@@ -5233,9 +5250,13 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
 
   const activeStore = store
   const graphId = currentGraphId
+  // Claim before touching the editor. Its synchronous render and the async
+  // graph write can both schedule another drain of the same queue.
+  pendingZoteroPromotionsByDoc.delete(documentId)
   const remaining: PendingZoteroPromotion[] = []
   for (const promotion of pending) {
-    if (promotion.sourceGraphId !== graphId || promotion.targetDocumentId !== documentId) {
+    if (promotion.sourceGraphId !== graphId || promotion.targetDocumentId !== documentId ||
+        graphId !== currentGraphId || openDocId !== documentId) {
       remaining.push(promotion)
       continue
     }
@@ -5265,8 +5286,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
     ok(`promoted Zotero annotation ${promotion.annotationKey} into ${documentId}`)
   }
 
-  if (remaining.length) pendingZoteroPromotionsByDoc.set(documentId, remaining)
-  else pendingZoteroPromotionsByDoc.delete(documentId)
+  for (const promotion of remaining) queueZoteroPromotion(promotion)
 }
 
 function dailyNoteDateFromId(documentId: string | null): string | null {
