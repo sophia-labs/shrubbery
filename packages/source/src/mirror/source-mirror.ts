@@ -1546,6 +1546,16 @@ export function buildResolveCurrentOperation(
   return { kind: 'resolveCurrent', operationId: id, objectKey, conflictId, record }
 }
 
+/** The vocabulary gardend stores apart from the source ledger (`FILE_VIEWS_VOCAB`, `is_file_views_operation`). */
+const FOLDER_VIEW_VOCAB = 'garden-file-views'
+
+function isFolderViewOperation(operation: SourceOperation): boolean {
+  if (operation.kind === 'currentState' || operation.kind === 'eventLog') return operation.vocab === FOLDER_VIEW_VOCAB
+  return operation.kind === 'resolveCurrent'
+    && typeof operation.objectKey === 'string'
+    && operation.objectKey.split('\u001f')[0] === FOLDER_VIEW_VOCAB
+}
+
 export class SourceMirrorManager implements SourceMirrorSubscription {
   readonly key: string
   private readonly now: () => number
@@ -1788,58 +1798,89 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         return []
       }
       this.publish('pushing')
-      try {
-        const result = await this.options.transport.push(
-          this.options.identity.graphId,
-          graphIncarnation,
-          pending.map(record => record.operation),
-        )
-        await this.validatePushResult(result, graphIncarnation, pending)
-        await this.reconcileReceipts(result.receipts, true)
-        this.publish(this.outbox.some(record => record.status === 'conflict') ? 'conflict' : 'complete')
-        return result.receipts
-      } catch (error) {
-        // Four-way (master §2.3, WS4 D15 + the targeted branch, C-D4):
-        //   fence              → the WHOLE batch `rejected-stale`.
-        //   targeted-permanent → ONLY the row the authority NAMED becomes
-        //                        `rejected-permanent`; siblings keep their
-        //                        status and are re-flushed next backgroundSync.
-        //   untargeted-permanent → the WHOLE batch `rejected-permanent`
-        //                        (`source_push` rejects pre-acceptance on the
-        //                        first failing operation and returns exactly
-        //                        one error for the call — no per-operation
-        //                        result to distinguish batch-mates; documented
-        //                        limitation, not fixed here).
-        //   transient          → every status untouched, `attempts` incremented.
-        const rejection = classifyPushRejection(error, pending)
-        const fault = rejection.fault
-        const targeted = fault.code !== null && TARGETED_PERMANENT_CODES.includes(fault.code)
-        const statusFor = (record: SourceOutboxRecord): SourceOutboxStatus =>
-          isFenceFault(fault)
-            ? 'rejected-stale'
-            : targeted
-              ? record.operation.operationId === rejection.operationId
-                ? 'rejected-permanent'
-                : record.status
-              : fault.code !== null && PERMANENT_CODES.includes(fault.code)
-                ? 'rejected-permanent'
-                : record.status
-        for (const record of pending) {
-          const next: SourceOutboxRecord = {
-            ...record,
-            status: statusFor(record),
-            attempts: record.attempts + 1,
-            updatedAt: this.now(),
-            error: errorMessage(error),
-            errorCode: fault.code ?? undefined,
-          }
-          await this.options.storage.putOutbox(next)
-          this.replaceOutbox(next)
+      // The authority keeps folder-view records outside its source ledger and refuses a batch that mixes them with
+      // anything else. One mixed batch used to hold a graph's whole outbox for good, notes included (12-26 to 12-29).
+      // The ledger's operations go first: a folder's layout may name a folder made in the same outbox.
+      const batches = [
+        pending.filter(record => !isFolderViewOperation(record.operation)),
+        pending.filter(record => isFolderViewOperation(record.operation)),
+      ].filter(batch => batch.length > 0)
+      const receipts: SourceOperationReceipt[] = []
+      const failures: { readonly error: unknown; readonly fault: SourceFault }[] = []
+      for (const batch of batches) {
+        try {
+          receipts.push(...await this.pushBatch(graphIncarnation, batch))
+        } catch (error) {
+          const fault = await this.recordPushFailure(batch, error)
+          failures.push({ error, fault })
+          // The graph's lifetime is over: the other batch would meet the same fence.
+          if (isFenceFault(fault)) break
         }
-        this.publish(isFenceFault(fault) ? 'conflict' : 'error', error, fault.code)
-        throw error
       }
+      const failure = failures.find(({ fault }) => isFenceFault(fault)) ?? failures[0]
+      if (failure) {
+        this.publish(isFenceFault(failure.fault) ? 'conflict' : 'error', failure.error, failure.fault.code)
+        throw failure.error
+      }
+      this.publish(this.outbox.some(record => record.status === 'conflict') ? 'conflict' : 'complete')
+      return receipts
     })
+  }
+
+  private async pushBatch(
+    graphIncarnation: string,
+    batch: readonly SourceOutboxRecord[],
+  ): Promise<readonly SourceOperationReceipt[]> {
+    const result = await this.options.transport.push(
+      this.options.identity.graphId,
+      graphIncarnation,
+      batch.map(record => record.operation),
+    )
+    await this.validatePushResult(result, graphIncarnation, batch)
+    await this.reconcileReceipts(result.receipts, true)
+    return result.receipts
+  }
+
+  /** Write what a refused or failed push means onto each row of its batch, and say what the fault was. */
+  private async recordPushFailure(batch: readonly SourceOutboxRecord[], error: unknown): Promise<SourceFault> {
+    // Four-way (master §2.3, WS4 D15 + the targeted branch, C-D4):
+    //   fence              → the WHOLE batch `rejected-stale`.
+    //   targeted-permanent → ONLY the row the authority NAMED becomes
+    //                        `rejected-permanent`; siblings keep their
+    //                        status and are re-flushed next backgroundSync.
+    //   untargeted-permanent → the WHOLE batch `rejected-permanent`
+    //                        (`source_push` rejects pre-acceptance on the
+    //                        first failing operation and returns exactly
+    //                        one error for the call — no per-operation
+    //                        result to distinguish batch-mates; documented
+    //                        limitation, not fixed here).
+    //   transient          → every status untouched, `attempts` incremented.
+    const rejection = classifyPushRejection(error, batch)
+    const fault = rejection.fault
+    const targeted = fault.code !== null && TARGETED_PERMANENT_CODES.includes(fault.code)
+    const statusFor = (record: SourceOutboxRecord): SourceOutboxStatus =>
+      isFenceFault(fault)
+        ? 'rejected-stale'
+        : targeted
+          ? record.operation.operationId === rejection.operationId
+            ? 'rejected-permanent'
+            : record.status
+          : fault.code !== null && PERMANENT_CODES.includes(fault.code)
+            ? 'rejected-permanent'
+            : record.status
+    for (const record of batch) {
+      const next: SourceOutboxRecord = {
+        ...record,
+        status: statusFor(record),
+        attempts: record.attempts + 1,
+        updatedAt: this.now(),
+        error: errorMessage(error),
+        errorCode: fault.code ?? undefined,
+      }
+      await this.options.storage.putOutbox(next)
+      this.replaceOutbox(next)
+    }
+    return fault
   }
 
   outboxRecords(): readonly SourceOutboxRecord[] {
