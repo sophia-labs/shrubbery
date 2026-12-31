@@ -24,6 +24,8 @@ const YEAR = 'The salt marsh through a year'
 const TRANSECT = 'Transect protocol'
 
 const engine = process.env.SHRUBBERY_BROWSER_ENGINE === 'webkit' ? webkit : chromium
+/** The end of the line: a Mac's End scrolls and leaves the caret where it is. */
+const LINE_END = process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End'
 const server = await startLeafServer()
 const browser: Browser = await engine.launch()
 const history = cellHistory(server)
@@ -147,7 +149,7 @@ async function type(page: Page, words: string): Promise<void> {
     await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
     await page.waitForTimeout(300)
     if (await editorHasKeys(page)) {
-      await page.keyboard.press('End')
+      await page.keyboard.press(LINE_END)
       await page.keyboard.type(words)
     }
   }

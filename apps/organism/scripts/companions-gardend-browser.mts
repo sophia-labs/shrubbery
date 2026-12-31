@@ -25,6 +25,8 @@ const YEAR = 'The salt marsh through a year'
 const TRANSECT = 'Transect protocol'
 
 const engine = process.env.SHRUBBERY_BROWSER_ENGINE === 'webkit' ? webkit : chromium
+/** The end of the line: a Mac's End scrolls and leaves the caret where it is. */
+const LINE_END = process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End'
 const server = await startLeafServer()
 const browser: Browser = await engine.launch()
 
@@ -119,7 +121,7 @@ async function type(page: Page, text: string): Promise<void> {
     await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
     await page.waitForTimeout(300)
     if (await page.evaluate(() => !!document.querySelector('sh-editor-host')?.shadowRoot?.activeElement)) {
-      await page.keyboard.press('End')
+      await page.keyboard.press(LINE_END)
       await page.keyboard.type(text)
     }
   }
@@ -202,7 +204,7 @@ const windowSwitch: [string, () => Promise<void>] = ['with nothing docked, going
     await type(page, ' Its room has synced.')
     await page.getByRole('tab', { name: 'Outline' }).first().click()
     await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
-    await page.keyboard.press('End')
+    await page.keyboard.press(LINE_END)
     await page.locator('mn-document-outline [data-outline-command="collapseAll"]').click()
     assert(await editorHasKeys(page), `the outline's button leaves the caret in the document, not in ${await focusedLeaf(page)}`)
 
@@ -395,7 +397,7 @@ const steps: [string, () => Promise<void>][] = [
     await leaf.getByRole('button', { name: /restore older/i }).first().click()
     await page.locator('mn-confirmation-dialog').getByRole('button', { name: /restore/i }).click()
     await editor(page).locator('p').first().click({ position: { x: 60, y: 10 } })
-    await page.keyboard.press('End')
+    await page.keyboard.press(LINE_END)
     let typed = ''
     for (let count = 0; (await history.text(GRAPH, documentId, 'live')).text !== 'As it was long ago.'; count += 1) {
       assert(count < 200, `the document was not restored: ${(await history.text(GRAPH, documentId, 'live')).text}`)
