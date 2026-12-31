@@ -36,6 +36,8 @@ async function comes(ask: () => Promise<unknown>, expected: unknown, message: st
 const HEADINGS = ['Before you go', 'Tides', 'What to carry', 'On the marsh', 'Walking the transect', 'Afterwards']
 const ALL_COMMANDS = ['toggleCollapse', 'collapseAll', 'expandAll', 'moveUp', 'moveDown', 'selectParent', 'selectAll', 'zoomIn', 'zoomOut']
 const engine = process.env.SHRUBBERY_BROWSER_ENGINE === 'webkit' ? webkit : chromium
+/** The end of the line: a Mac's End scrolls and leaves the caret where it is. */
+const LINE_END = process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End'
 const server = await startLeafServer()
 const browser: Browser = await engine.launch()
 const call = async (name: string, args: Record<string, unknown>): Promise<string> => mcpText(await server.mcp.toolsCall(name, { graphId: GRAPH, ...args }))
@@ -214,7 +216,7 @@ const steps: [string, () => Promise<void>][] = [
       new MutationObserver((records) => { (window as unknown as { __changes: number }).__changes += records.length })
         .observe(document.querySelector('mn-document-outline')!.shadowRoot!, { subtree: true, childList: true, characterData: true, attributes: true })
     })
-    await page.keyboard.press('End')
+    await page.keyboard.press(LINE_END)
     await page.keyboard.type(' Bring boots.')
     await page.waitForTimeout(600)
     equal(await page.evaluate(() => (window as unknown as { __changes: number }).__changes), 0, 'changes in the panel while a paragraph is typed in')

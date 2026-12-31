@@ -10,11 +10,13 @@ export const linkedReferenceStyles = css`
   .editor-mount > .reference-slot {
     display: contents;
   }
-  .editor-mount:has(> .reference-slot > .linked-references) {
+  /* Always, not only once there are references: they arrive after the page, and a scroller whose display
+   * changes drops the smooth scroll that is taking the reader to a block. */
+  .editor-mount {
     display: flex;
     flex-direction: column;
   }
-  .editor-mount:has(> .reference-slot > .linked-references) > .ProseMirror {
+  .editor-mount > .ProseMirror {
     flex: none;
   }
   :host(:not([editor-material])) .editor-mount:has(> .reference-slot > .linked-references) > .ProseMirror {

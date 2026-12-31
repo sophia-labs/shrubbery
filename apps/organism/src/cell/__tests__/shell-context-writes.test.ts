@@ -116,7 +116,8 @@ const OPENER_USERS: Readonly<Record<string, readonly string[]>> = {
   openFilesRoute: ['navigateToPlace'],
   openContestedRoute: ['navigateToPlace'],
   openParkedWorkRoute: ['navigateToPlace'],
-  showHome: ['navigateToPlace'],
+  // Back out of a tag or the tasks, from the window's own Back or the view's, when there is no place to go back to.
+  showHome: ['navigateNativeWorkspace', 'navigateToPlace', 'renderConfigUntimed'],
   // A centre pane going back to a document of another graph acts on the pane.
   openDocumentFromShell: ['activateCenterPaneLocation', 'navigateToDocument'],
   // Module level: the development rail's button, which opens whichever document comes first. History opens its document,
