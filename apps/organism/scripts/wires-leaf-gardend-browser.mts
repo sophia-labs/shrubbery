@@ -160,9 +160,9 @@ const steps: [string, () => Promise<void>][] = [
   ['it follows the open document in place, to a board too, and is itself when nothing is open', async () => {
     const app = await appWith(null)
     const { page } = app
-    await panel(page).getByText('No wires yet').waitFor()
+    await panel(page).getByText('No document open').waitFor()
     equal(await count(page), 0, 'the number on the tab with nothing open')
-    await panel(page).locator('[data-wire-panel-wire-document]').waitFor()
+    equal(await panel(page).locator('[data-wire-panel-wire-document]').count(), 0, 'buttons that make a wire from no document')
     await picture(page, 'wires-nothing-open')
     await show(page, 'year')
     await comes(() => listed(page), YEARS, 'the first document')
@@ -201,7 +201,7 @@ const steps: [string, () => Promise<void>][] = [
     await comes(() => listed(page), YEARS, 'the wires to begin with')
     const known = new Set(await panel(page).locator('[data-wire-id]').evaluateAll((cards) => cards.map((element) => element.getAttribute('data-wire-id')!)))
     await panel(page).locator('[data-wire-panel-wire-document]').click()
-    await page.getByText('Wire to', { exact: true }).waitFor()
+    await page.getByText('Link to…', { exact: true }).waitFor()
     await page.keyboard.type('Transect')
     await page.waitForTimeout(600)
     await page.keyboard.press('Enter')
