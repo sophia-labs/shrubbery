@@ -20,9 +20,9 @@ describe('site.css', () => {
     expect(css).not.toMatch(/[\s;{]font\s*:/)
   })
 
-  it('takes every custom property from the design system or from its own five for the night', () => {
+  it('takes every custom property from the design system or from its own four for the night', () => {
     const own = [...css.matchAll(/(--site-[a-z-]+)\s*:/g)].map((m) => m[1])
-    expect(new Set(own).size).toBe(5)
+    expect(new Set(own).size).toBe(4)
     for (const m of css.matchAll(/var\((--[a-z0-9-]+)/g)) expect(m[1].startsWith('--mn-') || own.includes(m[1]) || m[1] === '--site-night', m[1]).toBe(true)
   })
 
@@ -32,12 +32,10 @@ describe('site.css', () => {
     // Leading is fixed only on one-line controls.
     for (const m of css.matchAll(/line-height\s*:\s*([^;]+);/g)) expect(m[1]).toMatch(/^(1\.1|1\.3|1\.4|calc\([\d.]+ \* var\(--site-lead\)\))$/)
   })
-})
 
-describe('night.css', () => {
-  it('holds the plates’ night red, and nothing the skin carries', () => {
-    const css = read('night.css')
-    const names = [...css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)].map((m) => m[1])
-    expect(names).toEqual(['--mn-emporium-plate-rubric'])
+  it('sets ink and paper in pairs and lets the cover inherit them at night', () => {
+    expect(css).toMatch(/:root\[data-skin\] \{\s*--mn-color-surface-base: var\(--mn-ref-parchment-0\);\s*--mn-color-text-title: var\(--mn-ref-parchment-950\)/)
+    expect(css).toMatch(/:root\[data-theme="dark"\] \{\s*--mn-color-surface-base: var\(--mn-ref-parchment-950\);\s*--mn-color-text-title: var\(--mn-ref-parchment-0\)/)
+    expect(css).toContain('[data-theme="dark"] .folio { filter: none; }')
   })
 })

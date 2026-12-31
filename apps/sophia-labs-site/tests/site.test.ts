@@ -105,7 +105,7 @@ describe('the front page', () => {
     const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('</section>'))
     expect(hero).toContain('>Footnotes <em>you can query.</em></h1>')
     expect(hero).toContain(escapeHtml(HERO.lede))
-    expect(hero).toContain(`<a href="${config.links.reader}" class="primary">Try it in this tab`)
+    expect(hero).toContain(`<a href="${config.links.reader}" class="primary">Open the reader`)
     expect(hero).toContain(`<a href="${config.links.desktop}" class="secondary">Download the desktop app</a>`)
     expect(hero).toContain(escapeHtml(HERO.small))
     for (const said of ['a separate program', 'not yet signed', 'does not include the reader']) expect(HERO.small).toContain(said)
@@ -116,7 +116,9 @@ describe('the front page', () => {
     const contents = html.slice(html.indexOf('aria-label="Contents"'), html.indexOf('</nav>', html.indexOf('aria-label="Contents"')))
     for (const [i, [id, title]] of SECTIONS.entries()) {
       expect(html).toContain(`<h2 id="${id}-title">${title}</h2>`)
-      expect(contents).toContain(`<a href="#${id}"><span class="number">§ ${i + 1}</span> <span>${title}</span></a>`)
+      const entry = contents.split(`<a href="#${id}">`)[1]?.split('</a>')[0]
+      expect(entry).toContain(`<span class="number">§ ${i + 1}`)
+      expect(entry).toContain(title)
     }
   })
 

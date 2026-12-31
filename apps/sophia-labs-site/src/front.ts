@@ -1,4 +1,6 @@
 /** The front page. The printed examples use the reader's own records at build time. */
+import { folio } from '@shrubbery/nucleus/folio'
+import { signSvg } from '@shrubbery/nucleus/signs'
 import { letterCard } from './letters.js'
 import { plate } from './plates.js'
 import { FOOTNOTE_ANSWER, FOOTNOTE_QUERY } from './footnote.js'
@@ -9,14 +11,20 @@ import type { SiteConfig } from './config.js'
 
 /** The numbered sections, in order: the anchor and the heading. The contents list prints the same words. */
 export const SECTIONS = [
-  ['cases', 'Two texts of one line'],
-  ['dates', 'Two dates in one journal'],
-  ['letters', 'A path through a correspondence'],
+  ['cases', 'Hamlet in two editions'],
+  ['dates', 'Darwin’s two dates'],
+  ['letters', 'Five letters, three paths'],
   ['collections', 'Your own material'],
-  ['handoff', 'Passing a finding to a colleague'],
-  ['limits', 'Data, limits and known faults'],
+  ['handoff', 'Sharing a finding'],
+  ['limits', 'Data and limits'],
   ['colophon', 'Colophon'],
 ] as const
+const examples = ['Compare passages', 'Check a citation', 'Trace a correspondence'] as const
+const signs = {
+  cases: 'hamlet', dates: 'calendar', letters: 'mail', collections: 'folder',
+  handoff: 'share', limits: 'scale', colophon: 'sprout',
+} as const
+
 type Section = (typeof SECTIONS)[number][0]
 
 /** Anchors the page had before the tools moved to /tools/. Each still resolves, in the index at the end. */
@@ -31,7 +39,7 @@ export function frontHtml(config: SiteConfig): string {
   const head = (id: Section, device = '') => {
     const at = SECTIONS.findIndex(([name]) => name === id)
     return `<header class="head">
-          <p class="number">§ ${at + 1}</p>
+          <a href="#examples" class="number" aria-label="Section ${at + 1}, back to contents">${signSvg(signs[id], 26)} § ${at + 1}</a>
           <h2 id="${id}-title">${e(SECTIONS[at][1])}</h2>${device}
         </header>`
   }
@@ -64,16 +72,28 @@ export function frontHtml(config: SiteConfig): string {
           <h1 id="hero-title">${e(HERO.headline)} <em>${e(HERO.continuation)}</em></h1>
           <p class="lede">${e(HERO.lede)}</p>
           <div class="buttons">
-            ${turn(links.reader, 'Try it in this tab', 'primary')}
+            ${turn(links.reader, 'Open the reader', 'primary')}
             ${links.desktop ? `<a href="${e(links.desktop)}" class="secondary">Download the desktop app</a>` : ''}
           </div>
-          <p class="small">${e(HERO.small)} <a href="#offline" aria-label="Work offline: download the reader">Work offline</a></p>
+          <p class="small">${links.desktop ? e(HERO.small) : ''} <a href="#offline" aria-label="Work offline: download the reader">Work offline</a></p>
         </div>
-        ${plate('keeper')}
+        <svg class="plate folio" aria-hidden="true" viewBox="0 0 1200 960" width="1200" height="960">
+          <path fill="currentColor" fill-rule="evenodd" d="${folio}"/>
+        </svg>
       </section>
-      <nav class="contents" aria-label="Contents">
-        <ol>${SECTIONS.map(([id, title], i) => `
-          <li><a href="#${id}"><span class="number">§ ${i + 1}</span> <span>${e(title)}</span></a></li>`).join('')}
+      <nav id="examples" class="contents" aria-label="Contents">
+        <ol class="examples">${examples.map((label, i) => {
+          const [id, title] = SECTIONS[i]
+          return `
+          <li><a href="#${id}">
+            ${signSvg(signs[id], 54)}
+            <span><span class="number">§ ${i + 1} &nbsp; ${e(label)}</span><strong>${e(title)}</strong></span>
+            ${signSvg('arrow-down', 22)}
+          </a></li>`
+        }).join('')}
+        </ol>
+        <ol class="reference" start="${examples.length + 1}">${SECTIONS.slice(examples.length).map(([id, title], i) => `
+          <li><a href="#${id}"><span class="number">§ ${i + 1 + examples.length}</span> ${e(title)}</a></li>`).join('')}
         </ol>
       </nav>${part('cases', `<div class="matter">
           <p>The first quarto of <cite>Hamlet</cite> (1603) and the second (${e(quartos[1].year)}) agree through the second “be”, then part. “I” is a usual spelling of the time for the word we write “ay”. The difference alone cannot tell us which reading came first, or how Q1’s came to be printed.</p>

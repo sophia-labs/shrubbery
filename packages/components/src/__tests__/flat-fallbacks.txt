@@ -216,6 +216,7 @@ mn-doc-history-panel | .icon-button, .ghost-button, .restore-button, .toggle-but
 mn-doc-history-panel | .side-pill | border-radius: var(--mn-radius-full, 999px)
 mn-document-switcher | .container | border-radius: var(--mn-radius-lg, 8px)
 mn-document-switcher | .container | box-shadow: var(--mn-shadow-xl, 0 24px 80px rgba(15, 23, 42, 0.24))
+mn-document-switcher | .close-button | border-radius: var(--mn-radius-control, 6px)
 mn-document-switcher | .semantic-button, .scope-button, .sort-button | border-radius: var(--mn-radius-control, 6px)
 mn-document-switcher | .badge | border-radius: 999px
 mn-document-switcher | .badge | text-transform: uppercase
@@ -317,21 +318,6 @@ mn-graph-three | .node-card | box-shadow: 0 16px 38px rgba(0, 0, 0, 0.2)
 mn-graph-three | .node-card .badge | letter-spacing: 0.08em
 mn-graph-three | .node-card .badge | text-transform: uppercase
 mn-graph-three | .card-open | border-radius: 6px
-mn-home-view | .workspace | letter-spacing: 0.14em
-mn-home-view | .workspace | text-transform: uppercase
-mn-home-view | .resume-kicker | letter-spacing: 0.11em
-mn-home-view | .resume-kicker | text-transform: uppercase
-mn-home-view | h2 | letter-spacing: 0.12em
-mn-home-view | h2 | text-transform: uppercase
-mn-home-view | .pin | border-radius: var(--mn-radius-control, 6px)
-mn-home-view | @media (max-width: 620px) | .workspace | letter-spacing: 0.12em
-mn-home-view | @media (max-width: 620px) | .home-action-btn.new-document | border-radius: 16px
-mn-home-view | @media (max-width: 620px) | .home-action-btn.new-document | box-shadow: 0 2px 0 rgb(25 65 43 / 0.16)
-mn-home-view | @media (max-width: 620px) | .home-action-btn.resume | border-radius: 16px
-mn-home-view | @media (max-width: 620px) | .home-action-btn.resume | box-shadow: var(--mn-garden-card-shadow, none)
-mn-home-view | @media (max-width: 620px) | .rows | border-radius: 16px
-mn-home-view | @media (max-width: 620px) | .rows | box-shadow: var(--mn-garden-card-shadow, none)
-mn-home-view | @media (max-width: 620px) | .dream, .daily | border-radius: 14px
 mn-icon-button | button | border-radius: var(--mn-radius-sm, 4px)
 mn-icon-button | .tooltip | border-radius: var(--mn-radius-sm, 4px)
 mn-icon-button | .tooltip | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
@@ -508,6 +494,7 @@ mn-shortcuts-dialog | .row | border-radius: var(--mn-radius-md, 6px)
 mn-shortcuts-dialog | kbd | border-radius: var(--mn-radius-sm, 4px)
 mn-shortcuts-dialog | kbd | box-shadow: 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12))
 mn-shortcuts-dialog | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-sidebar-panel | .graph-search | border-radius: var(--mn-radius-control, 6px)
 mn-sidebar-panel | .file-drop-overlay | border-radius: var(--mn-radius-md, 6px)
 mn-sidebar-panel | .columns-section-heading | letter-spacing: 0.055em
 mn-sidebar-panel | .columns-section-heading | text-transform: uppercase
@@ -531,7 +518,6 @@ mn-tag-autocomplete-popover | :host | box-shadow: var(--mn-shadow-md, 0 4px 12px
 mn-tag-autocomplete-popover | .hint kbd | border-radius: var(--mn-radius-sm, 3px)
 mn-tag-chip-specimen | .chip | border-radius: var(--mn-radius-full, 999px)
 mn-tag-view | :host | background: linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px), var(--mn-color-surface-base, #fff)
-mn-tag-view | .glyph | border-radius: var(--mn-radius-control, 6px)
 mn-tag-view | .scope | border-radius: var(--mn-radius-sm, 4px)
 mn-tag-view | .scope | text-transform: uppercase
 mn-tag-view | .icon-button | border-radius: var(--mn-radius-control, 6px)
@@ -558,7 +544,6 @@ mn-top-bar | .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
 mn-top-bar | .masthead-badge | letter-spacing: 0.07em
 mn-top-bar | .masthead-badge | text-transform: uppercase
 mn-top-bar | .app-tile | border-radius: 6px
-mn-top-bar | .app-tile | box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.10)
 mn-top-bar | .app-switcher | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
 mn-top-bar | .panel-caption | letter-spacing: var(--mn-tracking-label, 0.05em)
 mn-top-bar | .panel-caption | text-transform: uppercase

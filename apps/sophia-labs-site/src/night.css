@@ -1,7 +1,0 @@
-/* One colour the skin does not carry yet: the red of the plates as their night
- * filter prints it, for the rule beside the caution. The skin's own night
- * rubric is a paler, browner red.
- *
- * REMOVE THIS FILE, and its import in main.ts, once --mn-emporium-plate-rubric
- * matches the plates at night. No other stylesheet of the site may name a colour. */
-[data-theme="dark"] body { --mn-emporium-plate-rubric: #d7694d; }

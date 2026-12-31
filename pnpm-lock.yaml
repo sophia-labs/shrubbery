@@ -691,6 +691,9 @@ importers:
       '@shrubbery/components':
         specifier: workspace:*
         version: link:../../packages/components
+      '@shrubbery/nucleus':
+        specifier: workspace:*
+        version: link:../../packages/nucleus
       '@shrubbery/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

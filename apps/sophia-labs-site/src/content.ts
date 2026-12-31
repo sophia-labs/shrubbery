@@ -4,7 +4,7 @@
 export const SITE_NAME = 'Sophia Labs'
 
 /** The day the words were last revised, and the published versions they describe. */
-export const REVISED = '25 December 2026'
+export const REVISED = '31 December 2026'
 /** links.desktop in site.config.json names the same version (the tests hold them together). */
 export const DESKTOP_VERSION = '0.1.0'
 export const ENGINE_VERSION = '0.1.4'
@@ -16,8 +16,8 @@ export const HERO = {
   kicker: 'A reader for historians and editors',
   headline: 'Footnotes',
   continuation: 'you can query.',
-  lede: 'Sophia’s reader keeps a passage together with its citation, as data: the edition, and the page or line where the source gives one. It compares two passages word by word, and follows a correspondent through a set of letters. A colleague who loads the same files can check a finding against them. The reader runs in your browser and uploads nothing.',
-  small: `The desktop app is a separate program: a local editor, graph and chat. Version ${DESKTOP_VERSION}, for macOS, Windows and Linux, is a preview, not yet signed, and does not include the reader.`,
+  lede: 'Compare passages, trace a correspondence, and follow each finding back to its source. Sophia runs in your browser. Your files stay on your machine.',
+  small: `Desktop ${DESKTOP_VERSION} is a separate program for macOS, Windows and Linux. This preview is not yet signed and does not include the reader.`,
 } as const
 
 export const PAGES = {
@@ -227,4 +227,3 @@ export const SERVICES_INTRO = {
   body: 'These run beside the engine. Chat starts with it. Sophia Compute starts when a workflow is run, or with the engine once you enable it. Each uses a model key you supply: bring your own key (BYOK). What a model reads is sent to the provider of that key.',
   badge: 'BYOK',
 } as const
-

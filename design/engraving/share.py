@@ -20,28 +20,23 @@ with sync_playwright() as pw:
  p=b.new_page(viewport={'width':1200, 'height':630},color_scheme='light')
  p.goto(f"http://127.0.0.1:{s.server_port}/",timeout=120000)
  p.evaluate('''() => {
- const bar=document.querySelector('.wordmark')
- const intro=document.querySelector('.invitation')
- intro.querySelector('.lede').remove()
- intro.querySelector('.buttons').remove()
- intro.querySelector('.small').remove()
- document.body.replaceChildren(bar,intro,document.querySelector('.keeper'))
+   const top = document.querySelector('.bar')
+   top.replaceChildren(top.querySelector('.wordmark'))
+   const cover = document.querySelector('.hero')
+   cover.querySelectorAll('.lede, .buttons, .small').forEach(el => el.remove())
+   document.body.replaceChildren(top, cover)
  }''')
  p.add_style_tag(content="""
- body { display:grid; margin:0; width:1200px; height:630px; background-color:var(--mn-ref-goo-paper);
-   color:var(--mn-ref-goo-book); grid-template-columns:525px 563px; grid-template-rows:1fr 48px 43px 215px 1fr;
-   padding:0 56px; position:relative }
- body > .wordmark { position:relative;display:flex;align-items:center;gap:14px; grid-area:2/1;
-   font:600 32px/1 var(--mn-font-prose);letter-spacing:-.04em;text-decoration:none;color:var(--mn-ref-goo-book) }
- .wordmark img {width:48px;height:48px}
- .invitation { grid-area:4/1; text-align:left;align-self:start }
- .invitation h1 {font:490 60px/1.12 var(--mn-font-prose);letter-spacing:-.048em;word-spacing:.035em; margin:0; }
- .invitation h1 em {display:block; font-weight:418}
- .kicker {font-size:13px; margin:0 0 23px}
- .keeper {grid-area:1/2/6/3;place-self:center end;width:610px;margin:0 -15px 0 0}
+   .bar, .hero {width:1088px; margin-inline:auto}
+   .bar {min-height:108px}
+   .bar .wordmark {font-size:40px}
+   .hero {flex:1; padding:0; border-bottom:5px solid; margin-bottom:50px}
+   .kicker {font-size:15px}
+   .hero h1 {font-size:92px}
  """)
  p.evaluate('document.fonts.ready')
- assert p.locator('h1').bounding_box()['height']<150
+ assert p.locator('h1').bounding_box()['height'] < 180
+ assert p.locator('.folio').bounding_box()['width'] > 400
  p.screenshot(path=str(output/'keeper.png'))
  p.close()
  b.close()

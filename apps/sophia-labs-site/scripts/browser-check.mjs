@@ -11,7 +11,7 @@
 //   - a page in the light fetches a night plate, or a page in the dark shows or fetches a day plate that has a night drawing;
 //   - printed from either theme, a plate is missing or reversed, or any text is not dark on light;
 //   - in forced colours, a plate has no paper of its own, the caution has no rule, or words take the colour of the ground;
-//   - "Try it in this tab" ends below the first screen, on a phone the part its browser's bars leave;
+//   - "Open the reader" ends below the first screen, on a phone the part its browser's bars leave;
 //   - in print the caution has no rule;
 //   - the caption of a command wraps onto its box, or a phone loses the labels of the table of places;
 //   - the reader does not give the answer §1 prints for the query §1 prints.
@@ -111,7 +111,9 @@ function paper() {
     dark: [document.documentElement, ...all].filter((el) => solid(getComputedStyle(el).backgroundColor) && luminance(getComputedStyle(el).backgroundColor) < .7 && !el.matches('.letter-card *')).map((el) => `${el.localName}.${el.className}`).slice(0, 5),
     plates: [...document.querySelectorAll('.plate')].filter((el) => el.checkVisibility()).map((el) => {
       const style = getComputedStyle(el), box = el.getBoundingClientRect()
-      return { name: el.className, drawn: box.width > 40 && box.height > 40 && (el.localName === 'img' ? el.naturalWidth > 0 : style.backgroundImage.includes('-night.webp')), exact: style.printColorAdjust === 'exact', filter: style.filter, ground: style.backgroundColor }
+      const ink = el.localName === 'svg' ? el.querySelector('path')?.getTotalLength() > 0
+        : el.localName === 'img' ? el.naturalWidth > 0 : style.backgroundImage.includes('-night.webp')
+      return { name: el.getAttribute('class'), drawn: box.width > 40 && box.height > 40 && ink, exact: style.printColorAdjust === 'exact', filter: style.filter, ground: style.backgroundColor }
     }),
     caution: [...document.querySelectorAll('.caution')].map((el) => parseFloat(getComputedStyle(el).borderLeftWidth)),
   }
@@ -154,11 +156,12 @@ try {
         check(csp === siteCsp, `${tag}: served with "${csp}"`)
         check((response.headers()['cache-control'] ?? '').includes('no-transform'), `${tag}: may be transformed in transit`)
         await page.evaluate(() => document.fonts.ready)
-        // Walk the page so that every lazy picture in it is asked for.
-        await page.evaluate(async () => {
+        // With script off Chromium loads images eagerly and page timers never fire.
+        // Otherwise walk the page to trigger all the lazy images.
+        if (script) await page.evaluate(async () => {
           for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)) }
           scrollTo(0, 0)
-        }).catch((error) => { if (script) throw error })
+        })
         await page.waitForLoadState('networkidle')
         const night = fetched.filter((file) => file.endsWith('-night.webp'))
         const shown = await page.locator('.plate').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').map((el) => [el.classList.contains('by-night'), el.classList.contains('by-day'), el.localName !== 'img' || el.naturalWidth > 0]))

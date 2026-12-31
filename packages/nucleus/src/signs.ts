@@ -1,5 +1,5 @@
 /** Shared vector impressions, usable by the runtime, components and portable reader. */
-import { signPaths } from './sign-paths.js'
+import { signPaths } from './sign-paths.ts'
 
 const aliases = {
   'close': 'x',

@@ -26,14 +26,12 @@ export const PLATES = Object.keys(sheets) as Plate[]
  * dark theme uses the property, so by day the night file is never fetched.
  * (A hidden lazy <img> would do, but with script off browsers load it.)
  * theme.js sets the theme, not the system: with script off the page is light
- * and shows the day. Every day plate is lazy, the frontispiece too:
- * a hidden lazy image is not fetched, so the night page skips its day file.
- * By day the frontispiece waits for the stylesheet, then goes first.
+ * and shows the day. Every day plate is lazy. The front
+ * page now uses the inline Folio cut above these illustrations.
  */
 export function plate(name: Plate, night: readonly Plate[] = NIGHT_PLATES): string {
   const [width, height] = sheets[name]
-  const priority = name === 'keeper' ? 'loading="lazy" fetchpriority="high"' : 'loading="lazy" decoding="async"'
   const has = night.includes(name)
-  const day = `<img class="plate ${name}${has ? ' by-day' : ''}" alt="" src="/plates/${name}.webp" width="${width}" height="${height}" ${priority}>`
+  const day = `<img class="plate ${name}${has ? ' by-day' : ''}" alt="" src="/plates/${name}.webp" width="${width}" height="${height}" loading="lazy" decoding="async">`
   return has ? `${day}<span class="plate ${name} by-night" style="aspect-ratio: ${width} / ${height}; --site-night: url(/plates/${name}-night.webp)"></span>` : day
 }

@@ -6,10 +6,8 @@ import { bodyHtml, headHtml } from './src/page.ts'
 import { APP_DIR, checkInstallScript } from './scripts/install-script.ts'
 
 /**
- * The Sophia Labs homepage: a plain Vite shell over two workspace packages,
- * @shrubbery/tokens (the Sophia skin) and @shrubbery/components (only
- * mn-code-block, through its own subpath). It needs no other app's
- * dependencies.
+ * The Sophia Labs homepage: a plain Vite shell using the workspace
+ * tokens, nucleus prints and the mn-code-block component.
  *
  * Two pages, index.html and tools/index.html, are rendered at build time
  * (src/page.ts), so they read without script; the module of the second only

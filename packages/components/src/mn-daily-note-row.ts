@@ -185,6 +185,31 @@ export class MnDailyNoteRow extends SkinAware(LitElement) {
       box-shadow: var(--mn-focus-ring, 0 0 0 2px var(--mn-focus-ring-color, #2563eb));
     }
 
+    /* Align with the other entries in the Garden list, even in a split pane. */
+    :host([data-home]) { container: entry / inline-size; }
+    :host([data-home]) .row {
+      padding: 7px 4px;
+      min-height: 42px;
+      box-sizing: border-box;
+      border-left: 0;
+      border-radius: 0;
+      color: var(--home-ink);
+      font-family: var(--mn-font-sans, system-ui, sans-serif);
+    }
+    :host([data-home]) .row:hover { background: var(--home-hover); }
+    :host([data-home]) .title { font: 500 15px/1.35 var(--mn-font-sans, system-ui, sans-serif); letter-spacing: -.018em; }
+    :host([data-home]) :is(.title, .leading-icon) { color: inherit; }
+    :host([data-home]) :is(.placeholder, .relative-time) { font: inherit; font-size: 12px; color: var(--home-quiet); }
+    :host([data-home]) .controls-prev-next { opacity: 1; }
+    @container entry (max-width: 430px) {
+      :host([data-home]) :is(.placeholder, .relative-time) { display: none; }
+      :host([data-home]) .row { gap: 6px; }
+    }
+    @container entry (max-width: 355px) {
+      :host([data-home]) .controls-prev-next { display: none; }
+      :host([data-home]) .title { white-space: normal; overflow-wrap: anywhere; }
+    }
+
     /* Sophia: rules, not boxes. */
     ${inkFocus('.row, .today-link', -2)}
   `

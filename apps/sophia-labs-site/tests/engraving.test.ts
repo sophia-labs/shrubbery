@@ -1,3 +1,4 @@
+import { folio } from '@shrubbery/nucleus/folio'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -33,14 +34,16 @@ describe('The engraved edition', () => {
     }
   })
 
-  it('reserves the exact dimensions of each plate it shows, gives each its night drawing, and prioritizes only the frontispiece', () => {
+  it('prints the carbon frontispiece inline and reserves the exact dimensions of the lazy day/night plates', () => {
+    expect(body).toContain('class="plate folio" aria-hidden="true" viewBox="0 0 1200 960" width="1200" height="960"')
+    expect(body).toContain(`fill="currentColor" fill-rule="evenodd" d="${folio}"`)
     const images = [...body.matchAll(/<img\b[^>]+src="\/plates\/([^"]+)\.webp"[^>]*>(<span class="plate [^>]*><\/span>)?/g)]
-    expect(images.map(([, name]) => name)).toEqual(['keeper', 'yorick', 'swift', 'shelves'])
+    expect(images.map(([, name]) => name)).toEqual(['yorick', 'swift', 'shelves'])
     for (const [tag, name, swap] of images) {
       const [w, h] = register[name].sheet
       expect(tag, name).toContain(`width="${w}" height="${h}"`)
       expect(tag).toContain('alt=""')
-      expect(tag.includes('fetchpriority="high"'), name).toBe(name === 'keeper')
+      expect(tag).not.toContain('fetchpriority="high"')
       expect(tag, name).toContain('loading="lazy"')
       // The register is the witness, not the list in plates.ts: a printed night drawing must be offered, at the day's shape.
       const night = register[name + '-night']

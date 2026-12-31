@@ -140,9 +140,9 @@ in the index at the foot of the front page, on a link to the same anchor of
 script the page is light. `NIGHT_PLATES` in `src/plates.ts` is the one list of
 plates that have a night drawing. By day no night file is fetched. At night no
 day file is fetched where there is a night drawing.
-The night's ground and inks are the Sophia skin's. `src/night.css` holds one
-colour the skin does not carry, the plates' night red; its header says when to
-delete it.
+The cover and the section signs use the page’s current ink in both themes.
+The book is printed by `design/engraving/folio.py` and its contour lives in
+`packages/nucleus/src/folio.ts`, shared with the Garden home pane.
 
 After a change to the hero, render the link preview again from the build with
 `design/engraving/share.py` and copy it to `public/plates/keeper.png`.
