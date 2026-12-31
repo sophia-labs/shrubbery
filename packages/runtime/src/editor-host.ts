@@ -7018,9 +7018,18 @@ export class ShEditorHost extends LitElement {
     }
     if (this._effectiveReadOnly()) return
     placeCaretInBlock(editor, pos)
-    if (action === 'fold') return this._runOutlinerCommand('toggleCollapse')
-    if (action === 'collapse-all') return this._runOutlinerCommand('collapseAll')
-    if (action === 'expand-all') return this._runOutlinerCommand('expandAll')
+    if (action === 'fold') {
+      this._runOutlinerCommand('toggleCollapse')
+      return
+    }
+    if (action === 'collapse-all') {
+      this._runOutlinerCommand('collapseAll')
+      return
+    }
+    if (action === 'expand-all') {
+      this._runOutlinerCommand('expandAll')
+      return
+    }
     if (action === 'up') editor.commands.moveBlockUp()
     if (action === 'down') editor.commands.moveBlockDown()
     if (action === 'indent') editor.commands.increaseIndent()

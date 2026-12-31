@@ -82,7 +82,10 @@ export function textTriggerPlugin(
 
   const update = (view: EditorView, before: string, start: number, end: number): void => {
     const trigger = match(before)
-    if (!trigger) return dismiss(view)
+    if (!trigger) {
+      dismiss(view)
+      return
+    }
     const from = start + trigger.startOffset
     const signature = `${from}:${end}:${trigger.matchedText}`
     if (signature === active) return
@@ -105,7 +108,10 @@ export function textTriggerPlugin(
       return
     }
     const input = resolveTextTriggerInput(view, from, to, text)
-    if (!input) return dismiss(view)
+    if (!input) {
+      dismiss(view)
+      return
+    }
     update(view, input.textBefore + text, input.parentStart, input.insertionFrom + text.length)
   }
 
