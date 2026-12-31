@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 /**
  * REAL mn-chip test — the general, skin-aware chip in BOTH skins. NO MOCKS.
  *
@@ -49,7 +50,7 @@ describe('mn-chip — renders props (real element, both skins)', () => {
       const el = await mount(skin, { label: 'tokens', glyph: '◆' })
       const chip = el.shadowRoot!.querySelector('.chip')!
       expect(chip.textContent).toContain('tokens')
-      expect(el.shadowRoot!.querySelector('.glyph')!.textContent).toBe('◆')
+      expect(el.shadowRoot!.querySelector('.glyph svg path')?.getAttribute('d')).toBe(signPath('diamond'))
     })
 
     it(`[skin=${skin}] applies the tone class per tone (routes to a role token)`, async () => {

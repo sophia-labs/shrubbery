@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatService } from '@shrubbery/runtime'
-import { ensureActiveChatSession } from '../active-chat-session.js'
+import { ensureActiveChatSession, startLocalChatSession } from '../active-chat-session.js'
 
 function service(slotted: string | null, listed: string[]): ChatService {
   return {
@@ -17,6 +17,31 @@ function service(slotted: string | null, listed: string[]): ChatService {
 }
 
 describe('ensureActiveChatSession', () => {
+  it('respects the local readiness delay, binding only the accepted chat', async () => {
+    vi.useFakeTimers()
+    try {
+      const value = service(null, [])
+      vi.mocked(value.createSession).mockRejectedValueOnce({ status: 503, code: 'service_not_ready' })
+      const session = startLocalChatSession(value, { graphId: 'g' }, () => true)
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(value.createSession).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await session).toBe('c2chat-new')
+      expect(value.createSession).toHaveBeenCalledTimes(2)
+      expect(value.bindSlotSession).toHaveBeenCalledOnce()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('does not replay an ambiguous failure or a session for a previous workspace', async () => {
+    for (const error of [new Error('network loss'), { status: 503, code: 'unavailable' }, { status: 503, code: 'service_not_ready' }]) {
+      const value = service(null, [])
+      vi.mocked(value.createSession).mockRejectedValueOnce(error)
+      await expect(startLocalChatSession(value, { graphId: 'g' }, () => !('code' in error && error.code === 'service_not_ready')))
+        .rejects.toBe(error)
+      expect(value.createSession).toHaveBeenCalledOnce()
+    }
+  })
+
   it('reuses a valid active slot without minting another descriptor', async () => {
     const value = service('c2chat-existing', ['c2chat-existing'])
     await expect(ensureActiveChatSession(value, { graphId: 'sophia-cluster' }))

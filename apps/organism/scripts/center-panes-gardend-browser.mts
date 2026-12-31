@@ -2,7 +2,7 @@
  * Full production-entry proof for the Surface-owned dual-document center.
  *
  * This is deliberately stronger than the isolated center-panes specimen: it
- * boots a fresh real Gardend, seeds the real UX graph and three documents,
+ * boots a fresh real Gardend, seeds the real UX graph and four documents,
  * launches Organism's normal `?source=cell` entry, and drives the file pane,
  * document chooser, two live CRDT editors, history, Surface divider, and
  * close/reopen behavior in Chromium. Set SHRUBBERY_HEADED=1 to watch the same
@@ -12,7 +12,7 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium, type Locator, type Page } from 'playwright'
 import { createServer } from 'vite'
 import {
@@ -24,7 +24,6 @@ import {
 import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const loopbackPath = join(appDir, '.gardend-loopback.json')
 const graphId = 'center-panes-gardend-proof'
 const port = Number(process.env.SHRUBBERY_CENTER_PANES_GARDEND_PORT ?? 5215)
 const headed = process.env.SHRUBBERY_HEADED === '1'
@@ -99,6 +98,11 @@ async function seedDocuments(cell: GardendCell): Promise<void> {
   ] as const) {
     await mcp.toolsCall('create_document', { graphId, documentId, title })
   }
+  await mcp.toolsCall('create_document', { graphId, documentId: 'doc-tasks', title: 'Checklist for Willow' })
+  await mcp.toolsCall('write_document', {
+    graphId, documentId: 'doc-tasks', format: 'markdown',
+    content: '# Checklist for Willow\n\n- [ ] Verify index\n\n- [x] Review signature\n\nNo task #todo\n\nSee Alpha notebook for context.',
+  })
 }
 
 async function collectEditorDiagnostic(page: Page, selector: string): Promise<unknown> {
@@ -293,14 +297,10 @@ try {
   console.log(`[center-panes:gardend] cell ready at ${cell.apiUrl}`)
   await createGraphAndSeedUxConfig(cell, graphId, readFileSync(seedPath, 'utf8'))
   await seedDocuments(cell)
-  console.log('[center-panes:gardend] UX graph and three documents seeded')
-  writeFileSync(loopbackPath, JSON.stringify({
-    apiUrl: cell.apiUrl,
-    mcpUrl: cell.mcpUrl,
-    token: cell.token,
-    port: cell.manifest.port,
-    graphId,
-  }, null, 2))
+  console.log('[center-panes:gardend] UX graph and four documents seeded')
+  // Vite can read the disposable engine's own manifest. Never overwrite
+  // a developer's active loopback file or copy credentials into the repo.
+  process.env.GARDEND_LOOPBACK_MANIFEST = join(cell.profileDir, 'loopback.json')
 
   server = await createServer({
     root: appDir,
@@ -339,10 +339,87 @@ try {
   assert(await page.locator('sl-split-panel').count() === 0, 'legacy Shoelace split spine is absent')
   assert(await page.locator('.boot-placeholder').count() === 0, 'static boot placeholder is retired')
   console.log('[center-panes:gardend] file pane loaded')
+  const homeSearch = page.locator('mn-home-view .search-graph')
+  await homeSearch.click({ timeout: 10000 })
+  const search = page.locator('mn-document-switcher input[aria-label="Search graph"]')
+  await search.fill('Verify index', { timeout: 8000 })
+  await page.locator('mn-document-switcher [role=option]').filter({ hasText: 'Verify index' })
+    .filter({ hasNotText: 'New document' }).first().waitFor({ state: 'visible', timeout: 10000 })
+  await page.keyboard.press('Escape')
+  await homeSearch.waitFor({ state: 'visible' })
+  console.log('[center-panes:gardend] Home → passage search passed')
+  const tasksButton = page.locator('mn-sidebar-panel .open-tasks')
+  const tasks = page.locator('mn-tag-view')
+  await tasksButton.click({ timeout: 8000 })
+  await tasks.locator('[data-filter="open"]').waitFor({ state: 'visible', timeout: 8000 }).catch(async error => {
+    console.log('[tasks]', pageErrors, await tasks.count(), await page.locator('mn-home-view').count())
+    throw error
+  })
+  assert(await tasks.locator('.block-row').count() === 1, 'one open checkbox, ignoring tag text')
+  await tasks.locator('[data-filter="all"]').click()
+  assert(await tasks.locator('.block-row').count() === 2, 'both task states visible')
+  const taskFilter = tasks.locator('input[type="search"]')
+  await taskFilter.fill('signature')
+  await taskFilter.press('Enter')
+  await editorReady(page, '#mn-editor-host')
+  assert((await page.locator('#mn-editor-host .ProseMirror').innerText()).includes('Review signature'),
+    'task opens originating document')
+  await page.locator('button[aria-label^="Go back in Checklist for Willow"]').click({ timeout: 5000 })
+  await taskFilter.waitFor({ state: 'visible', timeout: 8000 })
+  assert(await taskFilter.inputValue() === 'signature', 'task query restored on Back')
+  assert(await tasks.locator('[data-filter=all]').getAttribute('aria-pressed') === 'true',
+    'task status filter restored')
+  assert(await tasks.locator('.block-row').count() === 1, 'restored query filters reloaded tasks')
+  await tasks.locator('button[aria-label="Go back"]').click({ timeout: 5000 })
+  await page.locator('sh-workspace-surface mn-home-view').waitFor({ state: 'visible', timeout: 5000 })
+  console.log('[center-panes:gardend] Home → Tasks → filter → source → filtered Tasks → Home passed')
+  const alphaTree = page.locator('mn-sidebar-panel [data-node-id="doc-alpha"]')
+  const alphaPin = page.locator('mn-sidebar-panel [data-pin-id="doc-alpha"]')
+  await alphaTree.click({ button: 'right' })
+  await page.locator('[data-menu-item-id="document.pin"]:visible').click({ timeout: 5000 })
+  await alphaPin.waitFor({ state: 'visible', timeout: 5000 })
+  assert(await alphaTree.count() === 1, 'pin keeps one file tree row')
   await page.locator('mn-sidebar-panel [data-node-id="doc-alpha"]').click()
   await page.locator('sh-workspace-surface').waitFor({ state: 'visible' })
   await editorReady(page, '#mn-editor-host')
   console.log('[center-panes:gardend] primary editor ready')
+  const mentions = page.locator('#mn-editor-host details.mentions')
+  await mentions.locator('summary').click({ timeout: 12000 })
+  const mention = mentions.locator('[data-mention]')
+  await mention.waitFor({ state: 'visible', timeout: 10000 })
+  assert(await mention.locator('mark').textContent() === 'Alpha notebook', 'literal mention highlighted')
+  assert((await mention.innerText()).includes('Checklist for Willow'), 'source title displayed')
+  await mention.click()
+  const sourceEditor = page.locator('#mn-editor-host .ProseMirror').filter({ hasText: 'See Alpha notebook' })
+  await sourceEditor.waitFor({ state: 'visible', timeout: 10000 })
+  await editorReady(page, '#mn-editor-host')
+  // A body edit doesn't change the workspace tree. A pre-existing mirror may
+  // still consider itself current, even after the cell can find the new text.
+  await sourceEditor.click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Another Alpha notebook observation')
+  const client = new LoopbackMcpClient({
+    mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token,
+    origin: 'http://127.0.0.1',
+  })
+  const deadline = Date.now() + 10000
+  for (;;) {
+    const response = await client.toolsCall('read_document', { graphId, documentId: 'doc-tasks' })
+    if (JSON.stringify(response).includes('Another Alpha notebook observation')) break
+    assert(Date.now() < deadline, 'the new reference reached the engine')
+    await page.waitForTimeout(100)
+  }
+  await alphaTree.click()
+  await editorReady(page, '#mn-editor-host')
+  await mentions.locator('summary').waitFor({ state: 'visible', timeout: 10000 })
+  assert(!await mentions.evaluate(el => el.hasAttribute('open')), 'another document clears search')
+  await mentions.locator('summary').click()
+  await mention.filter({ hasText: 'Another Alpha notebook observation' })
+    .waitFor({ state: 'visible', timeout: 10000 })
+  assert(await mention.count() === 2, 'new and seeded references are both visible')
+  await mentions.locator('summary').click()
+  console.log('[center-panes:gardend] unlinked references → source → fresh edit passed')
 
   const primary = page.locator('#mn-editor-host .ProseMirror')
   const primaryHost = page.locator('#mn-editor-host')
@@ -465,7 +542,12 @@ try {
   console.log('[center-panes:gardend] editor semantics and anchored transient surfaces proved')
 
   await primary.click()
-  await primary.fill('alpha survives its own pane')
+  // Playwright fill() replaces editable text, but can leave a leading
+  // contenteditable=false link atom. Use the editor's own selection/deletion.
+  await page.keyboard.press(selectAllShortcut)
+  await page.keyboard.press('Backspace')
+  await page.keyboard.insertText('alpha survives its own pane')
+  assert(await primary.textContent() === 'alpha survives its own pane', 'select all replaces the inline link and its surrounding text')
   const primaryHostIdentity = await page.locator('#mn-editor-host').evaluate((element) => {
     ;(window as unknown as { __primaryCenterHost?: Element }).__primaryCenterHost = element
     return element.getAttribute('data-center-pane-host')
@@ -535,13 +617,33 @@ try {
   assert((await secondary.textContent())?.includes('beta remains independent'), 'beta CRDT content survives round-trip')
 
   const divider = page.locator('sh-workspace-surface [data-layout-divider="center-root-split"]')
-  const dividerBefore = await divider.boundingBox()
+  // History restores the editor before the surface finishes arranging its
+  // divider. Wait for that element, then measure the same physical hit target.
+  // Surface refreshes can replace the node between waitFor and boundingBox.
+  // Resolve its current DOM rectangle in one frame, including after the drag.
+  const measureDivider = async () => (await page.waitForFunction(() => {
+    const element = document.querySelector('sh-workspace-surface [data-layout-divider="center-root-split"]')
+    const bounds = element?.getBoundingClientRect()
+    return bounds && bounds.width > 0 && bounds.height > 120
+      ? { x: bounds.x, y: bounds.y, width: bounds.width }
+      : null
+  }, undefined, { timeout: 5000 })).jsonValue()
+  const dividerBefore = await measureDivider()
   assert(dividerBefore, 'divider has physical geometry')
+  const separatorRule = await divider.locator(':scope > span').evaluate(rule => {
+    const rect = rule.getBoundingClientRect()
+    return {
+      width: rect.width, height: rect.height, color: getComputedStyle(rule).backgroundColor,
+      visible: !!document.elementFromPoint(rect.left + .5, rect.top + 120)?.closest('[data-layout-divider]'),
+    }
+  })
+  assert(separatorRule.width >= 1 && separatorRule.height > 120 && separatorRule.visible
+    && separatorRule.color !== 'rgba(0, 0, 0, 0)', `visible draggable separator: ${JSON.stringify(separatorRule)}`)
   await page.mouse.move(dividerBefore.x + dividerBefore.width / 2, dividerBefore.y + 120)
   await page.mouse.down()
   await page.mouse.move(dividerBefore.x + 140, dividerBefore.y + 120, { steps: 6 })
   await page.mouse.up()
-  const dividerAfter = await divider.boundingBox()
+  const dividerAfter = await measureDivider()
   assert(dividerAfter, 'divider remains measurable after drag')
   assert(Math.abs(dividerAfter.x - dividerBefore.x) > 80, 'divider drag changes physical pane geometry')
   assert(
@@ -678,6 +780,11 @@ try {
   await page.locator('sh-workspace-surface').waitFor({ state: 'visible' })
   await editorReady(page, '#mn-editor-host')
   await editorReady(page, secondaryHost)
+  await alphaPin.waitFor({ state: 'visible', timeout: 5000 })
+  await alphaTree.click({ button: 'right' })
+  await page.locator('[data-menu-item-id="document.unpin"]:visible').click({ timeout: 5000 })
+  await alphaPin.waitFor({ state: 'detached', timeout: 5000 })
+  assert(await alphaTree.count() === 1, 'unpin leaves the original tree row intact')
   const restoredMuxSession = await centerPanesSessionProjection(page)
   assert(
     JSON.stringify(restoredMuxSession) === JSON.stringify(savedMuxSession),
@@ -691,6 +798,42 @@ try {
     (await page.locator(`${secondaryHost} .ProseMirror`).textContent())?.includes('beta remains independent'),
     'secondary CRDT content is present in the restored attachment',
   )
+
+  // From one note, open only the selected branch in its neighbour. Each pane
+  // should keep its own zoom even though both editors share a Y.Doc.
+  await primary.locator('p').first().click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Review the dated copy')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('Compare the cover with the index and note any difference in dates')
+  const reviewBlock = primary.locator('p').filter({ hasText: 'Review the dated copy' })
+  await reviewBlock.locator('.outliner-node-button').click({ button: 'right' })
+  await primaryHost.locator('[data-outliner-action="split"]').click()
+  const branch = page.locator(`${secondaryHost} .zoom-breadcrumb-current`)
+  await branch.waitFor({ state: 'visible', timeout: 8000 })
+  assert((await branch.textContent())?.includes('Review the dated copy'), 'split opens the requested block')
+  assert(!await primaryHost.locator('.zoom-breadcrumb').isVisible(), 'source pane stays unzoomed')
+  // Both views must repaint the parent guide at their own indent and scroll offset.
+  for (const pane of [primaryHost, page.locator(secondaryHost)]) {
+    const parent = pane.locator('.ProseMirror > p').filter({ hasText: 'Review the dated copy' })
+    const child = pane.locator('.ProseMirror > p').filter({ hasText: 'Compare the cover with the index' })
+    await child.waitFor({ state: 'visible' })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const dot = await parent.locator('.outliner-node-button').boundingBox()
+    const end = await child.boundingBox()
+    const line = await pane.locator('.outliner-gutter path').boundingBox()
+    assert(dot && end && line && Math.abs(line.x - (dot.x + dot.width / 2)) < 1 &&
+      line.y > dot.y && line.y < end.y + 5 && line.y + line.height >= end.y + end.height - 6,
+      'parent guide follows the child in each split ' + JSON.stringify({ dot, end, line }))
+  }
+  await primary.locator('p').first().click()
+  assert(!new URL(page.url()).searchParams.has('b'), 'source pane clears block address')
+  assert(await branch.isVisible(), 'background pane retains its zoom')
+  await secondary.locator('p').filter({ hasText: 'Review the dated copy' }).click()
+  assert(await branch.isVisible(), 'returning to the second pane retains the zoom')
+  assert(new URL(page.url()).searchParams.has('b'), 'active branch restores its block address')
 
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join('\n')}`)
@@ -717,6 +860,8 @@ try {
     roomOwnedAlternatingUndoRedo: true,
     lastAttachmentOwnership: true,
     reloadSessionRestore: true,
+    independentBlockFocus: true,
+    pinnedDocumentRoundTrip: true,
     navigationAbortCount: navigationAborts.length,
     pageErrors,
     consoleErrors,
@@ -734,6 +879,10 @@ try {
 } finally {
   await browser?.close().catch(() => undefined)
   await server?.close().catch(() => undefined)
-  if (existsSync(loopbackPath)) unlinkSync(loopbackPath)
   await cell?.kill().catch(() => undefined)
 }
+
+// As in the daily note harness, a Vite watcher can keep this one-shot process
+// alive on Windows after Chromium, Vite and gardend have all closed. A thrown
+// assertion above skips this point and retains its normal failure status.
+process.exit(process.exitCode ?? 0)

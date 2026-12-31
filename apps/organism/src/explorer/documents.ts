@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import { iriSet, type Read } from './source.js'
 const pageSize = 20
 const documentBase = 'urn:mnemosyne:local:document:'
@@ -60,10 +61,10 @@ export function documentBrowser(
   dialog.className = 'documentShelf'
   dialog.setAttribute('aria-label', 'Garden documents')
   dialog.innerHTML =
-    '<div class="row"><h2>Garden documents</h2><div class="spacer"></div><button class="plain" id="closePages">Close ×</button></div>' +
+    '<div class="row"><h2>Garden documents</h2><div class="spacer"></div><button class="plain" id="closePages">Close ' + sign('x') + '</button></div>' +
     '<p>Search titles and page text across this workspace, independently of the graph selection.</p>' +
     '<form class="row"><input type="search" maxlength="320" aria-label="Document title or text" placeholder="Find a page or passage"><button class="primary">Search</button></form>' +
-    '<p role="status"></p><div class="pages"></div><div class="row pager"><button class="plain" id="priorPages">← Previous</button><button class="plain" id="nextPages">Next →</button></div>'
+    '<p role="status"></p><div class="pages"></div><div class="row pager"><button class="plain" id="priorPages">' + sign('arrow-left') + ' Previous</button><button class="plain" id="nextPages">Next ' + sign('arrow-right') + '</button></div>'
   const button = (id: string) => dialog.querySelector<HTMLButtonElement>('#' + id)!
   const input = dialog.querySelector('input')!
   const list = dialog.querySelector<HTMLElement>('.pages')!
@@ -109,7 +110,7 @@ export function documentBrowser(
         }
         const examine = document.createElement('button')
         examine.className = 'link'
-        examine.textContent = 'Inspect links →'
+        examine.innerHTML = 'Inspect links ' + sign('arrow-right')
         examine.onclick = () => {
           const pos = dialog.scrollTop
           dialog.close()
@@ -125,7 +126,7 @@ export function documentBrowser(
           link.href = options.href(id)
           link.target = '_blank'
           link.rel = 'noopener noreferrer'
-          link.textContent = 'Open in Garden ↗'
+          link.innerHTML = 'Open in Garden ' + sign('arrow-up-right')
           card.append(link)
         }
         list.append(card)

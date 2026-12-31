@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import { assertionQuery, citations, citedGraphs, type Claim, type Index, type Status } from './claims.js'
 import { nt, type Value } from './rdf-terms.js'
 import type { Comparison } from './value-sources.js'
@@ -172,7 +173,7 @@ export function claimPanel(data: Dataset, ui: Display) {
           h(source.text) +
           ' <a class="link" href="' +
           h(source.url) +
-          '" target="_blank" rel="noopener noreferrer">Check the source ↗</a></p>'
+          '" target="_blank" rel="noopener noreferrer">Check the source ' + sign('arrow-up-right') + '</a></p>'
         : '') +
       (data.partial
         ? '<p class="caption">This is a partial view. Check the full graph before drawing conclusions.</p>'

@@ -1,3 +1,4 @@
+import { sign as uiSign } from './sign.js'
 /**
  * `<sh-workflow-focus .plan=${plan}>`: one part of a workflow, full size, in place of the canvas (Vera, 2026-10-20:
  * "expand a given node into a full-main-pane view with a way back into the workflow … tightly integrated with our
@@ -386,7 +387,7 @@ export class ShWorkflowFocus extends LitElement {
     const itemWord = part.kind === 'step' ? (part.step?.mode === 'perItem' || part.step?.checks ? 'Item' : 'Their work') : part.kind === 'refused' ? 'Refusal' : 'Item'
     return html`
       <div class="bar" role="navigation" aria-label=${t('Where you are in the workflow')}>
-        <button class="up" title=${t('Up one level (Esc)')} aria-label=${t('Up one level')} @click=${() => this.up()}>←</button>
+        <button class="up" title=${t('Up one level (Esc)')} aria-label=${t('Up one level')} @click=${() => this.up()}>${uiSign('arrow-left', 'mn-sign', 14)}</button>
         <div class="crumbs">
           <button @click=${() => this.go(null)} title=${t('Back to the canvas')}>${plan.title}</button>
           <span class="sep">/</span>
@@ -396,9 +397,9 @@ export class ShWorkflowFocus extends LitElement {
             : html`<span class="here">${this.partLabel(focus.key)}</span>`}
         </div>
         ${focus.item && count > 1 ? html`<div class="stepper" aria-label=${t('Items')}>
-          <button ?disabled=${focus.item <= 1} title=${t('The one before (←)')} @click=${() => this.go({ key: focus.key, item: focus.item! - 1 })}>‹</button>
+          <button ?disabled=${focus.item <= 1} title=${t('The one before (←)')} @click=${() => this.go({ key: focus.key, item: focus.item! - 1 })}>${uiSign('chevron-left', 'mn-sign', 11)}</button>
           <span>${focus.item} of ${count}</span>
-          <button ?disabled=${focus.item >= count} title=${t('The next one (→)')} @click=${() => this.go({ key: focus.key, item: focus.item! + 1 })}>›</button>
+          <button ?disabled=${focus.item >= count} title=${t('The next one (→)')} @click=${() => this.go({ key: focus.key, item: focus.item! + 1 })}>${uiSign('chevron-right', 'mn-sign', 11)}</button>
         </div>` : nothing}
         <span class="keys"><kbd>Esc</kbd> up</span>
       </div>
@@ -428,7 +429,7 @@ export class ShWorkflowFocus extends LitElement {
         @click=${() => { if (s.documentId) plan.onOpenDocument?.({ documentId: s.documentId, blockId: 'fromBlock' in s ? (s.fromBlock ?? null) : null }) }}>${s.label}</button>`)}
       ${takes.map((c) => this.stackChip(c, step.mode === 'perItem' && (c === step.over || c === step.checks) ? `each of ${this.stackWords(c)}` : this.stackWords(c)))}
       ${sources.length + takes.length === 0 ? html`<span class="sub">${t('The run input')}</span>` : nothing}
-      ${step.produces ? html`<span class="arrow">→</span>${this.stackChip(step.produces)}` : nothing}
+      ${step.produces ? html`<span class="arrow">${uiSign('arrow-right', 'mn-sign', 14)}</span>${this.stackChip(step.produces)}` : nothing}
       ${step.checks && plan.refused?.some((r) => r.step === step.id) ? html`<button class="chip" data-kind="check"
         @click=${() => this.go({ key: nodeKey.refused(step.id) })}>${t('refused')}</button>` : nothing}
     </div>`
@@ -509,7 +510,7 @@ export class ShWorkflowFocus extends LitElement {
           const open = (): void => this.go({ key: nodeKey.step(step.id), item: agent.n ?? 1 })
           return html`<tr tabindex="0" @click=${open} @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') open() }}>
             <td class="n"><span class="dot" data-state=${state} title=${state}></span></td>
-            <td class="n">${agent.attempts > 1 ? html`${agent.n ?? ''} <span title=${t('Asked again')}>↻</span>` : String(agent.n ?? '')}</td>
+            <td class="n">${agent.attempts > 1 ? html`${agent.n ?? ''} <span title=${t('Asked again')}>${uiSign('refresh', 'mn-sign', 14)}</span>` : String(agent.n ?? '')}</td>
             <td><div class="clamp">${given === undefined ? '' : itemLine(given)}</div></td>
             <td class=${state === 'failed' || state === 'refused' ? 'why' : ''}><div class="clamp">${handedWords(agent, step, made, unfit)}</div></td>
             <td class="num">${spanWords(agent.startedAt !== null && agent.endedAt !== null ? agent.endedAt - agent.startedAt : null)}</td>

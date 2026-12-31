@@ -518,6 +518,113 @@ describe('picker glue — the full causal chain through SHIPPED code (no mock on
     expect(json).toContain('Brown et al. (1989). Situated cognition.')
   })
 
+  it.each(['scope', 'view', 'uninstall'])('does not put a late link in a replacement editor after %s changes', async change => {
+    const rest = makeOxigraphRestClient(seedWorkspaceStore(GRAPH_ID, [{ id: 'target', title: 'Schedule' }]))
+    let scope = documentScope()()
+    const getScope = () => scope
+    const real = assembleEditorServices(rest, recordingWireWriter(), getScope)
+    let finish!: (value: { wireId: string }) => void
+    const pending = new Promise<{ wireId: string }>(resolve => { finish = resolve })
+    const inserted: string[] = []
+    let writing = false
+    const before = { insertWikiLink: () => { inserted.push('source'); return true } }
+    let editor = before
+    const mount = connectedContainer()
+    const uninstall = installWikiLinkPickerGlue({
+      services: { ...real, wire: { ...real.wire, create: () => { writing = true; return pending } } },
+      getScope, document, mountInto: mount,
+      getEditor: () => editor, isCurrentEditor: candidate => candidate === editor,
+    })
+    document.dispatchEvent(new CustomEvent(OPEN_WIKILINK_PICKER_EVENT, { detail: { query: 'Sched' } }))
+    await flushMicrotasks(12)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushMicrotasks(10)
+    expect(writing).toBe(true)
+    if (change === 'uninstall') uninstall()
+    else teardowns.push(uninstall)
+    if (change === 'scope') scope = { ...scope, documentId: 'other' }
+    if (change === 'view') editor = { insertWikiLink: () => { inserted.push('replacement'); return true } }
+    finish({ wireId: 'old-view-wire' })
+    await flushMicrotasks(10)
+    expect(inserted).toEqual([])
+  })
+
+  it('creates once from an empty graph, retries a refusal and links at the original range', async () => {
+    const wire = recordingWireWriter()
+    const getScope = documentScope()
+    const rest = makeOxigraphRestClient(seedWorkspaceStore(GRAPH_ID, []))
+    const services = assembleEditorServices(rest, wire, getScope)
+    const mount = connectedContainer()
+    const requests: string[] = []
+    const links: unknown[] = []
+    let focusCount = 0
+    teardowns.push(installWikiLinkPickerGlue({
+      services, getScope, document, mountInto: mount,
+      getEditor: () => ({
+        insertWikiLink: () => false,
+        insertWikiLinkAt: (range, attrs) => { links.push({ range, attrs }); return true },
+      }),
+      restoreEditorFocus: () => { focusCount++ },
+      createLinkedDocument: async title => {
+        requests.push(title)
+        if (requests.length === 1) throw new Error('Offline')
+        return { type: 'document', id: 'new-note', label: title }
+      },
+    }))
+    const range = { from: 4, to: 6 }
+    const open = () => document.dispatchEvent(new CustomEvent(OPEN_WIKILINK_PICKER_EVENT, {
+      detail: { query: '  Willow docket ', matchedText: '[[', range },
+    }))
+    const enter = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    open()
+    await flushMicrotasks(12)
+    expect((await pickerRoot(mount))?.querySelector('[data-wikilink-create]')).toBeTruthy()
+    enter()
+    enter()
+    await flushMicrotasks(10)
+    expect(requests).toEqual(['Willow docket'])
+    expect(wire.creates).toHaveLength(0)
+    expect((await pickerRoot(mount))?.querySelector('[role="alert"]')).toBeTruthy()
+    enter()
+    await flushMicrotasks(10)
+    expect(requests).toHaveLength(2)
+    expect(wire.creates).toHaveLength(1)
+    expect(links).toEqual([{ range, attrs: {
+      targetDocId: 'new-note', label: 'Willow docket', targetGraphId: GRAPH_ID, wireId: wire.creates[0].params.wireId,
+    } }])
+    open()
+    await flushMicrotasks(10)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(focusCount).toBe(1)
+    expect(requests).toHaveLength(2)
+  })
+
+  it('does not insert a late create result into a different pane', async () => {
+    const wire = recordingWireWriter()
+    const getScope = documentScope()
+    const rest = makeOxigraphRestClient(seedWorkspaceStore(GRAPH_ID, []))
+    let resolve!: () => void
+    const pending = new Promise<void>(done => { resolve = done })
+    const mount = connectedContainer()
+    const uninstall = installWikiLinkPickerGlue({
+      services: assembleEditorServices(rest, wire, getScope),
+      getScope, document, mountInto: mount, initialQuery: 'Willow',
+      getEditor: () => ({ insertWikiLink: () => { throw new Error('unexpected insert') } }),
+      createLinkedDocument: async title => {
+        await pending
+        return { type: 'document', id: 'new-note', label: title }
+      },
+    })
+    document.dispatchEvent(new CustomEvent(OPEN_WIKILINK_PICKER_EVENT))
+    await flushMicrotasks(12)
+    expect((await pickerRoot(mount))?.querySelector('[data-wikilink-create]')).toBeTruthy()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    uninstall()
+    resolve()
+    await flushMicrotasks(8)
+    expect(wire.creates).toHaveLength(0)
+  })
+
   it('typed [[ picker event → real wikiLinkSearch → wire-first range replacement', async () => {
     const store = seedWorkspaceStore(GRAPH_ID, [
       { id: 'doc-architecture', title: 'Architecture' },

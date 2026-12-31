@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 /**
  * chat-host.ts — <sh-chat-host>, the live Class-B CHAT HOST (C3).
  *
@@ -2080,7 +2081,7 @@ export class ShChatHost extends LitElement {
                 data-chat-history-close
                 aria-label=${t('Close chat history')}
                 @click=${() => this._closeHistoryDrawer()}
-              >×</button>
+              >${uiSign('x', 'mn-sign', 14)}</button>
             </div>
           </header>
           ${reader ? this._renderReader(reader) : this._renderHome()}

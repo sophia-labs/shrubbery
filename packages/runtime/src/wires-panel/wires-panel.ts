@@ -1,5 +1,6 @@
+import { sign } from '../sign.js'
 import { LocaleController, getWirePredicateCategory, localizeLabel, t } from '@shrubbery/nucleus'
-import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { OPEN_DOCUMENT_EVENT, type OpenDocumentDetail } from '../editor-services/navigation-service.js'
 import { EMPTY_WIRE_BUNDLE, type WireBundle, type WireSummary } from '../editor-services/wire-bundle-service.js'
@@ -86,34 +87,7 @@ export interface WirePinRequestDetail extends WirePinDocumentRequestDetail {}
 type WirePanelIcon = 'add' | 'block' | 'close' | 'layers' | 'link' | 'pin' | 'refresh' | 'trash' | 'wire'
 
 function panelIcon(name: WirePanelIcon): TemplateResult {
-  const body = (() => {
-    switch (name) {
-      case 'add':
-        return svg`<path d="M12 5v14M5 12h14" />`
-      case 'block':
-        return svg`<rect x="5" y="5" width="14" height="14" rx="2" /><path d="M9 9h6M9 12h6M9 15h4" />`
-      case 'close':
-        return svg`<path d="m6 6 12 12M18 6 6 18" />`
-      case 'layers':
-        return svg`<path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" />`
-      case 'link':
-        return svg`<path d="M10 13a5 5 0 0 0 7.1 0l2-2A5 5 0 0 0 12 3.9L10.9 5" /><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.1-1.1" />`
-      case 'pin':
-        return svg`<path d="M5 5h14M8 5v7l-3 5h14l-3-5V5M12 17v5" />`
-      case 'refresh':
-        return svg`<path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />`
-      case 'trash':
-        return svg`<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />`
-      case 'wire':
-        return svg`<circle cx="6" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h3a7 7 0 0 1 7 7v3" />`
-    }
-  })()
-  return html`
-    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      ${body}
-    </svg>
-  `
+  return sign(name, 'icon')
 }
 
 @customElement('sh-wires-panel')
@@ -879,12 +853,12 @@ export class ShWiresPanel extends LitElement {
   }
 
   /** The end of a wire that is not the open document: its name, and one line of the passage it points at. */
-  private renderOtherEnd(wire: WireSummary): TemplateResult {
+  private renderOtherEnd(wire: WireSummary, incoming: boolean): TemplateResult {
     const self = Boolean(this.localDocumentId) && wire.otherDocumentId === this.localDocumentId
     const title = self
       ? t('This document')
       : wire.otherTitle?.trim() || wire.otherDocumentId || wire.otherIri || ''
-    const passage = wire.otherSnippet?.trim() || ''
+    const passage = (incoming && wire.sourcePreview?.text) || wire.otherSnippet?.trim() || ''
     return html`
       <div class="wire-endpoint" data-wire-endpoint="there">
         ${this.hasCapability('open')
@@ -978,17 +952,18 @@ export class ShWiresPanel extends LitElement {
     // The open document is named at the head of the panel. Here it is named again only by a passage, and only when
     // the wire starts or ends at a particular block of it.
     const atBlock = Boolean(wire.localBlockId?.trim())
-    const passage = atBlock ? wire.localSnippet?.trim() || '' : ''
+    const passage = atBlock ? (!incoming && wire.sourcePreview?.text) || wire.localSnippet?.trim() || '' : ''
     const local = atBlock
       ? passage ? `“${passage}”` : t('a block in this document')
       : t('this document')
     // Each optional part is left out of a list, not bound as `nothing` between the others.
     const relationParts = [html`<span class="predicate" title=${wire.predicate}>${wire.predicateLabel}</span>`]
     if (incoming) relationParts.push(html`<span class="relation-object" data-wire-endpoint="here" title=${local}>${local}</span>`)
-    if (wire.bidirectional) relationParts.push(html`<span class="bi">↔ bidirectional</span>`)
+    if (wire.bidirectional) relationParts.push(html`<span class="bi">${sign('compare', 'mn-sign', 14)} bidirectional</span>`)
     if (category) relationParts.push(html`<span class="category">${localizeLabel(category)}</span>`)
     const relation = html`<div class="relation-line">${relationParts}</div>`
-    const lines = incoming ? [this.renderOtherEnd(wire), relation] : [relation, this.renderOtherEnd(wire)]
+    const other = this.renderOtherEnd(wire, incoming)
+    const lines = incoming ? [other, relation] : [relation, other]
     if (!incoming && atBlock) {
       lines.unshift(html`<p class="from" data-wire-endpoint="here" title=${local}>${t('from')} ${local}</p>`)
     }
@@ -1101,8 +1076,8 @@ export class ShWiresPanel extends LitElement {
             : this.status === 'idle'
               ? html`<div class="state idle" data-wire-panel-state="idle">
                   <div class="state-icon">${panelIcon('wire')}</div>
-                  <div class="state-title">${t('Wires not loaded')}</div>
-                  <div class="state-copy">${t('Open a document to inspect its semantic connections.')}</div>
+                  <div class="state-title">${t('No document open')}</div>
+                  <div class="state-copy">${t('Open a document to see its wires.')}</div>
                 </div>`
               : total === 0
                 ? html`<div class="state empty" data-wire-panel-state="empty">

@@ -174,15 +174,23 @@ function browserStorage(): Storage | null {
   }
 }
 
-function editorText(context: ShellContext<unknown>): string | null {
-  const host = context.host.querySelector('#mn-editor-host') as {
-    liveEditor?: { getText(): string } | null
-  } | null
-  return host?.liveEditor?.getText() ?? null
+/** The snapshot has the pending pane selection before the DOM catches up.
+ * The fixed #mn-editor-host id always belongs to the primary pane. */
+function projectedEditor(context: ShellContext<unknown>, snapshot: Readonly<RenderWorkspaceOptions>): HTMLElement | null {
+  const panes = snapshot.centerPanes?.projection
+  if (!panes) return context.host.querySelector('#mn-editor-host')
+  const pane = panes.panes.find(item => item.id === panes.activePaneId)
+  if (pane?.current.kind !== 'document' || pane.current.graphId !== context.graphId || pane.current.documentId !== context.documentId) return null
+  const token = pane.id.replace(/[^a-zA-Z0-9_-]/g, '-')
+  const selector = `sh-editor-host[data-center-pane-host="${token}"]`
+  return context.host.querySelector<HTMLElement>(selector)
+    ?? context.host.querySelector('sh-center-panes')?.shadowRoot?.querySelector<HTMLElement>(selector)
+    ?? null
 }
 
-function editorHost(context: ShellContext<unknown>): TtsEditorHost | null {
-  return context.host.querySelector('#mn-editor-host') as TtsEditorHost | null
+function editorText(context: ShellContext<unknown>, snapshot: Readonly<RenderWorkspaceOptions>): string | null {
+  const host = projectedEditor(context, snapshot) as { liveEditor?: { getText(): string } | null } | null
+  return host?.liveEditor?.getText() ?? null
 }
 
 type OriginalFileContract = Pick<ShrubberyContract, 'auth' | 'runtime'>
@@ -576,7 +584,7 @@ function chromeFeature<TContract>(): ShellFeature<TContract> {
         documentId: context.documentId,
         documentTitle: (context.documentId && context.graphIndex?.entry(context.documentId)?.title) || null,
         sidebarSections: snapshot.sidebar?.sections,
-        editorText: editorText(context as ShellContext<unknown>),
+        editorText: editorText(context as ShellContext<unknown>, snapshot),
       })
       return {
         chrome: {
@@ -725,14 +733,14 @@ function ttsFeature<TContract>(): ShellFeature<TContract> {
       // reset synchronously without recursively requesting another render.
       return () => active.stop(false)
     },
-    workspaceSnapshot(context) {
+    workspaceSnapshot(context, snapshot) {
       const active = ensure(context)
       active.setScope(context.graphId, context.documentId)
-      active.setEditorHost(editorHost(context as ShellContext<unknown>))
+      active.setEditorHost(projectedEditor(context, snapshot) as TtsEditorHost | null)
       return { tts: active.snapshot() }
     },
-    afterWorkspaceRender(context) {
-      ensure(context).setEditorHost(editorHost(context as ShellContext<unknown>))
+    afterWorkspaceRender(context, snapshot) {
+      ensure(context).setEditorHost(projectedEditor(context, snapshot) as TtsEditorHost | null)
     },
     destroy() {
       controller?.destroy()
@@ -1009,12 +1017,10 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
           : null,
       }
     },
-    afterWorkspaceRender(context) {
+    afterWorkspaceRender(context, snapshot) {
       latestContext = context
       listen(context.host)
-      const host = context.host.querySelector('#mn-editor-host') as
-        | OriginalHost
-        | null
+      const host = projectedEditor(context, snapshot) as OriginalHost | null
       if (assignedHost && assignedHost !== host) assignedHost.originalFileView = null
       assignedHost = host
       // Highlights and notes are saved into the open document's comments, so they need its live Y.Doc.

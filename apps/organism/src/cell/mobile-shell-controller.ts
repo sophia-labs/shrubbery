@@ -1,3 +1,4 @@
+import { signSvg, type SignName } from '@shrubbery/nucleus/signs'
 /**
  * Adaptive compact/medium projection for an Organism surface.
  *
@@ -375,12 +376,12 @@ function historyDocument(snapshot: Readonly<RenderWorkspaceOptions>): string | n
   return resource?.kind === 'document' ? resource.documentId : null
 }
 
-function createButton(doc: Document, className: string, label: string, text: string): HTMLButtonElement {
+function createButton(doc: Document, className: string, label: string, glyph: SignName): HTMLButtonElement {
   const button = doc.createElement('button')
   button.type = 'button'
   button.className = className
   button.setAttribute('aria-label', label)
-  button.textContent = text
+  button.innerHTML = signSvg(glyph, 20)
   return button
 }
 
@@ -995,10 +996,10 @@ export class OrganismMobileShellController<TContract = unknown> {
 
     const top = doc.createElement('header')
     top.className = 'organism-mobile-top-bar'
-    const back = createButton(doc, 'organism-mobile-back', 'Back', '‹')
+    const back = createButton(doc, 'organism-mobile-back', 'Back', 'chevron-left')
     const title = doc.createElement('span')
     title.className = 'organism-mobile-title'
-    const search = createButton(doc, 'organism-mobile-search', 'Search documents', '⌕')
+    const search = createButton(doc, 'organism-mobile-search', 'Search documents', 'search')
     const chrome = doc.createElement('mn-top-bar')
     chrome.className = 'organism-mobile-chrome'
     back.slot = 'breadcrumbs'

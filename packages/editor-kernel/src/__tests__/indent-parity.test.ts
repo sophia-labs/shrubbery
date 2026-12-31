@@ -64,6 +64,28 @@ describe('active Garden indentation parity — Outliner is the sole owner', () =
     expect(editor.getJSON().content?.[0]?.attrs?.indent).toBe(0)
   })
 
+  it('reveals an indented block under a folded sibling and retains its caret', () => {
+    const { editor, element } = mount('<p data-collapsed="true">Case</p><p data-indent="1">Dates</p><p data-block-id="item">Evidence</p>')
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    expect(press(element, 'Tab').defaultPrevented).toBe(true)
+    expect(editor.state.doc.firstChild!.attrs.collapsed).toBe(false)
+    expect(editor.state.selection.$from.parent.attrs['data-block-id']).toBe('item')
+    expect(editor.state.selection.$from.parent.attrs.indent).toBe(1)
+    expect(element.querySelector('[data-block-id="item"]')!.classList.contains('outliner-hidden')).toBe(false)
+    editor.commands.insertContent('!')
+    expect(editor.state.doc.lastChild!.textContent).toBe('Evidence!')
+    expect(editor.state.doc.firstChild!.textContent).toBe('Case')
+  })
+
+  it('leaves the entire branch intact when its deepest child is already at the limit', () => {
+    const { editor } = mount('<p data-indent="4">A</p><p data-indent="5">B</p><p data-indent="6">C</p>')
+    editor.commands.setTextSelection(1)
+    const doc = editor.state.doc
+    expect(editor.can().increaseIndent()).toBe(false)
+    expect(editor.commands.increaseIndent()).toBe(false)
+    expect(editor.state.doc).toBe(doc)
+  })
+
   it('yields Tab inside code blocks so CodeBlock can own literal indentation', () => {
     const { editor, element } = mount('<pre><code class="language-ts">alpha</code></pre>')
     const event = press(element, 'Tab')

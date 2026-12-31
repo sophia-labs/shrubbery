@@ -1,3 +1,4 @@
+import { statusGlyph } from './icons.js'
 /**
  * mn-chip — a GENERAL, skin-aware, token-driven inline chip.
  *
@@ -146,7 +147,7 @@ export class MnChip extends SkinAware(LitElement) {
     // the adjacent slot's fallback content). Same reasoning as mn-ribbon's wrap.
     return html`
       <span class=${classMap(classes)} part="chip" title=${this.hint || nothing}>
-        <span class="glyph" part="glyph" aria-hidden="true">${this.glyph}</span><slot>${this.label}</slot>
+        <span class="glyph" part="glyph" aria-hidden="true">${statusGlyph(this.glyph)}</span><slot>${this.label}</slot>
       </span>
     `
   }

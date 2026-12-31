@@ -26,6 +26,7 @@ export interface EditorShortcut {
 }
 
 const OUTLINER = 'editor-kernel/src/extensions/outliner.ts'
+const LIST_ITEM = 'editor-kernel/src/extensions/list-item.ts'
 const ZOOM = 'editor-kernel/src/extensions/outliner-zoom.ts'
 const WIRES = 'editor-kernel/src/extensions/wire-shortcuts.ts'
 const WIKILINK = 'editor-kernel/src/extensions/wikilink.ts'
@@ -55,17 +56,19 @@ export const EDITOR_SHORTCUTS: readonly EditorShortcut[] = [
   { id: 'editor.bullet', label: 'Bulleted item (type at the start)', category: 'Blocks', shortcut: '- ' },
   { id: 'editor.numbered', label: 'Numbered item (type at the start)', category: 'Blocks', shortcut: '1. ' },
   { id: 'editor.task', label: 'Task (type at the start)', category: 'Blocks', shortcut: '[ ] ' },
+  { id: 'editor.task-toggle', get label() { return t('editor.toggleTask') }, category: 'Blocks', shortcut: 'Mod+Enter', binding: 'Mod-Enter', source: LIST_ITEM },
   { id: 'editor.slash', label: 'Insert menu (type at the start or after a space)', category: 'Blocks', shortcut: '/' },
   { id: 'editor.align-center', get label() { return t('Align center') }, category: 'Blocks', shortcut: 'Mod+Shift+E' },
   { id: 'editor.align-right', get label() { return t('Align right') }, category: 'Blocks', shortcut: 'Mod+Shift+R' },
   { id: 'editor.align-justify', get label() { return t('Justify') }, category: 'Blocks', shortcut: 'Mod+Shift+J' },
 
   // Outline
-  { id: 'editor.indent', label: 'Indent', category: 'Outline', shortcut: 'Tab', binding: 'Tab', source: OUTLINER },
-  { id: 'editor.outdent', label: 'Outdent', category: 'Outline', shortcut: 'Shift+Tab', binding: 'Shift-Tab', source: OUTLINER },
+  { id: 'editor.block-actions', get label() { return t('editor.blockActionsKey') }, category: 'Outline', shortcut: 'Shift+F10', binding: 'Shift+F10', source: OUTLINER },
+  { id: 'editor.indent', get label() { return t('editor.indent') }, category: 'Outline', shortcut: 'Tab', binding: 'Tab', source: OUTLINER },
+  { id: 'editor.outdent', get label() { return t('editor.outdent') }, category: 'Outline', shortcut: 'Shift+Tab', binding: 'Shift-Tab', source: OUTLINER },
   { id: 'editor.fold', label: 'Fold or unfold children', category: 'Outline', shortcut: 'Mod+.', binding: 'Mod-.', source: OUTLINER },
-  { id: 'editor.collapse', label: 'Collapse block', category: 'Outline', shortcut: 'Mod+ArrowUp', binding: 'Mod-ArrowUp', source: OUTLINER },
-  { id: 'editor.expand', label: 'Expand block', category: 'Outline', shortcut: 'Mod+ArrowDown', binding: 'Mod-ArrowDown', source: OUTLINER },
+  { id: 'editor.collapse', get label() { return t('editor.collapseBlock') }, category: 'Outline', shortcut: 'Mod+ArrowUp', binding: 'Mod-ArrowUp', source: OUTLINER },
+  { id: 'editor.expand', get label() { return t('editor.expandBlock') }, category: 'Outline', shortcut: 'Mod+ArrowDown', binding: 'Mod-ArrowDown', source: OUTLINER },
   { id: 'editor.move-up', get label() { return t('Move block up') }, category: 'Outline', shortcut: 'Alt+Shift+ArrowUp', binding: 'Alt-Shift-ArrowUp', source: OUTLINER },
   { id: 'editor.move-down', get label() { return t('Move block down') }, category: 'Outline', shortcut: 'Alt+Shift+ArrowDown', binding: 'Alt-Shift-ArrowDown', source: OUTLINER },
   { id: 'editor.zoom-in', get label() { return t('Zoom into block') }, category: 'Outline', shortcut: 'Mod+Shift+ArrowRight', binding: 'Mod-Shift-ArrowRight', source: ZOOM },

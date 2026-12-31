@@ -24,6 +24,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { createGraphIndexes } from '../editor-services/graph-index.js'
 import { namedNode, quad } from 'oxigraph'
 import type { BlockScore, EditorScope, SalienceService, WireWriter, WireCreateRequest } from '@shrubbery/nucleus'
 import {
@@ -252,6 +253,24 @@ describe('WikiLinkSearchService — GRAPH-scoped SELECT against the real store',
     const services = assembleEditorServices(spyRest, captureWireWriter().writer, homeScope())
     expect(await services.wikiLinkSearch.suggest('arch')).toEqual([])
     expect(queried).toBe(false)
+  })
+
+  it('finds a new link immediately and prefers the exact title to a long subsequence', async () => {
+    const rest = makeOxigraphRestClient(seedWorkspaceStore(GRAPH_ID, DOCS))
+    const indexes = createGraphIndexes()
+    const service = makeWikiLinkSearchService(rest, () => ({ graphId: GRAPH_ID }), () => indexes.index(GRAPH_ID))
+    const base = {
+      kind: 'document', order: 0, documentKind: null, textReadOnly: false, sourceFile: null, parentId: null,
+    } as const
+    indexes.publish(GRAPH_ID, [{ ...base, id: 'other', title: 'Willow transit docket' }])
+    expect((await service.suggest('Willow docket'))[0].id).toBe('other')
+    indexes.publish(GRAPH_ID, [
+      { ...base, id: 'other', title: 'Willow transit docket' },
+      { ...base, id: 'new', title: 'Willow docket' },
+    ])
+    expect((await service.suggest('Willow docket')).map(item => item.id)).toEqual(['new', 'other'])
+    indexes.publish(GRAPH_ID, [])
+    expect(await service.suggest('Willow docket')).toEqual([])
   })
 
   it('loads once per graph and locally re-filters successive composer queries', async () => {
@@ -611,6 +630,45 @@ describe('WireService — RESEATED onto the cell-faithful WireWriter seam (L2c)'
 })
 
 describe('WireBundleService — GRAPH-scoped read bundle against the real store', () => {
+  it('contains incoming previews to the right document graph and preserves the original wire snapshot', async () => {
+    const store = seedWorkspaceStore(GRAPH_ID, [
+      { id: 'source', title: 'Journal', blocks: [{ id: 'task', text: 'Compare the schedule with Exhibit A' }] },
+      { id: 'target', title: 'Exhibit A' },
+    ], [
+      { id: 'link', sourceDocumentId: 'source', sourceBlockId: 'task', targetDocumentId: 'target', sourceSnippet: 'Compare the schedule with [[' },
+      { id: 'other', sourceDocumentId: 'source', sourceBlockId: 'removed', targetDocumentId: 'target', sourceSnippet: 'Original' },
+    ])
+    const rest = makeOxigraphRestClient(store)
+    const calls: string[] = []
+    const reader = makeWireBundleService({ ...rest, query: (id, text) => {
+      calls.push(text)
+      return rest.query(id, text)
+    } })
+    const refs = (await reader.loadBundle(GRAPH_ID, 'target')).incomingWires
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toContain(`<urn:mnemosyne:local:graph:${GRAPH_ID}:projection:document:source>`)
+    expect(refs[0].otherSnippet).toBe('Compare the schedule with [[')
+    expect(refs[0].sourcePreview?.text).toBe('Compare the schedule with Exhibit A')
+    expect(refs[1].sourcePreview).toBeUndefined()
+    expect(refs[1].otherSnippet).toBe('Original')
+    const outgoing = (await reader.loadBundle(GRAPH_ID, 'source')).outgoingWires
+    expect(calls).toHaveLength(4)
+    expect(outgoing[0].localSnippet).toBe('Compare the schedule with [[')
+    expect(outgoing[0].sourcePreview?.text).toBe('Compare the schedule with Exhibit A')
+    expect(outgoing[1].sourcePreview).toBeUndefined()
+  })
+
+  it('keeps the link and snapshot when the preview read is offline', async () => {
+    const rest = makeOxigraphRestClient(seedWorkspaceStore(GRAPH_ID, DOCS, WIRES))
+    const reader = makeWireBundleService({ ...rest, query: (id, text) => {
+      if (text.includes('VALUES')) return Promise.reject(new Error('offline'))
+      return rest.query(id, text)
+    } })
+    const refs = (await reader.loadBundle(GRAPH_ID, 'doc-architecture')).incomingWires
+    expect(refs[0].id).toBe('wire-in')
+    expect(refs[0].sourcePreview).toBeUndefined()
+  })
+
   it('maps outgoing/incoming wires and derives wired block ids', async () => {
     const store = seedWorkspaceStore(GRAPH_ID, DOCS, WIRES)
     const bundle = await makeWireBundleService(makeOxigraphRestClient(store)).loadBundle(
@@ -947,6 +1005,8 @@ describe('NavigationService + buildKernelOptions — boundary adapter (real even
     // No targetGraphId on the attrs ⇒ falls back to the scope's graphId.
     opts.onWikiLinkClick?.({ targetDocId: 'doc-billing', label: 'Billing' })
     expect(detail).toEqual({ graphId: GRAPH_ID, documentId: 'doc-billing', blockId: undefined })
+    opts.onWikiLinkClick?.({ targetDocId: 'doc-billing', label: 'Billing', targetBlockId: 'task' }, 'split')
+    expect(detail).toEqual({ graphId: GRAPH_ID, documentId: 'doc-billing', blockId: 'task', placement: 'split' })
   })
 
   it('buildKernelOptions.onCitationClick opens a Zotero source through navigation', () => {

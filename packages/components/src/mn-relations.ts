@@ -1,3 +1,4 @@
+import { icon as uiIcon } from './icons.js'
 /**
  * mn-relations — a GENERAL, skin-aware, token-driven RELATIONS view: a list of
  * directed FROM → (predicate) → TO links between named nodes.
@@ -167,7 +168,7 @@ export class MnRelations extends SkinAware(LitElement) {
       <span class="connector" part="connector">
         <span class="line"></span>
         <span class="pred" part="pred">${rel.predicate}</span>
-        <span class="arrow" aria-hidden="true">→</span>
+        <span class="arrow" aria-hidden="true">${uiIcon('arrow-right', { size: 13 })}</span>
       </span>
       <span class="socket to" part="socket-to">${rel.to}</span>
       <span class="kind" part="kind">${displayValue(kind)}</span>

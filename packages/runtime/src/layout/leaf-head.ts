@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 /**
  * sh-leaf-head: the strip above a leaf docked in the shell. It is drawn from
  * what the leaf says in its `LeafHeader`; a control is a button for one of the
@@ -90,7 +91,7 @@ export class ShLeafHead extends LitElement {
         aria-label=${title ? t('Close {name}', { name: title }) : t('Close')}
         title=${title ? t('Close {name}', { name: title }) : t('Close')}
         @click=${() => this.dispatchEvent(new CustomEvent('sh-leaf-close', { bubbles: true, composed: true }))}
-      >×</button>
+      >${uiSign('x', 'mn-sign', 14)}</button>
     </div>`
   }
 }

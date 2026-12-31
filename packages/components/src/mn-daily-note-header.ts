@@ -34,6 +34,7 @@ export class MnDailyNoteHeader extends SkinAware(LitElement) {
       display: block;
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
+      container: journal-heading / inline-size;
     }
 
     .banner {
@@ -41,7 +42,7 @@ export class MnDailyNoteHeader extends SkinAware(LitElement) {
       flex-direction: column;
       align-items: center;
       gap: var(--mn-space-1, 4px);
-      padding: var(--mn-space-4, 16px) var(--mn-space-6, 24px) var(--mn-space-2, 8px);
+      padding: 6px 12px;
     }
 
     .title-row {
@@ -55,10 +56,10 @@ export class MnDailyNoteHeader extends SkinAware(LitElement) {
       min-width: 0;
       overflow: hidden;
       color: var(--mn-color-text-primary, #111827);
-      font-family: var(--mn-font-serif, Georgia, serif);
+      font-family: var(--mn-font-sans, 'Segoe UI', sans-serif);
       font-size: var(--mn-text-2xl, 24px);
-      font-weight: 500;
-      letter-spacing: 0;
+      font-weight: 620;
+      letter-spacing: -.026em;
       line-height: 1.2;
       text-align: center;
       text-overflow: ellipsis;
@@ -74,6 +75,12 @@ export class MnDailyNoteHeader extends SkinAware(LitElement) {
     .calendar-trigger:hover,
     .title-row:hover .calendar-trigger {
       opacity: 1;
+    }
+
+    @container journal-heading (max-width: 490px) {
+      .banner { padding-inline: 3px; }
+      .title-row { gap: 3px; }
+      .title { font-size: 17px; }
     }
 
     .subcaption {
@@ -176,7 +183,7 @@ export class MnDailyNoteHeader extends SkinAware(LitElement) {
             size="sm"
             @click=${this.onPrev}
           ></mn-icon-button>
-          <span class="title">${this.formatTitle()}</span>
+          <span class="title" title=${this.formatTitle()}>${this.formatTitle()}</span>
           <span class="calendar-trigger">
             <mn-icon-button
               icon="calendar-days"

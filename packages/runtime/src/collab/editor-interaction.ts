@@ -1,6 +1,22 @@
 /** Small view/selection adapters for the host's block and formatting controls. */
 import type { Editor } from '@tiptap/core'
-import { getOutlinerBlocks, getSubtreeRange, planMoveUp, planMoveDown, MAX_INDENT } from '@shrubbery/editor-kernel'
+import { canIndentSubtree, getOutlinerBlocks, getSubtreeRange, isCollapsed, outlinerLabelText, planMoveUp, planMoveDown } from '@shrubbery/editor-kernel'
+
+export function editorBlockLabel(value: unknown): string {
+  return outlinerLabelText(value as Editor['state']['doc'], 64)
+}
+
+function blockKind(node: Editor['state']['doc']): string {
+  switch (node.type.name) {
+    case 'heading': return `Heading ${node.attrs.level}`
+    case 'listItem':
+      if (node.attrs.listType === 'task') return 'Task list'
+      return node.attrs.listType === 'ordered' ? 'Numbered list' : 'Bullet list'
+    case 'table': return 'Table'
+    case 'blockquote': return 'Quote'
+    default: return 'Paragraph'
+  }
+}
 
 export function editorBlockContext(value: unknown, id: string, pos?: number | null) {
   const blocks = getOutlinerBlocks((value as Editor).state.doc)
@@ -8,12 +24,16 @@ export function editorBlockContext(value: unknown, id: string, pos?: number | nu
   if (index < 0) return null
   const block = blocks[index]
   const range = getSubtreeRange(blocks, index)
+  const can = (value as Editor).can()
   return {
-    type: block.node.type.name === 'heading' ? `Heading ${block.node.attrs.level}` : block.node.type.name === 'listItem' ? `${block.node.attrs.listType} item` : block.node.type.name,
+    type: blockKind(block.node),
     level: block.indent + 1,
     children: range.endIndex - range.startIndex,
+    collapsed: isCollapsed(block.node),
+    canCollapseAll: can.collapseAll(),
+    canExpandAll: can.expandAll(),
     up: !!planMoveUp(blocks, index), down: !!planMoveDown(blocks, index),
-    indent: block.indent < MAX_INDENT, outdent: block.indent > 0,
+    indent: canIndentSubtree(blocks, index), outdent: block.indent > 0,
   }
 }
 

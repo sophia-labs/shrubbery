@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 /**
  * `<mn-files-canvas>`: the card plane of the Files folder view (design §2.3), the DOM binding of the wave-1
  * interaction reducer (`@shrubbery/nucleus/files-canvas`).
@@ -911,7 +912,7 @@ export class MnFilesCanvas extends LitElement {
         title=${meta?.attribution ? `${c.label} · ${meta.state} by ${meta.attribution}` : c.label}
         style="left:${route.labelAnchor.x}px;top:${route.labelAnchor.y}px">${c.label}${selected && caps.connect
           ? html`<button type="button" aria-label=${t('files.disconnect', { name: c.label })} @click=${(e: Event) => { e.stopPropagation(); this.disconnect(c.id) }}
-            @pointerdown=${(e: Event) => e.stopPropagation()}>×</button>` : nothing}</span>`
+            @pointerdown=${(e: Event) => e.stopPropagation()}>${uiSign('x', 'mn-sign', 14)}</button>` : nothing}</span>`
     })}</div>` : nothing
     const rubber = mode.kind === 'connecting' && mode.via === 'pointer' && mode.current ? (() => {
       const from = scene.byKey.get(mode.source)
@@ -987,9 +988,9 @@ export class MnFilesCanvas extends LitElement {
         ${(input.connections?.length ?? 0) > 0 || caps.connect ? html`<button type="button" class="word" aria-label=${t('Connections')} aria-pressed=${this.connectionsHidden ? 'false' : 'true'}
           title=${this.connectionsHidden ? t('Show connections') : t('Hide connections')}
           @click=${() => { this.connectionsHidden = !this.connectionsHidden; this.selectedConnector = null; this.requestUpdate() }}>${t('Links')}</button>` : nothing}
-        <button type="button" aria-label=${t('Zoom out')} title=${t('Zoom out')} @click=${() => this.command('zoom-out')}>−</button>
+        <button type="button" aria-label=${t('Zoom out')} title=${t('Zoom out')} @click=${() => this.command('zoom-out')}>${uiSign('minus', 'mn-sign', 14)}</button>
         <button type="button" aria-label=${t('Reset view')} title=${t('Reset view (fit the folder)')} @click=${() => this.command('reset-view')}>${Math.round(camera.zoom * 100)}%</button>
-        <button type="button" aria-label=${t('Zoom in')} title=${t('Zoom in')} @click=${() => this.command('zoom-in')}>+</button>
+        <button type="button" aria-label=${t('Zoom in')} title=${t('Zoom in')} @click=${() => this.command('zoom-in')}>${uiSign('plus', 'mn-sign', 14)}</button>
       </div>
     </div>`
   }

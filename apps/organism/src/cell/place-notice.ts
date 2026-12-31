@@ -1,3 +1,4 @@
+import { signSvg } from '@shrubbery/nucleus/signs'
 /**
  * The two small things the place needs outside the Files pane itself: the way back to it from a document opened out of it
  * ("← Back to Pictures"), and a sentence when a verb in the tree cannot be done yet (a cell that still keeps documents and
@@ -52,7 +53,8 @@ export function mountPlaceNotice(parent: HTMLElement = document.body, options: {
     back(target) {
       onBack = target?.onBack ?? null
       button.hidden = !target
-      button.textContent = target ? `← Back to ${target.label}` : ''
+      button.innerHTML = target ? signSvg('arrow-left') : ''
+      if (target) button.append(` Back to ${target.label}`)
       button.setAttribute('aria-label', target ? `Back to ${target.label}` : '')
     },
     say(message, tone = 'info') {

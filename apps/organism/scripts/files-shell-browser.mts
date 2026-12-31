@@ -52,26 +52,32 @@ const focusLeaf = (p: Page) => p.evaluate(() => {
   for (let n: Node | null = leaf; n; n = (n as ShadowRoot).host ?? n.parentNode) if ((n as Element).localName === 'mn-files-canvas') canvas = true
   const W = window as any; W.__ids ??= new WeakMap(); W.__n ??= 0
   if (!W.__ids.has(leaf)) W.__ids.set(leaf, ++W.__n)
-  return { id: W.__ids.get(leaf) as number, canvas, role: leaf?.getAttribute('role') ?? leaf?.localName ?? '' }
+  return { id: W.__ids.get(leaf) as number, canvas, label: leaf?.getAttribute('aria-label') ?? leaf?.className, role: leaf?.getAttribute('role') ?? leaf?.localName ?? '' }
 })
 
 try {
   await page.goto(`http://127.0.0.1:${port}/files-rudiments-browser-harness.html?cell=/files-cell&token=${cell.token}&graph=${cell.graphId}`)
   await page.waitForSelector('mn-sidebar-panel button.section-action')
-  await page.click('mn-sidebar-panel button.section-action')
+  const section = page.locator('mn-sidebar-panel .section-head[role=toolbar]').filter({ has: page.locator('.section-action') })
+  await section.locator('button.section-header').focus()
+  await page.keyboard.press('ArrowRight')
+  check('keyboard: the action is reachable from the section heading', await section.locator('button.section-action:focus').count() === 1)
+  await page.keyboard.press('Enter')
   await page.waitForFunction(() => document.querySelector('mn-files-canvas')?.shadowRoot?.querySelectorAll('.card').length === 5)
 
   // the keyboard path: from the top bar's last control to the first file
   await page.evaluate(() => { const bar = document.querySelector('mn-top-bar')!.shadowRoot!; [...bar.querySelectorAll<HTMLElement>('button')].at(-1)!.focus() })
+  const path: string[] = []
   const seen = new Set<number>(); let stops = 0; let landed = false
   for (let i = 0; i < 40 && !landed; i++) {
     await page.keyboard.press('Tab'); stops++
     const f = await focusLeaf(page)
+    path.push(String(f.label || f.role))
     if (seen.has(f.id)) break
     seen.add(f.id)
     landed = f.canvas && ['option', 'listbox'].includes(f.role)
   }
-  check('keyboard: Tab reaches the first file in at most 10 stops (top bar excluded)', landed && stops <= 10, { stops, landed })
+  check('keyboard: Tab reaches the first file in at most 10 stops (top bar excluded)', landed && stops <= 10, { stops, landed, path })
   console.log(`     tab stops from the top bar's last control to the first file: ${stops}`)
   check('keyboard: the pane header is one stop', await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.mn-files-pane > header button, .mn-files-pane > header select, .mn-files-pane > header input:not([type=file])')].filter(e => e.tabIndex === 0).length) === 1)
   check('keyboard: the tree row menus are out of the Tab order', await page.evaluate(() => [...document.querySelector('mn-sidebar-panel')!.shadowRoot!.querySelectorAll<HTMLElement>('.node-menu')].every(e => e.tabIndex === -1)))
@@ -117,19 +123,28 @@ try {
   await page.waitForSelector('mn-sidebar-panel button.section-action')
   const state = () => page.evaluate(() => (window as any).__filesHarness.state)
   const treeText = () => page.evaluate(() => (document.querySelector('mn-sidebar-panel')!.shadowRoot!.querySelector('[data-section-id="tree"]') as HTMLElement).innerText)
-  const filter = page.locator('mn-sidebar-panel .kind-select')
+  const view = page.locator('mn-sidebar-panel .view-menu')
+  const filterBy = async (kind: 'all' | 'documents' | 'files') => {
+    await view.locator('button[aria-haspopup]').click()
+    await view.locator(`[data-menu-item-id="kind:${kind}"]`).click()
+  }
 
-  // the kind filter: one control in the existing toolbar; All shows both kinds, Documents only documents, Files only files
-  check('filter: the tree has one kind filter, All by default', await filter.count() === 1 && await filter.inputValue() === 'all')
+  // The View menu contains one group of three mutually exclusive kinds.
+  await view.locator('button[aria-haspopup]').click()
+  const kinds = view.locator('[data-menu-item-id^="kind:"]')
+  check('filter: the tree has one kind filter, All by default', await view.count() === 1 &&
+    await kinds.count() === 3 && await view.locator('[data-menu-item-id^="kind:"][aria-checked="true"]').count() === 1 &&
+    await view.locator('[data-menu-item-id="kind:all"] .item-check svg path').count() === 1)
+  await page.keyboard.press('Escape')
   let text = await treeText()
   check('filter All: documents and files side by side in one tree', /Plan/.test(text) && /Shopping list/.test(text) && /alpha\.txt/.test(text), text)
-  await filter.selectOption('documents'); await page.waitForTimeout(300)
+  await filterBy('documents'); await page.waitForTimeout(300)
   text = await treeText()
   check('filter Documents: documents and their folder, no files', /Plan/.test(text) && /Kitchen/.test(text) && !/alpha\.txt/.test(text), text)
-  await filter.selectOption('files'); await page.waitForTimeout(300)
+  await filterBy('files'); await page.waitForTimeout(300)
   text = await treeText()
   check('filter Files: files, no documents', /alpha\.txt/.test(text) && !/Plan/.test(text) && !/Shopping list/.test(text), text)
-  await filter.selectOption('all'); await page.waitForTimeout(300)
+  await filterBy('all'); await page.waitForTimeout(300)
 
   // Open Folder on the native folder opens the place, with its documents (the bug that started this)
   await page.evaluate(() => {
@@ -145,7 +160,8 @@ try {
   // open by kind: open one; the way back keeps the face, the folder and the selection
   await page.mouse.dblclick(centre(now['Plan']!).x, centre(now['Plan']!).y); await page.waitForTimeout(400)
   check('open document: the editor takes the center and the way back names the place', (await state()).openedDocument === 'doc-plan'
-    && await page.locator('[data-place-back]').innerText() === '← Back to Kitchen')
+    && (await page.locator('[data-place-back]').innerText()).trim() === 'Back to Kitchen'
+    && await page.locator('[data-place-back] svg[aria-hidden="true"] path').count() === 1)
   await page.screenshot({ path: resolve(shots, '04-document-opened-back-chip.png') })
   await page.click('[data-place-back]'); await page.waitForTimeout(500)
   now = await cards(page)

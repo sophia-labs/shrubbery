@@ -89,6 +89,13 @@ describe('OrganismChromeController', () => {
     expect(projectDocumentStats(null)).toBeNull()
   })
 
+  it('drops the previous editor count immediately when navigating home', () => {
+    const controller = new OrganismChromeController({ runtimeMode: 'hosted', requestRender: () => {} })
+    const previous = { graphId: 'garden', editorText: 'Exhibit A' }
+    expect(controller.snapshot({ ...previous, documentId: 'a' }).documentStats?.words).toBe(2)
+    expect(controller.snapshot(previous).documentStats).toBeNull()
+  })
+
   it('projects only valid awareness users in stable name order', () => {
     const awareness = new TestAwareness()
     awareness.states.set(9, { user: { name: 'Zed', color: '#16a34a' } })

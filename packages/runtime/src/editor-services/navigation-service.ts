@@ -24,6 +24,7 @@ export interface OpenDocumentDetail {
   readonly documentId: string
   /** Optional target block to scroll/focus after the document opens. */
   readonly blockId?: string
+  readonly placement?: 'split'
 }
 
 /** The event name the default NavigationService dispatches; the shell listens for it. */
@@ -42,7 +43,7 @@ export const OPEN_ZOTERO_SOURCE_EVENT = 'mn-open-zotero-source'
  * CustomEvent for the shell to handle.
  */
 export interface NavigationService {
-  openDocument(graphId: string, documentId: string, blockId?: string): void
+  openDocument(graphId: string, documentId: string, blockId?: string, placement?: 'split'): void
   openZoteroSource(artifactId: string, zoteroKey: string): void
 }
 
@@ -56,10 +57,10 @@ export interface NavigationService {
  */
 export function eventNavigationService(target: EventTarget = globalThis): NavigationService {
   return {
-    openDocument(graphId: string, documentId: string, blockId?: string): void {
+    openDocument(graphId: string, documentId: string, blockId?: string, placement?: 'split'): void {
       target.dispatchEvent(
         new CustomEvent<OpenDocumentDetail>(OPEN_DOCUMENT_EVENT, {
-          detail: { graphId, documentId, blockId },
+          detail: { graphId, documentId, blockId, ...(placement ? { placement } : {}) },
           bubbles: true,
           composed: true,
         }),

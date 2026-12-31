@@ -12,6 +12,7 @@ describe('renderWorkspace home + tenancy seams', () => {
         resume: { graphId: 'graph-a', documentId: 'resume', title: 'Resume' },
         pinned: [{ graphId: 'graph-a', documentId: 'pinned', title: 'Pinned' }],
         onNewDocument: () => intents.push('new'),
+        onSearchGraph: () => intents.push('search'),
         onOpenDocument: document => intents.push(`open:${document.documentId}`),
         onPinDocument: (document, pinned) => intents.push(`pin:${document.documentId}:${pinned}`),
       },
@@ -26,6 +27,7 @@ describe('renderWorkspace home + tenancy seams', () => {
     expect(home.pinned.map(item => item.documentId)).toEqual(['pinned'])
     expect(container.querySelector('sh-editor-host')).toBeNull()
     home.dispatchEvent(new CustomEvent('mn-home-new-document', { bubbles: true }))
+    home.dispatchEvent(new CustomEvent('mn-home-search', { bubbles: true }))
     home.dispatchEvent(new CustomEvent('mn-home-open-document', {
       detail: { document: { graphId: 'graph-a', documentId: 'resume', title: 'Resume' } },
       bubbles: true,
@@ -34,7 +36,7 @@ describe('renderWorkspace home + tenancy seams', () => {
       detail: { document: { graphId: 'graph-a', documentId: 'pinned', title: 'Pinned' }, pinned: false },
       bubbles: true,
     }))
-    expect(intents).toEqual(['new', 'open:resume', 'pin:pinned:false'])
+    expect(intents).toEqual(['new', 'search', 'open:resume', 'pin:pinned:false'])
   })
 
   it('threads workspace rows and selector intents through the top bar', async () => {

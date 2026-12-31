@@ -188,6 +188,14 @@ describe('applyDrop', () => {
     ])
   })
 
+  it('opens a folded target when dropping a block as its first child', () => {
+    let state = makeState([paragraph('A'), paragraph('B', 1), paragraph('C')])
+    state = state.apply(state.tr.setNodeMarkup(0, null, { collapsed: true }))
+    state = drop(state, 'C', 'A', 'child')
+    expect(state.doc.firstChild!.attrs.collapsed).toBe(false)
+    expect(order(state)).toEqual([['A', 0, 'paragraph'], ['C', 1, 'paragraph'], ['B', 1, 'paragraph']])
+  })
+
   it('drops a subtree after a sibling and shifts descendant indents', () => {
     let state = makeState([paragraph('A'), paragraph('B', 1), paragraph('C', 2), paragraph('D')])
     state = drop(state, 'B', 'D', 'after')

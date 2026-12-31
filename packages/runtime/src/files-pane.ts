@@ -1,3 +1,4 @@
+import { sign as uiSign } from './sign.js'
 /**
  * The Files pane (design §12.1): one center route with a header (where you are, the face switch, the view, New folder,
  * Upload), the center (the folder canvas, the list, or the opened file) and one status line at the foot. The shell's own
@@ -382,16 +383,16 @@ function renderReaderRow(value: WorkspaceFilesOptions, preview: FilesPanePreview
   const pdf = preview?.kind === 'pdf' ? preview : null
   const saidBelow = heading?.trim() === name.trim()
   return html`<header class="reader-row" role="toolbar" aria-label=${t('Opened file')} ${ref(roving)}>
-    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => value.onClosePreview()}>← <span class="label">${t('Back')}</span></button>
+    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => value.onClosePreview()}>${uiSign('arrow-left', 'mn-sign', 14)}<span class="label">${t('Back')}</span></button>
     ${saidBelow ? html`<span class="title running" aria-hidden="true">${name}</span>` : html`<span class="title" title=${name}>${name}</span>`}
     ${preview?.kind === 'reader' && preview.label ? html`<span class="kind" data-kind-label>${preview.label}</span>` : nothing}
     ${preview?.kind === 'reader' && typeof preview.source === 'boolean' && value.onPreviewSource ? html`<button type="button" class="tool"
       data-action="source" aria-pressed=${preview.source ? 'true' : 'false'} aria-label=${t('Show the source')}
       @click=${() => value.onPreviewSource?.(!preview.source)}>&lt;/&gt;<span class="label"> ${t('Source')}</span></button>` : nothing}
     ${pdf && value.onReloadPreview ? html`<button type="button" class="tool" data-action="reload" aria-label=${t('Reload original file')}
-      @click=${() => value.onReloadPreview?.()}>↻<span class="label"> ${t('Reload')}</span></button>` : nothing}
+      @click=${() => value.onReloadPreview?.()}>${uiSign('refresh', 'mn-sign', 14)}<span class="label"> ${t('Reload')}</span></button>` : nothing}
     ${value.onDownload && preview?.kind !== 'file' ? html`<button type="button" class="tool" data-action="download" aria-label="Download ${name}"
-      @click=${() => value.onDownload?.()}>↓<span class="label"> Download</span></button>` : nothing}
+      @click=${() => value.onDownload?.()}>${uiSign('download', 'mn-sign', 14)}<span class="label"> Download</span></button>` : nothing}
   </header>`
 }
 /** The header is one Tab stop; the arrows move inside it. */
@@ -399,7 +400,7 @@ function roving(el: Element | undefined): void { if (el) rovingToolbar(el) }
 
 function renderTrashRow(trash: FilesPaneTrash): TemplateResult {
   return html`<header class="reader-row" role="toolbar" aria-label=${t('Trash')} ${ref(roving)}>
-    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => trash.onBack()}>← <span class="label">${t('Back')}</span></button>
+    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => trash.onBack()}>${uiSign('arrow-left', 'mn-sign', 14)}<span class="label">${t('Back')}</span></button>
     <span class="title">${t('Trash')}</span>
   </header>`
 }
@@ -435,7 +436,7 @@ function renderHeader(value: WorkspaceFilesOptions): TemplateResult {
   const crumbs = value.breadcrumbs
   return html`<header role="toolbar" aria-label=${t('Files')} ${ref(roving)}>
     <nav aria-label=${t('Folder path')}>
-      ${crumbs.map((crumb, index) => html`<span class="crumb">${index ? html`<span class="sep" aria-hidden="true">›</span>` : nothing}<button
+      ${crumbs.map((crumb, index) => html`<span class="crumb">${index ? html`<span class="sep" aria-hidden="true">${uiSign('chevron-right', 'mn-sign', 11)}</span>` : nothing}<button
         type="button" aria-current=${index === crumbs.length - 1 ? 'location' : nothing}
         @click=${() => value.onNavigate(crumb.id)}>${crumb.label}</button></span>`)}
     </nav>
@@ -650,7 +651,7 @@ function renderFilePage(value: WorkspaceFilesOptions, preview: FilePagePreview):
       </dl>
       ${preview.status === 'loading' ? html`<p>Reading ${preview.name}…</p>` : nothing}
       ${value.onDownload ? html`<button type="button" class="tool" data-action="download" aria-label="Download ${preview.name}"
-        @click=${() => value.onDownload?.()}>↓ Download</button>` : nothing}
+        @click=${() => value.onDownload?.()}>${uiSign('download', 'mn-sign', 14)} Download</button>` : nothing}
       ${preview.status === 'error' ? html`<p class="error" role="alert">${preview.error}</p>` : nothing}
     </div>
   </section>`

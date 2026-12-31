@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CommandRegistryImpl, createContextChannels, createShellNavigation, GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
-import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
+import { solveLayout, type LayoutDocument, type LayoutPlanNode, type ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { createCenterPanesState, focusCenterPane, projectCenterPanes } from '../center-panes-model.js'
 import {
   renderWorkspace,
@@ -19,6 +19,22 @@ import type { WorkspaceSurfaceElement } from '../layout/workspace-surface-elemen
 function recorder<T>(): { readonly calls: T[]; readonly fn: (detail: T) => void } {
   const calls: T[] = []
   return { calls, fn: detail => { calls.push(detail) } }
+}
+
+/** Solve the committed track, including separator pixels and integer rounding.
+ * A percentage of the outer box is not a panel's on-screen width. */
+function solvedRailWidth(doc: LayoutDocument, width: number, id: string, role: 'left' | 'right'): number {
+  const solved = solveLayout(doc, {}, width, 701, { isFaceRegistered: () => true })
+  if (!solved.ok) throw new Error(JSON.stringify(solved.diagnostics))
+  const visit = (node: LayoutPlanNode): number | null => {
+    if (node.kind === 'tabs') return visit(node.active)
+    if (node.kind !== 'split') return null
+    if (node.id === id) return (role === 'left' ? node.start : node.end).allocation.width
+    return visit(node.start) ?? visit(node.end)
+  }
+  const actual = visit(solved.plan.root)
+  if (actual === null) throw new Error('Missing solved panel ' + id)
+  return actual
 }
 
 function centerOptions(
@@ -40,6 +56,39 @@ function centerOptions(
 }
 
 describe('renderWorkspace Surface production path', () => {
+  it('keeps a journal header inside its pane as focus moves and has only one close button', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const state = createCenterPanesState({
+      graphId: 'graph-a',
+      primaryLocation: { kind: 'document', graphId: 'graph-a', documentId: 'exhibit', title: 'Exhibit' },
+      secondaryLocation: { kind: 'document', graphId: 'graph-a', documentId: 'journal', title: 'Journal' },
+    })
+    const focus = recorder<CenterPaneFocusIntentDetail>()
+    for (const pane of ['center-primary', 'center-secondary']) {
+      renderWorkspace(GARDEN_DEFAULT, {
+        surface: true, container,
+        centerPanes: {
+          projection: projectCenterPanes(focusCenterPane(state, pane)),
+          editorHosts: new Map(), onFocus: focus.fn,
+        },
+        dailyNotes: {
+          todayKey: '2026-12-30',
+          activeDateKey: pane === 'center-secondary' ? '2026-12-30' : null,
+          dateForDocument: id => id === 'journal' ? '2026-12-30' : null,
+        },
+      })
+      await workspaceSurfaceReady(container)
+      const header = container.querySelector('mn-daily-note-header')!
+      expect(header.getAttribute('date-key')).toBe('2026-12-30')
+      expect(header.closest('[data-layout-node-id="workspace-daily-note-header:center-secondary"]')).not.toBeNull()
+      expect(container.querySelectorAll('[data-pane-close], [data-split-command]')).toHaveLength(1)
+      header.dispatchEvent(new CustomEvent('daily-note-open-request', { detail: { dateKey: '2026-12-29' } }))
+    }
+    expect(focus.calls).toEqual([{ paneId: 'center-secondary', reason: 'pointer' }])
+    container.remove()
+  })
+
   it('docks one companion in a layout with two regions of its role', async () => {
     const container = document.createElement('div')
     document.body.append(container)
@@ -548,10 +597,7 @@ describe('renderWorkspace Surface production path', () => {
 
     expect(onReposition.calls.at(-1)).toMatchObject({ role, width: expectedWidth })
     const rebuilt = model.build(1_000, 701)
-    expect(rebuilt.document.nodes[splitId]).toMatchObject({
-      kind: 'split',
-      startBasisPoints: nextBasisPoints,
-    })
+    expect(solvedRailWidth(rebuilt.document, 1000, splitId, role)).toBe(expectedWidth)
   })
 
   it('keeps the right width independent when the left divider changes its containing box', async () => {
@@ -595,8 +641,7 @@ describe('renderWorkspace Surface production path', () => {
     const left = rebuilt.document.nodes['workspace-spine:region-left-rail']
     const right = rebuilt.document.nodes['workspace-spine:region-center']
     if (left.kind !== 'split' || right.kind !== 'split') throw new Error('Expected panel splits')
-    const available = 1400 * (1 - left.startBasisPoints / 10000)
-    expect(available * (1 - right.startBasisPoints / 10000)).toBeCloseTo(420, 0)
+    expect(solvedRailWidth(rebuilt.document, 1400, right.id, 'right')).toBe(420)
     const policy = model.dividerPolicy?.(leftSplit, { left: 0, top: 0, width: 1100, height: 700 }, built.metadata)
     expect(policy?.maxBasisPoints).toBeLessThanOrEqual(2530)
   })

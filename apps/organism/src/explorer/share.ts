@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import type { Finding } from './notebook.js'
 
 /**
@@ -27,8 +28,8 @@ export function chooseFindings(
         '<button class="plain" type="button" data-set="none">Clear selection</button></div>' +
         '<div class="copy-list"></div>' +
         (source.length > pageSize
-          ? '<div class="row wrap"><button class="plain" type="button" data-page="-1">← Previous</button><span class="caption range"></span>' +
-            '<button class="plain" type="button" data-page="1">Next →</button></div>'
+          ? '<div class="row wrap"><button class="plain" type="button" data-page="-1">' + sign('arrow-left') + ' Previous</button><span class="caption range"></span>' +
+            '<button class="plain" type="button" data-page="1">Next ' + sign('arrow-right') + '</button></div>'
           : '') +
         '</fieldset>'
       : '') +

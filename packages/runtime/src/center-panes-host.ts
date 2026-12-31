@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import { LocaleController, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -37,6 +38,7 @@ import {
 } from './editor-host.js'
 import type { EditorKernelOptions } from './collab/live-editor.js'
 import type { WireBundle } from './editor-services/wire-bundle-service.js'
+import type { MentionSource } from './linked-references.js'
 import type { SalienceBundle } from './editor-services/salience-bundle-service.js'
 import './editor-host.js'
 
@@ -46,6 +48,8 @@ export interface CenterPaneEditorHostOptions {
   readonly initialZoomBlockId?: string | null
   readonly focusRequest?: EditorBlockFocusRequest | null
   readonly wireBundle?: WireBundle | null
+  readonly mentionSource?: MentionSource | null
+  readonly outlineTitle?: string
   readonly wireRadialContexts?: WireRadialContextMap | null
   readonly salienceBundle?: SalienceBundle | null
   readonly imageInserter?: EditorImageInserter | null
@@ -66,18 +70,8 @@ function eventTitle(disabledReason: string | undefined, fallback: string): strin
 }
 
 /** Lucide's "list" glyph — the same icon the OG frontend's mini-TOC button used. */
-function tocIcon(): TemplateResult {
-  return html`<svg
-    class="toc-icon"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  ><path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" /><path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" /></svg>`
+function tocIcon() {
+  return sign('list', 'toc-icon')
 }
 
 function domToken(value: string): string {
@@ -738,7 +732,7 @@ export class ShCenterPanes extends LitElement {
         aria-expanded=${open ? 'true' : 'false'}
         title=${t('Table of contents')}
         @click=${() => this._toggleToc(pane.id)}
-      >${tocIcon()}<span class="toc-btn-label">${label || 'Untitled'}</span><span aria-hidden="true">▾</span></button>
+      >${tocIcon()}<span class="toc-btn-label">${label || 'Untitled'}</span><span aria-hidden="true">${sign('chevron-down', 'mn-sign', 11)}</span></button>
       ${open ? html`<div class="toc-dropdown" popover="manual" role="menu">
         ${headings.map((h) => html`
           <button
@@ -786,7 +780,7 @@ export class ShCenterPanes extends LitElement {
           title=${eventTitle(pane.capabilities.navigateDisabledReason, t('Go back'))}
           ?disabled=${!pane.canGoBack}
           @click=${() => this.requestNavigate(pane.id, 'back')}
-        >←</button>
+        >${sign('arrow-left', 'mn-sign', 14)}</button>
         <button
           class="pane-command"
           data-pane-forward=${pane.id}
@@ -794,7 +788,7 @@ export class ShCenterPanes extends LitElement {
           title=${eventTitle(pane.capabilities.navigateDisabledReason, t('Go forward'))}
           ?disabled=${!pane.canGoForward}
           @click=${() => this.requestNavigate(pane.id, 'forward')}
-        >→</button>
+        >${sign('arrow-right', 'mn-sign', 14)}</button>
         <span class="pane-title" title=${pane.title}>${pane.title}</span>
         ${this.renderToc(pane)}
         <button
@@ -824,7 +818,7 @@ export class ShCenterPanes extends LitElement {
           title=${eventTitle(pane.capabilities.closeDisabledReason, t('Close secondary pane'))}
           ?disabled=${!pane.capabilities.close}
           @click=${() => this.requestClose(pane.id, 'pane-command')}
-        >×</button>` : nothing}
+        >${sign('x', 'mn-sign', 14)}</button>` : nothing}
       </div>
       <div
         class="pane-stage"
@@ -837,12 +831,14 @@ export class ShCenterPanes extends LitElement {
           data-center-pane-host=${token}
           layout-mode="contained"
           .paneActive=${pane.active}
+          .outlineTitle=${config?.outlineTitle ?? ''}
           aria-owns=${stageId}
           .binding=${config?.binding ?? null}
           .kernelOptions=${config?.kernelOptions ?? null}
           .initialZoomBlockId=${config?.initialZoomBlockId ?? null}
           .focusRequest=${config?.focusRequest ?? null}
           .wireBundle=${config?.wireBundle ?? null}
+          .mentionSource=${config?.mentionSource ?? null}
           .wireRadialContexts=${config?.wireRadialContexts ?? null}
           .salienceBundle=${config?.salienceBundle ?? null}
           .imageInserter=${config?.imageInserter ?? null}

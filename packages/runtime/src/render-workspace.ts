@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 /**
  * render-workspace.ts — the REAL render host.
  *
@@ -85,6 +86,7 @@ import {
 } from '@shrubbery/nucleus'
 import {
   applyOperation,
+  DEFAULT_DIVIDER_THICKNESS,
   type LayoutDocument,
   type LayoutLeafNode,
   type LayoutNode,
@@ -285,6 +287,7 @@ export type TagLensStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface TagLensBlock {
   readonly id: string
+  readonly checked?: boolean
   readonly documentId: string
   readonly documentTitle?: string | null
   readonly blockId?: string | null
@@ -298,6 +301,12 @@ export interface TagLensRefreshDetail {
 }
 
 export interface TagLensOpenBlockDetail {
+  readonly taskView?: {
+    readonly filter: 'open' | 'done' | 'all'
+    readonly query: string
+    readonly limit: number
+    readonly scrollTop: number
+  }
   readonly tagName: string
   readonly documentId: string
   readonly blockId?: string | null
@@ -305,6 +314,9 @@ export interface TagLensOpenBlockDetail {
 }
 
 export interface TagLensOptions {
+  readonly taskRestore?: TagLensOpenBlockDetail['taskView']
+  readonly onBack?: () => void
+  readonly tasks?: boolean
   readonly tagName: string
   readonly status: TagLensStatus
   readonly blocks?: readonly TagLensBlock[]
@@ -1339,6 +1351,7 @@ export interface WorkspaceHomeOptions {
   readonly newlyCreated?: readonly WorkspaceHomeDocument[]
   readonly recent?: readonly WorkspaceHomeDocument[]
   readonly onNewDocument?: () => void
+  readonly onSearchGraph?: () => void
   readonly onOpenDocument?: (document: WorkspaceHomeDocument) => void
   readonly onPinDocument?: (document: WorkspaceHomeDocument, pinned: boolean) => void
 }
@@ -1593,6 +1606,8 @@ export interface RenderWorkspaceOptions {
     readonly leftPanelMode?: 'files' | 'graph' | 'outline'
     /** Scalar Garden right-rail selection. `'none'` means closed. */
     readonly rightPanel?: RightPanelMode
+    /** Show tools individually while the desktop panel is collapsed. */
+    readonly panelShortcuts?: boolean
     /** @deprecated Compatibility input; only the last entry is selected. */
     readonly rightPanels?: readonly PanelId[]
     readonly isDark?: boolean
@@ -1638,6 +1653,10 @@ export interface RenderWorkspaceOptions {
    */
   readonly sidebar?: {
     readonly sections?: readonly SidebarSection[]
+    readonly pinnedDocuments?: readonly WorkspaceHomeDocument[]
+    readonly onOpenTasks?: () => void
+    readonly onOpenPin?: (detail: WorkspaceHomeDocument & { split: boolean }) => void
+    readonly onUnpin?: (detail: WorkspaceHomeDocument) => void
     readonly searchQuery?: string
     readonly selectedId?: string | null
     readonly selectedIds?: readonly string[] | null
@@ -1656,6 +1675,7 @@ export interface RenderWorkspaceOptions {
     readonly operation?: FilePaneOperationFeedback | null
     readonly capabilities?: FilePaneCapabilities | null
     readonly onSearchChange?: (detail: { readonly query: string }) => void
+    readonly onGraphSearch?: (detail: { readonly query: string }) => void
     readonly onAction?: (detail: SidebarActionDetail) => void
     readonly onSelectionChange?: (detail: FilePaneSelectionDetail) => void
     readonly onSortChange?: (detail: FilePaneSortChangeDetail) => void
@@ -1696,6 +1716,8 @@ export interface RenderWorkspaceOptions {
     readonly todayDoc?: DailyNoteDoc | null
     readonly showHomeRow?: boolean
     readonly activeDateKey?: string | null
+    /** A split can keep a journal visible while another document has focus. */
+    readonly dateForDocument?: (documentId: string) => string | null
     readonly activeAdjacency?: DailyNoteAdjacency | null
     readonly datesWithNotes?: ReadonlySet<string> | null
     readonly popover?: DailyNotePopoverState | null
@@ -2155,12 +2177,19 @@ function customDetail<T>(event: Event): T {
 function renderSidebarPanel(sidebar: RenderWorkspaceOptions['sidebar']): TemplateResult {
   return html`<mn-sidebar-panel
     .sections=${sidebar?.sections ?? []}
+    .pinnedDocuments=${sidebar?.pinnedDocuments ?? []}
+    .onOpenTasks=${sidebar?.onOpenTasks}
+    @mn-sidebar-open-pin=${(event: Event) =>
+      sidebar?.onOpenPin?.(customDetail<WorkspaceHomeDocument & { split: boolean }>(event))}
+    @mn-sidebar-unpin=${(event: Event) =>
+      sidebar?.onUnpin?.(customDetail<WorkspaceHomeDocument>(event))}
     .searchQuery=${sidebar?.searchQuery ?? ''}
     .selectedId=${sidebar?.selectedId ?? null}
     .selectedIds=${sidebar?.selectedIds ?? null}
     .activeId=${sidebar?.activeId ?? null}
     .showHeaderActions=${sidebar?.showHeaderActions ?? true}
     .searchPlaceholder=${sidebar?.searchPlaceholder ?? t('Search')}
+    .canSearchGraph=${Boolean(sidebar?.onGraphSearch)}
     .presentation=${sidebar?.presentation ?? 'tree'}
     .sort=${sidebar?.sort ?? DEFAULT_FILE_PANE_SORT}
     .grouping=${sidebar?.grouping ?? DEFAULT_FILE_PANE_GROUPING}
@@ -2171,6 +2200,8 @@ function renderSidebarPanel(sidebar: RenderWorkspaceOptions['sidebar']): Templat
     .capabilities=${sidebar?.capabilities ?? null}
     @mn-sidebar-search-change=${(event: Event) =>
       sidebar?.onSearchChange?.(customDetail<{ readonly query: string }>(event))}
+    @mn-sidebar-graph-search=${(event: Event) =>
+      sidebar?.onGraphSearch?.(customDetail<{ readonly query: string }>(event))}
     @mn-sidebar-action=${(event: Event) =>
       sidebar?.onAction?.(customDetail<SidebarActionDetail>(event))}
     @mn-sidebar-selection-change=${(event: Event) =>
@@ -2269,6 +2300,8 @@ function renderHome(
     .pinned=${home.pinned ?? []}
     .newlyCreated=${home.newlyCreated ?? []}
     .recent=${home.recent ?? []}
+    .searchEnabled=${Boolean(home.onSearchGraph)}
+    @mn-home-search=${() => home.onSearchGraph?.()}
     @mn-home-new-document=${() => home.onNewDocument?.()}
     @mn-home-open-document=${(event: Event) =>
       home.onOpenDocument?.(customDetail<{ document: WorkspaceHomeDocument }>(event).document)}
@@ -2300,6 +2333,9 @@ function renderDailyNotePopover(dailyNotes: RenderWorkspaceOptions['dailyNotes']
 function renderTagLens(tagLens: TagLensOptions): TemplateResult {
   return html`<mn-tag-view
     .tag=${tagLens.tagName}
+    .tasks=${tagLens.tasks ?? false}
+    .taskRestore=${tagLens.taskRestore}
+    .onBack=${tagLens.onBack}
     .status=${tagLens.status}
     .blocks=${tagLens.blocks ?? []}
     .error=${tagLens.error ?? ''}
@@ -2421,7 +2457,7 @@ function renderObjectPage(page: ObjectPageOptions): TemplateResult {
   return html`<section class="objp" data-surface="object-page" aria-label=${model ? `${model.classLabel}: ${model.title}` : t('Object')}>
     <style>${OBJECT_PAGE_STYLE}</style>
     <div class="objp-bar" role="navigation" aria-label=${t('Where this object is')}>
-      ${back ? html`<button class="up" title=${`Back to ${back.label}`} aria-label=${`Back to ${back.label}`} @click=${() => back.onBack()}>←</button>` : nothing}
+      ${back ? html`<button class="up" title=${`Back to ${back.label}`} aria-label=${`Back to ${back.label}`} @click=${() => back.onBack()}>${sign('arrow-left', 'mn-sign', 14)}</button>` : nothing}
       <div class="objp-crumbs">
         ${back ? html`<button @click=${() => back.onBack()}>${back.label}</button><span class="sep">/</span>` : nothing}
         ${model ? html`<span class="cls">${model.classLabel}</span><span class="sep">/</span><span class="here">${model.title}</span>` : html`<span class="here">${page.iri}</span>`}
@@ -3023,6 +3059,51 @@ function renderLeftPaneTabs(mode: 'files' | 'graph' | 'outline', body: unknown):
   >${body}</sh-pane-tabs>`
 }
 
+function rightPanelTabs(
+  chatAvailable: boolean,
+  comments: WorkspaceCommentsOptions | null | undefined,
+  wireBundle: WireBundle | null | undefined,
+): PaneTab[] {
+  return [
+    ...(chatAvailable ? [{ id: 'chat', label: t('Sophia') }] : []),
+    { id: 'comments', label: t('Comments'), count: comments?.comments?.filter(comment => !comment.resolved).length ?? 0 },
+    { id: 'wires', label: t('Wires'), count: wireBundle ? wireBundle.outgoingWires.length + wireBundle.incomingWires.length : 0 },
+    { id: 'graph', label: t('Graph') },
+  ]
+}
+
+function renderRightRail(opts: RenderWorkspaceOptions): TemplateResult | typeof nothing {
+  const restore = opts.panelLayout?.onRightCollapsedChange
+  if (!opts.rightCollapsed || !restore) return nothing
+  const open = html`<button
+    type="button"
+    class=${opts.chrome?.panelShortcuts ? 'panel-restore' : 'collapse-rail right-rail'}
+    data-panel-restore="right"
+    title=${t('Open right panel')}
+    aria-label=${t('Open right panel')}
+    aria-expanded="false"
+    @click=${() => restore(false)}
+  ><span aria-hidden="true">${sign('double-left', 'mn-sign', 11)}</span></button>`
+  if (!opts.chrome?.panelShortcuts) return open
+
+  const icons: Record<string, string> = { chat: 'bot', comments: 'message-square', wires: 'wire', graph: 'graph' }
+  const tabs = rightPanelTabs(opts.chrome.chatAvailable !== false, opts.comments, opts.editorWireBundle)
+  return html`<nav class="collapse-rail right-rail panel-shortcuts" aria-label=${t('Right panels')}>
+    ${open}
+    ${tabs.map(tab => html`<span class="panel-shortcut">
+      <mn-icon-button
+        data-panel-shortcut=${tab.id}
+        icon=${icons[tab.id]}
+        label=${tab.count ? `${tab.label} (${tab.count})` : tab.label}
+        @click=${(event: MouseEvent) => event.currentTarget?.dispatchEvent(new CustomEvent('mn-panel-toggle', {
+          detail: { panel: tab.id }, bubbles: true, composed: true,
+        }))}
+      ></mn-icon-button>
+      ${tab.count ? html`<span aria-hidden="true" class="panel-count">${tab.count > 99 ? '99+' : tab.count}</span>` : nothing}
+    </span>`)}
+  </nav>`
+}
+
 /** The right pane's head. A tab emits the same `mn-panel-toggle` the shell already answers. */
 function renderRightPaneTabs(
   panel: RightPanelMode,
@@ -3034,12 +3115,7 @@ function renderRightPaneTabs(
   const toggle = (from: EventTarget, id: string): void => {
     from.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true }))
   }
-  const tabs: PaneTab[] = [
-    ...(heads.chatAvailable ? [{ id: 'chat', label: 'Sophia' }] : []),
-    { id: 'comments', label: t('Comments'), count: comments?.comments?.filter(comment => !comment.resolved).length ?? 0 },
-    { id: 'wires', label: t('Wires'), count: wireBundle ? wireBundle.outgoingWires.length + wireBundle.incomingWires.length : 0 },
-    { id: 'graph', label: t('Graph') },
-  ]
+  const tabs = rightPanelTabs(heads.chatAvailable, comments, wireBundle)
   // Panels reached by command (Inspector) take a tab while they show, so the view always has a name.
   if (panel === 'inspector') tabs.push({ id: 'inspector', label: t('Inspector') })
   return html`<sh-pane-tabs
@@ -3300,7 +3376,7 @@ function renderPanelEdgeControls(
         aria-expanded=${expanded ? 'true' : 'false'}
         title=${expanded ? t('Return to normal width') : t('Expand sidebar')}
         @click=${() => panelLayout.onLeftExpandedChange?.(!expanded)}
-      ><span aria-hidden="true">${expanded ? '‹' : '›'}</span></button>` : nothing}
+      ><span aria-hidden="true">${sign(expanded ? 'chevron-left' : 'chevron-right', 'mn-sign', 11)}</span></button>` : nothing}
       ${panelLayout.onLeftCollapsedChange ? html`<button
         type="button"
         data-panel-mode="collapsed"
@@ -3308,7 +3384,7 @@ function renderPanelEdgeControls(
         aria-expanded="true"
         title=${t('Collapse sidebar')}
         @click=${() => panelLayout.onLeftCollapsedChange?.(true)}
-      ><span aria-hidden="true">«</span></button>` : nothing}
+      ><span aria-hidden="true">${sign('double-left', 'mn-sign', 11)}</span></button>` : nothing}
     </div>`
   }
   if (role === 'right' && panelLayout.onRightCollapsedChange) {
@@ -3321,7 +3397,7 @@ function renderPanelEdgeControls(
       aria-expanded="true"
       title=${t('Close panel')}
       @click=${() => panelLayout.onRightCollapsedChange?.(true)}
-    ><span aria-hidden="true">»</span></button>`
+    ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
   }
   return nothing
 }
@@ -3736,10 +3812,11 @@ function pageInspects(inspector: WorkspaceInspectorOptions | null | undefined): 
   return Boolean(inspector?.info || inspector?.workflow || inspector?.model)
 }
 
-/** With nothing open, the right panel has always shown the panel itself, empty. */
+/** Home has no document to connect or refresh. A loaded, empty document is different. */
 function emptyWiresPanel(): HTMLElement {
   const panel = new ShWiresPanel()
-  panel.status = 'ready'
+  panel.status = 'idle'
+  panel.capabilities = { createDocumentWire: false, refresh: false }
   return panel
 }
 
@@ -3902,7 +3979,7 @@ function renderSurfaceToc(
       aria-expanded=${open ? 'true' : 'false'}
       title=${t('Table of contents')}
       @click=${() => group.onTocToggle?.({ paneId: pane.id })}
-    >${surfaceTocIcon()}<span aria-hidden="true">▾</span></button>
+    >${surfaceTocIcon()}<span aria-hidden="true">${sign('chevron-down', 'mn-sign', 11)}</span></button>
     ${open ? html`<div class="toc-dropdown" popover="manual" role="menu">
       ${headings.map(entry => html`<button
         type="button"
@@ -3937,19 +4014,8 @@ function renderSurfaceFolderPath(
     : html`<span class="pane-folder" title=${folder.label}>${folder.label}</span><span class="pane-folder-separator" aria-hidden="true" ?hidden=${!named && index === folders.length - 1}>/</span>`)}</span>`
 }
 
-/** One flat template — the nested-sub-template form silently drops under happy-dom. */
-function surfaceTocIcon(): unknown {
-  return html`<svg
-    class="toc-icon"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  ><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>`
+function surfaceTocIcon() {
+  return sign('list', 'toc-icon')
 }
 
 function renderSurfacePaneHeader(
@@ -4002,7 +4068,7 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.navigateDisabledReason, t('Go back'))}
       ?disabled=${!pane.canGoBack}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'back' })}
-    >←</button>
+    >${sign('arrow-left', 'mn-sign', 14)}</button>
     <button
       class="pane-command"
       data-pane-forward=${pane.id}
@@ -4011,7 +4077,7 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.navigateDisabledReason, t('Go forward'))}
       ?disabled=${!pane.canGoForward}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'forward' })}
-    >→</button>
+    >${sign('arrow-right', 'mn-sign', 14)}</button>
     ${renderSurfaceFolderPath(pane, group, named)}
     ${named ? html`<button
       class="pane-title"
@@ -4027,8 +4093,11 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.openDisabledReason, t('Open a document in this pane'))}
       ?disabled=${!pane.capabilities.openDocument}
       @click=${() => group.onOpen?.({ paneId: pane.id, placement: 'active', reason: 'choose-document', activate: true })}
-    >${formatShortcutLabel('Mod+O')}</button>
-    ${pane.active ? html`<button
+    >
+      <span class="open-key">${formatShortcutLabel('Mod+O')}</span>
+      ${sign('search', 'open-glyph', 15)}
+    </button>
+    ${pane.active && !group.projection.split ? html`<button
       class="split-command"
       data-split-command
       aria-pressed=${splitCommand.pressed ? 'true' : 'false'}
@@ -4044,7 +4113,7 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.closeDisabledReason, t('Close secondary pane'))}
       ?disabled=${!pane.capabilities.close}
       @click=${() => group.onClose?.({ paneId: pane.id, reason: 'pane-command' })}
-    >×</button>` : nothing}
+    >${sign('x', 'mn-sign', 14)}</button>` : nothing}
   </div>`
 }
 
@@ -4074,11 +4143,13 @@ function renderSurfacePaneEditor(
       data-center-pane-host=${token}
       layout-mode="contained"
       .paneActive=${pane.active}
+      .outlineTitle=${editor?.outlineTitle ?? ''}
       .binding=${editor?.binding ?? null}
       .kernelOptions=${editor?.kernelOptions ?? null}
       .initialZoomBlockId=${editor?.initialZoomBlockId ?? null}
       .focusRequest=${editor?.focusRequest ?? null}
       .wireBundle=${editor?.wireBundle ?? null}
+      .mentionSource=${editor?.mentionSource ?? null}
       .wireRadialContexts=${editor?.wireRadialContexts ?? null}
       .salienceBundle=${editor?.salienceBundle ?? null}
       .imageInserter=${editor?.imageInserter ?? null}
@@ -4189,12 +4260,12 @@ const FRAGMENT_STATUS_TONE: Record<WorkspaceFragmentStatusValue['kind'], Fragmen
   invalid: 'warning',
 }
 
-const FRAGMENT_STATUS_GLYPH: Record<WorkspaceFragmentStatusValue['kind'], string> = {
-  missing: '◇',
-  loading: '○',
-  error: '✕',
-  invalid: '△',
-}
+const FRAGMENT_STATUS_GLYPH = {
+  missing: 'diamond',
+  loading: 'loader-circle',
+  error: 'circle-x',
+  invalid: 'alert-triangle',
+} as const
 
 /** Every color here is a --mn-* semantic token — zero raw hex in this module. */
 const FRAGMENT_STATUS_TONE_VARS: Record<FragmentStatusTone, { readonly ink: string; readonly edge: string; readonly wash: string }> = {
@@ -4225,7 +4296,7 @@ function renderFragmentStatus(
     style=${containerStyle}
   >
     <p style=${headlineStyle}>
-      <span aria-hidden="true">${FRAGMENT_STATUS_GLYPH[value.kind]}</span> ${FRAGMENT_STATUS_HEADLINE[value.kind]}
+      <span aria-hidden="true">${sign(FRAGMENT_STATUS_GLYPH[value.kind])}</span> ${FRAGMENT_STATUS_HEADLINE[value.kind]}
     </p>
     ${value.surfaceIri
       ? html`<p style="margin:0 0 var(--mn-space-1) 0;color:var(--mn-color-text-muted);">
@@ -4330,7 +4401,7 @@ function ensureWorkspaceSurfaceDefined(): void {
     },
     {
       faceId: SURFACE_FACE.tagLens, persistence: 'stamp', minWidth: 280, minHeight: 180,
-      accepts: locator => acceptsSurfaceIri(locator, 'tag:'),
+      accepts: locator => acceptsSurfaceIri(locator, 'tag:', 'tasks:'),
     },
     {
       faceId: SURFACE_FACE.workflowPlan, persistence: 'stamp', minWidth: 320, minHeight: 200,
@@ -4652,19 +4723,19 @@ function assembleWorkspaceSurface(
     { kind: 'component', tag, role, regionId, panelId, panelIndex, opts, wirePanel },
   )
 
-  const wrapDailyHeader = (contentId: string): string => {
-    if (!opts.dailyNotes?.activeDateKey) return contentId
-    const headerId = 'workspace-daily-note-header'
-    addLeaf(headerId, SURFACE_FACE.dailyHeader, surfaceResource('daily-note-header'), {
+  const wrapDailyHeader = (contentId: string, daily = opts.dailyNotes, suffix = ''): string => {
+    if (!daily?.activeDateKey) return contentId
+    const headerId = 'workspace-daily-note-header' + suffix
+    addLeaf(headerId, SURFACE_FACE.dailyHeader, surfaceResource('daily-note-header' + suffix), {
       kind: 'daily-header',
-      value: opts.dailyNotes,
+      value: daily,
     })
     return addSplit(
-      'workspace-daily-note-frame',
+      'workspace-daily-note-frame' + suffix,
       'vertical',
       headerId,
       contentId,
-      basisPoints(42 / Math.max(1, height)),
+      basisPoints((daily.activeAdjacency ? 68 : 46) / Math.max(1, height)),
       { kind: 'fixed-chrome' },
     )
   }
@@ -4683,7 +4754,7 @@ function assembleWorkspaceSurface(
       group,
       editor: group.editorHosts.get(pane.id) ?? null,
     })
-    return addSplit(
+    const frame = addSplit(
       `${pane.id}:frame`,
       'vertical',
       headerId,
@@ -4691,6 +4762,25 @@ function assembleWorkspaceSurface(
       basisPoints(38 / Math.max(1, height)),
       { kind: 'fixed-chrome' },
     )
+    // Keep a daily banner with its own editor. One global banner would move
+    // both sets of click targets when the selection moves between panes.
+    const daily = opts.dailyNotes
+    if (!group.projection.split || pane.current.kind !== 'document' || !daily) return frame
+    const date = daily.dateForDocument?.(pane.current.documentId) ?? (pane.active ? daily.activeDateKey : null)
+    if (!date) return frame
+    return wrapDailyHeader(frame, {
+      ...daily,
+      activeDateKey: date,
+      activeAdjacency: null,
+      onOpenDate: detail => {
+        requestSurfacePaneFocus(pane, group, 'pointer')
+        daily.onOpenDate?.(detail)
+      },
+      onCalendarAnchor: detail => {
+        requestSurfacePaneFocus(pane, group, 'pointer')
+        daily.onCalendarAnchor?.(detail)
+      },
+    }, ':' + pane.id)
   }
 
   const fragmentStatusLeaf = (regionId: string, value: WorkspaceFragmentStatusValue): string =>
@@ -4845,7 +4935,7 @@ function assembleWorkspaceSurface(
       })
     }
     if (opts.tagLens) {
-      return addLeaf('workspace-center-tag-lens', SURFACE_FACE.tagLens, surfaceResource(`tag:${opts.tagLens.tagName}`), {
+      return addLeaf('workspace-center-tag-lens', SURFACE_FACE.tagLens, surfaceResource(opts.tagLens.tasks ? 'tasks:checklist' : `tag:${opts.tagLens.tagName}`), {
         kind: 'tag-lens', value: opts.tagLens,
       })
     }
@@ -4891,7 +4981,7 @@ function assembleWorkspaceSurface(
             { kind: 'center-panes', group: opts.centerPanes },
           )
         : primaryFrame
-      return wrapDailyHeader(content)
+      return secondary ? content : wrapDailyHeader(content)
     }
     if (opts.editorHost) {
       const content = addLeaf('workspace-center-editor', SURFACE_FACE.editorAnchor, surfaceResource(`editor-anchor:${regionId}`), {
@@ -5000,6 +5090,9 @@ function assembleWorkspaceSurface(
     const headNode = regionNode(head.regionId, head.role)
     if (remaining.length === 1) return headNode
     const panelLayout = opts.panelLayout
+    // The solver reserves a divider before rounding the start allocation.
+    // A fraction of the whole box lost a pixel on each nested rail.
+    const usable = Math.max(1, availableWidth - DEFAULT_DIVIDER_THICKNESS)
     let fraction = head.position / 100
     let metadata: WorkspaceSurfaceSplitMetadata = { kind: 'config' }
     if (head.role === 'sidebar' && panelLayout?.leftExpanded) {
@@ -5009,7 +5102,7 @@ function assembleWorkspaceSurface(
       const rightWidth = !opts.rightCollapsed && remaining.some(entry => entry.role === 'right')
         ? Math.min(500, Math.max(240, Number(panelLayout?.rightWidth) || 420)) : 0
       const maxLeft = Math.max(180, Math.min(500, availableWidth - rightWidth - 402))
-      fraction = Math.min(maxLeft, Math.max(180, Number(panelLayout?.leftWidth))) / availableWidth
+      fraction = Math.min(maxLeft, Math.max(180, Number(panelLayout?.leftWidth))) / usable
       metadata = { kind: 'left-panel' }
     } else if (
       head.role === 'center' &&
@@ -5018,17 +5111,18 @@ function assembleWorkspaceSurface(
       Number.isFinite(panelLayout?.rightWidth) &&
       availableWidth > 0
     ) {
-      fraction = 1 - Math.min(Number(panelLayout?.rightWidth), Math.max(240, availableWidth - 401)) / availableWidth
+      fraction = 1 - Math.min(Number(panelLayout?.rightWidth), Math.max(240, availableWidth - 401)) / usable
       metadata = { kind: 'right-panel' }
     }
     const clampedFraction = Math.min(0.99, Math.max(0.01, fraction))
-    const endWidth = Math.max(1, availableWidth * (1 - clampedFraction))
+    const fractionBps = basisPoints(clampedFraction)
+    const endWidth = Math.max(1, usable - Math.round(usable * fractionBps / 10000))
     return addSplit(
       `workspace-spine:${head.regionId}`,
       'horizontal',
       headNode,
       composeSpine(remaining.slice(1), endWidth),
-      basisPoints(clampedFraction),
+      fractionBps,
       metadata,
     )
   }
@@ -5434,18 +5528,9 @@ function renderWorkspaceSurfaceFrame(
         aria-label=${t('Expand sidebar')}
         aria-expanded="false"
         @click=${() => opts.panelLayout?.onLeftCollapsedChange?.(false)}
-      ><span aria-hidden="true">»</span></button>`
+      ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
     : nothing
-  const rightCollapseRail = rightCollapsed && opts.panelLayout?.onRightCollapsedChange
-    ? html`<button
-        type="button"
-        class="collapse-rail right-rail"
-        data-panel-restore="right"
-        aria-label=${t('Open right panel')}
-        aria-expanded="false"
-        @click=${() => opts.panelLayout?.onRightCollapsedChange?.(false)}
-      ><span aria-hidden="true">«</span></button>`
-    : nothing
+  const rightCollapseRail = renderRightRail(opts)
 
   return html`
     <div
@@ -5780,18 +5865,9 @@ export function renderWorkspaceTemplate(
         aria-label=${t('Expand sidebar')}
         aria-expanded="false"
         @click=${() => panelLayout.onLeftCollapsedChange?.(false)}
-      ><span aria-hidden="true">»</span></button>`
+      ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
     : nothing
-  const rightCollapseRail = rightCollapsed && panelLayout?.onRightCollapsedChange
-    ? html`<button
-        type="button"
-        class="collapse-rail right-rail"
-        data-panel-restore="right"
-        aria-label=${t('Open right panel')}
-        aria-expanded="false"
-        @click=${() => panelLayout.onRightCollapsedChange?.(false)}
-      ><span aria-hidden="true">«</span></button>`
-    : nothing
+  const rightCollapseRail = renderRightRail(opts)
 
   return html`
     <div

@@ -18,16 +18,23 @@
  * - Alt+Shift+ArrowUp / Alt+Shift+ArrowDown: move the current block subtree
  */
 
-import { Extension } from '@tiptap/core'
+import { formatShortcutLabel, t } from '@shrubbery/nucleus'
+import { Extension, type Editor } from '@tiptap/core'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   MAX_INDENT,
   OUTLINER_NODE_TYPES,
   blockHasChildren,
+  blockIndexById,
+  canIndentSubtree,
   computeOutlinerDecorations,
   findChildren,
+  findParentIndex,
+  foldedIndentTarget,
+  getHiddenIndexSet,
   getIndent,
   getOutlinerBlocks,
   getSubtreeRange,
@@ -36,6 +43,7 @@ import {
   planMoveUp,
   type OutlinerBlock,
 } from '../outliner-tree'
+import { getZoomedBlockId, setZoomMeta, zoomKey, type ZoomState } from './outliner-zoom'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -54,7 +62,13 @@ declare module '@tiptap/core' {
   }
 }
 
-const outlinerPluginKey = new PluginKey('outliner')
+interface OutlinerDecorationState {
+  readonly zoomId: string | null
+  readonly positional: boolean
+  readonly set: DecorationSet
+}
+
+const outlinerPluginKey = new PluginKey<OutlinerDecorationState>('outliner')
 
 /**
  * Position just inside the closing token of a block's innermost textblock.
@@ -149,6 +163,111 @@ function getTopLevelBlocksInRange(
   return blocks
 }
 
+/** Keep the original id attached to its content at the start of a block.
+ * A split inside an expanded parent adds its first child. A same-level
+ * sibling there would silently take ownership of its existing children.
+ * Folded parents get a visible sibling after the entire subtree. */
+function enterInOutline(editor: Editor): boolean {
+  const { state, view } = editor
+  const { empty, $from } = state.selection
+  if (!editor.isEditable || view.composing || !empty || !$from.depth) return false
+  const node = $from.node(1)
+  const list = node.type.name === 'listItem'
+  if (list) {
+    if ($from.depth !== 2 || $from.parent.type.name !== 'paragraph' || node.childCount !== 1) return false
+  } else if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return false
+  const pos = $from.before(1)
+  const before = $from.parentOffset === 0 && $from.parent.content.size > 0
+
+  const blocks = getOutlinerBlocks(state.doc)
+  const index = blocks.findIndex(block => block.pos === pos)
+  if (index < 0) return false
+  const parent = blocks[index]
+  const zoomId = getZoomedBlockId(state)
+  const focusedRoot = zoomId !== null && zoomId === node.attrs['data-block-id']
+  const hasChildren = blockHasChildren(blocks, index)
+  if (!before && !hasChildren && !focusedRoot) return false
+  const sibling = before || (hasChildren && isCollapsed(node)) || parent.indent >= MAX_INDENT
+  const boundary = before ? parent.pos : sibling ? getSubtreeRange(blocks, index).to : parent.end
+  const indent = sibling ? parent.indent : hasChildren ? blocks[index + 1].indent : parent.indent + 1
+  // Keep marks, hard breaks and inline atoms in the new block. Do not
+  // normalize spacing around the split or rebuild the rest of the branch.
+  const suffix = before ? null : $from.parent.content.cut($from.parentOffset)
+  const paragraph = state.schema.nodes.paragraph.create(list ? null : { indent }, suffix)
+  const next = list
+    ? node.type.create({ listType: node.attrs.listType, indent, checked: false }, paragraph)
+    : paragraph
+  const tr = state.tr
+  // A focused leaf can retain a fold from an earlier child. Its first
+  // new child must be visible before the next keystroke arrives.
+  if (!sibling && isCollapsed(node)) tr.setNodeMarkup(pos, null, { ...node.attrs, collapsed: false })
+  if (suffix?.size) tr.delete($from.pos, $from.end())
+  const at = tr.mapping.map(boundary)
+  tr.insert(at, next)
+  tr.setSelection(Selection.near(tr.doc.resolve(at)))
+
+  // A sibling cannot be seen in a view focused on the original parent.
+  // Return to its enclosing branch, unless that branch is itself folded.
+  if (sibling && focusedRoot) {
+    const outer = findParentIndex(blocks, index)
+    if (outer >= 0 && isCollapsed(blocks[outer].node)) {
+      view.dispatch(tr)
+      editor.commands.zoomIntoCurrent()
+      return true
+    }
+    setZoomMeta(tr, { blockId: outer < 0 ? null : blocks[outer].node.attrs['data-block-id'] ?? null })
+  }
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** Native joins operate on document order, even across display:none
+ * blocks. Join simple prose to the visible parent or expose the hidden
+ * neighbor first. Never merge with a block outside the current zoom. */
+function revealBeforeJoin(editor: Editor, direction: -1 | 1): boolean {
+  const { state, view } = editor
+  const { empty, $from } = state.selection
+  if (!editor.isEditable || view.composing || !empty || !$from.depth) return false
+  const node = $from.node(1)
+  if (node.type.name === 'listItem') {
+    if ($from.depth !== 2 || $from.parent.type.name !== 'paragraph') return false
+  } else if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return false
+  const pos = $from.before(1)
+  if (direction < 0 ? $from.pos !== pos + $from.depth : $from.pos !== $from.end()) return false
+  if (direction > 0 && $from.pos !== innerTextEnd(state.doc, pos)) return false
+
+  const blocks = getOutlinerBlocks(state.doc)
+  const index = blocks.findIndex(block => block.pos === pos)
+  const neighbor = index + direction
+  if (index < 0 || !blocks[neighbor]) return false
+  if (direction < 0 ? blocks[neighbor].end !== pos : blocks[neighbor].pos !== blocks[index].end) return false
+  const zoomId = getZoomedBlockId(state)
+  const zoom = zoomId ? blockIndexById(blocks, zoomId) : -1
+  if (zoom >= 0 && (neighbor < zoom || neighbor > getSubtreeRange(blocks, zoom).endIndex)) return true
+  const hidden = getHiddenIndexSet(blocks, zoom)
+  if (!hidden.has(neighbor)) return false
+  let parent = neighbor
+  while (hidden.has(parent)) parent = findParentIndex(blocks, parent)
+  if (parent < 0 || !isCollapsed(blocks[parent].node)) return true
+  const target = blocks[parent]
+  // Only remove an ordinary paragraph without children or authored
+  // metadata. A blank sibling returns to the visible parent's end.
+  const plain = node.type.name === 'paragraph' && !blockHasChildren(blocks, index) &&
+    node.sameMarkup(node.type.create({ indent: node.attrs.indent, 'data-block-id': node.attrs['data-block-id'] })) &&
+    (!node.childCount || (node.childCount === 1 && node.firstChild?.isText && !node.firstChild.marks.length))
+  if (direction < 0 && plain && target.indent === blocks[index].indent &&
+      (target.node.type.name === 'paragraph' || !node.childCount)) {
+    const join = innerTextEnd(state.doc, target.pos)
+    const tr = state.tr.delete(pos, blocks[index].end)
+    if (node.childCount) tr.insert(join, node.content)
+    tr.setSelection(Selection.near(tr.doc.resolve(join)))
+    view.dispatch(tr.scrollIntoView())
+    return true
+  }
+  editor.commands.toggleCollapseAt(target.pos)
+  return true
+}
+
 export const Outliner = Extension.create({
   name: 'outliner',
 
@@ -186,66 +305,44 @@ export const Outliner = Extension.create({
     return {
       increaseIndent:
         () =>
-        ({ tr, state, dispatch }) => {
+        ({ editor, tr, state, dispatch }) => {
+          if (!editor.isEditable) return false
           const { $from, $to, empty } = state.selection
 
           if (!empty) {
             // Multi-block selection: indent each selected block individually.
             // No child cascade — the user selected exactly what they want indented.
-            const blocks = getTopLevelBlocksInRange(state.doc, $from.pos, $to.pos)
-            if (blocks.length === 0) return false
-
-            let changed = false
-            for (const { pos, node } of blocks) {
-              const currentIndent = getIndent(node)
-              if (currentIndent < MAX_INDENT) {
-                if (dispatch) {
-                  tr.setNodeMarkup(pos, null, {
-                    ...node.attrs,
-                    indent: currentIndent + 1,
-                  })
-                }
-                changed = true
+            const selected = getTopLevelBlocksInRange(state.doc, $from.pos, $to.pos)
+            if (!selected.length || selected.some(block => getIndent(block.node) >= MAX_INDENT)) return false
+            if (dispatch) {
+              const blocks = getOutlinerBlocks(state.doc)
+              const receiver = foldedIndentTarget(blocks, blocks.findIndex(block => block.pos === selected[0].pos))
+              if (receiver) tr.setNodeMarkup(receiver.pos, null, { ...receiver.node.attrs, collapsed: false })
+              for (const { pos, node } of selected) {
+                tr.setNodeMarkup(pos, null, { ...node.attrs, indent: getIndent(node) + 1 })
               }
+              dispatch(tr)
             }
-
-            if (changed && dispatch) dispatch(tr)
-            return changed
+            return true
           }
 
           // Cursor (empty selection): cascade — parent block moves with its children
           const target = findOutlinerBlockAtSelection($from)
           if (!target) return false
 
-          const { depth: targetDepth, node } = target
-          const currentIndent = getIndent(node)
-          if (currentIndent >= MAX_INDENT) {
-            return false
-          }
+          const parentPos = $from.before(target.depth)
+          const blocks = getOutlinerBlocks(state.doc)
+          const index = blocks.findIndex(block => block.pos === parentPos)
+          if (!canIndentSubtree(blocks, index)) return false
 
           if (dispatch) {
-            const parentPos = $from.before(targetDepth)
-            const children = findChildren(state.doc, parentPos, currentIndent)
-
-            // Update parent
-            tr.setNodeMarkup(parentPos, null, {
-              ...node.attrs,
-              indent: currentIndent + 1,
-            })
-
-            // Update children - iterate in reverse to maintain positions
-            for (let i = children.length - 1; i >= 0; i--) {
-              const child = children[i]
-              const childIndent = getIndent(child.node)
-
-              if (childIndent < MAX_INDENT) {
-                tr.setNodeMarkup(child.pos, null, {
-                  ...child.node.attrs,
-                  indent: childIndent + 1,
-                })
-              }
+            const receiver = foldedIndentTarget(blocks, index)
+            if (receiver) tr.setNodeMarkup(receiver.pos, null, { ...receiver.node.attrs, collapsed: false })
+            const { endIndex } = getSubtreeRange(blocks, index)
+            for (let i = endIndex; i >= index; i--) {
+              const block = blocks[i]
+              tr.setNodeMarkup(block.pos, null, { ...block.node.attrs, indent: block.indent + 1 })
             }
-
             dispatch(tr)
           }
 
@@ -254,7 +351,8 @@ export const Outliner = Extension.create({
 
       decreaseIndent:
         () =>
-        ({ tr, state, dispatch }) => {
+        ({ editor, tr, state, dispatch }) => {
+          if (!editor.isEditable) return false
           const { $from, $to, empty } = state.selection
 
           if (!empty) {
@@ -322,136 +420,51 @@ export const Outliner = Extension.create({
 
       toggleCollapse:
         () =>
-        ({ tr, state, dispatch }) => {
-          const { $from } = state.selection
-          const target = findOutlinerBlockAtSelection($from)
-          if (!target) return false
-
-          const { depth: targetDepth, node } = target
-          const parentPos = $from.before(targetDepth)
-          const currentIndent = getIndent(node)
-          const children = findChildren(state.doc, parentPos, currentIndent)
-
-          // Only allow collapse if there are children
-          if (children.length === 0) {
-            return false
-          }
-
-          if (dispatch) {
-            const newCollapsed = !isCollapsed(node)
-
-            tr.setNodeMarkup(parentPos, null, {
-              ...node.attrs,
-              collapsed: newCollapsed,
-            })
-
-            dispatch(tr)
-          }
-
-          return true
-        },
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && changeFold(state, tr, dispatch, 'toggle'),
 
       toggleCollapseAt:
         (pos: number) =>
-        ({ tr, state, dispatch }) => {
-          const node = state.doc.nodeAt(pos)
-          if (!node || !OUTLINER_NODE_TYPES.includes(node.type.name)) return false
-
-          const blocks = getOutlinerBlocks(state.doc)
-          const index = blocks.findIndex((block) => block.pos === pos)
-          if (index === -1 || !blockHasChildren(blocks, index)) return false
-
-          if (dispatch) {
-            tr.setNodeMarkup(pos, null, {
-              ...node.attrs,
-              collapsed: !isCollapsed(node),
-            })
-            dispatch(tr)
-          }
-
-          return true
-        },
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && changeFold(state, tr, dispatch, 'toggle', pos),
 
       expandBlock:
         () =>
-        ({ tr, state, dispatch }) => {
-          const { $from } = state.selection
-          const target = findOutlinerBlockAtSelection($from)
-          if (!target) return false
-
-          const { depth: targetDepth, node } = target
-          if (!isCollapsed(node)) {
-            return false
-          }
-
-          if (dispatch) {
-            const parentPos = $from.before(targetDepth)
-            tr.setNodeMarkup(parentPos, null, {
-              ...node.attrs,
-              collapsed: false,
-            })
-            dispatch(tr)
-          }
-
-          return true
-        },
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && changeFold(state, tr, dispatch, 'expand'),
 
       collapseBlock:
         () =>
-        ({ tr, state, dispatch }) => {
-          const { $from } = state.selection
-          const target = findOutlinerBlockAtSelection($from)
-          if (!target) return false
-
-          const { depth: targetDepth, node } = target
-          const parentPos = $from.before(targetDepth)
-          const currentIndent = getIndent(node)
-          const children = findChildren(state.doc, parentPos, currentIndent)
-
-          // Only allow collapse if there are children
-          if (children.length === 0) {
-            return false
-          }
-
-          if (isCollapsed(node)) {
-            return false
-          }
-
-          if (dispatch) {
-            tr.setNodeMarkup(parentPos, null, {
-              ...node.attrs,
-              collapsed: true,
-            })
-            dispatch(tr)
-          }
-
-          return true
-        },
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && changeFold(state, tr, dispatch, 'collapse'),
 
       collapseAll:
         () =>
-        ({ tr, state, dispatch }) =>
-          setCollapsedAll(state, tr, dispatch, true),
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && setCollapsedAll(state, tr, dispatch, true),
 
       expandAll:
         () =>
-        ({ tr, state, dispatch }) =>
-          setCollapsedAll(state, tr, dispatch, false),
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && setCollapsedAll(state, tr, dispatch, false),
 
       moveBlockUp:
         () =>
-        ({ tr, state, dispatch }) =>
-          moveBlock(state, tr, dispatch, 'up'),
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && moveBlock(state, tr, dispatch, 'up'),
 
       moveBlockDown:
         () =>
-        ({ tr, state, dispatch }) =>
-          moveBlock(state, tr, dispatch, 'down'),
+        ({ editor, tr, state, dispatch }) =>
+          editor.isEditable && moveBlock(state, tr, dispatch, 'down'),
     }
   },
 
   addKeyboardShortcuts() {
     return {
+      Enter: ({ editor }) => enterInOutline(editor),
+      Backspace: ({ editor }) => revealBeforeJoin(editor, -1),
+      Delete: ({ editor }) => revealBeforeJoin(editor, 1),
       Tab: ({ editor }) => {
         if (editor.isActive('codeBlock') || editor.isActive('table')) {
           return false
@@ -474,137 +487,207 @@ export const Outliner = Extension.create({
 
   addProseMirrorPlugins() {
     return [
-      new Plugin({
+      new Plugin<OutlinerDecorationState>({
         key: outlinerPluginKey,
-        props: {
-          decorations: (state) => {
-            const { doc } = state
-            const blocks = getOutlinerBlocks(doc)
-            const decorations: Decoration[] = []
-
-            blocks.forEach((block, index) => {
-              const { hasChildren, expanded, label } = foldButtonState(blocks, index)
-              const id = block.node.attrs['data-block-id'] || String(block.pos)
-              decorations.push(Decoration.widget(block.pos + 1, view => {
-                const control = document.createElement('span')
-                control.className = 'outliner-control'
-                control.setAttribute('contenteditable', 'false')
-                control.setAttribute('role', 'group')
-                control.setAttribute('aria-label', 'Block controls')
-                if (!block.node.attrs['data-block-id']) control.dataset.outlinerPos = String(block.pos)
-                control.addEventListener('keydown', event => event.stopPropagation())
-                if (hasChildren) {
-                  const fold = document.createElement('button')
-                  fold.type = 'button'
-                  fold.className = 'outliner-fold-button'
-                  fold.setAttribute('aria-expanded', String(expanded))
-                  fold.setAttribute('aria-label', label)
-                  fold.title = label
-                  fold.setAttribute('contenteditable', 'false')
-                  fold.addEventListener('mousedown', event => event.preventDefault())
-                  fold.addEventListener('keydown', event => {
-                    if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    fold.click()
-                  })
-                  fold.addEventListener('click', event => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    const pos = block.node.attrs['data-block-id']
-                      ? getOutlinerBlocks(view.state.doc).find(b => b.node.attrs['data-block-id'] === id)?.pos
-                      : block.pos
-                    if (pos === undefined || !toggleFoldAt(view, pos)) return
-                    if (event.detail === 0) {
-                      refocusFoldButtonAt(view, pos)
-                      // Collaboration can replace the decoration once more as
-                      // the collapse/selection transaction settles.
-                      queueMicrotask(() => refocusFoldButtonAt(view, pos))
-                    }
-                  })
-                  control.append(fold)
-                }
-                const node = document.createElement('button')
-                node.type = 'button'
-                node.className = 'outliner-node-button block-drag-handle'
-                node.setAttribute('draggable', 'true')
-                node.setAttribute('contenteditable', 'false')
-                node.setAttribute('aria-label', 'Block actions; drag to move')
-                node.setAttribute('aria-haspopup', 'menu')
-                node.setAttribute('aria-expanded', 'false')
-                node.title = 'Block actions · drag to move · Shift-click to select a range'
-                node.addEventListener('keydown', event => {
-                  if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  node.click()
-                })
-                node.addEventListener('click', event => {
-                  if (event.shiftKey || event.metaKey || event.ctrlKey) return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  node.dispatchEvent(new CustomEvent('mn-outliner-menu-request', {
-                    bubbles: true, composed: true, detail: { blockId: block.node.attrs['data-block-id'] ?? null, blockPos: block.pos },
-                  }))
-                })
-                control.append(node)
-                return control
-              }, { side: -2, key: `control-${id}-${hasChildren}-${expanded}`, ignoreSelection: true }))
-            })
-
-            for (const decoration of computeOutlinerDecorations(blocks)) {
-              decorations.push(
-                Decoration.node(decoration.from, decoration.to, {
-                  class: `outliner-${decoration.kind}`,
-                }),
-              )
-
-              if (decoration.kind === 'collapsed' && decoration.count && decoration.count > 0) {
-                const count = decoration.count
-                decorations.push(
-                  Decoration.widget(
-                    innerTextEnd(doc, decoration.from),
-                    () => {
-                      const pill = document.createElement('span')
-                      pill.className = 'outliner-collapsed-count'
-                      pill.setAttribute('contenteditable', 'false')
-                      pill.textContent = String(count)
-                      pill.title = `${count} hidden ${count === 1 ? 'block' : 'blocks'}`
-                      return pill
-                    },
-                    { side: 1, key: `cc-${decoration.from}-${count}`, ignoreSelection: true },
-                  ),
-                )
+        state: {
+          init: (_, state) => buildOutlinerDecorations(state.doc, getZoomedBlockId(state)),
+          apply(tr, previous) {
+            const zoom = tr.getMeta(zoomKey) as ZoomState | undefined
+            const zoomId = zoom ? zoom.blockId : previous.zoomId
+            if (zoomId === previous.zoomId) {
+              if (!tr.docChanged) return previous
+              // Plain inline edits only move existing controls. Rebuild when
+              // a table or other unkeyed control uses a position as its key.
+              if (!previous.positional && isInlineReplacement(tr)) {
+                return { ...previous, set: previous.set.map(tr.mapping, tr.doc) }
               }
             }
-
-            return DecorationSet.create(doc, decorations)
+            return buildOutlinerDecorations(tr.doc, zoomId)
           },
+        },
+        props: { decorations: state => outlinerPluginKey.getState(state)?.set },
+        view(view) {
+          // Changing permissions reuses existing widgets.
+          let editable = view.editable
+          return {
+            update(next) {
+              if (editable === next.editable) return
+              editable = next.editable
+              for (const fold of next.dom.querySelectorAll<HTMLButtonElement>('.outliner-fold-button')) {
+                fold.disabled = !editable
+              }
+              for (const bullet of next.dom.querySelectorAll<HTMLButtonElement>('.outliner-node-button')) {
+                updateBulletAccess(bullet, editable)
+              }
+            },
+          }
         },
       }),
     ]
   },
 })
 
-function toggleFoldAt(view: { state: EditorState; dispatch: (tr: Transaction) => void }, pos: number): boolean {
-  const { state } = view
-  const node = state.doc.nodeAt(pos)
-  if (!node || !OUTLINER_NODE_TYPES.includes(node.type.name)) return false
+function updateBulletAccess(button: HTMLButtonElement, editable: boolean): void {
+  button.setAttribute('draggable', String(editable))
+  button.title = editable
+    ? t('editor.bulletTitle', { shortcut: formatShortcutLabel('Shift+F10') })
+    : t('Block actions')
+}
 
+function isInlineReplacement(tr: Transaction): boolean {
+  const step = tr.steps[0]
+  if (tr.steps.length !== 1 || !(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return false
+  const from = tr.before.resolve(step.from)
+  return from.parent.isTextblock && from.sameParent(tr.before.resolve(step.to))
+}
+
+function buildOutlinerDecorations(doc: ProseMirrorNode, zoomId: string | null): OutlinerDecorationState {
+  const blocks = getOutlinerBlocks(doc)
+  const decorations: Decoration[] = []
+
+  blocks.forEach((block, index) => {
+    const { hasChildren, expanded, label } = foldButtonState(blocks, index)
+    const id = block.node.attrs['data-block-id'] || String(block.pos)
+    decorations.push(Decoration.widget(block.pos + 1, (view, getPos) => {
+      const control = document.createElement('span')
+      control.className = 'outliner-control'
+      control.setAttribute('contenteditable', 'false')
+      control.setAttribute('role', 'group')
+      control.setAttribute('aria-label', 'Block controls')
+      if (!block.node.attrs['data-block-id']) control.dataset.outlinerPos = String(block.pos)
+      control.addEventListener('keydown', event => event.stopPropagation())
+      if (hasChildren) {
+        const fold = document.createElement('button')
+        fold.type = 'button'
+        fold.className = 'outliner-fold-button'
+        fold.disabled = !view.editable
+        fold.setAttribute('aria-expanded', String(expanded))
+        fold.setAttribute('aria-label', label)
+        fold.title = label
+        fold.setAttribute('contenteditable', 'false')
+        fold.addEventListener('mousedown', event => event.preventDefault())
+        fold.addEventListener('keydown', event => {
+          if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return
+          event.preventDefault()
+          event.stopPropagation()
+          fold.click()
+        })
+        fold.addEventListener('click', event => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!view.editable) return
+          const pos = block.node.attrs['data-block-id']
+            ? getOutlinerBlocks(view.state.doc).find(b => b.node.attrs['data-block-id'] === id)?.pos
+            : block.pos
+          if (pos === undefined || !changeFold(view.state, view.state.tr, tr => view.dispatch(tr), 'toggle', pos)) return
+          if (event.detail === 0) {
+            refocusFoldButtonAt(view, pos)
+            // Collaboration can replace the decoration once more as
+            // the collapse/selection transaction settles.
+            queueMicrotask(() => refocusFoldButtonAt(view, pos))
+          }
+        })
+        control.append(fold)
+      }
+      const node = document.createElement('button')
+      node.type = 'button'
+      node.className = 'outliner-node-button block-drag-handle'
+      updateBulletAccess(node, view.editable)
+      node.setAttribute('contenteditable', 'false')
+      node.setAttribute('aria-label', 'Block actions; drag to move')
+      node.setAttribute('aria-haspopup', 'menu')
+      node.setAttribute('aria-expanded', 'false')
+      node.setAttribute('aria-keyshortcuts', 'Shift+F10')
+      node.addEventListener('contextmenu', event => {
+        event.preventDefault()
+        event.stopPropagation()
+        node.click()
+      })
+      node.addEventListener('keydown', event => {
+        if (!['Enter', ' ', 'Spacebar', 'ContextMenu'].includes(event.key)
+          && !(event.shiftKey && event.key === 'F10')) return
+        event.preventDefault()
+        event.stopPropagation()
+        node.click()
+      })
+      node.addEventListener('click', event => {
+        if (event.shiftKey || event.metaKey || event.ctrlKey) return
+        event.preventDefault()
+        event.stopPropagation()
+        node.dispatchEvent(new CustomEvent('mn-outliner-menu-request', {
+          bubbles: true, composed: true, detail: { blockId: block.node.attrs['data-block-id'] ?? null, blockPos: (getPos() ?? block.pos + 1) - 1 },
+        }))
+      })
+      control.append(node)
+      return control
+    }, { side: -2, key: `control-${id}-${hasChildren}-${expanded}`, ignoreSelection: true }))
+  })
+
+  const zoom = zoomId ? blockIndexById(blocks, zoomId) : -1
+  for (const decoration of computeOutlinerDecorations(blocks, zoom)) {
+    decorations.push(
+      Decoration.node(decoration.from, decoration.to, {
+        class: `outliner-${decoration.kind}`,
+      }),
+    )
+
+    if (decoration.kind === 'collapsed' && decoration.count && decoration.count > 0) {
+      const count = decoration.count
+      decorations.push(
+        Decoration.widget(
+          innerTextEnd(doc, decoration.from),
+          () => {
+            const pill = document.createElement('span')
+            pill.className = 'outliner-collapsed-count'
+            pill.setAttribute('contenteditable', 'false')
+            pill.textContent = String(count)
+            pill.title = `${count} hidden ${count === 1 ? 'block' : 'blocks'}`
+            return pill
+          },
+          { side: 1, key: `cc-${decoration.from}-${count}`, ignoreSelection: true },
+        ),
+      )
+    }
+  }
+
+  return {
+    zoomId,
+    positional: blocks.some(block => !block.node.attrs['data-block-id']),
+    set: DecorationSet.create(doc, decorations),
+  }
+}
+
+/** Fold buttons, the keyboard and host commands must keep the same visible
+ * typing target. A ranged selection can extend into a child even when the
+ * command starts at the parent. */
+function changeFold(
+  state: EditorState,
+  tr: Transaction,
+  dispatch: ((tr: Transaction) => void) | undefined,
+  action: 'toggle' | 'collapse' | 'expand',
+  pos?: number,
+): boolean {
+  const { $from } = state.selection
+  if (pos === undefined) {
+    if (!$from.depth) return false
+    pos = $from.before(1)
+  }
   const blocks = getOutlinerBlocks(state.doc)
-  const index = blocks.findIndex((block) => block.pos === pos)
-  if (index === -1 || !blockHasChildren(blocks, index)) return false
+  const index = blocks.findIndex(block => block.pos === pos)
+  if (index < 0) return false
+  const { node, end } = blocks[index]
+  // A saved fold can remain after its last child moves away. Allow the
+  // explicit expand command to clear it, but never create a leaf fold.
+  if (action !== 'expand' && !blockHasChildren(blocks, index)) return false
+  const collapsed = action === 'toggle' ? !isCollapsed(node) : action === 'collapse'
+  if (collapsed === isCollapsed(node)) return false
+  if (!dispatch) return true
 
-  const tr = state.tr.setNodeMarkup(pos, null, {
-      ...node.attrs,
-      collapsed: !isCollapsed(node),
-    })
-  const subtree = getSubtreeRange(blocks, index)
-  if (!isCollapsed(node) && state.selection.to > blocks[index].end && state.selection.from < subtree.to) {
-    // A hidden descendant cannot remain the invisible typing target.
+  tr.setNodeMarkup(pos, null, { ...node.attrs, collapsed })
+  if (collapsed && state.selection.to > end && state.selection.from < getSubtreeRange(blocks, index).to) {
     tr.setSelection(Selection.near(tr.doc.resolve(innerTextEnd(tr.doc, pos))))
   }
-  view.dispatch(tr)
+  dispatch(tr)
   return true
 }
 
@@ -616,8 +699,8 @@ function refocusFoldButtonAt(view: { nodeDOM: (pos: number) => Node | null; isDe
 }
 
 /**
- * Collapse or expand every block at once. Collapse only marks blocks that
- * actually have children; expand clears the flag everywhere.
+ * Collapse or expand every block in the current view. When zoomed, folding
+ * ancestors outside the view would hide even the focused subtree's root.
  */
 export function setCollapsedAll(
   state: EditorState,
@@ -626,15 +709,25 @@ export function setCollapsedAll(
   collapsed: boolean,
 ): boolean {
   const blocks = getOutlinerBlocks(state.doc)
+  const zoomId = getZoomedBlockId(state)
+  const zoom = zoomId ? blockIndexById(blocks, zoomId) : -1
+  const start = zoom < 0 ? 0 : zoom
+  const end = zoom < 0 ? blocks.length - 1 : getSubtreeRange(blocks, zoom).endIndex
   let changed = false
-  for (let i = 0; i < blocks.length; i++) {
+  let caretParent: number | null = null
+  for (let i = start; i <= end; i++) {
     const block = blocks[i]
-    const eligible = collapsed ? blockHasChildren(blocks, i) : true
-    if (!eligible) continue
+    if (collapsed && !blockHasChildren(blocks, i)) continue
     if (isCollapsed(block.node) === collapsed) continue
-    if (dispatch) tr.setNodeMarkup(block.pos, null, { ...block.node.attrs, collapsed })
+    if (!dispatch) return true
+    // The first folding ancestor remains visible. Never leave the next
+    // keystroke targeting a hidden descendant.
+    if (collapsed && caretParent === null && state.selection.to > block.end
+      && state.selection.from < getSubtreeRange(blocks, i).to) caretParent = block.pos
+    tr.setNodeMarkup(block.pos, null, { ...block.node.attrs, collapsed })
     changed = true
   }
+  if (caretParent !== null) tr.setSelection(Selection.near(tr.doc.resolve(innerTextEnd(tr.doc, caretParent))))
   if (changed && dispatch) dispatch(tr)
   return changed
 }

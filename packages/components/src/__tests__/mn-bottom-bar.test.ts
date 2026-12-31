@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 /**
  * REAL component test — mn-bottom-bar chrome shell.
  *
@@ -47,8 +48,10 @@ describe('mn-bottom-bar — real custom element', () => {
       e.sourceStatus = { badges: [] }
     })
     expect(sr(el).querySelectorAll('.toggle-btn, [aria-pressed], [role="tab"]').length).toBe(0)
-    expect(Array.from(sr(el).querySelectorAll('button'), b => b.textContent!.replace(/\s+/g, ' ').trim()))
-      .toEqual(['✓Local copy', '×'])
+    const controls = [...sr(el).querySelectorAll('button')]
+    expect(controls.map(b => b.textContent!.trim())).toEqual(['Local copy', ''])
+    expect(controls.map(b => b.querySelector('path')?.getAttribute('d'))).toEqual([signPath('check'), signPath('x')])
+    expect(controls[1].getAttribute('aria-label')).toBe('Close local copy details')
   })
 
   it('the three data areas are INERT slots — empty, no faked counts/stats/presence', async () => {
@@ -374,7 +377,9 @@ describe('mn-bottom-bar — real custom element', () => {
     const el = await mount(e => { e.sourceStatus = THREE_BADGES; e.rightCollapsed = true })
     const badges = Array.from(sr(el).querySelectorAll('mn-badge')) as MnBadge[]
     expect(badges.map(b => b.label)).toEqual(['3 contested', '2 pending', '1 parked'])
-    expect(sr(el).querySelector('[data-source-indicator]')?.textContent?.trim()).toBe('◆Local copy')
+    const indicator = sr(el).querySelector('[data-source-indicator]')
+    expect(indicator?.textContent?.trim()).toBe('Local copy')
+    expect(indicator?.querySelector('path')?.getAttribute('d')).toBe(signPath('diamond'))
     expect(badges.map(b => b.glyph)).toEqual(['◆', '↑', '⏸'])
     expect(badges.map(b => b.getAttribute('aria-label'))).toEqual([
       '3 objects are contested. Open the contested list.',

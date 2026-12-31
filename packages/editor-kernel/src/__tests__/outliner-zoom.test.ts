@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Schema, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { DecorationSet } from '@tiptap/pm/view'
-import { getOutlinerBlocks } from '../outliner-tree'
+import { computeOutlinerDecorations, getHiddenIndexSet, getOutlinerBlocks } from '../outliner-tree'
 import {
   applyZoomCurrent,
   applyZoomInto,
@@ -151,6 +151,42 @@ describe('outliner zoom state', () => {
 
     state = apply(state, applyZoomCurrent(state))
     expect(getZoomedBlockId(state)).toBe('block-b')
+  })
+
+  it('moves a hidden caret into a focused list item and preserves a visible descendant caret', () => {
+    let state = makeState([
+      { text: 'Other', id: 'other' },
+      { text: 'Case', id: 'case' },
+      { text: 'Dates', id: 'dates', type: 'listItem', indent: 1 },
+    ])
+    state = apply(state, applyZoomInto(state, 'dates'))
+    expect(state.selection.$from.parent.textContent).toBe('Dates')
+    state = state.apply(state.tr.insertText('Check '))
+    const caret = state.selection.from
+    state = apply(state, applyZoomToParent(state))
+    expect(state.selection.from).toBe(caret)
+    expect(state.selection.$from.parent.textContent).toBe('Check Dates')
+    expect(state.doc.firstChild?.textContent).toBe('Other')
+  })
+
+  it('reveals a focused branch inside a fold without changing document data', () => {
+    let state = makeState([
+      { text: 'Case', id: 'case', collapsed: true },
+      { text: 'Dates', id: 'dates', indent: 1 },
+      { text: 'Tuesday', id: 'day', indent: 2 },
+      { text: 'Sibling', id: 'sibling', indent: 1 },
+    ])
+    const doc = state.doc
+    const blocks = getOutlinerBlocks(doc)
+    state = apply(state, applyZoomInto(state, 'dates'))
+    expect(state.selection.$from.parent.textContent).toBe('Dates')
+    expect(getHiddenIndexSet(blocks, 1)).toEqual(new Set([0, 3]))
+    expect(computeOutlinerDecorations(blocks, 1).some(d =>
+      d.kind === 'hidden' && [blocks[1].pos, blocks[2].pos].includes(d.from))).toBe(false)
+    state = apply(state, applyZoomOut(state))
+    expect(state.selection.$from.parent.textContent).toBe('Case')
+    expect(state.doc).toBe(doc)
+    expect(getHiddenIndexSet(blocks)).toEqual(new Set([1, 2, 3]))
   })
 
   it('targets a direct list item when the caret is inside its paragraph', () => {

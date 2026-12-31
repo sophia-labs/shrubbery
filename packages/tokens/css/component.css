@@ -17,17 +17,14 @@
   --mn-top-bar-text:       var(--mn-ref-goo-book);
   --mn-top-bar-text-muted: var(--mn-ref-goo-zinc);
 
-  /* ── App tiles (the launcher's colour-coded app glyphs) ────────────────
-   * Brand constants, not skin roles: an app keeps its colour in every skin so
-   * the launcher reads the same everywhere. Flat 2D shading: two tones split
-   * by one hard diagonal, no gloss. White glyphs clear 3:1 on every tone
-   * (lightest: fern-500 4.0:1, cobalt-400 3.6:1, purple-400 3.9:1, carmine-600 4.7:1).
-   * Ovillo's is carmine, the red of Ariadne's thread. */
-  --mn-app-tile-garden:      linear-gradient(155deg, var(--mn-ref-fern-500) 0 58%, var(--mn-ref-fern-600) 58%);
-  --mn-app-tile-hoja:        linear-gradient(155deg, var(--mn-ref-fern-600) 0 58%, var(--mn-ref-fern-700) 58%);
-  --mn-app-tile-choreograph: linear-gradient(155deg, var(--mn-ref-cobalt-400) 0 58%, var(--mn-ref-cobalt-500) 58%);
-  --mn-app-tile-ovillo:      linear-gradient(155deg, var(--mn-ref-carmine-600) 0 58%, var(--mn-ref-carmine-700) 58%);
-  --mn-app-tile-default:     linear-gradient(155deg, var(--mn-ref-purple-400) 0 58%, var(--mn-ref-purple-500) 58%);
+  /* Black impressions on the same paper as the Garden plant. Keep the
+     individual token names for skins that supply their own tile colours. */
+  --mn-app-tile-default:     var(--mn-ref-sophia-mist-0);
+  --mn-app-tile-ink:         var(--mn-ref-parchment-1000);
+  --mn-app-tile-garden:      var(--mn-app-tile-default);
+  --mn-app-tile-hoja:        var(--mn-app-tile-default);
+  --mn-app-tile-choreograph: var(--mn-app-tile-default);
+  --mn-app-tile-ovillo:      var(--mn-app-tile-default);
 
   /* ── Brand band (the opening stripe of a public page) ────────────────────
    * A full-bleed band a public page opens with (a site's hero, a product's

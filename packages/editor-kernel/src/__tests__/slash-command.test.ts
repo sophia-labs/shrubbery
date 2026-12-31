@@ -100,6 +100,60 @@ describe('slash command pure event source', () => {
     }
   })
 
+  it('keeps the menu and replacement range current through paste, Backspace and pointer navigation', () => {
+    const editor = mount()
+    const opens: OpenSlashCommandDetail[] = []
+    let closes = 0
+    const onOpen = (event: Event): void => { opens.push((event as CustomEvent<OpenSlashCommandDetail>).detail) }
+    const onClose = (): void => { closes += 1 }
+    document.addEventListener(OPEN_SLASH_COMMAND_EVENT, onOpen)
+    document.addEventListener(CLOSE_SLASH_COMMAND_EVENT, onClose)
+    try {
+      editor.commands.setContent('<p></p>')
+      typeText(editor, 'File /')
+      expect(editor.view.pasteText('todo')).toBe(true)
+      expect(opens.at(-1)).toEqual({ query: 'todo', matchedText: '/todo', range: { from: 6, to: 11 } })
+      const caret = editor.state.selection.from
+      editor.view.dispatch(editor.state.tr.delete(caret - 1, caret))
+      expect(opens.at(-1)).toEqual({ query: 'tod', matchedText: '/tod', range: { from: 6, to: 10 } })
+
+      const beforeMove = closes
+      editor.commands.setTextSelection(2)
+      expect(closes).toBe(beforeMove + 1)
+      // Selecting a preexisting command must not steal the next Enter.
+      const openCount = opens.length
+      editor.commands.setTextSelection(10)
+      expect(opens).toHaveLength(openCount)
+    } finally {
+      document.removeEventListener(OPEN_SLASH_COMMAND_EVENT, onOpen)
+      document.removeEventListener(CLOSE_SLASH_COMMAND_EVENT, onClose)
+    }
+  })
+
+  it('opens on a whole pasted command and counts inline atoms before the slash', () => {
+    const editor = mount()
+    const opens: OpenSlashCommandDetail[] = []
+    const onOpen = (event: Event): void => { opens.push((event as CustomEvent<OpenSlashCommandDetail>).detail) }
+    document.addEventListener(OPEN_SLASH_COMMAND_EVENT, onOpen)
+    try {
+      editor.commands.setContent('<p></p>')
+      expect(editor.view.pasteText('/todo')).toBe(true)
+      expect(opens).toEqual([{ query: 'todo', matchedText: '/todo', range: { from: 1, to: 6 } }])
+      editor.commands.setContent({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [
+          { type: 'wikilink', attrs: { label: 'Witness', targetDocId: 'doc-witness' } },
+          { type: 'text', text: ' ' },
+        ] }],
+      })
+      editor.commands.setTextSelection(3)
+      typeText(editor, '/')
+      expect(opens.at(-1)?.range).toEqual({ from: 3, to: 4 })
+    } finally {
+      document.removeEventListener(OPEN_SLASH_COMMAND_EVENT, onOpen)
+    }
+  })
+
   it('marks math as available now that the math kernel extension ships', () => {
     const [item, ...rest] = filterSlashCommands('math')
     expect(rest).toEqual([])

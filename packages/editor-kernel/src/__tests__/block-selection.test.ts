@@ -174,6 +174,16 @@ describe('block selection structural operations', () => {
     expect(selectedLabels(state)).toEqual(['A', 'B'])
   })
 
+  it('keeps the selected subtree visible when indenting into a folded sibling', () => {
+    let state = makeState([para('A', 0, true), para('B', 1), para('C'), para('D', 1)])
+    state = caretIn(state, 'C')
+    state = state.apply(applySelectCurrentBlock(state) as never)
+    state = state.apply(applyReindent(state, +1) as never)
+    expect(state.doc.firstChild!.attrs.collapsed).toBe(false)
+    expect(order(state)).toEqual([['A', 0], ['B', 1], ['C', 1], ['D', 2]])
+    expect(selectedLabels(state)).toEqual(['C', 'D'])
+  })
+
   it('refuses to outdent when a selection root is already at indent zero', () => {
     let state = makeState([para('A'), para('B', 1)])
     state = caretIn(state, 'A')

@@ -1,3 +1,4 @@
+import { sign } from './sign.ts'
 import { startWorker } from './start-worker.ts'
 import { nt as lexical } from './rdf-terms.ts'
 import { assertionQuery, citations, indexClaims, rdf } from './claims.ts'
@@ -60,14 +61,14 @@ export function showWorkspace(app, data, options) {
       !collection?.example
     app.innerHTML = `
 <header>
-<button data-act="home" class="plain homeBtn" title="Explorer home">⌂ Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">← Back</button><button data-act="forward" class="plain" aria-label="Forward">→</button><div class="project" role="status" aria-label="Current data"></div><div class="spacer"></div>
-<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain" title="Restore a canvas after reopening the same data">Open view</button><button data-act="saveBoard" class="plain" title="Save the canvas layout and selection. Use Notebook for evidence.">Save view ↓</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
+<button data-act="home" class="plain homeBtn" title="Explorer home">${sign('home')} Home</button><button data-act="choose" class="plain">Graphs</button><button data-act="back" class="plain">${sign('arrow-left')} Back</button><button data-act="forward" class="plain" aria-label="Forward">${sign('arrow-right')}</button><div class="project" role="status" aria-label="Current data"></div><div class="spacer"></div>
+<button id="notebook" data-act="notebook" class="plain">Notebook</button><button data-act="openRdf" class="plain" title="CSL JSON, CSV, TSV or local RDF">Open file</button><button data-act="loadBoard" class="plain" title="Restore a canvas after reopening the same data">Open view</button><button data-act="saveBoard" class="plain" title="Save the canvas layout and selection. Use Notebook for evidence.">Save view ${sign('download')}</button><button id="about">About</button><button id="moreTools" class="plain" data-act="tools">More</button>
 <input hidden type="file" id="second"><input hidden multiple type="file" id="file" accept="${accept}">
 <input hidden type="file" id="board" accept=".json">
 </header>
 <div class="partial" role="status" hidden></div><div class="tools" role="region" aria-label="Search and views">
 <button id="toggle" aria-label="Open index">☰</button>
-<div class="search"><svg viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle r="6" cx="8" cy="8"/><path d="m13 13 5 5"/></svg>
+<div class="search">${sign('search')}
 <input id="search" type="search" aria-label="Search the selected graphs" placeholder="Search text or IRI" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
 <nav id="nav" aria-label="Views"></nav>
 <div class="spacer"></div><div id="scope"></div>
@@ -468,7 +469,7 @@ export function showWorkspace(app, data, options) {
         '<div class="row"><h2>' +
         h(title) +
         '</h2><span class="spacer"></span>' +
-        btn('close', 0, 'Close ×', 'plain') +
+        btn('close', 0, 'Close ' + sign('x'), 'plain') +
         '</div>' +
         html
       if (!$('dialog').open) $('dialog').showModal()
@@ -572,7 +573,7 @@ export function showWorkspace(app, data, options) {
         '">' +
         (relative ? '' : '<div><span class="term-role">Subject</span>' + go(s) + '</div>') +
         '<div><span class="term-role">Predicate</span>' +
-        (relative ? '<span class="arrow">' + (back ? '←' : '→') + '</span>' : '') +
+        (relative ? '<span class="arrow">' + sign(back ? 'arrow-left' : 'arrow-right') + '</span>' : '') +
         prop +
         '</div><div class="val"><span class="term-role">' +
         (back ? 'Subject' : 'Object') +
@@ -2798,7 +2799,7 @@ export function showWorkspace(app, data, options) {
         (comparison ? btn('saveData', 0, 'Export N-Quads', 'plain') : '') +
         '<div class="row compare">' +
         select(0, 'Baseline') +
-        '<span>→</span>' +
+        '<span>' + sign('arrow-right') + '</span>' +
         select(1, 'Comparison') +
         '</div>' +
         (left === right
@@ -2954,7 +2955,7 @@ export function showWorkspace(app, data, options) {
               btn('openRdf', 0, 'Open file', 'plain') +
               (canAdd ? btn('addFile', 0, 'Add a second file', 'plain') : '') +
               btn('loadBoard', 0, 'Open view', 'plain') +
-              btn('saveBoard', 0, 'Save view ↓', 'plain') +
+              btn('saveBoard', 0, 'Save view ' + sign('download'), 'plain') +
               btn('help', 0, 'About', 'plain') +
               '</div>',
           )

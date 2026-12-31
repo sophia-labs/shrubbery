@@ -32,6 +32,7 @@ INKS.update({
     'pine':mix('jade','book',50),
     'copper':mix('seal','ink',30),
     'mahogany':mix('seal','book',54),
+    'night':'#0c1011',  # Retain the dark canvas colour used by the second skin revision.
     'roof':mix('book','#000000',48),
     'well':mix('book','#000000',51),
     'desk':mix('book','#000000',41),

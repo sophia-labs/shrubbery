@@ -1,3 +1,4 @@
+import { sign } from '../sign.js'
 /**
  * conversation-archive-view.ts — the templates of the Chat history drawer.
  *
@@ -130,7 +131,7 @@ function renderLiveRow(ctx: HomeRenderContext, row: ConversationRow): TemplateRe
         <span class="history-name">${row.title}</span>
         <span class="history-meta">${metaLine(ctx, row)}</span>
         ${lineage
-          ? html`<span class="history-lineage" data-chat-history-lineage=${lineage.id}>↳ ${lineage.kind === 'clone' ? 'duplicated' : 'branched'} from ${lineage.title ?? 'a deleted conversation'}</span>`
+          ? html`<span class="history-lineage" data-chat-history-lineage=${lineage.id}>${sign('git-branch', 'mn-sign', 13)} ${lineage.kind === 'clone' ? 'duplicated' : 'branched'} from ${lineage.title ?? 'a deleted conversation'}</span>`
           : nothing}
       </button>
       ${duplicate
@@ -378,7 +379,7 @@ export function renderImportedReader(ctx: ReaderRenderContext): TemplateResult {
   return html`
     <div class="history-body history-reader" data-history-view="reader" data-chat-reader data-status=${state.status}>
       <div class="history-reader-bar">
-        <button type="button" class="history-button" data-chat-reader-back @click=${() => ctx.actions.back()}>← Chats</button>
+        <button type="button" class="history-button" data-chat-reader-back @click=${() => ctx.actions.back()}>${sign('arrow-left', 'mn-sign', 14)} Chats</button>
         <div class="history-reader-actions">
           ${ctx.continueAvailable
             ? html`<button type="button" class="history-button history-primary" data-chat-reader-continue @click=${() => ctx.actions.continueConversation()}>${t('Continue with…')}</button>`

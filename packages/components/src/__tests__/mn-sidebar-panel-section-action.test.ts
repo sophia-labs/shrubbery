@@ -45,6 +45,27 @@ describe('mn-sidebar-panel section action', () => {
     expect(sr(el).querySelector('.section-header')!.getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('uses one Tab stop and lets either arrow reach the other section button', async () => {
+    const el = await mount([FILES])
+    const root = sr(el)
+    const toolbar = root.querySelector('[role="toolbar"][aria-label="Files"]')!
+    const [header, action] = Array.from(toolbar.querySelectorAll('button'))
+    const key = (value: string) => root.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }))
+    header!.focus()
+    expect([header!.tabIndex, action!.tabIndex]).toEqual([0, -1])
+    key('ArrowRight')
+    expect(root.activeElement).toBe(action)
+    expect([header!.tabIndex, action!.tabIndex]).toEqual([-1, 0])
+    key('ArrowLeft')
+    expect(root.activeElement).toBe(header)
+    key('End')
+    expect(root.activeElement).toBe(action)
+    key('Home')
+    expect(root.activeElement).toBe(header)
+    expect(header!.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('a section without an action has no action button', async () => {
     const el = await mount([{ id: 'documents', label: 'Documents', icon: 'file-text', nodes: [] }])
     expect(sr(el).querySelector('button.section-action')).toBeNull()

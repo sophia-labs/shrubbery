@@ -115,7 +115,8 @@ export async function openLocalCellGraph(
       throw new Error('This Sophia has no workspace yet, and only its owner can make one. Ask them to open it first.')
     }
     catalog = await contract.restConcrete.graphs()
-    if (!catalog.graphs.some(graph => graph.graph_id === graphId)) {
+    // create_graph takes snake_case, but list_graphs returns the catalog in camelCase.
+    if (!catalog.graphs.some(graph => graph.graphId === graphId && graph.status === 'active')) {
       throw new Error('Garden graph creation completed without cataloging the graph')
     }
   }

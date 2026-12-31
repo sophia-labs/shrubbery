@@ -46,8 +46,8 @@ export function renderCellErrorPanel(
 
   const meaning = doc.createElement('p')
   meaning.textContent = options.onRetry
-    ? 'Nothing was changed. Retry; the exact error is below.'
-    : 'Nothing was changed. Reload to try again; the exact error is below.'
+    ? 'Try again to reconnect to this workspace.'
+    : 'Reload the window to try again.'
   panel.appendChild(meaning)
 
   const detail = doc.createElement('pre')

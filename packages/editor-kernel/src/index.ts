@@ -80,7 +80,7 @@ export interface KernelOptions {
   /** Called when the active typed wikilink trigger closes. */
   onWikiLinkAutocompleteClose?: () => void
   /** Called when a wikilink node is clicked (host handles navigation). */
-  onWikiLinkClick?: (attrs: WikiLinkAttrs) => void
+  onWikiLinkClick?: (attrs: WikiLinkAttrs, placement?: 'split') => void
   /** Called when a wikilink node is deleted (host handles wire cleanup). */
   onWikiLinkDelete?: (attrs: WikiLinkAttrs) => void
   /** Called when a citation chip is clicked (host opens the source workbench). */

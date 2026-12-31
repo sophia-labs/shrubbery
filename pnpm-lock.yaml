@@ -951,9 +951,6 @@ importers:
       lit:
         specifier: ^3.1.4
         version: 3.3.3
-      lucide:
-        specifier: ^0.554.0
-        version: 0.554.0
       three:
         specifier: ^0.170.0
         version: 0.170.0
@@ -5842,9 +5839,6 @@ packages:
 
   ltgt@2.2.1:
     resolution: {integrity: sha512-AI2r85+4MquTw9ZYqabu4nMwy9Oftlfa/e/52t9IjtfG+mGBbTNdAoZ3RQKLHR6r0wQnwZnPIEh/Ya6XTWAKNA==}
-
-  lucide@0.554.0:
-    resolution: {integrity: sha512-heltqxp+r6FbXs5FKMwARbE9aiDLLz9rlAlOU48NYHU4nWi2oVkQIz+Uv7LHZNsFVfgtgLBv7VOjM7QUvT6F3A==}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -12222,8 +12216,6 @@ snapshots:
 
   ltgt@2.2.1:
     optional: true
-
-  lucide@0.554.0: {}
 
   magic-string@0.30.21:
     dependencies:

@@ -237,8 +237,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       color: var(--mn-top-bar-text-muted, #4b5563);
     }
 
-    /* App tiles: one colour-coded glyph square per app (Office's launcher
-       grammar). Tile colours are brand constants from component.css. */
+    /* One sheet of white behind each application print. */
     .app-tile {
       display: inline-flex;
       align-items: center;
@@ -247,9 +246,8 @@ export class MnTopBar extends SkinAware(LitElement) {
       width: 22px;
       height: 22px;
       border-radius: var(--mn-flat-control-radius, 6px);
-      background: var(--mn-app-tile-default, var(--mn-color-accent, #376d57));
-      color: #fff;
-      box-shadow: var(--mn-flat-region-shadow, inset 0 0 0 1px rgba(0, 0, 0, 0.10));
+      background: var(--mn-app-tile-default, #fff);
+      color: var(--mn-app-tile-ink, #000);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 12px;
       font-weight: 700;
@@ -338,7 +336,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       border-radius: 10px;
       font-size: 16px;
     }
-    /* Keep the custom glyph path and other apps' individual identities. */
+    /* The plant includes its own paper. */
     .app-tile[data-app-id='garden']:has(.sophia-mark) {
       background: transparent;
       box-shadow: none;
@@ -520,13 +518,6 @@ export class MnTopBar extends SkinAware(LitElement) {
         color var(--mn-transition-fast, 120ms ease),
         box-shadow var(--mn-transition-fast, 120ms ease);
       font-size: 16px;
-    }
-    .appearance-btn {
-      white-space: nowrap;
-      font-family: var(--mn-font-mono, ui-monospace, monospace);
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: -0.04em;
     }
     .action-btn:hover {
       background: var(--mn-color-surface-accent, #f3f4f6);
@@ -975,7 +966,7 @@ export class MnTopBar extends SkinAware(LitElement) {
     const identity = sophiaApp(app.id)
     const glyph = app.icon ?? (identity.description ? identity.icon : undefined)
     const tile = glyph
-      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${app.id === 'garden' && glyph === 'sprout' ? sophiaMark(36) : icon(glyph, { size: 18 })}</span>`
+      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${app.id === 'garden' && glyph === 'sprout' ? sophiaMark(36) : icon(glyph, { size: 27 })}</span>`
       : html`<span class="app-tile" data-app-id=${app.id} aria-hidden="true">${app.label.slice(0, 1)}</span>`
     const description = app.description ?? identity.description
     const stage = app.stage ?? identity.stage ?? ''
@@ -1033,7 +1024,7 @@ export class MnTopBar extends SkinAware(LitElement) {
           @pointerdown=${() => this._notePointer()}
           @click=${() => this._toggleLauncher()}
         >
-          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${(activeTab?.id ?? this.activeApp) === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 14 })}</span>
+          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${(activeTab?.id ?? this.activeApp) === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 17 })}</span>
           <span class="masthead-name">${appLabel}</span>
           <span class="masthead-badge" ?hidden=${!this.badge}>${this.badge}</span>
           <span class="app-picker-caret" aria-hidden="true" ?hidden=${!canPick}>${icon('chevron-down', { size: 12 })}</span>
@@ -1132,7 +1123,7 @@ export class MnTopBar extends SkinAware(LitElement) {
             const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
             this.dispatchEvent(new CustomEvent('mn-appearance-menu', { detail: { x: box.left, y: box.bottom + 4 }, bubbles: true, composed: true }))
           }}
-        >{ }</button>
+        >${icon('sliders', { size: 16 })}</button>
         ${this.quickClipAvailable && this._showControl('quick-clip') ? html`<mn-quick-clip
           .status=${this.quickClipStatus}
           .error=${this.quickClipError}

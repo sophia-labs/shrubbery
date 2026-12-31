@@ -130,6 +130,12 @@ export function baseExtensions(opts: BaseExtensionsOptions = {}): Extensions {
       bulletList: false,
       orderedList: false,
       listItem: false,
+      // Its Delete handler assumes a wrapping list and can resolve beyond
+      // the document when a flat task is the final block.
+      listKeymap: false,
+      // Flat list items already accept a caret and Enter twice exits them.
+      // Keep the trailing paragraph for tables and non-editable embeds.
+      trailingNode: { notAfter: ['listItem'] },
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false },
       // History ownership: by default it is ours (no Collaboration to own it).

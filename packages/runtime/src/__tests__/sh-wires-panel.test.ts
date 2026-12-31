@@ -96,7 +96,8 @@ describe('sh-wires-panel', () => {
     expect(root.textContent).toContain('Target document')
     expect(root.textContent).toContain('remote context')
     expect(root.textContent).toContain('Source document')
-    expect(root.textContent).toContain('↔ bidirectional')
+    expect(root.querySelector('.bi svg path')).not.toBeNull()
+    expect(root.textContent).toContain('bidirectional')
   })
 
   it('names the open document once, at the head, and each wire by its relation and its other end', async () => {
@@ -110,7 +111,7 @@ describe('sh-wires-panel', () => {
     expect(root.querySelector('.subject')?.textContent).toBe('Current document title')
     expect(root.textContent!.split('Current document title')).toHaveLength(2)
     expect(read(root, 'wire-out')).toEqual(['from “local context”', 'supports Critique', 'Target document', 'remote context'])
-    expect(read(root, 'wire-in')).toEqual(['Source document', 'qualifies this document ↔ bidirectional Critique'])
+    expect(read(root, 'wire-in')).toEqual(['Source document', 'qualifies this document bidirectional Critique'])
   })
 
   it('names a local passage only when the wire starts at a block, and prints no passage it does not have', async () => {

@@ -1,3 +1,4 @@
+import { icon as uiIcon, statusGlyph } from './icons.js'
 /**
  * mn-bottom-bar — the CHROME bottom-bar shell (backend-free).
  *
@@ -704,8 +705,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
   }
 
-  private _presenceInitial(person: ChromePresencePerson): string {
-    if (person.type === 'agent') return '✦'
+  private _presenceInitial(person: ChromePresencePerson) {
+    if (person.type === 'agent') return uiIcon('bot', { size: 14 })
     return person.name.trim().slice(0, 1) || '?'
   }
 
@@ -760,12 +761,12 @@ export class MnBottomBar extends SkinAware(LitElement) {
         aria-label=${`Local copy status: ${summary} Show details.`}
         aria-haspopup="dialog" aria-controls="source-details" aria-expanded=${String(this.sourceDetailsOpen)}
         @click=${() => void this.toggleSourceDetails()}>
-        <span aria-hidden="true">${primary?.kind === 'unknown' ? '?' : primary?.glyph ?? '✓'}</span><span>${t('Local copy')}</span>
+        <span aria-hidden="true">${statusGlyph(primary?.kind === 'unknown' ? '?' : primary?.glyph ?? '✓')}</span><span>${t('Local copy')}</span>
       </button>
       <section class="source-details" data-source-details id="source-details" popover="manual"
         role="dialog" aria-labelledby="source-details-title" aria-live="off">
         <header><h2 id="source-details-title">${t('This device’s local copy')}</h2>
-          <button type="button" class="source-close" data-source-close aria-label=${t('Close local copy details')} @click=${() => this.closeSourceDetails()}>×</button>
+          <button type="button" class="source-close" data-source-close aria-label=${t('Close local copy details')} @click=${() => this.closeSourceDetails()}>${uiIcon('x', { size: 13 })}</button>
         </header>
         ${badges.length ? html`<ul>${badges.map(badge => html`<li>
           ${this._renderSourceBadge(badge)}<p>${badge.accessibleName}</p><p class="source-note">${badge.hint}</p>
@@ -874,7 +875,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
                     title=${t('Export document')}
                     aria-label=${t('Export document')}
                     @click=${() => this._emit('mn-document-export')}
-                  ><span aria-hidden="true">⬇</span> ${t('Export')}</button>`
+                  ><span aria-hidden="true">${uiIcon('download', { size: 13 })}</span> ${t('Export')}</button>`
                 : nothing}
             </span>`}
       </div>

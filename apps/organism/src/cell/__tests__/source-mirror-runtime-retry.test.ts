@@ -41,6 +41,34 @@ function combinedStorage(): SourceMirrorStorage & GraphLifecycleStorage {
 }
 
 describe('SourceMirrorRuntime delivery retry', () => {
+  it('searches recent room text without replacing the copy or giving up its offline fallback', async () => {
+    const graphId = 'letters'
+    const workspace = new Y.Doc()
+    const initial = await createProvisionalSourceBundle({
+      graphId, graphIncarnation: '11111111-1111-4111-8111-111111111111',
+      workspaceUpdateBase64: Buffer.from(Y.encodeStateAsUpdate(workspace)).toString('base64'),
+    })
+    workspace.destroy()
+    const query = vi.fn().mockResolvedValueOnce({ boolean: true }).mockRejectedValue(new Error('offline'))
+    const runtime = new SourceMirrorRuntime({
+      auth: new FixedAuth(), caller: { callTool: async () => ({ ...initial, provisional: false }) },
+      liveRest: { query } as unknown as RestClient,
+      documentActivation: new DocumentActivationManager({ storage: new MemoryDocumentActivationStorage() }),
+      storage: combinedStorage(),
+    })
+    await runtime.sync(graphId)
+    const ask = 'ASK { <urn:journal> <urn:mentions> <urn:willow> }'
+    expect(runtime.copyStanding(graphId)).toBe('current')
+    expect(await runtime.rest.query(graphId, ask)).toMatchObject({ boolean: false })
+    expect(query).not.toHaveBeenCalled()
+    expect(await runtime.passages.query(graphId, ask)).toMatchObject({ boolean: true })
+    expect(query).toHaveBeenCalledWith(graphId, ask)
+    expect(runtime.copyStanding(graphId)).toBe('current')
+    expect(await runtime.passages.query(graphId, ask)).toMatchObject({ boolean: false })
+    expect(await runtime.passages.query(graphId, ask)).toMatchObject({ boolean: false })
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
   it('offers only a non-provisional commit pulled under the current owner and generation', async () => {
     const graphId = 'letters'
     const workspace = new Y.Doc()

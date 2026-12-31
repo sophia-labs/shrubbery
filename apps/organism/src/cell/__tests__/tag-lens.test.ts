@@ -1,10 +1,42 @@
 import { describe, it, expect } from 'vitest'
 import {
   loadTagLensBlocks,
+  loadTaskBlocks,
   tagLensBlockFromRow,
   tagLensBlocksSparql,
   type TagLensRest,
 } from '../tag-lens.js'
+
+describe('task projection', () => {
+  it('keeps empty task text, verifies the source graph and skips duplicate and stale blocks', async () => {
+    const row = (doc: string, id: string) => ({
+      g: `<urn:mnemosyne:local:graph:g:projection:document:${doc}>`,
+      block: `<urn:mnemosyne:local:document:${doc}#block-${id}>`,
+      blockId: '"' + id + '"', checked: '"false"^^<http://www.w3.org/2001/XMLSchema#boolean>',
+    })
+    const rest = {
+      async query(graph: string, query: string) {
+        expect(graph).toBe('g')
+        expect(query).toContain('doc:checked')
+        expect(query).not.toContain('doc:data-tags')
+        return { rows: [
+          { ...row('d10', 'b'), checked: '"true"', text: '"Index cover"' },
+          row('d2', 'a'), row('d2', 'a'),
+          { ...row('d10', 'invalid'), checked: '"unknown"' },
+          { ...row('d2', 'forged'), block: '<urn:mnemosyne:local:document:d10#block-forged>' },
+          { ...row('d2', 'foreign'), g: '<urn:mnemosyne:local:graph:other:projection:document:d2>' },
+          row('missing', 'c'), row('folder', 'd'),
+        ] }
+      },
+    }
+    const result = await loadTaskBlocks(rest, 'g', id => id === 'missing' ? null : {
+      title: 'Exhibit ' + id.slice(1), kind: id === 'folder' ? 'folder' : 'document',
+    })
+    expect(result.map(block => [block.documentId, block.text, block.checked])).toEqual([
+      ['d2', '', false], ['d10', 'Index cover', true],
+    ])
+  })
+})
 
 describe('tag lens projection', () => {
   it('builds a GRAPH-scoped tag-block query', () => {

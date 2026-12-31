@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -1162,7 +1163,7 @@ export class ShWirePinnedLayer extends LitElement {
             aria-label=${t('Swap wire direction')}
             ?disabled=${node.bidirectional}
             @click=${() => this.updateWireNode(node, node.predicate, false, true)}
-          >⇄</button>
+          >${uiSign('compare', 'mn-sign', 14)}</button>
           <button
             type="button"
             class="wire-control ${predicateOpen ? 'active' : ''}"

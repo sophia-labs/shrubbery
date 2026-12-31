@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { CommandRegistryImpl, type CommandContext } from '@shrubbery/nucleus'
 import {
+  DocumentSearchRecall,
   documentSwitcherBlockItemsFromRows,
   documentSwitcherBlocksSparql,
   documentSwitcherActionRows,
   documentSwitcherDocumentsFromEntries,
   documentSwitcherItems,
   documentSwitcherMethod,
+  findUnlinkedReferences,
   groupDocumentSwitcherResults,
   documentSwitcherSalienceNudgesFromRows,
   documentSwitcherSalienceSparql,
@@ -16,6 +18,40 @@ import {
 } from '../document-switcher.js'
 import { graphIndexEntries } from '../graph-index-rows.js'
 import type { MnDocumentSwitcherBlockItem } from '@shrubbery/components'
+
+describe('on-demand mentions', () => {
+  it('keeps distinct mentions in a linked source, skipping itself, missing and already-linked blocks', async () => {
+    const row = (docId: string, blockId: string, text = 'See Willow (B).') => ({ docId, blockId, text })
+    const rows = [row('page', 'self'), row('missing', 'ghost'), row('source', 'linked'),
+      row('source', 'literal', 'See [[Willow (B)]].'), row('source', 'one', 'Look at WILLOW (B) today.'),
+      row('source', 'two'), row('source', 'regex', 'See Willow B.')]
+    const found = await findUnlinkedReferences({ async query(graphId, query) {
+      expect(graphId).toBe('garden')
+      expect(query).toContain('willow (b)')
+      return { rows }
+    } }, 'garden', 'page', 'Willow (B)', id => id === 'missing' ? null : id, [
+      { otherGraphId: 'garden', otherDocumentId: 'source', otherBlockId: 'linked' },
+      { otherGraphId: 'another', otherDocumentId: 'source', otherBlockId: 'one' },
+    ])
+    expect(found.limited).toBe(false)
+    expect(found.rows.map(item => item.blockId).sort()).toEqual(['one', 'two'])
+    expect(found.rows.find(item => item.blockId === 'one')).toMatchObject({
+      before: 'Look at ', match: 'WILLOW (B)', after: ' today.',
+    })
+  })
+  it('preserves the block ID, clips a long preview and indicates the display cap', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      docId: 'd', blockId: 'item' + i, text: 'a'.repeat(150) + 'Willow' + 'b'.repeat(200),
+    }))
+    const found = await findUnlinkedReferences({ async query() { return { rows } } },
+      'garden', 'page', 'Willow', () => 'Document', [])
+    expect(found.limited).toBe(true)
+    expect(found.rows).toHaveLength(20)
+    expect(found.rows[0].blockId).toMatch(/^item/)
+    expect(found.rows[0].before.startsWith('…')).toBe(true)
+    expect(found.rows[0].after.endsWith('…')).toBe(true)
+  })
+})
 
 const ctx: CommandContext = {
   selection: null,
@@ -33,6 +69,43 @@ const entries = graphIndexEntries({
     { id: 'folder-deep', label: 'Deep', parentId: 'folder-research', order: 2, section: 'documents' },
   ],
   artifacts: [{ id: 'artifact-a', label: 'Image', parentId: null, order: 1, mimeType: 'image/png', status: 'ready' }],
+})
+
+describe('cancelled document search', () => {
+  it('recalls a query in the same session and clears it after acceptance or clearing the input', () => {
+    const memory = new DocumentSearchRecall()
+    const session = {}
+    expect(memory.begin(session, 'a', true)).toBe('')
+    memory.finish(session, 'a', 'Draft notes')
+    expect(memory.begin(session, 'a', true)).toBe('Draft notes')
+    memory.finish(session, 'a', '')
+    expect(memory.begin(session, 'a', true)).toBe('')
+    memory.finish(session, 'a', '   ')
+    expect(memory.begin(session, 'a', true)).toBe('')
+  })
+
+  it('drops the previous query when a graph, session or picker context changes', () => {
+    const first = {}
+    const second = {}
+    for (const [session, graph, eligible] of [[first, 'b', true], [second, 'a', true], [first, 'a', false], [null, 'a', true]] as const) {
+      const memory = new DocumentSearchRecall()
+      memory.begin(first, 'a', true)
+      memory.finish(first, 'a', 'Draft notes')
+      expect(memory.begin(session, graph, eligible)).toBe('')
+      expect(memory.begin(first, 'a', true)).toBe('')
+    }
+  })
+
+  it('cannot save a query after switching graph or when opening a targeted picker', () => {
+    const memory = new DocumentSearchRecall()
+    const session = {}
+    memory.begin(session, 'a', true)
+    memory.finish(session, 'b', 'Draft notes')
+    expect(memory.begin(session, 'b', true)).toBe('')
+    memory.begin(session, 'b', false)
+    memory.finish(session, 'b', 'Some target')
+    expect(memory.begin(session, 'b', true)).toBe('')
+  })
 })
 
 describe('document switcher results', () => {
@@ -62,6 +135,16 @@ describe('document switcher results', () => {
 })
 
 describe('document switcher shell projection', () => {
+  it('preserves the default locale sort and stable case ties for document names', () => {
+    const rows = ['Memo 2', 'memo 2', 'Memo 10', 'Ärende', 'Brief'].map((label, i) => ({
+      kind: 'document' as const, id: String(i), label,
+    }))
+    const expected = [...rows].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+    expect(documentSwitcherItems(rows, '', 'all', 'smart').map(row => row.id)).toEqual(expected.map(row => row.id))
+    expect(documentSwitcherItems(rows, 'me', 'documents', 'alphabetical').map(row => row.id))
+      .toEqual(expected.filter(row => row.label.toLowerCase().startsWith('me')).map(row => row.id))
+  })
+
   it('lists the documents of the graph index with graph ids and folder paths', () => {
     expect(documentSwitcherDocumentsFromEntries(entries, 'graph-a')).toEqual([
       {
@@ -149,6 +232,7 @@ describe('document switcher shell projection', () => {
     const sparql = documentSwitcherBlocksSparql('graph-a', 'invoice')
     expect(sparql).toContain('urn:mnemosyne:local:graph:graph-a:projection:document:')
     expect(sparql).toContain('doc:textContent')
+    expect(sparql).toContain('FILTER NOT EXISTS { ?owner doc:childNode ?block ; a doc:ListItem ; doc:textContent ?text . ?block a doc:Paragraph . }')
     expect(sparql).not.toContain('projection:workspace')
 
     const calls: Array<{ graphId: string; sparql: string }> = []
@@ -165,9 +249,23 @@ describe('document switcher shell projection', () => {
       resolveTitle,
     )
     expect(calls).toHaveLength(1)
-    expect(loaded.map((item) => item.id)).toEqual(['doc-alpha:block-heading', 'doc-beta:block-plan'])
+    expect(loaded.items.map((item) => item.id)).toEqual(['doc-alpha:block-heading', 'doc-beta:block-plan'])
+    expect(loaded.scanLimitReached).toBe(false)
 
-    expect(await loadDocumentSwitcherBlocks({ async query() { throw new Error('should not query') } }, 'graph-a', 'i', 'smart')).toEqual([])
+    expect(await loadDocumentSwitcherBlocks({ async query() { throw new Error('should not query') } }, 'graph-a', 'i', 'smart'))
+      .toEqual({ items: [], scanLimitReached: false })
+  })
+
+  it('tracks a full block scan before duplicate rows are collapsed', async () => {
+    const row = { docId: 'doc-alpha', blockId: 'b1', text: 'Cobalt registration mark' }
+    const loaded = await loadDocumentSwitcherBlocks({
+      async query(_, sparql) {
+        expect(sparql).toContain('LIMIT 200')
+        return { rows: Array(200).fill(row) }
+      },
+    }, 'graph-a', 'cobalt', 'smart')
+    expect(loaded.items).toHaveLength(1)
+    expect(loaded.scanLimitReached).toBe(true)
   })
 
   it('fuses lexical and semantic ranks with RRF, nudging smart by salience', () => {

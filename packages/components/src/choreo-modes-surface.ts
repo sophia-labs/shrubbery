@@ -1,3 +1,4 @@
+import { icon as uiIcon, statusGlyph } from './icons.js'
 /** Choreograph workspace: configuration, agent profiles, modes, and run history. */
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { beingFaceMark, knownBeingFace } from './being-face-mark.js'
@@ -415,7 +416,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
             ] as const).map(([id, label, symbol]) => html`
               <button class="studio-nav-item" data-screen=${id} aria-current=${this.screen === id ? 'page' : nothing}
                 @click=${() => { this.screen = id }}>
-                <span aria-hidden="true">${symbol}</span><span>${label}</span>
+                <span aria-hidden="true">${statusGlyph(symbol, 16)}</span><span>${label}</span>
                 ${id === 'agents' && this.agents.length ? html`<span class="nav-count">${this.agents.length}</span>` : nothing}
               </button>`)}
           </nav>
@@ -468,7 +469,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       <div class="overview-grid">
         <section class="card overview-run-panel" aria-label="Recent workflow runs">
           <div class="section-heading"><div><span class="overview-eyebrow">Choreograph · Workflow history</span><h2>Recent runs</h2></div>
-            <button class="text-button" @click=${() => { this.screen = 'runs' }}>Open history →</button></div>
+            <button class="text-button" @click=${() => { this.screen = 'runs' }}>Open history ${uiIcon('arrow-right', { size: 14 })}</button></div>
           ${this.runOverview.kind === 'ok' && runs.length > 0 ? html`<div class="run-summary" aria-label="Loaded run metrics">
             <span><strong>${activeRuns}</strong><small>Active</small></span>
             <span><strong>${failedRuns}</strong><small>Failed</small></span>
@@ -492,7 +493,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
         </section>
         <section class="card overview-mode-panel" aria-label="Mode inventory">
           <div class="section-heading"><div><span class="overview-eyebrow">Configuration</span><h2>Mode inventory</h2></div>
-            <button class="text-button" @click=${() => { this.screen = 'modes' }}>Open workspace →</button></div>
+            <button class="text-button" @click=${() => { this.screen = 'modes' }}>Open workspace ${uiIcon('arrow-right', { size: 14 })}</button></div>
           <div class="overview-facts"><span><strong>${this.modes.filter(mode => mode.access === 'read').length}</strong><small>Read ceilings</small></span>
             <span><strong>${this.modes.filter(mode => mode.access === 'write').length}</strong><small>Write ceilings</small></span>
             <span><strong>${approvalRules}</strong><small>Approval rules</small></span></div>
@@ -502,7 +503,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
       </div>
       ${this.agents.length ? html`<section class="directory-preview" aria-label="Agent directory preview">
         <div class="section-heading"><div><span class="overview-eyebrow">Agent assignments</span><h2>Agents</h2></div>
-          <button class="text-button" @click=${() => { this.screen = 'agents' }}>View directory →</button></div>
+          <button class="text-button" @click=${() => { this.screen = 'agents' }}>View directory ${uiIcon('arrow-right', { size: 14 })}</button></div>
         <div class="agent-cards">${this.agents.slice(0, 4).map(agent => this.renderAgentCard(agent))}</div>
       </section>` : nothing}
     </div>`
@@ -721,7 +722,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
               ${issues.unknownTools.map(name => html`
                 <span class="chip danger">${name}
                   <button class="chip-remove" data-remove-tool=${name} aria-label=${`Remove ${name}`}
-                    @click=${() => this.toggleTool(name, false)}>×</button>
+                    @click=${() => this.toggleTool(name, false)}>${uiIcon('x', { size: 13 })}</button>
                 </span>`)}
             </div>
             <span class="warning small">Remove these before saving; modes name exact live tools only.</span>
@@ -736,7 +737,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
             ${editor.graphScopes.map(id => html`
               <span class="chip">${id}
                 <button class="chip-remove" data-remove-scope=${id} aria-label=${`Remove ${id}`}
-                  @click=${() => this.patch({ graphScopes: editor.graphScopes.filter(value => value !== id) })}>×</button>
+                  @click=${() => this.patch({ graphScopes: editor.graphScopes.filter(value => value !== id) })}>${uiIcon('x', { size: 13 })}</button>
               </span>`)}
           </div>
           <div class="field-row">

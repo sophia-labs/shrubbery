@@ -203,8 +203,11 @@ const MIN_WORLD = 4.4
 const CAMERA_FOCUS_LERP_SPEED = 0.06
 const HELIX_RADIUS = 3.8
 const WORKSPACE_SPREAD_SCALE = 0.4
-const WORKSPACE_BASE_RING_RADIUS = 1.3
-const WORKSPACE_RING_RADIUS_STEP = 1.65
+// The first ring must fit sibling labels. Later rings are relative to
+// their parent, so increasing the step with depth squeezes every root
+// document together when a daily note lives four folders down.
+const WORKSPACE_BASE_RING_RADIUS = 6.5
+const WORKSPACE_RING_RADIUS_STEP = 3.8
 const WORKSPACE_RING_VERTICAL_DROP = 2
 const WORKSPACE_RING_VERTICAL_JITTER = 0.5
 const PREDICATE_CATEGORIES: Readonly<Record<string, WireCategory>> = {
@@ -416,6 +419,23 @@ export function layoutGardenWorkspace(
   ): void => {
     const candidates = ids.filter((id) => !visited.has(id) && byId.has(id))
     if (candidates.length === 0) return
+    // A large, flat folder has no hierarchy to encode in angular sectors.
+    // Fill the disk at a uniform density instead of stacking the pages on a rim.
+    if (depth === 0 && candidates.length >= 32 && candidates.every(id => !children.get(id)?.length)) {
+      const turn = Math.PI * (3 - Math.sqrt(5))
+      const outer = WORKSPACE_BASE_RING_RADIUS * spreadFactor
+      candidates.forEach((id, index) => {
+        const angle = index * turn
+        const radius = outer * Math.sqrt((index + 3) / (candidates.length + 2))
+        positions.set(id, {
+          x: radius * Math.cos(angle),
+          y: 0,
+          z: radius * Math.sin(angle),
+        })
+        visited.add(id)
+      })
+      return
+    }
     const weights = candidates.map((id) => Math.pow(Math.max(1, leafCount(id, children)), 0.6))
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
     let cumulative = 0
@@ -427,7 +447,7 @@ export function layoutGardenWorkspace(
       const sliceWidth = sliceEnd - sliceStart
       const jitter = (random01(hash(id)) - 0.5) * Math.min(sliceWidth * 0.25, 0.2)
       const angle = (sliceStart + sliceEnd) / 2 + jitter
-      const baseRadius = (WORKSPACE_BASE_RING_RADIUS + depth * WORKSPACE_RING_RADIUS_STEP) * spreadFactor
+      const baseRadius = (depth === 0 ? WORKSPACE_BASE_RING_RADIUS : WORKSPACE_RING_RADIUS_STEP) * spreadFactor
       const radius = baseRadius + (random01(hash(id) + 1) - 0.5) * 0.4
       const point = {
         x: Math.cos(angle) * radius + (parentPosition?.x ?? 0),
@@ -733,7 +753,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       position: absolute;
       inset: 0 auto auto 0;
       width: max-content;
-      max-width: 18ch;
+      max-width: min(154px, calc(100% - 12px));
+      box-sizing: border-box;
       padding: 3px 6px;
       border: 1px solid color-mix(in srgb, var(--mn-color-border-subtle, #d8e2dc) 72%, transparent);
       border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
@@ -752,7 +773,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
       transition: opacity 120ms ease;
     }
 
-    .node-label-overlay.selected {
+    .node-label-overlay[data-placed] {
+      opacity: 1;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 14px;
+    }
+
+    .node-label-overlay[data-placed].selected {
       opacity: 1;
       background: var(--mn-color-surface-raised, #fff);
       border-color: var(--mn-color-border-accent, var(--mn-color-accent, #2f7d5f));
@@ -861,6 +889,10 @@ export class MnGraphThree extends SkinAware(LitElement) {
       position: absolute;
       z-index: 9;
       width: min(270px, calc(100% - 16px));
+      box-sizing: border-box;
+      max-height: min(182px, calc(100% - 16px));
+      overflow: auto;
+      overflow-wrap: anywhere;
       padding: 14px;
       border: 1px solid var(--mn-color-border-default, #d4d4ce);
       border-radius: var(--mn-flat-control-radius, 10px);
@@ -988,11 +1020,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _viewport: IntersectionObserver | null = null
   private _inView = true
   private _labelPoint = new THREE.Vector3()
+  private _overviewLabels: NodeView[] = []
+  private _visibleLabels = new Set<NodeView>()
   private _clock = new THREE.Clock()
   private _hoveredNodeId = ''
   private _hoveredEdgeId = ''
   private _dragStart: { x: number; y: number } | null = null
   private _dragging = false
+  private _autoFit = true
   private _cameraFocusTarget: THREE.Vector3 | null = null
   private _selectedNodeId = ''
   private _edgePanTimer = 0
@@ -1036,7 +1071,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
       const signature = this._currentSceneSignature()
       if (signature !== this._sceneSignature) {
         this._sceneSignature = signature
-        this._rebuild(changed.has('dimension') || changed.has('viewMode'))
+        // A freshly opened page gets its linked nodes after the editor has
+        // mounted. Include late arrivals until the reader moves the camera.
+        this._rebuild(this._autoFit || changed.has('dimension') || changed.has('viewMode'))
       }
     }
     if (changed.has('animated')) this._syncAnimation()
@@ -1220,7 +1257,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000)
     this._camera.position.set(0, 14, 18)
     this._controls = new OrbitControls(this._camera, renderer.domElement)
-    this._controls.enableDamping = true
+    this._controls.enableDamping = this.animated
+    this._controls.addEventListener('change', this._redrawStatic)
+    this._controls.addEventListener('start', this._claimCamera)
     this._controls.dampingFactor = 0.05
     this._controls.enablePan = true
     this._controls.autoRotateSpeed = 0.08
@@ -1233,13 +1272,22 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _syncControlsForView(): void {
     if (!this._controls) return
     this._controls.minDistance = this.viewMode === 'document' ? 2 : 5
-    this._controls.maxDistance = this.viewMode === 'document' ? 60 : 35
+    const currentDistance = this._controls.target.distanceTo(this._controls.object.position)
+    this._controls.maxDistance = Math.max(this.viewMode === 'document' ? 60 : 35, currentDistance * 1.5)
     this._controls.maxPolarAngle = this.viewMode === 'document' ? Math.PI : Math.PI * 0.8
     this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
   }
 
+  // Wheel zoom and keyboard orbit still need one draw on a paused canvas.
+  private _redrawStatic = (): void => {
+    if (!this.animated && !this._raf && this._canDraw()) this._raf = requestAnimationFrame(this._tick)
+  }
+
   private _syncAnimation(paint = true): void {
-    if (this._controls) this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
+    if (this._controls) {
+      this._controls.enableDamping = this.animated
+      this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
+    }
     this._syncDrawing(paint)
   }
 
@@ -1496,6 +1544,24 @@ export class MnGraphThree extends SkinAware(LitElement) {
         baseColor: shape.color,
       })
     }
+    // Bound projection work even for a workspace with thousands of nodes.
+    // Give the selected node first choice. Hover has its own full-title tooltip.
+    const rank = (view: NodeView) => {
+      if (wiredCategories.has(view.node.id)) return 0
+      if (view.node.kind === 'graph' || view.node.kind === 'heading') return 1
+      if (view.node.documentId || view.node.kind === 'portal') return 2
+      return 3
+    }
+    const ranked = [...this._nodeViews.values()].sort((a, b) => rank(a) - rank(b))
+    if (ranked.length <= 32) this._overviewLabels = ranked
+    else {
+      const priority = Math.min(16, ranked.filter(view => rank(view) <= 1).length)
+      const stride = (ranked.length - priority) / (32 - priority)
+      this._overviewLabels = ranked.slice(0, priority)
+      for (let i = 0; i < 32 - priority; i++) {
+        this._overviewLabels.push(ranked[priority + Math.floor(i * stride)])
+      }
+    }
     this._refreshHighlights()
   }
 
@@ -1649,6 +1715,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     return true
   }
 
+  private _claimCamera = (): void => { this._autoFit = false }
+
   private _onStageResize = (): void => {
     if (!this._stage || this._deferIfCollapsed(false, false)) return
     const pending = this._deferred
@@ -1657,7 +1725,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this._rebuild(pending.recenter)
       return
     }
-    this._resize(!pending)
+    this._resize(!pending && !this._autoFit)
+    if (this._autoFit) this.recenter()
     if (pending) this._syncAnimation()
   }
 
@@ -1681,6 +1750,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   /** Public imperative seam used by the controlled panel's Center View action. */
   recenter(): void {
     if (!this._camera || !this._controls) return
+    this._autoFit = true
     this._cameraFocusTarget = null
     const box = new THREE.Box3()
     for (const view of this._nodeViews.values()) box.expandByPoint(view.basePosition)
@@ -1689,10 +1759,28 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const size = empty ? new THREE.Vector3(MIN_WORLD, MIN_WORLD, MIN_WORLD) : box.getSize(new THREE.Vector3())
     const span = Math.max(MIN_WORLD, size.x, size.y, size.z)
     const fov = THREE.MathUtils.degToRad(this._camera.fov)
-    const distance = Math.max(8, (span / (2 * Math.tan(fov / 2))) * 1.45)
     const direction = this.viewMode === 'document'
       ? new THREE.Vector3(6, 5, 12).normalize()
-      : new THREE.Vector3(0, 14, 18).normalize()
+      : new THREE.Vector3(0, 23, 13).normalize()
+    // Fit in camera space, including the horizontal extent in a narrow rail.
+    const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize()
+    const up = new THREE.Vector3().crossVectors(direction, right)
+    const delta = new THREE.Vector3()
+    let distance = Math.max(8, span / 2)
+    for (const view of this._nodeViews.values()) {
+      delta.copy(view.basePosition).sub(center)
+      const radius = view.radius * 1.25
+      const halfExtent = Math.max(
+        (Math.abs(delta.dot(right)) + radius) / this._camera.aspect,
+        Math.abs(delta.dot(up)) + radius,
+      )
+      distance = Math.max(distance, delta.dot(direction) + 1.18 * halfExtent / Math.tan(fov / 2))
+    }
+    this._controls.maxDistance = Math.max(this._controls.maxDistance, distance * 1.5)
+    if (this._scene?.fog instanceof THREE.Fog) {
+      this._scene.fog.near = Math.max(40, distance + span * 0.6)
+      this._scene.fog.far = this._scene.fog.near + Math.max(60, span)
+    }
     this._camera.position.copy(center).addScaledVector(direction, distance)
     this._camera.up.set(0, 1, 0)
     this._camera.lookAt(center)
@@ -1708,12 +1796,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   private _tick = (): void => {
     this._raf = 0
-    if (this.animated) this._syncDrawing()
+    this._syncDrawing()
   }
 
   private _renderFrame = (): void => {
     if (!this._canDraw() || !this._renderer || !this._scene || !this._camera || !this._stage) return
-    const elapsed = this._clock.getElapsedTime()
+    const elapsed = this.animated ? this._clock.getElapsedTime() : 0
     const amplitude = this.viewMode === 'workspace' ? 0.04 : 0.025
     for (const view of this._nodeViews.values()) {
       view.group.position.y = view.basePosition.y + Math.sin(elapsed * view.speed + view.phase) * amplitude
@@ -1754,7 +1842,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       }
     }
     if (this._cameraFocusTarget && this._controls) {
-      this._controls.target.lerp(this._cameraFocusTarget, CAMERA_FOCUS_LERP_SPEED)
+      this._controls.target.lerp(this._cameraFocusTarget, this.animated ? CAMERA_FOCUS_LERP_SPEED : 1)
       if (this._controls.target.distanceToSquared(this._cameraFocusTarget) < 0.0001) {
         this._controls.target.copy(this._cameraFocusTarget)
         this._cameraFocusTarget = null
@@ -1765,28 +1853,72 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._positionLabels()
   }
 
-  // Only these labels are shown by _refreshHighlights. Moving every
-  // invisible label with left/top forced WebKit to lay out the entire
-  // layer every frame, including the ellipses for long document names.
+  // Label a bounded set of neighbours without measuring a DOM box for every
+  // node in every frame. Prefer the active node, and avoid covering its dot.
   private _positionLabels(): void {
+    const camera = this._camera
+    if (!camera || !this._drawingSize) return
+    const { width, height } = this._drawingSize
     const selected = this.selectedNodeId || this._selectedNodeId
-    if (selected) this._positionLabel(selected)
-    if (this._hoveredNodeId && this._hoveredNodeId !== selected) this._positionLabel(this._hoveredNodeId)
-  }
-
-  private _positionLabel(id: string): void {
-    const view = this._nodeViews.get(id)
-    if (!view || !this._camera || !this._drawingSize) return
-    const pos = this._labelPoint.copy(view.group.position).project(this._camera)
-    const x = (pos.x * 0.5 + 0.5) * this._drawingSize.width
-    const y = (-pos.y * 0.5 + 0.5) * this._drawingSize.height
-    view.label.style.transform = `translate(${x}px, ${y}px)`
-    view.label.style.visibility = pos.z < 1 ? 'visible' : 'hidden'
+    // Keep the targets still when the pointer approaches a caption. Promoting
+    // the hovered node here moved this and nearby labels before pointer-up.
+    const candidates = new Set([this._nodeViews.get(selected), ...this._overviewLabels])
+    const placed = new Set<NodeView>()
+    const points: { x: number; y: number; r: number; view: NodeView }[] = []
+    const scale = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    for (const view of candidates) {
+      if (!view) continue
+      const pos = this._labelPoint.copy(view.group.position).project(camera)
+      if (pos.z > 1 || pos.z < -1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1) continue
+      const x = (pos.x * .5 + .5) * width
+      const y = (.5 - pos.y * .5) * height
+      const r = Math.max(5, Math.min(32, scale * view.radius / camera.position.distanceTo(view.group.position)))
+      points.push({ x, y, r, view })
+    }
+    const boxes: { x: number; y: number; half: number }[] = []
+    for (const { x, y, r, view } of points) {
+      const label = view.label
+      const chars = view.node.label?.length ?? view.node.id.length
+      const half = Math.min(77, Math.max(24, (chars * 7 + 16) / 2), width / 2 - 6)
+      if (half < 16 || height < 36) break
+      const clampX = (cx: number) => Math.max(half + 5, Math.min(width - half - 5, cx))
+      const dx = r + half + 4
+      const dy = r + 14
+      const choices = [
+        [clampX(x), y + dy], [clampX(x), y - dy], [x + dx, y], [x - dx, y],
+        [clampX(x + half * .75), y + dy], [clampX(x - half * .75), y + dy],
+        [clampX(x + half * .75), y - dy], [clampX(x - half * .75), y - dy],
+      ]
+      const choice = choices.find(([cx, cy]) => cx >= half && cx + half <= width && cy >= 14 && cy <= height - 14
+        && !boxes.some(box => Math.abs(cx - box.x) < half + box.half + 4 && Math.abs(cy - box.y) < 26)
+        && !points.some(p => Math.abs(cx - p.x) < half + p.r && Math.abs(cy - p.y) < 11 + p.r))
+      if (!choice && boxes.length) continue
+      const [cx, cy] = choice ?? [clampX(x), y + dy <= height - 14 ? y + dy : Math.max(14, y - dy)]
+      boxes.push({ x: cx, y: cy, half })
+      label.style.maxWidth = `${2 * half}px`
+      label.style.transform = `translate(${Math.round(cx)}px, ${Math.round(cy)}px)`
+      label.style.visibility = 'visible'
+      label.toggleAttribute('data-placed', true)
+      placed.add(view)
+    }
+    for (const view of this._visibleLabels) {
+      if (placed.has(view)) continue
+      view.label.style.visibility = 'hidden'
+      view.label.removeAttribute('data-placed')
+    }
+    this._visibleLabels = placed
   }
 
   private _hitAt(clientX: number, clientY: number): { node: NodeView | null; edge: EdgeView | null } | null {
     if (!this._renderer || !this._camera) return null
     const rect = this._renderer.domElement.getBoundingClientRect()
+    // The canvas receives drag and wheel gestures even over a label. For a
+    // click, prefer the visible caption to any unrelated dot behind it.
+    for (const view of this._visibleLabels) {
+      const box = view.label.getBoundingClientRect()
+      if (box.width && box.height && clientX >= box.left && clientX <= box.right &&
+          clientY >= box.top && clientY <= box.bottom) return { node: view, edge: null }
+    }
     const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
     const y = -(((clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1)
     this._raycaster.setFromCamera(new THREE.Vector2(x, y), this._camera)
@@ -1826,7 +1958,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   private _onPointerUp = (event: PointerEvent): void => {
     if (!this.interactive || !this._renderer) return
-    if (!this._dragging) {
+    if (!this._dragging && event.type !== 'pointercancel' && event.button === 0) {
       const hit = this._hitAt(event.clientX, event.clientY)
       if (hit?.node) this._selectNode(hit.node.node, event)
       else if (hit?.edge) this._selectEdge(hit.edge.edge)
@@ -2044,11 +2176,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
     return styles[zone] ?? ''
   }
 
-  private _edgeZoneArrow(zone: string): string {
-    const arrows: Readonly<Record<string, string>> = {
-      n: '↑', s: '↓', e: '→', w: '←', ne: '↗', nw: '↖', se: '↘', sw: '↙',
-    }
-    return arrows[zone] ?? ''
+  private _edgeZoneArrow(zone: string) {
+    const step = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'].indexOf(zone)
+    if (step < 0) return nothing
+    return html`<span style=${`display:inline-flex;transform:rotate(${step * 45}deg)`}>
+      ${icon('arrow-right', { size: 18 })}
+    </span>`
   }
 
   private _onDocumentKeyDown = (event: KeyboardEvent): void => {
@@ -2090,6 +2223,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._renderer?.renderLists.dispose()
     this._scene = null
     this._labels?.replaceChildren()
+    this._overviewLabels = []
+    this._visibleLabels.clear()
     this._nodeViews.clear()
     this._edgeViews = []
     this._hoveredNodeId = ''
@@ -2111,6 +2246,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._deferred = null
     this._stopEdgePan()
     this._clearScene()
+    this._controls?.removeEventListener('start', this._claimCamera)
+    this._controls?.removeEventListener('change', this._redrawStatic)
     this._controls?.dispose()
     this._controls = null
     if (this._renderer) {
@@ -2199,7 +2336,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
                   type="button"
                   aria-label=${msg('Close graph card')}
                   @click=${() => { this._expanded = null }}
-                >×</button>
+                >${icon('x', { size: 13 })}</button>
               </header>
               <h3>${this._expanded.node.label ?? this._expanded.node.id}</h3>
               ${this._expanded.node.snippet
@@ -2209,7 +2346,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
                 class="card-open"
                 type="button"
                 @click=${() => this._activateNode(this._expanded!.node)}
-              >Open ${this._expanded.node.kind === 'artifact' ? 'artifact' : this._expanded.node.kind === 'tag' ? 'tag' : 'document'} →</button>
+              >Open ${this._expanded.node.kind === 'artifact' ? 'artifact' : this._expanded.node.kind === 'tag' ? 'tag' : 'document'} ${icon('arrow-right', { size: 14 })}</button>
             </article>`
           : nothing}
         <div class="headless"></div>

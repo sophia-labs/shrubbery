@@ -31,6 +31,7 @@
  */
 
 import type { RestClient, EditorScope, WireWriter } from '@shrubbery/nucleus'
+import type { GraphIndex } from './graph-index.js'
 import type {
   CitationAttrs,
   KernelOptions,
@@ -108,10 +109,11 @@ export function assembleEditorServices(
   wire: WireWriter,
   getScope: () => EditorScope,
   navigation: NavigationService = eventNavigationService(),
+  getIndex?: () => GraphIndex,
 ): EditorServices {
   return {
     navigation,
-    wikiLinkSearch: makeWikiLinkSearchService(rest, getScope),
+    wikiLinkSearch: makeWikiLinkSearchService(rest, getScope, getIndex),
     wikiLinkBlocks: makeWikiLinkBlockSearchService(rest, getScope),
     tagSearch: makeTagSearchService(rest, getScope),
     wire: makeWireService(wire, getScope),
@@ -147,10 +149,10 @@ export function buildKernelOptions(
   | 'renderMath'
 > {
   return {
-    onWikiLinkClick: (attrs: WikiLinkAttrs): void => {
+    onWikiLinkClick: (attrs: WikiLinkAttrs, placement?: 'split'): void => {
       const graphId = attrs.targetGraphId ?? scope.graphId
       if (!graphId) return // no target graph resolvable — honest no-op
-      services.navigation.openDocument(graphId, attrs.targetDocId, attrs.targetBlockId ?? undefined)
+      services.navigation.openDocument(graphId, attrs.targetDocId, attrs.targetBlockId ?? undefined, placement)
     },
     onWikiLinkDelete: (attrs: WikiLinkAttrs): void => {
       if (!attrs.wireId) return // no wire recorded ⇒ nothing to clean up

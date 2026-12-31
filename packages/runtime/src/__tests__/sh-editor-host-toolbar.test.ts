@@ -699,6 +699,115 @@ describe('sh-editor-host formatting toolbar', () => {
     expect(h.shadowRoot!.querySelector('.editor-mount')).toBe(mount)
   })
 
+  it('names only the editable text and counts both spellings of a wired block, even after redraw', async () => {
+    const h = await mountLiveHost()
+    const editor = realEditor(h)
+    editor.commands.setContent('<p data-block-id="case">Case</p><li data-list-type="task" data-indent="1" data-block-id="block-log"><p>Check <strong>dates</strong></p></li>')
+    const link = { id: 'w1', predicate: 'http://mnemosyne.ai/vocab#supports', predicateLabel: 'supports',
+      localBlockId: 'block-log', otherDocumentId: 'doc-b', otherGraphId: 'g-toolbar', otherTitle: 'Not part of this label', bidirectional: false }
+    h.wireBundle = {
+      outgoingWires: [link],
+      incomingWires: [{ ...link, id: 'w2', localBlockId: 'log' }],
+      wiredBlockIds: ['log', 'case'],
+    }
+    await settle(h)
+    const control = (id: string) => h.shadowRoot!.querySelector(`[data-block-id="${id}"] .outliner-node-button`)!
+    expect(control('block-log').getAttribute('aria-label')).toBe('Block actions: Check dates')
+    expect(control('block-log').getAttribute('aria-description')).toBe('Level 2; 2 connections.')
+    expect(control('case').getAttribute('aria-description')).toBe('Level 1; 1 connection.')
+    editor.commands.setContent('<p data-block-id="block-log">Updated</p>')
+    await settle(h)
+    expect(control('block-log').getAttribute('aria-label')).toBe('Block actions: Updated')
+    expect(control('block-log').getAttribute('aria-description')).toBe('Level 1; 2 connections.')
+    h.wireBundle = null
+    await settle(h)
+    expect(control('block-log').getAttribute('aria-description')).toBe('Level 1.')
+  })
+
+  it('names link-only tasks, tag-only blocks and text separated by soft breaks', async () => {
+    const h = await mountLiveHost()
+    realEditor(h).commands.setContent(
+      '<li data-list-type="task" data-block-id="link"><p><span class="wikilink" data-label="Brief" data-target-doc-id="brief">[[Brief]]</span></p></li>'
+      + '<p data-block-id="tag"><span data-tag-chip data-name="deadline">#deadline</span></p>'
+      + '<p data-block-id="time">Court<br>hearing</p>')
+    await settle(h)
+    const root = h.shadowRoot!
+    expect(root.querySelector('li input')?.getAttribute('aria-label')).toBe('Brief')
+    expect(Array.from(root.querySelectorAll('.outliner-node-button'), el => el.getAttribute('aria-label'))).toEqual([
+      'Block actions: Brief', 'Block actions: #deadline', 'Block actions: Court hearing',
+    ])
+  })
+
+  it('opens the bullet menu by right click or keyboard and restores focus on Escape', async () => {
+    const h = await mountLiveHost()
+    realEditor(h).commands.setContent('<p data-block-id="a">Case</p><p data-indent="1" data-block-id="b">Date</p>')
+    await settle(h)
+    const root = h.shadowRoot!
+    const bullet = root.querySelector<HTMLButtonElement>('.outliner-node-button')!
+    const action = (id: string) => root.querySelector<HTMLButtonElement>(`[data-outliner-action="${id}"]`)!
+    for (const event of [
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }),
+    ]) {
+      bullet.dispatchEvent(event)
+      await settle(h)
+      expect(event.defaultPrevented).toBe(true)
+      expect(bullet.getAttribute('aria-expanded')).toBe('true')
+      expect(bullet.getAttribute('aria-controls')).toBe(root.querySelector('[role="menu"].outliner-menu')?.id)
+      expect(root.activeElement).toBe(action('connections'))
+      expect(action('fold').querySelector('kbd')?.textContent).toContain('↑')
+      expect(action('indent').getAttribute('aria-keyshortcuts')).toBe('Tab')
+      expect(action('expand-all').disabled).toBe(true)
+      action('connections').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      expect(root.activeElement).toBe(action('collapse-all'))
+      action('collapse-all').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await settle(h)
+      expect(root.activeElement).toBe(bullet)
+      expect(bullet.getAttribute('aria-expanded')).toBe('false')
+      expect(bullet.hasAttribute('aria-controls')).toBe(false)
+      expect(root.querySelector('.outliner-menu')).toBeNull()
+    }
+  })
+
+  it('keeps document-changing fold actions disabled on a read-only note', async () => {
+    const h = await mountLiveHost({ documentAccess: { readOnly: true } })
+    realEditor(h).commands.setContent('<p data-block-id="a">Case</p><p data-indent="1" data-block-id="b">Date</p>')
+    await settle(h)
+    const root = h.shadowRoot!
+    root.querySelector<HTMLButtonElement>('.outliner-node-button')!.click()
+    await settle(h)
+    const action = (id: string) => root.querySelector<HTMLButtonElement>(`[data-outliner-action="${id}"]`)!
+    expect(action('zoom').disabled).toBe(false)
+    for (const id of ['fold', 'collapse-all', 'expand-all', 'indent']) expect(action(id).disabled).toBe(true)
+    action('collapse-all').click()
+    expect(blockById(h, 'a')?.attrs?.collapsed).toBe(false)
+  })
+
+  it('reveals saved headings only for readers and restores a visible caret on regaining edit access', async () => {
+    const h = await mountLiveHost()
+    const editor = realEditor(h)
+    editor.commands.setContent('<p data-block-id="a">Case</p><h2 data-indent="1" data-block-id="b">Date</h2>')
+    h.liveEditor!.runOutlinerCommand('collapseAll')
+    await settle(h)
+    const saved = editor.getJSON()
+    expect(blockById(h, 'a')?.attrs?.collapsed).toBe(true)
+    h.liveEditor!.setEditable(false)
+    expect(h.liveEditor!.getHeadings()).toEqual([])
+    h.documentAccess = { readOnly: true }
+    await settle(h)
+    expect(h.liveEditor!.getHeadings().map(entry => entry.id)).toEqual(['b'])
+    h.liveEditor!.runOutlinerCommand('expandAll')
+    editor.commands.setTextSelection({ from: 7, to: 7 })
+    h.documentAccess = { readOnly: false }
+    h.liveEditor!.setEditable(true)
+    await settle(h)
+    expect(editor.getJSON()).toEqual(saved)
+    expect(h.liveEditor!.getHeadings()).toEqual([])
+    editor.commands.insertContent('!')
+    expect(blockTexts(h)).toEqual(['!Case', 'Date', ''])
+  })
+
   it('uses themed input dialogs instead of window.prompt for default footnote and image insertion', async () => {
     const h = await mountLiveHost()
     const editor = realEditor(h)

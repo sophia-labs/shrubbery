@@ -25,6 +25,58 @@ describe('mn-wikilink-picker', () => {
     document.body.replaceChildren()
   })
 
+  it('offers creation after partial matches and accepts it without choosing the first result', async () => {
+    const el = await mount(picker => {
+      picker.canCreate = true
+      picker.query = 'Willow'
+      picker.documents = [{ id: 'doc', label: 'Willow docket', type: 'document' }]
+    })
+    let creates = 0
+    el.addEventListener('mn-wikilink-create', () => creates++)
+    const action = sr(el).querySelector<HTMLElement>('[data-wikilink-create]')!
+    expect(action.textContent).toContain('Willow')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+    await el.updateComplete
+    expect(action.getAttribute('aria-selected')).toBe('true')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))
+    expect(creates).toBe(0)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(creates).toBe(1)
+    action.click()
+    expect(creates).toBe(2)
+  })
+
+  it('keeps creation out of empty, failed, pending, exact, wire and read-only results', async () => {
+    const el = await mount(picker => {
+      picker.query = 'Willow'
+    })
+    const create = () => sr(el).querySelector('[data-wikilink-create]')
+    expect(create()).toBeNull()
+    el.canCreate = true
+    el.query = '   '
+    await el.updateComplete
+    expect(create()).toBeNull()
+    el.query = 'Willow'
+    el.loading = true
+    await el.updateComplete
+    expect(create()).toBeNull()
+    el.loading = false
+    el.failure = 'search'
+    await el.updateComplete
+    expect(create()).toBeNull()
+    el.failure = null
+    el.documents = [{ id: 'doc', label: ' WILLOW ', type: 'document' }]
+    await el.updateComplete
+    expect(create()).toBeNull()
+    el.documents = []
+    el.flow = 'wire'
+    await el.updateComplete
+    expect(create()).toBeNull()
+    el.flow = 'link'
+    await el.updateComplete
+    expect(create()).not.toBeNull()
+  })
+
   it('renders Garden document candidates with stable picker hooks', async () => {
     const el = await mount(picker => {
       picker.query = 'arch'

@@ -1,4 +1,5 @@
 import { localeSource, t } from '@shrubbery/nucleus'
+import { isTauriHost } from './native-host.js'
 import { setLanguage } from '@shrubbery/runtime'
 import type { HostedBilling } from './hosted-billing.js'
 import { SELF_HOST_GUIDE_ACTION, TAKE_HOME_ACTION, type HostedTakeHome } from './hosted-take-home.js'
@@ -136,6 +137,12 @@ export const DEFAULT_SKIN: VisualIdentitySkin = defaultSkinForBuild(
  */
 const SKIN_DEFAULT_MARK = 2
 
+/** Leave 660px for a note beside the 280px file tree and the 420px tools panel.
+ * This default is sampled at launch. A saved choice always wins. */
+export function defaultRightPanelOnLaunch(root: { readonly innerWidth?: number } = globalThis): boolean {
+  return !isTauriHost(root) || !root.innerWidth || root.innerWidth >= 1360
+}
+
 const DEFAULTS: PreferenceState = {
   theme: 'system',
   density: 'comfortable',
@@ -147,7 +154,7 @@ const DEFAULTS: PreferenceState = {
   textSize: '100',
   valueGutter: false,
   panelLabels: true,
-  rightPanelOnLaunch: true,
+  rightPanelOnLaunch: defaultRightPanelOnLaunch(),
   restoreLastDocument: true,
   autoSync: true,
   imageModel: 'google/gemini-2.5-flash-image',

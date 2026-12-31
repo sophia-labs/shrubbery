@@ -1,3 +1,4 @@
+import { icon as uiIcon } from './icons.js'
 /**
  * mn-presence-inspector — controlled per-person live-session detail.
  *
@@ -317,8 +318,8 @@ export class MnPresenceInspector extends SkinAware(LitElement, 'emporium') {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
   }
 
-  private _presenceInitial(person: ChromePresencePerson): string {
-    if (person.type === 'agent') return '✦'
+  private _presenceInitial(person: ChromePresencePerson) {
+    if (person.type === 'agent') return uiIcon('bot', { size: 19 })
     return person.name.trim().slice(0, 1) || '?'
   }
 
@@ -412,7 +413,7 @@ export class MnPresenceInspector extends SkinAware(LitElement, 'emporium') {
               class="presence-inspector-close"
               aria-label=${t('Close presence details')}
               @click=${() => this._emit('mn-presence-close')}
-            >×</button>`
+            >${uiIcon('x', { size: 13 })}</button>`
           : nothing}
       </header>
       <p class="presence-explanation">${this._presenceExplanation(person)}</p>

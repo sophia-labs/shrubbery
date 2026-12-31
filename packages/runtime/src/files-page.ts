@@ -1,3 +1,4 @@
+import { sign as uiSign } from './sign.js'
 /**
  * A file's page (the Files pane's default face of an opened file): what the file is, said plainly, in sections. Every file has the
  * standard ones (its contents, your notes, about this file, its connections); a kind adds its own (a datasheet: key values, what we
@@ -354,7 +355,7 @@ function renderSection(section: FilesPageSection, h: FilesPageHandlers): Templat
   return html`<section class="fp-sec" data-section=${section.id} ?data-open=${section.open} aria-labelledby=${`${bodyId}-h`}>
     <header>
       <h2 id=${`${bodyId}-h`}><button type="button" aria-expanded=${section.open ? 'true' : 'false'} aria-controls=${bodyId}
-        @click=${() => h.onSection(section.id, !section.open)}><span class="chev" aria-hidden="true">›</span>${section.title}${section.count
+        @click=${() => h.onSection(section.id, !section.open)}><span class="chev" aria-hidden="true">${uiSign('chevron-right', 'mn-sign', 11)}</span>${section.title}${section.count
           ? html` <span class="count">${section.count}</span>` : nothing}${notes?.message
           ? html` <span class="fp-notes-status" role="status" data-status=${notes.status}>${notes.message}</span>` : nothing}</button></h2>
       ${section.verb ? html`<button type="button" class="verb" data-action=${section.verb.action} @click=${() => h.onAction(section.verb!.action)}>${section.verb.label}</button>` : nothing}

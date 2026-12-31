@@ -1,3 +1,4 @@
+import { icon as uiIcon } from './icons.js'
 /**
  * mn-artifact-editor - controlled image-editing surface lifted from Garden.
  *
@@ -552,9 +553,9 @@ export class MnArtifactEditor extends SkinAware(LitElement, 'emporium') {
       <div class="toolbar">
         <div class="group" aria-label=${t('Viewport controls')}>
           <button type="button" class=${this._tool === 'pan' ? 'active' : ''} @click=${() => this._setTool('pan')}>${t('Pan')}</button>
-          <button type="button" title=${t('Zoom out')} aria-label=${t('Zoom out')} @click=${() => this._setZoom(this._zoomPct / 100 - 0.2)}>-</button>
+          <button type="button" title=${t('Zoom out')} aria-label=${t('Zoom out')} @click=${() => this._setZoom(this._zoomPct / 100 - 0.2)}>${uiIcon('minus', { size: 13 })}</button>
           <span class="zoom" aria-live="polite">${this._zoomPct}%</span>
-          <button type="button" title=${t('Zoom in')} aria-label=${t('Zoom in')} @click=${() => this._setZoom(this._zoomPct / 100 + 0.2)}>+</button>
+          <button type="button" title=${t('Zoom in')} aria-label=${t('Zoom in')} @click=${() => this._setZoom(this._zoomPct / 100 + 0.2)}>${uiIcon('plus', { size: 13 })}</button>
           <button type="button" @click=${() => this._fitViewport()}>${t('Fit')}</button>
           <button type="button" @click=${() => this._setZoom(1)}>1:1</button>
         </div>

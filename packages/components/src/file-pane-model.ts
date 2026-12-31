@@ -51,9 +51,8 @@ function finite(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function compareText(left: string, right: string): number {
-  return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })
-}
+// Reuse one collator across every comparison and nested folder.
+const compareText = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare
 
 function compareOptionalNumber(left: number | null, right: number | null): number {
   if (left === null && right === null) return 0
@@ -103,16 +102,27 @@ export function sortFilePaneNodes(
     })
 }
 
-export function filterFilePaneNodes(nodes: readonly FilePaneNode[], normalizedQuery: string): FilePaneNode[] {
+/** A direct hit. A visible ancestor of a matching file need not itself match. */
+export function filePaneNodeMatches(node: FilePaneNode, normalizedQuery: string): boolean {
+  return [node.label, node.badge, node.fileType, node.mimeType]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ')
+    .toLocaleLowerCase()
+    .includes(normalizedQuery)
+}
+
+export function filterFilePaneNodes(
+  nodes: readonly FilePaneNode[],
+  normalizedQuery: string,
+  onMatch?: (node: FilePaneNode) => void,
+): FilePaneNode[] {
   if (!normalizedQuery) return [...nodes]
   const out: FilePaneNode[] = []
   for (const node of nodes) {
-    const children = filterFilePaneNodes(node.children ?? [], normalizedQuery)
-    const searchable = [node.label, node.badge, node.fileType, node.mimeType]
-      .filter((value): value is string => typeof value === 'string')
-      .join(' ')
-      .toLocaleLowerCase()
-    if (searchable.includes(normalizedQuery) || children.length > 0) {
+    const matches = filePaneNodeMatches(node, normalizedQuery)
+    if (matches) onMatch?.(node)
+    const children = filterFilePaneNodes(node.children ?? [], normalizedQuery, onMatch)
+    if (children.length > 0 || matches) {
       out.push({ ...node, children, expanded: children.length > 0 || node.expanded })
     }
   }

@@ -1,3 +1,4 @@
+import { signSvg } from '@shrubbery/nucleus/signs'
 import { readPublicDocument } from './public-shell.js'
 import { saveFile } from '../explorer/notebook.js'
 
@@ -61,13 +62,13 @@ export function showSavedDocuments(
 ): () => void {
   const items = sources.slice().sort((a, b) => a.title.localeCompare(b.title) || a.documentId.localeCompare(b.documentId))
   root.innerHTML = [
-    '<div class="tools"><button type="button" id="copyBack">← Saved copy</button>',
+    '<div class="tools"><button type="button" id="copyBack">' + signSvg('arrow-left') + ' Saved copy</button>',
     '<span>Saved text · Excludes drafts, media and comments</span></div>',
     '<section id="documentList">',
     '<form role="search"><input type="search" maxlength="200" aria-label="Find a title or phrase" placeholder="Find a title or phrase">',
     '<button type="submit">Find</button><button id="resetSearch" type="button" hidden>Clear</button></form>',
     '<p role="status" id="matches"></p><ul></ul><button type="button" hidden id="moreDocuments">Show more</button></section>',
-    '<article hidden><div class="tools"><button type="button" id="listBack">← Documents</button>',
+    '<article hidden><div class="tools"><button type="button" id="listBack">' + signSvg('arrow-left') + ' Documents</button>',
     '<button type="button" id="saveText">Download text</button></div>',
     '<h3 tabindex="-1" dir="auto"></h3><small></small><div class="page" dir="auto"></div></article>',
   ].join('')

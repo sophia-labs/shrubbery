@@ -73,9 +73,9 @@ export interface MnWikiLinkPickerPhaseRequestDetail {
 }
 
 const DIRECTION_LABELS: Record<MnWikiLinkWireDirection, string> = {
-  forward: '→ this to that',
-  reverse: '← that to this',
-  bidirectional: '↔ both',
+  forward: 'this to that',
+  reverse: 'that to this',
+  bidirectional: 'both',
 }
 
 /** A block's text cut to fit the sentence on one or two lines. */
@@ -117,6 +117,9 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       position: fixed;
       z-index: var(--mn-z-dropdown, 1000);
       width: 360px;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
       max-width: min(90vw, calc(100vw - var(--mn-space-4, 16px)));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
@@ -406,7 +409,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       padding: var(--mn-space-1-5, 6px) var(--mn-space-3, 12px);
       border-top: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.1));
       color: var(--mn-color-text-muted, #6b7280);
-      font-size: var(--mn-text-2xs, 10px);
+      font-size: var(--mn-text-xs, 12px);
     }
 
     kbd {
@@ -520,6 +523,11 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
   @property({ type: Number }) x = 0
   @property({ type: Number }) y = 0
   @property({ type: Boolean }) loading = false
+  @property({ type: Boolean }) canCreate = false
+  @property({ type: Boolean }) creating = false
+  @property({ attribute: false }) failure: 'search' | 'create' | null = null
+  @property({ type: Number }) heightLimit = 0
+  @property({ type: Boolean }) above = false
   @property({ attribute: false }) documents: readonly MnWikiLinkDocumentItem[] = []
   @property({ attribute: false }) blocks: readonly MnWikiLinkBlockItem[] = []
   @property({ attribute: false }) predicates: readonly MnWikiLinkPredicateItem[] = []
@@ -587,7 +595,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
   private get phaseLabel(): string {
     if (this.phase === 'block') return t('Block')
     if (this.phase === 'predicate') return 'Predicate'
-    return t('Wire to')
+    return this.flow === 'link' ? t('Link to…') : t('Wire to')
   }
 
   private get emptyLabel(): string {
@@ -596,10 +604,18 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     return t('No documents found')
   }
 
-  /** Rows in the current list. The wire flow's block step adds the whole-document row. */
+  private get createTitle(): string {
+    if (!this.canCreate || this.flow !== 'link' || this.phase !== 'document' ||
+        this.loading || this.failure === 'search') return ''
+    const title = this.query.trim()
+    if (!title || this.documents.some(item => item.label.trim().toLowerCase() === title.toLowerCase())) return ''
+    return title
+  }
+
+  /** Rows in the current list, including an optional action. */
   private get rowCount(): number {
     if (this.flow === 'wire' && this.phase === 'block') return this.blocks.length + 1
-    return this.items.length
+    return this.items.length + (this.createTitle ? 1 : 0)
   }
 
   private clampSelectedIndex(): void {
@@ -609,7 +625,12 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
   }
 
   private handleDocumentKeydown = (event: KeyboardEvent): void => {
-    if (!this.open) return
+    if (!this.open || event.isComposing || event.keyCode === 229) return
+    if (this.creating) {
+      if (event.key === 'Escape') this.close(true)
+      stop(event)
+      return
+    }
     this.handleKeyDown(event)
   }
 
@@ -618,11 +639,10 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
       this.handleWireKeyDown(event)
       return
     }
-    const items = this.items
     switch (event.key) {
       case 'ArrowDown':
         stop(event)
-        this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, items.length - 1))
+        this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, this.rowCount - 1))
         this.scrollToSelected()
         break
       case 'ArrowUp':
@@ -631,7 +651,8 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
         this.scrollToSelected()
         break
       case 'ArrowRight':
-        if (this.phase === 'document') {
+        if (this.phase === 'document' && this.documents[this.selectedIndex] &&
+            this.searchInput?.selectionStart === this.query.length) {
           stop(event)
           this.requestPhase('block')
         }
@@ -652,7 +673,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
         break
       case 'Escape':
         stop(event)
-        if (this.phase === 'document') this.close()
+        if (this.phase === 'document') this.close(true)
         else this.requestPhase('document')
         break
       default:
@@ -723,10 +744,10 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     })
   }
 
-  private close(): void {
+  private close(restoreFocus = false): void {
     if (!this.open) return
     this.open = false
-    this.dispatchEvent(new CustomEvent('mn-close', { bubbles: true, composed: true }))
+    this.dispatchEvent(new CustomEvent('mn-close', { detail: { restoreFocus }, bubbles: true, composed: true }))
   }
 
   private setQuery(value: string): void {
@@ -742,6 +763,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
   }
 
   private requestPhase(phase: MnWikiLinkPickerPhase): void {
+    if (this.phase === 'document' && (this.loading || this.creating || this.createTitle && this.selectedIndex === this.documents.length)) return
     const document = this.phase === 'document'
       ? this.documents[this.selectedIndex]
       : this.selectedDocument ?? undefined
@@ -762,14 +784,19 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
   private selectCurrent(): void {
     // While a block search is loading, the rows on screen belong to the
     // previous query; Enter waits for the current ones.
-    if (this.phase === 'block' && this.loading) return
+    if (this.loading || this.creating) return
     if (this.flow === 'wire') {
       this.advanceWire()
       return
     }
     if (this.phase === 'document') {
       const document = this.documents[this.selectedIndex]
-      if (!document) return
+      if (!document) {
+        if (this.createTitle && this.selectedIndex === this.documents.length) {
+          this.dispatchEvent(new CustomEvent('mn-wikilink-create', { bubbles: true, composed: true }))
+        }
+        return
+      }
       this.dispatchSelect({ document, predicate: this.selectedPredicate ?? undefined })
       return
     }
@@ -975,7 +1002,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
                 stop(event)
                 this.direction = direction
               }}
-            >${DIRECTION_LABELS[direction]}</button>
+            >${icon(direction === 'forward' ? 'arrow-right' : direction === 'reverse' ? 'arrow-left' : 'compare', { size: 14 })} ${DIRECTION_LABELS[direction]}</button>
           `)}
         </div>
       </div>
@@ -1047,7 +1074,49 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     return html`<div class="drum" data-wire-drum>${rows}</div>`
   }
 
+  private renderCreate(title: string): TemplateResult {
+    const index = this.documents.length
+    const selected = this.selectedIndex === index
+    return html`
+      <button
+        type="button"
+        class=${selected ? 'item selected' : 'item'}
+        role="option"
+        aria-selected=${selected}
+        data-picker-index=${index}
+        data-wikilink-create
+        title=${title}
+        @mouseenter=${() => { this.selectedIndex = index }}
+        @mousedown=${(event: MouseEvent) => {
+          stop(event)
+          if (event.button !== 0) return
+          this.selectedIndex = index
+          this.selectCurrent()
+        }}
+        @click=${(event: MouseEvent) => {
+          if (event.detail !== 0) return
+          this.selectedIndex = index
+          this.selectCurrent()
+        }}
+      >
+        <span class="item-icon">${icon('plus', { size: 14 })}</span>
+        <span class="item-content"><span class="item-label">${t('New document')} “${title}”</span></span>
+      </button>
+    `
+  }
+
   private renderResults(): TemplateResult | TemplateResult[] {
+    if (this.failure === 'search') return html`<div class="empty" role="alert">${t('Search failed')}</div>`
+    if (this.creating) return html`<div class="loading" role="status">${t('sharing.creating')}</div>`
+    const title = this.createTitle
+    if (title) {
+      const rows = this.documents.map((doc, index) => this.renderDocument(doc, index))
+      if (this.failure === 'create') {
+        rows.push(html`<div class="empty" role="alert">${t('Could not create the document. Try again.')}</div>`)
+      }
+      rows.push(this.renderCreate(title))
+      return rows
+    }
     // A refresh keeps the rows already on screen; the spinner is only for an
     // empty list, so typing in a long document does not blank it each key.
     if (this.loading && this.items.length === 0) {
@@ -1076,8 +1145,8 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
     return html`
       <div class="hint">
         <span><kbd>↑↓</kbd> navigate</span>
-        <span><kbd>Enter</kbd> select</span>
-        ${this.phase === 'document'
+        <span><kbd>Enter</kbd> ${this.createTitle && this.selectedIndex === this.documents.length ? t('Create') : 'select'}</span>
+        ${this.phase === 'document' && this.documents.length === 0 ? html`<span><kbd>Esc</kbd> ${t('Cancel')}</span>` : this.phase === 'document'
           ? html`<span><kbd>→</kbd><kbd>Tab</kbd> block</span><span><kbd>⇧Tab</kbd> ${t('predicate')}</span>`
           : this.phase === 'block'
             ? html`<span><kbd>←</kbd><kbd>Esc</kbd> back</span><span><kbd>⇧Tab</kbd> ${t('predicate')}</span>`
@@ -1088,7 +1157,8 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
 
   override render() {
     if (!this.open) return nothing
-    const style = `left: ${this.x}px; top: ${this.y}px;`
+    const bounds = this.heightLimit > 0 ? `max-height: ${this.heightLimit}px;` : ''
+    const style = `left: ${this.x}px; top: ${this.y}px; ${bounds}${this.above ? 'translate: 0 -100%;' : ''}`
     return html`
       <div class="overlay" @mousedown=${() => this.close()}></div>
       <section
@@ -1113,6 +1183,7 @@ export class MnWikiLinkPicker extends SkinAware(LitElement) {
             class="search"
             type="text"
             data-wikilink-search
+            ?readonly=${this.creating}
             placeholder=${this.placeholder}
             .value=${this.query}
             @input=${(event: Event) => this.setQuery((event.target as HTMLInputElement).value)}

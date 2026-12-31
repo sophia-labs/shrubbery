@@ -1,3 +1,4 @@
+import { statusGlyph } from './icons.js'
 /**
  * mn-badge — Garden-compatible, GENERAL, skin-aware, token-driven badge
  * primitive (optionally a clickable pill that emits a request event).
@@ -278,7 +279,7 @@ export class MnBadge extends SkinAware(LitElement) {
     // glyph is ALWAYS a span (empty when unset) to avoid a `nothing` part
     // adjacent to the <slot> — happy-dom mis-parses that and drops the slot
     // fallback. The empty span collapses via .glyph:empty.
-    const inner = html`<span class="glyph" part="glyph" aria-hidden="true">${this.glyph}</span><slot
+    const inner = html`<span class="glyph" part="glyph" aria-hidden="true">${statusGlyph(this.glyph)}</span><slot
         >${this.label}</slot
       >`
     if (this.interactive) {

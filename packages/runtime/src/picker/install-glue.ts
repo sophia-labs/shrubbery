@@ -128,8 +128,13 @@ export interface CitationPickerService {
 export interface InstallPickerGlueOptions {
   /** Returns the live editor handle (host.liveEditor) at call time, or null if none. */
   readonly getEditor: () => PickerEditorHandle | null
+  /** Hosts with replaceable editors can also verify the exact view lifetime. */
+  readonly isCurrentEditor?: (editor: PickerEditorHandle) => boolean
   /** The assembled EditorServices (real wikiLinkSearch over the store + real wire). */
   readonly services: EditorServices
+  /** Supplied only where this pane can create a document without navigating away. */
+  readonly createLinkedDocument?: (title: string) => Promise<WikiLinkSuggestionItem>
+  readonly restoreEditorFocus?: () => void
   /** Optional shell-owned Zotero citation service. When absent, citation picker is disabled. */
   readonly citation?: CitationPickerService
   /** The scope getter (same closure assembleEditorServices was built with). */
@@ -278,6 +283,24 @@ function viewportFor(mount: HTMLElement): EditorOverlayViewport {
   }
 }
 
+/** Leave the source line visible even when neither side fits a full list. */
+export function placeLinkPicker(
+  anchor: EditorOverlayAnchorRect | null,
+  viewport: EditorOverlayViewport,
+  size: EditorOverlaySize = PICKER_SIZE,
+): EditorOverlayPlacement & { heightLimit: number } {
+  const top = viewport.top ?? 0
+  const available = Math.max(1, viewport.height - 2 * OVERLAY_MARGIN)
+  let heightLimit = Math.min(size.height, available)
+  if (anchor) {
+    const above = anchor.top - OVERLAY_GAP - top - OVERLAY_MARGIN
+    const below = top + viewport.height - OVERLAY_MARGIN - anchor.bottom - OVERLAY_GAP
+    heightLimit = Math.min(heightLimit, Math.max(120, above, below))
+  }
+  const placement = placeEditorOverlay(anchor, viewport, { ...size, height: heightLimit })
+  return { ...placement, heightLimit }
+}
+
 function positionMount(
   mount: HTMLElement,
   anchor: EditorOverlayAnchorRect | null,
@@ -368,6 +391,9 @@ type PickerFlow = 'link' | 'wire'
 
 interface CandidateDropdownOptions {
   readonly flow?: PickerFlow
+  readonly onCreate?: InstallPickerGlueOptions['createLinkedDocument']
+  readonly onEscape?: () => void
+  readonly searchFailed?: boolean
   /** The wire flow's source block text, for the sentence on the predicate step. */
   readonly sourceText?: string
 }
@@ -434,7 +460,12 @@ function selectionWireOptions(
  * Install the shipped wikilink-picker listener. Returns an unsubscribe that removes the
  * listener and tears down any open dropdown.
  */
-export function installWikiLinkPickerGlue(opts: InstallPickerGlueOptions): () => void {
+export function installWikiLinkPickerGlue(input: InstallPickerGlueOptions): () => void {
+  let installed = true
+  const opts: InstallPickerGlueOptions = {
+    ...input,
+    getEditor: () => installed ? input.getEditor() : null,
+  }
   const doc = opts.document ?? globalThis.document
   const mount = opts.mountInto ?? makeDefaultMount(doc)
   const ownsMount = opts.mountInto == null
@@ -598,6 +629,7 @@ export function installWikiLinkPickerGlue(opts: InstallPickerGlueOptions): () =>
   doc.addEventListener('mn-block-wire-menu-request', onBlockWireMenuRequest)
   doc.addEventListener(EDITOR_KEYBOARD_WIRE_REQUEST_EVENT, onKeyboardWireRequest)
   return () => {
+    installed = false
     doc.removeEventListener(OPEN_WIKILINK_PICKER_EVENT, onOpen)
     doc.removeEventListener(CLOSE_WIKILINK_PICKER_EVENT, onCloseWikiLinkPicker)
     doc.removeEventListener(OPEN_TAG_PICKER_EVENT, onOpenTagPicker)
@@ -632,9 +664,14 @@ async function openPicker(
   if (!scope.graphId || !scope.documentId) return
 
   const query = detail?.query ?? opts.initialQuery ?? ''
-  const candidates = await opts.services.wikiLinkSearch.suggest(query)
-  // No candidates → show nothing (honest: the picker is empty, not faked).
-  if (candidates.length === 0) {
+  const current = dropdown.beginSearch()
+  let searchFailed = false
+  const candidates = await opts.services.wikiLinkSearch.suggest(query).catch(() => {
+    searchFailed = true
+    return []
+  })
+  if (!current()) return
+  if (!searchFailed && candidates.length === 0 && !opts.createLinkedDocument) {
     dropdown.close()
     return
   }
@@ -648,6 +685,7 @@ async function openPicker(
     (nextQuery) => opts.services.wikiLinkSearch.suggest(nextQuery),
     (documentId, nextQuery) => opts.services.wikiLinkBlocks.suggest(documentId, nextQuery),
     currentAnchor(opts),
+    { onCreate: opts.createLinkedDocument, onEscape: opts.restoreEditorFocus, searchFailed },
   )
 }
 
@@ -846,6 +884,14 @@ function openExistingWireMenu(
   )
 }
 
+// A completion belongs to the source view. While a wire or a citation is
+// being saved, the pane can be torn down and reused for a different page.
+function currentSource(opts: InstallPickerGlueOptions, scope: EditorScope, editor: PickerEditorHandle): boolean {
+  if (!opts.getEditor() || (opts.isCurrentEditor && !opts.isCurrentEditor(editor))) return false
+  const active = opts.getScope()
+  return active.graphId === scope.graphId && active.documentId === scope.documentId
+}
+
 async function onCitationSelect(
   opts: InstallPickerGlueOptions,
   scope: EditorScope,
@@ -855,9 +901,11 @@ async function onCitationSelect(
   const citation = opts.citation
   const sourceDocumentId = scope.documentId
   const graphId = scope.graphId
-  if (!citation || !sourceDocumentId || !graphId || !item.key) return
+  const editor = opts.getEditor()
+  if (!citation || !sourceDocumentId || !graphId || !item.key || !editor || !currentSource(opts, scope, editor)) return
 
   const source = await citation.materialize(item)
+  if (!currentSource(opts, scope, editor)) return
   const artifactId = source.artifactId || `zot-${item.key}`
   await citation.ground({
     graphId,
@@ -865,7 +913,8 @@ async function onCitationSelect(
     sourceBlockId,
     targetArtifactId: artifactId,
   })
-  opts.getEditor()?.insertCitation?.({
+  if (!currentSource(opts, scope, editor)) return
+  editor.insertCitation?.({
     artifactId,
     zoteroKey: item.key,
     citation: item.citation?.trim() || item.title || item.key,
@@ -890,7 +939,9 @@ async function onSelect(
   const predicate = selection.predicate
   // The link sits in a block, so the wire starts there, not at the whole
   // document.
-  const sourceBlockId = opts.getEditor()?.getActiveBlockId?.() ?? null
+  const editor = opts.getEditor()
+  if (!editor || !currentSource(opts, scope, editor)) return
+  const sourceBlockId = editor.getActiveBlockId?.() ?? null
   // 1) Create the wire FIRST — the service mints + returns the wireId (the cell honors
   //    the caller-minted id; the node + wire then share it).
   const { wireId } = await opts.services.wire.create({
@@ -908,9 +959,9 @@ async function onSelect(
     targetGraphId,
     wireId,
   }
-  const editor = opts.getEditor()
-  if (range && editor?.insertWikiLinkAt) editor.insertWikiLinkAt(range, attrs)
-  else editor?.insertWikiLink(attrs)
+  if (!currentSource(opts, scope, editor)) return
+  if (range && editor.insertWikiLinkAt) editor.insertWikiLinkAt(range, attrs)
+  else editor.insertWikiLink(attrs)
 }
 
 function implicitDateForTag(name: string): string | null {
@@ -1265,6 +1316,11 @@ class CandidateDropdown {
   private selectedBlock: PickerBlockItem | null = null
   private selectedPredicate: PickerPredicateItem | null = null
   private flow: PickerFlow = 'link'
+  private onCreate?: CandidateDropdownOptions['onCreate']
+  private onEscape?: () => void
+  private creating = false
+  private failure: 'search' | 'create' | null = null
+  private heightLimit = 0
   private sourceText = ''
   private loading = false
   private onPick: ((pick: CandidateSelection, placement: EditorOverlayPlacement) => void) | null = null
@@ -1279,6 +1335,11 @@ class CandidateDropdown {
     private readonly onOverlayOpenChange?: (open: boolean) => void,
   ) {}
 
+  beginSearch(): () => boolean {
+    const token = ++this.searchToken
+    return () => this.searchToken === token
+  }
+
   open(
     items: WikiLinkSuggestionItem[],
     query: string,
@@ -1289,6 +1350,10 @@ class CandidateDropdown {
     options: CandidateDropdownOptions = {},
   ): void {
     this.flow = options.flow ?? 'link'
+    this.onCreate = this.flow === 'link' ? options.onCreate : undefined
+    this.onEscape = options.onEscape
+    this.creating = false
+    this.failure = options.searchFailed ? 'search' : null
     this.sourceText = options.sourceText ?? ''
     this.items = items
     this.blocks = []
@@ -1303,7 +1368,13 @@ class CandidateDropdown {
     this.onPick = onPick
     this.onSearch = onSearch ?? null
     this.onBlockSearch = onBlockSearch ?? null
-    this.placement = positionMount(this.mount, anchor, this.flow === 'wire' ? WIRE_PICKER_SIZE : PICKER_SIZE)
+    const size = this.flow === 'wire' ? WIRE_PICKER_SIZE : PICKER_SIZE
+    const placement = placeLinkPicker(anchor, viewportFor(this.mount), size)
+    this.placement = placement
+    this.heightLimit = placement.heightLimit
+    this.mount.style.left = `${placement.left}px`
+    this.mount.style.top = `${placement.top}px`
+    this.mount.dataset.overlaySide = placement.side
     this.searchToken++
     if (!this.isOpen) {
       this.isOpen = true
@@ -1329,6 +1400,9 @@ class CandidateDropdown {
     this.loading = false
     this.onPick = null
     this.onSearch = null
+    this.onCreate = undefined
+    this.onEscape = undefined
+    this.creating = false
     this.onBlockSearch = null
     this.searchToken++
     if (wasOpen) render(nothing, this.mount)
@@ -1353,7 +1427,28 @@ class CandidateDropdown {
     onPick?.(selection, placement)
   }
 
+  private async createDocument(): Promise<void> {
+    const title = this.query.trim()
+    if (!this.onCreate || !this.isOpen || this.phase !== 'document' || !title ||
+        this.loading || this.creating || this.failure === 'search' ||
+        this.items.some(item => item.label.trim().toLowerCase() === title.toLowerCase())) return
+    const current = this.beginSearch()
+    this.creating = true
+    this.failure = null
+    this.renderDropdown()
+    try {
+      const document = await this.onCreate(title)
+      if (current()) this.pick({ document, predicate: this.selectedPredicate ?? undefined })
+    } catch {
+      if (!current()) return
+      this.creating = false
+      this.failure = 'create'
+      this.renderDropdown()
+    }
+  }
+
   private pickSelection(selection: CandidateSelection): void {
+    if (this.creating || this.loading) return
     const index = this.items.findIndex(item => item.id === selection.document.id)
     if (index === -1) return
     this.selectedIndex = index
@@ -1365,6 +1460,8 @@ class CandidateDropdown {
   }
 
   private queryPicker(detail: { readonly query: string; readonly phase: string }): void {
+    if (this.creating) return
+    this.failure = null
     this.query = detail.query
     this.selectedIndex = 0
     if (detail.phase === 'predicate') {
@@ -1385,17 +1482,21 @@ class CandidateDropdown {
     }
 
     const token = ++this.searchToken
+    this.loading = true
     this.renderDropdown()
     void onSearch(detail.query)
       .then((items) => {
         if (!this.isOpen || token !== this.searchToken) return
         this.items = items
+        this.loading = false
         this.selectedIndex = 0
         this.renderDropdown()
       })
       .catch(() => {
         if (!this.isOpen || token !== this.searchToken) return
         this.items = []
+        this.loading = false
+        this.failure = 'search'
         this.selectedIndex = 0
         this.renderDropdown()
       })
@@ -1482,7 +1583,13 @@ class CandidateDropdown {
         .flow=${this.flow}
         .sourceText=${this.sourceText}
         .x=${this.placement.left}
-        .y=${this.placement.top}
+        .y=${this.placement.top + (this.placement.side === 'above' ? this.heightLimit : 0)}
+        .above=${this.placement.side === 'above'}
+        .heightLimit=${this.heightLimit}
+        .canCreate=${!!this.onCreate}
+        .creating=${this.creating}
+        .failure=${this.failure}
+        @mn-wikilink-create=${() => void this.createDocument()}
         .phase=${this.phase}
         .documents=${this.items}
         .blocks=${this.blocks}
@@ -1496,7 +1603,11 @@ class CandidateDropdown {
         @mn-wikilink-select=${(event: CustomEvent<CandidateSelection>) => this.pickSelection(event.detail)}
         @mn-wikilink-query=${(event: CustomEvent<{ readonly query: string; readonly phase: string }>) => this.queryPicker(event.detail)}
         @mn-wikilink-phase-request=${(event: CustomEvent<{ readonly phase: string; readonly document?: WikiLinkSuggestionItem; readonly block?: PickerBlockItem }>) => this.requestPhase(event.detail)}
-        @mn-close=${() => this.close()}
+        @mn-close=${(event: CustomEvent<{ restoreFocus?: boolean }>) => {
+          const restore = event.detail?.restoreFocus && this.onEscape
+          this.close()
+          if (restore) restore()
+        }}
       ></mn-wikilink-picker>
     `, this.mount)
   }
@@ -1606,7 +1717,7 @@ class SlashCommandDropdown {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (!this.isOpen || this.items.length === 0) return
+    if (!this.isOpen || this.items.length === 0 || e.isComposing || e.keyCode === 229) return
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
@@ -1828,7 +1939,7 @@ class TagCandidateDropdown {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (!this.isOpen || this.items.length === 0) return
+    if (!this.isOpen || this.items.length === 0 || e.isComposing || e.keyCode === 229) return
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()

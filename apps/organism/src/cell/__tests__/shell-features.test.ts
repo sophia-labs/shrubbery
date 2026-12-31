@@ -3,6 +3,7 @@ import '@shrubbery/components'
 import { synchronizedCrdtProviderLifecycle } from '@shrubbery/nucleus'
 import type { ProviderHandle } from '@shrubbery/nucleus'
 import type { MnBottomBar } from '@shrubbery/components'
+import { createCenterPanesState, projectCenterPanes } from '@shrubbery/runtime'
 import {
   createOrganismShellFeatureHost,
   ORGANISM_APPEARANCE_CHANGE_EVENT,
@@ -281,6 +282,35 @@ describe('createOrganismShellFeatureHost', () => {
       host.destroy()
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('counts the selected pane before the DOM active flag changes and leaves an empty split blank', () => {
+    const root = document.createElement('div')
+    for (const [id, value] of [['primary', 'old'], ['secondary', 'selected document']]) {
+      const el = document.createElement('sh-editor-host')
+      if (id === 'primary') el.id = 'mn-editor-host'
+      el.dataset.centerPaneHost = id
+      Object.defineProperty(el, 'liveEditor', { value: { getText: () => value } })
+      root.appendChild(el)
+    }
+    const shell = createOrganismShellFeatureHost()
+    const stats = (empty: boolean) => shell.workspaceSnapshot(context(root), {
+      centerPanes: {
+        projection: projectCenterPanes(createCenterPanesState({
+          primaryPaneId: 'primary', secondaryPaneId: 'secondary', activePaneId: 'secondary',
+          primaryLocation: { kind: 'document', documentId: 'doc-b', graphId: 'graph-a', title: 'Other' },
+          secondaryLocation: empty ? { kind: 'home', graphId: 'graph-a' }
+            : { kind: 'document', documentId: 'doc-a', graphId: 'graph-a', title: 'Selected' },
+        })),
+        editorHosts: new Map(),
+      },
+    }).chrome?.documentStats
+    try {
+      expect(stats(false)?.words).toBe(2)
+      expect(stats(true)).toBeNull()
+    } finally {
+      shell.destroy()
     }
   })
 

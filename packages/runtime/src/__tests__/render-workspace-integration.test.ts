@@ -326,6 +326,21 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       expect(rightCollapsed).toEqual([true])
     })
 
+    it('keeps individual panel shortcuts on a collapsed desktop without advertising unavailable chat', () => {
+      const c = renderWorkspace(config, {
+        rightCollapsed: true,
+        chrome: { panelShortcuts: true, chatAvailable: false },
+        panelLayout: { onRightCollapsedChange: () => {} },
+      })
+      const picks: string[] = []
+      c.addEventListener('mn-panel-toggle', event => picks.push((event as CustomEvent).detail.panel))
+      const shortcuts = Array.from(c.querySelectorAll<HTMLElement>('[data-panel-shortcut]'))
+      expect(shortcuts.map(el => el.dataset.panelShortcut)).toEqual(['comments', 'wires', 'graph'])
+      shortcuts[1].click()
+      expect(picks).toEqual(['wires'])
+      expect(c.querySelector('[data-panel-restore="right"]')).not.toBeNull()
+    })
+
     it('renders keyboard-reachable restore rails without mounting the editor in a pane', () => {
       const restores: string[] = []
       const c = renderWorkspace(config, {
@@ -803,6 +818,7 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       const dropped: SidebarNodeDropDetail[] = []
       const actions: SidebarActionDetail[] = []
       const searches: string[] = []
+      const graphSearches: string[] = []
       const c = renderWorkspace(config, {
         sidebar: {
           sections,
@@ -816,6 +832,7 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
           onNodeDrop: (detail) => dropped.push(detail),
           onAction: (detail) => actions.push(detail),
           onSearchChange: (detail) => searches.push(detail.query),
+          onGraphSearch: (detail) => graphSearches.push(detail.query),
         },
       })
       const sidebar = c.querySelector('mn-sidebar-panel') as HTMLElement & {
@@ -823,12 +840,14 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
         activeId?: string | null
         selectedId?: string | null
         searchQuery?: string
+        canSearchGraph?: boolean
       }
       expect(sidebar).not.toBeNull()
       expect(sidebar.sections).toBe(sections)
       expect(sidebar.activeId).toBe('doc-a')
       expect(sidebar.selectedId).toBe('doc-b')
       expect(sidebar.searchQuery).toBe('A')
+      expect(sidebar.canSearchGraph).toBe(true)
 
       sidebar.dispatchEvent(
         new CustomEvent<SidebarNodeDetail>('mn-sidebar-node-intent', {
@@ -872,6 +891,14 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
           detail: { query: 'wire' },
         }),
       )
+      sidebar.dispatchEvent(
+        new CustomEvent<{ query: string }>('mn-sidebar-graph-search', {
+          bubbles: true,
+          composed: true,
+          detail: { query: 'wire across notes' },
+        }),
+      )
+      expect(graphSearches).toEqual(['wire across notes'])
       sidebar.dispatchEvent(
         new CustomEvent<SidebarNodeDropDetail>('mn-sidebar-node-drop', {
           bubbles: true,

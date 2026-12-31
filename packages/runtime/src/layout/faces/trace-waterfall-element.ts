@@ -14,6 +14,7 @@
  * Privacy: renders names, numbers and the trimmed attributes only. Tokens only (`--mn-*`), light and dark follow the
  * theme tokens. All visible copy goes through `t()`.
  */
+import { sign } from '../../sign.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -450,7 +451,7 @@ export class ShTraceWaterfall extends LitElement {
                       type="button"
                       aria-label=${isOpen ? t('trace.collapse', { name: node.span.name }) : t('trace.expand', { name: node.span.name })}
                       @click=${(event: Event) => { event.stopPropagation(); this.toggle(node.span.spanId) }}
-                    >${isOpen ? '▾' : '▸'}</button>`
+                    >${sign(isOpen ? 'chevron-down' : 'chevron-right', 'mn-sign', 11)}</button>`
                   : html`<span class="caret-spacer"></span>`}
                 <span class="name">${node.span.name}</span>
                 ${node.orphan ? html`<span class="tag">${t('trace.orphanTag')}</span>` : nothing}

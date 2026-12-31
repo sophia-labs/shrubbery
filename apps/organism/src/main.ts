@@ -89,7 +89,7 @@ import type {
 // The PURE config.edges → MnRelation[] projection the dev edge overlay renders.
 // Same source the interpreter installs behavior from — imported here, mounted below.
 import { configEdgesToRelations } from './edge-overlay.js'
-import { ensureActiveChatSession } from './cell/active-chat-session.js'
+import { ensureActiveChatSession, startLocalChatSession } from './cell/active-chat-session.js'
 import { perfCount, perfSpan } from './cell/perf-marks.js'
 import { CENTRE_RIVALS, type Arrival, type Retirement } from './cell/centre-rivals.js'
 import { projectDocumentStats } from './cell/chrome-controller.js'
@@ -371,7 +371,8 @@ import {
   pushNodeHistory,
   upsertGraphPanelNode,
 } from './cell/graph-panel-projection.js'
-import { bootstrapTauriLocalCell } from './cell/tauri-local-bootstrap.js'
+import { bootstrapTauriLocalCell, isTauriHost } from './cell/tauri-local-bootstrap.js'
+import { installNativeHistory } from './cell/native-history.js'
 import {
   acceptPastedSelfHostKey,
   activeSelfHostSession,
@@ -517,11 +518,15 @@ import {
   viewerSidebarRefusal,
 } from './cell/viewer-mode.js'
 import {
+  DOCUMENT_SWITCHER_BLOCK_LIMIT,
+  DocumentSearchRecall,
+  compareDocumentSwitcherBlocksByName,
   documentSwitcherActionRows,
   documentSwitcherDocumentsFromEntries,
   documentSwitcherOfflineSemanticItems,
   documentSwitcherItems,
   documentSwitcherMethod,
+  findUnlinkedReferences,
   groupDocumentSwitcherResults,
   documentSwitcherSalienceNudgesFromRows,
   documentSwitcherSalienceSparql,
@@ -546,7 +551,7 @@ import {
   MobileFileMutationFlow,
   type MobileFileMutationIntent,
 } from './cell/mobile-file-mutation-flow.js'
-import { loadTagLensBlocks } from './cell/tag-lens.js'
+import { loadTagLensBlocks, loadTaskBlocks } from './cell/tag-lens.js'
 import {
   findingCommentId,
   type GraphPlanAgentRun,
@@ -1424,6 +1429,7 @@ centerPanesController.subscribe((state) => {
 })
 let documentSwitcherTargetPaneId: CenterPaneId | null = null
 let documentSwitcherPlacement: 'active' | 'split' = 'active'
+const documentSearchRecall = new DocumentSearchRecall()
 const GRAPH_PANEL_VIEW_MODE_KEY = 'shrubbery:graph-panel-view-mode'
 let currentGraphPanelViewMode: GraphPanelViewMode =
   panelLayoutStorage?.getItem(GRAPH_PANEL_VIEW_MODE_KEY) === 'document' ? 'document' : 'workspace'
@@ -1646,13 +1652,30 @@ const selectionBus: SelectionBus = createSelectionBus(null)
 // config reload (idempotence) so bus/emitter subscriptions never leak.
 let disposeEdgeInterpreter: (() => void) | null = null
 type CurrentTagLens = {
+  readonly taskRestore?: TagLensOpenBlockDetail['taskView']
   readonly tagName: string
+  readonly tasks?: boolean
   readonly status: 'idle' | 'loading' | 'ready' | 'error'
   readonly blocks: readonly TagLensBlock[]
   readonly error?: string
 }
 let currentTagLens: CurrentTagLens | null = null
+let tagOrigin: ReturnType<typeof currentPlaceBack> = null
 let latestTagLensRequest = 0
+// A checklist is a temporary place in the active graph. Return to its filter
+// only from the specific source opened by the reader, never another session.
+let taskReturn: {
+  graphKey: string
+  paneId: CenterPaneId
+  documentId: string
+  origin: ReturnType<typeof currentPlaceBack>
+  view: NonNullable<TagLensOpenBlockDetail['taskView']>
+} | null = null
+
+function returnToTasks(paneId: CenterPaneId): boolean {
+  return !!taskReturn && taskReturn.graphKey === currentGraphKey() && taskReturn.paneId === paneId
+    && taskReturn.documentId === openDocId && paneId === centerPanesController.state.activePaneId
+}
 
 // ── The workflow (graph-plan-v1, Vera 2026-10-18; the canvas, 2026-10-19) ─────────────────────────────────────────
 // A workflow whose definition is a named RDF graph, drawn as the whole main pane and redrawn as an agent edits the graph;
@@ -1812,7 +1835,7 @@ function openRowId(): string | null {
   const documentId = activeSurfaceDocumentId()
   if (documentId !== null) return documentId
   if (currentContestedSurface?.graphId === currentGraphId || currentParkedWorkRoute?.graphId === currentGraphId) return null
-  if (currentTagLens) return `tag:${currentTagLens.tagName}`
+  if (currentTagLens) return currentTagLens.tasks ? 'tasks' : `tag:${currentTagLens.tagName}`
   if (currentObjectPage) return null
   return currentZoteroSourceSurface?.artifactId ?? currentArtifactSurface?.artifactId ?? currentWorkflowPlan?.documentId ?? null
 }
@@ -3469,7 +3492,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
 
   upsertGraphPanelNode(nodes, {
     id: rootNodeId,
-    label: currentGraphId,
+    label: currentGraphTitle(),
     note: 'Active graph',
     kind: 'graph',
     graphId: currentGraphId,
@@ -3485,8 +3508,10 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
   }
 
   const surfaceDocId = activeSurfaceDocumentId()
+  const pageTitle = surfaceDocId ? graphEntry(surfaceDocId)?.title?.trim() : ''
+  let localDocumentNodeId: string | null = null
   if (surfaceDocId) {
-    const localDocumentNodeId = addGraphPanelDocumentNode(
+    localDocumentNodeId = addGraphPanelDocumentNode(
       nodes,
       edges,
       seenEdges,
@@ -3494,7 +3519,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
       currentGraphId,
       surfaceDocId,
       currentGraphId,
-      surfaceDocId,
+      pageTitle || null,
       documentKindOf(surfaceDocId) === 'whiteboard' ? 'Open board' : 'Open document',
     )
     for (const wire of currentWireBundle?.outgoingWires ?? []) {
@@ -3543,7 +3568,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
   const documentProjection = currentDocumentGraphProjection()
   return {
     get title() { return msg('Knowledge Space') },
-    subtitle: surfaceDocId ? `${currentGraphId} / ${surfaceDocId}` : currentGraphId,
+    subtitle: pageTitle ? `${currentGraphTitle()} / ${pageTitle}` : currentGraphTitle(),
     status: 'ready',
     nodes: [...nodes.values()],
     edges,
@@ -3552,7 +3577,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
     viewMode: currentGraphPanelViewMode,
     selectedNodeId: currentGraphPanelViewMode === 'document'
       ? currentLiveEditor()?.getActiveBlockId() ?? null
-      : null,
+      : localDocumentNodeId,
     canNavigateBack: graphNodeHistoryIndex > 0,
     canNavigateForward: graphNodeHistoryIndex < graphNodeHistory.length - 1,
     onRefresh: handleGraphPanelRefresh,
@@ -3951,6 +3976,7 @@ function clearGraphNodeHistory(): void {
 }
 
 function clearTagLensState(): void {
+  tagOrigin = null
   setTagLens(null)
   latestTagLensRequest++
 }
@@ -3995,17 +4021,21 @@ function retire(what: Retirement): void {
 
 /** Everything that gives way to an arrival in the centre, in the table's order, as one change to whoever follows. */
 function retireRivals(arrival: Arrival): void {
+  taskReturn = null
   shellServices.context.transact(() => {
     for (const what of CENTRE_RIVALS[arrival]) retire(what)
   })
   currentSidebarSelectedId = null
 }
 
-function switchToTagLens(name: string): void {
+function switchToTagLens(name: string, tasks = false): void {
+  const origin = currentTagLens ? tagOrigin : currentPlaceBack()
   retireRivals('tag')
+  tagOrigin = origin
   setInspectorSelection(null)
   setTagLens({
     tagName: name,
+    tasks,
     status: 'loading',
     blocks: [],
   })
@@ -4565,6 +4595,12 @@ async function handleArtifactHistoryRestore(detail: ArtifactHistoryRevisionDetai
 }
 
 type CellContractOfStore = NonNullable<typeof store>['contract']
+
+// Local document rooms can change without a workspace event. Query recent text
+// on demand, keeping the existing hosted, pending-write and offline policies.
+function passageReader(contract: CellContractOfStore) {
+  return deploymentConfig.mode === 'hosted' ? contract.rest : contract.sourceMirror.passages
+}
 let docHistoryServiceOf: { readonly contract: CellContractOfStore; readonly service: DocumentHistoryService } | null = null
 
 /** The engine's history of documents: both sides of a comparison are read through it, so they are flattened alike. */
@@ -4899,12 +4935,23 @@ function closeOpenDocumentSurface(documentId: string): void {
   teardownEditorClaim()
 }
 
-async function refreshTagLens(rawName: string): Promise<void> {
-  const name = normalizeTagName(rawName)
-  if (!name) return
+function openTasks(): void {
+  if (!store || sourceSelect.value !== 'CELL_LIVE') return
+  const saved = returnToTasks(centerPanesController.state.activePaneId) ? taskReturn : null
+  switchToTagLens('', true)
+  if (saved) tagOrigin = saved.origin
+  void refreshTagLens('', true, saved?.view)
+}
+
+async function refreshTagLens(
+  rawName: string, tasks = false, taskRestore?: TagLensOpenBlockDetail['taskView'],
+): Promise<void> {
+  const name = tasks ? '' : normalizeTagName(rawName)
+  if (name == null) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
     setTagLens({
       tagName: name,
+      tasks,
       status: 'error',
       blocks: [],
       error: 'Open a live cell source to read tagged blocks.',
@@ -4917,12 +4964,17 @@ async function refreshTagLens(rawName: string): Promise<void> {
   const graphId = currentGraphId
   setTagLens({
     tagName: name,
+    tasks,
+    taskRestore,
     status: 'loading',
     blocks: currentTagLens?.tagName === name ? currentTagLens.blocks : [],
   })
   rerenderCurrentSource()
   try {
-    const blocks = await loadTagLensBlocks(store.contract.rest, graphId, name)
+    const index = graphIndex()
+    const blocks = tasks
+      ? await loadTaskBlocks(passageReader(store.contract), graphId, id => index.entry(id))
+      : await loadTagLensBlocks(passageReader(store.contract), graphId, name)
     if (
       requestId !== latestTagLensRequest ||
       graphId !== currentGraphId ||
@@ -4933,11 +4985,13 @@ async function refreshTagLens(rawName: string): Promise<void> {
     }
     setTagLens({
       tagName: name,
+      tasks,
+      taskRestore,
       status: 'ready',
       blocks,
     })
     rerenderCurrentSource()
-    ok(`#${name}: ${blocks.length} tagged block${blocks.length === 1 ? '' : 's'}`)
+    ok(tasks ? `${blocks.length} tasks` : `#${name}: ${blocks.length} tagged block${blocks.length === 1 ? '' : 's'}`)
   } catch (e) {
     if (
       requestId !== latestTagLensRequest ||
@@ -4949,12 +5003,14 @@ async function refreshTagLens(rawName: string): Promise<void> {
     }
     setTagLens({
       tagName: name,
+      tasks,
       status: 'error',
       blocks: [],
       error: e instanceof Error ? e.message : String(e),
     })
     rerenderCurrentSource()
-    report({ what: `Couldn't read the blocks tagged #${name}.`, work: NOTHING_CHANGED, next: "Select the tag again.", error: e, log: `tag lens read error for #${name}` })
+    report({ what: tasks ? msg('Could not load tasks') : `Couldn't read the blocks tagged #${name}.`,
+      work: NOTHING_CHANGED, next: tasks ? msg('Refresh tasks') : "Select the tag again.", error: e, log: `lens read error for ${tasks ? 'tasks' : name}` })
   }
 }
 
@@ -5214,13 +5270,13 @@ function dailyNoteForDate(dateKey: string): DailyNoteDocument | null {
   return currentDailyNotes.find(note => note.dateKey === dateKey) ?? null
 }
 
-function activeDailyNote(): DailyNoteDocument | null {
-  if (!openDocId) return null
-  const explicit = currentDailyNotes.find(note => note.id === openDocId)
+function activeDailyNote(documentId = openDocId): DailyNoteDocument | null {
+  if (!documentId) return null
+  const explicit = currentDailyNotes.find(note => note.id === documentId)
   if (explicit) return explicit
-  const dateKey = dailyNoteDateFromId(openDocId)
+  const dateKey = dailyNoteDateFromId(documentId)
   return dateKey
-    ? { id: openDocId, title: openDocId, dateKey, timeZone: currentTimeZone() }
+    ? { id: documentId, title: documentId, dateKey, timeZone: currentTimeZone() }
     : null
 }
 
@@ -5251,6 +5307,7 @@ function dailyNoteRenderState(): NonNullable<RenderWorkspaceOptions['dailyNotes'
     showHomeRow: openDocId == null && currentTagLens == null && currentWorkflowPlan == null && currentZoteroSourceSurface == null && currentArtifactSurface == null,
     activeDateKey: active?.dateKey ?? null,
     activeAdjacency: dailyNoteAdjacency(active),
+    dateForDocument: id => activeDailyNote(id)?.dateKey ?? null,
     datesWithNotes,
     popover: currentDailyNotePopover,
     onOpenDate: (detail: DailyNoteOpenDetail) => {
@@ -5303,6 +5360,29 @@ function openDailyNotePopover(anchor: HTMLElement): void {
   rerenderCurrentSource()
 }
 
+/** Wait for the collaborative editor to mount. A user who has already moved
+ * to the search field, another pane or another workspace keeps that focus. */
+function focusOnEditorMount(graphId: string, documentId: string, onlyWhenEmpty = false): void {
+  if (!isTauriHost()) return
+  const parent = store
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 5000)
+  const cancel = () => controller.abort()
+  const { signal } = controller
+  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+  document.addEventListener('keydown', cancel, { signal, capture: true })
+  document.addEventListener('pointerdown', cancel, { signal, capture: true })
+  document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<EditorStructureChangeDetail>) => {
+    if (event.detail.reason !== 'mounted' || parent !== store || graphId !== currentGraphId || documentId !== openDocId) return
+    const editor = activeEditorHostElement()
+    if (!editor || !event.composedPath().includes(editor)) return
+    cancel()
+    if (editor.documentAccess?.readOnly || editor.originalFileView?.active) return
+    if (onlyWhenEmpty && editor.liveEditor?.getText() !== '') return
+    if (!settingsOverlayTransition.isOpen && !documentSwitcherEl.open) editor.focusEditor()
+  }) as EventListener, { signal })
+}
+
 async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
   const dateKey = rawDateKey.trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
@@ -5330,6 +5410,7 @@ async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
       const stillCurrent = await refreshAfterSidebarMutation(activeStore, graphId)
       if (!stillCurrent) return
     }
+    if (result.created) focusOnEditorMount(graphId, result.documentId)
     await openCellDocument(result.documentId)
     if (result.created) homeActivityStore.markCreated(graphKeyFor(graphId), result.documentId)
     ok(`${result.created ? 'created and opened' : 'opened'} daily note ${dateKey}`)
@@ -5987,7 +6068,7 @@ async function createDocumentFromSidebar(
   if (!activeStore) return
   const graphId = currentGraphId
   let createdDocumentId: string | null = null
-  ok(`creating document "${title}"...`)
+  ok('creating document...')
   await runMobileFileMutation({
     action: 'create-document',
     graphId,
@@ -6008,6 +6089,7 @@ async function createDocumentFromSidebar(
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the new document could be checked.')
       }
+      focusOnEditorMount(graphId, created.documentId)
       await openCellDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
@@ -6015,9 +6097,9 @@ async function createDocumentFromSidebar(
       createdDocumentId
       && graphEntry(createdDocumentId)?.title === title,
     ),
-    reflectedMessage: `${title} is present in the current files.`,
-    notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
-  }, `created document "${title}"`, 'create document error')
+    reflectedMessage: 'The new document is present in the current files.',
+    notReflectedMessage: 'Garden did not return the new document in the refreshed file list.',
+  }, 'created document', 'create document error')
 }
 
 async function createWorkflowFromSidebar(title: string, parentId: string | null = null): Promise<void> {
@@ -6648,14 +6730,17 @@ function visitorFolderLabel(visitor: VisitorState): string {
   return label ? `“${label}”` : 'the visitors\' folder'
 }
 
-function handleSidebarAction(detail: SidebarActionDetail): void {
+function handleSidebarAction(detail: SidebarActionDetail, proposedDocumentTitle = ''): void {
   const viewerRefusal = hostedViewerGraph() ? viewerSidebarRefusal(detail) : null
   if (viewerRefusal) {
     placeNoticeLazy().say(viewerRefusal, 'info')
     ok(`viewer: ${viewerRefusal}`)
     return
   }
+  const actionStore = store
+  const actionGraph = currentGraphKey()
   const visitor = activeVisitor()
+  const canFinishCreation = () => store === actionStore && currentGraphKey() === actionGraph && !hostedViewerGraph()
   if (visitor) {
     const refusal = visitorSidebarRefusal(detail, graphEntry, currentGraphId, visitor, visitorFolderLabel(visitor), visitorOwnedIds())
     if (refusal) {
@@ -6668,10 +6753,11 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
       void promptForText({
         get title() { return msg('New note') },
         get message() { return msg('dialog.visitorNote', { name: visitorFolderLabel(visitor) }) },
+        value: proposedDocumentTitle,
         get placeholder() { return msg('Untitled note') },
         get confirmText() { return msg('Create') },
       }).then((name) => {
-        if (!name) return
+        if (!name || !canFinishCreation()) return
         void createDocumentFromSidebar(name, folderId, { serverNamed: true })
       })
       return
@@ -6747,10 +6833,11 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
       void promptForText({
         get title() { return msg('New Document') },
         get message() { return msg('Name the document to create in this graph.') },
+        value: proposedDocumentTitle,
         get placeholder() { return msg('Untitled document') },
         get confirmText() { return msg('Create') },
       }).then((name) => {
-        if (!name) return
+        if (!name || !canFinishCreation()) return
         void createDocumentFromSidebar(name)
       })
       return
@@ -7109,6 +7196,25 @@ shellCommandRegistry.register([
       })
     },
   },
+  ...[true, false].map(pin => ({
+    id: pin ? 'document.pin' : 'document.unpin',
+    get label() { return pin ? msg('Pin Document') : msg('Unpin Document') },
+    category: 'Document',
+    icon: pin ? 'pin' as const : 'x' as const,
+    keywords: ['pin', 'favorite', 'favorites', 'document'],
+    surfaces: ['context', 'palette'] as const,
+    appliesTo: (selection: SelectedObject | null) => {
+      const id = selectedDocumentId(selection)
+      return !!id && graphEntry(id)?.kind === 'document'
+        && homeActivityStore.isPinned(currentGraphKey(), id) !== pin
+    },
+    run: (ctx: CommandContext) => {
+      const id = selectedDocumentId(ctx.selection)
+      if (!id || ctx.selection?.kind !== 'document' || ctx.selection.graphId !== currentGraphId) return
+      homeActivityStore.setPinned(currentGraphKey(), id, pin)
+      rerenderCurrentSource()
+    },
+  })),
   {
     id: 'document.inspect',
     get label() { return msg('Inspect Document') },
@@ -7555,7 +7661,13 @@ function refreshDocumentSwitcherRows(): void {
   const query = documentSwitcherEl.query
   const ctx = buildCommandContext({ origin: documentSwitcherOrigin() })
   documentSwitcherEl.graphId = currentGraphId
+  documentSwitcherEl.activeDocumentId = activeSurfaceDocumentId()
+  const visitor = activeVisitor()
+  documentSwitcherEl.canCreateDocument = sourceSelect.value === 'CELL_LIVE' && store !== null
+    && !hostedViewerGraph() && (!visitor || visitor.fence?.graphId === currentGraphId)
+    && !documentSwitcherTargetPaneId && documentSwitcherPlacement === 'active' && !documentSwitcherEl.wireMode
   documentSwitcherEl.status = 'idle'
+  documentSwitcherEl.blockLimitReached = false
   documentSwitcherEl.statusText = documentSwitcherStatusText(scope)
 
   if (scope === 'actions') {
@@ -7586,23 +7698,23 @@ function refreshDocumentSwitcherRows(): void {
       documentSwitcherEl.scope !== scope ||
       documentSwitcherEl.sort !== sort
     ) return
-    const titleByDocumentId = new Map(
+    const documentsById = new Map(
       documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId)
-        .map((doc) => [doc.documentId, doc.label] as const),
+        .map((doc) => [doc.documentId ?? doc.id, doc] as const),
     )
     // Null when this device holds no verified copy: then nothing but the exact text is searched.
-    const semanticHits = documentSwitcherEl.semanticEnabled
-      ? activeStore.contract.sourceMirror.semanticSearch(graphId, query, 40)
+    const semanticHits = documentSwitcherEl.semanticEnabled && sort !== 'exact'
+      ? activeStore.contract.sourceMirror.semanticSearch(graphId, query, DOCUMENT_SWITCHER_BLOCK_LIMIT)
       : null
     const semanticItems = documentSwitcherOfflineSemanticItems(semanticHits ?? [], graphId)
     void loadDocumentSwitcherBlocks(
-      activeStore.contract.rest,
+      passageReader(activeStore.contract),
       graphId,
       query,
       sort,
-      (documentId) => titleByDocumentId.get(documentId) ?? null,
+      (documentId) => documentsById.get(documentId)?.label ?? null,
     )
-      .then(async (lexicalBlocks) => {
+      .then(async ({ items: lexicalBlocks, scanLimitReached }) => {
         const isStale = () =>
           requestId !== latestDocumentSwitcherBlockRequest ||
           store !== activeStore ||
@@ -7616,12 +7728,13 @@ function refreshDocumentSwitcherRows(): void {
           ? documentSwitcherItems(freshDocuments, query, 'documents', sort)
           : []
         const fused = reciprocalRankFuseDocumentSwitcherBlocks(lexicalBlocks, semanticItems)
+          .map(block => ({ ...block, folderPath: documentsById.get(block.documentId)?.path }))
         const blocks = sort === 'alphabetical'
-          ? [...fused].sort((left, right) =>
-              left.label.localeCompare(right.label, undefined, { sensitivity: 'base' }) ||
-              (left.snippet ?? '').localeCompare(right.snippet ?? '', undefined, { sensitivity: 'base' }))
+          ? [...fused].sort(compareDocumentSwitcherBlocksByName)
           : fused
         documentSwitcherEl.items = groupDocumentSwitcherResults(documentRows, blocks)
+        documentSwitcherEl.blockLimitReached = scanLimitReached
+          || semanticItems.length >= DOCUMENT_SWITCHER_BLOCK_LIMIT || fused.length >= DOCUMENT_SWITCHER_BLOCK_LIMIT
         documentSwitcherEl.method = documentSwitcherMethod(scope, semanticHits != null)
         documentSwitcherEl.status = 'idle'
         documentSwitcherEl.statusText = documentSwitcherStatusText(scope)
@@ -7674,7 +7787,7 @@ function refreshDocumentSwitcherRows(): void {
 
 function openDocumentSwitcher(
   scope: MnDocumentSwitcherScope,
-  query = '',
+  query?: string,
   target: CenterPaneOpenTarget | null = null,
 ): void {
   // While visual wire mode is active, the switcher is a target picker. Hand
@@ -7684,9 +7797,13 @@ function openDocumentSwitcher(
   documentSwitcherTargetPaneId = target?.paneId ?? null
   documentSwitcherPlacement = target?.placement ?? 'active'
   documentSwitcherEl.scope = wireTargeting ? 'documents' : scope
-  documentSwitcherEl.query = query
+  const recalled = documentSearchRecall.begin(store, currentGraphKey(),
+    scope === 'all' && query === undefined && !target && !wireTargeting && sourceSelect.value === 'CELL_LIVE',
+  )
+  documentSwitcherEl.query = query ?? recalled
+  documentSwitcherEl.selectQueryOnOpen = Boolean(recalled)
   documentSwitcherEl.sort = 'smart'
-  documentSwitcherEl.semanticEnabled = true
+  documentSwitcherEl.semanticEnabled = false
   documentSwitcherEl.wireMode = wireTargeting
   documentSwitcherEl.selectedIndex = 0
   refreshDocumentSwitcherRows()
@@ -7710,13 +7827,38 @@ documentSwitcherEl.addEventListener('mn-document-switcher-sort-change', ((event:
   refreshDocumentSwitcherRows()
 }) as EventListener)
 
-documentSwitcherEl.addEventListener('mn-document-switcher-close', (() => {
+documentSwitcherEl.addEventListener('mn-document-switcher-semantic-toggle', refreshDocumentSwitcherRows)
+
+function finishDocumentSwitcherSearch(escaped = false): void {
+  documentSearchRecall.finish(store, currentGraphKey(),
+    escaped && documentSwitcherEl.scope !== 'actions' ? documentSwitcherEl.query : '',
+  )
+  ++latestDocumentSwitcherBlockRequest
   // A timer that outlives the switcher still fires one backend query against
   // the closed element's last query — waste on the serialized channel.
   if (documentSwitcherBlocksTimer) {
     clearTimeout(documentSwitcherBlocksTimer)
     documentSwitcherBlocksTimer = null
   }
+}
+
+function resetDocumentSwitcherForGraphChange(): void {
+  finishDocumentSwitcherSearch()
+  documentSwitcherEl.resetForGraphChange()
+  documentSwitcherTargetPaneId = null
+  documentSwitcherPlacement = 'active'
+}
+
+documentSwitcherEl.addEventListener('mn-document-switcher-close', ((event: CustomEvent<{ escaped: boolean }>) => {
+  finishDocumentSwitcherSearch(event.detail?.escaped)
+}) as EventListener)
+
+documentSwitcherEl.addEventListener('mn-document-switcher-new-document', ((event: CustomEvent<{
+  graphId: string | null
+  title: string
+}>) => {
+  if (!documentSwitcherEl.canCreateDocument || event.detail.graphId !== currentGraphId) return
+  handleSidebarAction({ action: 'new-document' }, event.detail.title)
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-document-intent', ((
@@ -7740,8 +7882,8 @@ documentSwitcherEl.addEventListener('mn-document-switcher-document-intent-end', 
 }) as EventListener)
 
 /** Where the switcher was asked to open: the pane that asked, a new split, or the active pane. */
-function documentSwitcherOpenPlacement(): NonNullable<NavigationRequest['placement']> {
-  if (documentSwitcherPlacement === 'split') return { in: 'split' }
+function documentSwitcherOpenPlacement(split = false): NonNullable<NavigationRequest['placement']> {
+  if (split || documentSwitcherPlacement === 'split') return { in: 'split' }
   return documentSwitcherTargetPaneId ? { in: 'leaf', leafId: documentSwitcherTargetPaneId } : { in: 'active' }
 }
 
@@ -7783,7 +7925,7 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-block', ((event: 
     detail.documentId,
     'intent',
   )
-  const placement = documentSwitcherOpenPlacement()
+  const placement = documentSwitcherOpenPlacement(detail.split)
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
   void shellServices.navigation.open({
@@ -7805,7 +7947,11 @@ document.addEventListener('keydown', (event) => {
   if (!scope) return
   event.preventDefault()
   event.stopPropagation()
-  openDocumentSwitcher(scope)
+  // Ctrl+O in the file filter continues that search across the graph.
+  const fromSidebar = scope === 'all' && event.composedPath().some(node =>
+    node instanceof Element && node.localName === 'mn-sidebar-panel',
+  )
+  openDocumentSwitcher(scope, fromSidebar ? currentSidebarSearchQuery : undefined)
 }, true)
 
 document.addEventListener('keydown', (event) => {
@@ -7947,7 +8093,8 @@ function currentCenterPanes(): typeof centerPanesController.projection {
   const projection = centerPanesController.projection
   return { ...projection, panes: projection.panes.map(pane => {
     if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) return pane
-    return { ...pane, title: graphEntry(pane.current.documentId)?.title || pane.title }
+    return { ...pane, title: graphEntry(pane.current.documentId)?.title || pane.title,
+      canGoBack: pane.canGoBack || returnToTasks(pane.id) }
   }) }
 }
 
@@ -8041,10 +8188,8 @@ const structureRefresher = createStructureRefresher({
   refreshStats: () => {
     const bar = hostEl.querySelector('mn-bottom-bar') as { documentStats?: unknown } | null
     if (!bar) return
-    const editorHost = hostEl.querySelector('#mn-editor-host') as {
-      liveEditor?: { getText(): string } | null
-    } | null
-    bar.documentStats = projectDocumentStats(editorHost?.liveEditor?.getText() ?? null)
+    const editor = openDocId ? liveEditorOfDocument(currentGraphId, openDocId) : null
+    bar.documentStats = projectDocumentStats(editor?.getText() ?? null)
   },
 })
 document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<EditorStructureChangeDetail>) => {
@@ -8074,6 +8219,7 @@ const getScope = (): EditorScope => {
 /** One memoized pane-to-document attachment claim. */
 interface EditorClaim {
   key: string
+  zoomBlockId: string | null
   paneId: CenterPaneId
   graphId: string
   documentId: string
@@ -8193,7 +8339,7 @@ function buildPaneEditorClaim(
   const claimGraphId = location.graphId
   const claimDocumentId = location.documentId
   const claimScope = () => fixedEditorScope(claimGraphId, claimDocumentId)
-  const services = assembleEditorServices(contract.rest, contract.wire, claimScope)
+  const services = assembleEditorServices(contract.rest, contract.wire, claimScope, undefined, graphIndex)
   let pickerOverlayOpen = false
   const kernelOptions: EditorKernelOptions = {
     ...buildKernelOptions(services, claimScope()),
@@ -8224,6 +8370,7 @@ function buildPaneEditorClaim(
   })
   const claim: EditorClaim = {
     key,
+    zoomBlockId: null,
     paneId,
     graphId: claimGraphId,
     documentId: claimDocumentId,
@@ -8253,6 +8400,31 @@ function teardownActiveEditorIntegration(): void {
   editorClaim = null
 }
 
+function canCreateLinkedDocument(claim: EditorClaim): boolean {
+  const source = graphEntry(claim.documentId)
+  return store !== null && sourceSelect.value === 'CELL_LIVE' && currentGraphId === claim.graphId &&
+    !hostedViewerGraph(claim.graphId) && !activeVisitor() &&
+    !(source?.kind === 'document' && source.textReadOnly)
+}
+
+/** Stay in the source note. A sidebar create normally opens the target. */
+async function createLinkedDocument(claim: EditorClaim, title: string) {
+  const activeStore = store
+  if (!activeStore || editorClaim !== claim || !canCreateLinkedDocument(claim)) {
+    throw new Error('The active note changed before this link could be made.')
+  }
+  const graphId = claim.graphId
+  // The index may have advanced while the user was deciding what to link.
+  const existing = graphIndex().entries().find(entry =>
+    entry.kind === 'document' && entry.title.trim().toLowerCase() === title.toLowerCase())
+  if (existing) return { type: 'document' as const, id: existing.id, label: existing.title }
+
+  const { documentId } = await createSidebarDocument(activeStore.contract.mcp, { graphId, title, parentId: null })
+  homeActivityStore.markCreated(graphKeyFor(graphId), documentId)
+  await refreshAfterSidebarMutation(activeStore, graphId)
+  return { type: 'document' as const, id: documentId, label: title }
+}
+
 function installActiveEditorIntegration(claim: EditorClaim | null): void {
   if (!claim) {
     teardownActiveEditorIntegration()
@@ -8268,12 +8440,17 @@ function installActiveEditorIntegration(claim: EditorClaim | null): void {
   takeComments(store!.contract, claim.graphId, claim.documentId)
   const uninstallGlue = installWikiLinkPickerGlue({
     getEditor: (): PickerEditorHandle | null => editorHostElementForPane(claim.paneId)?.liveEditor ?? null,
+    isCurrentEditor: editor => editorClaim === claim && editorHostElementForPane(claim.paneId)?.liveEditor === editor,
     getAnchorRect: () =>
       editorHostElementForPane(claim.paneId)?.liveEditor?.getOverlayAnchorRect() ?? null,
     services: claim.services,
     citation: claim.citationPicker,
     getScope: () => fixedEditorScope(claim.graphId, claim.documentId),
     onOverlayOpenChange: claim.setPickerOverlayOpen,
+    restoreEditorFocus: () => editorHostElementForPane(claim.paneId)?.focusEditor(),
+    ...(canCreateLinkedDocument(claim)
+      ? { createLinkedDocument: (title: string) => createLinkedDocument(claim, title) }
+      : {}),
   })
   const wireModeLifecycle = installOrganismWireMode({
     contract: store!.contract,
@@ -9099,6 +9276,7 @@ function homeDocuments(): HomeDocumentSource[] {
 }
 
 function currentGraphTitle(): string {
+  if (SELF_HOST) return selfHostWorkspaces.find(workspace => workspace.graphId === currentGraphId)?.title || currentGraphId
   return currentHostedGraph()?.title || currentGraphId
 }
 
@@ -9174,6 +9352,7 @@ function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
     graphTitle: currentGraphTitle(),
     ...projection,
     onNewDocument: () => handleSidebarAction({ action: 'new-document' }),
+    ...(sourceSelect.value === 'CELL_LIVE' ? { onSearchGraph: () => openDocumentSwitcher('all') } : {}),
     onOpenDocument: (document: WorkspaceHomeDocument) => {
       void shellServices.navigation.open({ target: { kind: 'document', graphId: document.graphId, documentId: document.documentId } })
     },
@@ -9220,6 +9399,37 @@ function applyOpenDocumentAccess(
   }
 }
 
+type MentionSource = NonNullable<CenterPaneEditorHostOptions['mentionSource']>
+const mentionSources = new WeakMap<EditorClaim, { bundle: WireBundle; value: MentionSource }>()
+
+function mentionSourceFor(claim: EditorClaim): MentionSource | null {
+  const { graphId, documentId } = claim
+  const session = store
+  const bundle = currentWireBundle
+  if (!session || !bundle || currentGraphId !== graphId || openDocId !== documentId) return null
+  const title = graphEntry(documentId)?.title?.trim()
+  if (!title || title.length < 2 || title === msg('Untitled document') || title === 'Untitled') return null
+  const cached = mentionSources.get(claim)
+  if (cached?.bundle === bundle && cached.value.title === title) return cached.value
+  const current = () => session === store && graphId === currentGraphId && documentId === openDocId
+    && claim === editorClaims.get(centerPanesController.state.activePaneId) && currentWireBundle === bundle
+  const value: MentionSource = {
+    graphId, documentId, title,
+    async find() {
+      if (!current()) throw Error('Expired document view')
+      const index = graphIndex()
+      const result = await findUnlinkedReferences(passageReader(session.contract), graphId, documentId, title, id => {
+        const entry = index.entry(id)
+        return entry?.kind === 'document' ? entry.title : null
+      }, bundle.incomingWires)
+      if (!current()) throw Error('Expired document view')
+      return result
+    },
+  }
+  mentionSources.set(claim, { bundle, value })
+  return value
+}
+
 function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEditorHostOptions> {
   const hosts = new Map<CenterPaneId, CenterPaneEditorHostOptions>()
   for (const [paneId, claim] of editorClaims) {
@@ -9227,9 +9437,13 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
     hosts.set(paneId, {
       binding: claim.binding,
       kernelOptions: claim.kernelOptions,
-      initialZoomBlockId: active ? currentZoomBlockId : null,
+      initialZoomBlockId: active ? currentZoomBlockId : claim.zoomBlockId,
       focusRequest: active ? currentBlockFocusRequest : null,
       wireBundle: active ? currentWireBundle : null,
+      mentionSource: active ? mentionSourceFor(claim) : null,
+      // Journals already have a date banner. Resolve each split's own name.
+      outlineTitle: claim.graphId === currentGraphId && !activeDailyNote(claim.documentId)
+        ? graphEntry(claim.documentId)?.title : undefined,
       wireRadialContexts: active ? currentWireRadialContexts : null,
       salienceBundle: active ? currentSalienceBundle : null,
       imageInserter: claim.imageInserter,
@@ -10097,6 +10311,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       }),
       leftPanelMode: currentLeftPanelMode,
       rightPanel: currentRightPanel,
+      panelShortcuts: isTauriHost() && (app === undefined || app === 'garden'),
       isDark: effectiveTheme(appliedSkin(), currentTheme) === 'dark',
       activeSkin: currentSkin,
       // The honest mirror state's bottom-bar projection (master §3 Slice 4).
@@ -10130,6 +10345,22 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       // The tree without companions (a reader's text beside its PDF, a person's notes on a file): the file's page reaches them.
       sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : currentSidebarSections, filesShellNow?.visible() === true),
       searchQuery: currentSidebarSearchQuery,
+      searchPlaceholder: msg('Filter files'),
+      pinnedDocuments: mobileHome?.pinned,
+      onOpenTasks: sourceSelect.value === 'CELL_LIVE' && currentSidebarStatus === 'ready' ? openTasks : undefined,
+      onOpenPin: ({ graphId, documentId, split }) => {
+        if (graphId !== currentGraphId || !homeActivityStore.isPinned(currentGraphKey(), documentId)) return
+        void shellServices.navigation.open({
+          target: { kind: 'document', graphId, documentId },
+          ...(split ? { placement: { in: 'split' as const } } : {}),
+        })
+      },
+      onUnpin: ({ graphId, documentId }) => {
+        if (graphId !== currentGraphId) return
+        homeActivityStore.setPinned(currentGraphKey(), documentId, false)
+        rerenderCurrentSource()
+      },
+      onGraphSearch: ({ query }) => openDocumentSwitcher('all', query),
       activeId: activeSurfaceDocumentId(),
       selectedId: currentSidebarSelectedId ?? openRowId(),
       selectedIds: sidebarSelectedIds(filePaneState.selectedIds),
@@ -10222,13 +10453,16 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       ? {
           tagLens: {
             tagName: tagLens.tagName,
+            tasks: tagLens.tasks,
+            taskRestore: tagLens.taskRestore,
             status: tagLens.status,
             blocks: tagLens.blocks,
             error: tagLens.error ?? null,
             onRefresh: ({ tagName }) => {
-              void refreshTagLens(tagName)
+              void refreshTagLens(tagName, tagLens.tasks)
             },
             onOpenBlock: handleTagLensOpenBlock,
+            onBack: tagOrigin?.onBack ?? (tagLens.tasks ? showHome : undefined),
           },
         }
       : {}),
@@ -10336,6 +10570,9 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             onResize: handleCenterPaneResize,
           },
         }
+      : {}),
+    ...(!openDocId && !panelBoard
+      ? { wirePanel: { status: 'idle' as const, capabilities: { createDocumentWire: false, refresh: false } } }
       : {}),
     ...(!claim && panelBoard
       ? {
@@ -11382,11 +11619,18 @@ function ensureChatClaim(): ChatClaim | null {
   if (chatClaim?.key === key) return chatClaim
 
   teardownChatClaim()
+  // Keep a conversation alive after its first use. Opening a local note by
+  // itself should never start a session or surface a chat service warning.
+  if (SELF_HOST && currentRightPanel !== 'chat') return null
   const contract = store.contract
   const service = buildShellChatService(contract)
   const claim: ChatClaim = { key, service, sessionId: null }
   chatClaim = claim
-  void ensureActiveChatSession(service, { title: 'organism-chat', graphId: currentGraphId }).then(
+  const options = { title: 'organism-chat', graphId: currentGraphId }
+  const start = SELF_HOST && selfHostRide
+    ? startLocalChatSession(service, options, () => chatClaim === claim && currentRightPanel === 'chat')
+    : ensureActiveChatSession(service, options)
+  void start.then(
     (sessionId) => {
       if (chatClaim !== claim) return
       claim.sessionId = sessionId
@@ -11395,6 +11639,7 @@ function ensureChatClaim(): ChatClaim | null {
     (e) => {
       if (chatClaim !== claim) return
       chatClaim = null
+      if (SELF_HOST && currentRightPanel !== 'chat') return
       report({ what: "Couldn't start a chat.", work: { safe: "Your documents were not changed." }, next: "Close the chat panel and open it again.", error: e, log: 'chat session create error' })
     },
   )
@@ -11485,6 +11730,7 @@ function startCellMode(): void {
   const graphId = cellGraphId.value.trim() || 'organism-dev'
   // A graph is its owner and id: the page's owner is fixed (see currentGraphOwner), so the key decides.
   const restoreMuxSession = store === null || centerPanesSessionKey !== graphKeyFor(graphId)
+  if (!store || graphKeyFor(graphId) !== currentGraphKey()) resetDocumentSwitcherForGraphChange()
   // Every call replaces the store, including manual refresh of the same
   // graph. Retire the old timer before constructing its successor.
   if (stopPoll) {
@@ -11541,8 +11787,6 @@ function startCellMode(): void {
     pinnedWireNodeContextRequestIds.clear()
     writeZoomBlockIdToUrl(null)
     teardownEditorClaim()
-    documentSwitcherTargetPaneId = null
-    documentSwitcherPlacement = 'active'
     teardownChatClaim()
   }
   currentGraphId = graphId
@@ -11727,6 +11971,7 @@ function activateDocumentSurface(
   docId: string,
   focusRequest: EditorBlockFocusRequest | null,
   origin: string,
+  zoomToBlock = false,
 ): void {
   if (!store) return
   const previousDocId = openDocId
@@ -11750,12 +11995,15 @@ function activateDocumentSurface(
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
   wireRadialContextRequestIds.clear()
-  if (previousDocId && previousDocId !== docId) {
-    currentZoomBlockId = null
-    writeZoomBlockIdToUrl(null)
-  } else {
-    currentZoomBlockId = readZoomBlockIdFromUrl()
-  }
+  // The URL mirrors the active view. Two views can share one document and
+  // its undo history while looking at different branches of the outline.
+  const claim = editorClaims.get(centerPanesController.state.activePaneId)
+  const paneZoom = claim?.documentId === docId && claim.graphId === currentGraphId ? claim.zoomBlockId : null
+  const urlZoom = readZoomBlockIdFromUrl()
+  currentZoomBlockId = focusRequest
+    ? (zoomToBlock ? focusRequest.blockId : null)
+    : previousDocId ? paneZoom : urlZoom
+  if (currentZoomBlockId !== urlZoom) writeZoomBlockIdToUrl(currentZoomBlockId)
   // Opening a document reads nothing new for the sidebar, it only opens the folders the document is in: rebuild the
   // tree from the rows already read, before the render below shows it, and ask the cell only when the document is not among them.
   const sidebarRebuilt = rebuildSidebarSectionsFromCache()
@@ -11816,7 +12064,7 @@ async function openCellDocument(
       activate: true,
     },
   })
-  activateDocumentSurface(docId, focusRequest, 'document navigation')
+  activateDocumentSurface(docId, focusRequest, 'document navigation', target.placement === 'split' && docId === openDocId)
 }
 
 async function openDocumentFromShell(
@@ -12084,9 +12332,43 @@ function handleCenterPaneClose(detail: CenterPaneCloseIntentDetail): void {
 }
 
 function handleCenterPaneNavigate(detail: CenterPaneNavigateIntentDetail): void {
+  if (detail.direction === 'back' && returnToTasks(detail.paneId)) {
+    openTasks()
+    return
+  }
   const changed = dispatchCenterPaneIntentChange(centerPanesController, { type: 'navigate', detail })
   if (!changed) return
   activateCenterPaneLocation(detail.paneId, `center pane ${detail.direction}`)
+}
+
+function navigateNativeWorkspace(direction: 'back' | 'forward'): void {
+  if (settingsOverlayTransition.isOpen) {
+    if (direction === 'back') settingsOverlayTransition.close()
+    return
+  }
+  if (documentSwitcherEl.open || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (currentTagLens) {
+    if (direction === 'back') {
+      if (tagOrigin) tagOrigin.onBack()
+      else showHome()
+    }
+    return
+  }
+  if (currentObjectPage) {
+    if (direction === 'back') {
+      if (currentObjectPage.back) currentObjectPage.back.onBack()
+      else closeObjectPage()
+    }
+    return
+  }
+  const paneId = centerPanesController.state.activePaneId
+  const pane = centerPaneById(paneId)
+  if (!openDocId && pane?.current.kind === 'document') {
+    // A Home or non-document view can cover the pane without pushing a new location.
+    if (direction === 'back') activateCenterPaneLocation(paneId, 'Back to document')
+    return
+  }
+  handleCenterPaneNavigate({ paneId, direction })
 }
 
 function handleCenterPaneResize(detail: CenterPaneResizeIntentDetail): void {
@@ -12295,10 +12577,19 @@ function handleChatHeaderAction(detail: ChatHeaderActionDetail): void {
 function handleTagLensOpenBlock(detail: TagLensOpenBlockDetail): void {
   const documentId = detail.documentId.trim()
   if (!documentId) return
+  const view = currentTagLens?.tasks ? detail.taskView : undefined
+  const graphKey = currentGraphKey()
+  const origin = tagOrigin
   void shellServices.navigation.open({
     target: { kind: 'document', graphId: currentGraphId, documentId },
     ...(detail.blockId ? { at: { blockId: detail.blockId } } : {}),
   })
+  // Navigation dispatches synchronously. Discard the return on refusal or
+  // redirect, and re-read task status from the live graph on the way back.
+  if (view && !currentTagLens && openDocId === documentId && graphKey === currentGraphKey()) {
+    taskReturn = { graphKey, paneId: centerPanesController.state.activePaneId, documentId, origin, view }
+    rerenderCurrentSource()
+  }
 }
 
 /** The bare id of the first TipTapDocument in the graph (the doc-list SELECT). */
@@ -12319,6 +12610,8 @@ async function firstDocumentId(s: OrganismSessionStore, graphId: string): Promis
 }
 
 function stopCellMode(): void {
+  taskReturn = null
+  resetDocumentSwitcherForGraphChange()
   customCssController?.dispose()
   customCssController = null
   stopWorkspaceFollow?.()
@@ -12529,7 +12822,15 @@ cellPoll.addEventListener('change', () => {
 })
 
 hostEl.addEventListener('mn-zoom-change', ((event: CustomEvent<{ blockId: string | null }>) => {
-  currentZoomBlockId = event.detail?.blockId ?? null
+  const path = event.composedPath()
+  const source = [...editorClaims.values()].find(claim => {
+    const host = editorHostElementForPane(claim.paneId)
+    return host && path.includes(host)
+  })
+  if (!source) return
+  source.zoomBlockId = event.detail?.blockId ?? null
+  if (source.paneId !== centerPanesController.state.activePaneId) return
+  currentZoomBlockId = source.zoomBlockId
   writeZoomBlockIdToUrl(currentZoomBlockId)
   tellOutlinePage()
 }) as EventListener)
@@ -12616,8 +12917,12 @@ window.addEventListener('online', () => {
 
 window.addEventListener(OPEN_DOCUMENT_EVENT, ((event: CustomEvent<OpenDocumentDetail>) => {
   const { graphId, documentId, blockId } = event.detail
+  if (!blockId && graphId === currentGraphId && documentId !== openDocId) {
+    focusOnEditorMount(graphId, documentId, true)
+  }
   void shellServices.navigation.open({
     target: { kind: 'document', graphId, documentId },
+    ...(event.detail.placement === 'split' ? { placement: { in: 'split' as const } } : {}),
     ...(blockId ? { at: { blockId } } : {}),
   })
 }) as EventListener)
@@ -12870,9 +13175,9 @@ hostEl.addEventListener('mn-left-mode-change', ((event: CustomEvent<{ mode?: unk
   rerenderCurrentSource()
   ok(`chrome event: mn-left-mode-change → leftPanelMode=${mode}`)
 }) as EventListener)
-hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknown }>) => {
+hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknown; openOnly?: boolean }>) => {
   const panel = event.detail?.panel
-  if (!isPanelId(panel)) return
+  if (!isPanelId(panel) || (event.detail.openOnly && currentRightPanel === panel)) return
   void shellCommandRegistry.exec(
     `panel.toggle.${panel}`,
     buildCommandContext({ origin: 'chrome event: mn-panel-toggle' }),
@@ -14091,6 +14396,7 @@ async function bootSelfHost(): Promise<void> {
   if (bootOrganismAppRoute()) return
 
   document.body.dataset.organismMode = 'local-cell'
+  installNativeHistory(window, navigateNativeWorkspace)
   sourceSelect.value = 'CELL_LIVE'
   // Boot: the app has no prior mode, so this is always a genuine entry.
   cellControls.hidden = false

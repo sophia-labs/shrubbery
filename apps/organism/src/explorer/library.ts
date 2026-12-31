@@ -1,5 +1,6 @@
+import { sign, type SignName } from './sign.js'
 import { citation, editionDetails, sourceURL, type Collection, type SourceRecord } from './collection.js'
-import { escapeText as h } from './notebook.js'
+import { buttonLabel, escapeText as h } from './notebook.js'
 import { parallel, variants } from './variants.js'
 export { parallel }
 import { exampleContext, exampleDescription, question } from './quartos.js'
@@ -43,7 +44,7 @@ export function initialShelf(collection?: Collection): Shelf {
   }
 }
 const normal = (s: string) => s.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '')
-const button = (action: string, id: number | string, text: string, style = 'plain', pressed?: boolean) =>
+const button = (action: string, id: number | string, text: string, style = 'plain', pressed?: boolean, glyph?: SignName) =>
   '<button class="' +
   style +
   '" data-act="' +
@@ -53,13 +54,13 @@ const button = (action: string, id: number | string, text: string, style = 'plai
   '"' +
   (pressed == null ? '' : ' aria-pressed="' + pressed + '"') +
   '>' +
-  h(text) +
+  buttonLabel(text, glyph) +
   '</button>'
 const via = (r: SourceRecord) =>
   sourceURL(r.url)
     ? '<a class="link" target="_blank" rel="noopener noreferrer" href="' +
       h(sourceURL(r.url)) +
-      '">Open source ↗</a>'
+      '">Open source ' + sign('arrow-up-right') + '</a>'
     : ''
 const pageSize = 20,
   groupSize = 10
@@ -101,7 +102,7 @@ function group(records: SourceRecord[], facet: Facet) {
 const pages = (action: string, n: number, total: number, size: number) =>
   total > size
     ? '<div class="pager">' +
-      (n > 0 ? button(action, n - 1, '← Previous') : '') +
+      (n > 0 ? button(action, n - 1, 'Previous', 'plain', undefined, 'arrow-left') : '') +
       '<span>' +
       String(n * size + 1) +
       '–' +
@@ -109,7 +110,7 @@ const pages = (action: string, n: number, total: number, size: number) =>
       ' of ' +
       total.toLocaleString('en-US') +
       '</span>' +
-      ((n + 1) * size < total ? button(action, n + 1, 'Next →') : '') +
+      ((n + 1) * size < total ? button(action, n + 1, 'Next', 'plain', undefined, 'arrow-right') : '') +
       '</div>'
     : ''
 
@@ -203,7 +204,7 @@ export function library(collection: Collection) {
     const details = editionTable(pair)
     return (
       '<section class="reading-room"><div class="row wrap">' +
-      button('allSources', 0, '← All sources', 'link') +
+      button('allSources', 0, 'All sources', 'link', undefined, 'arrow-left') +
       (collection.pasted ? button('passages', 0, 'Edit passages', 'plain') : '') +
       '<div class="spacer"></div><span class="caption">' +
       (hamlet ? 'Worked example · Hamlet' : 'Two records · ' + h(collection.format)) +
@@ -274,9 +275,9 @@ export function library(collection: Collection) {
           h(exampleDescription) +
           ' <a href="' +
           exampleContext +
-          '" target="_blank" rel="noopener noreferrer">Textual introduction, David Bevington ↗</a></p><p class="caption">TLN is the through line number, taken from the First Folio of 1623. The Q line numbers are the edition’s. Follow either source to check the reading in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources →</button></div></div>'
+          '" target="_blank" rel="noopener noreferrer">Textual introduction, David Bevington ' + sign('arrow-up-right') + '</a></p><p class="caption">TLN is the through line number, taken from the First Folio of 1623. The Q line numbers are the edition’s. Follow either source to check the reading in context.</p><div class="row wrap"><button class="plain" data-act="passages">Paste your own passages</button><button class="link" data-act="home">Try your own sources ' + sign('arrow-right') + '</button></div></div>'
         : editions
-          ? '<div class="reading-note"><h3>What would settle it?</h3><p>Both translators fit. The publisher or ISBN would distinguish these editions. The years above date these editions, not the translations. A later printing can carry an older translation.</p><p>Open each publisher’s record to check the credit. Then try a collection of your own. Choose <b>Check citations</b> to find repeated titles.</p><div class="row wrap"><button class="plain" data-act="downloadEditions">Download both records · CSL JSON</button><button class="link" data-act="home">Open your own collection →</button></div></div>'
+          ? '<div class="reading-note"><h3>What would settle it?</h3><p>Both translators fit. The publisher or ISBN would distinguish these editions. The years above date these editions, not the translations. A later printing can carry an older translation.</p><p>Open each publisher’s record to check the credit. Then try a collection of your own. Choose <b>Check citations</b> to find repeated titles.</p><div class="row wrap"><button class="plain" data-act="downloadEditions">Download both records · CSL JSON</button><button class="link" data-act="home">Open your own collection ' + sign('arrow-right') + '</button></div></div>'
           : shared(s)) +
       '</section>'
     )
@@ -315,7 +316,7 @@ export function library(collection: Collection) {
       (s.selected.length
         ? '<div class="row wrap selections">' +
           s.selected
-            .map((i) => button('selectSource', i, records[i].title.slice(0, 48) + ' ×', 'plain', true))
+            .map((i) => button('selectSource', i, records[i].title.slice(0, 48), 'plain', true, 'x'))
             .join('') +
           '</div>'
         : '') +
@@ -353,7 +354,7 @@ export function library(collection: Collection) {
       '</section><div class="shelf-results">' +
       (active
         ? '<div class="row wrap activeValues">' +
-          button('facet', s.facet, active[0] + ' ×', 'plain', true) +
+          button('facet', s.facet, active[0], 'plain', true, 'x') +
           (found.length === 2 && !s.selected.length
             ? button('readCandidate', found.join(','), 'Compare these two', 'primary')
             : '') +
@@ -373,9 +374,10 @@ export function library(collection: Collection) {
                 button(
                   'selectSource',
                   i,
-                  s.selected.includes(i) ? 'Selected ✓' : 'Select',
+                  s.selected.includes(i) ? 'Selected' : 'Select',
                   'plain',
                   s.selected.includes(i),
+                  s.selected.includes(i) ? 'check' : undefined,
                 ) +
                 '</div>' +
                 '<div class="caption">' +

@@ -1,3 +1,4 @@
+import { sign } from '../../sign.js'
 /**
  * stat-scalar-view-element.ts — `<sh-stat-scalar-view>`, the real big-number
  * card body for the `stat.scalar` face (Wave 2 / Lane B spec
@@ -269,12 +270,12 @@ export class ShStatScalarView extends LitElement {
   // the WHOLE icon as one value sidesteps that entirely.
   private _deltaIcon(direction: StatDeltaDirection): TemplateResult {
     if (direction === 'up') {
-      return html`<svg class="delta-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1 L9 8 L1 8 Z"></path></svg>`
+      return sign('arrow-up', 'delta-arrow', 10)
     }
     if (direction === 'down') {
-      return html`<svg class="delta-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 9 L1 2 L9 2 Z"></path></svg>`
+      return sign('arrow-down', 'delta-arrow', 10)
     }
-    return html`<svg class="delta-arrow" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="4.25" width="8" height="1.5" rx="0.75"></rect></svg>`
+    return sign('minus', 'delta-arrow', 10)
   }
 
   private _delta(): TemplateResult | typeof nothing {

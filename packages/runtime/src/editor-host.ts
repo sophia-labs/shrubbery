@@ -1,3 +1,4 @@
+import { signInk } from '@shrubbery/nucleus/signs'
 /**
  * editor-host.ts — <sh-editor-host>, the live Class-B EDITOR HOST (SE4).
  *
@@ -52,7 +53,7 @@
  * EditorHostState/EditorHostBinding from a sibling .js — no store/contract/CRDT.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { EDITOR_SHORTCUTS, LocaleController, ariaKeyShortcuts, formatShortcutLabel, localeSource, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit'
 import { classMap } from 'lit/directives/class-map.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
@@ -60,6 +61,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { PDF_SOURCE_ANCHOR_ATTRIBUTE, pdfSourceText, type BlockScore } from '@shrubbery/nucleus'
 import type { EditorHostState, EditorHostBinding } from './editor-host-binding.js'
 import { installOutlinerGutter } from './outliner-gutter.js'
+import { outlinerAppearance } from './outliner-appearance.js'
 // The CRDT plane is quarantined to the collab/ SUBDIR (not island-scanned). The
 // host knows only this factory + a structural Editor handle — no collab runtime
 // or @tiptap import here.
@@ -67,6 +69,7 @@ import {
   collaborationCursorStyles,
   captureEditorSelection,
   editorBlockContext,
+  editorBlockLabel,
   placeCaretInBlock,
   createLiveCollabEditor,
   editorSemanticStyles,
@@ -88,6 +91,7 @@ import {
   setLiveWiredBlocks,
 } from './collab/live-editor.js'
 import type { WireBundle, WireSummary } from './editor-services/wire-bundle-service.js'
+import { linkedReferenceStyles, renderLinkedReferences, UnlinkedReferences, type MentionSource } from './linked-references.js'
 import type { SalienceBundle } from './editor-services/salience-bundle-service.js'
 import {
   signalIcon,
@@ -177,42 +181,6 @@ export interface SalienceRateRequestDetail {
   readonly valence: number | null
 }
 
-/**
- * Inline Lucide glyphs for the value gutter. `packages/runtime` has no
- * dependency on `@shrubbery/components` (confirmed while building the mini-TOC
- * icon in center-panes-host.ts), so icons are inlined the same safe way:
- * ONE flat `html` template per glyph, `<svg>…<path/>…</svg>` with no nested
- * sub-templates — the alternate pattern (a separate `html`-tagged sub-template
- * interpolated into an outer `<svg>`) was confirmed this same effort to
- * silently drop under happy-dom AND fail to render as real SVG in production
- * Chrome (an existing bug in this codebase's wires-panel.ts, not on the live
- * path here — do not copy it).
- */
-/**
- * Path data per glyph, as STRINGS — not `html`-tagged sub-templates. A
- * separate `html`-tagged fragment interpolated into an outer `<svg>...</svg>`
- * template is exactly the pattern @shrubbery/components/icons.ts documents as
- * broken (confirmed this same effort, in wires-panel.ts: `childElementCount:
- * 0` under happy-dom, and in real Chrome the "path" survives insertion but
- * comes back outside the SVG namespace — not a real SVGPathElement, so
- * nothing paints). The fix, mirrored from icons.ts: build the WHOLE
- * `<svg>…</svg>` as one string and inject it with a single `unsafeHTML` —
- * the icon vocabulary here is fixed and internal, never untrusted input.
- */
-const SALIENCE_ICON_PATHS: Readonly<Record<string, string>> = {
-  'signal-zero': '<path d="M3 20h.01" /><path d="M7 20v-2" opacity="0.3" /><path d="M11 20v-6" opacity="0.3" /><path d="M15 20v-10" opacity="0.3" /><path d="M19 20v-14" opacity="0.3" />',
-  'signal-low': '<path d="M3 20h.01" /><path d="M7 20v-2" /><path d="M11 20v-6" opacity="0.3" /><path d="M15 20v-10" opacity="0.3" /><path d="M19 20v-14" opacity="0.3" />',
-  'signal-medium': '<path d="M3 20h.01" /><path d="M7 20v-2" /><path d="M11 20v-6" /><path d="M15 20v-10" opacity="0.3" /><path d="M19 20v-14" opacity="0.3" />',
-  'signal-high': '<path d="M3 20h.01" /><path d="M7 20v-2" /><path d="M11 20v-6" /><path d="M15 20v-10" /><path d="M19 20v-14" opacity="0.3" />',
-  'signal': '<path d="M3 20h.01" /><path d="M7 20v-2" /><path d="M11 20v-6" /><path d="M15 20v-10" /><path d="M19 20v-14" />',
-  'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><path d="M4 22V3" />',
-  'flag-off': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" opacity="0.35" /><path d="M4 22V3" opacity="0.35" />',
-  'circle-slash': '<circle cx="12" cy="12" r="10" /><path d="m5 5 14 14" />',
-  'sunrise': '<path d="M12 2v8" /><path d="m4.93 10.93 1.41 1.41" /><path d="M2 18h2" /><path d="M20 18h2" /><path d="m19.07 10.93-1.41 1.41" /><path d="M22 22H2" /><path d="m8 6 4-4 4 4" /><path d="M16 18a4 4 0 0 0-8 0" />',
-  'eclipse': '<circle cx="12" cy="12" r="10" /><path d="M12 2a7 7 0 1 0 10 10" />',
-  'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />',
-  'sun-moon': '<path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.9 4.9 1.4 1.4" /><path d="m17.7 17.7 1.4 1.4" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.3 17.7-1.4 1.4" /><path d="m19.1 4.9-1.4 1.4" /><circle cx="12" cy="12" r="4" />',
-}
 
 /** A block with no score yet, as a base for a rating made just now. */
 function emptyBlockScore(blockId: string): BlockScore {
@@ -235,17 +203,12 @@ function emptyBlockScore(blockId: string): BlockScore {
 }
 
 function salienceIconSvg(name: string): string {
-  const body = SALIENCE_ICON_PATHS[name] ?? SALIENCE_ICON_PATHS['flag-off']
-  return `<svg class="salience-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" `
-    + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`
+  const body = signInk(name) || signInk('flag-off')
+  return `<svg class="salience-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`
 }
 
 function salienceIcon(name: string): ReturnType<typeof unsafeHTML> {
-  const body = SALIENCE_ICON_PATHS[name] ?? SALIENCE_ICON_PATHS['flag-off']
-  return unsafeHTML(
-    `<svg class="salience-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" `
-    + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`,
-  )
+  return unsafeHTML(salienceIconSvg(name))
 }
 
 // Conservative estimates covering the EXPANDED popover (icon stack + numbers
@@ -763,6 +726,7 @@ function sameFormatState(a: EditorFormatState, b: EditorFormatState): boolean {
  * probes keep working) and projects the narrow public LiveEditorHandle from it.
  */
 interface RawLiveEditor {
+  readonly isEmpty?: boolean
   readonly state: {
     readonly doc?: RawDocNode
     readonly tr?: RawTransaction
@@ -910,6 +874,7 @@ interface RawMark {
 }
 
 interface RawDocNode {
+  readonly type?: { readonly name: string }
   readonly attrs?: Record<string, unknown>
   readonly nodeSize?: number
   readonly textContent?: string
@@ -1017,6 +982,7 @@ export class ShEditorHost extends LitElement {
        block (R-FIXED-CB stays honored). */
     .editor-mount {
       position: relative;
+      container: editor-sheet / inline-size;
       width: 100%;
       height: 100%;
       min-height: 0;
@@ -1034,6 +1000,7 @@ export class ShEditorHost extends LitElement {
       scrollbar-color: var(--mn-color-border-strong, #b8c0b9) transparent;
       scrollbar-width: thin;
     }
+    ${linkedReferenceStyles}
     .editor-mount::-webkit-scrollbar {
       width: 8px;
     }
@@ -1155,6 +1122,36 @@ export class ShEditorHost extends LitElement {
       white-space: pre-wrap;
       word-break: break-word;
       counter-reset: footnote;
+    }
+
+    /* Split views have a desktop toolbar even when the page is narrower
+       than a phone. Trim only the blank edges of the continuous canvas.
+       The text column and the two gutter hit targets move together. */
+    @media (min-width: 761px) and (pointer: fine) {
+      @container editor-sheet (max-width: 900px) {
+        :host(:not([editor-material])) .editor-mount .ProseMirror {
+          padding-inline: clamp(12px, 8cqi - 24px, var(--mn-space-12, 3rem));
+          padding-top: clamp(20px, 8cqi - 24px, var(--mn-space-12, 3rem));
+        }
+      }
+      /* Side-by-side panes can leave only 200px for the heading text.
+         Keep the first line aligned with the gutter, and apply the
+         user's text scale after adjusting to the available width. */
+      @container editor-sheet (max-width: 520px) {
+        :host(:not([editor-material])) .editor-mount .ProseMirror > :is(h1, h2, h3):not(.outliner-zoom-root) {
+          padding-bottom: var(--mn-space-1, 0.25rem);
+          padding-right: var(--mn-space-1, 0.25rem);
+        }
+        :host(:not([editor-material])) .editor-mount .ProseMirror > h1:not(.outliner-zoom-root) {
+          font-size: calc(min(var(--mn-text-3xl, 1.875rem), max(1.25rem, 0.5rem + 4.5cqi)) * var(--mn-editor-text-scale, 1));
+        }
+        :host(:not([editor-material])) .editor-mount .ProseMirror > h2:not(.outliner-zoom-root) {
+          font-size: calc(min(var(--mn-text-2xl, 1.5rem), max(1.125rem, 0.625rem + 2.75cqi)) * var(--mn-editor-text-scale, 1));
+        }
+        :host(:not([editor-material])) .editor-mount .ProseMirror > h3:not(.outliner-zoom-root) {
+          font-size: calc(min(var(--mn-text-xl, 1.25rem), max(1.0625rem, 0.8125rem + 1.4cqi)) * var(--mn-editor-text-scale, 1));
+        }
+      }
     }
 
     /* Zen mode (the shell's view.zen): the page alone, without the toolbar. */
@@ -1743,15 +1740,22 @@ export class ShEditorHost extends LitElement {
     }
     .editor-mount .ProseMirror > li[data-list-type='task'] > label {
       flex-shrink: 0;
-      margin-top: 0.15em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.25em;
+      height: 1lh;
       user-select: none;
     }
     .editor-mount .ProseMirror > li[data-list-type='task'] input[type='checkbox'] {
-      width: 1.1em;
-      height: 1.1em;
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
       accent-color: var(--mn-color-accent, #3d7f5f);
-      cursor: pointer;
     }
+    .editor-mount .ProseMirror > li[data-list-type='task'] > label:has(input:enabled),
+    .editor-mount .ProseMirror > li[data-list-type='task'] input:enabled { cursor: pointer; }
+    .editor-mount .ProseMirror > li[data-list-type='ordered'] > .list-item-content,
     .editor-mount .ProseMirror > li[data-list-type='task'] > .list-item-content {
       min-width: 0;
       flex: 1;
@@ -1996,7 +2000,10 @@ export class ShEditorHost extends LitElement {
       outline-offset: 2px;
       border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
     }
-    .editor-mount .ProseMirror .outliner-hidden,
+    /* When a reader cannot alter saved folds, show their contents in this
+       view. Temporary interaction locks retain the current writing layout. */
+    :host(:not([data-reveal-folds])) .editor-mount .ProseMirror .outliner-hidden,
+    :host([data-reveal-folds]) .editor-mount .ProseMirror .outliner-collapsed-count,
     .editor-mount .ProseMirror .outliner-zoom-hidden {
       display: none !important;
     }
@@ -2488,11 +2495,14 @@ export class ShEditorHost extends LitElement {
       .editor-mount .ProseMirror .outliner-control:not(:has(.outliner-fold-button)) { left: -4px; width: 32px; }
       .editor-mount .ProseMirror .outliner-control > button { flex: 0 0 16px; width: 16px; height: 32px; }
       .editor-mount .ProseMirror .outliner-control > .outliner-node-button { flex-basis: 32px; width: 32px; }
+    }
+    @container editor-sheet (max-width: 760px) {
       .editor-mount .ProseMirror [data-indent='1'] { margin-left: 1rem; }
       .editor-mount .ProseMirror [data-indent='2'] { margin-left: 2rem; }
       .editor-mount .ProseMirror [data-indent='3'] { margin-left: 3rem; }
       .editor-mount .ProseMirror [data-indent='4'] { margin-left: 4rem; }
       .editor-mount .ProseMirror [data-indent='5'] { margin-left: 5rem; }
+      .editor-mount .ProseMirror [data-indent='6'] { margin-left: 6rem; }
     }
     .outliner-gutter {
       position: absolute;
@@ -2532,7 +2542,8 @@ export class ShEditorHost extends LitElement {
       position: fixed;
       margin: 0;
       padding: 6px;
-      width: 228px;
+      box-sizing: border-box;
+      width: 276px;
       max-width: calc(100vw - 16px);
       max-height: calc(100dvh - 16px);
       overflow: auto;
@@ -2543,14 +2554,40 @@ export class ShEditorHost extends LitElement {
       box-shadow: var(--mn-flat-float-shadow, 0 8px 24px #0002);
       font: 13px/1.4 var(--mn-font-chrome, system-ui);
     }
-    .outliner-menu-title { padding: 5px 8px 8px; color: var(--mn-color-text-secondary, #536159); }
-    .outliner-menu button {
-      display: block; width: 100%; border: 0; border-radius: var(--mn-flat-control-radius, 5px);
-      background: transparent; color: inherit; text-align: left;
-      padding: 8px; font: inherit; cursor: pointer;
+    .outliner-menu-title {
+      color: var(--mn-color-text-secondary, #536159);
+      padding: 5px 8px 7px;
+      font-size: 12px;
+      font-weight: 500;
     }
-    .outliner-menu button:hover, .outliner-menu button:focus-visible {
-      background: var(--mn-color-surface-hover, #e9ece7); outline: none;
+    .outliner-menu [role="separator"] {
+      border-top: 1px solid var(--mn-color-border-subtle, #d8ded8);
+      margin: 4px 6px;
+    }
+    .outliner-menu button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 2px 12px;
+      box-sizing: border-box;
+      width: 100%; border: 0; border-radius: var(--mn-flat-control-radius, 5px);
+      background: transparent; color: inherit; text-align: left;
+      min-height: 30px;
+      padding: 5px 8px; font: inherit; cursor: pointer;
+    }
+    .outliner-menu kbd {
+      color: var(--mn-color-text-secondary, #536159);
+      font: inherit;
+      font-size: 12px;
+      margin-inline-start: auto;
+    }
+    .outliner-menu button:enabled:hover, .outliner-menu button:focus-visible {
+      background: var(--mn-color-surface-hover, #e9ece7);
+    }
+    .outliner-menu button:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, currentColor);
+      outline-offset: -2px;
     }
     .outliner-menu button:disabled { opacity: 0.45; cursor: default; }
     /* Touch screens wider than a phone (tablets). Phones — portrait, or a
@@ -2660,6 +2697,7 @@ export class ShEditorHost extends LitElement {
       left: 100%;
       top: var(--mn-space-1-5, 0.375rem);
       display: none;
+      box-sizing: border-box;
       width: var(--mn-margin-col, 248px);
       margin-left: var(--mn-space-6, 1.5rem);
       padding-left: var(--mn-space-3, 0.75rem);
@@ -2669,12 +2707,17 @@ export class ShEditorHost extends LitElement {
       user-select: none;
       z-index: 1;
     }
-    @media (min-width: 1180px) {
-      :host-context([data-skin='emporium']) .editor-mount .ProseMirror {
-        margin-right: calc(var(--mn-margin-col, 248px) + var(--mn-space-8, 2rem));
+    /* A wide window can hold two narrow editors. Reserve space for linked
+       notes only when this pane can show them and this document has them.
+       Full-width text must still leave room for the notes. */
+    @container editor-sheet (min-width: 1180px) {
+      :host([editor-skin='emporium']) .editor-mount .ProseMirror:has(.mg-widget) {
+        --editor-margin-space: calc(var(--mn-margin-col, 248px) + var(--mn-space-8, 2rem));
+        max-width: calc(100% - var(--editor-margin-space));
+        margin-right: var(--editor-margin-space);
         margin-left: auto;
       }
-      :host-context([data-skin='emporium']) .mg-widget {
+      :host([editor-skin='emporium']) .mg-widget {
         display: flex;
       }
     }
@@ -2723,6 +2766,7 @@ export class ShEditorHost extends LitElement {
       display: none;
     }
     .editor-mount .ProseMirror[contenteditable='false'] .outliner-node-button { cursor: pointer; }
+    .editor-mount .ProseMirror .outliner-fold-button:disabled { visibility: hidden; }
     .editor-mount .ProseMirror .block-dragging {
       opacity: 0.4;
     }
@@ -2857,10 +2901,6 @@ export class ShEditorHost extends LitElement {
     }
     /* No shadow at night, so what floats has an edge; an outline takes no room. */
     :host([editor-skin='emporium']) .salience-gutter { outline: 1px solid var(--mn-color-border-default); }
-    :host([editor-skin='emporium']) .outliner-menu button:focus-visible {
-      outline: 2px solid var(--mn-color-border-focus);
-      outline-offset: -2px;
-    }
     /* Classic Word's bar is light at night too: what is pressed and what is ringed are in the page's ink. */
     @media (min-width: 761px) {
       :host([editor-skin='emporium'][editor-material='classic-word']) mn-editor-toolbar {
@@ -2879,6 +2919,7 @@ export class ShEditorHost extends LitElement {
         --mn-color-text-secondary: var(--mn-flat-quiet);
       }
     }
+    ${outlinerAppearance}
   `
 
   /** The injected reactive seam (D4). The host READS only — get()/subscribe(). */
@@ -2922,6 +2963,14 @@ export class ShEditorHost extends LitElement {
   /** Read-side wire bundle for the open document. Plain data; no backend services. */
   @property({ attribute: false })
   wireBundle: WireBundle | null = null
+
+  /** The name of this pane's document, never part of its collaborative text. */
+  @property({ attribute: false })
+  outlineTitle = ''
+
+  @property({ attribute: false })
+  mentionSource: MentionSource | null = null
+  private readonly _mentions = new UnlinkedReferences(() => this.requestUpdate())
 
   /** Read-side per-block salience scores for the open document, for the value gutter. */
   @property({ attribute: false })
@@ -3463,6 +3512,21 @@ export class ShEditorHost extends LitElement {
   private _syncDocumentAccess(): void {
     const readOnly = this._effectiveReadOnly()
     this.toggleAttribute('data-document-read-only', readOnly)
+    const revealFolds = this._toolbarReadOnly()
+    if (this.hasAttribute('data-reveal-folds') !== revealFolds) {
+      this.toggleAttribute('data-reveal-folds', revealFolds)
+      if (!revealFolds && this._editor) {
+        // A reader can select text inside a saved fold. When editing resumes
+        // its next keystroke must land on a visible block.
+        const active = this._activeBlockId()
+        const shown = active && liveRevealTarget(this._editor as never, new Set(this._blockIdCandidates(active)))
+        if (shown && !shown.itself) {
+          const position = this._blockPosForId(shown.blockId)
+          if (position !== null) placeCaretInBlock(this._editor, position)
+        }
+      }
+      if (this._editorHandle) this._syncHeadingObserver()
+    }
     if (this._editorProvider) {
       this.setAttribute(
         'data-document-activation',
@@ -3486,7 +3550,7 @@ export class ShEditorHost extends LitElement {
     // potentially a custom-element reparent) can still report the host itself
     // as connected after its shadow host/editor DOM has ceased to be usable.
     // Require the concrete EditorView mount testimony before driving it.
-    const editorDom = this.renderRoot?.querySelector('.editor-mount .ProseMirror')
+    const editorDom = this.renderRoot?.querySelector('.editor-mount > .ProseMirror')
     const shadowStillOwned = this.shadowRoot?.host === this
     const editable = !readOnly
     if (
@@ -3737,13 +3801,16 @@ export class ShEditorHost extends LitElement {
       throw error
     }
     this._editor = editor
-    const editorRoot = el.querySelector<HTMLElement>('.ProseMirror')
+    // On a room change the outgoing editor's frozen copy still precedes
+    // this one. It disappears after a frame, taking any observers with it.
+    const editorRoot = el.querySelector<HTMLElement>(':scope > .ProseMirror')
     if (editorRoot) this._outlinerGutterUnsub = installOutlinerGutter(el, editorRoot)
     this._editorEditable = editable
     this._syncDocumentAccess()
     const onGutterMouseDown = (event: MouseEvent): void => this._onEditorGutterMouseDown(event)
     const onWireClick = (event: MouseEvent): void => this._onEditorWireClick(event)
     const onTextClick = (event: MouseEvent): void => this._onEditorTextClick(event)
+    const onLineKeyUp = (event: KeyboardEvent): void => this._syncLineCaret(event)
     const onTypingRelease = (): void => this._markTyping(false)
     const onWireMouseMove = (event: MouseEvent): void => this._onEditorWireMouseMove(event)
     const onWireMouseOver = (event: MouseEvent): void => this._onEditorWireMouseMove(event)
@@ -3755,6 +3822,7 @@ export class ShEditorHost extends LitElement {
     el.addEventListener('mousedown', onGutterMouseDown)
     el.addEventListener('click', onWireClick)
     el.addEventListener('click', onTextClick)
+    el.addEventListener('keyup', onLineKeyUp)
     el.addEventListener('mousemove', onTypingRelease)
     el.addEventListener('mousemove', onWireMouseMove)
     el.addEventListener('mouseover', onWireMouseOver)
@@ -3767,6 +3835,7 @@ export class ShEditorHost extends LitElement {
       el.removeEventListener('mousedown', onGutterMouseDown)
       el.removeEventListener('click', onWireClick)
       el.removeEventListener('click', onTextClick)
+      el.removeEventListener('keyup', onLineKeyUp)
       el.removeEventListener('mousemove', onTypingRelease)
       el.removeEventListener('mousemove', onWireMouseMove)
       el.removeEventListener('mouseover', onWireMouseOver)
@@ -3856,13 +3925,13 @@ export class ShEditorHost extends LitElement {
       getOrderedBlockElements: (): HTMLElement[] => this._orderedBlockElements(),
       focusBlock: (blockId: string): boolean => this._focusEditorBlock(blockId),
       revealBlock: (blockId: string, options?: { readonly caret?: boolean }): boolean => {
-        const shown = liveRevealTarget(editor as never, new Set(this._blockIdCandidates(blockId)))
+        const shown = liveRevealTarget(editor as never, new Set(this._blockIdCandidates(blockId)), this._toolbarReadOnly())
         if (!shown) return false
         if (options?.caret && shown.itself) return this._focusEditorBlock(shown.blockId)
         this._focusBlockWithRetry(shown.blockId)
         return true
       },
-      getHeadings: (): LiveHeadingOutlineEntry[] => liveHeadingOutline(editor as never),
+      getHeadings: (): LiveHeadingOutlineEntry[] => liveHeadingOutline(editor as never, this._toolbarReadOnly()),
       getCurrentHeadingId: (): string | null => this._currentHeadingId,
       runOutlinerCommand: (command: LiveOutlinerCommand): void => this._runOutlinerCommand(command),
       destroy: () => editor.destroy(),
@@ -3989,7 +4058,7 @@ export class ShEditorHost extends LitElement {
     // 'selection' cannot change headings; only 'mounted' needs a first read.
     if (reason === 'mounted') {
       const editor = this._editor
-      this._headingsSignature = editor ? headingsSignature(liveHeadingOutline(editor as never)) : ''
+      this._headingsSignature = editor ? headingsSignature(liveHeadingOutline(editor as never, this._toolbarReadOnly())) : ''
     }
     return this._headingsSignature
   }
@@ -4017,7 +4086,7 @@ export class ShEditorHost extends LitElement {
       this._teardownHeadingObserver()
       return
     }
-    const outline = liveHeadingOutline(editor as never)
+    const outline = liveHeadingOutline(editor as never, this._toolbarReadOnly())
     this._headingsSignature = headingsSignature(outline)
     if (this._readerContentsOpen) this._readerHeadings = outline
     const ids = outline.map((h) => h.id)
@@ -4134,6 +4203,13 @@ export class ShEditorHost extends LitElement {
     if (!editor) return null
     const sel = editor.state.selection
     const { $from } = sel
+    // A task's inner paragraph has an editor id, but gardend projects the
+    // enclosing list item as the block. Link to the same id its index exposes.
+    if ($from.depth > 1) {
+      const item = $from.node(1)
+      const id = item.attrs?.['data-block-id']
+      if (item.type?.name === 'listItem' && typeof id === 'string' && id) return id
+    }
     for (let depth = $from.depth; depth >= 0; depth--) {
       const node = $from.node(depth)
       const id = node.attrs?.['data-block-id']
@@ -4255,16 +4331,23 @@ export class ShEditorHost extends LitElement {
   /** Keep the active block's context visible while a menu borrows focus.
    * The widget owns this presentation; the document node remains untouched. */
   private _syncFocusedBlock(): void {
-    const mount = this.renderRoot?.querySelector('.editor-mount') as HTMLElement | null
-    if (!mount) return
+    const root = this._editor?.view?.dom
+    if (!root) return
+    // Most selection changes stay in the same block. Check the matching
+    // controls and previous marker instead of rewriting the whole outline.
     const activeId = this._activeBlockId()
-    const candidates = activeId ? new Set(this._blockIdCandidates(activeId)) : null
-    for (const block of Array.from(mount.querySelectorAll('[data-block-id]'))) {
-      const element = block as HTMLElement
-      const id = element.getAttribute('data-block-id')
-      const target = element.querySelector('.outliner-control') ?? element
-      target.toggleAttribute('data-block-focused', Boolean(candidates && id && candidates.has(id)))
+    const next = new Set<Element>()
+    if (activeId) {
+      for (const id of this._blockIdCandidates(activeId)) {
+        const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/[^a-zA-Z0-9_-]/g, '\\$&')
+        const block = root.querySelector(`[data-block-id="${escaped}"]`)
+        if (block) next.add(block.querySelector('.outliner-control') ?? block)
+      }
     }
+    for (const prior of root.querySelectorAll('[data-block-focused]')) {
+      if (!next.delete(prior)) prior.removeAttribute('data-block-focused')
+    }
+    for (const current of next) current.setAttribute('data-block-focused', '')
   }
 
   private _insertZoteroPromotion(promotion: LiveZoteroPromotion): LiveZoteroPromotionResult {
@@ -4472,26 +4555,30 @@ export class ShEditorHost extends LitElement {
    * only the attribute writing moved.
    */
   private _syncWireIndicators(): void {
-    this._syncOutlinerControlLabels()
     if (!this._editor) return
     const bundle = this.wireBundle
-    const wired = new Map<string, number>()
-    for (const blockId of bundle?.wiredBlockIds ?? []) {
-      if (blockId) wired.set(blockId, Math.max(1, this._wiresForBlock(blockId).length))
+    // Count each wire once. The projection may use either spelling of a block
+    // id, or list a wired block even when its details have yet to arrive.
+    const ids = new Set(bundle?.wiredBlockIds ?? [])
+    const counts = new Map<string, number>()
+    for (const wires of [bundle?.outgoingWires ?? [], bundle?.incomingWires ?? []]) {
+      for (const { localBlockId } of wires) {
+        if (!localBlockId) continue
+        ids.add(localBlockId)
+        for (const id of this._blockIdCandidates(localBlockId)) counts.set(id, (counts.get(id) ?? 0) + 1)
+      }
     }
-    // A wire whose local block is not in `wiredBlockIds` still wears a bubble —
-    // the old DOM walk took the union of the two, and dropping that here would
-    // be a silent behaviour change hiding inside a mechanical port.
-    for (const wire of [...(bundle?.outgoingWires ?? []), ...(bundle?.incomingWires ?? [])]) {
-      const blockId = wire.localBlockId
-      if (!blockId || wired.has(blockId)) continue
-      wired.set(blockId, Math.max(1, this._wiresForBlock(blockId).length))
+    ids.delete('')
+    for (const id of ids) {
+      if (!counts.has(id)) {
+        for (const alias of this._blockIdCandidates(id)) if (!counts.has(alias)) counts.set(alias, 1)
+      }
     }
-    setLiveWiredBlocks(
-      this._editor,
-      [...wired].map(([blockId, count]) => ({ blockId, count })),
-    )
+    this._syncOutlinerControlLabels(counts)
+    setLiveWiredBlocks(this._editor, [...ids].map(blockId => ({ blockId, count: counts.get(blockId) ?? 1 })))
   }
+
+  private readonly _labeledControls = new WeakMap<Element, { node: RawDocNode; count: number; locale: string }>()
 
   /**
    * Accessible names for the outliner controls. The controls are ignored
@@ -4500,22 +4587,33 @@ export class ShEditorHost extends LitElement {
    * be written here too now comes from the wire-decorations plugin, as node
    * attributes on the block itself (see _syncWireIndicators).
    */
-  private _syncOutlinerControlLabels(): void {
-    const mount = this.renderRoot?.querySelector('.editor-mount') as HTMLElement | null
-    if (!mount) return
-    const wiredBlockIds = new Set(this.wireBundle?.wiredBlockIds ?? [])
-    for (const block of Array.from(mount.querySelectorAll('[data-block-id]'))) {
-      const el = block as HTMLElement
-      const control = el.querySelector('.outliner-node-button')
-      if (!control) continue
-      const blockId = el.getAttribute('data-block-id')
-      const wires = blockId ? this._wiresForBlock(blockId) : []
-      const isWired = !!blockId && (wiredBlockIds.has(blockId) || wires.length > 0)
-      const copy = el.cloneNode(true) as HTMLElement
-      copy.querySelectorAll('[contenteditable="false"]').forEach(widget => widget.remove())
-      const excerpt = (copy.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 64)
-      control.setAttribute('aria-label', t('editor.blockActions', { text: excerpt || t('Empty block') }))
-      control.setAttribute('aria-description', `Level ${Number(el.getAttribute('data-indent') || 0) + 1}${isWired ? `; ${Math.max(1, wires.length)} connections` : ''}.`)
+  private _syncOutlinerControlLabels(counts: ReadonlyMap<string, number>): void {
+    const root = this._editor?.view?.dom
+    if (!root) return
+    // ProseMirror preserves node identity on unchanged blocks. A newly drawn
+    // button still needs its name, even when its model node did not change.
+    const nodes = new Map<string, RawDocNode>()
+    this._editor?.state.doc?.descendants(node => {
+      const id = node.attrs?.['data-block-id']
+      if (typeof id === 'string') nodes.set(id, node)
+      return false
+    })
+    const locale = localeSource.get()
+    for (const control of root.querySelectorAll('.outliner-node-button')) {
+      const block = control.closest('[data-block-id]')
+      if (!block) continue
+      const id = block.getAttribute('data-block-id')!
+      const count = counts.get(id) ?? 0
+      const node = nodes.get(id)
+      const previous = this._labeledControls.get(control)
+      if (node && previous?.node === node && previous.count === count && previous.locale === locale) continue
+      const excerpt = node ? editorBlockLabel(node) : ''
+      const label = t('editor.blockActions', { text: excerpt || t('Empty block') })
+      const level = Number(block.getAttribute('data-indent') || 0) + 1
+      const description = t('editor.blockLevel', { level }) + (count ? '; ' + t('editor.blockConnections', { count }) : '') + '.'
+      if (control.getAttribute('aria-label') !== label) control.setAttribute('aria-label', label)
+      if (control.getAttribute('aria-description') !== description) control.setAttribute('aria-description', description)
+      if (node) this._labeledControls.set(control, { node, count, locale })
     }
   }
 
@@ -4762,7 +4860,7 @@ export class ShEditorHost extends LitElement {
     this._startSalienceOverlayCloseTimer(250)
   }
 
-  private _handleWireRadialNavigate(detail: WireRadialNavigateDetail | undefined): void {
+  private _openDocumentAt(detail: OpenDocumentDetail | undefined, split = false): void {
     if (!detail?.graphId || !detail.documentId) return
     this._closeWireOverlay()
     this.dispatchEvent(
@@ -4773,6 +4871,7 @@ export class ShEditorHost extends LitElement {
           graphId: detail.graphId,
           documentId: detail.documentId,
           ...(detail.blockId ? { blockId: detail.blockId } : {}),
+          ...(split ? { placement: 'split' as const } : {}),
         },
       }),
     )
@@ -5345,6 +5444,7 @@ export class ShEditorHost extends LitElement {
   private _runOutlinerCommand(command: LiveOutlinerCommand): void {
     const editor = this._editor
     if (!editor) return
+    if (this._effectiveReadOnly() && !['selectParent', 'selectAll', 'zoomIn', 'zoomOut'].includes(command)) return
     editor.commands.focus()
 
     let applied = false
@@ -5775,6 +5875,9 @@ export class ShEditorHost extends LitElement {
     const fs = this.formatState
     const original = this.originalFileView
     const showOriginal = Boolean(original?.active)
+    const title = this.outlineTitle.trim()
+    const showTitle = title && title !== t('Untitled document') && title !== 'Untitled'
+      && !this.zoomSnapshot.blockId && !showOriginal && !this.documentAccess?.readOnly
     // The Reader has its own bar (Original / Text, find, notes); the editor's toolbar steps aside while it shows.
     const inReader = showOriginal && original?.reader != null && Boolean(customElements.get('mn-reader'))
     // The text of a read-only document that has an original wears the same bar as the original does.
@@ -5895,7 +5998,25 @@ export class ShEditorHost extends LitElement {
         ?hidden=${showOriginal}
         ?inert=${showOriginal}
         aria-hidden=${showOriginal ? 'true' : 'false'}
-      ></div>
+      >
+        <!-- Contain Lit updates. The editor appends unmanaged siblings to the mount. -->
+        <h1 class="outline-title" dir="auto">${showTitle ? title : nothing}</h1>
+        <div class="reference-slot">${!showOriginal && !this.zoomSnapshot.blockId && !this.hasAttribute('zen') && this.wireBundle?.incomingWires.length
+        ? renderLinkedReferences(this.wireBundle.incomingWires, (wire, split) => this._openDocumentAt({
+            graphId: wire.otherGraphId, documentId: wire.otherDocumentId, blockId: wire.otherBlockId,
+          }, split))
+        : nothing}
+        ${this._mentions.render(!showOriginal && !this.zoomSnapshot.blockId && !this.hasAttribute('zen')
+            ? this.mentionSource : null,
+          (row, split) => {
+            const source = this.mentionSource
+            if (!source || source.graphId !== this.hostState?.graphId || source.documentId !== this.hostState?.documentId) return
+            this._openDocumentAt({
+              graphId: source.graphId, documentId: row.documentId, blockId: row.blockId,
+            }, split)
+          })}
+        </div>
+      </div>
       <div class="image-resize-layer" ?hidden=${showOriginal}></div>
       <mn-input-dialog
         data-editor-input-dialog
@@ -5996,7 +6117,7 @@ export class ShEditorHost extends LitElement {
     const quote = range?.toString().replace(/\s+/g, ' ').trim()
     if (!range || !quote) return null
     let where = ''
-    for (const heading of liveHeadingOutline(editor as never)) {
+    for (const heading of liveHeadingOutline(editor as never, this._toolbarReadOnly())) {
       const element = this._blockElement(heading.id)
       if (element && heading.text.trim() && (element.contains(range.startContainer) || element.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)) where = heading.text.trim()
     }
@@ -6044,7 +6165,7 @@ export class ShEditorHost extends LitElement {
 
   private _toggleReaderContents = (): void => {
     this._readerContentsOpen = !this._readerContentsOpen
-    if (this._readerContentsOpen && this._editor) this._readerHeadings = liveHeadingOutline(this._editor as never)
+    if (this._readerContentsOpen && this._editor) this._readerHeadings = liveHeadingOutline(this._editor as never, this._toolbarReadOnly())
   }
 
   /** The Contents panel beside the text: the headings, the one in view marked; a click scrolls the editor there. */
@@ -6177,7 +6298,7 @@ export class ShEditorHost extends LitElement {
       @overlay-mouse-enter=${this._handleWireOverlayMouseEnter}
       @overlay-mouse-leave=${this._handleWireOverlayMouseLeave}
       @overlay-navigate=${() => this._closeWireOverlay()}
-      @mn-wire-radial-navigate=${(event: CustomEvent<WireRadialNavigateDetail>) => this._handleWireRadialNavigate(event.detail)}
+      @mn-wire-radial-navigate=${(event: CustomEvent<WireRadialNavigateDetail>) => this._openDocumentAt(event.detail)}
       @mn-wire-radial-suggestion=${(event: CustomEvent<WireRadialSuggestionDetail>) => this._handleWireRadialSuggestion(event.detail)}
       @mn-wire-radial-pin=${(event: CustomEvent<WirePinWireRequestDetail>) => this._handleWireRadialPin(event.detail)}
     ></mn-wire-radial-overlay>`
@@ -6278,7 +6399,7 @@ export class ShEditorHost extends LitElement {
         : event.target instanceof Node
           ? event.target.parentElement
           : null
-    const editorRoot = this.renderRoot?.querySelector('.editor-mount .ProseMirror') as HTMLElement | null
+    const editorRoot = this.renderRoot?.querySelector('.editor-mount > .ProseMirror') as HTMLElement | null
     if (!target || !editorRoot || !this.renderRoot.contains(target)) return null
 
     let block = target.closest('[data-block-id]') as HTMLElement | null
@@ -6423,6 +6544,7 @@ export class ShEditorHost extends LitElement {
   private _toggleFoldFromGutter(block: HTMLElement, event: MouseEvent): void {
     event.preventDefault()
     event.stopPropagation()
+    if (this._effectiveReadOnly()) return
     const blockId = block.getAttribute('data-block-id')
     if (!blockId) return
     const pos = this._blockPosForId(blockId)
@@ -6447,6 +6569,35 @@ export class ShEditorHost extends LitElement {
     const hit = this._gutterHitForEvent(event)
     if (!hit || hit.zone !== 'wire') return
     this._zoomFromGutter(hit.block, event)
+  }
+
+  /** Chromium can delay selectionchange until the next frame. After
+   * native Home or End, the next Enter must split at the visible caret.
+   * Only reconcile an ordinary text caret inside this focused editor. */
+  private _syncLineCaret(event: KeyboardEvent): void {
+    if ((event.key !== 'Home' && event.key !== 'End') || event.isComposing || event.defaultPrevented ||
+        event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || this._effectiveReadOnly()) return
+    const editor = this._editor
+    const view = editor?.view
+    const root = this.renderRoot as ShadowRoot & { getSelection?(): Selection | null }
+    if (!editor || !view || event.target !== view.dom || root.activeElement !== view.dom) return
+    const caret = root.getSelection?.()
+    const node = caret?.focusNode
+    if (!caret?.isCollapsed || !node || !view.dom.contains(node)) return
+    // At a fold count Chromium puts the line end just after the widget
+    // in its containing paragraph. ProseMirror maps it back to text.
+    if (node instanceof Element ? !node.matches('p, h1, h2, h3') : node.nodeType !== Node.TEXT_NODE) return
+    if (node.parentElement?.closest('[contenteditable="false"]')) return
+    let position: number
+    try {
+      position = view.posAtDOM(node, caret.focusOffset)
+    } catch {
+      // A concurrent node replacement can detach the browser's text node.
+      return
+    }
+    if (position >= 0 && (!editor.state.selection.empty || position !== editor.state.selection.from)) {
+      editor.commands.setTextSelection(position)
+    }
   }
 
   /**
@@ -6484,6 +6635,17 @@ export class ShEditorHost extends LitElement {
     if (event.composedPath().some(
       node => node instanceof Element && node.matches(EDITOR_CARET_BLOCKED_SELECTOR),
     )) return
+
+    // A short line-width preference can leave most of a new, empty canvas
+    // outside the centered ProseMirror sheet. A click there has no text node
+    // to map, but the blank paragraph has exactly one possible caret.
+    if (event.composedPath()[0] === editorRoot.parentElement && editor.isEmpty &&
+        !this.hasAttribute('editor-material') && editorRoot.childElementCount === 1 &&
+        editorRoot.firstElementChild?.matches('p')) {
+      // Synchronous so the first key after a click reaches the blank page.
+      view.focus()
+      return
+    }
 
     if (this._caretToBlockEndForClick(event, editorRoot)) {
       editor.commands.focus()
@@ -6677,7 +6839,6 @@ export class ShEditorHost extends LitElement {
 
   @state() private _outlinerMenuId: string | null = null
   private _outlinerMenuPos: number | null = null
-  private _outlinerMenuPoint = { x: 0, y: 0 }
   private _outlinerMenuInvoker: HTMLElement | null = null
   private readonly _outlinerOutside = (event: Event): void => {
     if (this._outlinerMenuInvoker && event.composedPath().includes(this._outlinerMenuInvoker)) return
@@ -6702,28 +6863,40 @@ export class ShEditorHost extends LitElement {
     this._outlinerMenuPos = event.detail.blockPos
     const block = this._outlinerMenuBlock()
     const invoker = block?.querySelector<HTMLElement>('.outliner-node-button')
-    if (!invoker) return
+    if (!invoker) { this._closeOutlinerMenu(false); return }
     this._outlinerMenuInvoker = invoker
     invoker.setAttribute('aria-expanded', 'true')
     invoker.setAttribute('aria-controls', 'outliner-block-menu')
-    const rect = invoker.getBoundingClientRect()
-    this._outlinerMenuPoint = { x: Math.min(rect.left, window.innerWidth - 244), y: Math.min(rect.bottom + 4, window.innerHeight - 380) }
     await this.updateComplete
     if (this._outlinerMenuInvoker !== invoker || !this.isConnected) return
     const menu = this.renderRoot.querySelector<HTMLElement>('.outliner-menu')
-    menu?.showPopover?.()
-    menu?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+    if (!menu) { this._closeOutlinerMenu(false); return }
+    menu.showPopover?.()
+    // Translations, shortcuts and touch targets all affect the real size.
+    // Place beside the bullet when possible and keep every edge on screen.
+    const rect = invoker.getBoundingClientRect()
+    const { width, height } = menu.getBoundingClientRect()
+    const right = window.innerWidth - width - 8
+    const x = rect.right + 4 <= right ? rect.right + 4 : rect.left - width - 4
+    menu.style.left = Math.max(8, Math.min(x, right)) + 'px'
+    menu.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - height - 8)) + 'px'
+    menu.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
     this.ownerDocument.addEventListener('pointerdown', this._outlinerOutside, true)
+    this.ownerDocument.defaultView?.addEventListener('blur', this._outlinerOutside)
+    this.ownerDocument.defaultView?.addEventListener('resize', this._outlinerOutside)
   }
 
   private _closeOutlinerMenu(restore = true): void {
     const invoker = this._outlinerMenuBlock()?.querySelector<HTMLElement>('.outliner-node-button') ?? this._outlinerMenuInvoker
     invoker?.setAttribute('aria-expanded', 'false')
+    invoker?.removeAttribute('aria-controls')
     this.renderRoot.querySelector<HTMLElement>('.outliner-menu')?.hidePopover?.()
     this._outlinerMenuId = null
     this._outlinerMenuPos = null
     this.ownerDocument.removeEventListener('pointerdown', this._outlinerOutside, true)
-    if (restore) invoker?.focus()
+    this.ownerDocument.defaultView?.removeEventListener('blur', this._outlinerOutside)
+    this.ownerDocument.defaultView?.removeEventListener('resize', this._outlinerOutside)
+    if (restore) invoker?.focus({ preventScroll: true })
     this._outlinerMenuInvoker = null
   }
 
@@ -6753,6 +6926,10 @@ export class ShEditorHost extends LitElement {
       this._requestBlockConnections(block, { clientX: rect.left, clientY: rect.bottom, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false })
       return
     }
+    if (action === 'split' && id && this.hostState?.graphId && this.hostState.documentId) {
+      this._openDocumentAt({ graphId: this.hostState.graphId, documentId: this.hostState.documentId, blockId: id }, true)
+      return
+    }
     if (action === 'zoom' && id) { this._editorHandle?.zoomIntoBlock(id); editor.commands.focus(); return }
     if (action === 'select') {
       invoker?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
@@ -6760,6 +6937,9 @@ export class ShEditorHost extends LitElement {
     }
     if (this._effectiveReadOnly()) return
     placeCaretInBlock(editor, pos)
+    if (action === 'fold') return this._runOutlinerCommand('toggleCollapse')
+    if (action === 'collapse-all') return this._runOutlinerCommand('collapseAll')
+    if (action === 'expand-all') return this._runOutlinerCommand('expandAll')
     if (action === 'up') editor.commands.moveBlockUp()
     if (action === 'down') editor.commands.moveBlockDown()
     if (action === 'indent') editor.commands.increaseIndent()
@@ -6772,16 +6952,38 @@ export class ShEditorHost extends LitElement {
     const context = this._editor ? editorBlockContext(this._editor, this._outlinerMenuId, this._outlinerMenuPos) : null
     const connections = this._wiresForBlock(this._outlinerMenuId).length
     const actions = [
-      ...(this._outlinerMenuId ? [['connections', `Connections${connections ? ` (${connections})` : ''}`], ['zoom', 'Focus on this block']] : []),
-      ['select', 'Select block'], ['up', 'Move up'], ['down', 'Move down'], ['indent', 'Indent'], ['outdent', 'Outdent'],
+      ...(this._outlinerMenuId ? [['connections', t('Connections') + (connections ? ` (${connections})` : '')], ['zoom', t('Zoom into block')]] : []),
+      ...(this._outlinerMenuId && this.hostState?.graphId && this.hostState.documentId ? [['split', 'Open in split view']] : []),
+      ['select', t('editor.selectBlock')], ['up', t('Move block up')], ['down', t('Move block down')],
+      ['indent', t('editor.indent')], ['outdent', t('editor.outdent')],
+      ...(context?.children ? [['fold', context.collapsed ? t('editor.expandBlock') : t('editor.collapseBlock')]] : []),
+      ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all'],
     ]
+    const enabled: Record<string, boolean | undefined> = {
+      up: context?.up, down: context?.down, indent: context?.indent, outdent: context?.outdent,
+      fold: !!context?.children, 'collapse-all': context?.canCollapseAll, 'expand-all': context?.canExpandAll,
+    }
+    const shortcuts: Record<string, string> = {
+      zoom: 'zoom-in', up: 'move-up', down: 'move-down', indent: 'indent', outdent: 'outdent',
+      fold: context?.collapsed ? 'expand' : 'collapse',
+    }
     return html`<div id="outliner-block-menu" class="outliner-menu" role="menu" aria-label=${t('Block actions')} popover="manual"
-      style=${`left:${Math.max(8, this._outlinerMenuPoint.x)}px;top:${Math.max(8, this._outlinerMenuPoint.y)}px`}
       @keydown=${this._outlinerMenuKey}>
-      <div class="outliner-menu-title">${context?.type ?? t('Block')} · level ${context?.level ?? 1}${context?.children ? ` · ${context.children} nested` : ''}</div>
-      ${actions.map(([id, label]) => html`<button type="button" role="menuitem" data-outliner-action=${id}
-        ?disabled=${['up', 'down', 'indent', 'outdent'].includes(id) && (this._effectiveReadOnly() || !context?.[id as 'up' | 'down' | 'indent' | 'outdent'])}
-        @click=${() => this._runOutlinerMenuAction(id)}>${localizeLabel(label)}</button>`)}
+      <div class="outliner-menu-title">${localizeLabel(context?.type ?? 'Block')} · ${t('editor.blockLevel', { level: context?.level ?? 1 })}${context?.children ? ' · ' + t('editor.blockNested', { count: context.children }) : ''}</div>
+      ${actions.map(([id, label]) => {
+        const chord = EDITOR_SHORTCUTS.find(item => item.id === 'editor.' + shortcuts[id])?.shortcut
+        const divider = id === 'up' || id === (context?.children ? 'fold' : 'collapse-all')
+        return [
+          divider ? html`<div role="separator"></div>` : nothing,
+          html`<button type="button" role="menuitem" data-outliner-action=${id}
+            ?disabled=${id in enabled && (this._effectiveReadOnly() || !enabled[id])}
+            aria-keyshortcuts=${chord ? ariaKeyShortcuts(chord) : nothing}
+            @click=${() => this._runOutlinerMenuAction(id)}>
+            ${localizeLabel(label)}
+            ${chord ? html`<kbd aria-hidden="true">${formatShortcutLabel(chord)}</kbd>` : nothing}
+          </button>`,
+        ]
+      })}
     </div>`
   }
 

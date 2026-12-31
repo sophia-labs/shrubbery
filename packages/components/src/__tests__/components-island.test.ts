@@ -70,7 +70,7 @@ describe('ISLAND — components import only lit + nucleus(types) + pure visuals;
     expect(files.length).toBeGreaterThan(0)
   })
 
-  it('every external import is lit, lucide, three, fabric, xterm, @pierre/trees, or @shrubbery/nucleus (relative = sibling .js only)', () => {
+  it('every external import is lit, three, fabric, xterm, @pierre/trees, or @shrubbery/nucleus (relative = sibling .js only)', () => {
     const offenders: Array<{ file: string; spec: string }> = []
     for (const file of files) {
       const src = readFileSync(file, 'utf8')
@@ -78,9 +78,6 @@ describe('ISLAND — components import only lit + nucleus(types) + pure visuals;
         const isRelative = spec.startsWith('./') || spec.startsWith('../')
         const isLit = spec === 'lit' || spec.startsWith('lit/')
         const isNucleus = spec === '@shrubbery/nucleus' || spec.startsWith('@shrubbery/nucleus/')
-        // lucide is the icon system's PURE dependency (lit + lucide only): inline
-        // SVG icon nodes, no stores/auth/tauri/host. Allowed alongside lit/nucleus.
-        const isLucide = spec === 'lucide' || spec.startsWith('lucide/')
         // three is allowed only as a pure visual dependency for the Garden hero
         // WebGL surface. It is a rendering library, not a store/backend/client.
         // (mn-vtuber, the OTHER three consumer, moved to @shrubbery/atelier-vtuber
@@ -95,7 +92,7 @@ describe('ISLAND — components import only lit + nucleus(types) + pure visuals;
         // gives them, and the host owns every effect (the pty, the repository) as events.
         const isXterm = spec === '@xterm/xterm' || spec.startsWith('@xterm/')
         const isPierreTrees = spec === '@pierre/trees' || spec.startsWith('@pierre/trees/')
-        if (!isRelative && !isLit && !isNucleus && !isLucide && !isThree && !isFabric && !isXterm && !isPierreTrees) {
+        if (!isRelative && !isLit && !isNucleus && !isThree && !isFabric && !isXterm && !isPierreTrees) {
           offenders.push({ file, spec })
         }
       }

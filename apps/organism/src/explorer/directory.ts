@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import { iriSet, labelFields, type Read } from './source.js'
 import { escapeText as h } from './notebook.js'
 
@@ -132,7 +133,7 @@ export function showDirectory(
   dialog.innerHTML =
     '<div class="row wrap"><h2 id="directoryHeading">' +
     h(section.name) +
-    '</h2><div class="spacer"></div><button class="plain" id="closeRecords">Close ×</button></div>' +
+    '</h2><div class="spacer"></div><button class="plain" id="closeRecords">Close ' + sign('x') + '</button></div>' +
     '<p class="caption">One record per IRI. Equal names can belong to different records.' +
     (data.partial ? ' This is a sample. Select fewer graphs for more detail.' : '') +
     '</p>' +
@@ -144,7 +145,7 @@ export function showDirectory(
     section.types.map((t) => '<li>' + h(t) + '</li>').join('') +
     '</ul></details>' +
     '<div class="row wrap dirFilter"><input type="search" aria-label="Filter records" placeholder="Find a name, title or IRI"><select aria-label="Limit to a class"><option value="">All types</option></select></div>' +
-    '<div class="row wrap"><span role="status" class="caption"></span><div class="spacer"></div><button id="directoryPrev" class="plain" aria-label="Previous page">←</button><button id="directoryNext" class="plain" aria-label="Next page">→</button></div><div class="records"></div>'
+    '<div class="row wrap"><span role="status" class="caption"></span><div class="spacer"></div><button id="directoryPrev" class="plain" aria-label="Previous page">' + sign('arrow-left') + '</button><button id="directoryNext" class="plain" aria-label="Next page">' + sign('arrow-right') + '</button></div><div class="records"></div>'
   const input = dialog.querySelector('input')!
   const select = dialog.querySelector('select')!
   const status = dialog.querySelector('[role=status]')!
@@ -192,7 +193,7 @@ export function showDirectory(
         (alias ? '<span>' + h(short(alias, 180)) + '</span>' : '') +
         '<small>' +
         h(row.id) +
-        '</small><span aria-hidden="true">→</span>'
+        '</small><span aria-hidden="true">' + sign('arrow-right') + '</span>'
       item.title = row.types.join('\n')
       item.onclick = () => {
         const top = dialog.scrollTop

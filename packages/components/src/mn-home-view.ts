@@ -5,7 +5,7 @@
  * activity history, daily-note creation, and persistence remain shell concerns.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { formatShortcutLabel, LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -66,7 +66,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       box-sizing: border-box;
       width: 100%;
       height: 100%;
-      padding: var(--mn-space-10, 2.5rem) var(--mn-space-8, 2rem) var(--mn-space-16, 4rem);
+      padding: clamp(1.5rem, 5vh, 2.5rem) clamp(1rem, 4%, 2rem) 2rem;
       overflow-y: auto;
       user-select: none;
       background-color: var(--mn-color-surface-canvas, #f5f3ed);
@@ -75,7 +75,7 @@ export class MnHomeView extends SkinAware(LitElement) {
     }
     .home-inner {
       width: 100%;
-      max-width: 460px;
+      max-width: 548px;
       margin: 0 auto;
     }
     .heading {
@@ -109,7 +109,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       margin: 0;
       color: var(--mn-color-text-title, var(--mn-color-text-primary, #18211b));
       font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
-      font-size: clamp(var(--mn-text-4xl, 2.375rem), 7vw, 3.25rem);
+      font-size: clamp(2rem, 5vh, 2.625rem);
       font-weight: 500;
       letter-spacing: -0.045em;
       line-height: 1;
@@ -118,7 +118,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       margin: 0 0 var(--mn-space-2, 0.5rem);
       color: var(--mn-color-text-accent, var(--mn-color-text-muted, #66736a));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
+      font-size: max(12px, var(--mn-text-xs, 0.75rem));
       font-weight: 600;
       letter-spacing: var(--mn-flat-label-tracking, 0.14em);
       text-transform: var(--mn-flat-label-case, uppercase);
@@ -129,6 +129,19 @@ export class MnHomeView extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-5, 1.25rem);
     }
     .actions.resume-actions { margin-bottom: var(--mn-space-2, 0.5rem); }
+    .actions.quick { flex-wrap: wrap; gap: 6px 12px; }
+    .actions.quick > button { flex: 1 1 12rem; overflow-wrap: anywhere; }
+    .quick kbd {
+      padding: 2px 5px;
+      font: inherit;
+      font-size: 0.85em;
+      font-weight: 500;
+      color: var(--mn-color-text-muted, #66736a);
+      border: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .quick .search-graph:hover kbd, .quick .search-graph:focus-visible kbd { color: inherit; }
     .home-action-btn {
       flex: 1;
       display: inline-flex;
@@ -173,7 +186,7 @@ export class MnHomeView extends SkinAware(LitElement) {
     .resume-kicker {
       color: var(--mn-color-text-tertiary, var(--mn-color-text-muted, #66736a));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
+      font-size: max(12px, var(--mn-text-xs, 0.75rem));
       font-weight: 600;
       letter-spacing: var(--mn-flat-label-tracking, 0.11em);
       text-transform: var(--mn-flat-label-case, uppercase);
@@ -189,7 +202,8 @@ export class MnHomeView extends SkinAware(LitElement) {
     }
     .action-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .practice { margin-top: var(--mn-space-7, 1.75rem); }
-    .daily { width: 100%; margin-top: var(--mn-space-1, 0.25rem); }
+    .daily { display: flex; align-items: center; width: 100%; margin-top: var(--mn-space-1, 0.25rem); }
+    .daily mn-daily-note-row { min-width: 0; flex: 1; }
     .dream {
       width: 100%;
       display: flex;
@@ -238,7 +252,7 @@ export class MnHomeView extends SkinAware(LitElement) {
       margin: 0 0 var(--mn-space-2, 0.5rem);
       color: var(--mn-color-text-quiet, var(--mn-color-text-muted, #66736a));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
+      font-size: max(12px, var(--mn-text-xs, 0.75rem));
       font-weight: 600;
       letter-spacing: var(--mn-flat-label-tracking, 0.12em);
       text-transform: var(--mn-flat-label-case, uppercase);
@@ -300,7 +314,7 @@ export class MnHomeView extends SkinAware(LitElement) {
         background var(--mn-transition-fast, 120ms ease),
         color var(--mn-transition-fast, 120ms ease);
     }
-    .row:hover .pin, .pin:focus-visible, .pin[aria-pressed='true'] {
+    .row:hover .pin, .daily:hover .pin, .pin:focus-visible, .pin[aria-pressed='true'] {
       opacity: 1;
     }
     .pin:hover {
@@ -388,6 +402,7 @@ export class MnHomeView extends SkinAware(LitElement) {
   @property({ type: String }) error = ''
   @property({ type: String }) graphId = ''
   @property({ type: String }) graphTitle = ''
+  @property({ attribute: false }) searchEnabled = false
   @property({ type: String }) todayKey = ''
   @property({ attribute: false }) todayDoc: { readonly id: string; readonly updatedAt?: number } | null = null
   @property({ attribute: false }) resume: MnHomeDocument | null = null
@@ -408,6 +423,16 @@ export class MnHomeView extends SkinAware(LitElement) {
     this.emit('mn-home-pin-document', { document, pinned } satisfies MnHomePinDetail)
   }
 
+  private renderPin(document: MnHomeDocument, pinned: boolean) {
+    return html`<button
+      class="pin"
+      type="button"
+      aria-label=${pinned ? `Unpin ${document.title}` : `Pin ${document.title}`}
+      aria-pressed=${pinned ? 'true' : 'false'}
+      @click=${() => this.pin(document, !pinned)}
+    >${icon(pinned ? 'x' : 'pin', { size: 14 })}</button>`
+  }
+
   private renderSection(label: string, documents: readonly MnHomeDocument[], pinned: boolean) {
     if (documents.length === 0) return nothing
     return html`<section aria-label=${label}>
@@ -419,25 +444,24 @@ export class MnHomeView extends SkinAware(LitElement) {
             <span class="title">${document.title || 'Untitled'}</span>
           </button>
           ${document.timestamp ? html`<span class="time">${relativeTime(document.timestamp)}</span>` : nothing}
-          <button
-            class="pin"
-            type="button"
-            aria-label=${pinned ? `Unpin ${document.title}` : `Pin ${document.title}`}
-            aria-pressed=${pinned ? 'true' : 'false'}
-            @click=${() => this.pin(document, !pinned)}
-          >${icon(pinned ? 'x' : 'pin', { size: 14 })}</button>
+          ${this.renderPin(document, pinned)}
         </div>`)}
       </div>
     </section>`
   }
 
   render() {
-    const hasDocuments = this.pinned.length + this.newlyCreated.length + this.recent.length > 0
+    const workspace = this.graphTitle.trim() || sentenceForm(this.graphId)
+    const today = this.todayKey ? this.todayDoc?.id : undefined
+    const isToday = (doc: MnHomeDocument) => doc.documentId === today
+    const dailyPin = today && !this.pinned.some(isToday)
+      ? this.newlyCreated.find(isToday) ?? this.recent.find(isToday) : null
+    const hasDocuments = !!today || this.pinned.length + this.newlyCreated.length + this.recent.length > 0
     return html`<main class="home" aria-label=${t('Garden home')}>
       <div class="home-inner">
         <header class="heading">
           <span class="bookplate" aria-hidden="true"><span class="mark">${sophiaMark(40)}</span></span>
-          ${this.graphTitle || this.graphId ? html`<p class="workspace">${this.graphTitle || sentenceForm(this.graphId)}</p>` : nothing}
+          ${workspace && workspace.toLowerCase() !== 'garden' ? html`<p class="workspace">${workspace}</p>` : nothing}
           <h1>Garden</h1>
           <p class="welcome-copy">${t('A little room for what’s growing.')}</p>
         </header>
@@ -447,7 +471,7 @@ export class MnHomeView extends SkinAware(LitElement) {
           : this.status === 'error'
             ? html`<div class="state error" role="alert">${this.error || t('Workspace documents are unavailable.')}</div>`
             : html`<div class="ready">
-              ${this.resume ? html`<div class="actions resume-actions">
+              ${this.resume && !isToday(this.resume) ? html`<div class="actions resume-actions">
                 <button
                   class="home-action-btn resume"
                   type="button"
@@ -461,10 +485,18 @@ export class MnHomeView extends SkinAware(LitElement) {
                   </span>
                 </button>
               </div>` : nothing}
-              <div class="actions">
+              <div class="actions quick">
                 <button class="home-action-btn new-document" type="button" @click=${() => this.emit('mn-home-new-document')}>
                   ${icon('file-plus-corner', { size: 15 })}<span class="action-label">${t('New document')}</span>
                 </button>
+                ${this.searchEnabled ? html`<button
+                  class="home-action-btn search-graph" type="button"
+                  aria-label=${t('Search graph')} aria-keyshortcuts="Control+O Meta+O"
+                  @click=${() => this.emit('mn-home-search')}
+                >
+                  ${icon('search', { size: 15 })}<span>${t('Search graph')}</span>
+                  <kbd aria-hidden="true">${formatShortcutLabel('Mod+O')}</kbd>
+                </button>` : nothing}
               </div>
               ${this.todayKey || this.dreamJournal ? html`<section class="practice" aria-label=${t('Daily practice')}>
                 <h2>${t('Daily practice')}</h2>
@@ -474,6 +506,7 @@ export class MnHomeView extends SkinAware(LitElement) {
                     today-key=${this.todayKey}
                     .doc=${this.todayDoc}
                   ></mn-daily-note-row>
+                  ${dailyPin ? this.renderPin(dailyPin, false) : nothing}
                 </div>` : nothing}
                 ${this.dreamJournal ? html`<button class="dream" type="button" @click=${() => this.open(this.dreamJournal!)}>
                   ${icon('moon', { size: 16 })}<span>${t('Dream Journal')}</span>
@@ -481,8 +514,8 @@ export class MnHomeView extends SkinAware(LitElement) {
                 </button>` : nothing}
               </section>` : nothing}
               ${this.renderSection('Pinned', this.pinned, true)}
-              ${this.renderSection(t('Newly Created'), this.newlyCreated, false)}
-              ${this.renderSection(t('Recently Opened'), this.recent, false)}
+              ${this.renderSection(t('Newly Created'), this.newlyCreated.filter(doc => !isToday(doc)), false)}
+              ${this.renderSection(t('Recently Opened'), this.recent.filter(doc => !isToday(doc)), false)}
               ${!hasDocuments ? html`<p class="empty">${t('Your first pages will gather here.')}</p>` : nothing}
             </div>`}
       </div>

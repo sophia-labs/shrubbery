@@ -1,3 +1,4 @@
+import { icon } from '@shrubbery/components/icons'
 /**
  * The services behind chat, and what they keep:
  *   - gv-status-strip: chat server, Grapevine, Sophia Compute, and "this computer only".
@@ -44,7 +45,7 @@ export class GvStatusStrip extends SkinAware(LitElement) {
         <span class="dot" aria-hidden="true"></span><span>${item.label}</span><span class="word">${item.word}</span>
         <span class="visually-hidden">. ${item.detail}</span></span>`)}
       <span class="local" title="Every address is on 127.0.0.1 and the chat server's federation is off.">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        ${icon('monitor')}
         ${s.chatServer.federationOff ? 'This computer only' : 'Federation is on'}
       </span>
     </div>`

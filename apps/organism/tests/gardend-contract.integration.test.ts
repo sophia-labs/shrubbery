@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
+import { openLocalCellGraph } from '../src/cell/tauri-local-bootstrap.js'
 import {
   resolveGardendBin,
   spawnGardend,
@@ -14,6 +15,30 @@ import {
 
 const GRAPH_ID = 'shrubbery-contract-catalog-it'
 const GARDEN_BIN = resolveGardendBin()
+
+it('opens and seeds the first local workspace in one visit, then reuses it', async () => {
+  const cell = await spawnGardend()
+  try {
+    const contract = createGardendContract({
+      transport: {
+        mcpUrl: cell.mcpUrl,
+        healthUrl: `${cell.apiUrl}/health`,
+        token: cell.token,
+        origin: 'http://127.0.0.1',
+      },
+    })
+    expect((await contract.restConcrete.graphs()).count).toBe(0)
+    expect(await openLocalCellGraph(contract, {})).toEqual({
+      graphId: 'garden', seededUxConfig: true, refused: false,
+    })
+    expect(await openLocalCellGraph(contract, {})).toEqual({
+      graphId: 'garden', seededUxConfig: false, refused: false,
+    })
+    expect((await contract.restConcrete.graphs()).count).toBe(1)
+  } finally {
+    await cell.kill()
+  }
+})
 
 describe('REAL INTEGRATION — gardend graph catalog through the contract', () => {
   let cell: GardendCell

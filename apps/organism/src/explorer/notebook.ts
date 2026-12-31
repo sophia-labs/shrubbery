@@ -1,3 +1,4 @@
+import { sign, type SignName } from './sign.js'
 import { chooseFindings } from './share.js'
 import { evidenceBlocks, parseRun, type RecordedQuery } from './query-record.js'
 import { report, type Inspect } from './evidence.js'
@@ -199,6 +200,12 @@ export function markdownNotes(entries: Finding[]) {
   )
 }
 const h = escapeText
+
+/** Text can include pasted titles. Escape it separately from the optional icon. */
+export function buttonLabel(text: string, glyph?: SignName): string {
+  if (!glyph) return h(text)
+  return glyph === 'arrow-left' ? sign(glyph) + ' ' + h(text) : h(text) + ' ' + sign(glyph)
+}
 type Options = {
   changed: () => void
   destination?: Destination
@@ -210,8 +217,9 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
   dialog.className = 'notebook'
   dialog.setAttribute('aria-label', 'Research notebook')
   host.append(dialog)
-  const button = (act: string, text: string, primary = false) =>
-    '<button data-act="' + act + '" class="' + (primary ? 'primary' : 'plain') + '">' + h(text) + '</button>'
+  const button = (act: string, text: string, primary = false, glyph?: SignName) =>
+    '<button data-act="' + act + '" class="' + (primary ? 'primary' : 'plain') + '">' +
+    buttonLabel(text, glyph) + '</button>'
   let saving = false
   let parsing: AbortController | undefined
   let checks = Promise.resolve()
@@ -219,7 +227,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
   dialog.oncancel = (e) => {
     if (saving) e.preventDefault()
   }
-  const close = button('close', 'Close ×')
+  const close = button('close', 'Close', false, 'x')
   const feedback = (text: string) => {
     const p = dialog.querySelector('[role=status]')
     if (p) p.textContent = text
@@ -236,7 +244,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
     const paging =
       total > 1
         ? '<div class="row wrap">' +
-          (page ? button('pageBack', '← Previous') : '') +
+          (page ? button('pageBack', 'Previous', false, 'arrow-left') : '') +
           '<span class="caption">Findings ' +
           (start + 1) +
           '–' +
@@ -244,7 +252,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
           ' of ' +
           book.length +
           '</span>' +
-          (page < total - 1 ? button('pageNext', 'Next →') : '') +
+          (page < total - 1 ? button('pageNext', 'Next', false, 'arrow-right') : '') +
           '</div>'
         : ''
     dialog.innerHTML =
@@ -288,7 +296,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
                       (sourceURL(ref.url)
                         ? ' <a href="' +
                           h(sourceURL(ref.url)) +
-                          '" target="_blank" rel="noopener noreferrer">Source ↗</a>'
+                          '" target="_blank" rel="noopener noreferrer">Source ' + sign('arrow-up-right') + '</a>'
                         : '') +
                       (ref.text ? '<blockquote>' + h(ref.text) + '</blockquote>' : '') +
                       '</div>',
@@ -309,8 +317,8 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
                     '</pre></details>' +
                     '<div class="row wrap evidence">' +
                     button('copyRequest', 'Copy query') +
-                    button('saveRequest', 'Query .rq ↓') +
-                    button('saveAnswer', 'Results .srj ↓')
+                    button('saveRequest', 'Query .rq', false, 'download') +
+                    button('saveAnswer', 'Results .srj', false, 'download')
                   : '<details><summary>Evidence · ' +
                     entry.quads.length +
                     '</summary><pre>' +
@@ -319,7 +327,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
                     '<div class="row wrap evidence">' +
                     (options.loaded ? button('checkEvidence', 'Check against loaded data') : '') +
                     (options.openEvidence ? button('openEvidence', 'Explore these statements') : '') +
-                    button('saveKept', 'N-Quads ↓') +
+                    button('saveKept', 'N-Quads', false, 'download') +
                     button('copyKept', 'Copy N-Quads')) +
                 button('removeKept', 'Remove') +
                 '</div><div class="proof-status" role="status"></div></article>'
@@ -544,7 +552,7 @@ export function openNotebook(host: HTMLElement, book: Finding[], options: Option
             h(result.href) +
             '" target="_blank" rel="noopener noreferrer">Open ' +
             h(result.title) +
-            ' ↗</a> ' +
+            ' ' + sign('arrow-up-right') + '</a> ' +
             button('return', 'Back to notebook') +
             ' ' +
             close +

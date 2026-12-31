@@ -1,3 +1,4 @@
+import { sign as uiSign } from './sign.js'
 /**
  * sh-pane-tabs — the switch at the head of a pane, and the pane it switches.
  *
@@ -210,7 +211,7 @@ export class ShPaneTabs extends LitElement {
         </div>
         ${this.closable
           ? html`<button type="button" class="close" data-pane-close aria-label=${t('Close panel')} title=${t('Close panel')}
-              @click=${() => this.emit('sh-pane-close')}><span aria-hidden="true">×</span></button>`
+              @click=${() => this.emit('sh-pane-close')}><span aria-hidden="true">${uiSign('x', 'mn-sign', 14)}</span></button>`
           : nothing}
       </div>
       <div role="tabpanel" id="view" aria-labelledby=${hasSelected ? `tab-${this.selected}` : nothing}><slot></slot></div>

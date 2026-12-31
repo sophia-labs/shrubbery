@@ -419,11 +419,11 @@ export class OrganismChromeController {
     return {
       breadcrumbs,
       itemCount: sidebarItemCount(input.sidebarSections),
-      documentStats: projectDocumentStats(
+      documentStats: input.documentId ? projectDocumentStats(
         input.editorText,
         input.selectedCharacters,
         input.blockType,
-      ),
+      ) : null,
       presence,
       syncState: this.syncState,
       runtimeMode: this.options.runtimeMode,

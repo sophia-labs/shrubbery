@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 import { escapeText as h, type Reference } from './notebook.js'
 import { sourceURL } from './collection.js'
 import { correspondenceQuestion } from './correspondence.js'
@@ -57,7 +58,7 @@ export function routePanel(ctx: Context, req: Request) {
         ? button(
             'changePoint',
             side,
-            `<span>${h(cut(label(id), 73))}</span><span aria-hidden="true">×</span><span class="route-sr">Change ${caption.toLowerCase()}</span>`,
+            `<span>${h(cut(label(id), 73))}</span><span aria-hidden="true">${sign('x')}</span><span class="route-sr">Change ${caption.toLowerCase()}</span>`,
             'selected-point',
             text(id),
           )
@@ -76,7 +77,7 @@ export function routePanel(ctx: Context, req: Request) {
           button(
             'inspect',
             j,
-            '<span class="arrow">' + (reverse ? '←' : '→') + '</span>' + h(cut(verb(p), 31)),
+            '<span class="arrow">' + sign(reverse ? 'arrow-left' : 'arrow-right') + '</span>' + h(cut(verb(p), 31)),
             'edge-step',
             hint,
           ) + node(i)
@@ -88,7 +89,7 @@ export function routePanel(ctx: Context, req: Request) {
         const ref = preset?.references[g]
         const link = ref && sourceURL(ref.url)
         return link
-          ? `<a class="link" href="${h(link)}" title="${h(ref.citation)}" target="_blank" rel="noopener noreferrer">${h(ctx.glossary(g))} ↗</a>`
+          ? `<a class="link" href="${h(link)}" title="${h(ref.citation)}" target="_blank" rel="noopener noreferrer">${h(ctx.glossary(g))} ${sign('arrow-up-right')}</a>`
           : button('inspect', path.find(([j]) => rows[j][3] === g)![0], h(cut(ctx.glossary(g), 64)), 'link')
       })
       .join(' ')
@@ -107,7 +108,7 @@ export function routePanel(ctx: Context, req: Request) {
   return `<section class="route-panel">
    <div class="meta">${h(intro)}</div><h1>${fixed ? correspondenceQuestion : 'Find a path'}</h1>
    ${fixed ? '<p>Who wrote to whom? Start with senders and recipients. Then see what changes when being named in a letter counts as a link.</p>' : ''}
-   <div class="route-choices">${picker('start', 'From')}${button('swapPoints', 0, '⇄<span class="route-sr">Swap endpoints</span>', 'plain swap', 'Swap endpoints')}${picker('end', 'To')}</div>
+   <div class="route-choices">${picker('start', 'From')}${button('swapPoints', 0, sign('compare') + '<span class="route-sr">Swap endpoints</span>', 'plain swap', 'Swap endpoints')}${picker('end', 'To')}</div>
    <div class="route-settings">
    <label>Relationships<select id="via">${(mail || via === 'mail' ? opt('mail', 'Senders and recipients') : '') + opt('any', 'All resource links') + relations.map((i) => opt(String(i), cut(verb(i), 80), text(i))).join('')}</select></label>
    <label>Direction<select id="direction"><option value="either">Either way</option><option value="forward"${forward ? ' selected' : ''}>Follow arrows</option></select></label>

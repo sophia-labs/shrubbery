@@ -6,6 +6,8 @@ import {
   readEditorMaterialPreference,
   readEditorTypePreferences,
   readValueGutterPreference,
+  defaultRightPanelOnLaunch,
+  readRightPanelOnLaunchPreference,
   applyEditorTypePreferences,
   resolveThemePreference,
 } from '../settings-service.js'
@@ -18,6 +20,18 @@ class MemoryStorage implements Pick<Storage, 'getItem' | 'setItem'> {
 }
 
 describe('DefaultOrganismSettingsService', () => {
+  it('gives the note room on a small desktop and respects explicit launch choices', () => {
+    const local = { __TAURI_INTERNALS__: {}, location: { hostname: '127.0.0.1' }, innerWidth: 1280 }
+    expect(defaultRightPanelOnLaunch(local)).toBe(false)
+    expect(defaultRightPanelOnLaunch({ ...local, innerWidth: 1440 })).toBe(true)
+    expect(defaultRightPanelOnLaunch({ innerWidth: 1280 })).toBe(true)
+    const storage = new MemoryStorage()
+    for (const rightPanelOnLaunch of [false, true]) {
+      storage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ rightPanelOnLaunch }))
+      expect(readRightPanelOnLaunchPreference(storage)).toBe(rightPanelOnLaunch)
+    }
+  })
+
   it('publishes the shell-owned Phanes workbench only after explicit session authorization', async () => {
     const phanesControl = new PhanesControlApi({
       async callTool() { throw new Error('not called while projecting settings') },

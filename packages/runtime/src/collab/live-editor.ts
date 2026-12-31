@@ -40,13 +40,14 @@
  */
 
 import * as Y from 'yjs'
-export { captureEditorSelection, editorBlockContext, placeCaretInBlock } from './editor-interaction.js'
+export { captureEditorSelection, editorBlockContext, editorBlockLabel, placeCaretInBlock } from './editor-interaction.js'
 import { css, unsafeCSS } from 'lit'
 import { Editor, Extension, type JSONContent } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import { yCursorPlugin } from '@tiptap/y-tiptap'
 import { Awareness } from 'y-protocols/awareness'
 import { acquireRoomHistory, createViewUndoAdapter } from './room-history.js'
+import { createHistorySelection } from './room-history-selection.js'
 import {
   blockIndexById,
   getAncestorsByBlockId,
@@ -252,11 +253,10 @@ export interface LiveHeadingOutlineEntry {
  * the same opaque-handle trick as liveZoomSnapshot, so the island host can
  * offer a live table-of-contents without importing the kernel directly.
  */
-export function liveHeadingOutline(editor: Pick<Editor, 'state'>): LiveHeadingOutlineEntry[] {
+export function liveHeadingOutline(editor: Pick<Editor, 'state'>, includeFolded = false): LiveHeadingOutlineEntry[] {
   const zoomBlockId = getZoomedBlockId(editor.state)
-  if (!zoomBlockId) return getHeadingOutline(editor.state.doc)
-  const zoomRootIndex = blockIndexById(getOutlinerBlocks(editor.state.doc), zoomBlockId)
-  return getHeadingOutline(editor.state.doc, zoomRootIndex === -1 ? undefined : zoomRootIndex)
+  const zoomRootIndex = zoomBlockId ? blockIndexById(getOutlinerBlocks(editor.state.doc), zoomBlockId) : -1
+  return getHeadingOutline(editor.state.doc, zoomRootIndex === -1 ? undefined : zoomRootIndex, includeFolded)
 }
 
 /**
@@ -266,6 +266,7 @@ export function liveHeadingOutline(editor: Pick<Editor, 'state'>): LiveHeadingOu
 export function liveRevealTarget(
   editor: Pick<Editor, 'state'>,
   ids: ReadonlySet<string>,
+  includeFolded = false,
 ): { readonly blockId: string; readonly itself: boolean } | null {
   let found: { readonly pos: number; readonly blockId: string } | null = null
   editor.state.doc.descendants((node, pos) => {
@@ -278,7 +279,7 @@ export function liveRevealTarget(
   const blocks = getOutlinerBlocks(editor.state.doc)
   const zoomedInto = getZoomedBlockId(editor.state)
   const zoomRoot = zoomedInto ? blockIndexById(blocks, zoomedInto) : -1
-  const hidden = getHiddenIndexSet(blocks, zoomRoot === -1 ? undefined : zoomRoot)
+  const hidden = getHiddenIndexSet(blocks, zoomRoot === -1 ? undefined : zoomRoot, includeFolded)
   let index = blockIndexAtPos(blocks, pos)
   // A block the outliner does not know, such as code, is hidden by neither.
   if (!hidden.has(index)) return { blockId, itself: true }
@@ -552,6 +553,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
   const yDoc = opts.doc as Y.Doc
   ensureCollaborationRangeFactory(opts.element)
   const roomHistory = acquireRoomHistory(yDoc, COLLAB_FIELD)
+  const historySelection = createHistorySelection(roomHistory.manager)
   const viewUndo = createViewUndoAdapter(yDoc, COLLAB_FIELD)
   const awareness = isAwarenessProtocol(opts.awareness) ? opts.awareness : null
   const cursorExtension = awareness
@@ -578,7 +580,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
             tr.setMeta('preventDispatch', true)
             if (!roomHistory.manager.canUndo()) return false
             if (!dispatch) return true
-            roomHistory.manager.undo()
+            historySelection.replay(editor, 'undo')
             return true
           },
         redo:
@@ -587,7 +589,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
             tr.setMeta('preventDispatch', true)
             if (!roomHistory.manager.canRedo()) return false
             if (!dispatch) return true
-            roomHistory.manager.redo()
+            historySelection.replay(editor, 'redo')
             return true
           },
       }
@@ -620,6 +622,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
     throw error
   }
 
+  historySelection.observe(editor)
   const destroyEditor = editor.destroy.bind(editor)
   let destroyed = false
   editor.destroy = () => {

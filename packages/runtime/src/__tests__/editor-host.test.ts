@@ -158,8 +158,8 @@ describe('computeHostVars — pure rect math (R-FIXED-CB)', () => {
     // An allow-list: what is not known to be paint is refused. A custom property is allowed by a name that says
     // it holds a colour, or `none`-or-colour, never a size.
     const PAINT = /^(?:color|background(?:-[a-z]+)*|border-color|border-image(?:-[a-z]+)?|box-shadow|outline(?:-[a-z]+)?|text-decoration(?:-[a-z]+)*|opacity|fill|stroke|caret-color|--mn-color-[a-z-]+|--editor-(?:comment|pulse|search)-[a-z-]+)$/
-    // On the base already: the margin column makes room beside the page on a wide window.
-    const MARGIN_COLUMN = [":host-context([data-skin='emporium']) .editor-mount .ProseMirror", ":host-context([data-skin='emporium']) .mg-widget"]
+    // On the base already: the margin column makes room beside a page that has linked notes.
+    const MARGIN_COLUMN = [":host([editor-skin='emporium']) .editor-mount .ProseMirror:has(.mg-widget)", ":host([editor-skin='emporium']) .mg-widget"]
     const sophia = rules.filter(({ selector }) => selector.includes('emporium') && !MARGIN_COLUMN.includes(selector))
     expect(sophia.length).toBeGreaterThan(12)
     expect(sophia.flatMap(({ selector, declarations }) =>

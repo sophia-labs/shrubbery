@@ -1059,7 +1059,7 @@ export class MnReader extends LitElement {
     if (this.menu === 'fit') {
       const zoom = this.pdfState?.zoom
       const zoomItem = (value: PdfZoom, label: string) => html`<button type="button" role="menuitemradio" aria-checked=${zoom === value ? 'true' : 'false'}
-        @click=${() => { this.menu = null; this.surface?.setZoom(value) }}>${zoom === value ? '✓ ' : ''}${label}</button>`
+        @click=${() => { this.menu = null; this.surface?.setZoom(value) }}>${zoom === value ? icon('check') : ''}${label}</button>`
       return html`<div class="menu" role="menu" style="top:6px;right:120px">
         ${zoomItem('auto', 'Automatic')}${zoomItem('page-width', msg('Fit width'))}${zoomItem('page-fit', msg('Fit page'))}${zoomItem(1, msg('Actual size'))}${zoomItem(1.5, '150%')}${zoomItem(2, '200%')}
       </div>`

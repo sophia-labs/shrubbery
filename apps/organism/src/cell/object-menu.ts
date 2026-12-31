@@ -7,7 +7,8 @@
 import type { CommandContext, CommandRegistry, MenuEntry, MenuItemEntry } from '@shrubbery/nucleus'
 
 const GROUPS: readonly (readonly string[])[] = [
-  ['document.open', 'document.open-split', 'folder.open', 'folder.expand', 'files.open-folder', 'artifact.open'],
+  ['document.open', 'document.open-split', 'document.pin', 'document.unpin',
+    'folder.open', 'folder.expand', 'files.open-folder', 'artifact.open'],
   ['folder.new-document', 'folder.new-folder', 'document.rename', 'folder.rename', 'document.move', 'folder.move',
     'artifact.import-document', 'document.export'],
   ['document.history', 'document.inspect', 'artifact.inspect', 'files.show-info'],

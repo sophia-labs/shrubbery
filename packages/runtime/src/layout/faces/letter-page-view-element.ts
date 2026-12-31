@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../../sign.js'
 /**
  * letter-page-view-element.ts — `<sh-letter-page-view>`, the body of the
  * `card.letter` face (el Despacho W2). A letter is rendered as a PAGE: an
@@ -229,7 +230,7 @@ export class ShLetterPageView extends LitElement {
         ${reading.at ? html`<span>${formatWhen(reading.at)}</span>` : nothing}
         ${reading.acks.length === 0 ? html`<span class="mn-kind" data-kind="state">${t('unacknowledged')}</span>` : nothing}
       </div>
-      <div class="parties mn-kind" data-kind="reference">${this._party(reading.from, 'from')}<span class="arrow">→</span>${this._party(reading.to, 'to')}</div>
+      <div class="parties mn-kind" data-kind="reference">${this._party(reading.from, 'from')}<span class="arrow">${uiSign('arrow-right', 'mn-sign', 14)}</span>${this._party(reading.to, 'to')}</div>
       ${reading.excerpt ? html`<p class="excerpt mn-kind" data-kind="prose"><a href=${this.focusHref(reading.subject)}>${reading.excerpt}</a></p>` : nothing}
     </div>`
   }
@@ -241,7 +242,7 @@ export class ShLetterPageView extends LitElement {
         ${reading.conversation ? html`<span>in ${reading.conversation}</span>` : nothing}
         ${reading.at ? html`<span>· ${formatWhen(reading.at)}</span>` : nothing}
       </div>
-      <h1 class="parties mn-kind" data-kind="reference">${this._party(reading.from, 'from')}<span class="arrow">→</span>${this._party(reading.to, 'to')}</h1>
+      <h1 class="parties mn-kind" data-kind="reference">${this._party(reading.from, 'from')}<span class="arrow">${uiSign('arrow-right', 'mn-sign', 14)}</span>${this._party(reading.to, 'to')}</h1>
       ${reading.excerpt
         ? html`<p class="excerpt mn-kind" data-kind="prose">${reading.excerpt}</p>`
         : html`<p class="excerpt muted">${t('No excerpt was carried for this letter; the body is in the repository below.')}</p>`}

@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 /**
  * mn-file-glyph — the ONE picture of a file and of a folder (review V4 / P1.12,
  * Files canvas design §4).
@@ -109,30 +110,19 @@ export function fileGlyphGeometry(kind: GlyphKind, size: GlyphSize): GlyphGeomet
     caption: font === null ? null : { x: size / 2, y: y + Math.round(h * 0.74), fontSize: font } }
 }
 
-const path = (points: readonly Point[], close: boolean) =>
-  `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')}${close ? ' Z' : ''}`
-
-/** A document's face: the paper ruled with a few lines of text instead of a type caption (numbers only, nothing to escape). */
-function ruledLines(g: GlyphGeometry): string {
-  const { box } = g
-  const left = box.x + Math.round(box.w * 0.22), right = box.x + Math.round(box.w * 0.78)
-  const first = box.y + Math.round(box.h * 0.42), step = Math.max(3, Math.round(box.h * 0.14))
-  return [0, 1, 2].map(i => `<path class="rule" data-part="rule" stroke-width="${g.stroke}" d="M${left} ${first + i * step} L${i === 2 ? left + Math.round((right - left) * 0.6) : right} ${first + i * step}"/>`).join('')
-}
-
-/**
- * The drawing as one `<svg>` string, rendered with `unsafeHTML` (the way
- * `icons.ts` does, and for its reason: happy-dom drops SVG children that Lit's
- * `svg` fragment tag builds, while a parsed `<svg>…</svg>` is right in every
- * engine). Every interpolated value is a number from `fileGlyphGeometry` or the
- * alphanumeric caption, so there is nothing to escape.
- */
+/** Keep type captions as live text. The paper and its cut corner are
+ * separate impressions so their colours follow the file selection. */
 function glyphMarkup(g: GlyphGeometry, caption: string | null, ruled = false): string {
-  const part = g.kind === 'folder' ? 'folder' : 'paper'
+  const folder = g.kind === 'folder'
+  const name = folder ? 'folder' : g.size === 16 ? 'file' : 'page'
+  const rules = ruled && g.size >= 32 ? [-1, 2, 5].map((y, i) =>
+    `<path class="rule" data-part="rule" transform="translate(0 ${10*y})" d="${signPath(i === 2 ? 'page-short' : 'page-rule')}"/>`,
+  ).join('') : ''
   return `<svg width="${g.size}" height="${g.size}" viewBox="0 0 ${g.size} ${g.size}" focusable="false" aria-hidden="true">` +
-    `<path class="outline" data-part="${part}" stroke-width="${g.stroke}" d="${path(g.outline, true)}"/>` +
-    (g.fold ? `<path class="fold" data-part="fold" stroke-width="${g.stroke}" d="${path(g.fold.points, true)}"/>` : '') +
-    (ruled && g.size >= 32 ? ruledLines(g) : '') +
+    `<g transform="scale(${g.size / 240})" fill-rule="evenodd" stroke-width="1">` +
+    `<path class="outline" data-part="${folder ? 'folder' : 'paper'}" d="${signPath(name)}"/>` +
+    (name === 'page' ? `<path class="fold" data-part="fold" d="${signPath('page-fold')}"/>` : '') +
+    rules + '</g>' +
     (g.caption && caption && !ruled
       ? `<text class="caption" data-part="caption" x="${g.caption.x}" y="${g.caption.y}" font-size="${g.caption.fontSize}">${caption}</text>`
       : '') +
@@ -151,15 +141,12 @@ export class MnFileGlyph extends LitElement {
     :host([hidden]) { display: none; }
     .art { display: block; line-height: 0; }
     svg { display: block; overflow: visible; }
-    .outline, .fold {
+    .outline, .fold, .rule {
       stroke: var(--mn-files-glyph-stroke);
+      fill: var(--mn-files-glyph-stroke);
       stroke-linejoin: round;
-      stroke-linecap: round;
     }
-    .rule { stroke: var(--mn-files-glyph-stroke); stroke-linecap: round; opacity: 0.7; fill: none; }
-    :host([selected]) .rule { stroke: var(--mn-color-text-accent); }
-    .outline { fill: var(--mn-color-surface-editor); }
-    .fold { fill: var(--mn-color-surface-subtle); }
+    .rule { opacity: 0.8; }
     .caption {
       fill: var(--mn-color-text-secondary);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -169,7 +156,11 @@ export class MnFileGlyph extends LitElement {
       user-select: none;
     }
     :host([selected]) .outline,
-    :host([selected]) .fold { stroke: var(--mn-color-text-accent); }
+    :host([selected]) .fold,
+    :host([selected]) .rule {
+      stroke: var(--mn-color-text-accent);
+      fill: var(--mn-color-text-accent);
+    }
     :host([selected]) .caption { fill: var(--mn-color-text-accent); }
   `
 

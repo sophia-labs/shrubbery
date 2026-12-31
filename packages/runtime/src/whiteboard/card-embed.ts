@@ -1,3 +1,4 @@
+import { signSvg } from '@shrubbery/nucleus/signs'
 /**
  * Cards on the board (SPRINT D7): a typed object or a document as a live `embeddable` element. Excalidraw calls
  * `renderEmbeddable(element, appState)` on every render, so the host memoises on `element.id` + `element.version` +
@@ -164,7 +165,7 @@ function buildRenderer(source: WbTypedObjectsSource, defaultGraph: string): Card
       'border:1px solid var(--mn-color-border-default);border-radius:var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));' +
       'background:var(--mn-color-surface-raised);'
     const glyph = document.createElement('span')
-    glyph.textContent = '▤'
+    glyph.innerHTML = signSvg('layers', 22)
     glyph.setAttribute('aria-hidden', 'true')
     glyph.style.cssText = 'font-size:22px;color:var(--mn-color-text-secondary);flex:none;'
     const name = document.createElement('span')

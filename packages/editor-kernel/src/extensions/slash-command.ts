@@ -9,9 +9,8 @@
 
 import { t } from '@shrubbery/nucleus'
 import { Extension } from '@tiptap/core'
-import { Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { resolveTextTriggerInput } from './text-trigger-input'
+import { textTriggerPlugin } from './text-trigger-input'
 
 export const OPEN_SLASH_COMMAND_EVENT = 'open-slash-command'
 export const CLOSE_SLASH_COMMAND_EVENT = 'close-slash-command'
@@ -162,7 +161,7 @@ function dispatchOpen(view: EditorView, detail: OpenSlashCommandDetail): void {
 function slashTriggerAtTextEnd(
   text: string,
 ): { readonly matchedText: string; readonly query: string; readonly startOffset: number } | null {
-  const match = /(?:^|\s)(\/[^\s/]*)$/.exec(text)
+  const match = /(?:^|\s)(\/[^\s/\uFFFC]*)$/.exec(text)
   const matchedText = match?.[1] ?? null
   if (!matchedText) return null
   return {
@@ -170,34 +169,6 @@ function slashTriggerAtTextEnd(
     query: matchedText.slice(1),
     startOffset: text.length - matchedText.length,
   }
-}
-
-function dispatchSlashTextInput(
-  view: EditorView,
-  from: number,
-  to: number,
-  text: string,
-): void {
-  const input = resolveTextTriggerInput(view, from, to, text)
-  if (!input) {
-    dispatchClose(view)
-    return
-  }
-
-  const trigger = slashTriggerAtTextEnd(`${input.textBefore}${input.text}`)
-  if (!trigger) {
-    dispatchClose(view)
-    return
-  }
-
-  dispatchOpen(view, {
-    query: trigger.query,
-    matchedText: trigger.matchedText,
-    range: {
-      from: input.parentStart + trigger.startOffset,
-      to: input.insertionFrom + input.text.length,
-    },
-  })
 }
 
 export const SlashCommand = Extension.create({
@@ -208,39 +179,7 @@ export const SlashCommand = Extension.create({
   priority: 1100,
 
   addProseMirrorPlugins() {
-    let lastInputSignature: string | null = null
-    const dispatchOnce = (view: EditorView, from: number, to: number, text: string): void => {
-      const signature = `${from}:${to}:${text}`
-      if (lastInputSignature === signature) return
-      lastInputSignature = signature
-      queueMicrotask(() => {
-        if (lastInputSignature === signature) lastInputSignature = null
-      })
-      dispatchSlashTextInput(view, from, to, text)
-    }
-    return [
-      new Plugin({
-        props: {
-          handleTextInput(view, from, to, text) {
-            dispatchOnce(view, from, to, text)
-            return false
-          },
-          handleDOMEvents: {
-            beforeinput(view, event) {
-              const input = event as InputEvent
-              if (input.inputType !== 'insertText' || !input.data) return false
-              const { from, to } = view.state.selection
-              dispatchOnce(view, from, to, input.data)
-              return false
-            },
-          },
-          handleKeyDown(view, event) {
-            if (event.key === 'Escape') dispatchClose(view)
-            return false
-          },
-        },
-      }),
-    ]
+    return [textTriggerPlugin(slashTriggerAtTextEnd, dispatchOpen, dispatchClose)]
   },
 })
 

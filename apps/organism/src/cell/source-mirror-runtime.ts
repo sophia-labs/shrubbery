@@ -294,6 +294,8 @@ class MirrorQueryEngine {
  */
 export class SourceMirrorRuntime {
   readonly rest: RestClient
+  /** On-demand passage searches can see room edits that never invalidate the workspace copy. */
+  readonly passages: Pick<RestClient, 'query'>
   private readonly storage: SourceMirrorStorage & GraphLifecycleStorage
   private readonly transport: McpSourceSyncTransport
   private readonly entries = new Map<string, MirrorEntry>()
@@ -322,6 +324,25 @@ export class SourceMirrorRuntime {
       // The next local query can retry a failed download;
       // construction remains non-blocking so live transport can still boot.
     })
+    const queryProjection = async (graphId: string, sparql: string, preferLive: boolean) => {
+      const resident = this.usableBundle(graphId)
+      if (!resident) return options.liveRest.query(graphId, sparql)
+      const entry = this.entry(graphId)
+      if (this.cellAnswers(entry, resident, preferLive)) {
+        // Even a current copy can predate a Yjs body edit. Ask the cell only when it can answer.
+        // The copy is kept for when the cell cannot, as graphs() keeps its last listing.
+        try {
+          return await options.liveRest.query(graphId, sparql)
+        } catch {
+          entry.cellUnreachableUntil = Date.now() + CELL_UNREACHABLE_HOLD_MS
+        }
+      }
+      // Read again: the await above may have seen a new epoch land, or the graph fenced.
+      const bundle = this.usableBundle(graphId)
+      if (!bundle) return options.liveRest.query(graphId, sparql)
+      return this.queryEngine.query(bundle, entry.manager.outboxRecords(), sparql)
+    }
+    this.passages = { query: (graphId, sparql) => queryProjection(graphId, sparql, true) }
     this.rest = {
       graphs: async () => {
         try {
@@ -393,24 +414,7 @@ export class SourceMirrorRuntime {
           throw error
         }
       },
-      query: async (graphId, sparql) => {
-        const resident = this.usableBundle(graphId)
-        if (!resident) return options.liveRest.query(graphId, sparql)
-        const entry = this.entry(graphId)
-        if (this.cellAnswers(entry, resident)) {
-          // The copy is not known to be the cell's graph as it is now (LocalCopyStanding): the cell answers.
-          // The copy is kept for when the cell cannot, as graphs() keeps its last listing.
-          try {
-            return await options.liveRest.query(graphId, sparql)
-          } catch {
-            entry.cellUnreachableUntil = Date.now() + CELL_UNREACHABLE_HOLD_MS
-          }
-        }
-        // Read again: the await above may have seen a new epoch land, or the graph fenced.
-        const bundle = this.usableBundle(graphId)
-        if (!bundle) return options.liveRest.query(graphId, sparql)
-        return this.queryEngine.query(bundle, entry.manager.outboxRecords(), sparql)
-      },
+      query: (graphId, sparql) => queryProjection(graphId, sparql, false),
       // Raw SPARQL UPDATE has no source-kind reconciliation contract. It stays
       // an online-only administrative escape hatch; offline authoring uses
       // manager.enqueue() with a typed, stable source intent.
@@ -812,8 +816,8 @@ export class SourceMirrorRuntime {
    *
    * The last two keep a person's own change on screen through its delivery; each ends by itself.
    */
-  private cellAnswers(entry: MirrorEntry, bundle: SourceBundle): boolean {
-    if (entry.standing === 'current') return false
+  private cellAnswers(entry: MirrorEntry, bundle: SourceBundle, preferLive = false): boolean {
+    if (!preferLive && entry.standing === 'current') return false
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
     const now = Date.now()
     if (now < entry.cellUnreachableUntil) return false

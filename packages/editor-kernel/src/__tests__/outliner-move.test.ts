@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Schema, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { moveBlock, setCollapsedAll } from '../extensions/outliner'
+import { createZoomPlugin, setZoomMeta } from '../extensions/outliner-zoom'
 
 const schema = new Schema({
   nodes: {
@@ -154,6 +155,34 @@ describe('setCollapsedAll', () => {
       ['B', false],
       ['C', false],
     ])
+  })
+
+  it('moves the typing target out of a hidden subtree to its visible parent', () => {
+    let state = selectBlock(makeState([para('A'), para('B', 1), para('C', 2), para('D')]), 'C')
+    setCollapsedAll(state, state.tr, tr => { state = state.apply(tr) }, true)
+
+    expect(state.selection.$from.parent.textContent).toBe('A')
+    expect(state.selection.$from.parentOffset).toBe(1)
+    const typed = state.apply(state.tr.insertText('!'))
+    expect(order(typed)).toEqual([['A!', 0], ['B', 1], ['C', 2], ['D', 0]])
+  })
+
+  it('limits collapse and expand all to the focused subtree', () => {
+    let state = makeState([
+      para('A'), para('B', 1, 'focus'), para('C', 2),
+      para('D'), para('E', 1),
+    ]).reconfigure({ plugins: [createZoomPlugin()] })
+    state = state.apply(setZoomMeta(state.tr, { blockId: 'focus' }))
+    state = selectBlock(state, 'C')
+    setCollapsedAll(state, state.tr, tr => { state = state.apply(tr) }, true)
+    expect(collapsedFlags(state)).toEqual([
+      ['A', false], ['B', true], ['C', false], ['D', false], ['E', false],
+    ])
+    expect(state.selection.$from.parent.textContent).toBe('B')
+    expect(setCollapsedAll(state, state.tr, undefined, true)).toBe(false)
+    expect(setCollapsedAll(state, state.tr, undefined, false)).toBe(true)
+    setCollapsedAll(state, state.tr, tr => { state = state.apply(tr) }, false)
+    expect(collapsedFlags(state).every(([, collapsed]) => !collapsed)).toBe(true)
   })
 
   it('expands every collapsed block', () => {

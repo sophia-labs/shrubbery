@@ -149,6 +149,7 @@ async function appendThroughPointerCaret(page: Page, expectedHeading: string, su
 const server = await createServer({
   root: appDir,
   configFile: resolve(appDir, 'vite.config.ts'),
+  cacheDir: resolve(artifactDir, 'editor-material-vite-cache'),
   server: {
     host: '127.0.0.1',
     port: requestedPort,
@@ -596,6 +597,22 @@ try {
     'continuous editing unexpectedly retained a material attribute',
   )
 
+  // A wide desktop can hold a narrow writing pane between the two sidebars.
+  // A window media query used to reserve 280px of empty margin in that pane.
+  await chooseSkin('emporium')
+  const host = page.locator('sh-editor-host')
+  await page.waitForFunction(() => document.querySelector('sh-editor-host')?.getAttribute('editor-skin') === 'emporium')
+  for (const width of [320, 578, 960]) {
+    const fit = await host.evaluate((element, width) => {
+      const mount = element.shadowRoot!.querySelector<HTMLElement>('.editor-mount')!
+      element.style.setProperty('width', `${width}px`, 'important')
+      const result = { available: mount.clientWidth, content: mount.scrollWidth }
+      element.style.removeProperty('width')
+      return result
+    }, width)
+    assert(fit.available === width && fit.content === width, `${width}px pane scrolls to ${fit.content}px`)
+  }
+
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join('\n')}`)
   assert(!wrongMarks.length, `the page's mark is not in the skin's accent:\n${wrongMarks.join('\n')}`)
@@ -618,6 +635,7 @@ try {
     editorBehaviorLive: true,
     shadowDomPointerCaret: true,
     mobileContinuousFallback: true,
+    emporiumNarrowPane: true,
     screenshots: [
       `${artifactDir}/shrubbery-art-paper-light.png`,
       `${artifactDir}/shrubbery-art-paper-emporium.png`,

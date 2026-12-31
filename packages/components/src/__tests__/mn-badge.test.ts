@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 /**
  * REAL mn-badge test — the general, skin-aware status badge in BOTH skins. NO MOCKS.
  *
@@ -67,7 +68,7 @@ describe('mn-badge — renders state + content (real element, both skins)', () =
 
     it(`[skin=${skin}] renders the leading glyph`, async () => {
       const el = await mount(skin, { glyph: '✓', label: 'ok' })
-      expect(el.shadowRoot!.querySelector('.glyph')!.textContent).toBe('✓')
+      expect(el.shadowRoot!.querySelector('.glyph svg path')?.getAttribute('d')).toBe(signPath('check'))
     })
 
     it(`[skin=${skin}] spin + settle add the motion classes`, async () => {

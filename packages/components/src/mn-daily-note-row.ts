@@ -322,7 +322,7 @@ export class MnDailyNoteRow extends SkinAware(LitElement) {
             ></mn-icon-button>
           </span>
           ${!this.isToday
-            ? html`<button class="today-link" type="button" @click=${this.onBackToToday}>← today</button>`
+            ? html`<button class="today-link" type="button" @click=${this.onBackToToday}>${icon('arrow-left', { size: 14 })} today</button>`
             : nothing}
         </span>
       </div>

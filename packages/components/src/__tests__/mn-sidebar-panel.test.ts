@@ -94,6 +94,38 @@ describe('mn-sidebar-panel — real custom element', () => {
     ])
   })
 
+  it('keeps pin shortcuts distinct from the selectable tree and normal filter results', async () => {
+    const doc = { documentId: 'willow', graphId: 'g', title: 'Willow docket' }
+    const el = await mount(panel => {
+      panel.pinnedDocuments = [doc]
+      panel.activeId = doc.documentId
+      panel.sections = [{ id: 'documents', label: 'Workspace', nodes: [
+        { id: doc.documentId, kind: 'document', label: doc.title },
+      ] }]
+    })
+    const opened: unknown[] = []
+    const removed: unknown[] = []
+    el.addEventListener('mn-sidebar-open-pin', event => opened.push((event as CustomEvent).detail))
+    el.addEventListener('mn-sidebar-unpin', event => removed.push((event as CustomEvent).detail))
+    const pin = sr(el).querySelector<HTMLButtonElement>('[data-pin-id="willow"]')!
+    expect(pin.getAttribute('aria-current')).toBe('page')
+    expect(sr(el).querySelectorAll('[data-node-id="willow"]')).toHaveLength(1)
+    pin.click()
+    pin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }))
+    expect(opened).toEqual([{ ...doc, split: false }, { ...doc, split: true }])
+    sr(el).querySelector<HTMLButtonElement>('.pinned-remove')!.click()
+    expect(removed).toEqual([doc])
+    el.searchQuery = 'willow'
+    await el.updateComplete
+    expect(sr(el).querySelector('.pinned-open')).toBeNull()
+    expect(sr(el).querySelectorAll('[data-node-id="willow"]')).toHaveLength(1)
+    el.searchQuery = ''
+    el.pinnedDocuments = []
+    await el.updateComplete
+    expect(sr(el).querySelector('[aria-label="Pinned"]')).toBeNull()
+    el.remove()
+  })
+
   it('renders controlled sections, nested tree rows, selected state, badges, and counts', async () => {
     const el = await mount((node) => {
       node.sections = sections
@@ -647,6 +679,341 @@ describe('mn-sidebar-panel — real custom element', () => {
     for (const id of ids) await choose(el, '.new-menu', id)
     expect(actions).toEqual(ids)
     expect(escaped).toEqual([])
+  })
+})
+
+describe('mn-sidebar-panel — selection after refresh', () => {
+  it('drops stale actions if the refreshed tree no longer contains the selection', async () => {
+    const node = { id: 'a', label: 'Note A' }
+    const el = await mount(panel => {
+      panel.sections = [{ id: 'tree', label: 'Workspace', nodes: [node, { id: 'b', label: 'Note B' }] }]
+      panel.selectedIds = ['a', 'b']
+    })
+    expect(sr(el).querySelector('.selection-bar')).not.toBeNull()
+    el.sections = [{ id: 'tree', label: 'Workspace', nodes: [node] }]
+    await el.updateComplete
+    expect(sr(el).querySelector('.selection-bar')).toBeNull()
+    el.sections = []
+    await el.updateComplete
+    expect(sr(el).querySelector('.selection-bar')).toBeNull()
+  })
+})
+
+describe('mn-sidebar-panel — column keyboard navigation', () => {
+  async function columns(controlled: boolean | 'deferred') {
+    const el = await mount(panel => {
+      panel.presentation = 'columns'
+      panel.columnPaths = controlled ? {} : null
+      panel.sort = { criterion: 'alphabetical', direction: 'asc', foldersFirst: true }
+      panel.sections = [{ id: 'tree', label: 'Workspace', nodes: [
+        { id: 'root', label: 'Root', kind: 'document' },
+        { id: 'folder', label: 'Research', kind: 'folder', children: [
+          { id: 'later', label: 'Later', kind: 'document' },
+          { id: 'offline', label: 'A disabled file', kind: 'document', disabled: true },
+          { id: 'first', label: 'First', kind: 'document' },
+          { id: 'ignored', label: 'Ignored', kind: 'document', disabled: true },
+        ] },
+      ] }]
+    })
+    const opened: string[] = []
+    el.addEventListener('mn-sidebar-node-open', event => {
+      opened.push((event as CustomEvent<MnSidebarNodeDetail>).detail.id)
+    })
+    if (controlled === true) {
+      el.addEventListener('mn-sidebar-column-path-change', event => {
+        const { sectionId, folderIds } = (event as CustomEvent<MnSidebarColumnPathChangeDetail>).detail
+        el.columnPaths = { [sectionId]: folderIds }
+      })
+    }
+    const active = () => sr(el).activeElement?.getAttribute('data-node-id')
+    const press = async (key: string, modifiers: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...modifiers })
+      sr(el).activeElement!.dispatchEvent(event)
+      await el.updateComplete
+      return event.defaultPrevented
+    }
+    sr(el).querySelector<HTMLButtonElement>('[data-node-id="folder"]')!.focus()
+    return { el, active, press, opened }
+  }
+
+  it.each([false, true])('moves to the sorted child and back to its parent, controlled path %s', async controlled => {
+    const { el, active, press, opened } = await columns(controlled)
+    expect(await press('ArrowRight')).toBe(true)
+    expect(active()).toBe('first')
+    expect(await press('ArrowLeft')).toBe(true)
+    expect(active()).toBe('folder')
+    expect(sr(el).querySelectorAll('.column')).toHaveLength(1)
+    expect(await press('Enter')).toBe(true)
+    expect(active()).toBe('first')
+    expect(opened).toEqual([])
+    expect(await press('Enter')).toBe(true)
+    expect(opened).toEqual(['first'])
+  })
+
+  it('waits for a host-rendered path and only moves focus if the folder still owns it', async () => {
+    const { el, active, press } = await columns('deferred')
+    await press('ArrowRight')
+    expect(active()).toBe('folder')
+    el.columnPaths = { tree: ['folder'] }
+    await el.updateComplete
+    expect(active()).toBe('first')
+    await press('ArrowLeft')
+    el.columnPaths = { tree: [] }
+    await el.updateComplete
+    expect(active()).toBe('folder')
+    await press('ArrowRight')
+    const input = sr(el).querySelector('input')!
+    input.focus()
+    el.columnPaths = { tree: ['folder'] }
+    await el.updateComplete
+    expect(sr(el).activeElement).toBe(input)
+  })
+
+  it('keeps one tab stop per column and moves within that column, skipping disabled siblings', async () => {
+    const { el, active, press, opened } = await columns(true)
+    const stops = () => Array.from(sr(el).querySelectorAll<HTMLButtonElement>('[data-column-node]'))
+      .filter(button => !button.disabled && button.tabIndex === 0).map(button => button.dataset.nodeId)
+    expect(stops()).toEqual(['folder'])
+    await press('ArrowRight')
+    expect(stops()).toEqual(['folder', 'first'])
+    expect(await press('ArrowDown', { isComposing: true })).toBe(false)
+    expect(await press('ArrowLeft', { altKey: true })).toBe(false)
+    expect(active()).toBe('first')
+    await press('ArrowUp')
+    expect(active()).toBe('first')
+    await press('ArrowDown')
+    expect(active()).toBe('later')
+    expect(stops()).toEqual(['folder', 'later'])
+    await press('Home')
+    expect(active()).toBe('first')
+    await press('End')
+    expect(active()).toBe('later')
+    expect(opened).toEqual([])
+  })
+})
+
+describe('mn-sidebar-panel — keyboard filtering', () => {
+  async function filtered(query: string) {
+    const el = await mount(panel => {
+      panel.sections = [
+        { id: 'tree', label: 'Workspace', nodes: [
+          { id: 'hidden', label: 'Appeal 01', disabled: true },
+          { id: 'folder', label: 'Research', kind: 'folder', expanded: false, children: [
+            { id: 'appeal', label: 'Appeal 02', kind: 'document' },
+            { id: 'filing', label: 'Filing', badge: 'pdf', kind: 'artifact' },
+          ] },
+        ] },
+        { id: 'tags', label: 'Tags', nodes: [{ id: 'tag', label: 'Appeal 03', kind: 'tag' }] },
+      ]
+      panel.searchQuery = query
+    })
+    const input = sr(el).querySelector<HTMLInputElement>('.search-input')!
+    const opened: string[] = []
+    const changes: string[] = []
+    el.addEventListener('mn-sidebar-node-open', event => {
+      opened.push((event as CustomEvent<MnSidebarNodeDetail>).detail.id)
+    })
+    el.addEventListener('mn-sidebar-search-change', event => {
+      el.searchQuery = (event as CustomEvent<{ query: string }>).detail.query
+      changes.push(el.searchQuery)
+    })
+    const press = async (key: string, options: KeyboardEventInit = {}) => {
+      const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true, ...options })
+      sr(el).activeElement!.dispatchEvent(keydown)
+      await el.updateComplete
+      return keydown.defaultPrevented
+    }
+    input.focus()
+    return { el, input, opened, changes, press }
+  }
+
+  it('opens the first direct enabled match, skipping the enclosing folder', async () => {
+    const { opened, press } = await filtered(' APPEAL ')
+    expect(await press('Enter')).toBe(true)
+    expect(opened).toEqual(['appeal'])
+  })
+
+  it('also opens a folder that matches directly and a file found by type', async () => {
+    for (const [query, expected] of [['research', 'folder'], ['pdf', 'filing']] as const) {
+      const { opened, press } = await filtered(query)
+      await press('Enter')
+      expect(opened).toEqual([expected])
+    }
+  })
+
+  it('offers one opt-in graph search with the unmodified filter, even when no files match', async () => {
+    const { el, changes, opened } = await filtered('Missing Draft')
+    const searches: string[] = []
+    el.addEventListener('mn-sidebar-graph-search', event => {
+      searches.push((event as CustomEvent<{ query: string }>).detail.query)
+    })
+    expect(sr(el).querySelector('.graph-search')).toBeNull()
+    el.canSearchGraph = true
+    await el.updateComplete
+    expect(sr(el).querySelectorAll('.graph-search')).toHaveLength(1)
+    const action = sr(el).querySelector<HTMLButtonElement>('.graph-search')!
+    expect(action.textContent).toContain('Search graph')
+    expect(action.querySelector('kbd')?.textContent).toContain('O')
+    action.click()
+    expect(searches).toEqual(['Missing Draft'])
+    expect(opened).toEqual([])
+    expect(changes).toEqual([])
+    el.searchQuery = 'appeal'
+    await el.updateComplete
+    expect(sr(el).querySelectorAll('.graph-search')).toHaveLength(1)
+    el.searchQuery = '  '
+    await el.updateComplete
+    expect(sr(el).querySelector('.graph-search')).toBeNull()
+  })
+
+  it('temporarily reveals locally folded sections and restores the previous folds on clearing', async () => {
+    const { el, input, press, opened } = await filtered('')
+    const tree = sr(el).querySelector('[data-section-id="tree"]')!
+    const header = tree.querySelector<HTMLButtonElement>('.section-header')!
+    header.click()
+    await el.updateComplete
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    input.value = 'appeal'
+    input.dispatchEvent(new Event('input'))
+    await el.updateComplete
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    input.focus()
+    await press('Enter')
+    expect(opened).toEqual(['appeal'])
+    header.click()
+    await el.updateComplete
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    header.click()
+    await el.updateComplete
+    input.focus()
+    await press('Escape')
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('counts matching nested entries instead of the full section or an enclosing folder', async () => {
+    const el = await mount(panel => {
+      panel.sections = [{
+        id: 'tree', label: 'Workspace', count: 12, nodes: [
+          { id: 'folder', label: 'Cases', kind: 'folder', children: [
+            { id: 'first', label: 'Order 1' },
+            { id: 'second', label: 'Order 2' },
+          ] },
+        ],
+      }]
+    })
+    const count = () => sr(el).querySelector('.section-count')?.textContent
+    expect(count()).toBe('12')
+    el.searchQuery = 'order'
+    await el.updateComplete
+    expect(count()).toBe('2')
+    el.searchQuery = 'cases'
+    await el.updateComplete
+    expect(count()).toBe('1')
+    el.searchQuery = 'no match'
+    await el.updateComplete
+    expect(count()).toBe('0')
+    el.searchQuery = ''
+    await el.updateComplete
+    expect(count()).toBe('12')
+  })
+
+  it('folds a matching branch locally with the keyboard or its disclosure button', async () => {
+    const { el, press } = await filtered('appeal')
+    let persisted = 0
+    el.addEventListener('mn-sidebar-node-toggle', () => persisted++)
+    const folder = sr(el).querySelector<HTMLElement>('[data-node-id="folder"]')!
+    const child = () => sr(el).querySelector('[data-node-id="appeal"]')
+    folder.focus()
+    expect(child()).not.toBeNull()
+    await press('ArrowLeft')
+    expect(folder.getAttribute('aria-expanded')).toBe('false')
+    expect(child()).toBeNull()
+    await press('ArrowRight')
+    expect(child()).not.toBeNull()
+    folder.querySelector<HTMLButtonElement>('.expand')!.click()
+    await el.updateComplete
+    expect(child()).toBeNull()
+    expect(persisted).toBe(0)
+    el.searchQuery = 'pdf'
+    await el.updateComplete
+    expect(sr(el).querySelector('[data-node-id="filing"]')).not.toBeNull()
+    el.searchQuery = ''
+    await el.updateComplete
+    expect(sr(el).querySelector('[data-node-id="folder"]')?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('applies a fast Enter after the host catches up, cancelling it when focus or text moves on', async () => {
+    const el = await mount(panel => {
+      panel.sections = [{ id: 'tree', label: 'Workspace', nodes: [
+        { id: 'old', label: 'Old' }, { id: 'new', label: 'New' },
+      ] }]
+      panel.searchQuery = 'Old'
+    })
+    const opened: string[] = []
+    el.addEventListener('mn-sidebar-node-open', event => opened.push((event as CustomEvent<MnSidebarNodeDetail>).detail.id))
+    const input = sr(el).querySelector('input')!
+    const enter = (text: string) => {
+      input.focus()
+      input.value = text
+      input.dispatchEvent(new Event('input'))
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    }
+    enter('New')
+    expect(opened).toEqual([])
+    el.searchQuery = 'New'
+    await el.updateComplete
+    expect(opened).toEqual(['new'])
+    enter('Old')
+    input.blur()
+    el.searchQuery = 'Old'
+    await el.updateComplete
+    enter('New')
+    input.value = 'Newer'
+    input.dispatchEvent(new Event('input'))
+    el.searchQuery = 'New'
+    await el.updateComplete
+    expect(opened).toEqual(['new'])
+  })
+
+  it('moves from the field to the first and last matches and returns on Escape', async () => {
+    const { el, input, changes, opened, press } = await filtered('appeal')
+    expect(await press('ArrowDown')).toBe(true)
+    expect(sr(el).activeElement?.getAttribute('data-node-id')).toBe('appeal')
+    input.focus()
+    expect(await press('ArrowUp')).toBe(true)
+    expect(sr(el).activeElement?.getAttribute('data-node-id')).toBe('tag')
+    await press('Enter')
+    expect(opened).toEqual(['tag'])
+    expect(await press('Escape')).toBe(true)
+    expect(changes).toEqual([''])
+    expect(sr(el).activeElement).toBe(input)
+    expect(input.value).toBe('')
+    expect(await press('Escape')).toBe(false)
+  })
+
+  it('clears in place and leaves modified keys, composition and empty results alone', async () => {
+    const { input, changes, opened, press } = await filtered('appeal')
+    expect(await press('Enter', { isComposing: true })).toBe(false)
+    expect(await press('ArrowUp', { shiftKey: true })).toBe(false)
+    expect(await press('Enter', { ctrlKey: true })).toBe(false)
+    expect(await press('Escape')).toBe(true)
+    expect(changes).toEqual([''])
+    expect(input.value).toBe('')
+    expect(await press('Enter')).toBe(false)
+    expect(opened).toEqual([])
+    const missing = await filtered('not present')
+    expect(await missing.press('ArrowDown')).toBe(false)
+    expect(await missing.press('Enter')).toBe(false)
+    expect(missing.opened).toEqual([])
+  })
+
+  it('shows the ends of a long missing identifier without changing the query', async () => {
+    const query = `Exhibit-${'ABCD2026'.repeat(20)}-12345`
+    const { el, input } = await filtered(query)
+    const message = sr(el).querySelector('.empty')!.textContent!
+    expect(message).toMatch(/Exhibit-.*….*-12345/)
+    expect(message.length).toBeLessThan(80)
+    expect(input.value).toBe(query)
   })
 })
 

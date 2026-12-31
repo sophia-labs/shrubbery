@@ -105,6 +105,18 @@ describe('getHeadingOutline', () => {
     ])
   })
 
+  it('keeps visible link and tag names in the heading navigator without clipping long titles', () => {
+    const label = 'Exhibit 239 — Notes from the hearing of 15 February and follow-up material'
+    const heading = schema.node('heading', { level: 2, 'data-block-id': 'h2' }, [
+      schema.node('wikilink', { targetDocId: 'exhibit', label }),
+      schema.text(' '),
+      schema.node('tagChip', { name: 'review' }),
+    ])
+    expect(getHeadingOutline(schema.node('doc', null, [heading]))).toEqual([
+      { id: 'h2', level: 2, text: label + ' #review' },
+    ])
+  })
+
   it('skips headings that have no stable block id yet', () => {
     const d = doc(
       { type: 'heading', level: 1, text: 'No id', id: null },

@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 /**
  * `<sh-workflow-scene .plan=${plan}>`: a workflow (graph-plan-v1) drawn as the whole main pane (Vera, 2026-10-19: "the
  * workflow page [is] just a canvas ... and then information in the right sidebar that is contextual").
@@ -323,14 +324,13 @@ function sourceWhere(source: WorkflowSourceView): string {
   return source.fromBlock || source.toBlock ? t('workflow.section', { name: doc }) : doc
 }
 
-// Small line glyphs (Lucide's shapes, drawn here so the scene needs no icon package), each a whole <svg>.
-const GLYPH: Readonly<Record<'source' | 'step' | 'check' | 'stack' | 'destination' | 'refused', TemplateResult>> = {
-  source: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>`,
-  step: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
-  check: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`,
-  stack: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>`,
-  destination: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg>`,
-  refused: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
+const GLYPH = {
+  source: sign('book-open', 'glyph'),
+  step: sign('user', 'glyph'),
+  check: sign('shield-check', 'glyph'),
+  stack: sign('layers', 'glyph'),
+  destination: sign('message-square', 'glyph'),
+  refused: sign('circle-x', 'glyph'),
 }
 
 /** A node kind's small line glyph, for the scene, the inspector and the full views. */

@@ -148,6 +148,21 @@ describe('Garden scene model — deterministic behavior', () => {
     expect(first.get('doc:a')?.y).toBeLessThan(first.get('folder:a')?.y ?? 0)
   })
 
+  it('spreads a flat collection across the map without changing file order', () => {
+    const pages = Array.from({ length: 240 }, (_, index) => ({
+      id: 'doc:' + index, kind: 'document' as const, parentId: 'graph:g',
+    }))
+    const nodes = [{ id: 'graph:g', kind: 'graph' as const }, ...pages]
+    const first = layoutGardenWorkspace(nodes, [])
+    const second = layoutGardenWorkspace(nodes, [])
+    expect([...first]).toEqual([...second])
+    expect([...first.keys()]).toEqual(nodes.map(node => node.id))
+    const radii = [...first.values()].slice(1).map(p => Math.hypot(p.x, p.z))
+    const outside = Math.max(...radii)
+    expect(radii.filter(r => r < outside / 2).length).toBeGreaterThan(48)
+    expect(radii.filter(r => r > outside * .9).length).toBeGreaterThan(32)
+  })
+
   it('honors both contains and inverse partOf hierarchy predicates', () => {
     const inverse = layoutGardenWorkspace(NODES, [
       { from: 'folder:a', to: 'graph:g', predicate: 'partOf' },

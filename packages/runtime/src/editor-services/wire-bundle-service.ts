@@ -9,7 +9,7 @@
 
 import type { EditorScope, RestClient } from '@shrubbery/nucleus'
 import { getWirePredicateLabel } from '@shrubbery/nucleus'
-import { documentRefUri, workspaceProjectionGraphIri, wirePredicateUri } from './sparql-terms.js'
+import { blockRefUri, documentProjectionGraphIri, documentRefUri, workspaceProjectionGraphIri, wirePredicateUri } from './sparql-terms.js'
 import { DEFAULT_WIKILINK_PREDICATE } from './wire-service.js'
 
 export interface WireSummary {
@@ -26,7 +26,10 @@ export interface WireSummary {
   readonly sceneElementId?: string
   readonly localBlockId?: string
   readonly otherTitle?: string
+  /** Snapshot at wire creation, which precedes insertion of the link in its source paragraph. */
   readonly otherSnippet?: string
+  /** Latest indexed source passage, when available for an incoming same-graph link. */
+  readonly sourcePreview?: { readonly text: string; readonly checked?: boolean }
   readonly localSnippet?: string
   readonly bidirectional: boolean
   readonly snapshotAt?: string
@@ -134,11 +137,72 @@ export function buildWiredBlockIdSet(
   return Array.from(ids).sort()
 }
 
+/**
+ * Fetch only identified, same-graph source blocks in one bounded query. The
+ * wire snapshot remains intact for inspectors, offline use and old archives.
+ */
+async function withSourcePreviews(rest: RestClient, graphId: string, documentId: string, bundle: WireBundle): Promise<WireBundle> {
+  const sources = new Map<string, string>()
+  const blockOf = new Map<WireSummary, string>()
+  // Incoming references are shown below the page. Only fetch an outgoing
+  // preview when the snapshot was captured mid-way through a [[link.
+  const outgoing = bundle.outgoingWires.filter(wire => /\[\[[^\]]*$/.test(wire.localSnippet ?? ''))
+  const local = new Set(outgoing)
+  for (const wire of [...bundle.incomingWires, ...outgoing]) {
+    const here = local.has(wire)
+    const sourceId = here ? documentId : wire.otherDocumentId
+    const blockId = here ? wire.localBlockId : wire.otherBlockId
+    if (!sourceId || !blockId || (!here && wire.otherGraphId !== graphId)) continue
+    const scope = documentProjectionGraphIri(graphId, sourceId)
+    const block = blockRefUri(sourceId, blockId)
+    // Only simple IRI references from this document can enter the VALUES rows.
+    if (!block.startsWith(documentRefUri(sourceId) + '#block-') ||
+        /[\u0000-\u0020<>"{}|^`\\]/u.test(scope + block)) continue
+    blockOf.set(wire, block)
+    sources.set(block, scope)
+    if (sources.size >= 32) break
+  }
+  if (!sources.size) return bundle
+  const query = [
+    'PREFIX doc: <http://mnemosyne.dev/doc#>',
+    'SELECT ?sourceBlock (SUBSTR(STR(?content),1,240) AS ?snippet) ?checked WHERE {',
+    '  VALUES (?scope ?sourceBlock) {',
+    ...Array.from(sources, ([block, scope]) => `    (<${scope}> <${block}>)`),
+    '  }',
+    '  GRAPH ?scope { ?sourceBlock doc:textContent ?content . OPTIONAL { ?sourceBlock doc:checked ?checked } }',
+    '} LIMIT 32',
+  ].join('\n')
+  try {
+    const result = await rest.query(graphId, query) as SolutionsResult
+    const passages = new Map<string, NonNullable<WireSummary['sourcePreview']>>()
+    for (const row of result.rows ?? []) {
+      const block = namedNodeIri(row.sourceBlock)
+      const text = unquoteLiteral(row.snippet).trim()
+      if (block && text && sources.has(block)) {
+        passages.set(block, { text, ...(row.checked ? { checked: booleanLiteral(row.checked) } : {}) })
+      }
+    }
+    if (!passages.size) return bundle
+    const resolved = (wire: WireSummary) => {
+      const sourcePreview = passages.get(blockOf.get(wire) ?? '')
+      return sourcePreview ? { ...wire, sourcePreview } : wire
+    }
+    return {
+      ...bundle,
+      incomingWires: bundle.incomingWires.map(resolved),
+      outgoingWires: bundle.outgoingWires.map(resolved),
+    }
+  } catch {
+    // Source projections can be absent while the workspace is available.
+    return bundle
+  }
+}
+
 export function makeWireBundleService(rest: RestClient): WireBundleService {
   return {
     async loadBundle(graphId: string, documentId: string): Promise<WireBundle> {
       const result = (await rest.query(graphId, wireBundleSparql(graphId, documentId))) as SolutionsResult
-      return rowsToWireBundle(graphId, documentId, result.rows ?? [])
+      return withSourcePreviews(rest, graphId, documentId, rowsToWireBundle(graphId, documentId, result.rows ?? []))
     },
   }
 }

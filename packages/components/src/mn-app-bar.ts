@@ -419,7 +419,7 @@ export class MnAppBar extends SkinAware(LitElement) {
 
   /**
    * The masthead glyph. Prefer a registered ICON NAME (see icons.ts) — it renders
-   * as an inline lucide SVG. Default 'diamond' (a real icon, was the '◆' emoji).
+   * as an inline Goo impression. Default 'diamond' (a real icon, was the '◆' emoji).
    * For backward-compat a non-icon string still renders as literal text (so a
    * shell that sets a custom char/emoji keeps working).
    */

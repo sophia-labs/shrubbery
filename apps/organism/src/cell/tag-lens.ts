@@ -10,6 +10,7 @@
 
 import {
   escapeLiteral,
+  graphSubject,
   normalizeStoredTagName,
   tagNamesFromTerm,
   workspaceProjectionGraphIri,
@@ -168,4 +169,48 @@ export async function loadTagLensBlocks(
     blocks.push(block)
   }
   return blocks
+}
+
+// Checkbox state is independent of typed #todo tags. Join the small task
+// projection to the same live file directory used by the document switcher.
+// The directory check excludes stale projections, folders and other graphs.
+export async function loadTaskBlocks(
+  rest: TagLensRest,
+  graphId: string,
+  documentFor: (id: string) => { readonly kind: string; readonly title: string } | null,
+): Promise<TagLensBlock[]> {
+  const prefix = graphSubject(graphId) + ':projection:document:'
+  const query = [
+    'PREFIX doc: <http://mnemosyne.dev/doc#>',
+    'SELECT ?g ?block ?checked ?blockId ?text ?order WHERE {',
+    '  GRAPH ?g {',
+    '    ?block doc:checked ?checked ; doc:nodeId ?blockId .',
+    '    OPTIONAL { ?block doc:textContent ?text }',
+    '    OPTIONAL { ?block doc:siblingOrder ?order }',
+    '  }',
+    `  FILTER(STRSTARTS(STR(?g), ${escapeLiteral(prefix)}))`,
+    '}',
+  ].join('\n')
+  const result = await rest.query(graphId, query) as QueryResult
+  const blocks = new Map<string, TagLensBlock & { order: number }>()
+  for (const row of result.rows ?? []) {
+    const graph = termText(row.g)
+    if (!graph?.startsWith(prefix)) continue
+    const documentId = graph.slice(prefix.length)
+    const blockId = termText(row.blockId)
+    const checked = termText(row.checked)
+    if (!documentId || !blockId || (checked !== 'true' && checked !== 'false' && checked !== '0' && checked !== '1')) continue
+    const source = documentFor(documentId)
+    if (source?.kind !== 'document') continue
+    const id = termText(row.block)
+    if (!id || blocks.has(id) || id !== `urn:mnemosyne:local:document:${documentId}#block-${blockId}`) continue
+    blocks.set(id, {
+      id, documentId, documentTitle: source.title, blockId,
+      checked: checked === 'true' || checked === '1',
+      text: termText(row.text) ?? '', order: Number(termText(row.order)) || 0,
+    })
+  }
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  return [...blocks.values()].sort((a, b) => byName.compare(a.documentTitle ?? '', b.documentTitle ?? '')
+    || a.documentId.localeCompare(b.documentId) || a.order - b.order || a.id.localeCompare(b.id))
 }
