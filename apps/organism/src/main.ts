@@ -1043,7 +1043,13 @@ const filesDiscovery = new FilesDiscovery(() => rerenderCurrentSource())
 const filesMenuEl = document.createElement('mn-context-menu') as MnContextMenu
 document.body.appendChild(filesMenuEl)
 const showFilesMenu = filesMenuPresenter(filesMenuEl)
-installPageMenu()
+installPageMenu(error => report({
+  what: "Couldn't paste from the clipboard.",
+  work: 'not-known',
+  next: 'Use Ctrl+V in the field you want to paste into.',
+  error,
+  log: 'clipboard paste error',
+}))
 // Files is hidden on phones in this release (Vera, 2026-10-06): the shell's own phone breakpoint decides.
 const filesPhoneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_BREAKPOINT_QUERY) : null
 filesPhoneMedia?.addEventListener('change', () => rerenderCurrentSource())
@@ -14287,6 +14293,13 @@ function selfHostWorkspaceChrome() {
 function openSelfHostWorkspace(graphId: string): void {
   if (!graphId || graphId === currentGraphId) return
   try { window.localStorage.setItem(SELF_HOST_GRAPH_STORAGE_KEY, graphId) } catch { /* best effort */ }
+  // A graph change replaces the entire workspace. Chromium can leave the
+  // incoming page frozen behind the previous snapshot on this navigation.
+  // Opt out before the swap, and restore normal transitions on a cached Back.
+  const swap = document.createElement('style')
+  swap.textContent = '@view-transition { navigation: none; }'
+  document.head.append(swap)
+  window.addEventListener('pageshow', () => swap.remove(), { once: true })
   window.location.assign(`/?graph=${encodeURIComponent(graphId)}`)
 }
 

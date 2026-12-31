@@ -23,6 +23,7 @@ describe('renderWorkspace home + tenancy seams', () => {
       pinned: Array<{ documentId: string }>
     }
     expect(home).not.toBeNull()
+    expect(home.querySelector('mn-workspace-selector')).toBeNull()
     expect(home.graphId).toBe('graph-a')
     expect(home.pinned.map(item => item.documentId)).toEqual(['pinned'])
     expect(container.querySelector('sh-editor-host')).toBeNull()
@@ -37,6 +38,34 @@ describe('renderWorkspace home + tenancy seams', () => {
       bubbles: true,
     }))
     expect(intents).toEqual(['new', 'search', 'open:resume', 'pin:pinned:false'])
+  })
+
+  it('offers the same workspace switcher on Home without granting new capabilities', () => {
+    const selected: string[] = []
+    const workspaces = [
+      { graphId: 'a', title: 'Reading room', role: 'owner', cellState: 'running' },
+      { graphId: 'b', title: 'Archive', role: 'editor', cellState: 'stopped' },
+    ] as const
+    const container = renderWorkspace(GARDEN_DEFAULT, {
+      home: { graphId: 'a', graphTitle: 'Reading room' },
+      chrome: {
+        activeWorkspaceId: 'a',
+        workspaceStatus: 'ready',
+        workspaces,
+        workspaceCreateAvailable: false,
+        onWorkspaceSelect: workspace => selected.push(workspace.graphId),
+      },
+    })
+    const picker = container.querySelector('mn-home-view mn-workspace-selector[slot="workspace"]') as HTMLElement & {
+      workspaces: typeof workspaces
+      activeGraphId: string
+      createCapability: { available: boolean }
+    }
+    expect(picker.activeGraphId).toBe('a')
+    expect(picker.workspaces).toBe(workspaces)
+    expect(picker.createCapability.available).toBe(false)
+    picker.dispatchEvent(new CustomEvent('mn-workspace-select', { detail: { workspace: workspaces[1] }, bubbles: true }))
+    expect(selected).toEqual(['b'])
   })
 
   it('threads workspace rows and selector intents through the top bar', async () => {

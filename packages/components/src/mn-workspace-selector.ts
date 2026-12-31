@@ -142,6 +142,20 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
     }
 
     .trigger-progress { color: var(--mn-color-text-accent, #2d6a4f); }
+
+    :host([slot="workspace"]) .trigger {
+      max-width: 100%;
+      min-width: 0;
+      border: 1px solid var(--mn-color-border-default);
+      font-size: 13px;
+      min-height: 32px;
+      gap: 8px;
+      padding-inline: 9px;
+      color: var(--mn-color-text-primary);
+    }
+    :host([slot="workspace"]) .trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+      border-color: currentColor;
+    }
     .menu-anchor { display: contents; }
 
     .backdrop {
@@ -903,7 +917,7 @@ export class MnWorkspaceSelector extends SkinAware(LitElement) {
       <button
         class="trigger"
         type="button"
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded=${this.open ? 'true' : 'false'}
         aria-label=${`Workspace: ${label}`}
         @click=${() => this.setOpen(!this.open)}

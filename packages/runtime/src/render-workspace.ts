@@ -2284,8 +2284,34 @@ function renderDailyNoteHome(dailyNotes: NonNullable<RenderWorkspaceOptions['dai
   </div>`
 }
 
+type HomePresentation = WorkspaceHomeOptions & { readonly picker?: TemplateResult }
+
+// Give Home the same catalog and permissions as the top bar. A host without
+// workspace navigation keeps the component's plain workspace identification.
+function homePresentation(home: WorkspaceHomeOptions, chrome: RenderWorkspaceOptions['chrome']): HomePresentation {
+  if (!chrome?.workspaces || !chrome.onWorkspaceSelect) return home
+  return {
+    ...home,
+    picker: html`<mn-workspace-selector
+      slot="workspace"
+      .workspaces=${chrome.workspaces}
+      .status=${chrome.workspaceStatus ?? 'idle'}
+      .error=${chrome.workspaceError ?? ''}
+      .activeGraphId=${chrome.activeWorkspaceId ?? home.graphId}
+      .busyGraphId=${chrome.workspaceBusyId ?? ''}
+      .createCapability=${{ available: Boolean(chrome.onWorkspaceCreate) && chrome.workspaceCreateAvailable !== false }}
+      @mn-workspace-refresh=${() => chrome.onWorkspaceRefresh?.()}
+      @mn-workspace-select=${(event: Event) =>
+        chrome.onWorkspaceSelect?.(customDetail<{ workspace: WorkspaceSummary }>(event).workspace)}
+      @mn-workspace-create=${() => chrome.onWorkspaceCreate?.()}
+      @mn-workspace-delete=${(event: Event) =>
+        chrome.onWorkspaceDelete?.(customDetail<{ workspace: WorkspaceSummary }>(event).workspace)}
+    ></mn-workspace-selector>`,
+  }
+}
+
 function renderHome(
-  home: WorkspaceHomeOptions,
+  home: HomePresentation,
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
 ): TemplateResult {
   return html`<mn-home-view
@@ -2313,7 +2339,7 @@ function renderHome(
       dailyNotes?.onOpenDate?.(customDetail<DailyNoteOpenDetail>(event))}
     @daily-note-calendar-anchor-request=${(event: Event) =>
       dailyNotes?.onCalendarAnchor?.(customDetail<DailyNoteCalendarAnchorDetail>(event))}
-  ></mn-home-view>`
+  >${home.picker ?? nothing}</mn-home-view>`
 }
 
 function renderDailyNotePopover(dailyNotes: RenderWorkspaceOptions['dailyNotes']): TemplateResult | typeof nothing {
@@ -2888,7 +2914,7 @@ function bodyFor(
   sidebar: RenderWorkspaceOptions['sidebar'],
   leftPanelMode: 'files' | 'graph' | 'outline',
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
-  home: WorkspaceHomeOptions | null,
+  home: HomePresentation | null,
   wireBundle: WireBundle | null | undefined,
   wirePanel: WiresPanelMountOptions,
   rightPanel: RightPanelMode | null,
@@ -3432,7 +3458,7 @@ function renderSpine(
   sidebar: RenderWorkspaceOptions['sidebar'],
   leftPanelMode: 'files' | 'graph' | 'outline',
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
-  home: WorkspaceHomeOptions | null,
+  home: HomePresentation | null,
   wireBundle: WireBundle | null | undefined,
   wirePanel: WiresPanelMountOptions,
   rightPanel: RightPanelMode | null,
@@ -3635,7 +3661,7 @@ type WorkspaceSurfaceFaceState =
       readonly opts: RenderWorkspaceOptions
       readonly wirePanel: WiresPanelMountOptions
     }
-  | { readonly kind: 'home'; readonly home: WorkspaceHomeOptions; readonly dailyNotes: RenderWorkspaceOptions['dailyNotes'] }
+  | { readonly kind: 'home'; readonly home: HomePresentation; readonly dailyNotes: RenderWorkspaceOptions['dailyNotes'] }
   | { readonly kind: 'files'; readonly value: WorkspaceFilesOptions }
   | { readonly kind: 'tag-lens'; readonly value: TagLensOptions }
   | { readonly kind: 'workflow-plan'; readonly value: WorkflowPlanOptions }
@@ -4931,7 +4957,7 @@ function assembleWorkspaceSurface(
     if (opts.home) {
       return addLeaf('workspace-center-home', SURFACE_FACE.home, surfaceResource(`home:${opts.home.graphId}`), {
         kind: 'home',
-        home: opts.home,
+        home: homePresentation(opts.home, opts.chrome),
         dailyNotes: opts.dailyNotes,
       })
     }
@@ -5767,7 +5793,7 @@ export function renderWorkspaceTemplate(
     sidebar,
     chrome.leftPanelMode ?? 'files',
     dailyNotes,
-    home,
+    home ? homePresentation(home, chrome) : null,
     editorWireBundle,
     resolvedWirePanel,
     rightPanel,

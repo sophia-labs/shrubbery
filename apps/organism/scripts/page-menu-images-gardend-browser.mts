@@ -72,7 +72,10 @@ try {
   await mcp.toolsCall('create_graph', { graph_id: GRAPH, title: 'Page menu' })
   const form = new FormData()
   form.append('file', new Blob([new Uint8Array(png())], { type: 'image/png' }), 'old.png')
-  const stored = await (await fetch(`${cell.apiUrl}/artifacts/${GRAPH}/images/upload`, { method: 'POST', headers: { authorization: `Bearer ${cell.token}` }, body: form })).json() as { imageId: string }
+  const upload = await fetch(`${cell.apiUrl}/artifacts/${GRAPH}/images/upload`, { method: 'POST', headers: { authorization: `Bearer ${cell.token}` }, body: form })
+  assert(upload.ok, `seed image upload returned HTTP ${upload.status}`)
+  const stored = await upload.json() as { imageId: string }
+  assert(stored.imageId, 'the seed image has a stored id')
   const expired = `/artifacts/${GRAPH}/images/${stored.imageId}?token=gone&exp=1000&fn=old.png`
   assert((await fetch(cell.apiUrl + expired)).status === 401, 'gardend refuses the address whose day is over')
   for (const [documentId, content] of [

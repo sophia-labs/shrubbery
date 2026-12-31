@@ -20,9 +20,13 @@ interface PageMenuTarget {
 
 const TEXT_INPUTS = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number'])
 
+function shellBridge() {
+  return (globalThis as { __SOPHIA_SHELL__?: { readonly key?: unknown; readonly windows?: boolean } }).__SOPHIA_SHELL__
+}
+
 /** The shell's key. It goes with each command, so that a framed document cannot send one. */
 function shellKey(): string | null {
-  const shell = (globalThis as { __SOPHIA_SHELL__?: { readonly key?: unknown } }).__SOPHIA_SHELL__
+  const shell = shellBridge()
   return typeof shell?.key === 'string' && shell.key ? shell.key : null
 }
 
@@ -30,6 +34,14 @@ function shellKey(): string | null {
 function tellShell(command: ShellCommand): void {
   const key = shellKey()
   if (!key) return
+  if (shellBridge()?.windows) {
+    if (command === 'inspect') {
+      window.open(`sophia-shell:inspect?${key}`, '_blank', 'noopener')
+    } else if (command !== 'paste' && command !== 'paste-plain') {
+      document.execCommand(command === 'select-all' ? 'selectAll' : command)
+    }
+    return
+  }
   const frame = document.createElement('iframe')
   frame.hidden = true
   frame.src = `sophia-shell:${command}?${key}`
@@ -39,6 +51,38 @@ function tellShell(command: ShellCommand): void {
 
 function isTextField(node: EventTarget): node is HTMLInputElement | HTMLTextAreaElement {
   return node instanceof HTMLTextAreaElement || (node instanceof HTMLInputElement && TEXT_INPUTS.has(node.type))
+}
+
+function focusedElement(): Element | null {
+  let element = document.activeElement
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
+  return element
+}
+
+/** WebView2 has no AppKit responder chain. Use the editor's normal paste
+ * handler for rich content, and the browser's undoable text insertion for
+ * ordinary fields. Never paste into a new destination after a permission prompt. */
+async function pasteIntoSelection(plain: boolean): Promise<void> {
+  const element = focusedElement()
+  if (!element || !(isTextField(element) || (element instanceof HTMLElement && element.isContentEditable))) return
+  const data = new DataTransfer()
+  if (plain || isTextField(element) || !navigator.clipboard.read) {
+    data.setData('text/plain', await navigator.clipboard.readText())
+  } else {
+    for (const item of await navigator.clipboard.read()) {
+      for (const type of item.types) {
+        if (type === 'image/png') {
+          data.items.add(new File([await item.getType(type)], 'image.png', { type }))
+        } else if (type === 'text/plain' || type === 'text/html') {
+          data.setData(type, await (await item.getType(type)).text())
+        }
+      }
+    }
+  }
+  if (focusedElement() !== element || !document.hasFocus()) return
+  const paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true })
+  const text = data.getData('text/plain')
+  if (element.dispatchEvent(paste) && text && focusedElement() === element) document.execCommand('insertText', false, text)
 }
 
 function hasSelection(path: readonly EventTarget[]): boolean {
@@ -127,14 +171,15 @@ function run(id: string, target: PageMenuTarget): void {
     // The promise goes in whole: WebKit allows the write only while the click is still being handled.
     case 'copy-image': if (target.image) void navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(target.image) })]); return
     case 'save-image': if (target.image) void saveImage(target.image); return
-    case 'back': history.back(); return
-    case 'forward': history.forward(); return
+    case 'back': case 'forward':
+      if (window.dispatchEvent(new CustomEvent('sophia-history', { detail: id, cancelable: true }))) history[id]()
+      return
     case 'reload': location.reload(); return
     case 'cut': case 'copy': case 'paste': case 'paste-plain': case 'select-all': case 'inspect': tellShell(id); return
   }
 }
 
-export function installPageMenu(): void {
+export function installPageMenu(onPasteFailure: (error: unknown) => void): void {
   if (!shellKey()) return
   const menu = document.createElement('mn-context-menu') as MnContextMenu
   menu.dataset.pageMenu = ''
@@ -146,6 +191,16 @@ export function installPageMenu(): void {
     const { id } = event.detail
     if (!chosen) return
     if (id === 'copy-link' || id === 'copy-image') { run(id, chosen); return }
+    if (shellBridge()?.windows) {
+      // Focus the original field synchronously, within the user's activation.
+      menu.hide()
+      if (id === 'paste' || id === 'paste-plain') {
+        void pasteIntoSelection(id === 'paste-plain').catch(onPasteFailure)
+        return
+      }
+      run(id, chosen)
+      return
+    }
     // After the menu has hidden and given the focus back: cut and paste act on what has it.
     setTimeout(() => run(id, chosen), 0)
   }) as EventListener)

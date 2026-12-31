@@ -4,7 +4,7 @@
  * TEMPLATE: commit 2ce2357 ("test(organism): prove cold projection across
  * restart", apps/organism/scripts/fid004-cold-projection-browser.mts) — this
  * probe is that script's convergence core re-expressed as the planter gate:
- * the retained-profile restart mechanics (SIGTERM without profile removal,
+ * the retained-profile restart mechanics (clean shutdown without profile removal,
  * token-matched manifest wait on respawn) are taken from it verbatim in
  * spirit; the browser/Vite tiers stay in the organism where they live.
  *
@@ -25,7 +25,7 @@
  *      writer's connection — via BOTH read paths: sparql_query (select) AND
  *      rdf_dump (read), asserting count parity AND term-for-term
  *      parse-equality with the written body;
- *   4. SIGTERM the cell WITHOUT removing the profile → respawn on the SAME
+ *   4. stop the cell cleanly WITHOUT removing the profile → respawn on the SAME
  *      profile (fresh token proves it is a real second process) → re-read
  *      both variants via both paths → the same count + term-for-term parity.
  *
@@ -118,7 +118,7 @@ interface ProbeCell {
   readonly apiUrl: string
   readonly mcpUrl: string
   readonly token: string
-  /** SIGTERM and wait for exit. NEVER removes the profile — that persistence
+  /** Request a clean stop and wait for exit. NEVER removes the profile — that persistence
    *  is the entire point of the probe. */
   stop(): Promise<void>
 }
@@ -134,6 +134,7 @@ const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 async function startGardendOnProfile(profileDir: string, generation: number): Promise<ProbeCell> {
   const token = `fid004-gen${generation}-${randomUUID().replace(/-/g, '')}`
   const child = spawn(GARDEN_BIN, [], {
+    windowsHide: true,
     // cwd inside the profile: fastembed's .fastembed_cache lands in the
     // disposable profile, never the source tree (the U4 spawn-gardend fix).
     cwd: profileDir,
@@ -143,8 +144,11 @@ async function startGardendOnProfile(profileDir: string, generation: number): Pr
       GARDEN_LOOPBACK_HOST: '127.0.0.1',
       GARDEN_LOOPBACK_PORT: '0',
       GARDEN_LOOPBACK_TOKEN: token,
+      // Node's SIGTERM on Windows forcibly terminates the process. Use
+      // the desktop shell's graceful shutdown protocol on that platform.
+      ...(process.platform === 'win32' ? { GARDEND_SHUTDOWN_ON_STDIN_EOF: '1' } : {}),
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [process.platform === 'win32' ? 'pipe' : 'ignore', 'pipe', 'pipe'],
   })
   let stderr = ''
   child.stderr?.on('data', (d: Buffer) => {
@@ -203,12 +207,13 @@ async function startGardendOnProfile(profileDir: string, generation: number): Pr
     token: manifest.token,
     async stop(): Promise<void> {
       if (exitState.info) return
-      child.kill('SIGTERM')
+      if (process.platform === 'win32') child.stdin!.end()
+      else child.kill('SIGTERM')
       const stopDeadline = Date.now() + 10_000
       while (!exitState.info && Date.now() < stopDeadline) await sleep(100)
       if (!exitState.info) {
         child.kill('SIGKILL')
-        throw new Error(`gardend generation ${generation} (pid ${child.pid}) ignored SIGTERM`)
+        throw new Error(`gardend generation ${generation} (pid ${child.pid}) did not shut down`)
       }
     },
   }
@@ -290,7 +295,7 @@ beforeAll(() => {
     )
   }
   // PERSISTENT profile, owned by this suite (not spawnGardend's auto-disposed
-  // one): it must survive the SIGTERM so generation 2 can hydrate from it.
+  // one): it must survive shutdown so generation 2 can hydrate from it.
   profileDir = mkdtempSync(join(tmpdir(), 'fid004-planter.'))
 })
 
@@ -347,7 +352,7 @@ describe('FID-004 convergence probe — the WF-D live-read gate (template 2ce235
   )
 
   it(
-    'generation 2: SIGTERM → respawn on the SAME profile → both variants still served term-for-term via BOTH paths',
+    'generation 2: clean stop → respawn on the SAME profile → both variants still served term-for-term via BOTH paths',
     async () => {
       expect(gen1).toBeDefined() // structural: phase 2 is meaningless without phase 1
 

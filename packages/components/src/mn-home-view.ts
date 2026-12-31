@@ -110,13 +110,17 @@ export class MnHomeView extends SkinAware(LitElement) {
     }
     .bookplate { width: 100%; height: auto; max-height: 166px; grid-area: 1 / 2 / 3; }
     .workspace {
-      margin: 0 0 6px;
-      font-size: 14px;
-      font-weight: 620;
-      letter-spacing: -.012em;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 600;
       color: var(--home-quiet);
       overflow-wrap: anywhere;
     }
+    .heading > div { min-width: 0; }
+    ::slotted([slot="workspace"]) { display: flex; width: fit-content; max-width: 100%; margin-bottom: 8px; }
     h1 {
       margin: 0 0 0 -.052em;
       font-size: clamp(42px, 10.6cqi, 86px);
@@ -328,7 +332,9 @@ export class MnHomeView extends SkinAware(LitElement) {
       <div class="home-inner">
         <header class="heading">
           <div>
-            ${workspace && workspace.toLowerCase() !== 'garden' ? html`<p class="workspace">${workspace}</p>` : nothing}
+            <slot name="workspace">${workspace && workspace.toLowerCase() !== 'garden'
+              ? html`<p class="workspace">${icon('layers', { size: 15 })}${workspace}</p>`
+              : nothing}</slot>
             <h1>Garden</h1>
           </div>
           <svg class="bookplate" aria-hidden="true" viewBox="0 0 1200 960" width="1200" height="960">
