@@ -460,6 +460,28 @@ describe('SourceMirrorManager', () => {
     expect(transport.pushes).toHaveLength(1)
   })
 
+  // gardend `file_views_batch`: a batch that mixes the two is refused whole, every time (Sophia.app, `home`, 12-26).
+  it('sends folder-view records in a batch of their own, after the ledger operations', async () => {
+    const storage = new MemorySourceMirrorStorage()
+    const transport = new Transport()
+    const mirror = manager(storage, transport)
+    await mirror.open()
+    await mirror.pull()
+    const layout = (id: string): SourceOperation => ({
+      kind: 'currentState', operationId: id, vocab: 'garden-file-views', class: 'FilePlacement', objectId: id, baseVersion: 'root', record: { x: 1 },
+    })
+    const title: SourceOperation = { kind: 'graphMetadata', operationId: 'title', title: 'Kept' }
+    const resolved: SourceOperation = {
+      kind: 'resolveCurrent', operationId: 'resolved', objectKey: 'garden-file-views\u001fFilePlacement\u001fa', conflictId: 'c', record: { x: 2 },
+    }
+    for (const operation of [layout('first'), title, resolved]) await mirror.enqueue(operation)
+    await mirror.flush()
+    expect(transport.pushes.map(batch => batch.map(operation => operation.operationId)))
+      .toEqual([['title'], ['first', 'resolved']])
+    expect(mirror.outboxRecords().map(record => record.status)).toEqual(['applied', 'applied', 'applied'])
+    expect(mirror.get()).toMatchObject({ pending: 0, phase: 'complete' })
+  })
+
   it('requires a complete, graph-bound, content-bound receipt set', async () => {
     const operation: SourceOperation = {
       kind: 'graphMetadata',

@@ -112,6 +112,7 @@
     "shots:compare": "node --import tsx scripts/shots-compare.mts",
     "leaf": "node --import tsx scripts/leaf.mts",
     "leaf:shot": "node --import tsx scripts/leaf-shot.mts",
+    "test:page-menu-images-gardend": "node --import tsx scripts/page-menu-images-gardend-browser.mts",
     "test:leaf-gardend": "node --import tsx scripts/leaf-gardend-browser.mts",
     "test:graph-index-gardend": "node --import tsx scripts/graph-index-gardend-browser.mts",
     "test:history-docked-gardend": "node --import tsx scripts/history-docked-gardend-browser.mts",

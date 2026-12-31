@@ -53,6 +53,7 @@ export interface CenterPaneEditorHostOptions {
   readonly wireRadialContexts?: WireRadialContextMap | null
   readonly salienceBundle?: SalienceBundle | null
   readonly imageInserter?: EditorImageInserter | null
+  readonly imageResolver?: ((src: string) => Promise<string | null>) | null
   readonly footnoteInserter?: EditorFootnoteInserter | null
   readonly commentInserter?: EditorCommentInserter | null
   readonly originalFileView?: EditorOriginalFileView | null
@@ -842,6 +843,7 @@ export class ShCenterPanes extends LitElement {
           .wireRadialContexts=${config?.wireRadialContexts ?? null}
           .salienceBundle=${config?.salienceBundle ?? null}
           .imageInserter=${config?.imageInserter ?? null}
+          .imageResolver=${config?.imageResolver ?? null}
           .footnoteInserter=${config?.footnoteInserter ?? null}
           .commentInserter=${config?.commentInserter ?? null}
           .originalFileView=${config?.originalFileView ?? null}

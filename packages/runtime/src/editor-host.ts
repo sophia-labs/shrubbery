@@ -579,6 +579,10 @@ interface WireRadialSuggestionDetail {
 
 type EditorImageSize = 'small' | 'medium' | 'large'
 
+function imageFiles(data: DataTransfer | null): File[] {
+  return Array.from(data?.files ?? []).filter(file => file.type.startsWith('image/'))
+}
+
 const SCHEDULED_TAG_NAMES = new Set(['event', 'todo'])
 
 export interface EditorImageInsert {
@@ -588,7 +592,8 @@ export interface EditorImageInsert {
   readonly size?: EditorImageSize
 }
 
-export type EditorImageInserter = () =>
+/** With a file (pasted or dropped), uploads it; without one, asks for it first. */
+export type EditorImageInserter = (file?: File) =>
   | EditorImageInsert
   | Promise<EditorImageInsert | null>
   | null
@@ -739,6 +744,7 @@ interface RawLiveEditor {
     readonly dom: HTMLElement
     posAtDOM(node: Node, offset: number, bias?: number): number
     coordsAtPos?(pos: number, side?: number): EditorOverlayAnchorRect
+    posAtCoords?(at: { readonly left: number; readonly top: number }): { readonly pos: number } | null
   }
   readonly storage: {
     readonly search?: {
@@ -2996,6 +3002,13 @@ export class ShEditorHost extends LitElement {
   imageInserter: EditorImageInserter | null = null
 
   /**
+   * Another address for an image of the document that did not load, or null. gardend signs an image's address for one
+   * day and the document keeps that address, so the shell fetches an older image with its own credentials.
+   */
+  @property({ attribute: false })
+  imageResolver: ((src: string) => Promise<string | null>) | null = null
+
+  /**
    * Runtime-owned acquisition seam for Garden's Footnote toolbar action. Garden
    * opens a rich dialog; Shrubbery keeps that UI host-side and passes only the
    * resulting content into the pure kernel command.
@@ -3831,6 +3844,17 @@ export class ShEditorHost extends LitElement {
     el.addEventListener('mouseleave', onEditorMouseLeave)
     el.addEventListener('mouseover', onImageMouseOver)
     el.addEventListener('mouseout', onImageMouseOut)
+    const onImageError = (event: Event): void => { void this._recoverImage(event) }
+    const onImagePaste = (event: ClipboardEvent): void => this._onImagePaste(event)
+    const onImageDragOver = (event: DragEvent): void => this._onImageDragOver(event)
+    const onImageDrop = (event: DragEvent): void => this._onImageDrop(event)
+    // Capture: an image's error does not bubble, and the editor would take a paste or a drop first.
+    el.addEventListener('error', onImageError, true)
+    el.addEventListener('paste', onImagePaste, true)
+    el.addEventListener('dragover', onImageDragOver, true)
+    el.addEventListener('drop', onImageDrop, true)
+    // Images that failed before this listener was there.
+    for (const image of el.querySelectorAll('img')) if (image.complete && !image.naturalWidth) void this._recoverImage({ target: image })
     this._wireClickUnsub = () => {
       el.removeEventListener('mousedown', onGutterMouseDown)
       el.removeEventListener('click', onWireClick)
@@ -3844,6 +3868,10 @@ export class ShEditorHost extends LitElement {
       el.removeEventListener('mouseleave', onEditorMouseLeave)
       el.removeEventListener('mouseover', onImageMouseOver)
       el.removeEventListener('mouseout', onImageMouseOut)
+      el.removeEventListener('error', onImageError, true)
+      el.removeEventListener('paste', onImagePaste, true)
+      el.removeEventListener('dragover', onImageDragOver, true)
+      el.removeEventListener('drop', onImageDrop, true)
     }
     const onTransaction = (event?: { transaction?: { docChanged?: boolean } }): void => {
       // Tables have no persisted block ID: a document edit invalidates an open
@@ -5615,7 +5643,13 @@ export class ShEditorHost extends LitElement {
     const editor = this._editor
     if (!editor) return false
     const attrs = await (this.imageInserter ? this.imageInserter() : this._promptImageInsert())
-    if (!attrs?.src.trim()) return false
+    if (!attrs || this._editor !== editor) return false
+    return this._insertImage(attrs)
+  }
+
+  private _insertImage(attrs: EditorImageInsert): boolean {
+    const editor = this._editor
+    if (!editor || !attrs.src.trim()) return false
     editor.commands.focus()
     const applied = editor.commands.insertImage({
       src: attrs.src.trim(),
@@ -5627,6 +5661,53 @@ export class ShEditorHost extends LitElement {
     this._syncWireIndicators()
     this._syncValueMarks()
     return applied
+  }
+
+  private async _recoverImage(event: { readonly target: EventTarget | null }): Promise<void> {
+    const image = event.target
+    if (!(image instanceof HTMLImageElement) || !this.imageResolver) return
+    const src = image.getAttribute('src')
+    // One try for each address: a recovered image that fails too stays as it is.
+    if (!src || src.startsWith('blob:') || image.dataset.recovering === src) return
+    image.dataset.recovering = src
+    const recovered = await this.imageResolver(src).catch(() => null)
+    if (recovered && image.getAttribute('src') === src) image.src = recovered
+  }
+
+  private _onImagePaste(event: ClipboardEvent): void {
+    // Copied text and tables often carry a picture of themselves: words win.
+    if (event.clipboardData?.getData('text/plain').trim()) return
+    const files = imageFiles(event.clipboardData)
+    if (!files.length || !this._editorEditable || !this.imageInserter) return
+    event.preventDefault()
+    event.stopPropagation()
+    void this._insertImageFiles(files, null)
+  }
+
+  private _onImageDragOver(event: DragEvent): void {
+    if (!this._editorEditable || !this.imageInserter || !event.dataTransfer?.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  private _onImageDrop(event: DragEvent): void {
+    const files = imageFiles(event.dataTransfer)
+    if (!files.length || !this._editorEditable || !this.imageInserter) return
+    event.preventDefault()
+    event.stopPropagation()
+    const at = this._editor?.view?.posAtCoords?.({ left: event.clientX, top: event.clientY })
+    void this._insertImageFiles(files, at?.pos ?? null)
+  }
+
+  private async _insertImageFiles(files: readonly File[], at: number | null): Promise<void> {
+    const editor = this._editor
+    if (!editor || !this.imageInserter) return
+    if (at !== null) editor.commands.setTextSelection(at)
+    for (const file of files) {
+      const attrs = await this.imageInserter(file)
+      if (this._editor !== editor) return
+      if (attrs) this._insertImage(attrs)
+    }
   }
 
   private async _promptFootnoteContent(): Promise<string | null> {

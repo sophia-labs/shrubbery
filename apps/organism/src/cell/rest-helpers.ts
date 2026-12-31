@@ -87,6 +87,35 @@ export async function uploadImageForEditor(contract: CellContract, graphId: stri
   }
 }
 
+/**
+ * A stored image by its id, fetched with this session's credentials. The address a document keeps is signed for one day
+ * (gardend `IMAGE_ACCESS_TOKEN_TTL_MS`) and names the host it was uploaded through; the id in it stays good. Only this
+ * graph's images are asked for, and only from this graph's own cell, whatever host the address names.
+ */
+export function makeStoredImageResolver(contract: CellContract, graphId: string): (src: string) => Promise<string | null> {
+  const found = new Map<string, Promise<string | null>>()
+  return (src) => {
+    let path: RegExpExecArray | null = null
+    try {
+      path = /\/artifacts\/([^/]+)\/images\/([0-9a-f-]{36})$/i.exec(new URL(src, 'http://localhost').pathname)
+      if (!path || decodeURIComponent(path[1]!) !== graphId) return Promise.resolve(null)
+    } catch {
+      return Promise.resolve(null)
+    }
+    const id = path[2]!
+    const known = found.get(id)
+    if (known) return known
+    const load = (async () => {
+      const response = await fetch(graphCellUrl(contract, graphId, `/artifacts/${encodeURIComponent(graphId)}/images/${id}`), { headers: cellRequestHeaders(contract) })
+      return response.ok ? URL.createObjectURL(await response.blob()) : null
+    })().catch(() => null)
+    found.set(id, load)
+    // A failure may be the cell waking up: the next time the image is drawn asks again.
+    void load.then(url => { if (!url) found.delete(id) })
+    return load
+  }
+}
+
 function artifactRequestHeaders(contract: CellContract): Record<string, string> {
   return cellRequestHeaders(contract)
 }

@@ -473,6 +473,7 @@ import { FilesShell } from './cell/files-shell.js'
 import { mountPlaceNotice, type PlaceNotice } from './cell/place-notice.js'
 import { mountFailureNotice, NOTHING_CHANGED, type FailureNotice, type FailureReport } from './cell/failure-report.js'
 import { filesMenuPresenter } from './cell/files-menu.js'
+import { installPageMenu } from './cell/page-menu.js'
 import { PHONE_BREAKPOINT_QUERY } from './cell/phone-breakpoint.js'
 import { FILES_SECTION_ACTION, FilesDiscovery, filesSidebarSections, parseEvidenceLink } from './cell/files-route.js'
 import {
@@ -690,6 +691,7 @@ import {
   postArtifactRevision,
   restoreArtifactRevision,
   restoreArtifactTextRevision,
+  makeStoredImageResolver,
   uploadImageForEditor,
 } from './cell/rest-helpers.js'
 import {
@@ -1041,6 +1043,7 @@ const filesDiscovery = new FilesDiscovery(() => rerenderCurrentSource())
 const filesMenuEl = document.createElement('mn-context-menu') as MnContextMenu
 document.body.appendChild(filesMenuEl)
 const showFilesMenu = filesMenuPresenter(filesMenuEl)
+installPageMenu()
 // Files is hidden on phones in this release (Vera, 2026-10-06): the shell's own phone breakpoint decides.
 const filesPhoneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_BREAKPOINT_QUERY) : null
 filesPhoneMedia?.addEventListener('change', () => rerenderCurrentSource())
@@ -1103,8 +1106,8 @@ function fileMutationFailure(errorLabel: string): string {
 }
 
 function makeEditorImageInserter(contract: OrganismCellContract, graphId: string): EditorImageInserter {
-  return async () => {
-    const file = await pickImageFile()
+  return async (given) => {
+    const file = given ?? await pickImageFile()
     if (!file) return null
     try {
       const attrs = await uploadImageForEditor(contract, graphId, file)
@@ -8226,6 +8229,7 @@ interface EditorClaim {
   services: EditorServices
   kernelOptions: EditorKernelOptions
   imageInserter: EditorImageInserter
+  imageResolver: (src: string) => Promise<string | null>
   citationPicker: CitationPickerService
   roomLease: EditorRoomLease
   provider: ProviderHandle
@@ -8354,6 +8358,7 @@ function buildPaneEditorClaim(
     onBlockTagsChanged: scheduleTagReread,
   }
   const imageInserter = makeEditorImageInserter(contract, claimGraphId)
+  const imageResolver = makeStoredImageResolver(contract, claimGraphId)
   const citationPicker = makeCitationPickerService(contract, claimGraphId)
   const roomLease = roomPool.acquire(
     { kind: 'doc', graphId: claimGraphId, docId: claimDocumentId },
@@ -8377,6 +8382,7 @@ function buildPaneEditorClaim(
     services,
     kernelOptions,
     imageInserter,
+    imageResolver,
     citationPicker,
     roomLease,
     provider,
@@ -9447,6 +9453,7 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
       wireRadialContexts: active ? currentWireRadialContexts : null,
       salienceBundle: active ? currentSalienceBundle : null,
       imageInserter: claim.imageInserter,
+      imageResolver: claim.imageResolver,
       documentAccess: visitorPaneDocumentAccess(claim) ?? viewerPaneDocumentAccess(claim) ?? salienceEditorDocumentAccess(),
       commentPaint: claim.graphId === currentGraphId && claim.documentId === openDocId ? currentCommentPaint() : null,
     })

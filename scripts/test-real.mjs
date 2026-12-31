@@ -68,6 +68,8 @@ const SUITES = [
   { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
   // Tags are read from what gardend stores (no browser engine of its own: vitest against a spawned cell).
   { name: 'tags', filter: '@shrubbery/organism', script: 'test:tags-gardend', engines: ['chromium'] },
+  // An outbox a mixed push had stuck, images pasted, dropped and older than a day, and Sophia.app's right-click menu.
+  { name: 'page-menu-images', filter: '@shrubbery/organism', script: 'test:page-menu-images-gardend', engines: ['chromium', 'webkit'] },
   // What Version history is built on, and then the leaf itself, alone at an address with no shell around it.
   { name: 'document-history', filter: '@shrubbery/organism', script: 'test:history-gardend', engines: ['chromium'] },
   { name: 'leaf', filter: '@shrubbery/organism', script: 'test:leaf-gardend', engines: ['chromium', 'webkit'] },

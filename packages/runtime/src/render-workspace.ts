@@ -4153,6 +4153,7 @@ function renderSurfacePaneEditor(
       .wireRadialContexts=${editor?.wireRadialContexts ?? null}
       .salienceBundle=${editor?.salienceBundle ?? null}
       .imageInserter=${editor?.imageInserter ?? null}
+      .imageResolver=${editor?.imageResolver ?? null}
       .footnoteInserter=${editor?.footnoteInserter ?? null}
       .commentInserter=${editor?.commentInserter ?? null}
       .originalFileView=${editor?.originalFileView ?? null}
