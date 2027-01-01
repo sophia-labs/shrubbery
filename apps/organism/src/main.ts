@@ -673,6 +673,7 @@ import { APP_ENTRIES, sophiaApp, type AppRow } from '@shrubbery/components/app-r
 import type { MnTopBar } from '@shrubbery/components'
 import { shellExtensionRoute } from './cell/shell-extensions.js'
 import { appsOfWorkspace, barApps, shellApps, withHostApps, type BarApps, type ShellAppsInput } from './cell/app-list.js'
+import { swapAppLinksWithoutCrossfade, swapWithoutCrossfade } from './cell/page-swap.js'
 import { createShellAddress, documentOfArrival, graphOfAddress, NOWHERE, placeOfAddress, samePlace, shellTitle, type ShellPlace } from './cell/shell-address.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
 import type { MnGrapevinePane } from './cell/grapevine-pane.js'
@@ -1548,6 +1549,7 @@ function openApp(row: AppRow): void {
   else if (row.external) window.open(row.href, '_blank', 'noopener')
   else {
     shellAddress.settle()
+    swapWithoutCrossfade()
     window.location.assign(row.href)
   }
 }
@@ -13582,6 +13584,7 @@ function toggleTheme(): void {
   ok(`chrome event: mn-theme-toggle → theme=${currentTheme} (applied via @shrubbery/tokens)`)
 }
 hostEl.addEventListener('mn-theme-toggle', toggleTheme)
+swapAppLinksWithoutCrossfade()
 function selectSkin(event: Event): void {
   const chosen = (event as CustomEvent<{ skin?: unknown }>).detail?.skin
   if (!isVisualIdentitySkin(chosen)) return
@@ -14223,7 +14226,7 @@ function organismAppRouteOptions(
     ...(overDesk ? {
       onAppChange: (app: string) => { onClose?.(detectedRoute!); switchApp(app) },
       onHome: () => { onClose?.(detectedRoute!); void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } }) },
-    } : { onHome: () => window.location.assign(appsHere({ graphId: currentGraphId, current: null }).find(app => app.id === 'garden')!.href) }),
+    } : { onHome: () => { swapWithoutCrossfade(); window.location.assign(appsHere({ graphId: currentGraphId, current: null }).find(app => app.id === 'garden')!.href) } }),
     ...(contract ? {
       chatService: () => buildShellChatService(contract),
       opsHealthService: makeOpsHealthService(contract),
@@ -14729,13 +14732,7 @@ function selfHostWorkspaceChrome() {
 function openSelfHostWorkspace(graphId: string): void {
   if (!graphId || graphId === currentGraphId) return
   try { window.localStorage.setItem(SELF_HOST_GRAPH_STORAGE_KEY, graphId) } catch { /* best effort */ }
-  // A graph change replaces the entire workspace. Chromium can leave the
-  // incoming page frozen behind the previous snapshot on this navigation.
-  // Opt out before the swap, and restore normal transitions on a cached Back.
-  const swap = document.createElement('style')
-  swap.textContent = '@view-transition { navigation: none; }'
-  document.head.append(swap)
-  window.addEventListener('pageshow', () => swap.remove(), { once: true })
+  swapWithoutCrossfade()
   window.location.assign(`/?graph=${encodeURIComponent(graphId)}`)
 }
 

@@ -44,6 +44,8 @@ try {
     await mcp.toolsCall('create_document', { graphId: GRAPH, documentId: id, title })
     await write(id, title)
   }
+  const board = /"documentId"\s*:\s*"([^"]+)"/.exec(mcpText(await mcp.toolsCall('whiteboard_create', { graphId: GRAPH, title: 'Tide board' })))?.[1]
+  if (!board) throw new Error('whiteboard_create named no document')
   /** The graph's own layout, every statement of it. */
   const layout = async (): Promise<string> => {
     const graph = `urn:mnemosyne:local:graph:${GRAPH}:ux:config`
@@ -120,10 +122,15 @@ try {
   const steps = await desk.evaluate(() => history.length)
   await desk.waitForTimeout(1500)
   check('and takes no step of its own', await desk.evaluate(() => history.length) === steps && param(desk, 'doc') === 'first')
+  await row(desk, 'Tide board').click()
+  check('an open board is in the address in place of the document', await arrives(desk, 'wb', board) && param(desk, 'doc') === null, desk.url())
+  await desk.goBack()
+  check('Back returns from it to the document', await arrives(desk, 'doc', 'first') && await shown(desk, '.ProseMirror', 'First letter, its text.') && param(desk, 'wb') === null, desk.url())
   for (const [name, path] of [['a copied link', `/?graph=${GRAPH}&doc=second`], ['a link the Explorer once made', `/g/${GRAPH}?explorerDocument=second`]] as const) {
     const page = await open(path)
     await settled(page)
     check(`${name} opens the document`, await shown(page, '.ProseMirror', 'Second letter, its text.') && await arrives(page, 'doc', 'second') && param(page, 'explorerDocument') === null, page.url())
+    check('  in the one step it arrived with', await page.evaluate(() => history.length) <= 2, await page.evaluate(() => history.length))
     await page.context().close()
   }
   const before = await documents()
@@ -179,6 +186,7 @@ try {
   await choose(route, 'choreograph', routeBar)
   await route.waitForURL(url => url.pathname === '/', { timeout: 20_000 })
   await settled(route)
+  check('and the page that comes is drawn, not frozen behind the one that left', await route.evaluate(() => new Promise<boolean>(done => { requestAnimationFrame(() => done(true)); setTimeout(() => done(false), 3000) })))
   check('its list leads to an app of the desk', await arrives(route, 'app', 'choreograph') && await shown(route, 'choreo-modes-surface') && param(route, 'graph') === GRAPH, route.url())
   await route.context().close()
 
@@ -191,9 +199,7 @@ try {
   await phone.context().close()
 
   check('the graph\'s own layout is as it was, statement for statement', await layout() === layoutBefore)
-  // Chromium reports a page's own crossfade (index.html, @view-transition) that another navigation cut short.
-  const real = errors.filter(message => message !== 'Transition was skipped')
-  check('no page errors', real.length === 0, real)
+  check('no page errors', errors.length === 0, errors)
 } catch (error) {
   failed++
   console.log(`FAIL ${(error as Error).stack ?? error}`)
