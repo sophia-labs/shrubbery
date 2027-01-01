@@ -145,3 +145,7 @@ export type {
   ChatComposerNotice,
   SessionSummary,
 } from './types'
+
+// A run of steps in words (pure): "read Transect protocol, edited two blocks".
+export { STEP_FAMILIES, countWord, runState, stepClauses, stepSentence } from './step-sentence'
+export type { Step, StepClause, StepState } from './step-sentence'

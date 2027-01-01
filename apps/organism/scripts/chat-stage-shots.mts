@@ -52,7 +52,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
 const port = (server.address() as { port: number }).port
 const browser = await chromium.launch({ headless: true })
-const stages = [['transcript', 'chat-kernel--transcript', 'chat-kernel--transcript-dark'], ['waiting', 'chat-kernel--transcript-waiting', 'chat-kernel--transcript-waiting-dark'], ['apparatus', 'chat-kernel--apparatus', 'chat-kernel--apparatus-dark'], ['prose', 'chat-kernel--prose-and-states', 'chat-kernel--prose-and-states-dark'], ['live', 'chat-kernel--live-panel', 'chat-kernel--dark-panel']] as const
+const stages = [['steps', 'chat-kernel--steps', 'chat-kernel--steps-dark'], ['steps-ja', 'chat-kernel--steps-ja', 'chat-kernel--steps-ja-dark'], ['transcript', 'chat-kernel--transcript', 'chat-kernel--transcript-dark'], ['waiting', 'chat-kernel--transcript-waiting', 'chat-kernel--transcript-waiting-dark'], ['apparatus', 'chat-kernel--apparatus', 'chat-kernel--apparatus-dark'], ['prose', 'chat-kernel--prose-and-states', 'chat-kernel--prose-and-states-dark'], ['live', 'chat-kernel--live-panel', 'chat-kernel--dark-panel']] as const
 try {
   for (const skin of skins) for (const { width, rail, label } of widths) for (const theme of ['light', 'dark'] as const) for (const [name, day, night] of stages) {
     if (onlyStages && !onlyStages.includes(name)) continue
@@ -112,6 +112,42 @@ try {
     await page.locator('sh-chat-panel .messages-container').evaluate(el => { el.scrollTop = 0 })
     await page.waitForTimeout(300)
     await shot(join(out, `${base}-top.png`))
+    if (process.env.CHECK && skin === 'emporium' && !tryName) {
+      // Scrolled away from the end: the way back is drawn, and it lies under the text, over none of it.
+      const jump = await page.evaluate(`(() => {
+        const b = document.querySelector('sh-chat-panel .scroll-to-bottom'); const c = document.querySelector('sh-chat-panel .messages-container')
+        if (!b || !c) return null
+        return { top: Math.round(b.getBoundingClientRect().top), textEnds: Math.round(c.getBoundingClientRect().bottom), scrolls: c.scrollHeight > c.clientHeight + 40 }
+      })()`) as { top: number; textEnds: number; scrolls: boolean } | null
+      if (jump && jump.top < jump.textEnds) { console.log('CHECK-FAIL', base, `the way back covers ${jump.textEnds - jump.top}px of the text`); process.exitCode = 1 }
+      const steps = await page.evaluate(`(() => {
+        const vis = function (el) { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+        const runs = Array.from(document.querySelectorAll('sh-chat-panel .step-run')).filter(function (run) { return run.querySelector('.step-line') })
+        return {
+          runs: runs.length,
+          linesShown: runs.filter(function (run) { return vis(run.querySelector('.step-line')) }).length,
+          cardsShownClosed: runs.filter(function (run) { return !run.classList.contains('open') }).reduce(function (n, run) { return n + Array.from(run.querySelectorAll('.tool-call-header')).filter(vis).length }, 0),
+          reasonsShown: Array.from(document.querySelectorAll('sh-chat-panel .tool-call-error')).filter(vis).length,
+          reasons: document.querySelectorAll('sh-chat-panel .tool-call-error').length,
+          marked: Array.from(document.querySelectorAll('sh-chat-panel .step-clause:not([data-state="done"])')).map(function (c) { const cs = getComputedStyle(c); return c.getAttribute('data-state') + ' ' + cs.fontStyle + ' ' + cs.fontWeight }),
+        }
+      })()`) as { runs: number; linesShown: number; cardsShownClosed: number; reasonsShown: number; reasons: number; marked: string[] }
+      console.log('measure-steps', base, JSON.stringify(steps), JSON.stringify(jump))
+      const bad = (why: string) => { console.log('CHECK-FAIL', base, why); process.exitCode = 1 }
+      if (steps.linesShown !== steps.runs) bad(`${steps.runs - steps.linesShown} runs of steps without a drawn line`)
+      if (steps.cardsShownClosed > 0) bad(`${steps.cardsShownClosed} step cards drawn under a closed line`)
+      if (steps.reasonsShown !== steps.reasons) bad('a failure’s reason is folded away')
+      if (steps.marked.some(mark => /^(waiting|failed|refused) /.test(mark) && !/ normal [5-9]00$/.test(mark))) bad(`a step that did not finish is not marked: ${steps.marked.join(' | ')}`)
+    }
+    if (name.startsWith('steps') && skin === 'emporium' && !tryName) {
+      const line = page.locator('sh-chat-panel .step-line').first()
+      await line.click()
+      await page.locator('sh-chat-panel .tool-call-header').nth(1).click()
+      await page.waitForTimeout(400)
+      await shot(join(out, `${base}-open.png`))
+      const open = await page.locator('sh-chat-panel .step-run.open .tool-call-details').count()
+      if (process.env.CHECK && open < 1) { console.log('CHECK-FAIL', base, 'an opened line shows no call with its arguments'); process.exitCode = 1 }
+    }
     console.log('shot', base)
     await ctx.close()
   }
