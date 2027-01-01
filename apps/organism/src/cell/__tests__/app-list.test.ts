@@ -98,6 +98,12 @@ describe('the same apps in the same order, on every page', () => {
     expect(page.find(row => row.id === 'grapevine')?.href).toBe('/?app=grapevine&graph=angels')
   })
 
+  it('the desk left on an app that the workspace does not have lists no row for it; that app\'s own page does', () => {
+    expect(ids(desk({ current: 'choreograph' }))).not.toContain('choreograph')
+    expect(ids(desk({ current: 'choreograph', inShell: false }))).toContain('choreograph')
+    expect(desk({ userId: VERA, current: 'choreograph' }).find(row => row.id === 'choreograph')).toMatchObject({ inPlace: false })
+  })
+
   it('a graph that belongs to somebody else is still theirs through every row', () => {
     const rows = desk({ ...operator, owner: 'user:other', declared: ['garden', 'grapevine'], inShell: false, current: 'hoja' })
     for (const row of rows.filter(row => row.subject === 'graph')) {
