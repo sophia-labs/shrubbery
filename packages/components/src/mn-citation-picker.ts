@@ -1,18 +1,20 @@
 /**
- * mn-citation-picker - controlled citation search modal for Garden's /cite flow.
+ * mn-citation-picker - the search dialog over a Zotero library: to cite a source, or to open its page.
  *
- * Garden's original picker queried Zotero through ApiClient and handed the
- * result to document-editor. Shrubbery keeps the modal and keyboard behavior
- * here, while the shell owns search, source materialization, grounding wires,
- * and editor insertion.
+ * It owns the dialog, the list and the keyboard. The shell owns the search, what a pick does, and the notice that
+ * stands in the list's place when Zotero cannot be read.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
+import { live } from 'lit/directives/live.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
-import { inkChosen, inkFocus } from './ink-rules.js'
+import { inkChosen, inkFocus, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
+import { renderZoteroNotice, type MnZoteroNotice } from './zotero-notice.js'
 
 export interface MnCitationItem {
   readonly key: string
@@ -36,11 +38,18 @@ function stop(event: Event): void {
   event.stopPropagation()
 }
 
+export interface MnCitationNoticeActionDetail {
+  readonly id: string
+}
+
+/** The kind of a source as a reader sees it ("Journal article"), in the page's language. */
+export function sourceKind(itemType: string | null | undefined): string {
+  return displayValue(itemType?.trim() || 'reference')
+}
+
 function itemMeta(item: MnCitationItem): string {
-  return [
-    item.citation?.trim(),
-    item.itemType?.trim(),
-  ].filter(Boolean).join(' - ')
+  const who = item.citation?.trim() || [item.creatorSummary?.trim(), item.year?.trim()].filter(Boolean).join(' · ')
+  return [who === item.title.trim() ? '' : who, sourceKind(item.itemType)].filter(Boolean).join(' · ')
 }
 
 @customElement('mn-citation-picker')
@@ -172,9 +181,42 @@ export class MnCitationPicker extends SkinAware(LitElement) {
       background: var(--mn-color-surface-sunken, rgba(0, 0, 0, 0.05));
     }
 
-    .item:focus-visible {
+    .group {
+      padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px) var(--mn-space-1, 4px);
+      color: var(--mn-color-text-muted, #71717a);
+      font-size: var(--mn-text-xs, 12px);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .notice-action {
+      min-height: 30px;
+      padding: 0 12px;
+      border: 1px solid var(--mn-color-border-default, #d1d5db);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      background: var(--mn-color-surface-base, #fff);
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+      font-size: var(--mn-text-xs, 12px);
+    }
+
+    .notice-action:focus-visible {
       outline: 2px solid var(--mn-focus-ring-color, #2563eb);
-      outline-offset: -2px;
+      outline-offset: 2px;
+    }
+
+    .notice-action[aria-disabled='true'] {
+      color: var(--mn-color-text-muted, #71717a);
+      cursor: default;
     }
 
     .title {
@@ -206,7 +248,8 @@ export class MnCitationPicker extends SkinAware(LitElement) {
     }
 
     /* Sophia: rules, not boxes. */
-    ${inkFocus('.close')}
+    ${inkFocus('.close, .notice-action')}
+    ${inkText('.notice-action')}
     :host([data-skin='emporium']) .item:hover { background: var(--mn-color-surface-hover); }
     ${inkChosen('.item.selected')}
   `
@@ -217,13 +260,21 @@ export class MnCitationPicker extends SkinAware(LitElement) {
   @property({ type: String }) error = ''
   @property({ type: Number }) selectedIndex = 0
   @property({ attribute: false }) results: readonly MnCitationItem[] = []
+  /** What a pick is for: to put a citation in the document, or to open the source's page. */
+  @property({ type: String }) mode: 'cite' | 'open' = 'cite'
+  /** Why the library cannot be read. It stands in place of the list. */
+  @property({ attribute: false }) notice: MnZoteroNotice | null = null
+  /** The shell is doing what the notice's button says. */
+  @property({ type: Boolean }) busy = false
 
   @query('[data-citation-search]') private searchInput?: HTMLInputElement
 
   private focusPending = false
+  private returnFocus: HTMLElement | null = null
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('results') || changed.has('selectedIndex')) this.clampSelectedIndex()
+    if (changed.has('open') && this.open) this.returnFocus = deepestActiveElement(this.ownerDocument)
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -231,6 +282,9 @@ export class MnCitationPicker extends SkinAware(LitElement) {
     if (this.focusPending) {
       this.focusPending = false
       window.setTimeout(() => this.searchInput?.focus(), 0)
+    }
+    if (changed.has('selectedIndex') && this.open) {
+      this.renderRoot.querySelector('.item.selected')?.scrollIntoView?.({ block: 'nearest' })
     }
   }
 
@@ -251,6 +305,8 @@ export class MnCitationPicker extends SkinAware(LitElement) {
   private close(): void {
     if (!this.open) return
     this.open = false
+    this.returnFocus?.focus()
+    this.returnFocus = null
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))
     this.dispatchEvent(new CustomEvent('mn-close', { bubbles: true, composed: true }))
   }
@@ -275,6 +331,12 @@ export class MnCitationPicker extends SkinAware(LitElement) {
   }
 
   private handleKeydown(event: KeyboardEvent): void {
+    // An input method is choosing characters: its Enter, Escape and arrows are not ours.
+    if (event.isComposing) return
+    if (event.key === 'Tab') {
+      containTab(event, event.currentTarget as HTMLElement, this.ownerDocument)
+      return
+    }
     switch (event.key) {
       case 'Escape':
         stop(event)
@@ -282,14 +344,16 @@ export class MnCitationPicker extends SkinAware(LitElement) {
         break
       case 'ArrowDown':
         stop(event)
-        this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, this.results.length - 1))
+        this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, this.listed().length - 1))
         break
       case 'ArrowUp':
         stop(event)
         this.selectedIndex = Math.max(this.selectedIndex - 1, 0)
         break
       case 'Enter': {
-        const item = this.results[this.selectedIndex] ?? this.results[0]
+        // Enter on a focused button presses that button, not the highlighted row.
+        if (event.composedPath()[0] instanceof HTMLButtonElement) return
+        const item = this.listed()[this.selectedIndex]
         if (!item) return
         stop(event)
         this.pick(item)
@@ -300,42 +364,73 @@ export class MnCitationPicker extends SkinAware(LitElement) {
     }
   }
 
+  /** The rows on screen: none while searching, or while a notice or an error is there instead. */
+  private listed(): readonly MnCitationItem[] {
+    return this.loading || this.error || this.notice ? [] : this.results
+  }
+
   private renderItem(item: MnCitationItem, index: number): TemplateResult {
+    const selected = index === this.selectedIndex
     return html`
       <button
         type="button"
-        class=${index === this.selectedIndex ? 'item selected' : 'item'}
+        role="option"
+        tabindex="-1"
+        id=${`citation-option-${index}`}
+        class=${selected ? 'item selected' : 'item'}
         data-citation-row
         data-citation-key=${item.key}
-        aria-selected=${index === this.selectedIndex ? 'true' : 'false'}
-        @mouseenter=${() => {
+        aria-selected=${selected ? 'true' : 'false'}
+        @mousemove=${() => {
           this.selectedIndex = index
         }}
         @click=${() => this.pick(item)}
       >
         <span class="title">${item.title || item.key}</span>
-        <span class="meta">${itemMeta(item) || item.creatorSummary || item.year || item.itemType || 'reference'}</span>
+        <span class="meta">${itemMeta(item)}</span>
       </button>
     `
   }
 
-  private renderResults(): unknown {
+  /** What is not a list: a notice, a wait, an error, or nothing found. */
+  private renderState(): unknown {
+    if (this.notice) {
+      return renderZoteroNotice(this.notice, id => {
+        this.dispatchEvent(new CustomEvent<MnCitationNoticeActionDetail>('mn-citation-notice-action', {
+          detail: { id },
+          bubbles: true,
+          composed: true,
+        }))
+      }, this.busy)
+    }
     if (this.loading) return html`<div class="state">${t('Searching...')}</div>`
     if (this.error) return html`<div class="state error">${this.error}</div>`
-    if (!this.query.trim()) return html`<div class="state">${t('Type to search the library.')}</div>`
-    if (this.results.length === 0) return html`<div class="state">${t('No matches.')}</div>`
-    return this.results.map((item, index) => this.renderItem(item, index))
+    if (this.results.length) return nothing
+    return html`<div class="state">${this.query.trim() ? t('No matches.') : t('Type to search the library.')}</div>`
+  }
+
+  private announcement(): string {
+    if (this.busy) return t('Checking Zotero…')
+    if (this.notice) return `${localizeLabel(this.notice.title)}. ${localizeLabel(this.notice.description)}`
+    if (this.loading) return t('Searching...')
+    if (this.error) return this.error
+    if (!this.query.trim() && !this.results.length) return ''
+    return this.results.length ? t('zotero.found', { count: this.results.length }) : t('No matches.')
   }
 
   override render() {
     if (!this.open) return nothing
+    const rows = this.listed()
+    const label = this.mode === 'open' ? t('Open a Zotero source') : t('Cite from Zotero')
     return html`
       <div class="backdrop" @click=${() => this.close()}></div>
       <section
         class="panel"
         data-citation-picker
+        data-mode=${this.mode}
         role="dialog"
-        aria-label=${t('Search citation sources')}
+        aria-modal="true"
+        aria-label=${label}
         @keydown=${this.handleKeydown}
       >
         <header class="search">
@@ -345,19 +440,31 @@ export class MnCitationPicker extends SkinAware(LitElement) {
             autocorrect="off"
             spellcheck="false"
             writingsuggestions="false"
+            autocomplete="off"
             data-citation-search
             type="text"
+            role="combobox"
+            aria-label=${label}
+            aria-autocomplete="list"
+            aria-expanded=${rows.length ? 'true' : 'false'}
+            aria-controls="citation-results"
+            aria-activedescendant=${rows.length ? `citation-option-${this.selectedIndex}` : nothing}
             placeholder=${t('Search your Zotero library...')}
-            .value=${this.query}
+            .value=${live(this.query)}
             @input=${(event: Event) => this.search((event.target as HTMLInputElement).value)}
           />
-          <span class="hint">${t('Arrows / Enter')}</span>
-          <button type="button" class="close" title=${t('Cancel')} data-citation-close @click=${() => this.close()}>
+          <span class="hint" aria-hidden="true">${t('Arrows / Enter')}</span>
+          <button type="button" class="close" aria-label=${t('Close')} title=${t('Close')} data-citation-close @click=${() => this.close()}>
             ${icon('x', { size: 16 })}
           </button>
         </header>
-        <div class="results" role="listbox">
-          ${this.renderResults()}
+        <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">${this.announcement()}</div>
+        <div class="results">
+          ${rows.length && !this.query.trim() ? html`<div class="group" aria-hidden="true">${t('Changed most recently')}</div>` : nothing}
+          <div id="citation-results" role="listbox" aria-label=${t('Zotero sources')} aria-busy=${this.loading ? 'true' : 'false'}>
+            ${rows.map((item, index) => this.renderItem(item, index))}
+          </div>
+          ${this.renderState()}
         </div>
       </section>
     `

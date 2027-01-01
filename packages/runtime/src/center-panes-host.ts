@@ -53,6 +53,8 @@ export interface CenterPaneEditorHostOptions {
   readonly wireRadialContexts?: WireRadialContextMap | null
   readonly salienceBundle?: SalienceBundle | null
   readonly imageInserter?: EditorImageInserter | null
+  /** False: no source can be cited from here, so the toolbar has no button for it. */
+  readonly citationAvailable?: boolean
   readonly imageResolver?: ((src: string) => Promise<string | null>) | null
   readonly footnoteInserter?: EditorFootnoteInserter | null
   readonly commentInserter?: EditorCommentInserter | null
@@ -851,6 +853,7 @@ export class ShCenterPanes extends LitElement {
           .commentPaint=${config?.commentPaint ?? null}
           .ttsStatus=${config?.ttsStatus ?? 'idle'}
           .ttsAvailable=${config?.ttsAvailable ?? false}
+          .citationAvailable=${config?.citationAvailable ?? true}
         ></sh-editor-host>
         ${pane.current.kind === 'home' ? html`<div class="empty-pane" data-pane-home=${pane.id}>
           <span>${pane.position === 'primary' ? t('Choose a document to begin.') : t('A second path through the garden.')}</span>

@@ -29,6 +29,7 @@ export type MnSettingsSectionId =
   | 'api-keys'
   | 'api-mcp'
   | 'local-ai'
+  | 'zotero'
   | 'experimental'
   | 'privacy'
   | string
@@ -200,6 +201,7 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
       { id: 'api-keys', get label() { return t('AI Provider Keys') }, icon: 'hash' },
       { id: 'api-mcp', get label() { return t('API & MCP') }, icon: 'link' },
       { id: 'local-ai', get label() { return t('Local AI') }, icon: 'bot' },
+      { id: 'zotero', label: 'Zotero', icon: 'book-open' },
     ],
   },
   {

@@ -410,6 +410,30 @@ describe('sh-editor-host formatting toolbar', () => {
     expect(h.shadowRoot!.querySelector('.editor-mount')).toBe(mount)
   })
 
+  it('has no citation button where the shell knows that nothing can be cited', async () => {
+    const h = await mountLiveHost()
+    const button = async (): Promise<Element | null> => (await toolbarRoot(h)).querySelector('[data-citation-command]')
+    expect(await button()).not.toBeNull()
+    h.citationAvailable = false
+    await h.updateComplete
+    expect(await button()).toBeNull()
+  })
+
+  it('opens the citation picker from the / menu, and takes the typed command out of the text', async () => {
+    const h = await mountLiveHost()
+    expect(realEditor(h).commands.setContent('<p>alpha /cite</p>')).toBe(true)
+    let opened = 0
+    const onOpen = (): void => { opened += 1 }
+    document.addEventListener('open-citation-picker', onOpen)
+    try {
+      expect(await h.liveEditor!.runSlashCommandAt({ from: 7, to: 12 }, 'citation')).toBe(true)
+    } finally {
+      document.removeEventListener('open-citation-picker', onOpen)
+    }
+    expect(opened).toBe(1)
+    expect(JSON.stringify(h.liveEditor!.getJSON())).not.toContain('/cite')
+  })
+
   it('opens the citation picker event from the toolbar without remounting', async () => {
     const h = await mountLiveHost()
     const editor = realEditor(h)

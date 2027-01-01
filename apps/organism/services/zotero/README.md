@@ -1,17 +1,36 @@
-# Local Zotero citations for Sophia on macOS
+# The Zotero service
 
-Keep Zotero running. Its local API must be enabled under Settings → Advanced. In the Sophia document editor use **⌘⇧C** or the **Citation** toolbar button. Search by author or title and select a result. Click the citation to see the source, its incoming links and its live notes. **Promote** appends the selected passage and citation to today’s note. **Open in Zotero** selects the library item. The PDF button appears only for PDF children.
+A small Node.js program that gardend runs beside itself and that reads the Zotero app on the same computer, for the
+owner. What a person does with it: [ZOTERO.md](../../ZOTERO.md). No dependencies and no build: `service.json` and
+`main.mjs` are the whole of it. Sophia.app carries them (gardend's `shell/build-app.sh --shrubbery`). For a plain
+`gardend serve`, put both in `<services dir>/zotero/`; gardend looks there when it starts.
 
-## Scope
+## What it lets through
 
-* The macOS local owner can read the current Zotero desktop profile’s **My Library**. The connector sends only GET requests to the fixed loopback Zotero API and passes no Sophia headers. No Zotero API key, database access, network service or third-party dependency is needed.
-* Search reads up to 20 matches by default. No background sync, group-library search, collection browser, bulk ingest or recursive bibliography discovery runs here. Notes and reader annotations are read live. PDF files stay in Zotero.
-* Selecting a record explicitly adds a bibliographic snapshot to the active graph as a document named `zot-<key>`. Anyone with access to the graph can see the saved metadata and any promoted text. The owner sees the live Zotero data when opening the chip. The mapping assumes one personal Zotero library per profile. Avoid switching Zotero libraries behind existing keys.
-* A citation creates a `citesEvidence` wire and a promoted passage creates a `quotesFrom` wire. The service has no graph credentials. The foreground client uses its normal graph permissions. Existing snapshots are left alone. Removing a chip does not manage existing graph documents or wires.
-* The hosted adapter still uses the hosted routes. This local service has no MCP tools. Read the saved documents and wires with Sophia’s existing tools.
+- **Who**: requests that carry gardend's own secret for its services and the caller role `owner`. `memberAccess` is
+  `none`, so gardend refuses everybody else before that. `/health` answers anyone and says only that it runs.
+- **Where to**: `http://127.0.0.1:23119/api/users/0/` and nothing else. A caller gives an eight-character item key or
+  words to search for, never a host or a path. Redirects are refused. No header of the caller is passed on.
+- **What**: it only reads. Two things open the Zotero app on this computer, by `POST`: the app itself, and one item or PDF,
+  with a `zotero://` address made here from the key.
+- **How much**: 20 seconds for a request, 8 MB for an answer, 2,000 notes and attachments for an item, 20,000 characters for a text.
+- **As what**: titles, notes and the rest are somebody else's text. Notes are HTML in Zotero and leave here as plain text;
+  control and text-direction characters are removed; a link is passed on only if it is `http` or `https`.
 
-## Packaging
+## Routes
 
-Build the self-host UI from this branch with the local app’s usual extensions. Bundle its output in `Contents/Resources/ui` and copy **service.json** and **main.mjs** together to `Contents/Resources/services/zotero/`. Keep the app's bundled Node runtime (22.19 or newer). The host discovers services at startup. The manifest enables autostart. An explicit profile override takes precedence. For an existing host, start via the authenticated `POST /api/services/zotero/start`. Inspect `GET /api/services/zotero/status` and reload the app window after a UI change. Sign the resulting app as part of the usual local build.
+| | |
+|---|---|
+| `GET /status` | `{state, version, total}`; `state` is `ready`, `empty` or a refusal's code |
+| `GET /search?q=&limit=` | sources; without `q`, those changed last |
+| `GET /items/<key>` | one source |
+| `GET /items/<key>/annotations` | its `notes` (highlights too) and `pdfs` |
+| `POST /launch`, `/items/<key>/open`, `/items/<key>/pdf` | open Zotero |
 
-Run `node --test main.test.mjs` here and `pnpm exec vitest run src/cell/__tests__/zotero-source.test.ts` in apps/organism. In a disposable profile, cite a paper with a child note twice in the same paragraph. Check for one source document, one incoming link and two chips after reload. Promote the note into a previously absent daily note. Confirm a single new passage, a working backlink and a resolvable source block with get_wires and get_block.
+A refusal is `{code, error}`. The page has words for each code in `src/cell/zotero-connection.ts`.
+
+## Tests
+
+`tests/zotero-service.test.ts` (this program), `tests/zotero-source.integration.test.ts` (through gardend) and
+`pnpm test:zotero-gardend` (in a browser). All three use the real service with an invented library behind it, and none
+asks the Zotero of whoever runs them.

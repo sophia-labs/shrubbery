@@ -3,6 +3,7 @@ import { isTauriHost } from './native-host.js'
 import { setLanguage } from '@shrubbery/runtime'
 import type { HostedBilling } from './hosted-billing.js'
 import { SELF_HOST_GUIDE_ACTION, TAKE_HOME_ACTION, type HostedTakeHome } from './hosted-take-home.js'
+import type { ZoteroSettings } from './zotero-settings.js'
 import type { BillingCreditsPort } from './add-credits.js'
 import type { AuthProfile } from '@shrubbery/nucleus/contract'
 import type { UsageReader } from './usage-explorer.js'
@@ -92,6 +93,8 @@ export interface DefaultSettingsServiceOptions {
   readonly takeHome?: HostedTakeHome
   /** Authenticated gardend semantic-model/index/ingestion settings. */
   readonly localAi?: GardendLocalAiSettings
+  /** Settings → Zotero: the connection to the Zotero on this computer. */
+  readonly zotero?: ZoteroSettings
   /** Cross-graph Phanes control authority; omitted when this shell cannot
    * mediate graph-id-bearing MCP calls. */
   readonly phanesControl?: PhanesControlApi
@@ -439,6 +442,7 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
 
   async load(): Promise<OrganismSettingsSnapshot> {
     if (this.options.runtimeMode === 'hosted') this.options.billing?.ensureLoaded()
+    this.options.zotero?.ensureLoaded()
     await Promise.all([
       this.refreshProviderStatus(),
       this.options.operations?.ensureHistoryLoaded(),
@@ -641,6 +645,7 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
       }
       return true
     })
+    if (this.options.zotero) visibleSections.push(this.options.zotero.section())
     const takeHome = local ? undefined : this.options.takeHome
     const accountSections = takeHome ? visibleSections.map(section => takeHome.decorate(section)) : visibleSections
     return {
@@ -714,6 +719,10 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
       await this.options.billing.action(detail.actionId)
       return
     }
+    if (this.options.zotero?.handles(detail.actionId)) {
+      await this.options.zotero.action(detail.actionId)
+      return
+    }
     if (this.options.operations?.supports(detail.actionId)) {
       await this.options.operations.action(detail)
       return
@@ -737,10 +746,12 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
   subscribe(callback: () => void): () => void {
     const unsubscribeOperations = this.options.operations?.subscribe(callback) ?? (() => undefined)
     const unsubscribeLocalAi = this.options.localAi?.subscribe(callback) ?? (() => undefined)
+    const unsubscribeZotero = this.options.zotero?.subscribe(callback)
     const unsubscribeBilling = this.options.runtimeMode === 'hosted' ? this.options.billing?.subscribe(callback) : undefined
     const unsubscribeTakeHome = this.options.runtimeMode === 'hosted' ? this.options.takeHome?.subscribe(callback) : undefined
     return () => {
       unsubscribeTakeHome?.()
+      unsubscribeZotero?.()
       unsubscribeBilling?.()
       unsubscribeOperations()
       unsubscribeLocalAi()

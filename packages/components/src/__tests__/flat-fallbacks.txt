@@ -151,6 +151,7 @@ mn-citation-picker | .hint | letter-spacing: 0.04em
 mn-citation-picker | .hint | text-transform: uppercase
 mn-citation-picker | .close | border-radius: var(--mn-radius-control, 6px)
 mn-citation-picker | .item | border-radius: var(--mn-radius-lg, 8px)
+mn-citation-picker | .notice-action | border-radius: var(--mn-radius-control, 6px)
 mn-cloud-mode-panel | .card | border-radius: var(--mn-radius-surface, 12px)
 mn-cloud-mode-panel | .card | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2))
 mn-cloud-mode-panel | .title | letter-spacing: var(--mn-type-label-tracking, 0.05em)

@@ -89,6 +89,8 @@ const SUITES = [
   { name: 'inspector-leaf', filter: '@shrubbery/organism', script: 'test:inspector-leaf-gardend', engines: ['chromium', 'webkit'] },
   // Deleting the board on screen takes it off the screen.
   { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
+  // Citing, reading and copying from a Zotero source, and every way Zotero can be out of reach.
+  { name: 'zotero', filter: '@shrubbery/organism', script: 'test:zotero-gardend', engines: ['chromium', 'webkit'] },
   // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.
   { name: 'companions', filter: '@shrubbery/organism', script: 'test:companions-gardend', engines: ['chromium', 'webkit'] },
   // Export graph and Import graph in Settings. The engine from before the archive is checked when

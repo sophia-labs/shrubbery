@@ -1,105 +1,292 @@
-// The host authenticates the caller. No Sophia headers or credentials go to Zotero.
-import { createServer } from 'node:http'
+/**
+ * Zotero for Sophia: a read-only window on the Zotero running on this computer.
+ *
+ * gardend starts this process, checks the caller and forwards `/services/zotero/*` here. Every read goes to one fixed
+ * loopback address; nothing a caller sends can change the host, and no Sophia header goes with it. What comes back is
+ * somebody else's text: it is bounded, cleaned and sent on as plain strings.
+ */
 import { execFile } from 'node:child_process'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+const ITEMS = 'http://127.0.0.1:23119/api/users/0/items/'
+const BUNDLE_ID = 'org.zotero.zotero'
+const SOURCES = '-attachment || note || annotation'
 const KEY = /^[A-Z0-9]{8}$/
-const help = 'Open Zotero and enable “Allow other applications on this computer to communicate with Zotero” in Advanced settings, then retry.'
-const pick = (o, keys) => Object.fromEntries(keys.filter(k => typeof o[k] === 'string').map(k => [k, o[k]]))
-const fail = (status, message) => Object.assign(new Error(message), { status })
+const KINDS = new Set(['highlight', 'underline', 'note', 'image', 'ink', 'text'])
+const READABLE = new Set(['application/pdf', 'application/epub+zip', 'text/html'])
 
-function metadata({ key, data, meta }) {
-  return { key, data: { ...pick(data, ['title', 'itemType', 'date', 'abstractNote', 'DOI', 'url']),
-    tags: (data.tags ?? []).map(t => t.tag).filter(Boolean) },
-    meta: pick(meta ?? {}, ['parsedDate', 'creatorSummary']) }
+const DEADLINE_MS = 20_000
+const MAX_BODY = 8 * 1024 * 1024
+const MAX_CHILDREN = 2_000
+const MAX_TITLE = 1_000
+const MAX_TEXT = 20_000
+
+/** What can go wrong, by the code the app reads: the HTTP status and a sentence for whoever reads the raw answer. */
+const REFUSALS = {
+  'not-installed': [503, 'Zotero is not in the Applications folder.'],
+  'not-running': [503, 'Zotero is not running.'],
+  'api-off': [503, 'Zotero does not let other applications on this computer read it (Zotero Settings, Advanced).'],
+  'too-old': [503, 'This Zotero has no local API: it needs Zotero 7 or newer.'],
+  error: [502, 'Zotero gave an answer that could not be read.'],
+  'not-found': [404, 'This item is not in My Library.'],
+  'too-large': [413, 'Zotero answered with more than can be shown.'],
+  'too-slow': [504, 'Zotero took too long to answer.'],
+  'owner-only': [403, 'Zotero is open only to the owner of this Sophia.'],
+  'bad-request': [400, 'That is not a request this service knows.'],
+  'not-allowed': [405, 'That method is not allowed here.'],
+  'needs-mac': [501, 'Zotero can be opened from here only on a Mac.'],
+  'open-failed': [502, 'Zotero could not be opened.'],
 }
 
-function summary({ key, data, meta }) {
-  const year = (meta?.parsedDate || data.date || '').match(/\d{4}/)?.[0]
-  const creatorSummary = meta?.creatorSummary
-  return { key, title: data.title, itemType: data.itemType, creatorSummary, year,
-    citation: creatorSummary ? creatorSummary + (year ? ' (' + year + ')' : '') : data.title }
+class Refusal extends Error {
+  constructor(code) {
+    super(REFUSALS[code][1])
+    this.code = code
+    this.status = REFUSALS[code][0]
+  }
 }
 
-function annotation({ key, data }) {
+/** One untrusted string: no control or direction-override characters, at most `max` of them. */
+function clean(value, max = MAX_TITLE) {
+  if (typeof value !== 'string') return undefined
+  const text = value.slice(0, max * 2).toWellFormed()
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing them is the point
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+  const points = Array.from(text)
+  const cut = points.length > max ? points.slice(0, max).join('').trimEnd() + '…' : text
+  return cut || undefined
+}
+
+/** Zotero keeps a few tags in titles ("<i>Homo sapiens</i>"); they are not part of the words. */
+const title = value => clean(typeof value === 'string' ? value.slice(0, MAX_TITLE * 4).replace(/<\/?(?:i|b|sub|sup|sc|span)(?: [^<>]*)?>/gi, '') : value)
+
+const webAddress = value => /^https?:\/\/\S+$/i.test(value ?? '') ? clean(value, 2_000) : undefined
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/** The words of a Zotero note. Its HTML never leaves this process. */
+function noteText(html) {
+  if (typeof html !== 'string') return undefined
+  // Each pattern runs once over the text, whatever is in it: no run of characters is tried again from its middle.
+  return clean(html.slice(0, MAX_TEXT * 10)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<(script|style|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
+    .replace(/<\/?(?:p|div|li|br|h[1-6]|blockquote|pre|tr|ul|ol|table|hr)\b[^<>]*>/gi, '\n')
+    .replace(/<[^<>]*>/g, '')
+    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi, (whole, decimal, hex, name) => {
+      if (name) return ENTITIES[name.toLowerCase()]
+      const code = Number.parseInt(decimal ?? hex, decimal ? 10 : 16)
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole
+    })
+    .split('\n').map(line => line.trim()).filter(Boolean).join('\n'), MAX_TEXT)
+}
+
+const yearOf = row => /\d{4}/.exec(row.meta?.parsedDate || row.data.date || '')?.[0]
+
+function metadata(row) {
+  return {
+    key: row.key,
+    data: {
+      title: title(row.data.title),
+      itemType: clean(row.data.itemType, 60),
+      date: clean(row.data.date, 100),
+      abstractNote: clean(row.data.abstractNote, MAX_TEXT),
+      DOI: clean(row.data.DOI, 300),
+      url: webAddress(row.data.url),
+      tags: (Array.isArray(row.data.tags) ? row.data.tags : []).slice(0, 100).map(entry => clean(entry?.tag, 200)).filter(Boolean),
+    },
+    meta: { parsedDate: clean(row.meta?.parsedDate, 100), creatorSummary: clean(row.meta?.creatorSummary, 300) },
+  }
+}
+
+function summary(row) {
+  const name = title(row.data.title)
+  const creatorSummary = clean(row.meta?.creatorSummary, 300)
+  const year = yearOf(row)
+  return {
+    key: row.key, title: name, itemType: clean(row.data.itemType, 60), creatorSummary, year,
+    citation: creatorSummary ? creatorSummary + (year ? ` (${year})` : '') : name,
+  }
+}
+
+function passage({ key, data }) {
   if (data.itemType === 'note') {
-    // Plain text only, including when a note is promoted to the editor.
-    const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-    const text = (data.note || '').replace(/<\/?(?:p|div|li|br)\b[^>]*>/gi, '\n')
-      .replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, e) => entities[e])
-      .replace(/\n+/g, '\n').trim()
+    const text = noteText(data.note)
     return text ? { key, kind: 'note', text } : null
   }
-  if (data.itemType === 'annotation') {
-    return { key, kind: data.annotationType, text: data.annotationText, comment: data.annotationComment,
-      page: data.annotationPageLabel, color: data.annotationColor }
+  if (data.itemType !== 'annotation') return null
+  return {
+    key,
+    kind: KINDS.has(data.annotationType) ? data.annotationType : 'annotation',
+    text: clean(data.annotationText, MAX_TEXT),
+    comment: noteText(data.annotationComment),
+    page: clean(data.annotationPageLabel, 40),
+    color: /^#[0-9a-f]{6}$/i.test(data.annotationColor ?? '') ? data.annotationColor : undefined,
   }
-  return null
 }
 
-export function service({ secret, request = fetch, open = url => promisify(execFile)('/usr/bin/open', [url]) }) {
-  async function get(path) {
-    const response = await request('http://127.0.0.1:23119/api/users/0/items/' + path, {
-      redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' },
-    })
-    if (response.status === 404) throw fail(404, 'Zotero could not find this item in My Library.')
-    if (!response.ok) throw fail(503, help)
-    return response.json()
+const isRow = row => KEY.test(row?.key ?? '') && row.data !== null && typeof row.data === 'object'
+
+async function bounded(response) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length
+    if (size > MAX_BODY) throw new Refusal('too-large')
+    chunks.push(chunk)
   }
-  async function children(key) {
-    const items = []
-    for (let start = 0; start < 10000; start += 100) {
-      const rows = await get(key + '/children?limit=100&start=' + start)
-      items.push(...rows)
-      if (rows.length < 100) return items
-    }
-    throw fail(413, 'Too many child items to display. Open this item in Zotero.')
-  }
-  return createServer(async (req, res) => {
-    const send = (code, value) => {
-      res.writeHead(code, { 'Content-Type': typeof value === 'string' ? 'text/plain; charset=utf-8' : 'application/json',
-        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
-      res.end(typeof value === 'string' ? value : JSON.stringify(value))
-    }
-    if (req.url === '/health') return send(200, { ok: true })
-    if (!secret || req.headers['x-internal-service'] !== secret || req.headers['x-sophia-caller-role'] !== 'owner') {
-      return send(403, 'Zotero is available to the local owner only.')
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+const digest = value => createHash('sha256').update(String(value ?? '')).digest()
+
+function zoteroInstalled() {
+  if (process.platform !== 'darwin') return true
+  return ['/Applications', join(homedir(), 'Applications')].some(folder => existsSync(join(folder, 'Zotero.app')))
+}
+
+/**
+ * The HTTP server. The three things it does to the computer can be given to it, so that a test can stand where Zotero
+ * and macOS stand: `request` reads from Zotero, `open` runs /usr/bin/open, `installed` looks for Zotero.app.
+ */
+export function service({
+  secret,
+  request = fetch,
+  open = args => promisify(execFile)('/usr/bin/open', args, { timeout: 10_000 }),
+  installed = zoteroInstalled,
+  platform = process.platform,
+}) {
+  async function get(path, signal) {
+    let response
+    try {
+      response = await request(ITEMS + path, { redirect: 'error', signal, headers: { Accept: 'application/json' } })
+    } catch (error) {
+      if (signal.aborted) throw new Refusal('too-slow')
+      if (error?.cause?.code !== 'ECONNREFUSED') throw new Refusal('error')
+      throw new Refusal(installed() ? 'not-running' : 'not-installed')
     }
     try {
-      const { pathname, searchParams } = new URL(req.url, 'http://localhost')
-      if (req.method === 'GET' && pathname === '/search') {
-        const q = (searchParams.get('q') || '').trim()
-        if (q.length > 512) return send(400, 'Use a shorter search.')
-        const limit = Math.max(1, Math.min(50, Number.parseInt(searchParams.get('limit'), 10) || 20))
-        const query = new URLSearchParams({ q, limit, itemType: '-attachment || note || annotation' })
-        const rows = await get('top?' + query)
-        return send(200, rows.filter(r => KEY.test(r.key) && r.data.title).map(summary))
+      const body = await bounded(response)
+      if (response.status === 403) throw new Refusal('api-off')
+      if (response.status === 404) throw new Refusal(/^No endpoint found/.test(body) ? 'too-old' : 'not-found')
+      if (!response.ok) throw new Refusal('error')
+      return { value: JSON.parse(body), headers: response.headers }
+    } catch (error) {
+      if (error instanceof Refusal) throw error
+      throw new Refusal(signal.aborted ? 'too-slow' : 'error')
+    }
+  }
+
+  async function list(path, signal) {
+    const { value, headers } = await get(path, signal)
+    if (!Array.isArray(value)) throw new Refusal('error')
+    return { rows: value.filter(isRow), read: value.length, headers }
+  }
+
+  async function item(key, signal) {
+    const { value } = await get(key, signal)
+    if (!isRow(value) || value.key !== key) throw new Refusal('error')
+    return metadata(value)
+  }
+
+  async function status(signal) {
+    try {
+      const { read, headers } = await list('top?' + new URLSearchParams({ limit: 1, itemType: SOURCES }), signal)
+      const total = Number.parseInt(headers.get('Total-Results') ?? '', 10)
+      return {
+        state: read ? 'ready' : 'empty',
+        version: clean(headers.get('X-Zotero-Version'), 40),
+        total: Number.isFinite(total) ? total : undefined,
       }
-      const match = /^\/items\/([A-Z0-9]{8})(?:\/(annotations|open|pdf))?$/.exec(pathname)
-      if (!match) return send(404, 'Unknown Zotero request.')
-      const [, key, action] = match
-      if (req.method === 'POST' && (action === 'open' || action === 'pdf')) {
-        if (process.platform !== 'darwin') return send(501, 'Opening Zotero requires macOS.')
-        const verb = action === 'pdf' ? 'open-pdf' : 'select'
-        await open('zotero://' + verb + '/library/items/' + key)
-        return send(200, { ok: true })
+    } catch (error) {
+      if (error instanceof Refusal) return { state: error.code }
+      throw error
+    }
+  }
+
+  async function search(params, signal) {
+    const q = (params.get('q') ?? '').trim()
+    if (q.length > 512) throw new Refusal('bad-request')
+    const limit = Math.max(1, Math.min(50, Number.parseInt(params.get('limit') ?? '', 10) || 20))
+    const { rows } = await list('top?' + new URLSearchParams({ q, limit, itemType: SOURCES }), signal)
+    return rows.map(summary).filter(row => row.title)
+  }
+
+  async function passages(key, signal) {
+    let budget = MAX_CHILDREN
+    const children = async parent => {
+      const found = []
+      for (let start = 0; ; start += 100) {
+        const { rows, read } = await list(`${parent}/children?limit=100&start=${start}`, signal)
+        budget -= read
+        if (budget < 0) throw new Refusal('too-large')
+        found.push(...rows)
+        if (read < 100) return found
       }
-      if (req.method !== 'GET') return send(405, 'Read only.')
-      if (!action) return send(200, metadata(await get(key)))
-      if (action !== 'annotations') return send(405, 'Use POST to open Zotero.')
-      const rows = await children(key)
-      const notes = rows.map(annotation).filter(Boolean)
-      const pdfs = []
-      for (const { key: child, data } of rows) {
-        if (data.itemType !== 'attachment' || !KEY.test(child)) continue
-        if (data.contentType === 'application/pdf') pdfs.push({ key: child, title: data.title || 'PDF' })
-        if (['application/pdf', 'application/epub+zip', 'text/html'].includes(data.contentType)) {
-          notes.push(...(await children(child)).map(annotation).filter(Boolean))
-        }
-      }
-      return send(200, { notes, pdfs })
-    } catch (e) {
-      return send(e.status || 503, e.status ? e.message : help)
+    }
+    const rows = await children(key)
+    const notes = rows.map(passage).filter(Boolean)
+    const pdfs = []
+    for (const { key: child, data } of rows) {
+      if (data.itemType !== 'attachment') continue
+      if (data.contentType === 'application/pdf') pdfs.push({ key: child, title: title(data.title) ?? 'PDF' })
+      if (READABLE.has(data.contentType)) notes.push(...(await children(child)).map(passage).filter(Boolean))
+    }
+    return { notes, pdfs }
+  }
+
+  async function show(args) {
+    if (platform !== 'darwin') throw new Refusal('needs-mac')
+    try {
+      await open(args)
+    } catch {
+      throw new Refusal(installed() ? 'open-failed' : 'not-installed')
+    }
+    return { ok: true }
+  }
+
+  async function answer(req, signal) {
+    const url = /^\/(?!\/)/.test(req.url) ? URL.parse(req.url, 'http://localhost') : null
+    if (!url) throw new Refusal('bad-request')
+    const [, key, action] = /^\/items\/([A-Z0-9]{8})(?:\/(annotations|open|pdf))?$/.exec(url.pathname) ?? []
+    const path = key ? `/items/KEY${action ? '/' + action : ''}` : url.pathname
+    const routes = {
+      '/status': ['GET', () => status(signal)],
+      '/search': ['GET', () => search(url.searchParams, signal)],
+      '/launch': ['POST', () => show(['-b', BUNDLE_ID])],
+      '/items/KEY': ['GET', () => item(key, signal)],
+      '/items/KEY/annotations': ['GET', () => passages(key, signal)],
+      '/items/KEY/open': ['POST', () => show([`zotero://select/library/items/${key}`])],
+      '/items/KEY/pdf': ['POST', () => show([`zotero://open-pdf/library/items/${key}`])],
+    }
+    if (!Object.hasOwn(routes, path)) throw new Refusal('bad-request')
+    const [method, run] = routes[path]
+    if (req.method !== method) throw new Refusal('not-allowed')
+    return run()
+  }
+
+  return createServer(async (req, res) => {
+    const send = (code, value) => {
+      res.writeHead(code, {
+        'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      })
+      res.end(JSON.stringify(value))
+    }
+    if (req.url === '/health') return send(200, { ok: true })
+    try {
+      const trusted = Boolean(secret) && timingSafeEqual(digest(req.headers['x-internal-service']), digest(secret))
+      if (!trusted || req.headers['x-sophia-caller-role'] !== 'owner') throw new Refusal('owner-only')
+      const gone = new AbortController()
+      res.once('close', () => gone.abort())
+      send(200, await answer(req, AbortSignal.any([gone.signal, AbortSignal.timeout(DEADLINE_MS)])))
+    } catch (error) {
+      const refusal = error instanceof Refusal ? error : new Refusal('error')
+      send(refusal.status, { code: refusal.code, error: refusal.message })
     }
   })
 }

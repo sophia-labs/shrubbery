@@ -177,6 +177,9 @@ import {
   type SaveToGardenRequest,
   type SaveToGardenResult,
   type HojaWikiLinkResolver,
+  CitationPickerController,
+  type CitationLibrary,
+  type CitationNotice,
   type CitationPickerItem,
   type CitationPickerService,
   type DailyNoteCalendarAnchorDetail,
@@ -377,6 +380,7 @@ import {
   acceptPastedSelfHostKey,
   activeSelfHostSession,
   bootstrapSelfHostCell,
+  isLoopbackOrigin,
   isPermissionRefusal,
   readSelfHostChat,
   renderSelfHostKeyScreen,
@@ -603,14 +607,15 @@ import {
 import {
   artifactIdFromZoteroKey,
   createZoteroGroundingWire,
+  isZoteroSourceId,
   loadZoteroSource,
-  materializedSourceArtifactId,
   materializeZoteroSource,
   openLocalZotero,
   QUOTES_FROM_PREDICATE,
   searchZoteroItems,
   zoteroKeyFromArtifactId,
 } from './cell/zotero-source.js'
+import { actOnZotero, checkZotero, ZoteroProblem, zoteroNotice, zoteroPossible, type ZoteroConnection } from './cell/zotero-connection.js'
 import {
   createDocumentComments,
   type DocumentCommentData,
@@ -1127,17 +1132,51 @@ function makeEditorImageInserter(contract: OrganismCellContract, graphId: string
   }
 }
 
+/** How Zotero was when it was last asked, for the page's buttons and commands; null until then. */
+let zoteroConnection: ZoteroConnection | null = null
+
+function rememberZotero(connection: ZoteroConnection): void {
+  const before = zoteroPossible(zoteroConnection)
+  zoteroConnection = connection
+  if (zoteroPossible(connection) !== before) rerenderCurrentSource()
+}
+
+let zoteroAskedOf: OrganismCellContract | null = null
+
+/** Ask once in a session, when there is a document to cite in. A public visitor has no Zotero to ask for. */
+function learnZotero(contract: OrganismCellContract, graphId: string): void {
+  if (zoteroAskedOf === contract || activeVisitor()) return
+  zoteroAskedOf = contract
+  void checkZotero(contract, graphId).then(connection => { if (zoteroAskedOf === contract) rememberZotero(connection) })
+}
+
+/** What the person can do about a failure: what Zotero's own state says, or `otherwise`. */
+function zoteroNext(error: unknown, otherwise: string): string {
+  return msg(((error instanceof ZoteroProblem && zoteroNotice(error.connection)?.description) || otherwise) as never)
+}
+
+function zoteroLibrary(contract: OrganismCellContract, graphId: string): CitationLibrary {
+  const told = (connection: ZoteroConnection): CitationNotice | null => {
+    rememberZotero(connection)
+    return zoteroNotice(connection)
+  }
+  return {
+    search: query => searchZoteroItems(contract, graphId, query),
+    check: async () => told(await checkZotero(contract, graphId)),
+    act: async id => told(await actOnZotero(contract, graphId, id)),
+    explain: error => error instanceof ZoteroProblem ? zoteroNotice(error.connection) : null,
+  }
+}
+
 function makeCitationPickerService(contract: OrganismCellContract, graphId: string): CitationPickerService {
   return {
+    ...zoteroLibrary(contract, graphId),
+    available: () => zoteroPossible(zoteroConnection),
     onError(error) {
-      report({ what: "Couldn't finish inserting the citation.", work: 'not-known', next: "Check the source and retry.", error })
-    },
-    search(query: string): Promise<readonly CitationPickerItem[]> {
-      return searchZoteroItems(contract, graphId, query)
+      report({ what: msg("Couldn't finish inserting the citation."), work: 'not-known', next: zoteroNext(error, 'Look at your page, then cite it again.'), error })
     },
     async materialize(item: CitationPickerItem): Promise<{ artifactId: string }> {
-      const raw = await materializeZoteroSource(contract, graphId, item.key)
-      return { artifactId: materializedSourceArtifactId(raw, item.key) }
+      return { artifactId: await materializeZoteroSource(contract, graphId, item.key) }
     },
     async ground(request): Promise<void> {
       await createZoteroGroundingWire(contract, request.graphId, {
@@ -1146,6 +1185,44 @@ function makeCitationPickerService(contract: OrganismCellContract, graphId: stri
         targetArtifactId: request.targetArtifactId,
       })
     },
+  }
+}
+
+let zoteroSourcePicker: CitationPickerController | null = null
+
+/** Find a source in the library and open its page, without citing it anywhere. */
+function pickZoteroSource(): void {
+  if (!store || sourceSelect.value !== 'CELL_LIVE') return
+  zoteroSourcePicker ??= new CitationPickerController(document.body)
+  zoteroSourcePicker.open(zoteroLibrary(store.contract, currentGraphId), item => {
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: artifactIdFromZoteroKey(item.key) },
+      view: { faceId: NAVIGATION_FACE.zoteroSource, params: { zoteroKey: item.key } },
+      origin: 'Zotero library',
+    })
+  }, 'open')
+}
+
+/**
+ * Who opens Zotero for a source. On the computer Sophia runs on, its service does; on any other, a zotero:// link
+ * reaches the Zotero of that device. 'none' where neither can find this source.
+ */
+function zoteroOpener(connection: ZoteroConnection | null): 'shell' | 'link' | 'none' {
+  const state = connection?.state
+  if (state === 'not-found' || state === 'owner-only' || state === 'not-installed' || state === 'needs-mac') return 'none'
+  if (store?.contract.runtime.mode() !== 'local' || !isLoopbackOrigin(window.location.origin)) return 'link'
+  return !state || state.startsWith('service-') || state === 'unreachable' ? 'none' : 'shell'
+}
+
+async function openInZotero(url: string): Promise<void> {
+  if (zoteroOpener(zoteroConnection) !== 'shell' || !store) {
+    window.location.assign(url)
+    return
+  }
+  try {
+    await openLocalZotero(store.contract, currentGraphId, url)
+  } catch (error) {
+    report({ what: msg("Couldn't open Zotero."), work: NOTHING_CHANGED, next: zoteroNext(error, 'Open Zotero yourself, then check again.'), error })
   }
 }
 
@@ -3027,6 +3104,9 @@ type CurrentZoteroSourceSurface = {
   readonly annotations: readonly ZoteroSourceAnnotation[]
   readonly incomingWires: readonly ZoteroSourceIncomingWire[]
   readonly promotedAnnotationKeys: ReadonlySet<string>
+  readonly connection?: ZoteroConnection | null
+  /** What the notice's button says is being done. */
+  readonly busy?: boolean
   readonly error?: string | null
 }
 let currentZoteroSourceSurface: CurrentZoteroSourceSurface | null = null
@@ -5104,12 +5184,16 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
     const latest = currentZoteroSourceSurface
     currentZoteroSourceSurface = {
       ...latest,
-      status: read.item ? 'ready' : 'error',
+      status: read.item || read.notice ? 'ready' : 'error',
       item: read.item,
       annotations: read.annotations,
       incomingWires: read.incomingWires,
+      connection: read.connection,
+      busy: false,
       error: read.error,
     }
+    // About this one source, not about the connection.
+    rememberZotero(read.connection.state === 'not-found' ? { ...read.connection, state: 'ready' } : read.connection)
     rerenderCurrentSource()
   } catch (e) {
     if (
@@ -5124,29 +5208,25 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
     currentZoteroSourceSurface = {
       ...latest,
       status: 'error',
+      busy: false,
       error: e instanceof Error ? e.message : String(e),
     }
     rerenderCurrentSource()
-    report({ what: "Couldn't read that Zotero source.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'Zotero source read error' })
+    report({ what: msg("Couldn't read that Zotero source."), work: NOTHING_CHANGED, next: msg('Try again.'), error: e, log: 'Zotero source read error' })
   }
 }
 
-function handleZoteroSourceOpenZotero(detail: ZoteroSourceOpenZoteroDetail): void {
-  if (store?.contract.runtime.mode() === 'local') {
-    void openLocalZotero(store.contract, currentGraphId, detail.url).catch(error => {
-      report({ what: "Couldn't open Zotero.", work: NOTHING_CHANGED, next: "Start Zotero and try again.", error })
-    })
-  }
+/** The button of the page's notice: do it, then read the source again. */
+async function handleZoteroSourceNotice(action: string): Promise<void> {
+  const surface = currentZoteroSourceSurface
+  if (!surface || surface.busy || !store) return
+  currentZoteroSourceSurface = { ...surface, busy: true }
+  rerenderCurrentSource()
+  if (action !== 'check') await actOnZotero(store.contract, surface.graphId, action)
+  if (currentZoteroSourceSurface?.artifactId === surface.artifactId) await refreshZoteroSource()
 }
 
-async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Promise<void> {
-  const activeStore = liveSidebarMutationStore('open Zotero source tag')
-  if (!activeStore) return
-  try {
-    await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
-  } catch (e) {
-    report({ what: "Couldn't finish adding the Zotero source.", work: 'not-known', next: "Check the sidebar before you try again.", error: e, log: 'Zotero source materialize error' })
-  }
+function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): void {
   void shellServices.navigation.open({
     target: { kind: 'tag', graphId: currentGraphId, tagName: detail.normalizedTag || detail.tag },
     origin: 'Zotero source tag',
@@ -5198,7 +5278,7 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
       currentZoteroSourceSurface = surface
       rerenderCurrentSource()
     }
-    report({ what: "Couldn't finish copying the annotation to your daily note.", work: 'not-known', next: "Open today's note and look before you try again.", error: e, log: 'Zotero annotation promotion error' })
+    report({ what: msg("Couldn't finish copying the passage to today's note."), work: 'not-known', next: zoteroNext(e, "Open today's note and look before you try again."), error: e, log: 'Zotero annotation promotion error' })
   }
 }
 
@@ -5280,7 +5360,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
           predicate: QUOTES_FROM_PREDICATE,
         })
       } catch (e) {
-        report({ what: "Couldn't link the annotation to its source.", work: { safe: "The annotation text is in your note." }, next: "Add the link by hand if you need it.", error: e, log: 'Zotero grounding wire error' })
+        report({ what: msg("Couldn't link the passage to its source."), work: { safe: msg('The passage is in your note.') }, next: msg('Add the link by hand if you need it.'), error: e, log: 'Zotero grounding wire error' })
       }
     }
     ok(`promoted Zotero annotation ${promotion.annotationKey} into ${documentId}`)
@@ -6451,7 +6531,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'artifact') {
     // A file opens in the Files pane by its type (PDF original viewer, image preview, else download) when the cell
     // serves Files; Zotero items and cells older than the contract keep the artifact view.
-    if (!detail.id.startsWith('zot-') && filesVisible()) {
+    if (!isZoteroSourceId(detail.id) && filesVisible()) {
       void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, itemId: detail.id } })
       return
     }
@@ -6535,7 +6615,7 @@ function setSidebarFolderExpanded(folderId: string, expanded: boolean): void {
 }
 
 function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null): void {
-  if (artifactId.startsWith('zot-')) {
+  if (isZoteroSourceId(artifactId)) {
     openZoteroSourceFromArtifact(artifactId, zoteroKeyFromArtifactId(artifactId), 'sidebar artifact')
     return
   }
@@ -7637,6 +7717,52 @@ shellCommandRegistry.register([
   },
 ])
 
+shellCommandRegistry.register([
+  {
+    id: 'zotero.cite',
+    get label() { return msg('Cite from Zotero') },
+    category: 'Zotero',
+    icon: 'quote',
+    keywords: ['cite', 'citation', 'reference', 'source', 'paper', 'zotero'],
+    surfaces: ['palette'] as const,
+    when: () => zoteroPossible(zoteroConnection) && activeEditorHostElement()?.canEdit === true,
+    run: () => { document.dispatchEvent(new CustomEvent('open-citation-picker')) },
+  },
+  {
+    id: 'zotero.open-source',
+    get label() { return msg('Open a Zotero source') },
+    category: 'Zotero',
+    icon: 'book-open',
+    keywords: ['zotero', 'library', 'source', 'paper', 'notes', 'highlights', 'annotations'],
+    surfaces: ['palette'] as const,
+    when: () => zoteroPossible(zoteroConnection),
+    run: pickZoteroSource,
+  },
+  {
+    id: 'zotero.open-in-zotero',
+    get label() { return msg('Open in Zotero') },
+    category: 'Zotero',
+    icon: 'external-link',
+    keywords: ['zotero', 'open', 'source'],
+    surfaces: ['context'] as const,
+    appliesTo: (selection) => isZoteroSourceId(selectedDocumentId(selection) ?? ''),
+    when: () => zoteroOpener(zoteroConnection) !== 'none',
+    run: (ctx: CommandContext) => {
+      const id = selectedDocumentId(ctx.selection)
+      if (id) void openInZotero(`zotero://select/library/items/${zoteroKeyFromArtifactId(id)}`)
+    },
+  },
+  {
+    id: 'zotero.settings',
+    get label() { return msg('Zotero connection') },
+    category: 'Zotero',
+    icon: 'settings',
+    keywords: ['zotero', 'settings', 'connection', 'library', 'citation'],
+    surfaces: ['palette'] as const,
+    run: () => navigateToSettings('zotero'),
+  },
+])
+
 commandMenuEl.addEventListener('mn-select', ((event: CustomEvent<MenuSelectDetail>) => {
   const detail = event.detail
   // master §3 Slice 6: the resolution menu (WS2 §6.6) reuses the SAME
@@ -8470,6 +8596,7 @@ function installActiveEditorIntegration(claim: EditorClaim | null): void {
   editorClaim = claim
   const unbindShellFeatures = shellFeatureHost.bindProvider(claim.provider, currentShellContext())
   takeComments(store!.contract, claim.graphId, claim.documentId)
+  learnZotero(store!.contract, claim.graphId)
   const uninstallGlue = installWikiLinkPickerGlue({
     getEditor: (): PickerEditorHandle | null => editorHostElementForPane(claim.paneId)?.liveEditor ?? null,
     isCurrentEditor: editor => editorClaim === claim && editorHostElementForPane(claim.paneId)?.liveEditor === editor,
@@ -9479,6 +9606,7 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
       wireRadialContexts: active ? currentWireRadialContexts : null,
       salienceBundle: active ? currentSalienceBundle : null,
       imageInserter: claim.imageInserter,
+      citationAvailable: zoteroPossible(zoteroConnection),
       imageResolver: claim.imageResolver,
       documentAccess: visitorPaneDocumentAccess(claim) ?? viewerPaneDocumentAccess(claim) ?? salienceEditorDocumentAccess(),
       commentPaint: claim.graphId === currentGraphId && claim.documentId === openDocId ? currentCommentPaint() : null,
@@ -10514,13 +10642,20 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             promotedAnnotationKeys: zoteroSource.promotedAnnotationKeys,
             loading: zoteroSource.status === 'loading',
             error: zoteroSource.error ?? null,
+            notice: zoteroSource.connection ? zoteroNotice(zoteroSource.connection) : null,
+            busy: zoteroSource.busy ?? false,
+            opens: zoteroOpener(zoteroSource.connection ?? zoteroConnection),
+            onNoticeAction: ({ id }: { readonly id: string }) => {
+              void handleZoteroSourceNotice(id)
+            },
             onReload: (detail: ZoteroSourceBaseDetail) => {
               void refreshZoteroSource(detail)
             },
-            onOpenZotero: handleZoteroSourceOpenZotero,
-            onOpenTag: (detail: ZoteroSourceOpenTagDetail) => {
-              void handleZoteroSourceOpenTag(detail)
+            // A link opens by itself; only the shell's way needs doing.
+            onOpenZotero: ({ url }: ZoteroSourceOpenZoteroDetail) => {
+              if (zoteroOpener(currentZoteroSourceSurface?.connection ?? zoteroConnection) === 'shell') void openInZotero(url)
             },
+            onOpenTag: handleZoteroSourceOpenTag,
             onOpenDocument: handleZoteroSourceOpenDocument,
             onPromoteAnnotation: (detail: ZoteroSourcePromoteAnnotationDetail) => {
               void handleZoteroSourcePromote(detail)
@@ -12109,7 +12244,7 @@ async function openDocumentFromShell(
   if (!documentId) return
   if (openGraphOfAnotherOwner(graphId)) return
 
-  if (documentId.startsWith('zot-')) {
+  if (isZoteroSourceId(documentId)) {
     if (sourceSelect.value === 'EMPORIUM_LIVE') stopEmporiumMode()
     sourceSelect.value = 'CELL_LIVE'
     cellGraphId.value = graphId

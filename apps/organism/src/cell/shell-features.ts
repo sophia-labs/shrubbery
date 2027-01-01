@@ -96,7 +96,8 @@ import { createGatewayApiKeyClient, type ApiKeyGatewayRootTransport } from './ap
 import { ApiKeyStore } from './api-key-store.js'
 import type { MnAgentStudioEditor } from './agent-studio-editor.js'
 import { nativeInvoke } from './native-host.js'
-import { createShellSettingsService } from './self-host.js'
+import { activeSelfHostSession, createShellSettingsService } from './self-host.js'
+import { ZoteroSettings } from './zotero-settings.js'
 
 interface FeatureContract {
   readonly auth?: {
@@ -453,6 +454,9 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
             : undefined,
           operations,
           localAi,
+          zotero: operationsContract && !activeSelfHostSession()?.visitor
+            ? new ZoteroSettings(operationsContract, context.graphId)
+            : undefined,
           phanesControl,
           onPreferenceChange: applyPreference,
           isActionAvailable: actionId => SETTINGS_ACTIONS.has(actionId) && (

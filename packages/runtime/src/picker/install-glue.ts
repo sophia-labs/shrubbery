@@ -118,9 +118,29 @@ export interface CitationGroundingRequest {
   readonly targetArtifactId: string
 }
 
-export interface CitationPickerService {
-  onError?(error: unknown): void
+/** Why the library cannot be read, as the picker shows it, and the one thing to do about it. */
+export interface CitationNotice {
+  readonly title: string
+  readonly description: string
+  readonly action?: { readonly id: string; readonly label: string }
+  readonly tone?: 'neutral' | 'warning'
+}
+
+/** A library to search. The dialog needs no more than this. */
+export interface CitationLibrary {
   search(query: string): Promise<readonly CitationPickerItem[]>
+  /** Asked as the dialog opens: null when the library can be read. An empty search then lists what changed last. */
+  check?(): Promise<CitationNotice | null>
+  /** Do what a notice's button says; settles when it is known how things are now. */
+  act?(id: string): Promise<CitationNotice | null>
+  /** A failed search that is really about the library; null for anything else. */
+  explain?(error: unknown): CitationNotice | null
+}
+
+export interface CitationPickerService extends CitationLibrary {
+  onError?(error: unknown): void
+  /** False: nothing can be cited from here, so the / menu does not offer it. */
+  available?(): boolean
   materialize(item: CitationPickerItem): Promise<CitationMaterializedSource>
   ground(request: CitationGroundingRequest): Promise<void>
 }
@@ -752,6 +772,7 @@ function openSlashCommand(
       void opts.getEditor()?.runSlashCommandAt?.(range, item.id)
     },
     currentAnchor(opts),
+    opts.citation && opts.citation.available?.() !== false ? [] : ['citation'],
   )
 }
 
@@ -1123,20 +1144,40 @@ type CitationPickerElement = HTMLElement & {
   error: string
   selectedIndex: number
   results: readonly CitationPickerItem[]
+  mode: 'cite' | 'open'
+  notice: CitationNotice | null
+  busy: boolean
   show?: () => void
   hide?: () => void
   updateComplete?: Promise<unknown>
 }
 
-class CitationPickerController {
+/** Typing rests this long before the library is asked. */
+const SEARCH_PAUSE_MS = 120
+
+/** One `mn-citation-picker`, opened over whatever library and purpose it is given. */
+export class CitationPickerController {
   private picker: CitationPickerElement | null = null
-  private service: CitationPickerService | null = null
+  private service: CitationLibrary | null = null
   private onPick: ((item: CitationPickerItem) => void) | null = null
   private requestId = 0
   private isOpen = false
+  private session = 0
+  private typing: ReturnType<typeof setTimeout> | undefined
   private readonly onSearch = (event: Event): void => {
     const query = (event as CustomEvent<{ query: string }>).detail?.query ?? ''
-    void this.search(query)
+    const { picker, service } = this
+    clearTimeout(this.typing)
+    if (!picker || !service || picker.notice || picker.busy) return
+    if (!service.check) {
+      void this.search(query)
+      return
+    }
+    // The old rows are not for these words, so Enter must not pick one while the next letter may still come.
+    this.requestId++
+    picker.query = query
+    picker.loading = true
+    this.typing = setTimeout(() => void this.search(query, true), SEARCH_PAUSE_MS)
   }
   private readonly onPickEvent = (event: Event): void => {
     const item = (event as CustomEvent<{ item: CitationPickerItem }>).detail?.item
@@ -1149,20 +1190,38 @@ class CitationPickerController {
     this.close()
   }
 
+  private readonly onNoticeAction = (event: Event): void => {
+    const id = (event as CustomEvent<{ id: string }>).detail?.id
+    const { picker, service } = this
+    if (!id || !picker || !service?.act) return
+    const session = this.session
+    picker.busy = true
+    void service.act(id)
+      .catch(error => service.explain?.(error) ?? picker.notice)
+      .then(notice => { if (session === this.session) this.ready(notice) })
+  }
+
   constructor(
     private readonly mount: HTMLElement,
     private readonly onOverlayOpenChange?: (open: boolean) => void,
   ) {}
 
-  open(service: CitationPickerService, onPick: (item: CitationPickerItem) => void): void {
+  open(service: CitationLibrary, onPick: (item: CitationPickerItem) => void, mode: 'cite' | 'open' = 'cite'): void {
     this.service = service
     this.onPick = onPick
+    const session = ++this.session
     const picker = this.ensurePicker()
+    picker.mode = mode
     picker.query = ''
-    picker.loading = false
     picker.error = ''
+    picker.notice = null
+    picker.busy = false
     picker.selectedIndex = 0
     picker.results = []
+    picker.loading = Boolean(service.check)
+    void service.check?.()
+      .catch(error => service.explain?.(error) ?? null)
+      .then(notice => { if (session === this.session) this.ready(notice) })
     if (picker.show) picker.show()
     else picker.open = true
     if (!this.isOpen) {
@@ -1174,8 +1233,22 @@ class CitationPickerController {
     })
   }
 
+  /** The library has answered: say why it cannot be read, or search it for what is typed by now. */
+  private ready(notice: CitationNotice | null): void {
+    const picker = this.ensurePicker()
+    picker.busy = false
+    picker.notice = notice
+    picker.loading = false
+    if (notice) return
+    // The notice's button had the focus and is gone.
+    picker.shadowRoot?.querySelector<HTMLElement>('[data-citation-search]')?.focus()
+    void this.search(picker.query, true)
+  }
+
   close(): void {
     this.requestId++
+    this.session++
+    clearTimeout(this.typing)
     if (this.isOpen) {
       this.isOpen = false
       this.onOverlayOpenChange?.(false)
@@ -1195,6 +1268,7 @@ class CitationPickerController {
     if (!this.picker) return
     this.picker.removeEventListener('mn-citation-search', this.onSearch)
     this.picker.removeEventListener('mn-citation-pick', this.onPickEvent)
+    this.picker.removeEventListener('mn-citation-notice-action', this.onNoticeAction)
     this.picker.removeEventListener('mn-close', this.onClose)
     this.picker.removeEventListener('close', this.onClose)
     this.picker.remove()
@@ -1206,6 +1280,7 @@ class CitationPickerController {
     const picker = this.mount.ownerDocument.createElement('mn-citation-picker') as CitationPickerElement
     picker.addEventListener('mn-citation-search', this.onSearch)
     picker.addEventListener('mn-citation-pick', this.onPickEvent)
+    picker.addEventListener('mn-citation-notice-action', this.onNoticeAction)
     picker.addEventListener('mn-close', this.onClose)
     picker.addEventListener('close', this.onClose)
     this.mount.ownerDocument.body.appendChild(picker)
@@ -1213,14 +1288,15 @@ class CitationPickerController {
     return picker
   }
 
-  private async search(query: string): Promise<void> {
+  /** `recent`: an empty query lists what changed last, which only a library that was asked first is known to do. */
+  private async search(query: string, recent = false): Promise<void> {
     const picker = this.ensurePicker()
     const service = this.service
     const requestId = ++this.requestId
     picker.query = query
     picker.selectedIndex = 0
     picker.error = ''
-    if (!service || !query.trim()) {
+    if (!service || (!query.trim() && !recent)) {
       picker.loading = false
       picker.results = []
       return
@@ -1230,14 +1306,14 @@ class CitationPickerController {
       const results = await service.search(query)
       if (requestId !== this.requestId) return
       picker.results = results
-      picker.error = ''
     } catch (e) {
       if (requestId !== this.requestId) return
       picker.results = []
-      picker.error = e instanceof Error ? e.message : String(e)
-    } finally {
-      if (requestId === this.requestId) picker.loading = false
+      const notice = service.explain?.(e) ?? null
+      if (notice) picker.notice = notice
+      else picker.error = e instanceof Error ? e.message : String(e)
     }
+    picker.loading = false
   }
 }
 
@@ -1653,8 +1729,10 @@ class SlashCommandDropdown {
     detail: OpenSlashCommandDetail,
     onPick: (item: SlashCommandItem, range: { from: number; to: number }) => void,
     anchor: EditorOverlayAnchorRect | null = null,
+    /** Commands this host cannot carry out. */
+    without: readonly SlashCommandItem['id'][] = [],
   ): void {
-    const items = filterSlashCommands(detail.query)
+    const items = filterSlashCommands(detail.query).filter(item => !without.includes(item.id))
     if (items.length === 0) {
       this.close()
       return

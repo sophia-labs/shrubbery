@@ -1,15 +1,11 @@
 /**
- * mn-zotero-source-workbench - controlled Zotero source workbench.
+ * mn-zotero-source-workbench - the page of one Zotero source: what it is, what you marked in it, and who cites it here.
  *
- * Garden's original source workbench resolved Zotero items, loaded incoming
- * wires, read annotations, materialized sources, queued daily-note promotions,
- * and navigated through global window/session/filesystem stores. Shrubbery keeps
- * the main-pane source surface only: callers provide the resolved source,
- * annotations, incoming wires, loading/error/promoted state, then handle tag,
- * document, Zotero-open, reload, and promotion intents outside this component.
+ * The caller provides the source, its notes and highlights, and the incoming wires, and carries out what is asked:
+ * open in Zotero, reload, open a tag or a document, copy a passage into today's note.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, formatNumber, getWirePredicateLabel, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { styleMap } from 'lit/directives/style-map.js'
@@ -17,9 +13,12 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { inkFocus, inkRows, inkText } from './ink-rules.js'
 import { displayValue } from './display-value.js'
+import { sourceKind } from './mn-citation-picker.js'
+import { renderZoteroNotice, type MnZoteroNotice } from './zotero-notice.js'
 
 export interface MnZoteroSourceItem {
-  readonly localPdfs?: readonly { key: string, title: string }[]
+  /** Its PDFs in Zotero; each can be opened there. */
+  readonly localPdfs?: readonly { readonly key: string; readonly title: string }[]
   readonly key?: string | null
   readonly title?: string | null
   readonly label?: string | null
@@ -33,6 +32,7 @@ export interface MnZoteroSourceItem {
 export interface MnZoteroSourceIncomingWire {
   readonly id: string
   readonly predicateLabel?: string | null
+  readonly predicateUri?: string | null
   readonly otherDocumentId?: string | null
   readonly otherBlockId?: string | null
   readonly otherTitle?: string | null
@@ -72,6 +72,10 @@ export interface MnZoteroSourcePromoteAnnotationDetail extends MnZoteroSourceBas
   readonly annotation: MnZoteroSourceAnnotation
   readonly annotationKey: string
   readonly citation: string
+}
+
+export interface MnZoteroSourceNoticeActionDetail extends MnZoteroSourceBaseDetail {
+  readonly id: string
 }
 
 function clean(value: string | null | undefined): string {
@@ -138,6 +142,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       font-size: var(--mn-text-2xl, 22px);
       font-weight: 650;
       line-height: 1.3;
+      overflow-wrap: anywhere;
     }
 
     .byline {
@@ -172,12 +177,15 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     }
 
     button:hover:not(:disabled),
-    button:focus-visible:not(:disabled),
-    .btn:hover,
-    .btn:focus-visible {
+    .btn:hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-primary, #111827);
-      outline: none;
+    }
+
+    button:focus-visible,
+    .btn:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
     }
 
     button:disabled {
@@ -187,6 +195,12 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
 
     section {
       min-width: 0;
+    }
+
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
 
     section h2 {
@@ -216,7 +230,14 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       font-weight: 700;
     }
 
+    .incoming .from {
+      margin-inline-start: 8px;
+      color: var(--mn-color-text-primary, #1f2937);
+      font-size: var(--mn-text-sm, 13px);
+    }
+
     .incoming .snip {
+      display: block;
       margin-top: 3px;
       color: var(--mn-color-text-primary, #1f2937);
       font-size: var(--mn-text-sm, 13px);
@@ -232,6 +253,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       color: var(--mn-color-text-primary, #1f2937);
       font-size: var(--mn-text-sm, 14px);
       line-height: 1.5;
+      overflow-wrap: anywhere;
+      white-space: pre-line;
     }
 
     .note {
@@ -240,6 +263,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       font-style: italic;
       line-height: 1.45;
+      overflow-wrap: anywhere;
+      white-space: pre-line;
     }
 
     .annotation-meta {
@@ -278,6 +303,28 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 12px);
     }
 
+    [data-zotero-notice] {
+      grid-column: 1 / -1;
+      border-bottom: 1px solid var(--mn-color-border-subtle, #eef2f7);
+    }
+
+    .sections {
+      display: grid;
+      min-width: 0;
+      align-content: start;
+      gap: 28px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .empty,
     .state {
       color: var(--mn-color-text-muted, #6b7280);
@@ -287,6 +334,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     }
 
     .state.error {
+      grid-column: 1 / -1;
       color: var(--mn-color-danger-700, #b91c1c);
     }
 
@@ -324,10 +372,6 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 12px);
     }
 
-    .muted {
-      color: var(--mn-color-text-muted, #6b7280);
-    }
-
     @media (max-width: 760px) {
       :host {
         padding: var(--mn-space-5, 20px);
@@ -354,6 +398,15 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
   @property({ type: String }) graphId = ''
   @property({ type: Boolean }) loading = false
   @property({ type: String }) error = ''
+  /** Why Zotero cannot be read just now. What the graph itself knows is still shown. */
+  @property({ attribute: false }) notice: MnZoteroNotice | null = null
+  /** The shell is doing what the notice's button says. */
+  @property({ type: Boolean }) busy = false
+  /**
+   * How "Open in Zotero" works here. `shell`: the event asks the shell to open it on the computer Sophia runs on.
+   * `link`: an ordinary zotero:// link, for the Zotero on the device the page is read on. `none`: nothing to open.
+   */
+  @property({ type: String }) opens: 'shell' | 'link' | 'none' = 'link'
   @property({ attribute: false }) item: MnZoteroSourceItem | null = null
   @property({ attribute: false }) annotations: readonly MnZoteroSourceAnnotation[] = []
   @property({ attribute: false }) incomingWires: readonly MnZoteroSourceIncomingWire[] = []
@@ -386,7 +439,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
   }
 
   private byline(): string {
-    return [clean(this.item?.creatorSummary), yearOf(this.item)].filter(Boolean).join(' - ')
+    return [clean(this.item?.creatorSummary), yearOf(this.item), clean(this.item?.itemType) ? sourceKind(this.item?.itemType) : '']
+      .filter(Boolean).join(' · ')
   }
 
   private tags(): readonly string[] {
@@ -418,17 +472,9 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     }))
   }
 
-  private openZotero(event: Event, url = this.zoteroUrl()): void {
-    if (this.item?.localPdfs) event.preventDefault()
-    const key = this.resolvedKey()
-    if (!key) {
-      event.preventDefault()
-      return
-    }
-    this.emit<MnZoteroSourceOpenZoteroDetail>('mn-zotero-source-open-zotero', {
-      ...this.baseDetail(),
-      url,
-    })
+  private openZotero(event: Event, url: string): void {
+    if (this.opens === 'shell') event.preventDefault()
+    this.emit<MnZoteroSourceOpenZoteroDetail>('mn-zotero-source-open-zotero', { ...this.baseDetail(), url })
   }
 
   private reload(): void {
@@ -467,74 +513,75 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
 
   private renderAnnotation(annotation: MnZoteroSourceAnnotation): TemplateResult {
     const promoted = asKeySet(this.promotedAnnotationKeys).has(annotation.key)
-    const hasQuote = clean(annotation.text)
-    const hasComment = clean(annotation.comment)
+    const quote = clean(annotation.text)
+    const comment = clean(annotation.comment)
+    const textId = `passage-${annotation.key}`
     return html`
-      <div
+      <li
         class="annotation"
         data-zotero-annotation
         data-zotero-annotation-key=${annotation.key}
         style=${styleMap({ borderLeftColor: clean(annotation.color) || null })}
       >
-        ${hasQuote ? html`<div class="quote">${annotation.text}</div>` : nothing}
-        ${hasComment ? html`<div class="note">${annotation.comment}</div>` : nothing}
+        <div id=${textId}>
+          ${quote ? html`<div class="quote">${quote}</div>` : nothing}
+          ${comment ? html`<div class="note">${comment}</div>` : nothing}
+        </div>
         <div class="annotation-meta">
           <span class="kind">${displayValue(annotation.kind || 'annotation')}</span>
-          ${clean(annotation.page) ? html`<span>p. ${annotation.page}</span>` : nothing}
-          ${promoted
-            ? html`<span class="promoted">${icon('check', { size: 13 })}Promoted</span>`
-            : html`
+          ${clean(annotation.page) ? html`<span>${t('zotero.page', { page: clean(annotation.page) })}</span>` : nothing}
+          ${!quote && !comment
+            ? html`<span>${t('Nothing here to copy: see it in Zotero.')}</span>`
+            : promoted
+              ? html`<span class="promoted" role="status">${icon('check', { size: 13 })}${t("Copied to today's note")}</span>`
+              : html`
                 <button
                   type="button"
                   class="promote"
                   data-zotero-promote
-                  title=${t('Promote into today\'s daily note as a quote')}
+                  aria-describedby=${textId}
                   @click=${() => this.promote(annotation)}
                 >
-                  ${icon('corner-up-right', { size: 13 })}Promote
+                  ${icon('corner-up-right', { size: 13 })}${t("Copy to today's note")}
                 </button>
               `}
         </div>
-      </div>
+      </li>
     `
   }
 
   private renderIncoming(wire: MnZoteroSourceIncomingWire): TemplateResult {
-    const disabled = !clean(wire.otherDocumentId)
+    const documentId = clean(wire.otherDocumentId)
+    const title = clean(wire.otherTitle) || t('Untitled document')
+    const snippet = clean(wire.otherSnippet)
     return html`
-      <button
-        type="button"
-        class="incoming"
-        data-zotero-incoming
-        data-zotero-wire-id=${wire.id}
-        ?disabled=${disabled}
-        @click=${() => this.openDocument(wire)}
-      >
-        <div class="rel">${clean(wire.predicateLabel) || 'cites'}</div>
-        <div class="snip">${clean(wire.otherSnippet) || clean(wire.otherTitle) || clean(wire.otherDocumentId) || t('Untitled document')}</div>
-      </button>
+      <li>
+        <button
+          type="button"
+          class="incoming"
+          data-zotero-incoming
+          data-zotero-wire-id=${wire.id}
+          ?disabled=${!documentId}
+          @click=${() => this.openDocument(wire)}
+        >
+          <span class="rel">${clean(wire.predicateUri) ? getWirePredicateLabel(clean(wire.predicateUri)) : clean(wire.predicateLabel) || t('cites')}</span>
+          <span class="from">${title}</span>
+          ${snippet && snippet !== title ? html`<span class="snip">${snippet}</span>` : nothing}
+        </button>
+      </li>
     `
   }
 
-  private renderRail(): TemplateResult {
-    const type = clean(this.item?.itemType)
+  private renderRail(): TemplateResult | typeof nothing {
     const abstract = clean(this.item?.abstractNote)
     const tags = this.tags()
+    if (!abstract && !tags.length) return nothing
     return html`
       <div class="rail">
-        ${this.error
-          ? html`
-              <div class="state error" data-zotero-error>${this.error}</div>
-              <button type="button" data-zotero-reload @click=${this.reload}>
-                ${icon('refresh-cw', { size: 13 })}Retry
-              </button>
-            `
-          : nothing}
-        ${abstract ? html`<div class="label">${t('Abstract')}</div><div class="abstract">${abstract}</div>` : nothing}
-        ${type ? html`<div class="label">${t('Type')}</div><div data-zotero-type>${type}</div>` : nothing}
+        ${abstract ? html`<h2 class="label">${t('Abstract')}</h2><div class="abstract">${abstract}</div>` : nothing}
         ${tags.length
           ? html`
-              <div class="label">${t('Tags')}</div>
+              <h2 class="label">${t('Tags')}</h2>
               <div class="tags">
                 ${tags.map(tag => html`
                   <button
@@ -542,62 +589,75 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
                     class="tag"
                     data-zotero-tag
                     data-zotero-tag-name=${tag}
-                    title=${`See everything tagged #${tag.toLowerCase()}`}
+                    title=${t('zotero.openTag', { tag: tag.toLowerCase() })}
                     @click=${() => this.openTag(tag)}
                   >#${tag}</button>
                 `)}
               </div>
             `
           : nothing}
-        ${this.loading ? html`<div class="label muted" data-zotero-loading>${t('Resolving from Zotero...')}</div>` : nothing}
       </div>
     `
   }
 
+  private renderReading(): unknown {
+    if (this.annotations.length) return html`<ul>${this.annotations.map(annotation => this.renderAnnotation(annotation))}</ul>`
+    if (this.loading) return html`<div class="empty">${t('Resolving from Zotero...')}</div>`
+    // Not "none": nobody has looked.
+    if (this.notice || this.error) return html`<div class="empty">${t('Your notes and highlights show here when Zotero can be read.')}</div>`
+    return html`<div class="empty">${t('No notes or highlights on this source in Zotero.')}</div>`
+  }
+
   override render() {
     const key = this.resolvedKey()
-    const title = clean(this.item?.title) || clean(this.item?.label) || key || 'Untitled source'
-    const byline = this.byline()
-    const type = clean(this.item?.itemType) || 'reference'
-    const bylineText = [byline || type, key].filter(Boolean).join(' - ')
+    const title = clean(this.item?.title) || clean(this.item?.label) || (this.loading ? t('Resolving from Zotero...') : key || t('Untitled source'))
+    const count = this.annotations.length
     return html`
-      <div class="wrap" data-zotero-source-workbench>
+      <article class="wrap" data-zotero-source-workbench aria-busy=${this.loading ? 'true' : 'false'}>
         <header>
           <div class="kicker">${t('Source - Zotero')}</div>
           <h1>${title}</h1>
-          <div class="byline">${bylineText}</div>
+          ${this.byline() ? html`<div class="byline" data-zotero-byline>${this.byline()}</div>` : nothing}
           <div class="actions">
-            <a class="btn" data-zotero-open href=${this.zoteroUrl()} @click=${this.openZotero}>
-              ${icon('external-link', { size: 14 })}Open in Zotero
-            </a>
-            ${this.item?.localPdfs?.map(pdf => html`
-              <button type="button" data-zotero-pdf title=${pdf.title}
-                @click=${(event: Event) => this.openZotero(event, 'zotero://open-pdf/library/items/' + pdf.key)}>
-                ${icon('external-link', { size: 14 })}Open PDF in Zotero
-              </button>
-            `)}
-            <button type="button" data-zotero-reload @click=${this.reload}>
-              ${icon('refresh-cw', { size: 14 })}Reload
+            ${key && this.opens !== 'none' ? html`
+              <a class="btn" data-zotero-open href=${this.zoteroUrl()} @click=${(event: Event) => this.openZotero(event, this.zoteroUrl())}>
+                ${icon('external-link', { size: 14 })}${t('Open in Zotero')}
+              </a>` : nothing}
+            ${this.opens === 'none' ? nothing : this.item?.localPdfs?.map(pdf => {
+              const url = `zotero://open-pdf/library/items/${encodeURIComponent(pdf.key)}`
+              return html`
+                <a class="btn" data-zotero-pdf href=${url} title=${pdf.title} @click=${(event: Event) => this.openZotero(event, url)}>
+                  ${icon('external-link', { size: 14 })}${t('Open PDF in Zotero')}${(this.item?.localPdfs?.length ?? 0) > 1 ? `: ${pdf.title}` : ''}
+                </a>`
+            })}
+            <button type="button" data-zotero-reload ?disabled=${this.loading} @click=${this.reload}>
+              ${icon('refresh-cw', { size: 14 })}${t('Reload')}
             </button>
           </div>
         </header>
 
-        <section>
-          <h2>From your reading${this.annotations.length ? ` - ${this.annotations.length}` : ''}</h2>
-          ${this.annotations.length
-            ? this.annotations.map(annotation => this.renderAnnotation(annotation))
-            : html`<div class="empty">${t('No notes or highlights on this source in Zotero.')}</div>`}
-        </section>
+        <div class="sr-only" role="status" aria-live="polite" data-zotero-status>${this.loading ? t('Resolving from Zotero...') : ''}</div>
+        ${this.notice
+          ? renderZoteroNotice(this.notice, id => this.emit<MnZoteroSourceNoticeActionDetail>('mn-zotero-source-notice-action', { ...this.baseDetail(), id }), this.busy)
+          : nothing}
+        ${this.error ? html`<div class="state error" role="alert" data-zotero-error>${this.error}</div>` : nothing}
 
-        <section>
-          <h2>${t('In your graph')}</h2>
-          ${this.incomingWires.length
-            ? this.incomingWires.map(wire => this.renderIncoming(wire))
-            : html`<div class="empty">${t('Nothing cites this source yet. Use /cite in a document to ground a claim here.')}</div>`}
-        </section>
+        <div class="sections">
+          <section aria-labelledby="reading">
+            <h2 id="reading">${t('From your reading')}${count ? ` · ${formatNumber(count)}` : ''}</h2>
+            ${this.renderReading()}
+          </section>
+
+          <section aria-labelledby="graph">
+            <h2 id="graph">${t('In your graph')}</h2>
+            ${this.incomingWires.length
+              ? html`<ul>${this.incomingWires.map(wire => this.renderIncoming(wire))}</ul>`
+              : html`<div class="empty">${t('Nothing cites this source yet. In a document, type /cite to cite it.')}</div>`}
+          </section>
+        </div>
 
         ${this.renderRail()}
-      </div>
+      </article>
     `
   }
 }

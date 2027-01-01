@@ -4,8 +4,10 @@
  * The kernel owns only the document shape and host callback. Navigation and
  * source materialization remain shell responsibilities.
  */
+import { t } from '@shrubbery/nucleus'
 import { Node, mergeAttributes } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 export interface CitationAttrs {
   /** Zotero-source artifact id in the graph, e.g. "zot-ABCD1234". */
@@ -35,7 +37,7 @@ declare module '@tiptap/core' {
 
 export function citationChipLabel(citation: string): string {
   const trimmed = citation.trim()
-  if (!trimmed) return 'source'
+  if (!trimmed) return t('source')
   const yearEnd = trimmed.indexOf('). ')
   if (yearEnd > 0 && yearEnd <= 60) return trimmed.slice(0, yearEnd + 1)
   return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed
@@ -99,7 +101,7 @@ export const Citation = Node.create<CitationOptions>({
         'data-citation-chip': '',
         role: 'button',
         tabindex: '0',
-        title: clean(HTMLAttributes['data-citation']) || 'source',
+        title: clean(HTMLAttributes['data-citation']) || t('source'),
       }),
       citationChipLabel(clean(HTMLAttributes['data-citation'])),
     ]
@@ -132,11 +134,36 @@ export const Citation = Node.create<CitationOptions>({
 
   addProseMirrorPlugins() {
     const extension = this
+    const openNode = (node: ProseMirrorNode): boolean => {
+      if (node.type.name !== extension.name || !extension.options.onCitationClick) return false
+      extension.options.onCitationClick({
+        artifactId: clean(node.attrs.artifactId),
+        zoteroKey: clean(node.attrs.zoteroKey),
+        citation: clean(node.attrs.citation),
+      })
+      return true
+    }
     return [
       new Plugin({
         key: new PluginKey('citationInteraction'),
         props: {
+          // The arrow keys select the chip as one thing; Enter opens it, as a click does.
+          handleKeyDown: (view, event) => {
+            if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
+            const { selection } = view.state
+            return selection instanceof NodeSelection && openNode(selection.node)
+          },
           handleDOMEvents: {
+            // Tab puts the focus on the chip itself, which is a button: Enter and Space press it.
+            keydown: (view, event) => {
+              if ((event.key !== 'Enter' && event.key !== ' ') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
+              const target = event.target as HTMLElement | null
+              if (!target?.matches?.('[data-citation-chip]') || !view.dom.contains(target)) return false
+              const node = view.state.doc.nodeAt(view.posAtDOM(target, 0))
+              if (!node || !openNode(node)) return false
+              event.preventDefault()
+              return true
+            },
             click: (view, event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
               const target = (event.target as HTMLElement | null)?.closest?.(

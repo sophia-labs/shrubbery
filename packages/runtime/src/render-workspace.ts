@@ -193,6 +193,7 @@ import { contestedCardParams, objectLocator, type SourceObjectService } from './
 import type { TypedObjectService } from './object-view/typed-object-service.js'
 import type { BeingFace, ObjectModel } from '@shrubbery/nucleus/object-faces'
 import type { ObjectUsage } from './object-view/object-view-element.js'
+import type { CitationNotice } from './picker/install-glue.js'
 import './object-view/object-view-element.js'
 import type {
   SurfaceActiveTabChange,
@@ -531,7 +532,7 @@ export interface ObjectPageOptions {
 }
 
 export interface ZoteroSourceItem {
-  readonly localPdfs?: readonly { key: string, title: string }[]
+  readonly localPdfs?: readonly { readonly key: string; readonly title: string }[]
   readonly key?: string | null
   readonly title?: string | null
   readonly label?: string | null
@@ -545,6 +546,7 @@ export interface ZoteroSourceItem {
 export interface ZoteroSourceIncomingWire {
   readonly id: string
   readonly predicateLabel?: string | null
+  readonly predicateUri?: string | null
   readonly otherDocumentId?: string | null
   readonly otherBlockId?: string | null
   readonly otherTitle?: string | null
@@ -596,6 +598,13 @@ export interface ZoteroSourceOptions {
   readonly promotedAnnotationKeys?: ReadonlySet<string> | readonly string[] | null
   readonly loading?: boolean
   readonly error?: string | null
+  /** Why Zotero cannot be read just now; what the graph knows is still shown. */
+  readonly notice?: CitationNotice | null
+  /** The notice's button is being carried out. */
+  readonly busy?: boolean
+  /** See `mn-zotero-source-workbench`: the shell opens Zotero on Sophia's computer, or a link opens it on this one. */
+  readonly opens?: 'shell' | 'link' | 'none'
+  readonly onNoticeAction?: (detail: ZoteroSourceBaseDetail & { readonly id: string }) => void
   readonly onReload?: (detail: ZoteroSourceBaseDetail) => void
   readonly onOpenZotero?: (detail: ZoteroSourceOpenZoteroDetail) => void
   readonly onOpenTag?: (detail: ZoteroSourceOpenTagDetail) => void
@@ -2513,6 +2522,11 @@ function renderZoteroSource(source: ZoteroSourceOptions): TemplateResult {
     .promotedAnnotationKeys=${source.promotedAnnotationKeys ?? []}
     .loading=${source.loading ?? false}
     .error=${source.error ?? ''}
+    .notice=${source.notice ?? null}
+    .busy=${source.busy ?? false}
+    .opens=${source.opens ?? 'link'}
+    @mn-zotero-source-notice-action=${(event: Event) =>
+      source.onNoticeAction?.(customDetail<ZoteroSourceBaseDetail & { readonly id: string }>(event))}
     @mn-zotero-source-reload=${(event: Event) =>
       source.onReload?.(customDetail<ZoteroSourceBaseDetail>(event))}
     @mn-zotero-source-open-zotero=${(event: Event) =>
@@ -4188,6 +4202,7 @@ function renderSurfacePaneEditor(
       .commentPaint=${editor?.commentPaint ?? null}
       .ttsStatus=${editor?.ttsStatus ?? 'idle'}
       .ttsAvailable=${editor?.ttsAvailable ?? false}
+      .citationAvailable=${editor?.citationAvailable ?? true}
     ></sh-editor-host>
     ${pane.current.kind === 'home' ? html`<div class="surface-pane-empty" data-pane-home=${pane.id}>
       <span>${pane.position === 'primary' ? t('Choose a document to begin.') : t('A second path through the garden.')}</span>
