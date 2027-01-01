@@ -3,6 +3,7 @@
  * knows one face from another. Each is loaded when it is asked for.
  */
 import type { FaceRegistration, ResourceAdapter } from '@shrubbery/runtime/layout/types'
+import { shellExtensionFaces } from '../cell/shell-extensions.js'
 import type { LeafEngine } from './engine.js'
 
 export interface CataloguedFace {
@@ -165,4 +166,15 @@ export const LEAF_FACES: Readonly<Record<string, CatalogueEntry>> = {
       }
     },
   },
+}
+
+/** What this build's leaf page can show: the faces above, and those its extensions gave a place in this list. */
+export function leafFaces(): Readonly<Record<string, CatalogueEntry>> {
+  const added = shellExtensionFaces().flatMap(({ registration, adapters, catalogue }) => catalogue ? [[registration.faceId, {
+    get title() { return catalogue.title },
+    get about() { return catalogue.about },
+    example: 'document',
+    load: async () => ({ registration, adapters: (engine: LeafEngine) => adapters(() => engine) }),
+  } satisfies CatalogueEntry] as const] : [])
+  return { ...LEAF_FACES, ...Object.fromEntries(added) }
 }

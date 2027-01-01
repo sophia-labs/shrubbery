@@ -10,7 +10,7 @@
 import { rdfEndpoint } from './rdf-endpoint.js'
 import { pageActivity } from './page-activity.js'
 import { pollAllowed } from '@shrubbery/runtime'
-import { t, type ShrubberyContract } from '@shrubbery/nucleus'
+import { t, type ShellServices, type ShrubberyContract } from '@shrubbery/nucleus'
 import { html, noChange, nothing, render as litRender } from 'lit'
 import type {
   MnAuthPage,
@@ -40,7 +40,8 @@ import {
   type ChatSurfaceActionIntent,
 } from '@shrubbery/runtime'
 import { bindChoreographModesSurface } from './choreograph-modes-feature.js'
-import { shellExtensionRoute } from './shell-extensions.js'
+import { shellExtensionRoute, type ShellExtensionRouteContext } from './shell-extensions.js'
+import { extensionSection } from './settings-service.js'
 import type {
   OrganismSettingsService,
   OrganismSettingsSnapshot,
@@ -221,6 +222,8 @@ export interface MountOrganismAppRouteOptions {
   readonly extensionContract?: ShrubberyContract | null
   /** Graph an extension route works in when the URL names none (`?graph=`). */
   readonly extensionGraphId?: string
+  /** The page's services, as an extension's route has them. */
+  readonly extensionShell?: ShellServices
   readonly notebookWorkspace?: import('./notebook-links.js').NotebookWorkspace
   /** Shell-owned settings state/effects. Components receive only controlled rows. */
   readonly settingsService?: OrganismSettingsService
@@ -618,6 +621,7 @@ function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrgani
           .appLinks=${appLinks}
           .controls=${EXTENSION_ROUTE_CONTROLS}
         ></mn-top-bar>
+        ${shellExtensionRoute(route.id)?.header ? html`<div class="organism-extension-header" data-extension-header=${route.id}></div>` : nothing}
         ${lifetimeBannerTemplate(options.lifetime)}
         <mn-upgrade-banner></mn-upgrade-banner>
         <mn-storage-banner></mn-storage-banner>
@@ -736,6 +740,20 @@ async function renderSettingsRoute(
   let snapshot: OrganismSettingsSnapshot = { userName: '', userEmail: '', sections: [] }
   let unsubscribe = (): void => undefined
 
+  // What an extension's section draws itself is mounted while that section is open, and only then.
+  let drawn: { readonly id: string; readonly place: HTMLElement; readonly unmount: void | (() => void) } | null = null
+  const closeExtensionContent = (): void => { drawn?.unmount?.(); drawn = null }
+  const extensionContent = (sectionId: string): unknown => {
+    if (drawn?.id === sectionId) return drawn.place
+    closeExtensionContent()
+    const section = extensionSection(sectionId)
+    if (!section?.mount) return nothing
+    const place = host.ownerDocument.createElement('div')
+    place.slot = sectionId
+    drawn = { id: sectionId, place, unmount: section.mount(place) }
+    return place
+  }
+
   const draw = (): void => {
     if (!isActive()) return
     litRender(routeFrame(route, html`
@@ -775,6 +793,7 @@ async function renderSettingsRoute(
         @mn-settings-close=${() => routeBack(route, options)}
       >
         ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs} .sparqlUrl=${rdfEndpoint}></mn-api-key-manager>` : nothing}
+        ${extensionContent(activeSection)}
         ${activeSection === 'usage' && service?.usageExplorer ? html`<mn-usage-explorer slot="usage-explorer" .reader=${service.usageExplorer} .feePercent=${credits?.feePercent() ?? null}></mn-usage-explorer>` : nothing}
         ${activeSection === 'billing' && credits ? html`
           <div slot="billing-credits" style="display:grid;gap:var(--mn-space-4,16px)">
@@ -896,6 +915,7 @@ async function renderSettingsRoute(
   }
   return () => {
     requestId += 1
+    closeExtensionContent()
     unsubscribe()
   }
 }
@@ -949,12 +969,22 @@ async function renderExtensionRoute(
   `, options), host)
   const mount = host.querySelector<HTMLElement>('.organism-extension-route')
   if (!mount) throw new Error(`Extension route ${route.id}: its mount was not rendered`)
-  return extension.mount(mount, {
+  const context: ShellExtensionRouteContext = {
     url,
     graphId: route.graphId || options.extensionGraphId?.trim() || '',
     contract: options.extensionContract ?? null,
     ...(options.notebookWorkspace ? { notebookWorkspace: options.notebookWorkspace } : {}),
-  })
+    ...(options.extensionShell ? { shell: options.extensionShell } : {}),
+  }
+  const header = host.querySelector<HTMLElement>('[data-extension-header]')
+  const removeHeader = header ? extension.header?.(header, context) : undefined
+  try {
+    const unmount = await extension.mount(mount, context)
+    return () => { removeHeader?.(); unmount() }
+  } catch (error) {
+    removeHeader?.()
+    throw error
+  }
 }
 
 function renderSyncRoute(

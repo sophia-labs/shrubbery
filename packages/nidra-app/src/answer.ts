@@ -6,7 +6,7 @@
  * the person (Emporium, the person's own membrane), or handed to Nidra to remember with its own witness.
  *
  * It is the face of a `nidra_ask` call in a Nidra conversation (`renderToolFace`), and of a question on the Questions
- * page. Light DOM: the Nidra skin's styles reach it wherever it is drawn.
+ * page. Light DOM: Nidra's styles reach it wherever it is drawn.
  */
 import { sanitizeChatHtml } from '@shrubbery/chat-kernel'
 import type { MnResearchRunStep } from '@shrubbery/components'
@@ -45,7 +45,7 @@ export function answerHtml(text: string, index: NameIndex): string {
 let sheet: CSSStyleSheet | null = null
 
 /**
- * The Nidra skin's styles where this answer is drawn: the page's own document carries them, but a conversation's
+ * Nidra's styles where this answer is drawn: the page's own document carries them, but a conversation's
  * panel lives in the chat host's shadow root, which the document's styles do not reach. Adopted once per root.
  */
 export function adoptNidraStyles(element: HTMLElement): void {

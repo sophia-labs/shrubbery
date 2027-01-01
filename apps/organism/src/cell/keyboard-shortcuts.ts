@@ -6,6 +6,7 @@
  * Garden's app shell: it changes focus but does not pretend to be a command.
  */
 
+import { isShellExtensionCommand } from './shell-extensions.js'
 import type { CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 import { COMMAND_SHORTCUTS } from './shell-shortcuts.js'
 
@@ -95,8 +96,10 @@ export function registryDocumentShortcutId(
   const command = registry
     .available(ctx, 'shortcut')
     .find(candidate =>
-      DOCUMENT_SHORTCUT_IDS.has(candidate.id)
-      && (!typing || TEXT_ENTRY_SHORTCUT_IDS.has(candidate.id))
+      (DOCUMENT_SHORTCUT_IDS.has(candidate.id) || isShellExtensionCommand(candidate.id))
+      // An extension's chord holds Mod, so it is no letter that someone meant to type.
+      && (!typing || TEXT_ENTRY_SHORTCUT_IDS.has(candidate.id)
+        || (isShellExtensionCommand(candidate.id) && /\bmod\b/i.test(candidate.shortcut ?? '')))
       && !yieldsToSurface(candidate.id, event)
       && candidate.disabled !== true
       && typeof candidate.shortcut === 'string'

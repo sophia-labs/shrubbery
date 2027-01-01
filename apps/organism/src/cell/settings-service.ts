@@ -1,5 +1,6 @@
 import { localeSource, t } from '@shrubbery/nucleus'
 import { isTauriHost } from './native-host.js'
+import { shellExtensionSettingsSections, type ShellExtensionSettingsContent, type ShellExtensionSettingsSection } from './shell-extensions.js'
 import { setLanguage } from '@shrubbery/runtime'
 import type { HostedBilling } from './hosted-billing.js'
 import { SELF_HOST_GUIDE_ACTION, TAKE_HOME_ACTION, type HostedTakeHome } from './hosted-take-home.js'
@@ -387,6 +388,36 @@ function section(
   return { id, title, description, ...rows }
 }
 
+/** How the page names an extension's section, so that no extension can answer for one of the shell's. */
+const EXTENSION_SECTION = 'ext:'
+
+export function extensionSection(sectionId: string): ShellExtensionSettingsSection | undefined {
+  return sectionId.startsWith(EXTENSION_SECTION)
+    ? shellExtensionSettingsSections().find(section => section.id === sectionId.slice(EXTENSION_SECTION.length))
+    : undefined
+}
+
+/** The extensions' sections. One that cannot be read says why in its own place; the rest of Settings still opens. */
+function readExtensionSections(): Promise<MnSettingsSection[]> {
+  return Promise.all(shellExtensionSettingsSections().map(async section => {
+    const id = `${EXTENSION_SECTION}${section.id}`
+    let content: ShellExtensionSettingsContent
+    try {
+      content = await section.load()
+    } catch (error) {
+      content = { notes: [error instanceof Error ? error.message : String(error)] }
+    }
+    return {
+      ...content,
+      id,
+      get title() { return section.title },
+      icon: section.icon,
+      group: section.group,
+      ...(section.mount ? { contentSlot: id } : {}),
+    }
+  }))
+}
+
 export class DefaultOrganismSettingsService implements OrganismSettingsService {
   get apiKeyGatewayUrl() { return this.options.apiBaseUrl ?? '' }
   get apiKeyGraphs() { return this.options.apiKeyGraphs }
@@ -656,17 +687,30 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
       sections: (this.options.operations?.decorateSections(accountSections) ?? accountSections)
         .map(section => section.id === 'usage' && this.usageExplorer
           ? { id: 'usage', get title() { return t('Usage') }, get description() { return t('Explore recorded inference events and historical coverage.') }, wide: true, contentSlot: 'usage-explorer' }
-          : !local && this.options.billing ? this.options.billing.decorate(section) : section),
+          : !local && this.options.billing ? this.options.billing.decorate(section) : section)
+        .concat(await readExtensionSections()),
     }
   }
 
   async toggle(detail: MnSettingsToggleChangeDetail): Promise<void> {
+    const extension = extensionSection(detail.sectionId)
+    if (extension) {
+      if (!extension.toggle) throw new Error(`Settings section "${extension.id}" has no toggle "${detail.settingId}"`)
+      await extension.toggle(detail)
+      return
+    }
     this.preferences[detail.settingId] = detail.checked
     this.persist()
     await this.options.onPreferenceChange?.(detail)
   }
 
   async select(detail: MnSettingsSelectChangeDetail): Promise<void> {
+    const extension = extensionSection(detail.sectionId)
+    if (extension) {
+      if (!extension.select) throw new Error(`Settings section "${extension.id}" has no choice "${detail.settingId}"`)
+      await extension.select(detail)
+      return
+    }
     if (detail.settingId === 'language') setLanguage(detail.value, this.options.storage ?? null)
     if (this.options.localAi?.handlesSelect(detail.settingId)) {
       await this.options.localAi.select(detail.settingId, detail.value)
@@ -706,6 +750,12 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
   }
 
   async action(detail: MnSettingsActionDetail): Promise<void> {
+    const extension = extensionSection(detail.sectionId)
+    if (extension) {
+      if (!extension.action) throw new Error(`Settings section "${extension.id}" has no action "${detail.actionId}"`)
+      await extension.action(detail)
+      return
+    }
     // Before any await, so the new tab still counts as the person's click.
     if (detail.actionId === SELF_HOST_GUIDE_ACTION && this.options.runtimeMode === 'hosted' && this.options.takeHome) {
       this.options.takeHome.openGuide()
@@ -749,7 +799,9 @@ export class DefaultOrganismSettingsService implements OrganismSettingsService {
     const unsubscribeZotero = this.options.zotero?.subscribe(callback)
     const unsubscribeBilling = this.options.runtimeMode === 'hosted' ? this.options.billing?.subscribe(callback) : undefined
     const unsubscribeTakeHome = this.options.runtimeMode === 'hosted' ? this.options.takeHome?.subscribe(callback) : undefined
+    const unsubscribeExtensions = shellExtensionSettingsSections().map(section => section.subscribe?.(callback))
     return () => {
+      for (const unsubscribe of unsubscribeExtensions) unsubscribe?.()
       unsubscribeTakeHome?.()
       unsubscribeZotero?.()
       unsubscribeBilling?.()

@@ -1,5 +1,5 @@
 /**
- * The `/nidra` route: Nidra's page in the Nidra skin, over the local `nidra` service gardend runs
+ * The `/nidra` route: Nidra's page, in the skin the reader wears, over the local `nidra` service gardend runs
  * (`/services/nidra`). The address carries the open view (`?tab=`); moving between views changes it in
  * place (history), never reloading the page.
  */
@@ -8,7 +8,6 @@ import type { NidraApp } from './nidra-app.js'
 import './nidra-app.js'
 import { tabFrom, type TabId } from './tabs.js'
 import type { ShellExtensionRouteContext } from './shell.js'
-import { holdSkin } from './skin.js'
 import { NIDRA_CSS } from './styles.js'
 
 export function mountNidraRoute(host: HTMLElement, context: ShellExtensionRouteContext): () => void {
@@ -16,7 +15,6 @@ export function mountNidraRoute(host: HTMLElement, context: ShellExtensionRouteC
   style.dataset.nidra = ''
   style.textContent = NIDRA_CSS
   const app = document.createElement('nidra-app') as NidraApp
-  const releaseSkin = holdSkin([document.documentElement, document.body])
   const client = new NidraClient(window.location.origin, () => context.contract?.auth?.token() ?? undefined)
   app.client = client
   app.contract = context.contract
@@ -41,7 +39,6 @@ export function mountNidraRoute(host: HTMLElement, context: ShellExtensionRouteC
 
   return () => {
     window.removeEventListener('popstate', onPop)
-    releaseSkin()
     host.replaceChildren()
   }
 }

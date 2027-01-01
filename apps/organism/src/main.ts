@@ -105,6 +105,7 @@ import {
 // 2) The real render host + the editor-seam wiring (assemble services, build the kernel
 //    options, the reactive editor-host binding, and the shipped wikilink picker glue).
 import {
+  companionLeafId,
   renderWorkspace,
   workspaceSurfaceReady,
   installEdgeInterpreter,
@@ -269,6 +270,7 @@ import {
   type WorkspaceContestedOptions,
   type ParkedWorkOptions,
   type SubjectRowActivateDetail,
+  setWorkspaceExtensionFaces,
   setWorkspaceNamedQueryRegistry,
   OBJECT_INTENT_EVENT,
   type ObjectCardIntent,
@@ -334,6 +336,7 @@ import {
   showPopover,
   hidePopover,
   positionPopover,
+  EDITOR_SHORTCUTS,
 } from '@shrubbery/nucleus'
 
 // 3) The real nucleus: literals + RDF codec + serializer.
@@ -488,6 +491,7 @@ import {
 } from './cell/keyboard-shortcuts.js'
 import { objectMenuEntries } from './cell/object-menu.js'
 import {
+  APP_KEY_SHORTCUTS,
   COMMAND_SHORTCUTS,
   OPEN_ROW_SHORTCUT,
   shortcutHelpRows,
@@ -671,7 +675,8 @@ import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
 import { localizeLabel } from '@shrubbery/nucleus'
 import { APP_ENTRIES, sophiaApp, type AppRow } from '@shrubbery/components/app-registry'
 import type { MnTopBar } from '@shrubbery/components'
-import { shellExtensionRoute } from './cell/shell-extensions.js'
+import { addShellExtensionCommands, shellExtensionFace, shellExtensionFaces, shellExtensionRoute } from './cell/shell-extensions.js'
+import { keepBeside, readBeside, type BesideDocument } from './cell/beside-document.js'
 import { appsOfWorkspace, barApps, shellApps, withHostApps, type BarApps, type ShellAppsInput } from './cell/app-list.js'
 import { swapAppLinksWithoutCrossfade, swapWithoutCrossfade } from './cell/page-swap.js'
 import { createShellAddress, documentOfArrival, graphOfAddress, NOWHERE, placeOfAddress, samePlace, shellTitle, type ShellPlace } from './cell/shell-address.js'
@@ -828,6 +833,14 @@ type OrganismSessionStore = SessionStore<OrganismCellContract>
 // query carry {{focus}}?" for the fragments controller's focus binding.
 const shellNamedQueryRegistry = createShellNamedQueryRegistry()
 setWorkspaceNamedQueryRegistry(shellNamedQueryRegistry)
+// What the build's extensions can show, over the cell that is open when it is asked for.
+setWorkspaceExtensionFaces(shellExtensionFaces().map(({ registration, adapters }) => ({
+  registration,
+  createAdapters: () => adapters(() => {
+    if (!store) throw new Error(`${registration.faceId}: no workspace is open`)
+    return store.contract
+  }),
+})))
 
 const shellFeatureHost = createOrganismShellFeatureHost<OrganismCellContract>()
 const visualViewportFrameController = new OrganismVisualViewportFrameController()
@@ -5052,9 +5065,9 @@ function canDockCompanion(): boolean {
   return canShowHistory() && !onePaneWindow()
 }
 
-function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params']): void {
+function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params'], faceId: string = DOC_HISTORY_FACE_ID): void {
   exitZenMode()
-  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource, ...(params ? { params } : {}) } }
+  companions = { ...companions, [slot]: { schemaVersion: 1, faceId, resource, ...(params ? { params } : {}) } }
   if (slot === 'right' && currentRightPanel === 'none') setRightPanel(defaultRightPanel(), 'companion under the panel')
   else rerenderCurrentSource()
 }
@@ -5075,6 +5088,36 @@ function resizeCompanion(slot: CompanionSlot, share: number): void {
   rerenderCurrentSource()
 }
 
+function tabStorage(): Storage | null {
+  try { return window.sessionStorage } catch { return null }
+}
+
+/** An extension's face that stood beside a document when this tab was last loaded, until that document is open again. */
+let awaitedBeside: BesideDocument | null = readBeside(tabStorage(), faceId => shellExtensionFace(faceId) !== undefined)
+/** What is kept, so that a draw which changes nothing writes nothing. */
+let keptBeside: ViewDescriptor | undefined
+
+/** Put back what stood beside this document, and keep what an extension shows there now. */
+function followBeside(): void {
+  if (!canShowHistory()) return
+  const documentId = activeSurfaceDocumentId()
+  if (awaitedBeside) {
+    if (documentId === null && !companions.centre) return
+    const beside = awaitedBeside
+    awaitedBeside = null
+    if (!companions.centre && beside.graph === currentGraphKey() && beside.documentId === documentId) {
+      const { faceId, params } = beside
+      companions = { ...companions, centre: { schemaVersion: 1, faceId, resource: { kind: 'document', graphId: currentGraphId, documentId }, ...(params ? { params } : {}) } }
+    }
+  }
+  const centre = companions.centre && shellExtensionFace(companions.centre.faceId) ? companions.centre : undefined
+  if (centre === keptBeside) return
+  keptBeside = centre
+  keepBeside(tabStorage(), centre?.resource.kind === 'document'
+    ? { graph: currentGraphKey(), documentId: centre.resource.documentId, faceId: centre.faceId, ...(centre.params ? { params: centre.params } : {}) }
+    : null)
+}
+
 /** The document the leaf beside the centre is fixed on, if it is on one. */
 function centreCompanionDocument(): { readonly graphId: string; readonly documentId: string } | null {
   const resource = companions.centre?.resource
@@ -5086,6 +5129,7 @@ function centreCompanionDocument(): { readonly graphId: string; readonly documen
  * draws it there). It goes when anything else is open: it would come back over that document days later.
  */
 function companionsToDraw(): typeof companions {
+  followBeside()
   if (!companions.centre || !onePaneWindow()) return companions
   const of = centreCompanionDocument()
   if (of?.graphId === currentGraphId && of.documentId === activeSurfaceDocumentId()) return companions
@@ -7984,6 +8028,13 @@ shellCommandRegistry.register([
     run: () => navigateToSettings('zotero'),
   },
 ])
+
+// After the shell's own, so that an extension that takes one of their ids or keys is refused by name.
+addShellExtensionCommands(
+  shellCommandRegistry,
+  () => document.body.dataset.organismRoute === 'extension' ? extensionPageShell : shellServices,
+  [...APP_KEY_SHORTCUTS, ...EDITOR_SHORTCUTS].map(({ shortcut }) => shortcut),
+)
 
 commandMenuEl.addEventListener('mn-select', ((event: CustomEvent<MenuSelectDetail>) => {
   const detail = event.detail
@@ -12614,6 +12665,7 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
       const { inputs = {}, focus = null } = (view.params ?? {}) as { inputs?: Record<string, unknown>; focus?: WorkflowFocus | null }
       arrive(() => openWorkflowDocument(documentId, inputs, focus))
     } else if (view.faceId === NAVIGATION_FACE.whiteboard) arrive(() => openWhiteboardDocument(documentId))
+    else if (shellExtensionFace(view.faceId)) return openExtensionFace(documentId, view.faceId, view.params)
     else return navigationRefused('unsupported')
     return navigationOpened()
   }
@@ -12639,6 +12691,17 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
   }
   const shown = activeSurfaceDocumentId() === documentId || currentZoteroSourceSurface?.artifactId === documentId
   return shown ? navigationOpened() : navigationRefused('not-connected')
+}
+
+/** An extension's face, beside the document it is about, which is opened if it is not open. */
+async function openExtensionFace(documentId: string, faceId: string, params: ViewDescriptor['params']): Promise<NavigationOutcome> {
+  const graphId = currentGraphId
+  const resource = { kind: 'document', graphId, documentId } as const
+  if (!shellExtensionFace(faceId)?.registration.accepts(resource)) return navigationRefused('unsupported')
+  if (documentId !== activeSurfaceDocumentId()) await arrive(() => openDocumentFromShell({ graphId, documentId }))
+  if (currentGraphId !== graphId || documentId !== activeSurfaceDocumentId() || !canShowHistory()) return navigationRefused('not-connected')
+  dockCompanion('centre', resource, params, faceId)
+  return navigationOpened(companionLeafId('centre'))
 }
 
 /** A workflow named by its definition graph rather than by a document. */
@@ -14201,6 +14264,28 @@ function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWor
   }
 }
 
+/**
+ * The services of an extension's page. Nothing of the desk is drawn there, so a document (and a face beside it) is
+ * opened by going to the desk at that document's address.
+ */
+const extensionPageShell: ShellServices = {
+  context: shellServices.context,
+  commands: shellServices.commands,
+  navigation: createShellNavigation({
+    document({ target: { graphId, documentId }, view }) {
+      if (view && !shellExtensionFace(view.faceId)) return navigationRefused('unsupported')
+      const desk = appsHere({ graphId, current: null }).find(app => app.id === 'garden')?.href
+      if (!desk || !documentId.trim()) return navigationRefused('invalid')
+      if (view) keepBeside(tabStorage(), { graph: graphKeyFor(graphId), documentId, faceId: view.faceId, ...(view.params ? { params: view.params } : {}) })
+      const address = new URL(desk, window.location.href)
+      address.searchParams.set('doc', documentId)
+      swapWithoutCrossfade()
+      window.location.assign(address)
+      return navigationOpened()
+    },
+  }),
+}
+
 function organismAppRouteOptions(
   location: OrganismRouteLocation,
   onClose?: (route: OrganismAppRoute) => void,
@@ -14234,6 +14319,7 @@ function organismAppRouteOptions(
       choreographGraphId: currentGraphId,
       extensionContract: contract,
       extensionGraphId: currentGraphId,
+      extensionShell: extensionPageShell,
       ...(detectedRoute?.kind === 'extension' ? { notebookWorkspace: extensionNotebookWorkspace(contract) } : {}),
       gardenHomeService: createGardenHomeService(contract),
     } : {}),

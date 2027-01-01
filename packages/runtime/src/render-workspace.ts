@@ -144,6 +144,7 @@ import type { CuentaVerbPort } from './despacho/cuenta-verbs.js'
 import type { QueryBlockService } from './editor-services/query-block-service.js'
 import { setVegaThemeScopeOverrides } from './editor-services/query-block-vega.js'
 import type { FaceRegistry } from './layout/face-registry.js'
+import type { FaceRegistration } from './layout/types.js'
 import type { CuentaVerbSeam } from './layout/faces/card-cuenta-face.js'
 import { CARD_OBJECT_FACE_ID } from './layout/faces/card-object-face.js'
 import {
@@ -4391,6 +4392,30 @@ export function setWorkspaceNamedQueryRegistry(registry: NamedQueryRegistry): vo
   workspaceNamedQueryRegistry = registry
 }
 
+/** A face that the build brings from outside this package, and the adapters it reads through. */
+export interface WorkspaceExtensionFace {
+  readonly registration: FaceRegistration
+  /** Called once for each surface element. */
+  createAdapters(): readonly ResourceAdapter[]
+}
+
+let workspaceExtensionFaces: readonly WorkspaceExtensionFace[] = []
+
+/**
+ * The faces of the build's shell extensions. Before the first render, as {@link setWorkspaceNamedQueryRegistry}: the
+ * catalogue is sealed then. They follow the built-in faces and are left out of the set that a graph-authored dashboard
+ * may place.
+ */
+export function setWorkspaceExtensionFaces(faces: readonly WorkspaceExtensionFace[]): void {
+  if (workspaceSurfaceDefined) {
+    throw new Error(
+      'setWorkspaceExtensionFaces: the workspace surface is already defined, so '
+        + `${faces.map(({ registration }) => registration.faceId).join(', ') || 'nothing'} could not be shown`,
+    )
+  }
+  workspaceExtensionFaces = [...faces]
+}
+
 function ensureWorkspaceSurfaceDefined(): void {
   if (workspaceSurfaceDefined) return
   workspaceSurfaceDefined = true
@@ -4534,6 +4559,7 @@ function ensureWorkspaceSurfaceDefined(): void {
       createDocCommentsFace({ loadPanel: async () => {}, emptyElement: emptyCommentsPanel }),
       createDocOutlineFace({ loadPanel: async () => {}, emptyElement: () => document.createElement('mn-document-outline') }),
       createInspectorFace({ loadPanel: async () => {}, emptyElement: emptyInspectorPanel }),
+      ...workspaceExtensionFaces.map(({ registration }) => registration),
     ],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
@@ -4637,6 +4663,7 @@ function ensureWorkspaceSurfaceDefined(): void {
         comments as ResourceAdapter,
         outline as ResourceAdapter,
         inspector as ResourceAdapter,
+        ...workspaceExtensionFaces.flatMap(face => face.createAdapters()),
       ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,

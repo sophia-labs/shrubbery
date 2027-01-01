@@ -185,7 +185,9 @@ export {
   type ParkedWorkModel,
   type ParkedWorkDocumentRow,
   type ParkedWorkOperationRow,
+  setWorkspaceExtensionFaces,
   setWorkspaceNamedQueryRegistry,
+  type WorkspaceExtensionFace,
 } from './render-workspace.js'
 export {
   type SubjectRowActivateDetail,

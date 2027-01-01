@@ -1,7 +1,7 @@
 /**
  * Nidra's page styles, scoped under `.nidra` (the views draw in light DOM so Hoja's editor works as it
- * does everywhere else). Every colour is a role token: the Nidra skin, stamped while the route is open,
- * supplies light and dark.
+ * does everywhere else). Every colour is a role token: the skin that the reader wears
+ * supplies them, light and dark.
  */
 export const NIDRA_CSS = `
 .nidra-route-host { display: block; width: 100%; height: 100%; overflow: auto; background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); }

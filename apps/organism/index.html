@@ -191,6 +191,21 @@
         background: var(--mn-color-surface-canvas, #f5f3ed);
         animation: organism-settings-enter 140ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
       }
+      .organism-extension-header {
+        display: flex;
+        align-items: center;
+        gap: var(--mn-space-2, 8px);
+        flex: 0 0 var(--mn-top-bar-height, 40px);
+        box-sizing: border-box;
+        padding: 0 var(--mn-space-5, 16px);
+        border-bottom: 1px solid var(--mn-color-border-default);
+        background: var(--mn-color-surface-base);
+        color: var(--mn-color-text-primary);
+        font-family: var(--mn-font-chrome);
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
       .organism-settings-overlay > .organism-route-frame {
         flex: 1;
         min-width: 0;
