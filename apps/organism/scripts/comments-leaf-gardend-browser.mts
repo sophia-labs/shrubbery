@@ -139,8 +139,15 @@ async function show(page: Page, documentId: string): Promise<void> {
   }, [documentId, GRAPH] as const)
   await comes(async () => (await channels(page)).document, documentId, 'the open document')
 }
+/** Pages that this suite is loading again, and for a second afterwards. */
+const reloading = new Set<Page>()
 async function load(page: Page, documentId: string | null): Promise<void> {
-  await page.goto(`${server.origin}/g/${GRAPH}`, { waitUntil: 'domcontentloaded' })
+  reloading.add(page)
+  try {
+    await page.goto(`${server.origin}/g/${GRAPH}`, { waitUntil: 'domcontentloaded' })
+  } finally {
+    setTimeout(() => reloading.delete(page), 1_000)
+  }
   await page.waitForFunction(() => document.body.dataset.organismMode === 'local-cell', undefined, { timeout: 90_000 })
   await page.locator('mn-document-switcher').waitFor({ state: 'attached' })
   if (documentId) {
@@ -153,7 +160,12 @@ async function appWith(documentId: string | null = 'salt-pannes', view = 'commen
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', colorScheme: 'light' })
   const page = await context.newPage()
   const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+  // WebKit reports a request that a reload cut off as a page error (`… due to access control checks`), and the sidebar may be
+  // reading its rows when this suite reloads. That one message is set aside then, as in sidebar-marks. At any other time it counts.
+  page.on('pageerror', (error) => {
+    if (reloading.has(page) && /due to access control checks/.test(error.message)) return
+    errors.push(error.stack ?? error.message)
+  })
   await page.addInitScript('window.__name = (f) => f') // tsx names inner functions with a helper the page does not have
   await page.addInitScript(() => localStorage.setItem('shrubbery.organism.settings.v1', JSON.stringify({ theme: 'light' })))
   await load(page, documentId)
