@@ -48,7 +48,7 @@ describe('Stop takes Send’s place', () => {
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.getAttribute('aria-label')).toBe('Stop generating')
     expect(buttons[0]!.getAttribute('aria-keyshortcuts')).toBe('Escape')
-    expect(el.querySelector('.header [data-header-action="stop"]')).toBeNull()
+    expect(el.querySelector('.super-bar [data-header-action="stop"]')).toBeNull()
 
     expect(escape(el.querySelector('.composer')!).defaultPrevented).toBe(true)
     ;(buttons[0] as HTMLButtonElement).click()

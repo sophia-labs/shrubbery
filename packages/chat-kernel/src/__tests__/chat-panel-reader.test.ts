@@ -195,7 +195,7 @@ describe('<sh-chat-panel> transcriptOnly shows a finished conversation alone', (
     await el.updateComplete
     expect(el.querySelector('.messages-container')).not.toBeNull()
     expect(el.querySelectorAll('.message')).toHaveLength(2)
-    for (const selector of ['.super-bar', '.header', '.composer', 'hoja-editor', '.connection-banner', '.scroll-to-bottom', '.slot-indicator']) {
+    for (const selector of ['.super-bar', '.composer-foot', '.composer', 'hoja-editor', '.connection-banner', '.scroll-to-bottom', '.slot-indicator']) {
       expect(el.querySelector(selector), selector).toBeNull()
     }
   })
