@@ -292,6 +292,7 @@ function apparatusMessages(): ChatMessage[] {
 function mountApparatusPanel(theme: ChatTheme): ShChatPanel {
   const el = mountPanel(theme)
   el.messages = apparatusMessages()
+  el.userLabel = 'Vera'
   el.sessionTitle = 'The transect, continued'
   el.slotSessions = ['s1', 's2', null]
   el.seam = { omittedCount: 14, originalTitle: 'The transect', pickedUpAt: '2026-12-31T18:04:00Z', voiceLabel: 'House', providerNotice: 'Continuing sends this conversation to the House voice.' }
@@ -338,6 +339,83 @@ export const Apparatus: Story = {
 export const ApparatusDark: Story = {
   render: () => mountApparatusPanel('dark'),
 }
+
+/** A transcript on a stage: a long exchange with quick short turns, a pause and a new day, a turn with
+ * steps and changes, and a third speaker with a long name. Invented data; nothing is connected. */
+function transcriptMessages(): ChatMessage[] {
+  const day1 = new Date(2026, 11, 30, 16, 40).getTime()
+  const day2 = new Date(2026, 11, 31, 9, 12).getTime()
+  const MIN = 60_000
+  const say = (role: 'user' | 'assistant', content: string, createdAt: number, extra: Partial<ChatMessage> = {}): ChatMessage =>
+    ({ ...(role === 'user' ? user(content) : assistant(content)), createdAt, ...extra })
+  return [
+    say('user', 'Where did we leave the transect?', day1),
+    say('assistant', 'At stake six, with the salinity table half filled in. Stakes seven to nine are in the October field notes but not yet in the table.', day1 + MIN),
+    say('user', 'Is six the one by the panne?', day1 + 2 * MIN),
+    say('assistant', 'No, that is eight.', day1 + 2 * MIN + 20_000),
+    say('user', 'Right. And nine?', day1 + 3 * MIN),
+    say('assistant', 'On the creek bank, just above the cordgrass line.', day1 + 3 * MIN + 15_000),
+    say('user', 'Before you fill them in, the whole picture. The October readings were taken on a falling tide, and stake eight sits in a shallow panne that holds water after the creek has drained, so its salinity climbs through the afternoon.\n\nIf the figure still looks wrong against the September sheet, say so and leave it; I would rather re-read the stake than smooth the table.', day1 + 50 * MIN),
+    {
+      ...assistant('Stakes seven to nine are in the table. Stake eight reads 58 ppt, which is high for its zone even allowing for the panne: I left a comment on that row and did not change the figure.', {
+        parts: [
+          { type: 'reasoning', content: 'The field notes list the readings by date; the table wants them by stake.' },
+          { type: 'tool', toolCallId: 'a' },
+          { type: 'tool', toolCallId: 'c' },
+          { type: 'tool', toolCallId: 'd' },
+          { type: 'text', content: 'Stakes seven to nine are in the table. Stake eight reads 58 ppt, which is high for its zone even allowing for the panne: I left a comment on that row and did not change the figure.' },
+        ],
+        toolCalls: [
+          { id: 'a', tool: 'read_document', status: 'completed', input: { documentId: 'field-notes', title: 'Field notes, October' }, output: '…' },
+          { id: 'c', tool: 'update_blocks', status: 'completed', input: { documentId: 'transect', title: 'Transect protocol', blockId: 'b7' }, output: 'ok' },
+          { id: 'd', tool: 'edit_comment', status: 'completed', input: { documentId: 'transect', title: 'Transect protocol' }, output: 'ok' },
+        ],
+      }),
+      createdAt: day1 + 51 * MIN,
+      voice: { basis: 'live', label: 'House', id: 'house' },
+    } as ChatMessage,
+    say('assistant', 'The September sheet has the same stake at 41 ppt on a rising tide, so the two are not strictly comparable.', day1 + 52 * MIN),
+    say('user', 'Good morning. Does the ledger agree with the table now?', day2),
+    say('assistant', 'Seven and nine agree. Eight is entered in the ledger as 58 ppt with a query against it, in the same hand as the field notes.', day2 + MIN, { speaker: 'Contadora of the Salt Marsh Ledgers' }),
+    say('assistant', 'Then the table and the ledger say the same thing, and the open question is the stake itself.', day2 + 2 * MIN),
+    say('user', 'I will re-read it at low water on Saturday.', day2 + 3 * MIN),
+  ]
+}
+
+function mountTranscriptPanel(theme: ChatTheme, waiting = false): ShChatPanel {
+  const el = mountPanel(theme)
+  const messages = transcriptMessages()
+  el.messages = waiting
+    ? [...messages, { ...assistant(''), parts: [], content: '', isStreaming: true, createdAt: messages[messages.length - 1]!.createdAt + 30_000 }]
+    : messages
+  el.streaming = waiting
+  el.sessionTitle = 'The transect, continued'
+  el.slotSessions = ['s1', null, null]
+  el.userLabel = 'Vera'
+  el.formatModelAnnotation = () => null
+  el.messageActions = ['copy', 'read', 'regenerate', 'branch']
+  el.onHeaderAction = () => {}
+  el.onChangeAction = () => {}
+  el.changeTitle = (_subject, id) => (id === 'transect' ? 'Transect protocol' : null)
+  return el
+}
+
+export const Transcript: Story = {
+  render: () => mountTranscriptPanel('light'),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const el = (canvasElement.querySelector('sh-chat-panel') ?? (canvasElement as unknown)) as ShChatPanel
+    await el.updateComplete
+    const names = Array.from(el.querySelectorAll('.message .message-author')).map(node => node.textContent?.trim())
+    for (const name of ['Vera', 'Sophia', 'Contadora of the Salt Marsh Ledgers']) {
+      if (!names.includes(name)) throw new Error(`Transcript.play: no turn headed ${name}`)
+    }
+    if (el.querySelectorAll('.message[data-pause]').length !== 3) throw new Error('Transcript.play: expected the opening, one pause and one new day')
+  },
+}
+
+export const TranscriptDark: Story = { render: () => mountTranscriptPanel('dark') }
+export const TranscriptWaiting: Story = { render: () => mountTranscriptPanel('light', true) }
+export const TranscriptWaitingDark: Story = { render: () => mountTranscriptPanel('dark', true) }
 
 export const ProseAndStatesDark: Story = {
   render: () => mountProsePanel('dark'),

@@ -207,14 +207,23 @@ export type ChatPromptSubmitDetail = {
   summary: string
 }
 
-/** Past this many characters, or with more than one paragraph, what the reader wrote is set as text
- * and no longer as a heading. It is read off the message's own words, which do not change once sent,
- * so a message never changes manner while it is on the page. */
-export const OWN_MESSAGE_HEADING_MAX_CHARS = 140
+/** A silence this long between two turns is a pause worth a stage direction (the time, set between
+ * the speeches). Shorter gaps say nothing; the time of every turn stays reachable in its record. */
+export const TRANSCRIPT_PAUSE_MS = 20 * 60 * 1000
 
-export function isLongOwnMessage(content: string): boolean {
-  const text = content.trim()
-  return text.length > OWN_MESSAGE_HEADING_MAX_CHARS || /\n\s*\n/.test(text)
+/** Why a turn is preceded by its time: the conversation opens, a new day began, or there was a pause. */
+export type TranscriptPause = 'opening' | 'day' | 'pause'
+
+/** Whether the time stands before this turn as a stage direction, given the turn before it. Pure: it is
+ * read off the two recorded times, which do not change, so a turn never gains or loses its direction
+ * while it is on the page. A turn with no recorded time gets none. */
+export function transcriptPause(previousAt: number | null, at: number): TranscriptPause | null {
+  if (!(at > 0)) return null
+  if (previousAt === null || !(previousAt > 0)) return 'opening'
+  const before = new Date(previousAt)
+  const now = new Date(at)
+  if (before.getFullYear() !== now.getFullYear() || before.getMonth() !== now.getMonth() || before.getDate() !== now.getDate()) return 'day'
+  return at - previousAt >= TRANSCRIPT_PAUSE_MS ? 'pause' : null
 }
 
 const DEFAULT_EMPTY_STATE_SUGGESTIONS: ChatEmptySuggestion[] = [
@@ -577,6 +586,7 @@ export interface ChatKernelOptions {
   sessionTitle?: string | null
   /** Host-projected assistant/brand label for the sidebar chat superbar. */
   assistantLabel?: string
+  userLabel?: string
   /** Host-projected active session slot. */
   activeSlot?: ChatSessionSlot
   /** Host-projected session ids bound to the three Garden slots. */
@@ -727,6 +737,8 @@ export class ShChatPanel extends LitElement {
   @property({ type: String }) currentModel = ''
   @property({ type: String }) sessionTitle: string | null = null
   @property({ type: String }) assistantLabel = 'Sophia'
+  /** The name the person's own turns are headed by. Empty: the language's word for "You". */
+  @property({ type: String }) userLabel = ''
   @property({ type: Number }) activeSlot: ChatSessionSlot = 0
   @property({ attribute: false }) slotSessions: readonly (string | null)[] = [null, null, null]
   @property({ attribute: false }) draft = ''
@@ -1811,12 +1823,21 @@ export class ShChatPanel extends LitElement {
     const isWindow = this.isWindowMessage(msg)
     // Nobody pretends to be anybody: an earlier assistant is named as such, and
     // the voice mark beside it says only what the record says.
-    const author = msg.role === 'user'
-      ? 'You'
+    // A message that names its own speaker (another being in the room) is headed by that name.
+    const speaker = msg.speaker?.trim() || null
+    const author = speaker ?? (msg.role === 'user'
+      ? (this.userLabel || t('You'))
       : isWindow
         ? 'Earlier assistant'
-        : this.assistantLabel
+        : this.assistantLabel)
     const time = isWindow ? this.formatWindowTime(msg.createdAt) : this.formatTime(msg.createdAt)
+    const index = this.messages.indexOf(msg)
+    const previous = index > 0 ? this.messages[index - 1] : null
+    const pause = this.transcriptOnly || index < 0 ? null : transcriptPause(previous ? previous.createdAt : null, msg.createdAt)
+    const pauseText = pause === null ? '' : pause === 'pause' && !isWindow ? this.formatTime(msg.createdAt) : this.formatWindowTime(msg.createdAt)
+    // The same speaker going on (a reply in two messages) is not announced twice in a row.
+    const continues = previous !== null && previous.role === msg.role && (previous.speaker?.trim() || null) === speaker
+      && this.isWindowMessage(previous) === isWindow && pause === null
 
     // NOTE: return the parts array DIRECTLY (not wrapped in a bare html`${array}`
     // template) — a template whose sole content is a single array binding
@@ -1842,12 +1863,14 @@ export class ShChatPanel extends LitElement {
 
     return html`
       <article
-        class="message ${msg.role} ${isWindow ? 'window' : ''} ${msg.role === 'user' && isLongOwnMessage(msg.content) ? 'long' : ''}"
+        class="message ${msg.role} ${isWindow ? 'window' : ''} ${continues ? 'continues' : ''}"
         data-message-id=${msg.id}
         data-origin=${isWindow ? 'window' : nothing}
-        aria-label="${msg.role === 'user' ? t('Your message') : isWindow ? t('Earlier assistant message') : `${this.assistantLabel} message`}"
+        data-pause=${pause ?? nothing}
+        aria-label="${speaker ? t('chat.messageFrom', { name: speaker }) : msg.role === 'user' ? t('Your message') : isWindow ? t('Earlier assistant message') : `${this.assistantLabel} message`}"
         @contextmenu=${(e: MouseEvent) => this.openMessageContextMenu(e, msg)}
       >
+        ${pause && pauseText ? html`<div class="message-pause"><time datetime=${new Date(msg.createdAt).toISOString()}>${pauseText}</time></div>` : nothing}
         <div class="message-byline" aria-hidden="true">
           <span class="message-author">${author}</span>
           <span class="message-byline-rule"></span>
@@ -4196,6 +4219,10 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel .message.assistant {
       align-self: stretch;
+    }
+
+    sh-chat-panel .message-pause {
+      display: none;
     }
 
     sh-chat-panel .message-byline {
@@ -7654,7 +7681,18 @@ export class ShChatPanel extends LitElement {
     }
 
     /* ── One measure ── */
-    sh-chat-panel[data-skin='emporium'] :is(.super-bar, .composer, .messages-container) {
+    sh-chat-panel[data-skin='emporium'] :is(.super-bar, .composer) {
+      padding-inline: var(--sh-chat-inset);
+    }
+
+    /* The text keeps the same inset on each of its turns and not on the scroller, so that the scroller
+       can be asked how wide the pane is (whether there is a margin for the names to hang in). */
+    sh-chat-panel[data-skin='emporium'] .messages-container {
+      padding-inline: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .messages-container > * {
+      box-sizing: border-box;
       padding-inline: var(--sh-chat-inset);
     }
 
@@ -7752,6 +7790,7 @@ export class ShChatPanel extends LitElement {
 
     /* ── The text ── */
     sh-chat-panel[data-skin='emporium'] .messages-container {
+      container: sh-chat-text / inline-size;
       gap: 0;
       padding-block: 0 28px;
     }
@@ -7760,89 +7799,127 @@ export class ShChatPanel extends LitElement {
       gap: 0;
     }
 
-    /* What the reader wrote opens a section: a hairline across the measure with the time at its
-       end, then the words in the weight of a heading. The name "You" is not drawn: the place says it. */
-    sh-chat-panel[data-skin='emporium'] .message.user {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      padding-top: 26px;
+    /* A transcript. Two people are talking, and the page says so the way a printed interview or a play
+       text does: each speech under its speaker's name in small capitals, both speeches in the same face
+       at the same size. The one who asks is found by the name in full ink and by the air before the
+       turn; the one who answers sits close under what it answers. */
+    sh-chat-panel[data-skin='emporium'] .message {
+      position: relative;
+      padding-top: 6px;
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user:first-child {
-      padding-top: 8px;
+    sh-chat-panel[data-skin='emporium'] .message.user {
+      align-items: stretch;
+      padding-top: 16px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message:first-child {
+      padding-top: 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.continues {
+      padding-top: 4px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message, .message.user) .message-byline {
+      display: block;
+      width: auto;
+      margin: 0 0 1px;
+      color: var(--sh-chat-quiet);
+      font: 600 0.8125rem/1.5 var(--mn-font-prose);
+      font-variant-caps: all-small-caps;
+      font-variant-numeric: oldstyle-nums;
+      letter-spacing: 0.07em;
+      text-transform: none;
+      overflow-wrap: anywhere;
     }
 
     sh-chat-panel[data-skin='emporium'] .message.user .message-byline {
-      grid-area: 1 / 1;
-      width: auto;
+      color: var(--mn-color-text-primary);
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user .message-author {
+    sh-chat-panel[data-skin='emporium'] .message-author {
+      display: inline;
+      white-space: normal;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-author::before,
+    sh-chat-panel[data-skin='emporium'] .message-byline-rule {
       display: none;
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user .message-byline-rule {
-      flex: 1 1 auto;
-      width: auto;
-      background: var(--sh-chat-rule);
+    /* The same speaker going on is not named again. */
+    sh-chat-panel[data-skin='emporium'] .message.continues .message-byline {
+      display: none;
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
-      display: contents;
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.user .message-time {
-      grid-area: 1 / 2;
-      padding-inline-start: 10px;
-      color: var(--sh-chat-quiet);
-      font: 11px/1.2 var(--mn-font-utility);
-      font-variant-numeric: tabular-nums;
-    }
-
-    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window) .message-bubble {
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window, .message.assistant, .message.assistant.window) .message-bubble {
       --mn-color-text-on-accent: var(--mn-color-text-primary);
-      grid-area: 2 / 1 / auto / -1;
+      width: auto;
       max-width: none;
-      padding: 9px 0 0;
+      padding: 0;
       border: 0;
       background: transparent;
       color: var(--mn-color-text-primary);
     }
 
-    sh-chat-panel[data-skin='emporium'] .message.user .message-content {
-      font-weight: 600;
-      line-height: 1.5;
-    }
-
-    /* A long message of one's own is text, not a heading: regular weight under the same rule. */
-    sh-chat-panel[data-skin='emporium'] .message.user.long .message-content {
-      font-weight: 400;
-      line-height: var(--mn-leading-prose, 1.72);
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.user .message-actions {
-      grid-area: 3 / 1 / auto / -1;
-      margin-top: 2px;
-    }
-
-    /* What Sophia answered is the text of the section: the prose face at the measure, nothing round it. */
-    sh-chat-panel[data-skin='emporium'] .message.assistant {
-      padding-top: 10px;
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.assistant:first-child {
-      padding-top: 14px;
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.assistant:not(.window) .message-byline {
-      display: none;
-    }
-
-    sh-chat-panel[data-skin='emporium'] :is(.message.assistant, .message.assistant.window) .message-bubble {
+    /* Her record (time, copy, branch) is one quiet line shown to the pointer or the keyboard. It takes no
+       room of its own, so that the answer sits close under what it answers: it lies at the right, in the
+       air before the next turn. On a touch screen, where it is always shown, it keeps its line. */
+    sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
       width: auto;
-      padding: 0;
-      border: 0;
+      min-height: 0;
+      padding-left: 0;
+      color: var(--sh-chat-quiet);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
+        height: 0;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        justify-content: flex-end;
+        overflow: visible;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .message.user .message-meta > * {
+        position: relative;
+        z-index: 1;
+        background: var(--mn-color-surface-base);
+      }
+    }
+
+    /* Time is a stage direction: it stands between the speeches where the conversation opens, a new day
+       begins, or there was a real pause. Otherwise it waits in each turn's record. */
+    sh-chat-panel[data-skin='emporium'] .message-pause {
+      display: block;
+      margin: 0 0 12px;
+      color: var(--sh-chat-quiet);
+      font: italic 0.8125rem/1.4 var(--mn-font-prose);
+      font-variant-numeric: oldstyle-nums tabular-nums;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message:not(:first-child)[data-pause] {
+      padding-top: 30px;
+    }
+
+    /* Where the page has a margin, the names hang in it, as in a play text: the speeches then share one
+       left edge and the eye runs down the names. */
+    @container sh-chat-text (min-width: 62rem) {
+      sh-chat-panel[data-skin='emporium'] :is(.message, .message.user) .message-byline {
+        position: absolute;
+        left: calc(var(--sh-chat-inset) - 9.75rem);
+        width: 8.5rem;
+        margin: 0;
+        line-height: var(--mn-leading-prose, 1.72);
+        padding-top: 0.12rem;
+        text-align: end;
+      }
+
+      /* Under a stage direction the name still stands beside the first line of the speech. */
+      sh-chat-panel[data-skin='emporium'] .message[data-pause] .message-byline {
+        margin-top: calc(0.8125rem * 1.4 + 12px);
+      }
     }
 
     /* A reply still being written ends in the stroke of the pen: a short line of ink that breathes. */
@@ -7874,8 +7951,8 @@ export class ShChatPanel extends LitElement {
     /* Under a reply, its record: when, in which voice, at what cost, and what can be done with it. */
     sh-chat-panel[data-skin='emporium'] .message.assistant .message-meta {
       width: auto;
-      min-height: 22px;
-      margin-top: 6px;
+      min-height: 18px;
+      margin-top: 2px;
       padding-left: 0;
       column-gap: 10px;
       color: var(--sh-chat-quiet);
@@ -7912,16 +7989,16 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-primary);
     }
 
-    /* The section's rule already carries its time. A reply's own time is part of its record: it shows with
-       the actions, to the pointer or the keyboard, and stays in sight under the latest reply. */
+    /* Every turn's time waits in its record: it shows with the actions, to the pointer or the keyboard,
+       and stays in sight under the latest turn. (A touch screen has no pointer: there it is always shown.) */
     @media (hover: hover) and (pointer: fine) {
-      sh-chat-panel[data-skin='emporium'] .message.assistant .message-meta > .message-time {
+      sh-chat-panel[data-skin='emporium'] .message .message-meta > .message-time {
         order: 1;
         opacity: 0;
         transition: opacity var(--mn-transition-fast, 110ms ease);
       }
 
-      sh-chat-panel[data-skin='emporium'] .message.assistant:is(:hover, :focus-within, :last-child) .message-meta > .message-time,
+      sh-chat-panel[data-skin='emporium'] .message:is(:hover, :focus-within, :last-child) .message-meta > .message-time,
       sh-chat-panel[data-skin='emporium'] .message:last-child .message-actions {
         opacity: 1;
       }
@@ -7935,17 +8012,6 @@ export class ShChatPanel extends LitElement {
     /* A message carried from an earlier conversation keeps its name, because it is someone else's. */
     sh-chat-panel[data-skin='emporium'] .message.window {
       color: var(--mn-color-text-secondary);
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.assistant.window .message-byline {
-      width: auto;
-      margin-bottom: 2px;
-      font-size: 11px;
-      font-weight: 400;
-    }
-
-    sh-chat-panel[data-skin='emporium'] .message.assistant.window .message-byline-rule {
-      display: none;
     }
 
     /* Code and tables are drawn the same whoever writes them. */
@@ -8153,7 +8219,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-skin='emporium'] .empty-state {
       align-items: flex-start;
       gap: 2px;
-      padding: 20px 0 24px;
+      padding-block: 20px 24px;
       text-align: start;
     }
 
@@ -8222,12 +8288,13 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-skin='emporium'] :is(.window-note, .seam) {
       align-items: baseline;
       justify-content: flex-start;
-      padding-inline: 0;
       text-align: start;
     }
 
-    sh-chat-panel[data-skin='emporium'] .seam {
+    sh-chat-panel[data-skin='emporium'] .messages-container > .seam {
       align-items: flex-start;
+      margin-inline: var(--sh-chat-inset);
+      padding-inline: 0;
     }
 
     sh-chat-panel[data-skin='emporium'] .window-open-original {
@@ -8667,7 +8734,7 @@ export class ShChatPanel extends LitElement {
       }
 
       sh-chat-panel[data-skin='emporium'] .empty-state {
-        padding: 20px 0 24px;
+        padding-block: 20px 24px;
       }
 
       sh-chat-panel[data-skin='emporium'] .empty-title {

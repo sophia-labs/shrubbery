@@ -89,6 +89,9 @@ export type ChatMessage = {
   tokens?: TokenUsage
   createdAt: number
   error?: string
+  /** The name of who is speaking, when it is not the pane's own two (another being in the room).
+   * Host-supplied; absent, the turn is headed by the person's or the assistant's name. */
+  speaker?: string
   /** Which voice spoke this message (assistant messages). Host-supplied. */
   voice?: ChatVoiceMark
   /** `window`: carried read-only from an earlier conversation, exactly as it was

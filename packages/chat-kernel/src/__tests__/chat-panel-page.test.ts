@@ -1,12 +1,12 @@
 /**
- * The page manner's three measures (real DOM, no mocks): a long message of one's own is text and not a
- * heading; the key hint leaves sight where it does not fit and stays for a screen reader; what stands
- * above the field is bounded so the conversation keeps its share. Layout itself is measured in a real
+ * The transcript manner (real DOM, no mocks): both speakers named from the data and set as speech; time
+ * as a stage direction; the key hint leaves sight where it does not fit and stays for a screen reader;
+ * what stands above the field is bounded so the conversation keeps its share. Layout itself is measured in a real
  * browser by apps/organism/scripts/chat-stage-shots.mts (CHECK=1); here the structure and the rules.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { isLongOwnMessage, OWN_MESSAGE_HEADING_MAX_CHARS, ShChatPanel } from '../chat-panel.js'
+import { ShChatPanel, TRANSCRIPT_PAUSE_MS, transcriptPause } from '../chat-panel.js'
 import type { ChatMessage } from '../types.js'
 
 void ShChatPanel
@@ -26,59 +26,146 @@ const rule = (pattern: RegExp): string => css().match(pattern)?.[0] ?? ''
 
 afterEach(() => { document.body.innerHTML = '' })
 
-describe('a message of one’s own: a heading while short, text when long', () => {
-  const short = 'Where did we leave the transect?'
-  const atLimit = 'a'.repeat(OWN_MESSAGE_HEADING_MAX_CHARS)
-  const overLimit = 'a'.repeat(OWN_MESSAGE_HEADING_MAX_CHARS + 1)
-  const twoParagraphs = 'First thought.\n\nSecond thought.'
+describe('a transcript: both speakers named, both set as speech', () => {
+  const at = new Date(2026, 11, 31, 18, 4).getTime()
+  const MIN = 60_000
 
-  it('draws the line at 140 characters or a second paragraph', () => {
-    expect(OWN_MESSAGE_HEADING_MAX_CHARS).toBe(140)
-    expect(isLongOwnMessage(short)).toBe(false)
-    expect(isLongOwnMessage(atLimit)).toBe(false)
-    expect(isLongOwnMessage(overLimit)).toBe(true)
-    expect(isLongOwnMessage(twoParagraphs)).toBe(true)
-    expect(isLongOwnMessage('one line\nand the next, with no blank line between')).toBe(false)
-    expect(isLongOwnMessage(`  ${atLimit}\n\n  `)).toBe(false)
-  })
-
-  it('marks only the reader’s long messages, and a reply of any length never', async () => {
+  it('names each speaker from the data: the person, the assistant, and anyone a message names', async () => {
     const el = mount()
+    el.assistantLabel = 'Sophia'
     el.messages = [
-      message('u1', 'user', short),
-      message('a1', 'assistant', overLimit),
-      message('u2', 'user', overLimit),
-      message('u3', 'user', twoParagraphs),
+      message('u1', 'user', 'Where did we leave the transect?', { createdAt: at }),
+      message('a1', 'assistant', 'At stake six.', { createdAt: at + MIN }),
+      message('c1', 'assistant', 'The ledger agrees.', { createdAt: at + 2 * MIN, speaker: 'Contadora of the Salt Ledgers' }),
     ]
     await el.updateComplete
-    const long = (id: string) => el.querySelector(`[data-message-id="${id}"]`)?.classList.contains('long')
-    expect([long('u1'), long('a1'), long('u2'), long('u3')]).toEqual([false, false, true, true])
+    const names = () => Array.from(el.querySelectorAll('.message .message-author')).map(node => node.textContent?.trim())
+    expect(names()).toEqual(['You', 'Sophia', 'Contadora of the Salt Ledgers'])
+    el.userLabel = 'Vera'
+    el.assistantLabel = 'Astra'
+    await el.updateComplete
+    expect(names()).toEqual(['Vera', 'Astra', 'Contadora of the Salt Ledgers'])
   })
 
-  it('does not change a message’s manner while a reply streams under it or the pane re-renders', async () => {
+  it('says each name once to a screen reader: in the turn’s label, with the drawn name hidden from it', async () => {
     const el = mount()
-    const own = [message('u1', 'user', short), message('u2', 'user', overLimit)]
-    el.messages = [...own, message('a1', 'assistant', '', { isStreaming: true })]
+    el.messages = [
+      message('u1', 'user', 'hello', { createdAt: at }),
+      message('a1', 'assistant', 'hello', { createdAt: at + MIN }),
+      message('c1', 'assistant', 'hello', { createdAt: at + 2 * MIN, speaker: 'Contadora' }),
+    ]
+    await el.updateComplete
+    const turns = Array.from(el.querySelectorAll<HTMLElement>('article.message'))
+    expect(turns.map(turn => turn.getAttribute('aria-label'))).toEqual(['Your message', 'Sophia message', 'Message from Contadora'])
+    for (const turn of turns) {
+      const bylines = turn.querySelectorAll('.message-byline')
+      expect(bylines.length).toBe(1)
+      expect(bylines[0]!.getAttribute('aria-hidden')).toBe('true')
+      expect(Array.from(turn.querySelectorAll('.message-author')).length).toBe(1)
+    }
+  })
+
+  it('words the names and labels in Japanese', async () => {
+    const { localeSource } = await import('@shrubbery/nucleus')
+    localeSource.set('ja')
+    try {
+      const el = mount()
+      el.messages = [
+        message('u1', 'user', 'こんにちは', { createdAt: at }),
+        message('c1', 'assistant', 'はい', { createdAt: at + MIN, speaker: 'コンタドーラ' }),
+      ]
+      await el.updateComplete
+      expect(el.querySelector('[data-message-id="u1"] .message-author')?.textContent?.trim()).toBe('自分')
+      expect(el.querySelector('[data-message-id="c1"]')?.getAttribute('aria-label')).toBe('コンタドーラのメッセージ')
+    } finally {
+      localeSource.set('en')
+    }
+  })
+
+  it('does not name the same speaker twice in a row, and names them again after someone else or a pause', async () => {
+    const el = mount()
+    el.messages = [
+      message('u1', 'user', 'one', { createdAt: at }),
+      message('a1', 'assistant', 'two', { createdAt: at + MIN }),
+      message('a2', 'assistant', 'and more', { createdAt: at + 2 * MIN }),
+      message('c1', 'assistant', 'three', { createdAt: at + 3 * MIN, speaker: 'Contadora' }),
+      message('a3', 'assistant', 'four', { createdAt: at + 4 * MIN }),
+      message('a4', 'assistant', 'much later', { createdAt: at + 90 * MIN }),
+    ]
+    await el.updateComplete
+    const continues = (id: string) => el.querySelector(`[data-message-id="${id}"]`)?.classList.contains('continues')
+    expect(['u1', 'a1', 'a2', 'c1', 'a3', 'a4'].map(continues)).toEqual([false, false, true, false, false, false])
+    // The name is still in the turn for the skins that draw every byline.
+    expect(el.querySelector('[data-message-id="a2"] .message-author')?.textContent?.trim()).toBe('Sophia')
+  })
+
+  it('sets both speakers in the same face, size and weight in the Sophia skin: no heading, no bubble', () => {
+    const block = css().slice(css().indexOf('/* A transcript.'))
+    expect(block).toMatch(/:is\(\.message\.user, \.message\.user\.window, \.message\.assistant, \.message\.assistant\.window\) \.message-bubble\s*\{[^}]*background:\s*transparent/)
+    const sophia = css().slice(css().indexOf('SOPHIA: THE PAGE'))
+    expect(sophia).not.toMatch(/\.message\.user[^{]*\.message-content\s*\{[^}]*font-(weight|size)/)
+    expect(sophia).not.toMatch(/\.message\.user\.long/)
+    expect(sophia).toMatch(/\.message-byline\s*\{[^}]*font-variant-caps:\s*all-small-caps/)
+    expect(sophia).not.toMatch(/\.message-author\s*\{[^}]*display:\s*none/)
+  })
+})
+
+describe('time as a stage direction', () => {
+  const day = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+
+  it('stands before a turn only where the conversation opens, a new day begins, or there was a real pause', () => {
+    expect(TRANSCRIPT_PAUSE_MS).toBe(20 * 60 * 1000)
+    expect(transcriptPause(null, day(31, 18, 4))).toBe('opening')
+    expect(transcriptPause(day(31, 18, 4), day(31, 18, 5))).toBeNull()
+    expect(transcriptPause(day(31, 18, 4), day(31, 18, 23, ))).toBeNull()
+    expect(transcriptPause(day(31, 18, 4), day(31, 18, 24))).toBe('pause')
+    expect(transcriptPause(day(30, 23, 58), day(31, 0, 1))).toBe('day')
+    expect(transcriptPause(day(31, 18, 4), 0)).toBeNull()
+    expect(transcriptPause(0, day(31, 18, 4))).toBe('opening')
+  })
+
+  it('draws the direction on those turns and no other, and keeps every turn’s own time in its record', async () => {
+    const el = mount()
+    el.messages = [
+      message('u1', 'user', 'one', { createdAt: day(30, 10) }),
+      message('a1', 'assistant', 'two', { createdAt: day(30, 10, 1) }),
+      message('u2', 'user', 'three', { createdAt: day(30, 10, 2) }),
+      message('a2', 'assistant', 'four', { createdAt: day(30, 11, 30) }),
+      message('u3', 'user', 'five', { createdAt: day(31, 9) }),
+    ]
+    await el.updateComplete
+    const pause = (id: string) => el.querySelector(`[data-message-id="${id}"]`)?.getAttribute('data-pause') ?? null
+    expect(['u1', 'a1', 'u2', 'a2', 'u3'].map(pause)).toEqual(['opening', null, null, 'pause', 'day'])
+    expect(el.querySelectorAll('.message-pause time[datetime]').length).toBe(3)
+    expect(el.querySelectorAll('.message .message-meta .message-time').length).toBe(5)
+  })
+
+  it('does not move while a reply streams: the direction is read off recorded times only', async () => {
+    const el = mount()
+    const own = [message('u1', 'user', 'one', { createdAt: day(31, 10) }), message('u2', 'user', 'two', { createdAt: day(31, 10, 1) })]
+    const seen: string[] = []
+    for (const soFar of ['', 'Stakes', `Stakes ${'and more '.repeat(60)}`]) {
+      el.messages = [...own, message('a1', 'assistant', soFar, { isStreaming: true, createdAt: day(31, 10, 2) })]
+      el.streaming = true
+      await el.updateComplete
+      seen.push(Array.from(el.querySelectorAll('article.message')).map(turn => `${turn.getAttribute('data-pause')}/${turn.classList.contains('continues')}`).join())
+    }
+    expect(new Set(seen).size).toBe(1)
+  })
+
+  it('shows the speaker’s name before the first word of a reply arrives', async () => {
+    const el = mount()
+    el.messages = [message('u1', 'user', 'one', { createdAt: day(31, 10) }), message('a1', 'assistant', '', { isStreaming: true, createdAt: day(31, 10, 1) })]
     el.streaming = true
     await el.updateComplete
-    const seen: string[] = []
-    const read = () => seen.push(['u1', 'u2'].map(id => el.querySelector(`[data-message-id="${id}"]`)?.classList.contains('long')).join())
-    read()
-    for (const soFar of ['Stakes', 'Stakes seven to nine', `Stakes seven to nine ${'and more '.repeat(40)}`]) {
-      el.messages = [...own, message('a1', 'assistant', soFar, { isStreaming: true })]
-      await el.updateComplete
-      read()
-    }
-    el.streaming = false
-    el.messages = [...own, message('a1', 'assistant', 'Done.')]
-    await el.updateComplete
-    read()
-    expect(new Set(seen)).toEqual(new Set(['false,true']))
+    const waiting = el.querySelector('[data-message-id="a1"]')
+    expect(waiting?.querySelector('.message-author')?.textContent?.trim()).toBe('Sophia')
+    expect(waiting?.querySelector('.message-bubble.streaming')).not.toBeNull()
   })
 
-  it('sets the long one in regular weight under the same rule, in the Sophia skin', () => {
-    expect(rule(/\[data-skin='emporium'\] \.message\.user \.message-content\s*\{[^}]*\}/)).toMatch(/font-weight:\s*600/)
-    expect(rule(/\[data-skin='emporium'\] \.message\.user\.long \.message-content\s*\{[^}]*\}/)).toMatch(/font-weight:\s*400/)
+  it('is hidden in the skins that keep a time under every message, and drawn in Sophia', () => {
+    expect(rule(/sh-chat-panel \.message-pause\s*\{[^}]*\}/)).toMatch(/display:\s*none/)
+    expect(rule(/\[data-skin='emporium'\] \.message-pause\s*\{[^}]*\}/)).toMatch(/display:\s*block/)
   })
 })
 

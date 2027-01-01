@@ -2210,6 +2210,7 @@ export const ja = {
   'chat.confirmVoice': '{name}を確認',
   'chat.contextTokens': '文脈: {count}トークン',
   'chat.enterSends': 'Enterで送信',
+  'chat.messageFrom': '{name}のメッセージ',
   'chat.messageTo': '{name}へのメッセージ',
   'chat.noVoices': '「{query}」に一致する声がありません。',
   'chat.runningTool': '{name}を実行しています…',
