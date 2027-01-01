@@ -2930,6 +2930,7 @@ export const ja = {
   // The app list, addresses and commands (the app registry).
   'Map relationships, trace paths and query RDF in this workspace.': 'このワークスペースの関係を地図にし、経路をたどり、RDFを検索します。',
   'Practise Morse by ear and by hand': 'モールス信号を耳と手で練習',
+  'Read and mark documents, PDFs and books': 'ドキュメント、PDF、本を読み、印をつける',
   'Works on its own graph': '専用のグラフを使用',
   'Does not use a graph': 'グラフは使用しません',
   '{app}, opens its own page': '{app}、専用のページを開きます',

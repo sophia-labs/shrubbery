@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { detectOrganismAppRoute } from '../app-routes.js'
@@ -16,6 +18,8 @@ const desk = (input: Partial<ShellAppsInput>) => shellApps({
 })
 const hojaSuiteHref = (input: Pick<ShellAppsInput, 'deploymentMode' | 'userId' | 'env' | 'dev'>): string =>
   desk({ ...input, graphId: null }).find(row => row.id === 'hoja')?.href ?? ''
+/** A page that this build makes itself: its source stands beside index.html, and vite.config.ts has it as an entry. */
+const ownPage = (pathname: string): boolean => pathname.endsWith('.html') && existsSync(resolve(import.meta.dirname, '../../..', `.${pathname}`))
 const ids = (rows: readonly { readonly id: string }[]): string[] => rows.map(row => row.id)
 
 describe('the row for Hoja, where Hoja is served', () => {
@@ -51,7 +55,7 @@ describe('no hosted row leads nowhere', () => {
       expect(rows.map(row => row.id)).toContain('workbench')
       const nowhere = rows
         .map(row => new URL(row.href, 'https://garden.example.test'))
-        .filter(url => url.pathname !== '/' && detectOrganismAppRoute(url) === null && !listed.includes(url.pathname))
+        .filter(url => url.pathname !== '/' && detectOrganismAppRoute(url) === null && !listed.includes(url.pathname) && !ownPage(url.pathname))
         .map(url => url.pathname)
       expect(nowhere).toEqual([])
     }
@@ -72,6 +76,7 @@ describe('the same apps in the same order, on every page', () => {
     expect(desk(operator).map(row => [row.id, row.label, row.href])).toEqual([
       ['garden', 'Sophia Desk', '/?graph=angels'],
       ['choreograph', 'Compute', '/choreograph?graph=angels'],
+      ['reader', 'Reader', '/read.html'],
       ['hoja', 'Hoja', '/hoja/?graph=angels'],
       ['ovillo', 'Ovillo', 'https://ovillo.sophia-labs.com/'],
     ])
@@ -81,7 +86,7 @@ describe('the same apps in the same order, on every page', () => {
     registerShellExtensions([{ register: (host: { addRoute(route: object): void }) => host.addRoute({ id: 'workbench', label: 'Workbench', icon: 'layers', mount: () => () => {} }) }])
     const declared = ['garden', 'choreograph', 'grapevine', 'atelier']
     const onDesk = desk({ ...operator, declared })
-    expect(ids(onDesk)).toEqual(['garden', 'choreograph', 'grapevine', 'hoja', 'ovillo', 'workbench', 'atelier'])
+    expect(ids(onDesk)).toEqual(['garden', 'choreograph', 'grapevine', 'reader', 'hoja', 'ovillo', 'workbench', 'atelier'])
     for (const current of ['choreograph', 'workbench', null]) {
       const page = desk({ ...operator, declared, inShell: false, current })
       expect(page.map(row => [row.id, row.label])).toEqual(onDesk.map(row => [row.id, row.label]))
@@ -113,14 +118,14 @@ describe('the same apps in the same order, on every page', () => {
   })
 
   it('Compute is the operator\'s on the hosted service, and a self-host\'s that has one', () => {
-    expect(ids(desk({ env: SERVED }))).toEqual(['garden', 'hoja', 'ovillo'])
+    expect(ids(desk({ env: SERVED }))).toEqual(['garden', 'reader', 'hoja', 'ovillo'])
     expect(ids(desk({ computeConfigured: true }))).not.toContain('choreograph')
     const local = { deploymentMode: 'playground' as const, userId: null }
-    expect(ids(desk(local))).toEqual(['garden', 'ovillo'])
+    expect(ids(desk(local))).toEqual(['garden', 'reader', 'ovillo'])
     expect(ids(desk({ ...local, env: { VITE_SHRUBBERY_FEATURES: 'choreograph' } }))).toContain('choreograph')
-    expect(ids(desk({ ...local, computeConfigured: true }))).toEqual(['garden', 'choreograph', 'ovillo'])
+    expect(ids(desk({ ...local, computeConfigured: true }))).toEqual(['garden', 'choreograph', 'reader', 'ovillo'])
     // A graph that arranges Compute itself does not get a second row for its page.
-    expect(ids(desk({ ...local, computeConfigured: true, declared: ['garden', 'choreograph'] }))).toEqual(['garden', 'choreograph', 'ovillo'])
+    expect(ids(desk({ ...local, computeConfigured: true, declared: ['garden', 'choreograph'] }))).toEqual(['garden', 'choreograph', 'reader', 'ovillo'])
   })
 
   it('an app that needs the hosted service is listed on a self-host with the reason', () => {
@@ -132,6 +137,6 @@ describe('the same apps in the same order, on every page', () => {
   it('a bar takes what is here as its apps and the rest as links', () => {
     const bar = barApps(desk({ ...operator, declared: ['garden', 'grapevine'] }))
     expect(ids(bar.apps)).toEqual(['garden', 'grapevine'])
-    expect(ids(bar.appLinks)).toEqual(['choreograph', 'hoja', 'ovillo'])
+    expect(ids(bar.appLinks)).toEqual(['choreograph', 'reader', 'hoja', 'ovillo'])
   })
 })

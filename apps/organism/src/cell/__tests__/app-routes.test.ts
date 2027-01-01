@@ -927,9 +927,9 @@ describe('Organism app route mounts', () => {
     await bar.updateComplete
     expect(asked).toEqual([['angels', 'choreograph']])
     const rows = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')]
-    expect(rows.map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'grapevine', 'hoja', 'ovillo'])
+    expect(rows.map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'grapevine', 'reader', 'hoja', 'ovillo'])
     expect(rows.filter(row => row.getAttribute('aria-current') === 'true').map(row => row.dataset.appId)).toEqual(['choreograph'])
-    expect(rows.map(row => row.getAttribute('href'))).toEqual(['/?graph=angels', null, '/?app=grapevine&graph=angels', '/hoja/?graph=angels', 'https://ovillo.sophia-labs.com/'])
+    expect(rows.map(row => row.getAttribute('href'))).toEqual(['/?graph=angels', null, '/?app=grapevine&graph=angels', '/read.html', '/hoja/?graph=angels', 'https://ovillo.sophia-labs.com/'])
     const toolbar = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-toolbar button')].map(b => b.dataset.appAction)
     expect(toolbar).toEqual(['overview', 'new-mode'])
     // No live document on this route: no Custom CSS menu.
@@ -954,7 +954,7 @@ describe('Organism app route mounts', () => {
     await mount!.ready
     const bar = host.querySelector('mn-top-bar') as HTMLElement & { updateComplete: Promise<unknown> }
     await bar.updateComplete
-    expect([...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')].map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'ovillo'])
+    expect([...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')].map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'reader', 'ovillo'])
     mount!.destroy()
     host.remove()
   })
@@ -976,7 +976,7 @@ describe('Organism app route mounts', () => {
     const picker = bar.shadowRoot!.querySelector<HTMLButtonElement>('.app-picker')!
     expect(picker.disabled).toBe(false)
     const rows = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')]
-    expect(rows.map(row => [row.dataset.appId, row.getAttribute('aria-current')])).toEqual([['garden', 'false'], ['choreograph', 'false'], ['ovillo', null]])
+    expect(rows.map(row => [row.dataset.appId, row.getAttribute('aria-current')])).toEqual([['garden', 'false'], ['choreograph', 'false'], ['reader', null], ['ovillo', null]])
     rows[1].click()
     expect(chosen).toEqual(['choreograph'])
     mount!.destroy()

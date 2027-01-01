@@ -2928,6 +2928,7 @@ export const en = {
   // The app list, addresses and commands (the app registry).
   'Map relationships, trace paths and query RDF in this workspace.': 'Map relationships, trace paths and query RDF in this workspace.',
   'Practise Morse by ear and by hand': 'Practise Morse by ear and by hand',
+  'Read and mark documents, PDFs and books': 'Read and mark documents, PDFs and books',
   'Works on its own graph': 'Works on its own graph',
   'Does not use a graph': 'Does not use a graph',
   '{app}, opens its own page': '{app}, opens its own page',
