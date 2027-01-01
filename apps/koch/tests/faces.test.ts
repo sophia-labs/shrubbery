@@ -57,6 +57,10 @@ describe('Koch ergonomic face contract', () => {
       onFinishSend: vi.fn(),
       onKeyDown: vi.fn(),
       onKeyUp: vi.fn(),
+      firstRun: true,
+      onPaneKeyDown: vi.fn(),
+      onPaneKeyUp: vi.fn(),
+      onPaneFocusOut: vi.fn(),
       onRetrySave: vi.fn(),
       onCopyChange: vi.fn(),
       onLessonChange: vi.fn(),
@@ -69,11 +73,12 @@ describe('Koch ergonomic face contract', () => {
     await Promise.resolve()
 
     expect(target.querySelector('h1')?.textContent).toBe('Lesson 3')
+    expect(target.querySelector('.first-run')?.textContent).toBe('Practising here saves your progress in this graph.')
     expect(target.querySelectorAll('.active-alphabet span')).toHaveLength(3)
     expect(target.querySelector('select')?.value).toBe('3')
     expect(target.querySelectorAll('.receiver-controls input[type="range"]')).toHaveLength(3)
     expect(target.querySelector('hoja-editor')).not.toBeNull()
-    expect(target.querySelector('mn-button[data-primary-run]')?.textContent).toContain('Start 25-character run')
+    expect(target.querySelector('mn-button[data-primary-run]')?.textContent).toContain('Start a run of 25')
 
     const runLengthButtons = [...target.querySelectorAll<HTMLButtonElement>('.segmented button')]
     runLengthButtons.find((button) => button.textContent === '50')?.click()
@@ -105,7 +110,7 @@ describe('Koch ergonomic face contract', () => {
       progress: EMPTY_PROGRESS,
       actor: { id: 'vera', displayName: 'Vera' },
       activity: 'receive',
-      room: { graphId: 'koch-test', title: 'Koch Test', role: 'owner', cellState: 'running' },
+      room: { graphId: 'koch-test', title: 'Koch Test', role: 'owner' },
       nameDraft: 'Vera',
       performance: {
         graphId: 'koch-test',
@@ -157,13 +162,13 @@ describe('Koch ergonomic face contract', () => {
     expect(target.querySelector('.stat-grid')).not.toBeNull()
     expect(target.querySelector('.receiver-settings')).toBeNull()
     expect(target.querySelector('.unlock-rule')?.textContent).toContain('90%')
-    expect(target.querySelectorAll('hoja-editor.compact-composer')).toHaveLength(1)
-    expect(target.querySelector('.people-section')?.textContent).toContain('Performance in this graph')
+    expect(target.querySelector<HTMLInputElement>('.room-fields input')?.value).toBe(value.nameDraft)
+    expect(target.querySelector('.people-section')?.textContent).toContain('Results in this graph')
     expect(target.querySelector('[data-kind="reference"]')?.textContent).toBe('koch-test')
     expect(target.querySelectorAll('.people-list > li')).toHaveLength(2)
     expect([...target.querySelectorAll('[data-kind="identity"]')].map((node) => node.textContent)).toContain('Ada')
     expect(target.querySelector('[data-kind="metric"] .mn-kind-value')?.textContent).toBe('100%')
-    expect(target.querySelector('.people-list')?.textContent).toContain('no filed run')
+    expect(target.querySelector('.people-list')?.textContent).toContain('none yet')
   })
 
   it('presents straight-key sending as a first-class assessed activity', () => {
@@ -196,6 +201,10 @@ describe('Koch ergonomic face contract', () => {
       onFinishSend: vi.fn(),
       onKeyDown,
       onKeyUp,
+      firstRun: true,
+      onPaneKeyDown: vi.fn(),
+      onPaneKeyUp: vi.fn(),
+      onPaneFocusOut: vi.fn(),
       onRetrySave: vi.fn(),
       onCopyChange: vi.fn(),
       onLessonChange: vi.fn(),

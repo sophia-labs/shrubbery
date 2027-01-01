@@ -1,8 +1,10 @@
 # Koch · a Garden graph view
 
-A keyboard-first Morse receiving and sending trainer built as a dedicated Shrubbery app with a real `gardend` backend.
+A keyboard-first Morse receiving and sending trainer. Koch is built into Sophia: `/koch` opens it in the current workspace (`src/register.ts`), and two of its panes, the characters and the practice record, can stand beside a document. The same course (`src/koch-course.ts`) also has a page of its own (`src/koch-app.ts`), described below.
 
-Text entry is the shared backend-free `<hoja-editor posture="composer">` surface. The Koch face controls its value and binds Hoja's change/submit intents to scoring; it does not grow a parallel textarea implementation.
+Opening Koch only reads. The course, the learner and the first session are written when the first run is finished (or a setting is changed); what an older Koch left in the graph is shown until then and is converted in that same first write.
+
+Text entry is the shared backend-free `<hoja-editor posture="composer">` surface. The practice pane controls its value and binds Hoja's change/submit intents to scoring. A learner's name is a plain text field.
 
 The product boundary is deliberate: Koch owns its learning interaction, Web Audio synthesis, scoring, faces, and RDF vocabulary. A room is not a second Koch object: it is an ordinary Garden graph, opened through the shared Garden header and rendered with graph-authored Shrubbery surface triples. Nothing Morse-specific is coupled into Garden's engine or into Shrubbery's backend-free component packages.
 
@@ -51,9 +53,9 @@ Each run is inserted through the cell's `sparql_update` MCP tool into Garden's c
 urn:mnemosyne:local:graph:{graph_id}:user:rdf
 ```
 
-The graph stores a principal-associated `koch:PracticeSession` with activity, lesson, speeds, target, submission, scores, and timestamp. Receive runs have positional `koch:CopyAttempt` testimony; Send runs have `koch:KeyingAttempt` testimony and a versioned timing trace. The app queries those facts to derive personal progress and graph-wide participant performance. There is intentionally no local-storage score fallback.
+The graph stores a principal-associated `koch:PracticeSession` with activity, lesson, speeds, target, submission, scores, and timestamp. Receive runs have positional `koch:CopyAttempt` testimony; Send runs have `koch:KeyingAttempt` testimony and a versioned timing trace. The app queries those facts to derive personal progress and graph-wide participant performance. There is intentionally no local-storage score fallback. A change that is not saved says so.
 
-Preferences and Surface layouts are principal-scoped. Old local receiving sessions are retained and idempotently gain activity/performance defaults. The short-lived prototype's nested-room assertions are removed without deleting any session or attempt testimony.
+Preferences and Surface layouts are principal-scoped. A layout is stored when a person changes it. Old local receiving sessions are retained and idempotently gain activity/performance defaults. The short-lived prototype's nested-room assertions are removed without deleting any session or attempt testimony.
 
 ## Hosted Garden
 
@@ -100,7 +102,7 @@ VITE_KOCH_GRAPH_ID=my-garden \
 pnpm --filter @shrubbery/koch dev
 ```
 
-The target graph must already exist. Add `?graph=another-graph` to select a catalog entry explicitly; otherwise `VITE_KOCH_GRAPH_ID` supplies the initial graph. Koch triples and the user's custom Surface layout persist with the ordinary Garden graph.
+The target graph must already exist. Add `?graph=another-graph` to select a catalog entry explicitly; otherwise `VITE_KOCH_GRAPH_ID` supplies the initial graph, and without either Koch lists the graphs and opens none. Koch triples and the user's custom Surface layout persist with the ordinary Garden graph.
 
 ## Verify
 
@@ -108,6 +110,7 @@ The target graph must already exist. Add `?graph=another-graph` to select a cata
 pnpm --filter @shrubbery/koch typecheck
 pnpm --filter @shrubbery/koch test:run
 pnpm --filter @shrubbery/koch build
+pnpm test:real --only koch     # Koch's own page and its page in Sophia, in Chromium and WebKit
 ```
 
 When the release `gardend` binary is present, the test suite spawns it, writes a perfect session, reads the graph back, and proves lesson 3 is derived from the stored facts.

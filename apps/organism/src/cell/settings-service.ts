@@ -53,6 +53,8 @@ export interface OrganismSettingsService {
   readonly billingCredits?: BillingCreditsPort
   /** Optional shell authority for the Phanes Meaningful Object workbench. */
   readonly phanesControl?: PhanesControlApi
+  /** The programs a self-host runs beside itself; only there, and never for a visitor. */
+  readonly localServices?: import('./self-host-services.js').SelfHostServices
   load(): Promise<OrganismSettingsSnapshot>
   toggle(detail: MnSettingsToggleChangeDetail): Promise<void>
   select(detail: MnSettingsSelectChangeDetail): Promise<void>

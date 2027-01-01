@@ -106,6 +106,11 @@ export const APP_ENTRIES: readonly AppEntry[] = Object.freeze([
     open: { kind: 'route', path: '/read.html' }, offered: facts => facts.served.includes('reader'),
   },
   {
+    id: 'emporium', label: 'Emporium', icon: 'layers', subject: 'graph',
+    get description() { return t('Vocabularies') },
+    open: { kind: 'route', path: '/emporium' }, offered: byRoute('emporium'),
+  },
+  {
     id: 'explorer', label: 'Explorer', icon: 'network', subject: 'graph', stage: 'preview',
     get description() { return t('Map relationships, trace paths and query RDF in this workspace.') },
     open: { kind: 'route', path: '/explorer' }, offered: byRoute('explorer'),

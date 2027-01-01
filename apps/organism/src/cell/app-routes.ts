@@ -73,6 +73,8 @@ import { topUpPreselectFromUrl, type BillingCreditsPort } from './add-credits.js
 import './add-credits-view.js'
 import './credit-history-view.js'
 import './phanes-control-editor.js'
+import './self-host-services-view.js'
+import { SERVICES_SECTION } from './self-host-services.js'
 import './usage-explorer-view.js'
 import type { ChoreoModesSurface, ChromeControl } from '@shrubbery/components'
 import { HOME_ACTION } from '@shrubbery/components/app-toolbar'
@@ -794,6 +796,7 @@ async function renderSettingsRoute(
       >
         ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs} .sparqlUrl=${rdfEndpoint}></mn-api-key-manager>` : nothing}
         ${extensionContent(activeSection)}
+        ${activeSection === SERVICES_SECTION && service?.localServices ? html`<shrubbery-services slot=${SERVICES_SECTION} .services=${service.localServices}></shrubbery-services>` : nothing}
         ${activeSection === 'usage' && service?.usageExplorer ? html`<mn-usage-explorer slot="usage-explorer" .reader=${service.usageExplorer} .feePercent=${credits?.feePercent() ?? null}></mn-usage-explorer>` : nothing}
         ${activeSection === 'billing' && credits ? html`
           <div slot="billing-credits" style="display:grid;gap:var(--mn-space-4,16px)">

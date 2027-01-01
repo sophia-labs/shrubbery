@@ -42,7 +42,7 @@ export interface ChoreoRunOverviewItem {
 export type ChoreoRunOverviewResult =
   | { readonly kind: 'ok'; readonly runs: readonly ChoreoRunOverviewItem[] }
   /** `reason`: a sentence for the person, when one is known. */
-  | { readonly kind: 'unavailable'; readonly reason?: string }
+  | { readonly kind: 'unavailable'; readonly reason?: string; readonly link?: { readonly label: string; readonly href: string } }
   | { readonly kind: 'error'; readonly error: string }
 
 type ChoreoRunOverviewState = ChoreoRunOverviewResult | { readonly kind: 'loading' }
@@ -594,7 +594,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
           ${this.runOverview.kind === 'loading'
             ? html`<p class="muted">Loading run history…</p>`
             : this.runOverview.kind === 'unavailable'
-            ? html`<p class="muted">${this.runOverview.reason ?? t('Run history is not available in this workspace.')}</p>`
+            ? html`<p class="muted">${this.renderRunsUnavailable(this.runOverview)}</p>`
             : this.runOverview.kind === 'error'
               ? html`<p class="warning" role="alert">Run history could not be loaded: ${this.runOverview.error}</p>`
               : runs.length === 0
@@ -630,9 +630,13 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     this.screen = 'runs'
   }
 
+  private renderRunsUnavailable(said: Extract<ChoreoRunOverviewResult, { kind: 'unavailable' }>): TemplateResult {
+    return html`<span>${said.reason ?? t('Run history is not available in this workspace.')}</span>${said.link ? html` <a href=${said.link.href}>${said.link.label}</a>` : nothing}`
+  }
+
   private renderRuns(): TemplateResult {
     if (this.runOverview.kind === 'loading') return html`<div class="card empty">Loading run history…</div>`
-    if (this.runOverview.kind === 'unavailable') return html`<div class="card empty">${this.runOverview.reason ?? t('Run history is not available in this workspace.')}</div>`
+    if (this.runOverview.kind === 'unavailable') return html`<div class="card empty">${this.renderRunsUnavailable(this.runOverview)}</div>`
     if (this.runOverview.kind === 'error') return html`<div class="card error" role="alert">Run history could not be loaded: ${this.runOverview.error}</div>`
     const runs = this.runOverview.runs
     const selected = runs.find(run => run.runId === this.selectedRunId) ?? runs[0] ?? null

@@ -4,8 +4,8 @@
  * apps/emporium was the last external consumer of `@shrubbery/organism/cell/*`
  * (emporium-store, emporium-client via vocab-views, spawn-gardend in both
  * integration tests). U10 migrated the transport/store code to
- * `@shrubbery/source/emporium`, moved the pure DOM view (vocab-views.ts) into
- * this app, and repointed all four verified import sites. This test PINS that:
+ * `@shrubbery/source/emporium`, moved the pure DOM view (vocab-views.ts) out of it
+ * (it is in @shrubbery/emporium-views now), and repointed all four verified import sites. This test PINS that:
  * zero `@shrubbery/organism` import specifiers remain anywhere under
  * apps/emporium (src/ or tests/) — the surviving adapter-consumption
  * convention is @shrubbery/source.
@@ -58,9 +58,8 @@ describe('U10 grep-gate: zero @shrubbery/organism import specifiers in apps/empo
   const files = SCAN_ROOTS.flatMap(walkTsFiles)
 
   it('scans a non-trivial set of files (sanity: this app has source + tests)', () => {
-    expect(files.length).toBeGreaterThan(5)
+    expect(files.length).toBeGreaterThan(4)
     expect(files.some((f) => f.endsWith('shell.ts'))).toBe(true)
-    expect(files.some((f) => f.endsWith('vocab-views.ts'))).toBe(true)
     expect(files.some((f) => f.endsWith('emporium-shell.integration.test.ts'))).toBe(true)
     expect(files.some((f) => f.endsWith('emporium-graph-view.integration.test.ts'))).toBe(true)
   })

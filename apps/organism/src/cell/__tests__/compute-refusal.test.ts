@@ -46,7 +46,7 @@ describe('why Sophia Compute did not do it', () => {
   it('turned off: says so, and how to turn it on', async () => {
     gardend('service_not_enabled', 'the service choreograph is turned off here')
     const words = await said(run)
-    expect(words).toBe('Sophia Compute is turned off on this computer, so the workflow did not start. To turn it on, run: gardend service enable choreograph')
+    expect(words).toBe('Sophia Compute is turned off on this computer, so the workflow did not start. To turn it on, open Settings and choose Services.')
     expect(seen.map(s => s.path)).toEqual(['/services/choreograph/api/workflows/run'])
   })
 
@@ -81,7 +81,7 @@ describe('why Sophia Compute did not do it', () => {
   it('stopping and reading say "turned off" without speaking of a start', async () => {
     gardend('service_not_enabled', 'off')
     for (const act of [() => stopGraphPlanRun(at(), 'r1'), () => readGraphPlanRun(at(), 'r1')]) {
-      expect(await said(act, 'other')).toBe('Sophia Compute is turned off on this computer. To turn it on, run: gardend service enable choreograph')
+      expect(await said(act, 'other')).toBe('Sophia Compute is turned off on this computer. To turn it on, open Settings and choose Services.')
     }
   })
 

@@ -10,7 +10,7 @@ import {
   type GatewayGraphInfo,
   type GatewayGraphRole,
 } from '@shrubbery/source'
-import { normalizeActorId, normalizeDisplayName, type KochActor } from './actor.js'
+import { normalizeActorId, normalizeDisplayName, rememberedActorName, type KochActor } from './actor.js'
 import type { KochMutationClient } from './progress.js'
 
 export type KochBackendMode = 'local' | 'hosted'
@@ -37,7 +37,8 @@ export interface KochRoomAccessService {
 
 export interface KochBackend {
   readonly mode: KochBackendMode
-  readonly source: TripleSource
+  /** Null while no graph is named. */
+  readonly source: TripleSource | null
   readonly writer: KochMutationClient
   readonly auth: CognitoAuthSession | null
   readonly listRooms: () => Promise<readonly KochRoom[]>
@@ -101,10 +102,6 @@ function hostedRoom(graph: GatewayGraphInfo): KochRoom {
   }
 }
 
-function browserValue(key: string): string {
-  try { return window.localStorage.getItem(key)?.trim() ?? '' } catch { return '' }
-}
-
 function queryValue(key: string): string {
   try { return new URL(window.location.href).searchParams.get(key)?.trim() ?? '' } catch { return '' }
 }
@@ -116,7 +113,7 @@ function localActor(): KochActor {
   const displayName = normalizeDisplayName(
     queryValue('name')
       || import.meta.env.VITE_KOCH_DISPLAY_NAME?.trim()
-      || browserValue(`koch.actor.name.v1:${id}`),
+      || rememberedActorName(id),
     id,
   )
   return { id, displayName }
@@ -137,7 +134,7 @@ export function createKochBackend(graphId: string): KochBackend {
   const gatewayBaseUrl = import.meta.env.VITE_KOCH_GATEWAY_BASE_URL?.trim()
   if (!gatewayBaseUrl) {
     const writer = new McpClient({ mcpUrl: '/cell/mcp' })
-    const source = createGardendLocalSource({ mcpUrl: '/cell/mcp', graphId })
+    const source = graphId ? createGardendLocalSource({ mcpUrl: '/cell/mcp', graphId }) : null
     const actor = localActor()
     return {
       mode: 'local',
@@ -154,7 +151,7 @@ export function createKochBackend(graphId: string): KochBackend {
       },
       roomAccess: null,
       ready: async () => actor,
-      close: () => source.close(),
+      close: async () => { await source?.close() },
     }
   }
 
@@ -169,7 +166,7 @@ export function createKochBackend(graphId: string): KochBackend {
     storageKey: 'shrubbery.cognito.tokens.v1',
   })
   const gateway = new GatewayTransport({ gatewayBaseUrl, auth })
-  const source = createHostedGatewaySource({
+  const source = !graphId ? null : createHostedGatewaySource({
     endpoint: gatewayBaseUrl,
     graph: graphId,
     auth,
@@ -204,16 +201,12 @@ export function createKochBackend(graphId: string): KochBackend {
         throw new Error('Sign in to Garden before opening this hosted Koch room.')
       }
       const id = normalizeActorId(auth.userId())
-      const configuredName = browserValue(`koch.actor.name.v1:${id}`)
+      const configuredName = rememberedActorName(id)
       return { id, displayName: normalizeDisplayName(configuredName, id) }
     },
     close: async () => {
       stopAuthRefresh()
-      await source.close()
+      await source?.close()
     },
   }
-}
-
-export function rememberActorName(actor: KochActor): void {
-  try { window.localStorage.setItem(`koch.actor.name.v1:${actor.id}`, actor.displayName) } catch { /* best effort */ }
 }

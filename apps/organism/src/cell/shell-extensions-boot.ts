@@ -7,7 +7,9 @@
 import extensions from 'virtual:shrubbery-shell-extensions'
 import { registerShellExtensions } from './shell-extensions.js'
 
-// Explorer is built into Garden. Neither the renderer nor its graph reads run until this route opens.
+// Explorer, Koch and Emporium are built in. None draws nor reads a graph until its page or one of its faces opens.
 import { register as registerExplorer } from '../explorer/register.js'
+import { register as registerKoch } from '@shrubbery/koch/register'
+import { register as registerEmporium } from '@shrubbery/emporium-views/register'
 
-registerShellExtensions([{ register: registerExplorer }, ...extensions])
+registerShellExtensions([{ register: registerExplorer }, { id: 'koch', register: registerKoch }, { register: registerEmporium }, ...extensions])

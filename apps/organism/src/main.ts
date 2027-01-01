@@ -673,7 +673,7 @@ import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
 import { refusalWords } from './cell/compute-refusal.js'
 import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
 import { localizeLabel } from '@shrubbery/nucleus'
-import { APP_ENTRIES, sophiaApp, type AppRow } from '@shrubbery/components/app-registry'
+import { APP_ENTRIES, sophiaApp, sophiaAppHref, type AppRow } from '@shrubbery/components/app-registry'
 import type { MnTopBar } from '@shrubbery/components'
 import { addShellExtensionCommands, shellExtensionFace, shellExtensionFaces, shellExtensionRoute } from './cell/shell-extensions.js'
 import { keepBeside, readBeside, type BesideDocument } from './cell/beside-document.js'
@@ -989,12 +989,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
   return contract
 }
 
-// 6) SHELL-SIDE: the live Emporium vocab-catalogue store + the DOM views built
-//    from the GENERALIZED iter-4a components (mn-card/mn-chip/mn-badge). lit's
-//    `render` mounts these TemplateResults into the same #host frame.
 import { render as litRender } from 'lit'
-import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from '@shrubbery/source/emporium'
-import { renderVocabCatalogue, renderVocabPack } from './cell/vocab-views.js'
 
 // ── DOM handles ───────────────────────────────────────────────────────────────
 const editor = document.getElementById('seed-editor') as HTMLTextAreaElement
@@ -1107,9 +1102,6 @@ let placeNotice: PlaceNotice | null = null
 let placeReturn: { readonly folderId: string | null; readonly label: string } | null = null
 function placeNoticeLazy(): PlaceNotice { return placeNotice ??= mountPlaceNotice(document.body) }
 document.body.appendChild(shortcutsDialogEl)
-const emporiumControls = document.getElementById('emporium-controls') as HTMLDivElement
-const emporiumRefreshBtn = document.getElementById('emporium-refresh-btn') as HTMLButtonElement
-const emporiumBackBtn = document.getElementById('emporium-back-btn') as HTMLButtonElement
 
 // ── The N-Triples for each built-in config (real serialization, not mock) ─────
 const ntFor = (config: WorkspaceConfig): string => triplesToNT(serializeConfigToTriples(config))
@@ -6759,8 +6751,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   // documentId}). For a same-graph cell-mode sidebar click that is observationally
   // equal to the old openCellDocument(detail.id): openDocumentFromShell's extra
   // sourceSelect.value/cellGraphId.value writes are same-value (DOM setters, no
-  // event), its EMPORIUM_LIVE guard is false in cell mode, and startCellMode never
-  // fires (store non-null AND graphId === currentGraphId). The one path they do
+  // event), and startCellMode never fires (store non-null AND graphId === currentGraphId). The one path they do
   // NOT share — openDocumentFromShell's `zot-` prefix branch → openZoteroSourceFromArtifact
   // — is unreachable from here: zotero items arrive as kind:'artifact' (handled
   // above), never as a document-kind node with a zot- id.
@@ -11157,8 +11148,6 @@ function renderCurrentSourceNow(): void {
   reflectWorkspaceLifetimeAndReapply()
   if (sourceSelect.value === 'CELL_LIVE') {
     if (store) renderCellState(store.getState(), configStore?.get())
-  } else if (sourceSelect.value === 'EMPORIUM_LIVE') {
-    if (emporium) renderEmporiumState(emporium.getState())
   } else {
     renderFromEditor()
   }
@@ -11763,7 +11752,6 @@ function selectedSourceMode(): OrganismSourceMode {
     || source === 'GARDEN_VARIANT'
     || source === 'SEED_NT'
     || source === 'CELL_LIVE'
-    || source === 'EMPORIUM_LIVE'
   ) {
     return source
   }
@@ -12572,12 +12560,11 @@ async function openDocumentFromShell(
   if (openGraphOfAnotherOwner(graphId)) return
 
   if (isZoteroSourceId(documentId)) {
-    if (sourceSelect.value === 'EMPORIUM_LIVE') stopEmporiumMode()
     sourceSelect.value = 'CELL_LIVE'
     cellGraphId.value = graphId
     if (!store || graphId !== currentGraphId) {
       // A null store means we were NOT already in an active cell session
-      // (e.g. arriving from EMPORIUM_LIVE above) — a genuine mode entry, so
+      // (e.g. arriving from a preset) — a genuine mode entry, so
       // show the strip. A non-null store here means graphId simply differs
       // from currentGraphId: an in-mode graph switch, which must NOT re-show it.
       if (!store) cellControls.hidden = false
@@ -12594,7 +12581,6 @@ async function openDocumentFromShell(
       } satisfies EditorBlockFocusRequest
     : null
 
-  if (sourceSelect.value === 'EMPORIUM_LIVE') stopEmporiumMode()
   sourceSelect.value = 'CELL_LIVE'
   cellGraphId.value = graphId
   if (!store || graphId !== currentGraphId) {
@@ -13183,100 +13169,6 @@ function stopCellMode(): void {
   cellPoll.checked = false
 }
 
-// ── Mode C: Emporium catalogue (live) — read /emporium through the /cell proxy ─
-//
-// The cell serves the vocab CATALOGUE globally (GET /emporium/vocabs +
-// /emporium/vocab/{name}/latest). The shell reads it live (EmporiumClient) via
-// the SAME same-origin Vite /cell proxy used for the config read — so the token
-// never reaches browser JS. The catalogue list + a pack-detail drill-down are
-// rendered with lit into the #host frame from the GENERALIZED components.
-let emporium: EmporiumStore | null = null
-let emporiumView: { kind: 'catalogue' } | { kind: 'pack'; name: string } = { kind: 'catalogue' }
-
-/** Where the cell's REST routes are: the dev server's `/cell` proxy, or the root of a self-host's own gardend. */
-function cellRestBase(): string {
-  return SELF_HOST ? window.location.origin : '/cell'
-}
-
-function buildEmporiumStore(): EmporiumStore {
-  // baseUrl '/cell' → the Vite proxy reaches the cell's REST routes incl.
-  // /emporium; token deliberately omitted (the proxy injects it server-side).
-  return createEmporiumStore({ transport: { baseUrl: cellRestBase() } })
-}
-
-function renderEmporiumState(state: EmporiumStoreState): void {
-  if (state.status === 'loading') {
-    ok('reading the live /emporium vocab catalogue from the cell…')
-    return
-  }
-  if (state.status === 'error') {
-    // Surface the REAL error verbatim — no faked catalogue.
-    report({
-      what: "Couldn't read the vocabulary catalogue.",
-      work: NOTHING_CHANGED,
-      next: 'Reload to try again.',
-      error: `live /emporium read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
-        `Is a current cell running? Start one with:  pnpm gardend:dev\n` +
-        `(the release build serves /emporium; the debug build is stale.)`,
-    })
-    return
-  }
-  if (state.status === 'ready' && state.read) {
-    const { read } = state
-    let summary: string
-    if (emporiumView.kind === 'pack') {
-      const pack = read.packs[emporiumView.name]
-      if (!pack) {
-        report({ what: "That vocabulary pack isn't in the catalogue.", work: NOTHING_CHANGED, next: "Go back to the catalogue and choose another.", error: `pack "${emporiumView.name}" not in the live catalogue (no faked data).` })
-        return
-      }
-      litRender(
-        renderVocabPack(pack, { onBack: () => showCatalogue() }),
-        hostEl,
-      )
-      emporiumBackBtn.hidden = false
-      summary = `pack "${pack.name}" v${pack.version} · ${pack.classes.length} classes`
-    } else {
-      litRender(
-        renderVocabCatalogue(read.vocabs, {
-          classCounts: read.classCounts,
-          onOpen: (name) => showPack(name),
-        }),
-        hostEl,
-      )
-      emporiumBackBtn.hidden = true
-      summary = `${read.vocabs.length} vocabularies: ${read.vocabs.map((v) => v.name).join(', ')}`
-    }
-    const when = new Date(read.readAt).toLocaleTimeString(localeSource.get())
-    ok(`LIVE /emporium read @ ${when}\n${summary}`)
-  }
-}
-
-function showCatalogue(): void {
-  emporiumView = { kind: 'catalogue' }
-  if (emporium) renderEmporiumState(emporium.getState())
-}
-
-function showPack(name: string): void {
-  emporiumView = { kind: 'pack', name }
-  if (emporium) renderEmporiumState(emporium.getState())
-}
-
-function startEmporiumMode(): void {
-  emporiumControls.hidden = false
-  editor.value = '' // the emporium view is not a triples editor
-  emporiumView = { kind: 'catalogue' }
-  emporium = buildEmporiumStore()
-  emporium.subscribe(renderEmporiumState)
-  void emporium.refresh()
-}
-
-function stopEmporiumMode(): void {
-  emporiumControls.hidden = true
-  emporiumBackBtn.hidden = true
-  emporium = null
-}
-
 // ── Source switching ──────────────────────────────────────────────────────────
 function onSourceChange(): void {
   const src = sourceSelect.value
@@ -13284,15 +13176,12 @@ function onSourceChange(): void {
     // The <select> only fires 'change' on a genuine transition (never for
     // reselecting the already-active option), and every OTHER branch here
     // calls stopCellMode() — so this is always a true mode entry.
-    stopEmporiumMode()
     cellControls.hidden = false
     startCellMode()
   } else if (src === 'EMPORIUM_LIVE') {
-    stopCellMode()
-    startEmporiumMode()
+    window.location.assign(sophiaAppHref('/emporium', currentGraphId, currentHostedGraph()?.owner))
   } else {
     stopCellMode()
-    stopEmporiumMode()
     loadPreset(src)
   }
 }
@@ -13302,17 +13191,9 @@ sourceSelect.addEventListener('change', onSourceChange)
 reparseBtn.addEventListener('click', () => {
   if (sourceSelect.value === 'CELL_LIVE') {
     void store?.refresh()
-  } else if (sourceSelect.value === 'EMPORIUM_LIVE') {
-    void emporium?.refresh()
   } else {
     renderFromEditor()
   }
-})
-emporiumRefreshBtn.addEventListener('click', () => {
-  void emporium?.refresh()
-})
-emporiumBackBtn.addEventListener('click', () => {
-  showCatalogue()
 })
 cellRefreshBtn.addEventListener('click', () => {
   // Rebuild the store if the graph_id changed, then refresh.

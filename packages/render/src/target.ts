@@ -148,6 +148,12 @@ export interface VocabSummary {
   readonly namespace: string
   readonly sha: string
   readonly title: string
+  /** `domain`: a graph's own vocabulary. Absent where the list was asked of no graph. */
+  readonly source?: 'builtin' | 'domain'
+  /** Of a graph's own: `active`, or what became of an older version (`superseded`). */
+  readonly status?: string
+  /** How many classes it has, where the list says so (it does for a graph's own). */
+  readonly classCount?: number
 }
 
 /**
@@ -194,6 +200,9 @@ export interface VocabClassPredicate {
 
 export interface VocabClass {
   readonly name: string
+  /** How people name one, and what one is, when the vocabulary says so. */
+  readonly label?: string
+  readonly description?: string
   readonly predicates: readonly VocabClassPredicate[]
   readonly rdfTypes?: readonly string[]
   /** The class's subject-minting convention (golden `subject_rule`), when declared. */

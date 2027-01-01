@@ -79,9 +79,17 @@ const SUITES = [
   { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
   // A Sophia with Sophia Compute, and one without: where /choreograph leads, and what Run and Runs say while it is off.
   { name: 'self-host-routes', filter: '@shrubbery/organism', script: 'test:self-host-routes', engines: ['chromium', 'webkit'] },
+  // Settings, Services: real small services turned on and off, across a restart of gardend, and a member who may not.
+  { name: 'settings-services', filter: '@shrubbery/organism', script: 'test:settings-services', engines: ['chromium', 'webkit'] },
   // The address says which app and which document: a reload stays, Back returns, a copied link opens the same.
   { name: 'app-address', filter: '@shrubbery/organism', script: 'test:app-address', engines: ['chromium', 'webkit'] },
+  // The vocabularies: a graph's own beside the built-in ones, as a page and beside a document.
+  { name: 'emporium', filter: '@shrubbery/organism', script: 'test:emporium', engines: ['chromium', 'webkit'] },
   { name: 'shell-extensions', filter: '@shrubbery/organism', script: 'test:shell-extensions', engines: ['chromium', 'webkit'] },
+  // Opening Koch writes nothing; the first run writes the course, the learner and itself; an older Koch's runs are shown.
+  // The same steps on Koch's own page and on its page in Sophia.
+  { name: 'koch-page', filter: '@shrubbery/koch', script: 'test:browser', engines: ['chromium', 'webkit'] },
+  { name: 'koch', filter: '@shrubbery/organism', script: 'test:koch', engines: ['chromium', 'webkit'] },
   // The same leaf as the app docks it beside a document, by each way a person can ask for Version history.
   { name: 'history-docked', filter: '@shrubbery/organism', script: 'test:history-docked-gardend', engines: ['chromium', 'webkit'] },
   // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.

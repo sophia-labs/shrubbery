@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@shrubbery/components": "workspace:*",
+    "@shrubbery/emporium-views": "workspace:*",
     "@shrubbery/nucleus": "workspace:*",
     "@shrubbery/render": "workspace:*",
     "@shrubbery/runtime": "workspace:*",
