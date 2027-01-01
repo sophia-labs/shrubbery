@@ -1164,6 +1164,8 @@ export class CitationPickerController {
   private isOpen = false
   private session = 0
   private typing: ReturnType<typeof setTimeout> | undefined
+  /** The words whose search is waiting, under way or answered; null when there is none to keep. */
+  private asked: string | null = null
   private readonly onSearch = (event: Event): void => {
     const query = (event as CustomEvent<{ query: string }>).detail?.query ?? ''
     const { picker, service } = this
@@ -1177,6 +1179,7 @@ export class CitationPickerController {
     this.requestId++
     picker.query = query
     picker.loading = true
+    this.asked = query
     this.typing = setTimeout(() => void this.search(query, true), SEARCH_PAUSE_MS)
   }
   private readonly onPickEvent = (event: Event): void => {
@@ -1196,6 +1199,7 @@ export class CitationPickerController {
     if (!id || !picker || !service?.act) return
     const session = this.session
     picker.busy = true
+    this.asked = null
     void service.act(id)
       .catch(error => service.explain?.(error) ?? picker.notice)
       .then(notice => { if (session === this.session) this.ready(notice) })
@@ -1210,6 +1214,7 @@ export class CitationPickerController {
     this.service = service
     this.onPick = onPick
     const session = ++this.session
+    this.asked = null
     const picker = this.ensurePicker()
     picker.mode = mode
     picker.query = ''
@@ -1238,10 +1243,14 @@ export class CitationPickerController {
     const picker = this.ensurePicker()
     picker.busy = false
     picker.notice = notice
-    picker.loading = false
-    if (notice) return
+    if (notice) {
+      picker.loading = false
+      return
+    }
     // The notice's button had the focus and is gone.
     picker.shadowRoot?.querySelector<HTMLElement>('[data-citation-search]')?.focus()
+    // Searching these words again would take away rows that are on screen, and an Enter pressed for one of them.
+    if (this.asked === picker.query) return
     void this.search(picker.query, true)
   }
 
@@ -1293,6 +1302,7 @@ export class CitationPickerController {
     const picker = this.ensurePicker()
     const service = this.service
     const requestId = ++this.requestId
+    this.asked = query
     picker.query = query
     picker.selectedIndex = 0
     picker.error = ''
@@ -1309,6 +1319,7 @@ export class CitationPickerController {
     } catch (e) {
       if (requestId !== this.requestId) return
       picker.results = []
+      this.asked = null
       const notice = service.explain?.(e) ?? null
       if (notice) picker.notice = notice
       else picker.error = e instanceof Error ? e.message : String(e)

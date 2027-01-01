@@ -37,6 +37,7 @@ import {
 import { openLocalCellGraph } from './tauri-local-bootstrap.js'
 import { t } from '@shrubbery/nucleus'
 import { SelfHostServices, SERVICES_SECTION } from './self-host-services.js'
+import { MODEL_KEYS_SECTION, SelfHostModelKeys } from './self-host-model-keys.js'
 import { parseVisitorFences, readAccountIdToken, type VisitorState } from './visitor-mode.js'
 import {
   CLOUDFLARE_ACCESS_LOGOUT_PATH,
@@ -580,14 +581,18 @@ function selfHostAccountSection(section: MnSettingsSection, session: SelfHostSes
 export class SelfHostSettingsService extends DefaultOrganismSettingsService {
   /** A visitor of a public Sophia has no business with what runs on its computer. */
   readonly localServices?: SelfHostServices
+  /** Shown to the owner alone: the engine answers nobody else about its keys. */
+  readonly modelKeys?: SelfHostModelKeys
 
   constructor(options: DefaultSettingsServiceOptions, private readonly session: SelfHostSession) {
     super(options)
-    if (!session.visitor) this.localServices = new SelfHostServices(session)
+    if (session.visitor) return
+    this.localServices = new SelfHostServices(session)
+    this.modelKeys = new SelfHostModelKeys(session)
   }
 
   override async load(): Promise<OrganismSettingsSnapshot> {
-    const snapshot = await super.load()
+    const [snapshot, ownsKeys] = await Promise.all([super.load(), this.modelKeys?.load().then(() => true, () => false)])
     return {
       ...snapshot,
       userName: this.session.email ?? snapshot.userName,
@@ -596,6 +601,14 @@ export class SelfHostSettingsService extends DefaultOrganismSettingsService {
         ...snapshot.sections.map(section => section.id === 'account'
           ? selfHostAccountSection(section, this.session)
           : section),
+        ...(ownsKeys ? [{
+          id: MODEL_KEYS_SECTION,
+          title: t('Model keys'),
+          description: t('The keys for the companies whose models Sophia uses.'),
+          group: 'integrations',
+          icon: 'lock',
+          contentSlot: MODEL_KEYS_SECTION,
+        }] : []),
         ...(this.localServices ? [{
           id: SERVICES_SECTION,
           title: t('Services'),

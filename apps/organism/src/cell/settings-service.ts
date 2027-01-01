@@ -55,6 +55,8 @@ export interface OrganismSettingsService {
   readonly phanesControl?: PhanesControlApi
   /** The programs a self-host runs beside itself; only there, and never for a visitor. */
   readonly localServices?: import('./self-host-services.js').SelfHostServices
+  /** The model keys of a self-host; its owner alone may ask about them. */
+  readonly modelKeys?: import('./self-host-model-keys.js').SelfHostModelKeys
   load(): Promise<OrganismSettingsSnapshot>
   toggle(detail: MnSettingsToggleChangeDetail): Promise<void>
   select(detail: MnSettingsSelectChangeDetail): Promise<void>

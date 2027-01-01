@@ -75,6 +75,7 @@ import {
   billingRefusalOfTurnFailure,
   priceFootnote,
 } from './chat-billing.js'
+import type { ConversationArchive } from './conversation-archive.js'
 import { BALANCE_PATH, VOICE_CATALOGUE_PATH, parseBalance, parseCatalogue } from './sobremesa-contract.js'
 
 export const RIDE_PROTOCOL = 'sophia.vehicle-ride.v2'
@@ -155,6 +156,8 @@ export interface RideChatServiceOptions {
    * `unavailable` service: no Node.js, or an old one). The panel says it where it says what the chat may do.
    */
   readonly unavailable?: () => string | null
+  /** Earlier conversations kept elsewhere, to read in the same history (the self-host: the old desktop app's). */
+  readonly archive?: ConversationArchive
 }
 
 /** A ride session as `GET /sessions` and `POST /sessions` describe it. */
@@ -1113,6 +1116,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   }
 
   const service = {
+    ...(opts.archive ? { archive: opts.archive } : {}),
     get activeSlot() {
       return activeSlot
     },

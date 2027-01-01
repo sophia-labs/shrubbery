@@ -106,6 +106,7 @@
     "test:settings-browser": "node --import tsx scripts/settings-browser-harness.mts",
     "test:settings-graph-archive": "node --import tsx scripts/settings-graph-archive-gardend-browser.mts",
     "test:settings-services": "node --import tsx scripts/settings-services-gardend-browser.mts",
+    "test:one-app": "node --import tsx scripts/one-app-gardend-browser.mts",
     "test:wires-browser": "node --import tsx scripts/wires-panel-browser-harness.mts",
     "test:workspace-selector-browser": "node --import tsx scripts/workspace-selector-browser-harness.mts",
     "test:files-quicklook-browser": "node --import tsx scripts/files-quicklook-browser.mts",

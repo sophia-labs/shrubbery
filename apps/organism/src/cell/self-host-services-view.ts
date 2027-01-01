@@ -4,6 +4,7 @@ import { SkinAware } from '@shrubbery/components'
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { serviceLine, serviceName, type SelfHostServices, type ServiceLogLine, type ServiceQuestion, type ServiceRow } from './self-host-services.js'
+import { ruledRows } from './ruled-rows-styles.js'
 
 const words = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -33,18 +34,9 @@ export class ServicesView extends SkinAware(LitElement) {
   @state() private log: { id: string; lines: readonly ServiceLogLine[] | null; error: string } | null = null
   private release: (() => void)[] = []
 
-  static styles = css`
-    :host { display: block; color: var(--mn-color-text-primary, #111827); font: var(--mn-text-sm, 13px)/1.5 var(--mn-font-utility, system-ui, sans-serif); }
-    p { margin: 0; }
-    .quiet { color: var(--mn-color-text-secondary, #4b5563); }
-    .lead { max-width: 62ch; padding-bottom: 16px; }
-    ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--mn-color-border-subtle, #d1d5db); }
-    .service { padding: 16px 0; border-bottom: 1px solid var(--mn-color-border-subtle, #d1d5db); }
+  static styles = [ruledRows, css`
     .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
     .about { min-width: 0; flex: 1; }
-    h3 { display: inline; margin: 0; font: inherit; font-size: var(--mn-text-md, 15px); font-weight: 600; overflow-wrap: anywhere; }
-    .state { margin-left: 10px; }
-    .detail { max-width: 62ch; margin-top: 4px; overflow-wrap: anywhere; }
     .control { display: flex; flex: none; align-items: center; gap: 8px; }
     .toggle {
       position: relative; flex: none; width: 42px; height: 24px; padding: 0; cursor: pointer;
@@ -60,29 +52,16 @@ export class ServicesView extends SkinAware(LitElement) {
     .toggle[aria-checked='true']::after { transform: translateX(18px); }
     .toggle:disabled { cursor: default; opacity: 0.45; }
     :host(:is([data-skin='win98'], [data-skin='win98-dark'])) :is(.toggle, .toggle::after) { border-radius: 0; }
-    .text {
-      padding: 4px 0; cursor: pointer; border: 0; background: none; color: inherit; font: inherit;
-      text-decoration: underline; text-decoration-color: var(--mn-color-border-strong, currentColor); text-underline-offset: 3px;
-    }
-    .text:hover:not(:disabled) { text-decoration-color: currentColor; }
-    .text:disabled { cursor: default; opacity: 0.55; text-decoration: none; }
-    :is(.toggle, .text, .log, input, .question):focus-visible { outline: 2px solid var(--mn-focus-ring-color, currentColor); outline-offset: 2px; }
-    .more { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; }
-    .question { margin-top: 12px; padding: 12px 0 4px; border-top: 1px solid var(--mn-color-text-primary, #111827); }
-    .question p { max-width: 62ch; }
-    .question p + p { margin-top: 6px; }
-    .question .strong { font-weight: 600; }
     fieldset { max-height: 240px; margin: 10px 0 0; padding: 0; overflow: auto; border: 0; }
     legend { padding: 0; }
     label { display: flex; align-items: baseline; gap: 8px; padding: 4px 2px; overflow-wrap: anywhere; }
-    .refused { margin-top: 8px; color: var(--mn-color-danger, #b91c1c); overflow-wrap: anywhere; }
     .log {
       max-height: 320px; margin: 12px 0 0; padding: 12px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
       border-top: 1px solid var(--mn-color-border-subtle, #d1d5db); font: var(--mn-text-xs, 12px)/1.55 var(--mn-font-mono, ui-monospace, monospace);
     }
     @media (prefers-reduced-motion: reduce) { .toggle::after { transition: none; } }
     @media (forced-colors: active) { .toggle[aria-checked='true'] { background: Highlight; } }
-  `
+  `]
 
   override connectedCallback(): void { super.connectedCallback(); this.follow() }
   override disconnectedCallback(): void { super.disconnectedCallback(); this.leave() }

@@ -1079,6 +1079,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     homeView.addEventListener('mn-home-new-document', () => {
       this.mobileHome()?.onNewDocument?.()
     })
+    homeView.addEventListener('mn-home-example', () => this.mobileHome()?.example?.onCreate())
     homeView.addEventListener('mn-home-open-document', (event) => {
       this.openHomeDocument((event as CustomEvent<MnHomeOpenDocumentDetail>).detail)
     })
@@ -1421,6 +1422,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     this.homeView!.pinned = home?.pinned ?? []
     this.homeView!.newlyCreated = home?.newlyCreated ?? []
     this.homeView!.recent = home?.recent ?? []
+    this.homeView!.example = home?.example ?? null
 
     this.tabs!.activeTab = this.activeRoot
     this.tabs!.centerMode = view === 'document' ? 'document' : 'home'

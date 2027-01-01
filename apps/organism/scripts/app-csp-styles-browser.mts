@@ -39,7 +39,7 @@ if (engineName !== 'chromium' && engineName !== 'webkit') {
 const engine = engineName === 'webkit' ? webkit : chromium
 const GRAPH_ID = 'app-csp-probe'
 const NONCE = 'harness-nonce'
-// The style part of garden/src-tauri/tauri.conf.json's policy, plus the nonce
+// The style part of strict-policy.txt (beside this file), plus the nonce
 // Tauri adds. Scripts and connections stay open: this harness tests styles.
 const CSP = `style-src 'self' 'unsafe-inline' 'nonce-${NONCE}' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'`
 

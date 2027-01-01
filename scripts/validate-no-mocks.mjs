@@ -74,7 +74,6 @@ const ALLOWLIST = [
   'apps/organism/src/cell/__tests__/hosted-settings-parity.test.ts',
   'apps/organism/src/cell/__tests__/hosted-viewer-rest-client.test.ts',
   'apps/organism/src/cell/__tests__/hosted-workspace-creation.test.ts',
-  'apps/organism/src/cell/__tests__/image-generation-flow.test.ts',
   'apps/organism/src/cell/__tests__/legacy-default-interactions.test.ts',
   'apps/organism/src/cell/__tests__/local-ai-settings.test.ts',
   'apps/organism/src/cell/__tests__/loopback-crdt-backend.test.ts',
