@@ -24,8 +24,11 @@ apps/vehicle/.greenhouse-stack/
 apps/organism/.voices-shots/
 apps/organism/.home-shots/
 apps/organism/.files-canvas-shots/
+apps/organism/.files-flat-shots/
 apps/organism/.files-rudiments-shots/
 apps/organism/.files-shell-shots/
 apps/organism/.files-datasheets-shots/
 apps/organism/.files-quicklook-shots/
 apps/organism/.files-pdf-reader-shots/
+apps/organism/.reader-in-app-shots/
+apps/organism/.lab-out/

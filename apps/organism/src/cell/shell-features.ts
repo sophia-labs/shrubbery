@@ -20,8 +20,7 @@ import type {
   MnSettingsToggleChangeDetail,
 } from '@shrubbery/components'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
-import type { EditorPdfSourceLocation, RenderWorkspaceOptions } from '@shrubbery/runtime'
-import type { GraphDocumentEntry } from '@shrubbery/runtime/editor-services/graph-index'
+import type { RenderWorkspaceOptions } from '@shrubbery/runtime'
 import { purgeHostedChatWindows, purgeRideChatState } from '@shrubbery/runtime'
 import {
   applyEditorMaterial,
@@ -40,22 +39,14 @@ import {
   OrganismChromeController,
   revealFollowedPresenceCursor,
 } from './chrome-controller.js'
+import { createReadingFeature } from './reading-feature.js'
+import type { ReadingPlace } from './reading-pane.js'
 import { PRESENCE_COLORS } from './crdt-presence.js'
 import { GardendLocalAiSettings } from './local-ai-settings.js'
 import { createGrapevineFeature } from './grapevine-feature.js'
 import { createChoreographModesFeature } from './choreograph-modes-feature.js'
 import { createFlowAppFeature } from './flow-feature.js'
 import { flowAppEnabled } from './flow-workspace.js'
-import { OrganismOriginalFileController } from './original-file-controller.js'
-import './reader/mn-reader.js'
-import { readerAnnotationsFor } from './reader/reader-annotations.js'
-import type { OcrTextLayer } from './reader/ocr-text-layer.js'
-import {
-  documentQuoteState,
-  isQuoteSourceDoc,
-  type DocumentQuoteState,
-  type QuoteSourceDoc,
-} from './document-quote-sources.js'
 import {
   PHANES_CONTROL_GRAPH_ID,
   PhanesControlApi,
@@ -79,10 +70,6 @@ import {
   type ShellFeature,
   type ShellFeatureHost,
 } from './shell-feature-host.js'
-import {
-  makeSidebarDocumentEditable,
-  type SidebarMutationMcp,
-} from './sidebar-mutations.js'
 import { OrganismTtsController, type TtsEditorHost } from './tts-controller.js'
 import './phanes-control-editor.js'
 import {
@@ -192,24 +179,6 @@ function projectedEditor(context: ShellContext<unknown>, snapshot: Readonly<Rend
 function editorText(context: ShellContext<unknown>, snapshot: Readonly<RenderWorkspaceOptions>): string | null {
   const host = projectedEditor(context, snapshot) as { liveEditor?: { getText(): string } | null } | null
   return host?.liveEditor?.getText() ?? null
-}
-
-type OriginalFileContract = Pick<ShrubberyContract, 'auth' | 'runtime'>
-type ImportedDocumentContract = OriginalFileContract & { readonly mcp?: SidebarMutationMcp }
-
-function originalFileContract(value: unknown): OriginalFileContract | null {
-  if (!value || typeof value !== 'object') return null
-  const candidate = value as Partial<OriginalFileContract>
-  const auth = candidate.auth
-  const runtime = candidate.runtime
-  return auth
-    && typeof auth.token === 'function'
-    && typeof auth.userId === 'function'
-    && typeof auth.whenReady === 'function'
-    && runtime
-    && typeof runtime.graphBaseUrl === 'function'
-    ? candidate as OriginalFileContract
-    : null
 }
 
 type SettingsOperationsContract = Pick<ShrubberyContract, 'auth' | 'runtime' | 'ui'>
@@ -753,315 +722,7 @@ function ttsFeature<TContract>(): ShellFeature<TContract> {
   }
 }
 
-function originalFileFeature<TContract>(): ShellFeature<TContract> {
-  type OriginalHost = HTMLElement & { originalFileView?: unknown; getPdfSourceLocation?(): EditorPdfSourceLocation | null }
-  let controller: OrganismOriginalFileController | null = null
-  let latestContext: ShellContext<TContract> | null = null
-  let listeningRoot: HTMLElement | null = null
-  let assignedHost: OriginalHost | null = null
-  let renderQueued = false
-  let mutationScope = ''
-  let makeEditableStatus: 'idle' | 'saving' | 'error' = 'idle'
-  let makeEditableError = ''
-  const madeEditable = new Set<string>()
-  // The open document's Y.Doc, read for block text and highlights while its original is shown.
-  let quoteDoc: QuoteSourceDoc | null = null
-  let quoteDocVersion = 0
-  let quoteState: { readonly doc: QuoteSourceDoc; readonly version: number; readonly state: DocumentQuoteState } | null = null
-  const currentQuoteState = (): DocumentQuoteState | null => {
-    const doc = quoteDoc
-    if (!doc) return null
-    if (quoteState?.doc !== doc || quoteState.version !== quoteDocVersion) {
-      quoteState = { doc, version: quoteDocVersion, state: documentQuoteState(doc) }
-    }
-    return quoteState.state
-  }
-
-  const requestRender = (): void => {
-    if (renderQueued) return
-    renderQueued = true
-    queueMicrotask(() => {
-      renderQueued = false
-      latestContext?.rerender()
-    })
-  }
-  // Which view a person last chose for each imported document: the Reader opens on the original unless they chose Text.
-  const viewKey = (scope: string): string => `mn-reader:v1:view:${scope}`
-  const prefersText = (scope: string): boolean => {
-    try { return globalThis.localStorage?.getItem(viewKey(scope)) === 'text' } catch { return false }
-  }
-  const rememberView = (scope: string, view: 'text' | 'original'): void => {
-    try { globalThis.localStorage?.setItem(viewKey(scope), view) } catch { /* the default is the original */ }
-  }
-  // The work's own title and author, as the Reader read them: the Text view's bar says the same words.
-  const metaKey = (scope: string): string => `mn-reader:v1:meta:${scope}`
-  const readerMetas = new Map<string, { readonly title: string; readonly author: string }>()
-  const readerMetaFor = (scope: string): { readonly title: string; readonly author: string } | null => {
-    if (!scope) return null
-    const known = readerMetas.get(scope)
-    if (known) return known
-    try {
-      const raw = globalThis.localStorage?.getItem(metaKey(scope))
-      const parsed = raw ? JSON.parse(raw) as { title?: unknown; author?: unknown } : null
-      if (parsed && typeof parsed.title === 'string') {
-        const meta = { title: parsed.title, author: typeof parsed.author === 'string' ? parsed.author : '' }
-        readerMetas.set(scope, meta)
-        return meta
-      }
-    } catch { /* the file name will do */ }
-    return null
-  }
-  const onReaderMeta = (event: Event): void => {
-    const detail = (event as CustomEvent<{ title?: string; author?: string }>).detail
-    const context = latestContext
-    if (!context?.documentId || !detail?.title) return
-    const scope = `${context.graphId}\u0000${context.documentId}`
-    const meta = { title: detail.title, author: detail.author ?? '' }
-    const known = readerMetas.get(scope)
-    if (known?.title === meta.title && known.author === meta.author) return
-    readerMetas.set(scope, meta)
-    try { globalThis.localStorage?.setItem(metaKey(scope), JSON.stringify(meta)) } catch { /* only the Text bar's title */ }
-  }
-  let openedOriginalFor = ''
-  const ensure = (): OrganismOriginalFileController => {
-    controller ??= new OrganismOriginalFileController({
-      readerMode: true,
-      requestRender,
-      fetch: (input, init) => {
-        const harnessFetch = (latestContext?.contract as { fetch?: typeof fetch } | null)?.fetch
-        return harnessFetch ? harnessFetch(input, init) : globalThis.fetch(input, init)
-      },
-    })
-    return controller
-  }
-  const onToggle = (): void => {
-    if (mutationScope) rememberView(mutationScope, controller?.snapshot().active ? 'text' : 'original')
-    void controller?.toggle(assignedHost?.getPdfSourceLocation?.() ?? null)
-  }
-  const onReload = (): void => { void controller?.reload() }
-  // A scan's words: gardend reads them (read_scan_text, a background job) and keeps them (scan_text_layer).
-  const scanChecked = new Set<string>()
-  let scanPoll = 0
-  const mcpCall = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
-    const mcp = (latestContext?.contract as ImportedDocumentContract | null)?.mcp
-    if (!mcp || typeof mcp.toolsCall !== 'function') return null
-    const raw = await mcp.toolsCall(name, args) as { structuredContent?: unknown; content?: { type?: string; text?: string }[] } | null
-    if (raw?.structuredContent && typeof raw.structuredContent === 'object') return raw.structuredContent as Record<string, unknown>
-    const text = raw?.content?.find(item => item.type === 'text')?.text
-    try { return text ? JSON.parse(text) as Record<string, unknown> : null } catch { return null }
-  }
-  const followScan = (graphId: string, documentId: string): void => {
-    window.clearTimeout(scanPoll)
-    void mcpCall('scan_text_layer', { graphId, documentId }).then(answer => {
-      const status = String(answer?.status ?? 'none')
-      const progress = (answer?.progress ?? {}) as { done?: number; total?: number }
-      if (status === 'done' && answer?.layer) {
-        controller?.attachOcr(graphId, documentId, answer.layer as OcrTextLayer)
-      } else if (status === 'running') {
-        controller?.setScan(graphId, documentId, { state: 'reading', done: progress.done, total: progress.total })
-        scanPoll = window.setTimeout(() => followScan(graphId, documentId), 2000)
-      } else if (status === 'failed' || status === 'unavailable') {
-        controller?.setScan(graphId, documentId, { state: status, message: typeof answer?.message === 'string' ? answer.message : undefined })
-      }
-    }).catch(() => { /* an older gardend has no scan tools: the Reader keeps offering, and says so when asked */ })
-  }
-  const onReadScan = (): void => {
-    const scan = controller?.scanWithoutWords
-    if (!scan) return
-    controller?.setScan(scan.graphId, scan.documentId, { state: 'reading' })
-    void mcpCall('read_scan_text', { graphId: scan.graphId, documentId: scan.documentId }).then(answer => {
-      const status = String(answer?.status ?? '')
-      if (status === 'unavailable' || status === 'failed') {
-        controller?.setScan(scan.graphId, scan.documentId, { state: status, message: typeof answer?.message === 'string' ? answer.message : undefined })
-      } else followScan(scan.graphId, scan.documentId)
-    }).catch((error: unknown) => {
-      controller?.setScan(scan.graphId, scan.documentId, { state: 'unavailable', message: error instanceof Error ? error.message : String(error) })
-    })
-  }
-  const onDownload = (): void => controller?.download()
-  const onOpenExternal = (): void => controller?.openExternal()
-  const onChapterSelect = (event: Event): void => {
-    const chapterId = (event as CustomEvent<{ chapterId?: string }>).detail?.chapterId?.trim()
-    if (chapterId) controller?.selectChapter(chapterId)
-  }
-  const onPageSelect = (event: Event): void => {
-    const detail = (event as CustomEvent<{ graphId?: string; documentId?: string; pageNumber?: number }>).detail
-    if (detail?.graphId === latestContext?.graphId && detail?.documentId === latestContext?.documentId
-      && typeof detail?.pageNumber === 'number') void controller?.selectPage(detail.pageNumber)
-  }
-  const currentDocument = (): GraphDocumentEntry | null => {
-    const entry = latestContext?.documentId ? latestContext.graphIndex?.entry(latestContext.documentId) : null
-    return entry?.kind === 'document' ? entry : null
-  }
-  const onMakeEditable = (): void => {
-    const context = latestContext
-    const node = currentDocument()
-    if (!context?.documentId || !node?.textReadOnly || makeEditableStatus === 'saving') return
-    const mcp = (context.contract as ImportedDocumentContract | null)?.mcp
-    if (!mcp || typeof mcp.toolsCall !== 'function') {
-      makeEditableStatus = 'error'
-      makeEditableError = 'This backend does not expose the authoritative Make Editable operation.'
-      requestRender()
-      return
-    }
-    const graphId = context.graphId
-    const documentId = context.documentId
-    const scope = `${graphId}\u0000${documentId}`
-    mutationScope = scope
-    makeEditableStatus = 'saving'
-    makeEditableError = ''
-    requestRender()
-    void makeSidebarDocumentEditable(mcp, { graphId, documentId }).then(() => {
-      madeEditable.add(scope)
-      if (mutationScope === scope) {
-        makeEditableStatus = 'idle'
-        makeEditableError = ''
-      }
-      requestRender()
-    }).catch((error: unknown) => {
-      if (mutationScope !== scope) return
-      makeEditableStatus = 'error'
-      makeEditableError = error instanceof Error ? error.message : String(error)
-      requestRender()
-    })
-  }
-  const listen = (root: HTMLElement): void => {
-    if (listeningRoot === root) return
-    if (listeningRoot) {
-      listeningRoot.removeEventListener('mn-editor-original-view-toggle', onToggle)
-      listeningRoot.removeEventListener('mn-original-viewer-reload', onReload)
-      listeningRoot.removeEventListener('mn-original-viewer-download', onDownload)
-      listeningRoot.removeEventListener('mn-original-viewer-open-external', onOpenExternal)
-      listeningRoot.removeEventListener('mn-original-viewer-chapter-select', onChapterSelect)
-      listeningRoot.removeEventListener('mn-original-viewer-page-select', onPageSelect)
-      listeningRoot.removeEventListener('mn-editor-make-editable', onMakeEditable)
-      listeningRoot.removeEventListener('reader-meta', onReaderMeta)
-      listeningRoot.removeEventListener('reader-read-scan', onReadScan)
-    }
-    listeningRoot = root
-    root.addEventListener('mn-editor-original-view-toggle', onToggle)
-    root.addEventListener('mn-original-viewer-reload', onReload)
-    root.addEventListener('mn-original-viewer-download', onDownload)
-    root.addEventListener('mn-original-viewer-open-external', onOpenExternal)
-    root.addEventListener('mn-original-viewer-chapter-select', onChapterSelect)
-    root.addEventListener('mn-original-viewer-page-select', onPageSelect)
-    root.addEventListener('mn-editor-make-editable', onMakeEditable)
-    root.addEventListener('reader-meta', onReaderMeta)
-    root.addEventListener('reader-read-scan', onReadScan)
-  }
-
-  return {
-    id: 'original-file-controller',
-    bindProvider(provider, context) {
-      latestContext = context
-      const contract = originalFileContract(context.contract)
-      ensure().setScope(contract, context.graphId, context.documentId)
-      const doc = provider.doc as unknown
-      const observable = doc as { on?(event: 'update', cb: () => void): void; off?(event: 'update', cb: () => void): void }
-      const onUpdate = (): void => {
-        quoteDocVersion += 1
-        if (controller?.annotationsWanted) requestRender()
-      }
-      if (isQuoteSourceDoc(doc)) {
-        quoteDoc = doc
-        quoteDocVersion += 1
-        observable.on?.('update', onUpdate)
-      }
-      return () => {
-        observable.off?.('update', onUpdate)
-        if (quoteDoc === doc) {
-          quoteDoc = null
-          quoteState = null
-        }
-        controller?.releaseScope(context.graphId, context.documentId)
-      }
-    },
-    workspaceSnapshot(context, snapshot) {
-      latestContext = context
-      const node = currentDocument()
-      const scope = context.documentId ? `${context.graphId}\u0000${context.documentId}` : ''
-      if (scope !== mutationScope) {
-        mutationScope = scope
-        makeEditableStatus = 'idle'
-        makeEditableError = ''
-      }
-      if (node && !node.textReadOnly) madeEditable.delete(scope)
-      const active = ensure()
-      active.setScope(
-        originalFileContract(context.contract),
-        context.graphId,
-        context.documentId,
-        node?.sourceFile ?? null,
-      )
-      // An imported, read-only document opens on its original, in the Reader, unless its reader chose Text last time.
-      if (!scope) openedOriginalFor = ''
-      else if (scope !== openedOriginalFor && node?.textReadOnly && !madeEditable.has(scope) && active.snapshot().available) {
-        openedOriginalFor = scope
-        if (!active.snapshot().active && !prefersText(scope)) void active.toggle(null)
-      }
-      // A scan shown in the Reader: ask once whether gardend has read its words (or is reading them).
-      const scan = active.scanWithoutWords
-      if (scan && !scanChecked.has(`${scan.graphId}\u0000${scan.documentId}`)) {
-        scanChecked.add(`${scan.graphId}\u0000${scan.documentId}`)
-        followScan(scan.graphId, scan.documentId)
-      }
-      // The comments (and highlights) of this document, drawn over its original while it is open, and listed in the
-      // comments sidebar (the Reader's notes button shows whether that is open).
-      active.setNotesOpen(snapshot.chrome?.rightPanel === 'comments')
-      if (active.annotationsWanted) {
-        active.setAnnotations(readerAnnotationsFor(snapshot.comments?.comments ?? [], currentQuoteState()))
-      }
-      return {
-        editorDocumentAccess: context.documentId
-          ? {
-              readOnly: Boolean(node?.textReadOnly) && !madeEditable.has(scope),
-              makeEditableStatus,
-              makeEditableError,
-            }
-          : null,
-      }
-    },
-    afterWorkspaceRender(context, snapshot) {
-      latestContext = context
-      listen(context.host)
-      const host = projectedEditor(context, snapshot) as OriginalHost | null
-      if (assignedHost && assignedHost !== host) assignedHost.originalFileView = null
-      assignedHost = host
-      // Highlights and notes are saved into the open document's comments, so they need its live Y.Doc.
-      if (host) host.originalFileView = {
-        ...ensure().snapshot(),
-        readerCanAnnotate: quoteDoc !== null,
-        readerBar: true,
-        readerMeta: readerMetaFor(latestContext.documentId ? `${latestContext.graphId}\u0000${latestContext.documentId}` : ''),
-      }
-    },
-    destroy() {
-      if (listeningRoot) {
-        listeningRoot.removeEventListener('mn-editor-original-view-toggle', onToggle)
-        listeningRoot.removeEventListener('mn-original-viewer-reload', onReload)
-        listeningRoot.removeEventListener('mn-original-viewer-download', onDownload)
-        listeningRoot.removeEventListener('mn-original-viewer-open-external', onOpenExternal)
-        listeningRoot.removeEventListener('mn-original-viewer-chapter-select', onChapterSelect)
-        listeningRoot.removeEventListener('mn-original-viewer-page-select', onPageSelect)
-        listeningRoot.removeEventListener('mn-editor-make-editable', onMakeEditable)
-        listeningRoot.removeEventListener('reader-meta', onReaderMeta)
-        listeningRoot.removeEventListener('reader-read-scan', onReadScan)
-      }
-      if (assignedHost) assignedHost.originalFileView = null
-      controller?.destroy()
-      controller = null
-      assignedHost = null
-      listeningRoot = null
-      latestContext = null
-      mutationScope = ''
-      makeEditableStatus = 'idle'
-      makeEditableError = ''
-      madeEditable.clear()
-    },
-  }
-}
-
-export function createOrganismShellFeatureHost<TContract = unknown>(): ShellFeatureHost<TContract> {
+export function createOrganismShellFeatureHost<TContract = unknown>(reading: ReadingPlace | null = null): ShellFeatureHost<TContract> {
   const features: readonly ShellFeature<TContract>[] = [
     settingsFeature<TContract>(),
     createPhanesControlWorkspaceFeature<TContract>(),
@@ -1070,7 +731,7 @@ export function createOrganismShellFeatureHost<TContract = unknown>(): ShellFeat
     createChoreographModesFeature<TContract>(),
     createGrapevineFeature<TContract>(),
     createFlowAppFeature<TContract>({ enabled: flowAppEnabled(import.meta.env) }),
-    originalFileFeature<TContract>(),
+    createReadingFeature<TContract>(reading),
     chromeFeature<TContract>(),
     hostedAccessFeature<TContract>(),
   ]

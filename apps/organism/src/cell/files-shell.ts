@@ -19,7 +19,7 @@ import {
   type FileCanvasCapabilities, type FileCanvasConnection, type FileCanvasDraft, type FileCanvasIntent, type FileCanvasNaming, type FilePaneNode,
   type FilePaneSection, type FilePlacementRecord, type FolderViewScope, type WorkspaceFileRef,
 } from '@shrubbery/nucleus'
-import { needsLook, readDoneSentence, type FileEvidence } from '@shrubbery/nucleus'
+import { needsLook, t, readDoneSentence, type FileEvidence } from '@shrubbery/nucleus'
 import { FILE_KINDS, kindsMatching, type FileKind } from './files-kinds/index.js'
 import { loadDefaultEngine, menuVerbs, type Camera, type CanvasEngine, type LoadedEngine, type Verb } from '@shrubbery/nucleus/files-canvas'
 import type {
@@ -31,7 +31,7 @@ import { type FilesAdvert, type FilesClient, type FilesTrashItem } from './files
 import { FilesCommands, filesTreeFromEntries, type FilesCommandResult, type FilesEntryKind, type FilesTreeEntry } from './files-commands.js'
 import { FALLBACK_RELATIONS, FilesWires, customPredicate, humanize, type FileWire } from './files-connections.js'
 import { FilesLayoutController, FolderViewHttpPort, defaultFolderView, type FilesLayoutSnapshot } from './files-layout.js'
-import { FilesPreviewController, type FilesPreviewDeps, type FilesPreviewState } from './files-preview.js'
+import { FilesPreviewController, type FilesPreviewDeps, type FilesReading, type FilesPreviewState } from './files-preview.js'
 import { formatFileSize, typeCaption } from './files-policy.js'
 import { buildInfoModel, readInfoDetail, type InfoDetail, type InfoItem, type InfoWire } from './files-info.js'
 import { FilesEvidence, type FilesEvidenceDeps } from './files-evidence.js'
@@ -40,6 +40,8 @@ import { FilesPageController, type FilesPageFile } from './files-page.js'
 import { companionRules, companionsOf, findCompanions, withoutCompanions, type Companion } from './files-companions.js'
 import { projectFileWorkspace, type FileWorkspaceProjection } from './file-workspace.js'
 import { randomUUID } from '@shrubbery/nucleus/web-crypto'
+import { viewerKindOf, type FileViewerKind } from './files-viewers/registry.js'
+import { readable, type ReadingCorner } from './reading-pane.js'
 
 export const FILES_VIEW_ID = 'files-default'
 
@@ -86,7 +88,9 @@ export interface FilesShellDeps {
   readonly loadEngine?: () => Promise<LoadedEngine>
   /** The file picker, for the menu's "Upload files…". */
   readonly pickFiles?: () => Promise<readonly File[] | null>
-  readonly preview?: Omit<FilesPreviewDeps, 'client' | 'onChange'>
+  readonly preview?: Omit<FilesPreviewDeps, 'client' | 'onChange' | 'onText'>
+  /** The Reader, for the files it can show. Absent: every file opens on its page. */
+  readonly read?: (corner: Omit<ReadingCorner, 'showText'>) => FilesReading
   readonly newId?: (kind: 'folder' | 'file' | 'draft' | 'conn') => string
   /** Show info opened (true) or closed (false): the host makes the right pane room for it, and gives the pane back. */
   readonly onInfo?: (open: boolean) => void
@@ -192,6 +196,10 @@ export class FilesShell {
   private layoutOwner = ''
   private readonly preview: FilesPreviewController
   private disposed = false
+  /** The file whose page is shown although it could be read; files that turned out to be text, and files that turned out not to be. */
+  private aboutFile: string | null = null
+  private readonly foundText = new Map<string, FileViewerKind>()
+  private readonly noWords = new Set<string>()
   /** The Trash view: open, what it read, and the item asking to be deleted forever. */
   private trashView: { items: readonly FilesTrashItem[]; status: 'loading' | 'ready' | 'error'; error: string; confirm: string | null } | null = null
   /** The canvas engine: Excalidraw by default, loaded on the first open of the pane (the house engine stands in until then and on failure). */
@@ -229,7 +237,13 @@ export class FilesShell {
   }
 
   constructor(private readonly deps: FilesShellDeps) {
-    this.preview = new FilesPreviewController({ client: deps.client, onChange: () => this.changed(), ...(deps.preview ?? {}) })
+    this.preview = new FilesPreviewController({ client: deps.client, onChange: () => this.changed(), ...(deps.preview ?? {}),
+      onText: (artifactId, kind) => {
+        if (!deps.read || this.aboutFile === artifactId || this.pages.current?.id !== artifactId || (this.sizeOf(artifactId) ?? 0) > READ_WHOLE_BYTES) return false
+        this.foundText.set(artifactId, kind)
+        this.changed()
+        return true
+      } })
     this.evidence = new FilesEvidence({
       tool: (name, args) => deps.client.tool(name, args), ...(deps.kinds ? { kinds: deps.kinds } : {}), ...(deps.readStatus ? { readStatus: deps.readStatus } : {}),
       // A page waiting to know its file's kind opens its source (or not) once the place's evidence answers.
@@ -347,6 +361,7 @@ export class FilesShell {
   private openPage(entry: FilesTreeEntry, push = false): void {
     const b = this.binding
     if (!b || entry.kind !== 'artifact') return
+    this.aboutFile = null
     const file: FilesPageFile = { graphId: b.graphId, id: entry.id, key: entryKey('artifact', entry.id), label: entry.label,
       caption: typeCaption(entry), mimeType: entry.mimeType ?? null, sizeBytes: this.sizeOf(entry.id) }
     if (this.preview.snapshot().kind !== 'none' && (this.preview.snapshot() as { artifactId?: string }).artifactId !== entry.id) this.preview.close()
@@ -375,6 +390,12 @@ export class FilesShell {
 
   /** Back from a page: the page it was opened from, else the place. */
   private closePage(): void {
+    if (this.aboutFile) {
+      const back = this.aboutFile
+      this.aboutFile = null
+      // A file that is not what its name says has nothing to go back to.
+      if (back === this.pages.current?.id && this.readsWhole() && !this.noWords.has(back)) { this.preview.close(); this.changed(); return }
+    }
     const previous = this.pages.back()
     if (!previous) { this.preview.close(); return }
     this.preview.close()
@@ -426,13 +447,48 @@ export class FilesShell {
     this.pages.prime((this.deps.kinds ?? FILE_KINDS).find(k => k.id === evidence?.kind))
   }
 
+  /** The file's page (what it is, its notes, what it is joined to), instead of the file itself. Back returns to reading. */
+  private showAbout(artifactId: string): void {
+    this.preview.close()
+    this.aboutFile = artifactId
+    this.changed()
+  }
+
+  /** The open file is read, whole, in the Reader: no page and no sections around it. */
+  private readsWhole(): boolean {
+    const file = this.pages.current
+    if (!file || this.aboutFile === file.id) return false
+    const entry = this.tree().get('artifact', file.id)
+    if (!entry) return false
+    const pdf = isPdf(entry)
+    // A file that a kind has read (a datasheet) keeps the page that says what was read from it.
+    if (this.kindPending(file.id) || this.evidence.get(file.id)?.kind || (pdf && !this.evidence.answered(file.id))) return false
+    if (!this.deps.read) return pdf
+    if (this.foundText.has(file.id)) return true
+    const facts = { mimeType: entry.mimeType, fileType: entry.fileType, originalFilename: entry.label }
+    return readable(facts) && (pdf || viewerKindOf(facts).id === 'epub' || (this.sizeOf(file.id) ?? 0) <= READ_WHOLE_BYTES)
+  }
+
   /** Open the viewer of the page's file when its source section is open and nothing is showing it yet. */
   private ensureSource(force = false): void {
     const b = this.binding
     const file = this.pages.current
     if (!b || !file) return
     const opened = this.preview.snapshot()
-    if (opened.kind !== 'none' && opened.artifactId === file.id) return
+    // Without a Reader a PDF is still shown whole, by its viewer.
+    const read = this.readsWhole() ? this.deps.read : undefined
+    if (opened.kind !== 'none' && opened.artifactId === file.id && (opened.kind === 'room') === Boolean(read)) return
+    if (read) {
+      const entry = this.tree().get('artifact', file.id)
+      if (entry) this.preview.read({ id: entry.id, label: entry.label }, () => read({
+        graphId: b.graphId, documentId: null, artifactId: file.id,
+        ...(this.foundText.has(file.id) ? { as: this.foundText.get(file.id)! } : {}),
+        back: { label: t('Files'), run: () => this.closePage() },
+        acts: [{ id: 'about', label: t('About this file'), run: () => this.showAbout(file.id) }],
+        noWords: () => { this.noWords.add(file.id); this.showAbout(file.id) },
+      }))
+      return
+    }
     const evidence = this.evidence.get(file.id)
     const kind = (this.deps.kinds ?? FILE_KINDS).find(k => k.id === evidence?.kind)
     if (!force && !this.pages.sourceOpen(kind, this.kindPending(file.id))) return
@@ -766,13 +822,10 @@ export class FilesShell {
     const readOf = pageFile?.id ?? (opened.kind === 'pdf' ? opened.artifactId : null)
     const readEvidence = readOf ? this.evidence.get(readOf) : undefined
     this.assertions.sync(b.graphId, readOf, readEvidence?.kind ?? null, readEvidence?.state ?? '', pageFile?.label ?? (opened.kind !== 'none' ? opened.name : ''))
-    // A plain PDF (no datasheet kind read from it) opens in the Reader, whole: no page, no sections around it. The slim row
-    // above it keeps Back, Reload and Download.
-    const pageEntry = pageFile ? this.tree().get('artifact', pageFile.id) : null
-    const isPdf = !!pageEntry && (pageEntry.mimeType === 'application/pdf' || /^pdf$/i.test(pageEntry.fileType ?? ''))
-    const plainPdf = !!pageFile && isPdf && this.evidence.answered(pageFile.id) && !this.kindPending(pageFile.id) && !readEvidence?.kind
-    const page = pageFile && !plainPdf ? this.pageModel(pageFile, view) : null
-    if (page || plainPdf) queueMicrotask(() => this.ensureSource(plainPdf))
+    // What the Reader can show opens in it, whole: no page, no sections around it.
+    const whole = this.readsWhole()
+    const page = pageFile && !whole ? this.pageModel(pageFile, view) : null
+    if (page || whole) queueMicrotask(() => this.ensureSource(whole))
     const sourceShown = !!page && page.sections.some(sec => sec.face === 'source' && sec.open)
     return {
       graphId: b.graphId,
@@ -1503,6 +1556,12 @@ export class FilesShell {
   }
 }
 
+/** More text than this opens on the file's page, which shows its beginning first. */
+const READ_WHOLE_BYTES = 2 * 1024 * 1024
+
+const isPdf = (entry: { readonly mimeType?: string | null; readonly fileType?: string | null }): boolean =>
+  entry.mimeType === 'application/pdf' || /^pdf$/i.test(entry.fileType ?? '')
+
 function nodeFacts(node: FilePaneNode): { mimeType?: string | null; fileType?: string | null; originalFilename?: string | null } {
   const n = node as FilePaneNode & { fileType?: string | null }
   return { mimeType: n.mimeType ?? n.sourceFile?.mimeType ?? null, fileType: n.fileType ?? n.sourceFile?.fileType ?? null,
@@ -1513,6 +1572,7 @@ function paneOf(state: FilesPreviewState, assertionsOf: (artifactId: string) => 
   spotlight: { id: string; nonce: number } | null = null): FilesPanePreview | null {
   switch (state.kind) {
     case 'none': return null
+    case 'room': return { kind: 'room', name: state.name, element: state.element }
     case 'pdf': {
       const read = assertionsOf(state.artifactId)
       return { kind: 'pdf', name: state.name, status: state.status, error: state.error, data: state.data, loaded: state.loaded, total: state.total,

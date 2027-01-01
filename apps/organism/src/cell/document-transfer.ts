@@ -934,7 +934,7 @@ export class GardendDocumentTransferService {
       readonly artifactId: string
       readonly filename: string
       readonly mimeType: string
-      readonly fileType: BrowserBinaryFileType
+      readonly fileType: string
       readonly signal?: AbortSignal
     },
   ): Promise<void> {
@@ -1139,31 +1139,6 @@ export class GardendDocumentTransferService {
     })
     await this.updateArtifactDocumentLink(apiBase, graphId, artifactId, documentId, signal)
     return { parsed, parsedTitle, documentId }
-  }
-
-  /**
-   * The document of a PDF or EPUB that the graph keeps as a file alone. The document's id comes from the file's, and
-   * the same bytes give the same blocks, so doing this twice, here or on another device, leaves one document.
-   */
-  async documentOfStoredFile(
-    graphId: string,
-    input: {
-      readonly artifactId: string
-      readonly documentId: string
-      readonly file: File
-      readonly parentId?: string | null
-      readonly signal?: AbortSignal
-    },
-  ): Promise<{ readonly documentId: string; readonly title: string }> {
-    if (!browserBinaryFileType(input.file)) throw new DocumentTransferError(`No document can be made of "${input.file.name}"`)
-    const label = basenameWithoutExtension(input.file.name)
-    const { documentId, parsedTitle } = await this.writeParsedFile(this.apiBase(graphId), graphId, {
-      ...input,
-      label,
-      title: fileDocumentTitle('', label),
-      mimeType: input.file.type || 'application/octet-stream',
-    })
-    return { documentId, title: parsedTitle }
   }
 
   async uploadFile(

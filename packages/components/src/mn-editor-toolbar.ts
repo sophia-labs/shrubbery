@@ -584,6 +584,8 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
   @property({ attribute: false }) citationAvailable = true
   @property({ type: Boolean }) originalViewAvailable = false
   @property({ type: Boolean }) originalViewActive = false
+  /** What the other view is called: the original of an imported document, or the Reader for one written here. */
+  @property({ type: String }) originalViewLabel = ''
   /** The original shows the document's comments and highlights (they are still added in Document View). */
   @property({ type: Boolean }) originalAnnotationsShown = false
   @property({ type: Boolean }) readOnly = false
@@ -1169,7 +1171,7 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
                   variant="secondary"
                   size="sm"
                   .icon=${'eye'}
-                  .label=${t('View Original')}
+                  .label=${this.originalViewLabel || t('View Original')}
                   .keepFocus=${true}
                   @click=${() => this.emitEmpty('mn-editor-original-view-toggle')}
                 ></mn-button>`
@@ -1489,8 +1491,8 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
 
       ...(this.originalViewAvailable
         ? [this.buttonItem({
-            id: 'original', attr: 'data-original-view-toggle', priority: 21,
-            icon: 'eye', label: t('View Original'),
+            id: 'original', attr: 'data-original-view-toggle', priority: 10,
+            icon: 'book-open', label: this.originalViewLabel || t('View Original'),
             run: () => this.emitEmpty('mn-editor-original-view-toggle'),
           })]
         : []),

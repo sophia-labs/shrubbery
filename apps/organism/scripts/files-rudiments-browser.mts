@@ -181,7 +181,7 @@ try {
   // ── open a file by its type ────────────────────────────────────────────────────────────────────────────────────────
   await card(page, 'report.pdf').dblclick()
   const pdf = await until(page, 'the PDF page', s => s.preview?.kind === 'pdf' && s.preview.status !== 'loading', 15000)
-  const pageCanvas = page.locator('.mn-files-pane mn-reader .pdfViewer .page canvas').first()
+  const pageCanvas = page.locator('.mn-files-pane mn-pdf-reader .pdfViewer .page canvas').first()
   await pageCanvas.waitFor({ state: 'visible', timeout: 15000 })
   const naturalWidth = await pageCanvas.evaluate(c => (c as HTMLCanvasElement).width)
   check('open: the PDF in the reader (pdf.js viewer), a rendered page', pdf.preview?.status === 'ready' && naturalWidth > 0,

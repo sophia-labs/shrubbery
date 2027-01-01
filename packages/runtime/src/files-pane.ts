@@ -58,6 +58,8 @@ export interface FilesPaneReaderView {
 
 export type FilesPanePreview =
   /** A PDF in the reader (`<mn-pdf-reader>`, pdf.js's viewer layer): the bytes once downloaded, and the download's progress before that. */
+  /** In the Reader, which the shell makes and keeps: it has its own line with the way back, so the pane draws none. */
+  | { readonly kind: 'room'; readonly name: string; readonly element: HTMLElement }
   | { readonly kind: 'pdf'; readonly name: string; readonly status: 'loading' | 'ready' | 'error'; readonly error: string
       readonly data?: Uint8Array | null; readonly loaded?: number; readonly total?: number; readonly fileKey?: string
       readonly pageCount?: number; readonly pageNumber?: number
@@ -429,9 +431,10 @@ function renderTrash(trash: FilesPaneTrash): TemplateResult {
   </section>`
 }
 
-function renderHeader(value: WorkspaceFilesOptions): TemplateResult {
+function renderHeader(value: WorkspaceFilesOptions): TemplateResult | typeof nothing {
   if (value.trash) return renderTrashRow(value.trash)
   if (value.page) return renderReaderRow(value, value.preview, value.page.name, value.page.title)
+  if (value.preview?.kind === 'room') return nothing
   if (value.preview) return renderReaderRow(value, value.preview, value.preview.name)
   const crumbs = value.breadcrumbs
   return html`<header role="toolbar" aria-label=${t('Files')} ${ref(roving)}>
@@ -561,26 +564,8 @@ function renderRowNaming(value: WorkspaceFilesOptions, key: string, naming: NonN
 
 const EMPTY: readonly object[] = Object.freeze([])
 
-/** One source object per file and bytes, so the Reader does not reopen the PDF on every render. */
-const pdfSources = new WeakMap<Uint8Array, { readonly kind: 'pdf'; readonly key: string; readonly data: Uint8Array }>()
-function pdfReaderSource(key: string, data: Uint8Array): { readonly kind: 'pdf'; readonly key: string; readonly data: Uint8Array } {
-  let source = pdfSources.get(data)
-  if (!source || source.key !== key) { source = { kind: 'pdf', key, data }; pdfSources.set(data, source) }
-  return source
-}
-
 function renderPreview(value: WorkspaceFilesOptions, preview: FilesPanePreview): TemplateResult {
-  // A PDF opens in the Reader, as an imported one does; a datasheet keeps the reader with its "What we read" overlay.
-  if (preview.kind === 'pdf' && !(preview.assertions?.length) && !preview.assertionsInfo && customElements.get('mn-reader')) {
-    return html`<section class="opened pdf" aria-label=${`Original of ${preview.name}`}><mn-reader
-      .source=${preview.data ? pdfReaderSource(preview.fileKey || preview.name, preview.data) : null}
-      .title=${preview.name}
-      hide-file-name
-      .status=${preview.status === 'loading' ? 'loading' : preview.status === 'error' ? 'error' : 'ready'}
-      .error=${preview.status === 'error' ? preview.error : ''}
-      annotate-note="Import the PDF to highlight it and write notes on it."
-    ></mn-reader></section>`
-  }
+  if (preview.kind === 'room') return html`<section class="opened" aria-label=${preview.name} data-viewer="reader">${preview.element}</section>`
   if (preview.kind === 'pdf') {
     return html`<section class="opened pdf" aria-label=${`Original of ${preview.name}`}><mn-pdf-reader
       .data=${preview.data ?? null} .fileKey=${preview.fileKey ?? ''} .name=${preview.name}

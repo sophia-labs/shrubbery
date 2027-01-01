@@ -322,7 +322,10 @@ export interface HostedGatewayContract extends ShrubberyContract {
    * mirror routing (MO object-face integration spec, WS1 §6.2.4), mirroring
    * `GardendContract.rawMcp`'s own doc comment.
    */
-  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }
+  readonly rawMcp: {
+    callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown>
+    toolsCall(name: string, args: Record<string, unknown>): Promise<unknown>
+  }
   readonly providerSecrets: ProviderSecretStore
   readonly documentActivation: DocumentActivationManager
   readonly sourceMirror: SourceMirrorRuntime

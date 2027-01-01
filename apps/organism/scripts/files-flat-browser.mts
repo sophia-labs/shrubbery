@@ -169,7 +169,7 @@ try {
     const source = page.locator('.mn-files-pane [data-action="source"]')
     if (await source.count()) { await source.click(); await page.mouse.move(700, 880); await look('text-source') }
     await back()
-    await open('tide-tables.pdf'); await page.locator('.mn-files-pane mn-reader, .mn-files-pane mn-pdf-reader').first().waitFor(); await page.waitForTimeout(1500); await look('pdf')
+    await open('tide-tables.pdf'); await page.locator('.mn-files-pane mn-pdf-reader').first().waitFor(); await page.waitForTimeout(1500); await look('pdf')
     check(label('a plain PDF has no heading of its own, so the row names it'), await title.count() === 1 && await title.innerText() === 'tide-tables.pdf')
     await back()
     // The list face removes a file, so Trash has a row; Restore brings it back for the next skin.
@@ -211,7 +211,7 @@ try {
       await look(screen); const shape = await rowShape()
       check(label(`narrow: the row names ${name}, on one row, nothing spills`), await title.isVisible() && await title.innerText() === name && shape.oneRow && shape.ends && shape.spill <= 0, shape)
     }
-    await back(); await open('tide-tables.pdf'); await page.locator('.mn-files-pane mn-reader .pdfViewer .page canvas').first().waitFor(); await named('narrow-pdf', 'tide-tables.pdf')
+    await back(); await open('tide-tables.pdf'); await page.locator('.mn-files-pane mn-pdf-reader .pdfViewer .page canvas').first().waitFor(); await named('narrow-pdf', 'tide-tables.pdf')
     await back(); await open('Datasheets'); await card('ti-opa2134_DS.pdf').dblclick(); await page.locator('.fpage h1', { hasText: 'OPA2134' }).waitFor(); await named('narrow-sheet-page', 'ti-opa2134_DS.pdf')
     await context.close()
   }

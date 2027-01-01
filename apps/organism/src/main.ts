@@ -626,7 +626,11 @@ import {
   type DocumentCommentData,
   type DocumentComments,
 } from '@shrubbery/runtime/editor-services/document-comments'
-import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from './cell/reader/reader-model.js'
+import { appHref } from './read/address.js'
+import { answerOf } from './read/answer.js'
+import { findCompanions, withoutCompanions } from './cell/files-companions.js'
+import { STANDARD_COMPANIONS } from './cell/files-kinds/registry.js'
+import { ReadingPane, type ReadingPlace } from './cell/reading-pane.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
 import { readerAskText } from './cell/reader/ask-text.js'
 import type { InspectorResourceOptions } from '@shrubbery/runtime/layout/faces/inspector-face'
@@ -797,6 +801,7 @@ interface OrganismMcpClient {
 
 /** The RAW (unwrapped) caller shape `createSourceObjectService`'s authority path needs — see `GardendContract.rawMcp`'s own doc comment. */
 interface OrganismRawMcpCaller {
+  toolsCall(name: string, args: Record<string, unknown>): Promise<unknown>
   callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown>
 }
 
@@ -841,7 +846,32 @@ setWorkspaceExtensionFaces(shellExtensionFaces().map(({ registration, adapters }
   }),
 })))
 
-const shellFeatureHost = createOrganismShellFeatureHost<OrganismCellContract>()
+/** What the Reader reads with when it stands in a pane of this page: this page's sign-in, its open rooms, its ways. */
+const readingPlace: ReadingPlace = {
+  engine(graphId, documentId) {
+    const contract = store?.contract
+    if (!contract || sourceSelect.value !== 'CELL_LIVE') return null
+    return {
+      pool: roomPoolFor(contract.crdt),
+      door: {
+        crdt: contract.crdt,
+        query: (graph, sparql) => contract.restConcrete.query(graph, sparql),
+        // Asked directly and not through the mirror: what a person marks waits in the Reader's own list until the engine has it.
+        call: async (graph, tool, args) => answerOf(tool, await contract.rawMcp.toolsCall(tool, { graphId: graph, ...args })),
+        base: (graph) => contract.runtime.graphBaseUrl(graph),
+        headers: () => cellRequestHeaders(contract),
+      },
+      // The name the page of its own gives a person without an account: what waits in this browser is kept once.
+      reader: { userId: hostedSelf() || 'local-organism', author: localCommentAuthor, viewerIds: viewerPrincipals },
+      graph: { graphId, title: graphId, owner: currentGraphOwner, canWrite: !documentIsClosedToPerson(graphId, documentId ?? ''), awake: true },
+    }
+  },
+  openDocument(graphId, documentId) {
+    if (graphId !== currentGraphId) { window.location.assign(appHref(graphId, documentId, currentGraphOwner)); return }
+    sidebarOpenEmitter.emit({ documentId })
+  },
+}
+const shellFeatureHost = createOrganismShellFeatureHost<OrganismCellContract>(readingPlace)
 const visualViewportFrameController = new OrganismVisualViewportFrameController()
 const mobileShellFeatureHost = createShellFeatureHost<OrganismCellContract>([
   createOrganismMobileShellFeature<OrganismCellContract>(),
@@ -3612,11 +3642,23 @@ function placeComments(graphId: string, documentId: string, comments: readonly W
 /** Where the Reader placed each annotation of an original ("p. 12", a chapter), by `graph:document`. */
 const readerPlaces = new Map<string, Map<string, { readonly location: string | null; readonly order: number }>>()
 
+/** The tree without the pages of notes that belong to a file: they hold what was marked in it, and the file shows them. */
+let withoutFileNotes: { readonly of: readonly SidebarSection[]; readonly sections: readonly SidebarSection[] } | null = null
+function sectionsWithoutFileNotes(sections: readonly SidebarSection[]): readonly SidebarSection[] {
+  if (withoutFileNotes?.of !== sections) withoutFileNotes = { of: sections, sections: withoutCompanions(sections, findCompanions(sections, STANDARD_COMPANIONS)) }
+  return withoutFileNotes.sections
+}
+
+/** What the pane in hand can show besides its text. */
+function activeOriginalView(): ReturnType<typeof originalViewOf> { return originalViewOf(activeEditorHostElement()) }
+const originalViewOf = (host: ReturnType<typeof activeEditorHostElement>) => host?.originalFileView ?? null
+
 /** The view of an imported document that is not showing, for a comment to offer: null when the document has no original. */
 function commentsCrossView(): 'original' | 'text' | null {
-  const view = activeEditorHostElement()?.originalFileView
+  const view = activeOriginalView()
   if (!view?.available) return null
-  return view.active ? 'text' : 'original'
+  // A document written here has no original to go to.
+  return view.active ? 'text' : view.readerBar ? 'original' : null
 }
 
 /** A comment the person asked to see in the original, waiting for the Reader to open and place it. */
@@ -4045,12 +4087,6 @@ function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undef
   ok(`comment added → rightPanel=${describeRightPanel()}`)
 }
 
-/**
- * A highlight or a note made over an original in the Reader. It is a comment of the open document, carrying its colour
- * and where on the original it was made, so it is drawn in the Reader and listed beside the text. A note is then given
- * to gardend (`document.editComments`), which marks the passage in the text made from the original and signs it; an
- * entry gardend already holds keeps these extra keys. A gardend without that operation leaves the note as written.
- */
 function askSophiaAboutReader(detail: ReaderAskDetail | undefined): void {
   if (!detail || chatHidden()) return
   const text = readerAskText(detail)
@@ -4063,31 +4099,6 @@ function askSophiaAboutReader(detail: ReaderAskDetail | undefined): void {
     if (!compose.handled && ++tries < 30) window.setTimeout(offer, 100)
   }
   window.setTimeout(offer, 0)
-}
-
-function handleReaderAnnotate(detail: ReaderAnnotateDetail | undefined): void {
-  const source = openComments?.comments
-  const documentId = openDocId
-  if (!detail || !source || !documentId) return
-  const commentId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  const now = Date.now()
-  const place = detail.place.kind === 'page' ? { page: detail.place.page } : { chapter: detail.place.chapterIndex }
-  source.set(commentId, {
-    ...localCommentAuthor(),
-    text: detail.text,
-    quotedText: detail.quote,
-    createdAt: now,
-    updatedAt: now,
-    resolved: false,
-    kind: detail.kind,
-    color: detail.color,
-    anchor: { ...place, prefix: detail.prefix, suffix: detail.suffix },
-    madeIn: 'reader',
-  })
-  // After the entry has reached the room, so gardend edits it rather than creating a bare one.
-  window.setTimeout(() => placeReaderCommentsInText(documentId, [{
-    commentId, text: detail.text, quote: detail.quote, kind: detail.kind, color: detail.color, anchor: { ...place, prefix: detail.prefix, suffix: detail.suffix },
-  }]), 400)
 }
 
 /**
@@ -4134,14 +4145,6 @@ function placeUnmarkedReaderComments(): void {
       color: comment.color ?? 'yellow', anchor: { ...place, ...(anchor.prefix ? { prefix: anchor.prefix } : {}), ...(anchor.suffix ? { suffix: anchor.suffix } : {}) },
     }
   }))
-}
-
-function handleReaderAnnotationChange(detail: ReaderAnnotationChangeDetail | undefined): void {
-  const comments = openComments?.comments
-  if (!detail || !comments) return
-  if (detail.action === 'recolor' && detail.color) comments.update(detail.id, { color: detail.color })
-  else if (detail.action === 'edit' && typeof detail.text === 'string') comments.update(detail.id, { text: detail.text })
-  else if (detail.action === 'delete') comments.remove(detail.id)
 }
 
 function normalizeTagName(value: string): string | null {
@@ -7454,6 +7457,16 @@ shellCommandRegistry.register([
     },
   },
   {
+    id: 'document.read',
+    get label() { return msg(activeOriginalView()?.active ? 'Show the text' : 'Read') },
+    category: 'View',
+    icon: 'book-open',
+    keywords: ['read', 'reader', 'original', 'highlight', 'text'],
+    surfaces: ['palette'] as const,
+    when: () => activeOriginalView()?.available === true,
+    run: () => { hostEl.dispatchEvent(new CustomEvent('mn-editor-original-view-toggle')) },
+  },
+  {
     id: 'theme.toggle',
     get label() { return msg('Change between light and dark') },
     category: 'View',
@@ -10533,6 +10546,14 @@ function currentFilesShell(): FilesShell | null {
         canvas?.command?.(command)
       },
       pickFiles: pickFilesForUpload,
+      read: (corner) => new ReadingPane(readingPlace, {
+        ...corner,
+        showText: (documentId, mark) => {
+          // It opens in the editor, on its text, and goes to the mark there.
+          readingPlace.openDocument(corner.graphId, documentId)
+          if (mark) goToCommentMark(mark)
+        },
+      }),
       openDocument: (documentId, place) => {
         placeReturn = place
         currentSidebarSelectedId = null
@@ -10743,7 +10764,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     },
     sidebar: {
       // The tree without companions (a reader's text beside its PDF, a person's notes on a file): the file's page reaches them.
-      sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : currentSidebarSections, filesShellNow?.visible() === true),
+      sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : sectionsWithoutFileNotes(currentSidebarSections), filesShellNow?.visible() === true),
       searchQuery: currentSidebarSearchQuery,
       searchPlaceholder: msg('Filter files'),
       pinnedDocuments: mobileHome?.pinned,
@@ -13230,18 +13251,10 @@ hostEl.addEventListener('mn-editor-comment-inserted', ((event: CustomEvent<Edito
   handleEditorCommentInserted(event.detail)
 }) as EventListener)
 
-hostEl.addEventListener('reader-annotate', ((event: CustomEvent<ReaderAnnotateDetail>) => {
-  handleReaderAnnotate(event.detail)
-}) as EventListener)
-
 // "Ask Sophia" from the Reader: the passage, quoted, and the document it is from go into the chat's composer, which
 // opens; nothing is sent. The document is also in the chat's `contextRefs` (the open document), as for any turn.
 hostEl.addEventListener('reader-ask-sophia', ((event: CustomEvent<ReaderAskDetail>) => {
   askSophiaAboutReader(event.detail)
-}) as EventListener)
-
-hostEl.addEventListener('reader-annotation-change', ((event: CustomEvent<ReaderAnnotationChangeDetail>) => {
-  handleReaderAnnotationChange(event.detail)
 }) as EventListener)
 
 hostEl.addEventListener('reader-annotations-placed', ((event: CustomEvent<{ key: string; places: { id: string; order: number; location: string | null }[] }>) => {
@@ -13263,11 +13276,6 @@ hostEl.addEventListener('reader-annotations-placed', ((event: CustomEvent<{ key:
 hostEl.addEventListener('reader-show-in-text', ((event: CustomEvent<{ id: string }>) => {
   if (event.detail?.id) showCommentInText(event.detail.id)
 }) as EventListener)
-
-// The Reader's notes button: its notes and highlights are listed in the comments sidebar, which it opens and closes.
-hostEl.addEventListener('reader-notes-toggle', () => {
-  setRightPanel(currentRightPanel === 'comments' ? 'none' : 'comments', 'reader notes')
-})
 
 document.addEventListener('mn-editor-history-open', ((event: CustomEvent<{ documentId?: string | null }>) => {
   openDocHistory(event.detail?.documentId ?? openDocId, 'editor toolbar')

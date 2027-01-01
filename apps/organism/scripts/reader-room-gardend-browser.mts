@@ -145,7 +145,7 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     await context.close()
   }],
 
-  ['a PDF that is only a file is read without being changed; two quick marks make one document of it', async (browser, server) => {
+  ['a PDF that is only a file is read, and written on, and stays the file it is', async (browser, server) => {
     const before = await server.documents()
     const { page, context, errors } = await open(browser, server, item('file=walden-pdf'))
     await readable(page)
@@ -156,8 +156,8 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     same([await painted(page, 'yellow'), await painted(page, 'green')], [1, 1], 'painted at once')
     await settled(page)
     const made = (await server.documents()).filter(({ id }) => !before.some((other) => other.id === id))
-    same(made.length, 1, `documents made of one file (${JSON.stringify(made)})`)
-    same(new URL(page.url()).searchParams.get('doc'), made[0]!.id, 'the address is the document’s')
+    same(made.map(({ id }) => id), ['notes-walden-pdf'], 'only the page of notes beside it was made')
+    same(new URL(page.url()).searchParams.get('file'), 'walden-pdf', 'the address is the file’s')
     same(words(await server.comments(made[0]!.id)), ['cheerful invitation', 'religious exercise'], 'the engine has both')
 
     await mark(page, 'Nature herself', 'blue')
@@ -173,7 +173,7 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     await readable(page)
     await until('the marks after a reload', async () => (await Promise.all(['yellow', 'green', 'blue', 'pink'].map((color) => painted(page, color)))).join() === '1,1,1,2') // the note is in the ink last used
     await page.locator('mn-reading-room .margin .note', { hasText: 'Thoreau gets up' }).waitFor()
-    // The file by its old address is the document now.
+    // And once more, by its address.
     await page.goto(`${server.origin}/read.html${item('file=walden-pdf')}`)
     await readable(page)
     await until('the marks by the file’s own address', async () => await painted(page, 'green') === 1)
@@ -470,27 +470,20 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
   }],
 
   ['from the app’s Reader into the room, and with a question back to the app', async (browser, server) => {
-    const marked = (await server.documents()).find(({ id }) => id.startsWith('from-walden-pdf'))
-    assert(marked, 'the PDF has become a document')
     const context = await browser.newContext({ viewport: { width: 1376, height: 1032 } })
     await context.addInitScript(() => document.addEventListener('mn-chat-compose', (event) => {
       (window as unknown as { asked?: string }).asked ??= (event as CustomEvent<{ text: string }>).detail.text
     }, true))
     const app = await context.newPage()
     await app.addInitScript('window.__name = (f) => f')
-    await app.goto(`${server.origin}/g/${GRAPH}?explorerDocument=${marked.id}`)
-    await app.locator('mn-reader .textLayer span').first().waitFor({ timeout: 90_000 })
-    await app.evaluate(() => {
-      const reader = document.querySelector('mn-reader') ?? null
-      const find = (root: ParentNode): Element | null => {
-        for (const element of root.querySelectorAll('*')) { if (element.localName === 'mn-reader') return element; const inner = element.shadowRoot && find(element.shadowRoot); if (inner) return inner }
-        return null
-      }
-      const bar = (reader ?? find(document))!.shadowRoot!.querySelector('mn-reader-bar')!
-      bar.dispatchEvent(new CustomEvent('rd-bar-menu', { detail: { id: 'window' } }))
-    })
+    await app.goto(`${server.origin}/g/${GRAPH}?explorerDocument=walden-notes`)
+    await app.locator('sh-editor-host .ProseMirror', { hasText: 'cheerful invitation' }).first().waitFor({ timeout: 90_000 })
+    await app.evaluate(() => document.querySelector('#host')!.dispatchEvent(new CustomEvent('mn-editor-original-view-toggle')))
+    await app.locator('mn-reading-room .chapter p').first().waitFor({ timeout: 30_000 })
+    await app.locator('mn-reading-room [data-room="type"]').click()
+    await app.locator('mn-reading-room a[data-room="window"]').click()
     await app.locator('body[data-read="reading"]').waitFor({ timeout: 60_000 })
-    same(new URL(app.url()).searchParams.get('doc'), marked.id, 'the room has the same document')
+    same(new URL(app.url()).searchParams.get('doc'), 'walden-notes', 'the room has the same document')
     await readable(app)
     await select(app, 'cheerful invitation')
     await app.locator('mn-reading-room [data-act="ask"]').first().click()

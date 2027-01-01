@@ -141,10 +141,14 @@ export function waitingKey(userId: string, item: {
   return ['mn-read:v1:waiting', userId, item.owner ?? '', item.graphId, what].map(encodeURIComponent).join('/')
 }
 
+/** The engine is putting its own house in order, and says to ask again in a moment. */
+export const isBusy = (error: unknown): boolean => /replay in progress|retry after completion/i.test(error instanceof Error ? error.message : '')
+
 /** No answer, or an answer that says "not now": the same words may be taken later. Anything else is a refusal. */
 export function isPassing(error: unknown): boolean {
   const { status, name, message } = (error ?? {}) as { status?: unknown; name?: unknown; message?: unknown }
   if (typeof status === 'number') return status === 401 || status === 408 || status === 425 || status === 429 || status >= 500
+  if (isBusy(error)) return true
   // What a fetch that reached nobody throws, in each engine's words.
   return name === 'TypeError' || name === 'TimeoutError' || name === 'AbortError' || name === 'NetworkError'
     || /failed to fetch|load failed|networkerror|timed? ?out/i.test(String(message ?? ''))

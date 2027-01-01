@@ -11,6 +11,7 @@ import { LoopbackMcpClient, type LoopbackTransport } from '../cell/loopback-mcp.
 import { LoopbackRestClient } from '../cell/loopback-rest.js'
 import { readSelfHostDescriptor, selfHostBuild, selfHostSignIn, selfHostTransport } from '../cell/self-host-session.js'
 import { claimKey, SignInNeeded } from '../leaf/engine.js'
+import { answerOf } from './answer.js'
 
 export { SignInNeeded }
 
@@ -44,20 +45,6 @@ export interface ReadEngine {
   author(): CommentAuthorRecord
   /** The principals a comment of this person's may be signed with. */
   viewerIds(): readonly string[]
-}
-
-interface ToolAnswer {
-  readonly isError?: boolean
-  readonly structuredContent?: unknown
-  readonly content?: readonly { readonly type?: string; readonly text?: string }[]
-}
-
-function answerOf(tool: string, raw: unknown): Record<string, unknown> {
-  const answer = raw as ToolAnswer | null
-  const text = answer?.content?.find((item) => item.type === 'text')?.text
-  if (answer?.isError) throw new Error(text || `${tool} was refused`)
-  if (answer?.structuredContent && typeof answer.structuredContent === 'object') return answer.structuredContent as Record<string, unknown>
-  try { return text ? JSON.parse(text) as Record<string, unknown> : {} } catch { return {} }
 }
 
 async function localTransport(): Promise<{ readonly transport: LoopbackTransport; readonly email: string | null }> {

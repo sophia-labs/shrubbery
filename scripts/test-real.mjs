@@ -48,6 +48,8 @@ const SUITES = [
   { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
   // The Reader in a window of its own, at the sizes of an iPad and with touch; and the same behind the hosted sign-in.
   { name: 'reader-room', filter: '@shrubbery/organism', script: 'test:reader-room', engines: ['chromium', 'webkit'] },
+  // The Reader in a pane of the app: every kind of file from Files, and documents in the editor's place.
+  { name: 'reader-in-app', filter: '@shrubbery/organism', script: 'test:reader-in-app', engines: ['chromium', 'webkit'] },
   { name: 'reader-room-hosted', filter: '@shrubbery/organism', script: 'test:reader-room-hosted', engines: ['chromium', 'webkit'] },
   { name: 'night-plates', filter: '@shrubbery/organism', script: 'test:night-plates', engines: ['chromium', 'webkit'] },
   { name: 'appearance', filter: '@shrubbery/organism', script: 'test:appearance', engines: ['chromium', 'webkit'] },
