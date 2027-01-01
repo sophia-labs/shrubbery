@@ -141,7 +141,8 @@ describe('delete, to the host\'s trash', () => {
     expect(sim.received.find(item => item.method === 'DELETE')?.path).toBe(`/sessions/${id}`)
     expect(sim.trash.has(id)).toBe(true)
     expect(sim.sessions.has(id)).toBe(false)
-    expect(sim.trash.get(id)?.events.at(-1)?.type).toBe('session.deleted')
+    // Not always the last: the reply's document may be written just after (ride-sim.ts).
+    expect(sim.trash.get(id)?.events.map(event => event.type)).toContain('session.deleted')
     expect((await svc.listSessions()).map(row => row.id)).not.toContain(id)
     expect((await browser().listSessions()).map(row => row.id)).not.toContain(id)
     expect(svc.slotSessions()[0]).toBeNull()
