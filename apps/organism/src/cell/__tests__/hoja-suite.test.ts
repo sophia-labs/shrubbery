@@ -81,6 +81,14 @@ describe('suiteAppLinks — one gated catalogue, pointed at the current workspac
     expect(suiteAppLinks({ ...local, env: { VITE_SHRUBBERY_FEATURES: 'choreograph' } }).map(l => l.id)).toEqual(['choreograph'])
   })
 
+  it('a self-host that has a Sophia Compute lists its page once, with no opt-in; the hosted service does not go by it', () => {
+    const selfHost = { deploymentMode: 'playground' as const, userId: null, dev: false, env: {}, graphId: 'g' }
+    expect(suiteAppLinks({ ...selfHost, choreographConfigured: true }).map(l => [l.id, l.href])).toEqual([['choreograph', '/choreograph?graph=g']])
+    expect(suiteAppLinks({ ...selfHost, choreographConfigured: true, shellApps: ['garden', 'choreograph'] })).toEqual([])
+    expect(suiteAppLinks({ ...selfHost, choreographConfigured: false })).toEqual([])
+    expect(choreographSuiteHref({ ...base, userId: 'another-sub', choreographConfigured: true })).toBe('')
+  })
+
   it('the Choreograph route leads back to Garden in the same workspace, then Hoja', () => {
     expect(choreographRouteAppLinks({ ...base, userId: VERA, graphId: 'angels' }).map(l => [l.id, l.href])).toEqual([
       ['garden', '/?graph=angels'],

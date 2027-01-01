@@ -2387,6 +2387,8 @@ const WORKFLOW_PLAN_STYLE = `
 .wfp-pill .words { overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
 .wfp-pill .words[data-tone='invalid'] { color: var(--mn-color-text-danger); }
 .wfp-pill button {
+/* Why a run did not start is read whole: it may say what to type. */
+.wfp-pill .words[data-tone='refused'] { white-space: normal; text-wrap: pretty; line-height: 1.4; }
   font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
   border: 1px solid var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent, #fff);
 }
@@ -2419,6 +2421,7 @@ function workflowPillWords(plan: WorkflowPlanOptions): { words: string; tone: st
   }
   if (plan.run) {
     const status = plan.run.status === 'completed' ? 'Finished' : plan.run.status.charAt(0).toUpperCase() + plan.run.status.slice(1)
+  if (plan.run?.status === 'refused' && plan.run.message) return { words: plan.run.message, tone: 'refused', running }
     return { words: plan.run.message ? `${status} · ${plan.run.message}` : status, tone: 'done', running }
   }
   return { words: 'Ready', tone: 'ready', running }

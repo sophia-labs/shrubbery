@@ -660,6 +660,8 @@ import { makeStarterStartupNotice } from './cell/new-user-starter-notice.js'
 import { redeemShareLinkFromLocation, showShareLinkLanding } from './cell/share-link-redemption.js'
 import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
 import { withGrapevineWorkspace } from './cell/grapevine-workspace.js'
+import { refusalWords } from './cell/compute-refusal.js'
+import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
 import { choreographRouteAppLinks, extensionRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
 import { flowAppEnabled, withFlowWorkspace } from './cell/flow-workspace.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
@@ -2191,7 +2193,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.view = workflowPlanView(state, now)
   } catch (error) {
     console.error('[wf-plan] poll failed', error)
-    state.view = { ...state.view, status: 'error', error: error instanceof Error ? error.message : String(error) }
+    state.view = { ...state.view, status: 'error', error: await refusalWords(error, workflowPlanService()) }
   } finally {
     state.inFlight = false
   }
@@ -2631,7 +2633,9 @@ function focusWorkflowNode(state: CurrentWorkflowPlan, focus: WorkflowFocus | nu
 async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
   const session = activeSelfHostSession()
   if (!state.plan || !state.digest || !session) {
-    state.runRefusal = session ? 'the plan is not runnable' : 'runs need a self-hosted Sophia'
+    state.runRefusal = session ? msg('The plan cannot run as it stands.')
+      : deploymentConfig.mode === 'hosted' ? msg('Workflows run on your own Sophia, not on the hosted service yet.')
+        : msg('Runs need a self-hosted Sophia.')
     state.view = workflowPlanView(state, Date.now())
     rerenderCurrentSource()
     return
@@ -2656,7 +2660,7 @@ async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.publish = { status: 'ready', message: null }
     state.view = workflowPlanView(state, Date.now())
   } catch (error) {
-    state.runRefusal = error instanceof Error ? error.message : String(error)
+    state.runRefusal = await refusalWords(error, workflowPlanService(), 'start')
     state.view = workflowPlanView(state, Date.now())
   }
   rerenderCurrentSource()
@@ -2678,7 +2682,7 @@ async function stopWorkflowRun(state: CurrentWorkflowPlan): Promise<void> {
   } catch (error) {
     if (state.runId !== runId) return
     state.runStatus = 'running'
-    state.stopFailure = error instanceof Error ? error.message : String(error)
+    state.stopFailure = await refusalWords(error, workflowPlanService())
   }
   state.view = workflowPlanView(state, Date.now())
   rerenderCurrentSource()
@@ -10328,6 +10332,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       isDark: effectiveTheme(appliedSkin(), currentTheme) === 'dark',
       activeSkin: currentSkin,
       // The honest mirror state's bottom-bar projection (master §3 Slice 4).
+        choreographConfigured: selfHostHasCompute(),
       // Off CELL_LIVE there is no mirror at all — `null` keeps the legacy
       // inert slot rather than a fabricated "unknown" badge for a source
       // that was never going to have one.
@@ -13809,6 +13814,7 @@ function organismAppRouteOptions(
         dev: import.meta.env.DEV,
         graphId,
       }, id),
+        choreographConfigured: selfHostHasCompute(),
       gardenHomeService: createGardenHomeService(contract),
     } : {}),
     ...(hostedAuthSession ? {
@@ -13820,6 +13826,7 @@ function organismAppRouteOptions(
         window.location.replace(safeAuthReturnUrl(location))
       },
     } : {}),
+        choreographConfigured: selfHostHasCompute(),
     lifetime: {
       state: lifetimeBannerStateFor(),
       onAdopt: handleLifetimeAdopt,
@@ -14239,9 +14246,9 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
 // The workspace picker lists the cell's own graph catalog, and a switch is a
 // fresh page load on `?graph=`.
 const SELF_HOST_GRAPH_STORAGE_KEY = 'shrubbery.self-host.active-graph'
-/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat, Choreograph. */
+/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat. */
 const SELF_HOST_CLOSED_ROUTES: ReadonlySet<string> = new Set([
-  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug', 'choreograph',
+  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug',
 ])
 let selfHostContract: GardendContract | null = null
 let selfHostWorkspaces: readonly WorkspaceSummary[] = []
@@ -14342,9 +14349,8 @@ async function createSelfHostWorkspace(): Promise<void> {
 
 async function bootSelfHost(): Promise<void> {
   const route = detectOrganismAppRoute(window.location)
-  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) {
-    window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
-  }
+  const goHome = (): void => window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
+  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) goHome()
   const url = new URL(window.location.href)
   let storedGraphId: string | null = null
   try {
@@ -14356,6 +14362,12 @@ async function bootSelfHost(): Promise<void> {
     replaceUrl: next => window.history.replaceState(window.history.state, '', next),
     assign: next => window.location.assign(next),
     requestedGraphId: gardenGraphLocation(url)?.graphId
+/** This gardend has a Sophia Compute, running or not (a visitor to a public Sophia is offered none of it). */
+function selfHostHasCompute(): boolean {
+  const session = activeSelfHostSession()
+  return Boolean(session && !session.visitor && session.descriptor.services.choreograph?.configured)
+}
+
       ?? url.searchParams.get('graph')
       ?? url.searchParams.get('graph_id'),
     storedGraphId,
@@ -14394,6 +14406,8 @@ async function bootSelfHost(): Promise<void> {
   // Chat, when this gardend runs a Choreograph. Asked before the first render so the rail, the toggle
   // and the default panel are right from the start; any doubt leaves chat hidden.
   // The agent core when gardend runs it (`/self-host.json` lists `vehicle`), else the Choreograph chat.
+  // Only now is it known whether this gardend has a Sophia Compute. Its page needs it to be there, not to be running.
+  if (route?.kind === 'choreograph' && !selfHostHasCompute()) goHome()
   // An anonymous visitor talks to the agent on the site's own page (bring a key or sign in there).
   selfHostRide = boot.session.visitor?.kind === 'anonymous' ? null : selfHostRideEndpoint(boot.session)
   selfHostChat = selfHostRide || boot.session.visitor ? null : await readSelfHostChat(boot.session)

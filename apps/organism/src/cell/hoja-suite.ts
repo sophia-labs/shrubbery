@@ -18,6 +18,8 @@ export interface HojaSuiteHrefInput {
   readonly env: Readonly<Record<string, unknown>> | undefined
   /** Vite dev server: Hoja's own dev server is the target. */
   readonly dev: boolean
+  /** A self-host whose gardend has a Sophia Compute (running or not): its page is then listed without an opt-in. */
+  readonly choreographConfigured?: boolean
 }
 
 export function hojaSuiteHref(input: HojaSuiteHrefInput): string {
@@ -67,9 +69,10 @@ function featureSession(input: HojaSuiteHrefInput) {
   }
 }
 
-/** The Choreograph route (`/choreograph`) for the operator suite entry; '' when gated off. */
+/** The Choreograph route (`/choreograph`): the operator's on the hosted service, a self-host's when it has one; '' otherwise. */
 export function choreographSuiteHref(input: HojaSuiteHrefInput): string {
-  return isEnabled('choreograph', featureSession(input)) ? '/choreograph' : ''
+  const here = input.deploymentMode !== 'hosted' && input.choreographConfigured === true
+  return here || isEnabled('choreograph', featureSession(input)) ? '/choreograph' : ''
 }
 
 /**

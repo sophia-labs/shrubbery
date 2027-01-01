@@ -348,7 +348,7 @@ export class ShWorkflowInspector extends LitElement {
       </ul></section>` : nothing}
       <section>${this.runButton(plan)}</section>
       ${plan.run ? html`<section><h2>${t('The last run')}</h2>
-        <p>${plan.run.status === 'running' ? 'Running now.' : plan.run.status === 'stopping' ? 'Stopping now.' : `It ${plan.run.status === 'completed' ? 'finished' : plan.run.status}.`}${plan.run.message ? html` ${plan.run.message}.` : nothing}</p>
+        ${plan.run.status === 'refused' && plan.run.message ? html`<p>${plan.run.message}</p>` : html`<p>${plan.run.status === 'running' ? 'Running now.' : plan.run.status === 'stopping' ? 'Stopping now.' : `It ${plan.run.status === 'completed' ? 'finished' : plan.run.status}.`}${plan.run.message ? html` ${plan.run.message}.` : nothing}</p>`}
         ${this.publishButton(plan, null)}
       </section>` : nothing}
       ${phases.length > 0 ? html`<section><h2>${t('The order of work')}</h2><ol class="order">
