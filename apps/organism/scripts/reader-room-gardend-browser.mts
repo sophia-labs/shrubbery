@@ -479,16 +479,9 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     const app = await context.newPage()
     await app.addInitScript('window.__name = (f) => f')
     await app.goto(`${server.origin}/g/${GRAPH}?explorerDocument=${marked.id}`)
-    await app.locator('mn-reader .textLayer span').first().waitFor({ timeout: 90_000 })
-    await app.evaluate(() => {
-      const reader = document.querySelector('mn-reader') ?? null
-      const find = (root: ParentNode): Element | null => {
-        for (const element of root.querySelectorAll('*')) { if (element.localName === 'mn-reader') return element; const inner = element.shadowRoot && find(element.shadowRoot); if (inner) return inner }
-        return null
-      }
-      const bar = (reader ?? find(document))!.shadowRoot!.querySelector('mn-reader-bar')!
-      bar.dispatchEvent(new CustomEvent('rd-bar-menu', { detail: { id: 'window' } }))
-    })
+    await app.locator('mn-reading-room .textLayer span').first().waitFor({ timeout: 90_000 })
+    await app.locator('mn-reading-room [data-room="type"]').click()
+    await app.locator('mn-reading-room a[data-room="window"]').click()
     await app.locator('body[data-read="reading"]').waitFor({ timeout: 60_000 })
     same(new URL(app.url()).searchParams.get('doc'), marked.id, 'the room has the same document')
     await readable(app)

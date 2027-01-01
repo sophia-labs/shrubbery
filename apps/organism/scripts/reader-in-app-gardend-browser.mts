@@ -247,6 +247,45 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     await close()
   }],
 
+  ['files: on a smaller window there is one line above the page, and the way back keeps the place', async (browser, server) => {
+    const { page, errors, close } = await visit(browser, server, { width: 1180, height: 760 })
+    await openFile(page, 'Headings.md')
+    const over = await page.evaluate(() => {
+      const pane = document.querySelector('.mn-files-pane')!
+      return {
+        heads: [...pane.querySelectorAll(':scope > header, .opened > .bar')].filter((each) => each.getBoundingClientRect().height > 0).length,
+        wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        gap: Math.round(pane.querySelector('mn-reading-room')!.getBoundingClientRect().top - pane.getBoundingClientRect().top),
+      }
+    })
+    same(over, { heads: 0, wide: 0, gap: 0 }, 'the Reader is the pane')
+    await shot(page, 'files-small')
+    await room(page).locator('[data-room="back"]').click()
+    await page.locator('.mn-files-pane .list [role="row"][aria-selected="true"]', { hasText: 'Headings.md' }).waitFor()
+    clean(errors)
+    await close()
+  }],
+
+  ['phone: a document is read and marked', async (browser, server) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+    await page.addInitScript('window.__name = (f) => f')
+    await page.goto(`${server.origin}/?source=cell&graph=${GRAPH}&explorerDocument=walden-notes`, { waitUntil: 'domcontentloaded' })
+    await page.locator('sh-editor-host .ProseMirror', { hasText: 'the awakening hour' }).first().waitFor({ timeout: 60_000 })
+    await shot(page, 'phone-editor')
+    await page.evaluate(() => document.querySelector('#host')!.dispatchEvent(new CustomEvent('mn-editor-original-view-toggle')))
+    await readable(page)
+    await shot(page, 'phone-read')
+    const box = (await room(page).boundingBox())!
+    assert(box.width <= 390 && box.height > 500, `the page has the phone: ${JSON.stringify(box)}`)
+    await mark(page, 'cheerful invitation', 'yellow')
+    await until('the mark in the engine', async () => (await server.comments('walden-notes')).some(({ quotedText, blockId }) => quotedText === 'cheerful invitation' && blockId))
+    clean(errors)
+    await context.close()
+  }],
+
   ['documents: two are read side by side, each with its own Reader', async (browser, server) => {
     const { page, errors, close } = await visit(browser, server, { width: 1680, height: 950 }, 'walden-notes')
     await page.locator('sh-editor-host .ProseMirror', { hasText: 'the awakening hour' }).first().waitFor({ timeout: 40_000 })

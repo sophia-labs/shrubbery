@@ -1007,7 +1007,6 @@ export class MnReader extends LitElement {
     const more: MenuEntry[] = [
       { id: 'download', get label() { return msg('Download original') }, icon: 'download', disabled: !this.downloadable },
       ...(this.textView ? [{ id: 'text', get label() { return msg('Show the text') }, icon: 'file-text' }] : []),
-      { id: 'window', get label() { return msg('read.window') }, icon: 'book-open' },
     ]
     const title = this.displayTitle(book)
     return html`<mn-reader-bar view="original" title=${this.hideFileName && title === this.title ? '' : title} author=${this.displayAuthor(book)}
@@ -1030,7 +1029,6 @@ export class MnReader extends LitElement {
   private onBarMenu(id: string): void {
     if (id === 'download') this.say('mn-original-viewer-download', {})
     else if (id === 'text') this.say('mn-editor-original-view-toggle', {})
-    else if (id === 'window') this.say('reader-window', { key: this.source?.key ?? '' })
   }
 
   private pdfLocation(pdf: PdfSurfaceState): TemplateResult {

@@ -1,3 +1,4 @@
+/// <reference path="./mammoth-browser.d.ts" />
 /**
  * A Word document as HTML, by mammoth's browser build (its own lazy chunk). The HTML is not trusted: it goes through the
  * reader schema like any file-borne HTML. Mammoth's warnings (unsupported styles, …) are not the reader's business; an

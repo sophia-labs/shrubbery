@@ -70,21 +70,16 @@ async function listen(): Promise<void> {
 const seen = async (type: string) => (await page.evaluate(() => (window as unknown as { __ev: { type: string; detail: unknown }[] }).__ev)).filter(e => e.type === type)
 
 try {
-  // --- a plain PDF: a real reader, no overlay
+  // --- a plain PDF: whole, with no page around it (in the app it is the Reader that shows it: reader-in-app-gardend-browser.mts)
   await openFiles()
   await listen()
-  // A plain PDF has no page of its own: it opens at once, in the Reader.
-  const plain = page.locator('.mn-files-pane mn-reader')
   await page.locator('mn-files-canvas .card[role="option"]', { hasText: PLAIN.label }).first().dblclick()
-  await plain.locator('.pdfViewer .page canvas').first().waitFor({ state: 'visible', timeout: 30000 })
-  await plain.locator('.textLayer span').first().waitFor({ state: 'attached', timeout: 15000 })
-  check('plain PDF: opens in the Reader, with no page around it', (await plain.count()) === 1 && (await reader.count()) === 0 && (await page.locator('.fpage').count()) === 0)
-  const where = [await plain.locator('.loc-slot .of').innerText(), await plain.locator('.loc-slot input').inputValue()]
-  check('plain PDF: pages counted, page 1', /[1-9]/.test(where[0]!) && (where[1] === '1' || /^\(1 of/.test(where[0]!)), where)
+  await reader.locator('.pdfViewer .page canvas').first().waitFor({ state: 'visible', timeout: 30000 })
+  check('plain PDF: opens whole, with no page around it', (await reader.count()) === 1 && (await page.locator('.fpage').count()) === 0)
   check('plain PDF: no "What we read" toggle (no evidence)', (await page.locator('.mn-files-pane [data-action="overlay"]').count()) === 0)
   await shot('01-plain-pdf')
   await page.locator('button[data-action="back"]').click()
-  await page.waitForFunction(() => !document.querySelector('.mn-files-pane mn-reader'))
+  await reader.waitFor({ state: 'detached' })
 
   // --- the datasheet
   await openCard(TPS.label)

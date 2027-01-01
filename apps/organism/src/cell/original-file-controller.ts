@@ -25,9 +25,6 @@ import {
   type QuoteChapterText,
   type SourceQuoteAnnotation,
 } from './source-quote-annotations.js'
-import { readEpubBook } from './reader/epub-book.js'
-import type { ReaderScanState, ReaderSource } from './reader/mn-reader.js'
-import type { OcrTextLayer } from './reader/ocr-text-layer.js'
 import type { ReaderAnnotation } from './reader/reader-model.js'
 
 type OriginalFileContract = Pick<ShrubberyContract, 'auth' | 'runtime'>
@@ -44,11 +41,6 @@ export interface OriginalFileControllerOptions {
   readonly download?: (url: string, filename: string) => void
   readonly openExternal?: (url: string) => void
   readonly pdfPreview?: PdfOriginalPreviewFactory
-  /**
-   * Hand a PDF's bytes and an EPUB's parsed book to the Reader (`<mn-reader>`) instead of rendering page pictures and
-   * chapter frames, and pass the document's annotations as a list for it to draw.
-   */
-  readonly readerMode?: boolean
 }
 
 interface OriginalScope {
@@ -525,12 +517,6 @@ export class OrganismOriginalFileController {
   private pdfPageNumber = 1
   private pdfSourceMapping: EditorPdfSourceMapping | null = null
   private pdfPageUrl = ''
-  /** What the Reader shows, in reader mode: the PDF's bytes or the parsed book. */
-  private readerSource: ReaderSource | null = null
-  /** Reading the scan's text, when the original is a PDF without any. */
-  private scanState: ReaderScanState | null = null
-  /** The shell's comments sidebar is open: the Reader's notes button shows it pressed. */
-  private notesOpen = false
 
   constructor(private readonly options: OriginalFileControllerOptions) {
     const fetchImpl = options.fetch ?? globalThis.fetch
@@ -582,8 +568,6 @@ export class OrganismOriginalFileController {
     this.chapterSearchTexts = null
     this.annotationViews = []
     this.selectedChapterId = ''
-    this.readerSource = null
-    this.scanState = null
   }
 
   private revokePdfPage(): void {
@@ -626,13 +610,6 @@ export class OrganismOriginalFileController {
     this.render()
   }
 
-  /** Whether the comments sidebar (where the Reader's notes and highlights are listed) is open. */
-  setNotesOpen(open: boolean): void {
-    if (this.destroyed || open === this.notesOpen) return
-    this.notesOpen = open
-    if (this.readerSource) this.render()
-  }
-
   /** True while the original is open, when the document's comments and highlights are worth reading. */
   get annotationsWanted(): boolean {
     return this.active && this.scope !== null && !this.destroyed
@@ -648,7 +625,6 @@ export class OrganismOriginalFileController {
     if (key === this.sourceAnnotationKey) return
     this.sourceAnnotations = Object.freeze([...annotations])
     this.sourceAnnotationKey = key
-    if (this.readerSource) { this.render(); return }
     if (this.baseChapters.length === 0) return
     this.projectAnnotations()
     this.render()
@@ -665,28 +641,6 @@ export class OrganismOriginalFileController {
     const projected = projectEpubAnnotations(this.baseChapters, this.sourceAnnotations, this.chapterSearchTexts ?? [])
     this.chapters = projected.chapters
     this.annotationViews = projected.annotations
-  }
-
-  /** The PDF the Reader shows (graph, document) when it has no OCR words yet, for the shell to ask about. */
-  get scanWithoutWords(): { readonly graphId: string; readonly documentId: string } | null {
-    const source = this.readerSource
-    if (!this.scope || !source || source.kind !== 'pdf' || source.ocr) return null
-    return { graphId: this.scope.graphId, documentId: this.scope.documentId }
-  }
-
-  setScan(graphId: string, documentId: string, state: ReaderScanState | null): void {
-    if (this.scope?.graphId !== graphId || this.scope.documentId !== documentId) return
-    this.scanState = state
-    this.render()
-  }
-
-  /** A scan's words have been read: they become its pages' text in the Reader. */
-  attachOcr(graphId: string, documentId: string, layer: OcrTextLayer): void {
-    const source = this.readerSource
-    if (this.scope?.graphId !== graphId || this.scope.documentId !== documentId || source?.kind !== 'pdf') return
-    this.readerSource = { ...source, ocr: layer }
-    this.scanState = null
-    this.render()
   }
 
   releaseScope(graphId: string, documentId: string | null): void {
@@ -723,10 +677,6 @@ export class OrganismOriginalFileController {
       pdfSourceMapping: this.pdfSourceMapping,
       annotations: this.annotationViews,
       annotationSupport: this.baseChapters.length > 0 ? 'display' : 'unavailable',
-      reader: this.readerSource,
-      readerScan: this.scanState,
-      readerAnnotations: this.readerSource ? this.sourceAnnotations : [],
-      readerNotesOpen: this.notesOpen,
     })
   }
 
@@ -826,15 +776,8 @@ export class OrganismOriginalFileController {
         srcdoc: '',
         chapters: [],
       }
-      let readerSource: ReaderSource | null = null
       const pdfFile = fileType === 'pdf' || mimeType === 'application/pdf'
-      if (this.options.readerMode && isEpub(filename, mimeType)) {
-        const book = await readEpubBook(bytes, filename)
-        readerSource = { kind: 'epub', key: `${scope.graphId}:${scope.documentId}`, book }
-        loaded = { ...loaded, title: book.title || loaded.title }
-      } else if (this.options.readerMode && pdfFile) {
-        readerSource = { kind: 'pdf', key: `${scope.graphId}:${scope.documentId}`, data: bytes }
-      } else if (isEpub(filename, mimeType)) {
+      if (isEpub(filename, mimeType)) {
         const preview = await epubPreview(bytes, filename)
         loaded = { ...loaded, title: preview.title, chapters: preview.chapters }
       } else if (isHtml(filename, mimeType)) {
@@ -865,12 +808,6 @@ export class OrganismOriginalFileController {
       this.src = loaded.text || loaded.srcdoc || loaded.chapters.length > 0 ? '' : objectUrl
       this.status = 'ready'
       this.error = ''
-      this.readerSource = readerSource
-      if (readerSource) {
-        this.src = ''
-        this.render()
-        return
-      }
       if (pdfFile) {
         this.status = 'loading'
         this.render()

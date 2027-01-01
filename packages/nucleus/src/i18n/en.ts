@@ -2289,7 +2289,6 @@ export const en = {
   'read.onlyRead': 'You can read this graph, and not write in it.',
   'read.openInApp': 'Open in the app',
   'read.pageOf': 'Page {page} of {count}',
-  'read.ownWindow': 'Open in its own window',
   'read.passageGone': 'Notes whose passage is not in this text',
   'read.ragged': 'Ragged',
   'read.reader': 'Reader',

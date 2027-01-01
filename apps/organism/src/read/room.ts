@@ -953,7 +953,7 @@ export class MnReadingRoom extends MnReader {
         ${this.downloadable ? html`<button type="button" @click=${() => this.say('mn-original-viewer-download', {})}>${t('Download original')}</button>` : nothing}
         ${this.appHref ? html`<a href=${this.appHref} data-room="app">${t('read.openInApp')}</a>` : nothing}
         ${this.corner?.acts.map(({ id, label, run }) => html`<button type="button" data-act=${id} @click=${run}>${label}</button>`) ?? nothing}
-        ${this.corner ? html`<a href=${this.libraryHref} target="_blank" rel="noopener" data-room="window">${t('read.ownWindow')}</a>` : nothing}
+        ${this.corner ? html`<a href=${this.libraryHref} data-room="window">${t('read.window')}</a>` : nothing}
       </div>
     </div></aside>`
   }

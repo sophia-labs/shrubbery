@@ -1,11 +1,10 @@
 /**
  * door.ts: what the app's own page needs of the reading room. A script of its own, so that the app knows nothing of it.
  *
- * It opens the document of the app's Reader in the room, when that is asked for. It hands on a question that was asked
- * in the room, by the event the Reader in the app already sends. And on a Sophia served by its own engine, which answers
+ * It hands on a question that was asked in the room, by the event the Reader in the app already sends. And on a Sophia served by its own engine, which answers
  * every address it does not know with the app, `/read` is the reading room.
  */
-import { READ_PATH, readHref } from './address.js'
+import { READ_PATH } from './address.js'
 import { takeAsk } from './ask.js'
 
 const GIVE_UP_MS = 60_000
@@ -26,13 +25,6 @@ type Navigate = Event & { readonly destination: { readonly url: string } }
 
 if (window.location.pathname === '/read') window.location.replace(`${READ_PATH}${window.location.search}${window.location.hash}`)
 else {
-  document.addEventListener('reader-window', (event) => {
-    const { key = '' } = (event as CustomEvent<{ key?: string }>).detail ?? {}
-    const at = key.indexOf(':')
-    if (at < 1) return
-    const owner = new URL(window.location.href).searchParams.get('owner')
-    window.location.assign(readHref({ graphId: key.slice(0, at), owner, documentId: key.slice(at + 1) }))
-  })
   const ask = takeAsk()
   if (ask) {
     const until = Date.now() + GIVE_UP_MS

@@ -2291,7 +2291,6 @@ export const ja = {
   'read.onlyRead': 'このグラフは読むことだけができます。',
   'read.openInApp': 'アプリで開く',
   'read.pageOf': '{page} / {count}ページ',
-  'read.ownWindow': '別のウィンドウで開く',
   'read.passageGone': '本文に該当箇所がないメモ',
   'read.ragged': '左揃え',
   'read.reader': 'リーダー',

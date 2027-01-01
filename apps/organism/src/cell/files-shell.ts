@@ -479,10 +479,10 @@ export class FilesShell {
     const file = this.pages.current
     if (!b || !file) return
     const opened = this.preview.snapshot()
-    const whole = this.readsWhole()
-    if (opened.kind !== 'none' && opened.artifactId === file.id && (opened.kind === 'room') === whole) return
-    if (whole && this.deps.read) {
-      const { read } = this.deps
+    // Without a Reader a PDF is still shown whole, by its viewer.
+    const read = this.readsWhole() ? this.deps.read : undefined
+    if (opened.kind !== 'none' && opened.artifactId === file.id && (opened.kind === 'room') === Boolean(read)) return
+    if (read) {
       const entry = this.tree().get('artifact', file.id)
       if (entry) this.preview.read({ id: entry.id, label: entry.label }, () => read({
         graphId: b.graphId, documentId: null, artifactId: file.id,
