@@ -1,7 +1,8 @@
 /**
  * reactive-store.ts — the canonical async-load STORE ENVELOPE + abstraction,
  * hoisted into the kernel from the two shell-side stores that hand-roll it
- * byte-for-byte (apps/organism/src/cell/{session-store,emporium-store}.ts).
+ * byte-for-byte (apps/organism/src/cell/session-store.ts and
+ * packages/source/src/emporium/store.ts).
  *
  * Module name is `reactive-store.ts` (NOT `context.ts`): `context.ts` already
  * exists in @shrubbery/render and means the JSON-LD @context render vocabulary.

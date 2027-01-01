@@ -758,6 +758,9 @@ importers:
       '@shrubbery/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@shrubbery/source':
+        specifier: workspace:*
+        version: link:../../packages/source
       '@shrubbery/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

@@ -968,7 +968,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
 //    from the GENERALIZED iter-4a components (mn-card/mn-chip/mn-badge). lit's
 //    `render` mounts these TemplateResults into the same #host frame.
 import { render as litRender } from 'lit'
-import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from './cell/emporium-store.js'
+import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from '@shrubbery/source/emporium'
 import { renderVocabCatalogue, renderVocabPack } from './cell/vocab-views.js'
 
 // ── DOM handles ───────────────────────────────────────────────────────────────

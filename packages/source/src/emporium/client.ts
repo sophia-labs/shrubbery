@@ -8,12 +8,8 @@
  *   GET /emporium/vocab/{name}/{version}  → the golden contract JSON (classes…)
  *   (version may be a concrete version OR the literal `latest`.)
  *
- * HOISTED from apps/organism/src/cell/emporium-client.ts (U10, the emporium
- * migration) — @shrubbery/source/emporium is the sole external
- * adapter-consumption convention; organism keeps its own copy in place
- * (frozen under active swarm ownership) but it no longer has an external
- * consumer. Byte-identical transport logic, renamed to this package's './emporium'
- * subpath charter.
+ * The one copy: Garden (apps/organism), the Emporium app and the storybook all
+ * read through it.
  *
  * The library (@shrubbery/render) is network-free and only knows how to RENDER
  * the VocabResource / VocabPackResource shapes; this client READS them live and

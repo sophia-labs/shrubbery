@@ -8,8 +8,6 @@
   "exports": {
     "./cell/loopback-mcp": "./src/cell/loopback-mcp.ts",
     "./cell/app-routes": "./src/cell/app-routes.ts",
-    "./cell/emporium-client": "./src/cell/emporium-client.ts",
-    "./cell/emporium-store": "./src/cell/emporium-store.ts",
     "./cell/public-shell": "./src/cell/public-shell.ts",
     "./cell/spawn-gardend": "./src/cell/spawn-gardend.ts",
     "./cell/vocab-views": "./src/cell/vocab-views.ts",

@@ -31,7 +31,7 @@ import type {
 // (it imports spawnGardend from the organism). This keeps the curl faces and the
 // live shell read of the SAME contract producing the IDENTICAL VocabPack shape;
 // there is no second, shallower parser to drift.
-import { mapPack } from '../../organism/src/cell/emporium-client.js'
+import { mapPack } from '@shrubbery/source/emporium'
 
 const SNAP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), 'emporium-snapshot')
 
