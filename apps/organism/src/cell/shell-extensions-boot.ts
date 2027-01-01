@@ -12,3 +12,7 @@ import { register as registerExplorer } from '../explorer/register.js'
 import { register as registerKoch } from '@shrubbery/koch/register'
 
 registerShellExtensions([{ register: registerExplorer }, { id: 'koch', register: registerKoch }, ...extensions])
+// The vocabularies, likewise: a page and two faces.
+import { register as registerEmporium } from '@shrubbery/emporium-views/register'
+
+registerShellExtensions([{ register: registerExplorer }, { register: registerEmporium }, ...extensions])

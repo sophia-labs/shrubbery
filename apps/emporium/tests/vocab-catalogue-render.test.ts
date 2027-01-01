@@ -17,7 +17,7 @@ import { render as litRender } from 'lit'
 import type { VocabSummary } from '@shrubbery/render'
 
 import { mapPack } from '@shrubbery/source/emporium'
-import { renderVocabCatalogue, renderVocabPack } from '../src/vocab-views.js'
+import { renderVocabCatalogue, renderVocabPack } from '@shrubbery/emporium-views'
 
 const SNAP = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/emporium-snapshot')
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(join(SNAP, file), 'utf8')) as T

@@ -16,7 +16,6 @@ export type OrganismSourceMode =
   | 'GARDEN_VARIANT'
   | 'SEED_NT'
   | 'CELL_LIVE'
-  | 'EMPORIUM_LIVE'
 
 export type OrganismDeploymentMode = 'playground' | 'hosted'
 

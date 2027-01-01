@@ -22,9 +22,9 @@ import { existsSync } from 'node:fs'
 import { render as litRender } from 'lit'
 import type { VocabPack, VocabSummary } from '@shrubbery/render'
 // Registering the general primitives is a side effect of importing the views.
-import { renderVocabCatalogue, renderVocabPack, shortSha } from '../src/cell/vocab-views.js'
+import { renderVocabCatalogue, renderVocabPack, shortSha } from '@shrubbery/emporium-views'
 import { spawnGardend, resolveGardendBin, type GardendCell } from '../src/cell/spawn-gardend.js'
-import { EmporiumClient, loadEmporiumFromCell, type EmporiumRead } from '@shrubbery/source/emporium'
+import { createEmporiumStore, type EmporiumRead } from '@shrubbery/source/emporium'
 
 const GARDEN_BIN = resolveGardendBin()
 const BIN_PRESENT = existsSync(GARDEN_BIN)
@@ -39,7 +39,6 @@ function mount(tpl: ReturnType<typeof renderVocabCatalogue>): HTMLDivElement {
 
 describe('REAL INTEGRATION — Emporium vocab-catalogue DOM view from a current cell', () => {
   let cell: GardendCell
-  let client: EmporiumClient
   let read: EmporiumRead
   let vocabs: VocabSummary[]
 
@@ -51,13 +50,14 @@ describe('REAL INTEGRATION — Emporium vocab-catalogue DOM view from a current 
       )
     }
     cell = await spawnGardend()
-    client = new EmporiumClient({
+    const store = createEmporiumStore({ transport: {
       baseUrl: cell.apiUrl,
       token: cell.token,
       origin: 'http://127.0.0.1',
-    })
-    // The store's live read = catalogue rows + every pack's golden contract.
-    read = await loadEmporiumFromCell(client)
+    } })
+    await store.load('workflow')
+    await store.load('sophia-memory-core')
+    read = store.get().read!
     vocabs = [...read.vocabs]
   }, 40000)
 

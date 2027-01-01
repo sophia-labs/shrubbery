@@ -76,7 +76,7 @@ No builds, type-checkers, or test suites were run. Only source inspection and `g
 - [apps/organism/src/cell/settings-service.ts](/Users/vera/dev/shrubbery-i18n-20261022/apps/organism/src/cell/settings-service.ts)
 - [apps/organism/src/cell/usage-explorer-view.ts](/Users/vera/dev/shrubbery-i18n-20261022/apps/organism/src/cell/usage-explorer-view.ts)
 - [apps/organism/src/cell/usage-explorer.ts](/Users/vera/dev/shrubbery-i18n-20261022/apps/organism/src/cell/usage-explorer.ts)
-- [apps/organism/src/cell/vocab-views.ts](/Users/vera/dev/shrubbery-i18n-20261022/apps/organism/src/cell/vocab-views.ts)
+- packages/emporium-views/src/vocab-views.ts
 - [apps/organism/src/main.ts](/Users/vera/dev/shrubbery-i18n-20261022/apps/organism/src/main.ts)
 - [packages/chat-kernel/src/__tests__/i18n.test.ts](/Users/vera/dev/shrubbery-i18n-20261022/packages/chat-kernel/src/__tests__/i18n.test.ts)
 - [packages/chat-kernel/src/chat-panel.ts](/Users/vera/dev/shrubbery-i18n-20261022/packages/chat-kernel/src/chat-panel.ts)

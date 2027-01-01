@@ -78,6 +78,8 @@ const SUITES = [
   { name: 'self-host-routes', filter: '@shrubbery/organism', script: 'test:self-host-routes', engines: ['chromium', 'webkit'] },
   // The address says which app and which document: a reload stays, Back returns, a copied link opens the same.
   { name: 'app-address', filter: '@shrubbery/organism', script: 'test:app-address', engines: ['chromium', 'webkit'] },
+  // The vocabularies: a graph's own beside the built-in ones, as a page and beside a document.
+  { name: 'emporium', filter: '@shrubbery/organism', script: 'test:emporium', engines: ['chromium', 'webkit'] },
   { name: 'shell-extensions', filter: '@shrubbery/organism', script: 'test:shell-extensions', engines: ['chromium', 'webkit'] },
   // Opening Koch writes nothing; the first run writes the course, the learner and itself; an older Koch's runs are shown.
   // The same steps on Koch's own page and on its page in Sophia.

@@ -51,13 +51,23 @@ function buildMounts(): ShellElements {
   }
   return {
     appBarMount: make('app-bar'),
-    railMount: make('rail'),
     contentMount: make('content'),
-    statusMount: make('status'),
   }
 }
 
 const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** What a person sees under the page's own element, through the elements it is made of. */
+const seen = (m: ShellElements, selector: string): HTMLElement[] => {
+  const found: HTMLElement[] = []
+  const walk = (root: ParentNode): void => {
+    found.push(...root.querySelectorAll<HTMLElement>(selector))
+    for (const el of root.querySelectorAll('emporium-vocabularies, emporium-catalogue, emporium-vocabulary')) if (el.shadowRoot) walk(el.shadowRoot)
+  }
+  walk(m.contentMount)
+  return found
+}
+const one = (m: ShellElements, selector: string): HTMLElement | null => seen(m, selector)[0] ?? null
 
 describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell', () => {
   let cell: GardendCell
@@ -90,7 +100,7 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
     await store.refresh()
     await tick()
 
-    const workflowPack = store.getState().read?.packs['workflow']
+    const workflowPack = await store.load('workflow')
     if (!workflowPack) {
       throw new Error('live /emporium read did not include the "workflow" pack — no faked fallback.')
     }
@@ -108,27 +118,26 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
   })
 
   it('the workflow pack-detail shows the relationships section with a LIST/GRAPH toggle (list default)', () => {
-    const section = mounts.contentMount.querySelector('mn-card[data-section="relationships"]')
+    const section = one(mounts, 'mn-card[data-section="relationships"]')
     expect(section, 'relationships section rendered').not.toBeNull()
     // Defaults to the LIST face.
     expect(section!.getAttribute('data-rel-view')).toBe('list')
-    expect(mounts.contentMount.querySelector('[data-rel-kind="predicate"] mn-relations')).not.toBeNull()
+    expect(one(mounts, '[data-rel-kind="predicate"] mn-relations')).not.toBeNull()
     // Both toggle buttons exist.
     expect(section!.querySelector('[data-rel-view-btn="list"]')).not.toBeNull()
     expect(section!.querySelector('[data-rel-view-btn="graph"]')).not.toBeNull()
   })
 
   it('flips to GRAPH: renders the LIVE workflow class graph (one node per pack class) to REAL DOM', async () => {
-    const graphBtn = mounts.contentMount.querySelector(
-      '[data-rel-view-btn="graph"]',
+    const graphBtn = one(mounts, '[data-rel-view-btn="graph"]',
     ) as HTMLButtonElement
     graphBtn.click()
     await tick()
 
-    const section = mounts.contentMount.querySelector('mn-card[data-section="relationships"]')!
+    const section = one(mounts, 'mn-card[data-section="relationships"]')!
     expect(section.getAttribute('data-rel-view')).toBe('graph')
 
-    const graph = mounts.contentMount.querySelector('mn-graph') as HTMLElement
+    const graph = one(mounts, 'mn-graph') as HTMLElement
     expect(graph, 'mn-graph mounted in the graph view').not.toBeNull()
     const sr = (graph as HTMLElement & { shadowRoot: ShadowRoot }).shadowRoot
     expect(sr, 'mn-graph shadow root').not.toBeNull()
@@ -158,7 +167,7 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
   })
 
   it('the graph draws at least one PREDICATE edge AND one CRDT WIRE edge (structurally discriminated)', () => {
-    const graph = mounts.contentMount.querySelector('mn-graph') as HTMLElement & {
+    const graph = one(mounts, 'mn-graph') as HTMLElement & {
       shadowRoot: ShadowRoot
     }
     const sr = graph.shadowRoot
@@ -193,7 +202,7 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
   })
 
   it('the graph is LAYERED: a forward edge target sits in a later column than its source', () => {
-    const graph = mounts.contentMount.querySelector('mn-graph') as HTMLElement & {
+    const graph = one(mounts, 'mn-graph') as HTMLElement & {
       shadowRoot: ShadowRoot
     }
     const sr = graph.shadowRoot
@@ -206,7 +215,7 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
   })
 
   it('activating a graph node deep-links the class route (the graph is interactive)', async () => {
-    const graph = mounts.contentMount.querySelector('mn-graph') as HTMLElement & {
+    const graph = one(mounts, 'mn-graph') as HTMLElement & {
       shadowRoot: ShadowRoot
     }
     const node = graph.shadowRoot.querySelector('g.node[data-node="AgentNode"]') as SVGGElement
@@ -221,14 +230,13 @@ describe('REAL INTEGRATION — Emporium anatomy GRAPH view from a current cell',
     // Back to the workflow pack root (the deep-link left us on the class route).
     shell.router.navigate({ kind: 'pack', pack: 'workflow' })
     await tick()
-    const listBtn = mounts.contentMount.querySelector(
-      '[data-rel-view-btn="list"]',
+    const listBtn = one(mounts, '[data-rel-view-btn="list"]',
     ) as HTMLButtonElement
     listBtn.click()
     await tick()
-    const section = mounts.contentMount.querySelector('mn-card[data-section="relationships"]')!
+    const section = one(mounts, 'mn-card[data-section="relationships"]')!
     expect(section.getAttribute('data-rel-view')).toBe('list')
-    expect(mounts.contentMount.querySelector('mn-graph')).toBeNull()
-    expect(mounts.contentMount.querySelector('[data-rel-kind="predicate"] mn-relations')).not.toBeNull()
+    expect(one(mounts, 'mn-graph')).toBeNull()
+    expect(one(mounts, '[data-rel-kind="predicate"] mn-relations')).not.toBeNull()
   })
 })
