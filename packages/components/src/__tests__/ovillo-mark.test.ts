@@ -62,7 +62,7 @@ describe('Ovillo in the suite', () => {
     for (const id of ['garden', 'choreograph', 'hoja', 'ovillo']) {
       expect(rules).toContain(`--mn-app-tile-${id}: var(--mn-app-tile-default)`)
     }
-    const bar = readFileSync(resolve(here, '../mn-top-bar.ts'), 'utf8')
+    const bar = readFileSync(resolve(here, '../app-switcher.ts'), 'utf8')
     expect(bar).toContain('color: var(--mn-app-tile-ink, #000)')
     expect(bar).toContain(".app-tile[data-app-id='ovillo'] { background: var(--mn-app-tile-ovillo, var(--mn-app-tile-default)); }")
   })

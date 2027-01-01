@@ -533,6 +533,7 @@ export class MnAppBar extends SkinAware(LitElement) {
   render() {
     const last = this.crumbs.length - 1
     const shows = (control: MnAppBarControl) => this.showActions && this.controls.includes(control)
+    const listed = this._apps.entries().length > 0
     const mastheadBody = html`<span class="masthead-glyph" aria-hidden="true"
           >${hasIcon(this.glyph) ? icon(this.glyph, { size: 20 }) : this.glyph}</span
         >
@@ -542,14 +543,19 @@ export class MnAppBar extends SkinAware(LitElement) {
         </span>`
     return html`
       <div class="masthead-slot">
-        ${this._apps.entries().length > 0
-          ? html`<div class="app-title" part="app-title">${this._apps.render()}</div>
-            ${this.homeHref
-              ? html`<a class="action-btn" part="home" data-action="home" href=${this.homeHref} aria-label=${t('Home')} title=${t('Home')} @click=${this._onHomeLink}>${icon('home')}</a>`
-              : html`<button type="button" class="action-btn" part="home" data-action="home" aria-label=${t('Home')} title=${t('Home')} @click=${() => this._emit('mn-navigate-home')}>${icon('home')}</button>`}`
+        ${listed
+          ? html`<div class="app-title" part="app-title">${this._apps.render()}</div>`
           : this.homeHref
             ? html`<a class="masthead" part="masthead" href=${this.homeHref} @click=${this._onHomeLink}>${mastheadBody}</a>`
             : html`<div class="masthead" part="masthead" @click=${() => this._emit('mn-navigate-home')}>${mastheadBody}</div>`}
+      </div>
+
+      <div class="masthead-slot">
+        ${!listed
+          ? nothing
+          : this.homeHref
+            ? html`<a class="action-btn" part="home" data-action="home" href=${this.homeHref} aria-label=${t('Home')} title=${t('Home')} @click=${this._onHomeLink}>${icon('home')}</a>`
+            : html`<button type="button" class="action-btn" part="home" data-action="home" aria-label=${t('Home')} title=${t('Home')} @click=${() => this._emit('mn-navigate-home')}>${icon('home')}</button>`}
       </div>
 
       <div class="search-slot">
