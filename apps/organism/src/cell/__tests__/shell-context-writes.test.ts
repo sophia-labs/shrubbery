@@ -119,8 +119,9 @@ const OPENER_USERS: Readonly<Record<string, readonly string[]>> = {
   // Back out of a tag or the tasks, from the window's own Back or the view's, when there is no place to go back to.
   // Back and Forward arrive at Home as they arrive at anything else that the address names.
   showHome: ['arriveFromHistory', 'navigateNativeWorkspace', 'navigateToPlace', 'renderConfigUntimed'],
-  // A centre pane going back to a document of another graph acts on the pane.
-  openDocumentFromShell: ['activateCenterPaneLocation', 'navigateToDocument'],
+  // A centre pane going back to a document of another graph acts on the pane. An extension's face is what the navigation
+  // handler shows beside a document, which it opens first.
+  openDocumentFromShell: ['activateCenterPaneLocation', 'navigateToDocument', 'openExtensionFace'],
   // Module level: the development rail's button, which opens whichever document comes first. History opens its document,
   // then itself.
   openCellDocument: ['(module)', 'createDocumentFromSidebar', 'importArtifactAsDocument', 'openDailyNoteByDate', 'openDocHistory', 'openDocumentFromShell', 'runDocumentImport'],
