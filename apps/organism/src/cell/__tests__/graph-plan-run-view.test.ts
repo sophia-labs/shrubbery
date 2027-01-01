@@ -1,10 +1,36 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { followGraphPlanRun, type GraphPlanRunView, mergeRunViewSteps, readGraphPlanRunItems, tallyFromRunView } from '../graph-plan.js'
 
 // The pane follows a live run over Compute's run view (2026-12-16): one stream of the whole view, then only the steps
-// that change, then `end`.
+// that change, then `end`. A real HTTP server on this page's origin stands where gardend's proxy does.
 
-const SERVICE = { origin: 'http://127.0.0.1:7677', token: 'tok', mount: '/services/choreograph' }
+type Answer = (request: IncomingMessage, response: ServerResponse) => void | Promise<void>
+let server: Server
+let answer: Answer
+let seen: { path: string | undefined; accept: string | undefined; authorization: string | undefined }[]
+let service: { origin: string; token: string; mount: string }
+const page = globalThis.window as unknown as { readonly happyDOM?: { setURL(url: string): void }; readonly location: { href: string } }
+let original = ''
+
+beforeEach(async () => {
+  seen = []
+  server = createServer((request, response) => {
+    seen.push({ path: request.url, accept: request.headers.accept, authorization: request.headers.authorization })
+    void answer(request, response)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  service = { origin, token: 'tok', mount: '/services/choreograph' }
+  original = page.location.href
+  page.happyDOM?.setURL(`${origin}/`)
+})
+afterEach(async () => {
+  page.happyDOM?.setURL(original)
+  server.closeAllConnections()
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+})
 
 const step = (over: Partial<GraphPlanRunView['steps'][number]> = {}): GraphPlanRunView['steps'][number] => ({
   key: 'urn:sophia:wf:doc-x#reader',
@@ -25,19 +51,15 @@ const first: GraphPlanRunView = {
   seq: 3,
 }
 
-/** A response body that hands the text over in small pieces, as a network does: frames split anywhere. */
-function chunked(text: string, size = 7): Response {
-  const bytes = new TextEncoder().encode(text)
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (let i = 0; i < bytes.length; i += size) controller.enqueue(bytes.slice(i, i + size))
-      controller.close()
-    },
-  })
-  return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+/** Send the text in small pieces, as a network does: frames split anywhere. */
+async function inPieces(response: ServerResponse, text: string, size = 7): Promise<void> {
+  response.writeHead(200, { 'content-type': 'text/event-stream' })
+  for (let i = 0; i < text.length; i += size) {
+    response.write(text.slice(i, i + size))
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  response.end()
 }
-
-afterEach(() => vi.unstubAllGlobals())
 
 describe('following a run in the pane (2026-12-16)', () => {
   it('reads the whole view, then each change merged into it, until the run ends', async () => {
@@ -50,22 +72,21 @@ describe('following a run in the pane (2026-12-16)', () => {
       `event: steps\ndata: ${JSON.stringify({ seq: 9, run: { ...first.run, status: 'completed' }, totals: { ...first.totals, produced: 16 }, steps: [done] })}\n\n`,
       `event: end\ndata: ${JSON.stringify({ status: 'completed' })}\n\n`,
     ].join('')
-    const fetch = vi.fn(async () => chunked(stream))
-    vi.stubGlobal('fetch', fetch)
-    const seen: GraphPlanRunView[] = []
-    await followGraphPlanRun(SERVICE, 'wfr-1', (view) => seen.push(view), new AbortController().signal)
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:7677/services/choreograph/api/workflows/runs/wfr-1/view', expect.objectContaining({ headers: expect.objectContaining({ Accept: 'text/event-stream', Authorization: 'Bearer tok' }) }))
-    expect(seen.map((v) => [v.seq, v.run.status, v.steps[0]?.activity?.summary])).toEqual([
+    answer = (_request, response) => inPieces(response, stream)
+    const views: GraphPlanRunView[] = []
+    await followGraphPlanRun(service, 'wfr-1', (view) => views.push(view), new AbortController().signal)
+    expect(seen).toEqual([{ path: '/services/choreograph/api/workflows/runs/wfr-1/view', accept: 'text/event-stream', authorization: 'Bearer tok' }])
+    expect(views.map((v) => [v.seq, v.run.status, v.steps[0]?.activity?.summary])).toEqual([
       [3, 'running', 'thinking'],
       [5, 'running', 'read document: note-1'],
       [9, 'completed', 'answered with 16 items'],
     ])
-    expect(seen.at(-1)?.totals.produced).toBe(16)
+    expect(views.at(-1)?.totals.produced).toBe(16)
   })
 
   it('refuses a stream it cannot open, so the pane polls instead', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
-    await expect(followGraphPlanRun(SERVICE, 'wfr-gone', () => {}, new AbortController().signal)).rejects.toThrow(/HTTP 404/)
+    answer = (_request, response) => { response.writeHead(404).end('{}') }
+    await expect(followGraphPlanRun(service, 'wfr-gone', () => {}, new AbortController().signal)).rejects.toThrow(/HTTP 404/)
   })
 
   it('keeps unchanged steps and adds new ones when a frame names only some', () => {
@@ -91,8 +112,8 @@ describe('following a run in the pane (2026-12-16)', () => {
         { produces: null, items: [{ item: 'ignored' }] },
       ],
     }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(results))))
-    const items = await readGraphPlanRunItems(SERVICE, 'wfr-1')
+    answer = (_request, response) => { response.end(JSON.stringify(results)) }
+    const items = await readGraphPlanRunItems(service, 'wfr-1')
     expect([...items]).toEqual([['urn:sophia:wf:doc-x#points', [{ text: 'a' }, { text: 'b' }]]])
   })
 })
