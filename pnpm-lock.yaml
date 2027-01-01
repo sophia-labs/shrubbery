@@ -388,6 +388,9 @@ importers:
       '@shrubbery/hoja':
         specifier: workspace:*
         version: link:../../packages/hoja
+      '@shrubbery/koch':
+        specifier: workspace:*
+        version: link:../koch
       '@shrubbery/nucleus':
         specifier: workspace:*
         version: link:../../packages/nucleus

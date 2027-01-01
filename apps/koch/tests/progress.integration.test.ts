@@ -15,6 +15,7 @@ import {
   loadGraphPerformance,
   loadPreferences,
   loadProgress,
+  loadUnconverted,
   savePreferences,
   saveSession,
 } from '../src/progress.js'
@@ -135,8 +136,17 @@ INSERT DATA { GRAPH <${userRdfGraphIri(graphId)}> {
 } }`,
     })
 
+    const older = await loadUnconverted(source, graphId)
+    const shown = await loadProgress(source, graphId, 'local', older)
+    const standings = await loadGraphPerformance(source, graphId, older)
+    expect(shown.sessions).toMatchObject([{ id: sessionIri(graphId, `legacy-${session}`), accuracy: 1 }])
+    expect((await source.read(kochProjectionGraphIri(graphId))).tripleCount).toBe(0)
+
     await ensureKochInformationModel(client, source, graphId)
+    expect(await loadUnconverted(source, graphId)).toEqual([])
     const progress = await loadProgress(source, graphId)
+    expect({ ...progress, testimony: null }).toEqual({ ...shown, testimony: null })
+    expect((await loadGraphPerformance(source, graphId)).standings).toEqual(standings.standings)
     const legacyRead = await source.read(legacyGraph)
     expect(progress.sessions).toHaveLength(1)
     expect(progress.sessions[0]?.id).toBe(sessionIri(graphId, `legacy-${session}`))
@@ -148,5 +158,59 @@ INSERT DATA { GRAPH <${userRdfGraphIri(graphId)}> {
     expect(canonicalRead.nt).not.toContain(`<${KOCH_NS}room>`)
     const directRead = await source.read(userRdfGraphIri(graphId))
     expect(directRead.nt).toContain(`<${KOCH_NS}PracticeRoom>`)
+  }, 25_000)
+
+  it('shows what an older Koch wrote, with its learner and settings, and converts it at the first save', async () => {
+    const graphId = 'koch-older-integration'
+    const source = await createGraph(graphId)
+    const root = `urn:mnemosyne:local:graph:${graphId}:koch`
+    const ada = { id: 'ada', displayName: 'Learner ada' }
+    await client.callTool('sparql_update', {
+      graphId,
+      update: `PREFIX koch: <${KOCH_NS}>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+INSERT DATA { GRAPH <${userRdfGraphIri(graphId)}> {
+  <${root}:learner:ada> a koch:Learner ; rdfs:label "Ada" ; koch:characterWpm 24 ; koch:effectiveWpm 9 ;
+    koch:toneHz 650 ; koch:preferredRunLength 50 ; koch:showNotation true .
+  <${root}:character:K> rdfs:label "K" . <${root}:character:M> rdfs:label "M" .
+  <${root}:session:one> a koch:PracticeSession ; koch:lessonNumber 2 ; koch:accuracy 0.5 ; koch:correctCount 1 ;
+    koch:characterCount 2 ; koch:expectedCopy "KM" ; koch:submittedCopy "KK" ; koch:characterWpm 24 ; koch:effectiveWpm 9 ;
+    prov:wasAssociatedWith <${root}:learner:ada> ;
+    prov:endedAtTime "2026-07-20T16:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> ;
+    koch:hasAttempt <${root}:attempt:1>, <${root}:attempt:2> .
+  <${root}:attempt:1> a koch:CopyAttempt ; koch:position 1 ; koch:expectedCharacter <${root}:character:K> ;
+    koch:enteredCharacter "K" ; koch:isCorrect true .
+  <${root}:attempt:2> a koch:CopyAttempt ; koch:position 2 ; koch:expectedCharacter <${root}:character:M> ;
+    koch:enteredCharacter "K" ; koch:isCorrect false .
+} }`,
+    })
+    const read = async () => {
+      const older = await loadUnconverted(source, graphId, ada)
+      const [progress, preferences, performance] = await Promise.all([
+        loadProgress(source, graphId, ada.id, older),
+        loadPreferences(source, graphId, ada.id, older),
+        loadGraphPerformance(source, graphId, older, ada),
+      ])
+      return { older: older.length, progress: { ...progress, testimony: null }, preferences, participants: performance.participants, standings: performance.standings }
+    }
+    const before = await read()
+    expect(before.older).toBe(4)
+    expect(before.preferences).toMatchObject({ name: 'Ada', showNotation: true, settings: { characterWpm: 24, toneHz: 650, characterCount: 50 } })
+    expect(before.progress).toMatchObject({ totalCopied: 2, totalCorrect: 1, currentLesson: 2, sessions: [{ lesson: 2, accuracy: 0.5 }] })
+    expect(before.progress.characterStats).toEqual([
+      { character: 'M', seen: 1, correct: 0, accuracy: 0 },
+      { character: 'K', seen: 1, correct: 1, accuracy: 1 },
+    ])
+    expect(before.participants).toMatchObject([{ displayName: 'Ada', receive: { runs: 1, bestScore: 0.5 }, send: null }])
+    expect((await source.read(kochProjectionGraphIri(graphId))).tripleCount).toBe(0)
+
+    await ensureKochInformationModel(client, source, graphId, ada)
+    expect(await read()).toEqual({ ...before, older: 0 })
+
+    // Ready already: nothing is written again, and the name that the graph has is not overwritten.
+    const ready = (await source.read(kochProjectionGraphIri(graphId))).nt
+    await ensureKochInformationModel(client, source, graphId, ada)
+    expect((await source.read(kochProjectionGraphIri(graphId))).nt).toBe(ready)
   }, 25_000)
 })

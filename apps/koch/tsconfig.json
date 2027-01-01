@@ -15,6 +15,6 @@
     "strict": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.mts"],
+  "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.mts", "e2e/**/*.ts", "e2e/**/*.mts"],
   "exclude": ["node_modules", "dist"]
 }

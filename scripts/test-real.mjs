@@ -79,6 +79,10 @@ const SUITES = [
   // The address says which app and which document: a reload stays, Back returns, a copied link opens the same.
   { name: 'app-address', filter: '@shrubbery/organism', script: 'test:app-address', engines: ['chromium', 'webkit'] },
   { name: 'shell-extensions', filter: '@shrubbery/organism', script: 'test:shell-extensions', engines: ['chromium', 'webkit'] },
+  // Opening Koch writes nothing; the first run writes the course, the learner and itself; an older Koch's runs are shown.
+  // The same steps on Koch's own page and on its page in Sophia.
+  { name: 'koch-page', filter: '@shrubbery/koch', script: 'test:browser', engines: ['chromium', 'webkit'] },
+  { name: 'koch', filter: '@shrubbery/organism', script: 'test:koch', engines: ['chromium', 'webkit'] },
   // The same leaf as the app docks it beside a document, by each way a person can ask for Version history.
   { name: 'history-docked', filter: '@shrubbery/organism', script: 'test:history-docked-gardend', engines: ['chromium', 'webkit'] },
   // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.

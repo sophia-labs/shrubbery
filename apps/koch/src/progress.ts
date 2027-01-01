@@ -1,4 +1,4 @@
-import type { SelectResult, SourceTerm, TripleSource } from '@shrubbery/nucleus'
+import type { SelectResult, SourceTerm } from '@shrubbery/nucleus'
 import {
   DEFAULT_SETTINGS,
   KOCH_SEQUENCE,
@@ -9,6 +9,7 @@ import {
   type PracticeSettings,
 } from './koch.js'
 import type { KochActor } from './actor.js'
+import type { KochSource } from './source.js'
 import type { KeyingScore } from './keying.js'
 import {
   KOCH,
@@ -16,14 +17,15 @@ import {
   KOCH_VOCAB,
   attemptLocalId,
   characterIri,
+  curriculumRecords,
   copyAttemptIri,
   graphRootIri,
-  informationModelRecords,
   keyingAttemptIri,
   learnerIri,
   learnerRecord,
   legacyProgressGraphIri,
   lessonIri,
+  courseIri,
   kochProjectionGraphIri,
   sessionIri,
   sessionLocalId,
@@ -138,6 +140,8 @@ export interface GraphPerformanceSnapshot {
 export interface LearnerPreferences {
   readonly settings: PracticeSettings
   readonly showNotation: boolean
+  /** The name this learner already has in the graph. */
+  readonly name?: string
 }
 
 export const DEFAULT_PREFERENCES: LearnerPreferences = Object.freeze({
@@ -150,7 +154,7 @@ export function progressGraphIri(graphId: string): string {
   return kochProjectionGraphIri(graphId)
 }
 
-function requireSelect(source: TripleSource): NonNullable<TripleSource['select']> {
+function requireSelect(source: KochSource): NonNullable<KochSource['select']> {
   if (!source.select || !source.description.sparql) {
     throw new Error(`The ${source.description.kind} source cannot run the Koch SELECT queries.`)
   }
@@ -393,7 +397,7 @@ SELECT ?learner WHERE {
 
 /** Read old direct-RDF testimony and express it as idempotent Emporium records. */
 export async function legacyInformationModelRecords(
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
   fallbackActor: KochActor = { id: 'local', displayName: 'Local learner' },
 ): Promise<readonly KochMoRecord[]> {
@@ -551,21 +555,60 @@ export async function legacyInformationModelRecords(
   return [...unique.values()]
 }
 
+function recordIri(graphId: string, record: KochMoRecord): string {
+  const kind = { PracticeSession: 'session', CopyAttempt: 'copy-attempt', KeyingAttempt: 'keying-attempt', Learner: 'learner' }[record.kind]
+  return `${kochProjectionGraphIri(graphId)}:${kind}:${record.localId}`
+}
+
+/**
+ * What an older Koch recorded in this graph and nobody has converted yet: empty once it is converted, and in a graph
+ * that never had any. A session counts as converted when it and every one of its attempts are in the projection.
+ */
+export async function loadUnconverted(
+  source: KochSource,
+  graphId: string,
+  actor?: KochActor,
+): Promise<readonly KochMoRecord[]> {
+  const records = await legacyInformationModelRecords(source, graphId, actor)
+  if (!records.some((record) => record.kind === 'PracticeSession')) return records
+  const projected = await requireSelect(source)(`PREFIX koch: <${KOCH_NS}>
+SELECT ?record WHERE {
+  GRAPH <${kochProjectionGraphIri(graphId)}> {
+    ?record a ?kind .
+    FILTER(?kind IN (koch:PracticeSession, koch:CopyAttempt, koch:KeyingAttempt))
+  }
+}`)
+  const present = new Set(projected.rows.map((row) => termValue(row, 'record')))
+  const sessionOf = (record: KochMoRecord): unknown => record.kind === 'PracticeSession' ? recordIri(graphId, record) : record.inSession
+  const lacking = new Set(records
+    .filter((record) => record.kind !== 'Learner' && !present.has(recordIri(graphId, record)))
+    .map(sessionOf))
+  return records.filter((record) => record.kind === 'Learner' || lacking.has(sessionOf(record)))
+}
+
+/**
+ * Makes the graph ready for a first record: the course, this learner, and whatever an older Koch left, converted.
+ * Call it just before something is saved and never on opening. It writes only what the graph lacks.
+ */
 export async function ensureKochInformationModel(
   client: KochMutationClient,
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
   actor: KochActor = { id: 'local', displayName: 'Local learner' },
 ): Promise<void> {
-  await writeKochMos(client, graphId, await legacyInformationModelRecords(source, graphId, actor))
-  const preferences = await loadPreferences(source, graphId, actor.id)
-  await writeKochMos(client, graphId, informationModelRecords(graphId, actor, {
-    characterWpm: preferences.settings.characterWpm,
-    effectiveWpm: preferences.settings.effectiveWpm,
-    toneHz: preferences.settings.toneHz,
-    preferredRunLength: preferences.settings.characterCount,
-    showNotation: preferences.showNotation,
-  }))
+  await writeKochMos(client, graphId, await loadUnconverted(source, graphId, actor))
+  const curriculum = curriculumRecords(graphId)
+  const held = (await requireSelect(source)(`PREFIX koch: <${KOCH_NS}>
+SELECT (COUNT(DISTINCT ?part) AS ?parts) (COUNT(DISTINCT ?self) AS ?learners) WHERE {
+  GRAPH <${kochProjectionGraphIri(graphId)}> {
+    { ?part a ?kind . FILTER(?kind IN (koch:KochCourse, koch:Lesson, koch:MorseCharacter)) }
+    UNION { ?self a koch:Learner . FILTER(?self = <${learnerIri(graphId, actor.id)}>) }
+  }
+}`)).rows[0] ?? {}
+  await writeKochMos(client, graphId, [
+    ...(numberValue(held, 'parts') < curriculum.length ? curriculum : []),
+    ...(numberValue(held, 'learners') === 0 ? [learnerRecord(graphId, actor)] : []),
+  ])
 }
 
 export function progressSelectQuery(graphId: string, actorId = 'local'): string {
@@ -593,7 +636,7 @@ export function attemptSelectQuery(graphId: string, actorId = 'local'): string {
   return `PREFIX koch: <${KOCH_NS}>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?character ?correct WHERE {
+SELECT ?session ?character ?correct WHERE {
   GRAPH <${kochProjectionGraphIri(graphId)}> {
     ?session a koch:PracticeSession ;
       prov:wasAssociatedWith <${learnerIri(graphId, actorId)}> ;
@@ -626,36 +669,67 @@ function sessionsFrom(result: SelectResult): SessionRecord[] {
   })
 }
 
+function unconvertedSession(graphId: string, record: KochMoRecord): SessionRecord {
+  return {
+    id: recordIri(graphId, record),
+    activity: record.activity === 'send' ? 'send' : 'receive',
+    lesson: clampLesson(Number(record.lessonNumber)),
+    accuracy: Number(record.accuracy),
+    correct: Number(record.correctCount),
+    total: Number(record.characterCount),
+    completedAt: String(record.endedAtTime),
+    performanceScore: Number(record.performanceScore),
+    timingScore: record.timingScore === undefined ? null : Number(record.timingScore),
+  }
+}
+
 export async function loadProgress(
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
   actorId = 'local',
+  unconverted: readonly KochMoRecord[] = [],
 ): Promise<ProgressSnapshot> {
   const select = requireSelect(source)
   const graphIri = kochProjectionGraphIri(graphId)
   const [sessionResult, attemptResult, graphRead] = await Promise.all([
     select(progressSelectQuery(graphId, actorId)),
     select(attemptSelectQuery(graphId, actorId)),
-    source.read(graphIri),
+    select(`SELECT (COUNT(*) AS ?triples) WHERE { GRAPH <${graphIri}> { ?s ?p ?o } }`),
   ])
   const testimony: ProgressTestimony = {
     graphIri,
     readAt: Math.max(sessionResult.readAt, attemptResult.readAt, graphRead.readAt),
-    tripleCount: graphRead.tripleCount,
+    tripleCount: numberValue(graphRead.rows[0] ?? {}, 'triples'),
     adapter: source.description.kind,
   }
-  const sessions = sessionsFrom(sessionResult)
+  const older = unconverted.filter((record) => record.kind === 'PracticeSession' && record.wasAssociatedWith === learnerIri(graphId, actorId))
+  const olderIris = new Set(older.map((record) => recordIri(graphId, record)))
+  // A session that is half converted is read from its older form, which is whole.
+  const sessions = [
+    ...sessionsFrom(sessionResult).filter((session) => !olderIris.has(session.id)),
+    ...older.map((record) => unconvertedSession(graphId, record)),
+  ].sort((left, right) => right.completedAt.localeCompare(left.completedAt))
   const receiveSessions = sessions.filter((session) => session.activity === 'receive')
   const sendSessions = sessions.filter((session) => session.activity === 'send')
 
   const characterCounts = new Map<string, { seen: number; correct: number }>()
-  for (const row of attemptResult.rows) {
-    const character = termValue(row, 'character')
-    if (!character) continue
+  const count = (character: string, correct: boolean): void => {
     const counts = characterCounts.get(character) ?? { seen: 0, correct: 0 }
     counts.seen += 1
-    if (booleanValue(row, 'correct')) counts.correct += 1
+    if (correct) counts.correct += 1
     characterCounts.set(character, counts)
+  }
+  for (const row of attemptResult.rows) {
+    const character = termValue(row, 'character')
+    if (character && !olderIris.has(termValue(row, 'session') ?? '')) count(character, booleanValue(row, 'correct'))
+  }
+  if (older.length > 0) {
+    const characters = new Map(KOCH_SEQUENCE.map((character) => [characterIri(graphId, character), character]))
+    for (const record of unconverted) {
+      if (record.kind !== 'CopyAttempt' || !olderIris.has(String(record.inSession))) continue
+      const character = characters.get(String(record.expectedCharacter))
+      if (character) count(character, record.isCorrect === true)
+    }
   }
   const characterStats = [...characterCounts.entries()]
     .map(([character, counts]): CharacterProgress => ({
@@ -722,8 +796,10 @@ ORDER BY DESC(?best) DESC(?average) DESC(?runs)`
 }
 
 export async function loadGraphPerformance(
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
+  unconverted: readonly KochMoRecord[] = [],
+  actor: KochActor = { id: 'local', displayName: 'Local learner' },
 ): Promise<GraphPerformanceSnapshot> {
   const result = await requireSelect(source)(graphPerformanceSelectQuery(graphId))
   const participants = new Map<string, ParticipantPerformance>()
@@ -763,6 +839,38 @@ export async function loadGraphPerformance(
     standings.push(standing)
     participants.set(learnerId, { ...current, [activity]: standing })
   }
+  // What an older Koch recorded is added to these sums, as converting it would add it.
+  for (const record of unconverted) {
+    if (record.kind !== 'Learner') continue
+    const learnerId = recordIri(graphId, record)
+    if (!participants.has(learnerId)) participants.set(learnerId, { learnerId, displayName: String(record.label), receive: null, send: null })
+  }
+  for (const record of unconverted) {
+    if (record.kind !== 'PracticeSession') continue
+    const learnerId = String(record.wasAssociatedWith)
+    const session = unconvertedSession(graphId, record)
+    const participant = participants.get(learnerId)
+      ?? { learnerId, displayName: learnerId === learnerIri(graphId, actor.id) ? actor.displayName : decodeToken(learnerId.split(':').at(-1)!), receive: null, send: null }
+    const before = participant[session.activity]
+    const runs = (before?.runs ?? 0) + 1
+    const timings = [before?.bestTimingScore, session.timingScore].filter((value): value is number => typeof value === 'number')
+    const standing: ActivityStanding = {
+      learnerId,
+      displayName: participant.displayName,
+      activity: session.activity,
+      runs,
+      averageScore: ((before?.averageScore ?? 0) * (runs - 1) + session.performanceScore) / runs,
+      bestScore: Math.max(before?.bestScore ?? 0, session.performanceScore),
+      highestLesson: Math.max(before?.highestLesson ?? 0, session.lesson),
+      correct: (before?.correct ?? 0) + session.correct,
+      total: (before?.total ?? 0) + session.total,
+      bestTimingScore: timings.length ? Math.max(...timings) : null,
+      lastCompletedAt: [before?.lastCompletedAt ?? '', session.completedAt].sort().at(-1)!,
+    }
+    if (before) standings.splice(standings.indexOf(before), 1)
+    standings.push(standing)
+    participants.set(learnerId, { ...participant, [session.activity]: standing })
+  }
   const participantRows = [...participants.values()].sort((left, right) => {
     const leftBest = Math.max(left.receive?.bestScore ?? -1, left.send?.bestScore ?? -1)
     const rightBest = Math.max(right.receive?.bestScore ?? -1, right.send?.bestScore ?? -1)
@@ -773,25 +881,35 @@ export async function loadGraphPerformance(
 
 export function preferencesSelectQuery(graphId: string, actorId = 'local'): string {
   return `PREFIX koch: <${KOCH_NS}>
-SELECT ?characterWpm ?effectiveWpm ?toneHz ?runLength ?showNotation WHERE {
+SELECT ?name ?characterWpm ?effectiveWpm ?toneHz ?runLength ?showNotation WHERE {
   GRAPH <${kochProjectionGraphIri(graphId)}> {
     <${learnerIri(graphId, actorId)}> koch:characterWpm ?characterWpm ;
       koch:effectiveWpm ?effectiveWpm ;
       koch:toneHz ?toneHz ;
       koch:preferredRunLength ?runLength ;
       koch:showNotation ?showNotation .
+    OPTIONAL { <${learnerIri(graphId, actorId)}> <http://www.w3.org/2000/01/rdf-schema#label> ?name . }
   }
 }
 LIMIT 1`
 }
 
 export async function loadPreferences(
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
   actorId = 'local',
+  unconverted: readonly KochMoRecord[] = [],
 ): Promise<LearnerPreferences> {
   const result = await requireSelect(source)(preferencesSelectQuery(graphId, actorId))
-  const row = result.rows[0]
+  const older = unconverted.find((record) => record.kind === 'Learner' && recordIri(graphId, record) === learnerIri(graphId, actorId))
+  const row = result.rows[0] ?? (older ? {
+    name: { type: 'literal', value: String(older.label) },
+    characterWpm: { type: 'literal', value: String(older.characterWpm) },
+    effectiveWpm: { type: 'literal', value: String(older.effectiveWpm) },
+    toneHz: { type: 'literal', value: String(older.toneHz) },
+    runLength: { type: 'literal', value: String(older.preferredRunLength) },
+    showNotation: { type: 'literal', value: String(older.showNotation) },
+  } satisfies Record<string, SourceTerm> : undefined)
   if (!row) return DEFAULT_PREFERENCES
   const characterWpm = Math.min(60, Math.max(5, numberValue(row, 'characterWpm') || DEFAULT_SETTINGS.characterWpm))
   const effectiveWpm = Math.min(
@@ -803,6 +921,7 @@ export async function loadPreferences(
   return {
     settings: { characterWpm, effectiveWpm, toneHz, characterCount, groupSize: DEFAULT_SETTINGS.groupSize },
     showNotation: booleanValue(row, 'showNotation'),
+    ...(termValue(row, 'name') ? { name: termValue(row, 'name') } : {}),
   }
 }
 

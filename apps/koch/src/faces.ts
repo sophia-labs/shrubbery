@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit'
 import type { HojaComposerDetail, HojaEditor } from '@shrubbery/hoja'
 import type { WorkspaceBoundFaceDefinition } from '@shrubbery/runtime/layout'
-import { formatAge, toEpochMs } from '@shrubbery/nucleus'
+import { localeSource, t, toEpochMs } from '@shrubbery/nucleus'
 import type { ResourceLocator } from '@shrubbery/nucleus/layout'
 import { KOCH_FACE_IDS } from './face-ids.js'
 import {
@@ -53,6 +53,12 @@ export interface KochPracticeFaceValue {
   readonly onKeyDown: () => void
   readonly onKeyUp: () => void
   readonly onRetrySave: () => void
+  /** Keys reach practice only while its own pane has the focus. */
+  readonly onPaneKeyDown: (event: KeyboardEvent) => void
+  readonly onPaneKeyUp: (event: KeyboardEvent) => void
+  readonly onPaneFocusOut: (event: FocusEvent) => void
+  /** Nothing of this learner is in the graph yet. */
+  readonly firstRun: boolean
   readonly onCopyChange: (detail: HojaComposerDetail) => void
   readonly onLessonChange: (lesson: number) => void
   readonly onRunLengthChange: (count: number) => void
@@ -75,15 +81,16 @@ export interface KochProgressFaceValue {
   readonly progress: ProgressSnapshot
   readonly actor: KochActor
   readonly activity: PracticeActivity
-  readonly room: KochRoom
+  readonly room: Pick<KochRoom, 'graphId' | 'title' | 'role'>
   readonly nameDraft: string
   readonly performance: GraphPerformanceSnapshot | null
   readonly accessGrants: readonly KochRoomAccessGrant[]
   readonly canWrite: boolean
   readonly roomBusy: boolean
-  readonly onNameDraftChange: (detail: HojaComposerDetail) => void
-  readonly onSaveName: () => void
-  readonly onCopyInvite: () => void
+  readonly onNameDraftChange: (name: string) => void
+  /** Absent where the record is only read: beside a document. */
+  readonly onSaveName?: () => void
+  readonly onCopyInvite?: () => void
 }
 
 function acceptsKochProjectionResource(
@@ -101,13 +108,33 @@ function decorateTarget(target: HTMLElement, face: 'practice' | 'curriculum' | '
   target.style.background = 'var(--mn-color-surface-base, #fff)'
 }
 
+export function kochPhaseLabel(phase: KochPracticePhase): string {
+  switch (phase) {
+    case 'playing': return t('signal playing')
+    case 'copying': return t('koch.finishCopy')
+    case 'sending': return t('koch.keying')
+    case 'saving': return t('koch.recording')
+    case 'review': return t('run complete')
+    case 'ready': return t('koch.ready')
+  }
+}
+
+function roleLabel(role: KochRoom['role']): string {
+  return role === 'owner' ? t('owner') : role === 'editor' ? t('editor') : t('viewer')
+}
+
 function percent(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
 function filedAge(value: string, readAt: number): string {
   const instant = toEpochMs(value)
-  return instant === null ? '' : formatAge(instant, readAt)
+  if (instant === null) return ''
+  const minutes = Math.min(0, Math.round((instant - readAt) / 60_000))
+  const words = new Intl.RelativeTimeFormat(localeSource.get(), { numeric: 'auto' })
+  return minutes > -60 ? words.format(minutes, 'minute')
+    : minutes > -1440 ? words.format(Math.round(minutes / 60), 'hour')
+      : words.format(Math.round(minutes / 1440), 'day')
 }
 
 function learnerActorId(learnerId: string): string {
@@ -122,7 +149,7 @@ function grouped(value: string, size = 5): string {
   return groups.join(' ')
 }
 
-function practiceFace(
+export function practiceFace(
   target: HTMLElement,
   value: KochPracticeFaceValue,
 ): unknown {
@@ -133,23 +160,13 @@ function practiceFace(
   const count = normalizeCopy(value.copy).length
   const newest = lessonCharacters(value.lesson).at(-1)
   const passed = (value.score?.accuracy ?? 0) >= 0.9
-  const status = value.phase === 'playing'
-    ? 'signal playing'
-    : value.phase === 'copying'
-      ? 'finish copy'
-      : value.phase === 'sending'
-        ? 'keying'
-      : value.phase === 'saving'
-        ? 'recording'
-        : value.phase === 'review'
-          ? 'run complete'
-          : 'ready'
+  const status = kochPhaseLabel(value.phase)
   const sendScore = value.score?.activity === 'send' ? value.score : null
   const receiveScore = value.score?.activity === 'receive' ? value.score : null
 
   return html`
-    <section class="koch-face koch-practice" aria-label=${`Koch ${value.activity} practice`}>
-      <mn-panel-header title=${value.activity === 'send' ? 'Sending drill' : 'Receiving drill'}>
+    <section class="koch-face koch-practice" tabindex="-1" data-practice-pane aria-label=${value.activity === 'send' ? t('Morse sending practice') : t('Morse receiving practice')} @keydown=${value.onPaneKeyDown} @keyup=${value.onPaneKeyUp} @focusout=${value.onPaneFocusOut}>
+      <mn-panel-header title=${value.activity === 'send' ? t('koch.sending') : t('koch.receiving')}>
         <mn-badge
           slot="actions"
           size="sm"
@@ -163,44 +180,47 @@ function practiceFace(
         ${!value.practiceAllowed
           ? html`<p class="inline-state mn-kind" data-kind="state">${value.practiceDisabledReason}</p>`
           : nothing}
+        ${value.practiceAllowed && value.firstRun && value.backendOnline
+          ? html`<p class="first-run">${t('Practising here saves your progress in this graph.')}</p>`
+          : nothing}
         <header class="practice-heading">
           <div class="lesson-summary">
-            <p class="face-kicker">${value.activity === 'send' ? 'Sending lesson' : 'Receiving lesson'}</p>
-            <h1>Lesson ${value.lesson}</h1>
-            <p class="active-alphabet" aria-label=${`Active characters: ${lessonCharacters(value.lesson).join(', ')}`}>
+            <p class="face-kicker">${value.activity === 'send' ? t('Sending lesson') : t('Receiving lesson')}</p>
+            <h1>${t('Lesson {n}', { n: value.lesson })}</h1>
+            <p class="active-alphabet" aria-label=${t('Characters in this lesson: {characters}', { characters: lessonCharacters(value.lesson).join(', ') })}>
               ${lessonCharacters(value.lesson).map((character) => html`<span class=${character === newest ? 'newest' : ''}>${character}</span>`)}
             </p>
             <p class="lesson-method">${value.activity === 'send'
-              ? 'Key the shown text with Space or the on-screen straight key. Accuracy and rhythm are scored separately.'
-              : 'Hear each character at full speed; slower spacing gives you room to copy.'}</p>
+              ? t('Key the shown text with Space or the straight key on screen. Accuracy and rhythm are scored separately.')
+              : t('Hear each character at full speed; slower spacing gives you room to copy.')}</p>
           </div>
           <div class="practice-options">
             <fieldset ?disabled=${settingsDisabled}>
-              <legend>Activity</legend>
+              <legend>${t('koch.activity')}</legend>
               <div class="segmented activity-switch">
                 ${(['receive', 'send'] as const).map((activity) => html`
                   <button
                     type="button"
                     aria-pressed=${value.activity === activity ? 'true' : 'false'}
                     @click=${() => value.onActivityChange(activity)}
-                  >${activity === 'receive' ? 'Receive' : 'Send'}</button>
+                  >${activity === 'receive' ? t('Receive') : t('koch.send')}</button>
                 `)}
               </div>
             </fieldset>
             <label>
-              <span>Lesson</span>
+              <span>${t('koch.lesson')}</span>
               <select
                 .value=${String(value.lesson)}
                 ?disabled=${settingsDisabled}
                 @change=${(event: Event) => value.onLessonChange(Number((event.currentTarget as HTMLSelectElement).value))}
               >
                 ${Array.from({ length: Math.max(1, value.highestLesson - 1) }, (_, index) => index + 2).map((lesson) => html`
-                  <option value=${lesson} .selected=${lesson === value.lesson}>${lesson} · through ${KOCH_SEQUENCE[lesson - 1]}</option>
+                  <option value=${lesson} .selected=${lesson === value.lesson}>${t('{n}, up to {character}', { n: lesson, character: KOCH_SEQUENCE[lesson - 1]! })}</option>
                 `)}
               </select>
             </label>
             <fieldset ?disabled=${settingsDisabled}>
-              <legend>Run length</legend>
+              <legend>${t('Run length')}</legend>
               <div class="segmented">
                 ${[10, 25, 50].map((length) => html`
                   <button
@@ -214,19 +234,19 @@ function practiceFace(
           </div>
         </header>
 
-        <section class="receiver-controls ${value.activity === 'send' ? 'sending-controls' : ''}" aria-label=${value.activity === 'send' ? 'Keyer settings' : 'Receiver settings'}>
+        <section class="receiver-controls ${value.activity === 'send' ? 'sending-controls' : ''}" aria-label=${value.activity === 'send' ? t('Sending settings') : t('Receiving settings')}>
           <label>
-            <span><span>${value.activity === 'send' ? 'Keying speed' : 'Character speed'}</span><strong>${value.settings.characterWpm} WPM</strong></span>
+            <span><span>${value.activity === 'send' ? t('Keying speed') : t('Character speed')}</span><strong>${value.settings.characterWpm} WPM</strong></span>
             <input type="range" min="15" max="35" step="1" .value=${String(value.settings.characterWpm)} ?disabled=${settingsDisabled} @input=${(event: Event) => value.onCharacterWpmChange(Number((event.currentTarget as HTMLInputElement).value))} />
           </label>
           ${value.activity === 'receive' ? html`
             <label>
-              <span><span>Effective speed</span><strong>${value.settings.effectiveWpm} WPM</strong></span>
+              <span><span>${t('Effective speed')}</span><strong>${value.settings.effectiveWpm} WPM</strong></span>
               <input type="range" min="5" .max=${String(value.settings.characterWpm)} step="1" .value=${String(value.settings.effectiveWpm)} ?disabled=${settingsDisabled} @input=${(event: Event) => value.onEffectiveWpmChange(Number((event.currentTarget as HTMLInputElement).value))} />
             </label>
           ` : nothing}
           <label>
-            <span><span>Tone</span><strong>${value.settings.toneHz} Hz</strong></span>
+            <span><span>${t('koch.tone')}</span><strong>${value.settings.toneHz} Hz</strong></span>
             <input type="range" min="400" max="900" step="25" .value=${String(value.settings.toneHz)} ?disabled=${settingsDisabled} @input=${(event: Event) => value.onToneChange(Number((event.currentTarget as HTMLInputElement).value))} />
           </label>
         </section>
@@ -240,23 +260,23 @@ function practiceFace(
             ? html`
                 <div class="copy-instruction">
                   <strong>${value.phase === 'playing'
-                    ? 'Listen and type now.'
+                    ? t('Listen and type now.')
                     : value.phase === 'copying'
-                      ? 'The signal has ended; finish your copy.'
+                      ? t('The signal has ended. Finish your copy.')
                       : value.phase === 'saving'
-                        ? 'Recording this run in Garden…'
-                        : 'Type what you hear.'}</strong>
-                  <span>Spaces are optional.</span>
+                        ? t('Saving this run…')
+                        : t('Type what you hear.')}</strong>
+                  <span>${t('Spaces are optional.')}</span>
                 </div>
                 <hoja-editor
                   posture="composer"
                   .valueKey=${value.sessionId || 'standing-by'}
                   .value=${value.copy}
                   .disabled=${!canCopy}
-                  label="Morse copy"
+                  .label=${t('Your copy')}
                   .placeholder=${value.phase === 'ready' || value.phase === 'review'
-                    ? 'Your copy will appear here'
-                    : 'Type as the sounds arrive'}
+                    ? t('Your copy will appear here')
+                    : t('Type as the sounds arrive')}
                   @hoja-change=${(event: CustomEvent<HojaComposerDetail>) => value.onCopyChange(event.detail)}
                   @hoja-submit=${(event: CustomEvent<HojaComposerDetail>) => {
                     value.onCopyChange(event.detail)
@@ -267,26 +287,26 @@ function practiceFace(
             : html`
                 <div class="copy-instruction">
                   <strong>${value.phase === 'sending'
-                    ? 'Hold Space for each element; leave a character-length gap between letters.'
+                    ? t('Hold Space for each dot and dash, and leave a gap between letters.')
                     : value.phase === 'saving'
-                      ? 'Recording symbols and timing in Garden…'
-                      : 'Send the shown characters from memory.'}</strong>
-                  <span>No notation appears during an assessed run.</span>
+                      ? t('Saving this run…')
+                      : t('Send the characters that appear here.')}</strong>
+                  ${t('The dots and dashes are not shown during a run.')}
                 </div>
-                <div class="send-target" aria-label="Text to send">
+                <div class="send-target" aria-label=${t('Text to send')}>
                   ${(value.prompt?.plain ?? 'READY').split('').map((character, index) => html`
                     <span class=${index < value.keyedCharacterCount ? 'complete' : index === value.keyedCharacterCount && value.phase === 'sending' ? 'current' : ''}>${character}</span>
                   `)}
                 </div>
                 <div class="straight-key-station">
                   <div class="live-pattern" aria-live="polite">
-                    <span>Current character</span>
+                    <span>${t('Current character')}</span>
                     <code>${value.keyedPattern || '· · ·'}</code>
                   </div>
                   <button
                     class="straight-key ${value.keyDown ? 'pressed' : ''}"
                     type="button"
-                    aria-label="Straight key; press and hold"
+                    aria-label=${t('Straight key: press and hold')}
                     aria-pressed=${value.keyDown ? 'true' : 'false'}
                     ?disabled=${value.phase !== 'sending'}
                     @contextmenu=${(event: Event) => event.preventDefault()}
@@ -297,7 +317,7 @@ function practiceFace(
                     }}
                     @pointerup=${(event: PointerEvent) => { event.preventDefault(); value.onKeyUp() }}
                     @pointercancel=${() => value.onKeyUp()}
-                  ><span aria-hidden="true"></span><strong>${value.keyDown ? 'KEY DOWN' : 'PRESS & HOLD'}</strong></button>
+                  ><span aria-hidden="true"></span><strong>${value.keyDown ? t('Key down') : t('Press and hold')}</strong></button>
                 </div>
               `}
           <div slot="footer" class="copy-actions">
@@ -310,55 +330,55 @@ function practiceFace(
                     shortcut="Space"
                     .disabled=${!value.backendOnline || !value.practiceAllowed}
                     @click=${value.onStart}
-                  >Start ${value.activity === 'send' ? 'sending' : `${value.settings.characterCount}-character run`}</mn-button>
+                  >${value.activity === 'send' ? t('Start sending') : t('Start a run of {n}', { n: value.settings.characterCount })}</mn-button>
                 `
               : value.activity === 'send'
                 ? html`
-                    <mn-button icon="check" shortcut="Enter" .loading=${value.phase === 'saving'} @click=${value.onFinishSend}>Finish run</mn-button>
-                    <mn-button variant="ghost" icon="stop" shortcut="Esc" .disabled=${value.phase === 'saving'} @click=${value.onCancel}>Stop run</mn-button>
-                    <span class="key-help"><kbd>Space</kbd> is the straight key</span>
+                    <mn-button icon="check" shortcut="Enter" .loading=${value.phase === 'saving'} @click=${value.onFinishSend}>${t('Finish run')}</mn-button>
+                    <mn-button variant="ghost" icon="stop" shortcut="Esc" .disabled=${value.phase === 'saving'} @click=${value.onCancel}>${t('Stop run')}</mn-button>
+                    <span class="key-help">${t('Space is the straight key')}</span>
                   `
                 : html`
-                  <mn-button icon="check" shortcut="Enter" .loading=${value.phase === 'saving'} @click=${value.onSubmit}>Check copy</mn-button>
-                  <mn-button variant="secondary" icon="rotate-ccw" .disabled=${value.phase === 'saving'} @click=${value.onReplay}>Replay</mn-button>
-                  <mn-button variant="ghost" icon="stop" shortcut="Esc" .disabled=${value.phase === 'saving'} @click=${value.onCancel}>Stop run</mn-button>
+                  <mn-button icon="check" shortcut="Enter" .loading=${value.phase === 'saving'} @click=${value.onSubmit}>${t('Check copy')}</mn-button>
+                  <mn-button variant="secondary" icon="rotate-ccw" .disabled=${value.phase === 'saving'} @click=${value.onReplay}>${t('koch.replay')}</mn-button>
+                  <mn-button variant="ghost" icon="stop" shortcut="Esc" .disabled=${value.phase === 'saving'} @click=${value.onCancel}>${t('Stop run')}</mn-button>
                 `}
-            <span class="key-help"><kbd>Shift</kbd> + <kbd>Enter</kbd> adds a group break</span>
+            <span class="key-help">${t('Shift+Enter adds a line')}</span>
           </div>
         </mn-card>
 
-        ${value.audioError ? html`<p class="inline-error" role="alert">Audio: ${value.audioError}</p>` : nothing}
+        ${value.audioError ? html`<p class="inline-error" role="alert">${t('Sound: {error}', { error: value.audioError })}</p>` : nothing}
 
         ${value.phase === 'review' && value.score
           ? html`
               <mn-card class="review-card">
                 <div slot="header" class="review-header">
-                  <span>${value.saveError ? 'Run not recorded' : 'Run recorded in Garden'}</span>
+                  <span>${value.saveError ? t('This run is not saved') : t('Run saved in this graph')}</span>
                   <strong class=${passed ? 'passed' : ''}>${percent(value.score.accuracy)}</strong>
                 </div>
                 <dl class="copy-review">
-                  <dt>Target</dt><dd><code>${grouped(value.score.expected)}</code></dd>
-                  <dt>${value.score.activity === 'send' ? 'Decoded' : 'Your copy'}</dt><dd><code>${grouped(value.score.entered) || '—'}</code></dd>
-                  <dt>Result</dt><dd>${value.score.correct} of ${value.score.total} correct</dd>
+                  <dt>${t('koch.target')}</dt><dd><code>${grouped(value.score.expected)}</code></dd>
+                  <dt>${value.score.activity === 'send' ? t('koch.readAs') : t('Your copy')}</dt><dd><code>${grouped(value.score.entered) || '—'}</code></dd>
+                  <dt>${t('koch.result')}</dt><dd>${t('{n} of {total} correct', { n: value.score.correct, total: value.score.total })}</dd>
                   ${sendScore ? html`
-                    <dt>Element length</dt><dd>${percent(sendScore.durationScore)}</dd>
-                    <dt>Spacing</dt><dd>${percent(sendScore.spacingScore)}</dd>
-                    <dt>Consistency</dt><dd>${percent(sendScore.consistencyScore)}</dd>
-                    <dt>Timing</dt><dd><strong>${percent(sendScore.timingScore)}</strong></dd>
+                    <dt>${t('Element length')}</dt><dd>${percent(sendScore.durationScore)}</dd>
+                    <dt>${t('koch.spacing')}</dt><dd>${percent(sendScore.spacingScore)}</dd>
+                    <dt>${t('koch.consistency')}</dt><dd>${percent(sendScore.consistencyScore)}</dd>
+                    <dt>${t('koch.timing')}</dt><dd><strong>${percent(sendScore.timingScore)}</strong></dd>
                   ` : nothing}
                 </dl>
                 <p class="threshold-copy">
                   ${receiveScore
                     ? passed
-                      ? value.unlocked ? `Passed. Lesson ${value.lesson} is now available.` : 'Passed at the 90% threshold.'
-                      : 'Below 90%; repeat this character set.'
-                    : 'Sending mastery is recorded separately; receiving remains the Koch lesson gate.'}
+                      ? value.unlocked ? t('Passed. Lesson {n} is now open.', { n: value.lesson }) : t('Passed: 90% or better.')
+                      : t('Below 90%. Repeat these characters.')
+                    : t('Sending is scored on its own. Receiving is what opens the next lesson.')}
                 </p>
                 ${value.saveError ? html`<p class="inline-error" role="alert">${value.saveError}</p>` : nothing}
                 <div slot="footer" class="copy-actions">
-                  <mn-button data-primary-run icon="play" shortcut="Space" @click=${value.onStart}>${value.unlocked ? `Start lesson ${value.lesson}` : 'Repeat run'}</mn-button>
+                  <mn-button data-primary-run icon="play" shortcut="Space" @click=${value.onStart}>${value.unlocked ? t('Start lesson {n}', { n: value.lesson }) : t('Repeat run')}</mn-button>
                   ${value.saveError
-                    ? html`<mn-button variant="secondary" icon="refresh" @click=${value.onRetrySave}>Retry save</mn-button>`
+                    ? html`<mn-button variant="secondary" icon="refresh" @click=${value.onRetrySave}>${t('Save again')}</mn-button>`
                     : nothing}
                 </div>
               </mn-card>
@@ -369,7 +389,7 @@ function practiceFace(
   `
 }
 
-function curriculumFace(
+export function curriculumFace(
   target: HTMLElement,
   value: KochCurriculumFaceValue,
 ): unknown {
@@ -380,19 +400,19 @@ function curriculumFace(
   const stats = new Map(value.progress.characterStats.map((stat) => [stat.character, stat]))
 
   return html`
-    <section class="koch-face koch-curriculum" aria-label="Koch curriculum">
-      <mn-panel-header title="Characters" .count=${lessonCharacters(value.lesson).length}></mn-panel-header>
+    <section class="koch-face koch-curriculum" aria-label=${t('Characters')}>
+      <mn-panel-header .title=${t('Characters')} .count=${lessonCharacters(value.lesson).length}></mn-panel-header>
       <div class="face-scroll">
         <mn-card class="character-card">
           <div slot="header" class="character-card-header">
-            <span>Character ${KOCH_SEQUENCE.indexOf(value.selectedCharacter) + 1} of ${KOCH_SEQUENCE.length}</span>
-            <mn-button size="xs" variant="ghost" icon="volume-2" .disabled=${value.busy} @click=${() => value.onCharacterSelect(value.selectedCharacter)}>Hear</mn-button>
+            <span>${t('Character {n} of {total}', { n: KOCH_SEQUENCE.indexOf(value.selectedCharacter) + 1, total: KOCH_SEQUENCE.length })}</span>
+            <mn-button size="xs" variant="ghost" icon="volume-2" .disabled=${value.busy} @click=${() => value.onCharacterSelect(value.selectedCharacter)}>${t('koch.hear')}</mn-button>
           </div>
           <div class="character-detail">
             <strong>${value.selectedCharacter}</strong>
             ${value.showNotation
               ? html`<code>${symbolic}</code><span>${spoken}</span>`
-              : html`<span class="notation-hidden">Notation hidden: learn the sound as one unit.</span>`}
+              : html`<span class="notation-hidden">${t('Notation hidden: learn the sound as one unit.')}</span>`}
           </div>
           <label slot="footer" class="notation-toggle">
             <input
@@ -400,16 +420,16 @@ function curriculumFace(
               .checked=${value.showNotation}
               @change=${(event: Event) => value.onNotationChange((event.currentTarget as HTMLInputElement).checked)}
             />
-            <span>Show dit–dah breakdown</span>
+            <span>${t('Show dit–dah breakdown')}</span>
           </label>
         </mn-card>
 
         <section class="active-set">
           <div class="section-heading">
-            <strong>In this lesson</strong>
-            <span>Newest: ${lessonCharacters(value.lesson).at(-1)}</span>
+            <strong>${t('In this lesson')}</strong>
+            <span>${t('Newest: {character}', { character: lessonCharacters(value.lesson).at(-1)! })}</span>
           </div>
-          <div class="character-grid active-character-grid" role="list" aria-label="Characters active in this lesson">
+          <div class="character-grid active-character-grid" role="list" aria-label=${t('In this lesson')}>
             ${lessonCharacters(value.lesson).map((character, index) => {
               const selected = character === value.selectedCharacter
               const current = index === value.lesson - 1
@@ -419,8 +439,8 @@ function curriculumFace(
                   type="button"
                   class="character learned ${current ? 'current' : ''} ${selected ? 'selected' : ''}"
                   aria-pressed=${selected ? 'true' : 'false'}
-                  aria-label=${`${character}${stat ? `, ${percent(stat.accuracy)} accuracy` : ''}`}
-                  title=${stat ? `${stat.correct}/${stat.seen} correct` : 'No copy evidence yet'}
+                  aria-label=${stat ? t('{character}, {percent} correct', { character, percent: percent(stat.accuracy) }) : character}
+                  title=${stat ? t('{n} of {total} correct', { n: stat.correct, total: stat.seen }) : t('Not practised yet')}
                   ?disabled=${value.busy}
                   @click=${() => value.onCharacterSelect(character)}
                 >${character}</button>
@@ -430,8 +450,8 @@ function curriculumFace(
         </section>
 
         <details class="sequence-disclosure">
-          <summary>Full LCWO sequence <span>${KOCH_SEQUENCE.length} characters</span></summary>
-          <div class="character-grid full-character-grid" role="list" aria-label="Full LCWO Koch character order">
+          <summary>${t('All the characters, in order')} <span>${KOCH_SEQUENCE.length}</span></summary>
+          <div class="character-grid full-character-grid" role="list" aria-label=${t('All the characters, in order')}>
             ${KOCH_SEQUENCE.map((character, index) => {
               const learned = index < value.lesson
               const current = index === value.lesson - 1
@@ -442,8 +462,8 @@ function curriculumFace(
                   type="button"
                   class="character ${learned ? 'learned' : 'future'} ${current ? 'current' : ''} ${selected ? 'selected' : ''}"
                   aria-pressed=${selected ? 'true' : 'false'}
-                  aria-label=${`${character}, character ${index + 1}${stat ? `, ${percent(stat.accuracy)} accuracy` : ''}`}
-                  title=${`Lesson ${index + 1}${stat ? ` · ${stat.correct}/${stat.seen}` : ''}`}
+                  aria-label=${stat ? t('{character}, {percent} correct', { character, percent: percent(stat.accuracy) }) : character}
+                  title=${t('Lesson {n}', { n: Math.max(2, index + 1) })}
                   ?disabled=${value.busy}
                   @click=${() => value.onCharacterSelect(character)}
                 >${character}</button>
@@ -452,13 +472,13 @@ function curriculumFace(
           </div>
         </details>
 
-        <p class="method-note">New characters enter one at a time. Character rhythm stays fast; spacing supplies the thinking time.</p>
+        <p class="method-note">${t('New characters enter one at a time. Character rhythm stays fast; spacing supplies the thinking time.')}</p>
       </div>
     </section>
   `
 }
 
-function progressFace(
+export function progressFace(
   target: HTMLElement,
   value: KochProgressFaceValue,
 ): unknown {
@@ -483,47 +503,45 @@ function progressFace(
   }
 
   return html`
-    <section class="koch-face koch-progress" aria-label="Graph community and practice record">
-      <mn-panel-header title=${`People · ${value.room.title}`} .count=${people.length}>
-        <mn-badge slot="actions" size="sm" state="success" glyph="●" label="live RDF"></mn-badge>
+    <section class="koch-face koch-progress" aria-label=${t('Practice record')}>
+      <mn-panel-header .title=${t('People in {graph}', { graph: value.room.title })} .count=${people.length}>
       </mn-panel-header>
       <div class="face-scroll">
-        <mn-card class="room-card">
+        ${value.onSaveName || value.onCopyInvite ? html`<mn-card class="room-card">
           <div slot="header" class="room-heading">
             <div>
               <strong class="mn-kind" data-kind="identity">${value.room.title}</strong>
-              <span class="mn-kind" data-kind="state">${value.room.role} · ${value.room.cellState}</span>
+              <span class="mn-kind" data-kind="state">${roleLabel(value.room.role)}</span>
             </div>
-            <mn-button class="mn-kind" data-kind="affordance" size="xs" variant="ghost" icon="link" @click=${value.onCopyInvite}>Copy link</mn-button>
+            ${value.onCopyInvite ? html`<mn-button class="mn-kind" data-kind="affordance" size="xs" variant="ghost" icon="link" @click=${value.onCopyInvite}>${t('Copy link')}</mn-button>` : nothing}
           </div>
           <code class="room-reference mn-kind" data-kind="reference">${value.room.graphId}</code>
-          <p class="mn-kind" data-kind="prose">This Garden graph is the room. Practice is solitary until you file a run; filed testimony is visible to everyone with graph access.</p>
+          <p class="mn-kind" data-kind="prose">${t('Practise alone; a run that you finish is saved here, and everyone who can open this graph can see it.')}</p>
+          ${value.onSaveName ? html`
           <div class="room-fields">
             <label>
-              <span>Display name</span>
-              <hoja-editor
-                class="compact-composer"
-                posture="composer"
-                .valueKey=${`name-${value.actor.id}`}
+              <span>${t('Display name')}</span>
+              <input
+                type="text"
+                autocomplete="off"
                 .value=${value.nameDraft}
-                .disabled=${value.roomBusy || !value.canWrite}
-                label="Leaderboard display name"
-                placeholder="Your display name"
-                @hoja-change=${(event: CustomEvent<HojaComposerDetail>) => value.onNameDraftChange(event.detail)}
-                @hoja-submit=${(event: CustomEvent<HojaComposerDetail>) => { value.onNameDraftChange(event.detail); value.onSaveName() }}
-              ></hoja-editor>
-              <mn-button size="xs" variant="secondary" .disabled=${value.roomBusy || !value.canWrite} @click=${value.onSaveName}>Save name</mn-button>
+                ?disabled=${value.roomBusy || !value.canWrite}
+                placeholder=${t('Your display name')}
+                @input=${(event: Event) => value.onNameDraftChange((event.target as HTMLInputElement).value)}
+                @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) value.onSaveName?.() }}
+              />
+              <mn-button size="xs" variant="secondary" .disabled=${value.roomBusy || !value.canWrite} @click=${value.onSaveName}>${t('Save name')}</mn-button>
             </label>
           </div>
-        </mn-card>
+          ` : nothing}
+        </mn-card>` : nothing}
 
         <section class="record-section people-section">
           <div class="section-heading">
-            <h2>Performance in this graph</h2>
-            <span>all learners</span>
+            <h2>${t('Results in this graph')}</h2>
           </div>
           ${people.length === 0
-            ? html`<p class="empty-copy mn-kind" data-kind="state">No learner testimony is filed in this graph yet.</p>`
+            ? html`<p class="empty-copy mn-kind" data-kind="state">${t('Nobody has practised in this graph yet.')}</p>`
             : html`
                 <ol class="people-list">
                   ${people.map((person) => {
@@ -538,28 +556,28 @@ function progressFace(
                     return html`
                     <li class=${self ? 'self' : ''}>
                       <div class="person-heading">
-                        <span class="person-rank mn-kind" data-kind="state">${current ? `#${rank.get(person.learnerId) ?? '–'} ${value.activity}` : grant?.role ?? 'unranked'}</span>
+                        <span class="person-rank mn-kind" data-kind="state">${current ? `#${rank.get(person.learnerId) ?? '–'}` : grant ? roleLabel(grant.role) : ''}</span>
                         <strong class="mn-kind" data-kind="identity">${person.displayName}</strong>
-                        ${self ? html`<span class="self-mark mn-kind" data-kind="state">you</span>` : nothing}
+                        ${self ? html`<span class="self-mark mn-kind" data-kind="state">${t('koch.you')}</span>` : nothing}
                       </div>
                       <div class="person-performance">
                         <div>
-                          <span>Receive</span>
+                          <span>${t('Receive')}</span>
                           ${person.receive
                             ? html`<strong class="mn-kind" data-kind="metric"><span class="mn-kind-value">${percent(person.receive.bestScore)}</span></strong>
-                                <small class="mn-kind" data-kind="testimony">${person.receive.runs} filed · L${person.receive.highestLesson} · ${person.receive.correct}/${person.receive.total}</small>`
-                            : html`<em class="mn-kind" data-kind="state">no filed run</em>`}
+                                <small class="mn-kind" data-kind="testimony">${t('{count} runs · lesson {lesson} · {n}/{total}', { count: person.receive.runs, lesson: person.receive.highestLesson, n: person.receive.correct, total: person.receive.total })}</small>`
+                            : html`<em class="mn-kind" data-kind="state">${t('none yet')}</em>`}
                         </div>
                         <div>
-                          <span>Send</span>
+                          <span>${t('koch.send')}</span>
                           ${person.send
                             ? html`<strong class="mn-kind" data-kind="metric"><span class="mn-kind-value">${percent(person.send.bestScore)}</span></strong>
-                                <small class="mn-kind" data-kind="testimony">${person.send.runs} filed${person.send.bestTimingScore === null ? '' : ` · ${percent(person.send.bestTimingScore)} timing`}</small>`
-                            : html`<em class="mn-kind" data-kind="state">no filed run</em>`}
+                                <small class="mn-kind" data-kind="testimony">${person.send.bestTimingScore === null ? t('{count} runs', { count: person.send.runs }) : t('{count} runs · {percent} timing', { count: person.send.runs, percent: percent(person.send.bestTimingScore) })}</small>`
+                            : html`<em class="mn-kind" data-kind="state">${t('none yet')}</em>`}
                         </div>
                       </div>
                       ${last && value.performance
-                        ? html`<time class="person-asof mn-kind" data-kind="testimony" datetime=${last}>last filed ${filedAge(last, value.performance.readAt)}</time>`
+                        ? html`<time class="person-asof mn-kind" data-kind="testimony" datetime=${last}>${t('last practised {age}', { age: filedAge(last, value.performance.readAt) })}</time>`
                         : nothing}
                     </li>
                   `})}
@@ -569,30 +587,30 @@ function progressFace(
 
         <div class="stat-grid">
           ${value.activity === 'send' ? html`
-            <div><strong>${value.progress.sendSessions}</strong><span>send runs</span></div>
-            <div><strong>${percent(value.progress.bestSendAccuracy)}</strong><span>best code</span></div>
-            <div><strong>${percent(value.progress.bestTimingScore)}</strong><span>best timing</span></div>
-            <div><strong>${value.progress.currentLesson}</strong><span>open lesson</span></div>
+            <div><strong>${value.progress.sendSessions}</strong><span>${t('runs sent')}</span></div>
+            <div><strong>${percent(value.progress.bestSendAccuracy)}</strong><span>${t('best accuracy')}</span></div>
+            <div><strong>${percent(value.progress.bestTimingScore)}</strong><span>${t('best timing')}</span></div>
+            <div><strong>${value.progress.currentLesson}</strong><span>${t('open lesson')}</span></div>
           ` : html`
-            <div><strong>${value.progress.totalCopied}</strong><span>copied</span></div>
-            <div><strong>${percent(value.progress.overallAccuracy)}</strong><span>overall</span></div>
-            <div><strong>${percent(value.progress.bestAccuracy)}</strong><span>best run</span></div>
-            <div><strong>${value.progress.currentLesson}</strong><span>open lesson</span></div>
+            <div><strong>${value.progress.totalCopied}</strong><span>${t('characters copied')}</span></div>
+            <div><strong>${percent(value.progress.overallAccuracy)}</strong><span>${t('koch.overall')}</span></div>
+            <div><strong>${percent(value.progress.bestAccuracy)}</strong><span>${t('best run')}</span></div>
+            <div><strong>${value.progress.currentLesson}</strong><span>${t('open lesson')}</span></div>
           `}
         </div>
 
         <section class="record-section">
-          <h2>Recent sessions</h2>
+          <h2>${t('Recent practice')}</h2>
           ${recent.length === 0
-            ? html`<p class="empty-copy">No sessions recorded yet.</p>`
+            ? html`<p class="empty-copy">${t('No runs yet.')}</p>`
             : html`
                 <ol class="session-list">
                   ${recent.map((session) => html`
                     <li>
-                      <span>L${session.lesson}</span>
+                      <span>${session.lesson}</span>
                       <strong>${percent(session.accuracy)}</strong>
-                      <small>${session.activity === 'send' ? 'SEND' : 'COPY'} · ${session.correct}/${session.total}</small>
-                      <time datetime=${session.completedAt}>${new Date(session.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+                      <small>${session.activity === 'send' ? t('koch.send') : t('Receive')} · ${session.correct}/${session.total}</small>
+                      <time datetime=${session.completedAt}>${new Date(session.completedAt).toLocaleDateString(localeSource.get(), { month: 'short', day: 'numeric' })}</time>
                     </li>
                   `)}
                 </ol>
@@ -600,9 +618,9 @@ function progressFace(
         </section>
 
         <section class="record-section">
-          <h2>${value.activity === 'send' ? 'Receive needs attention' : 'Needs attention'}</h2>
+          <h2>${value.activity === 'send' ? t('Practise receiving these') : t('Practise these')}</h2>
           ${weakest.length === 0
-            ? html`<p class="empty-copy">Per-character evidence appears after a run.</p>`
+            ? html`<p class="empty-copy">${t('Shown after your first run.')}</p>`
             : html`
                 <div class="character-stats">
                   ${weakest.map((stat) => html`
@@ -616,17 +634,17 @@ function progressFace(
               `}
         </section>
 
-        <p class="unlock-rule">A run at 90% or better opens the next character.</p>
+        <p class="unlock-rule">${t('A run at 90% or better opens the next character.')}</p>
 
         ${testimony
           ? html`
               <details class="testimony">
-                <summary>RDF testimony</summary>
+                <summary>${t('Where this is kept')}</summary>
                 <dl>
-                  <dt>Source</dt><dd>${testimony.adapter}</dd>
-                  <dt>Triples</dt><dd>${testimony.tripleCount}</dd>
-                  <dt>Read</dt><dd>${new Date(testimony.readAt).toLocaleTimeString()}</dd>
-                  <dt>Graph</dt><dd><code>${testimony.graphIri}</code></dd>
+                  <dt>${t('koch.source')}</dt><dd>${testimony.adapter}</dd>
+                  <dt>${t('Triples')}</dt><dd>${testimony.tripleCount}</dd>
+                  <dt>${t('Read at')}</dt><dd>${new Date(testimony.readAt).toLocaleTimeString(localeSource.get())}</dd>
+                  <dt>${t('Graph')}</dt><dd><code>${testimony.graphIri}</code></dd>
                 </dl>
               </details>
             `

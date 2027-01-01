@@ -1,10 +1,11 @@
-import { uxConfigGraphIri, type TripleSource } from '@shrubbery/nucleus'
+import { uxConfigGraphIri } from '@shrubbery/nucleus'
 import {
   createValidatedLayoutDocument,
   type LayoutDocument,
   type ViewDescriptor,
 } from '@shrubbery/nucleus/layout'
 import { KOCH_FACE_IDS, isKochFaceId } from './face-ids.js'
+import type { KochSource } from './source.js'
 import {
   RDF,
   RDFS,
@@ -194,7 +195,7 @@ LIMIT 2`
 }
 
 export async function loadKochLayout(
-  source: TripleSource,
+  source: KochSource,
   graphId: string,
   actorId = 'local',
 ): Promise<KochLayoutLoadResult> {
@@ -202,7 +203,7 @@ export async function loadKochLayout(
     throw new KochLayoutError(`The ${source.description.kind} source cannot SELECT the Koch layout.`)
   }
 
-  let result: Awaited<ReturnType<NonNullable<TripleSource['select']>>>
+  let result: Awaited<ReturnType<NonNullable<KochSource['select']>>>
   try {
     result = await source.select(kochLayoutQuery(graphId, actorId))
   } catch (error) {
