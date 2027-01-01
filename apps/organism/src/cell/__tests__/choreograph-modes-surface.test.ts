@@ -271,3 +271,133 @@ describe('createChoreographModesFeature — the workspace app seam', () => {
     feature.destroy!()
   })
 })
+
+describe('choreo-modes-surface — unsaved edits', () => {
+  const name = (surface: ChoreoModesSurface): HTMLInputElement => $<HTMLInputElement>(surface, 'input[name="label"]')
+  const question = (surface: ChoreoModesSurface): boolean => Boolean(surface.shadowRoot!.querySelector('#leaving-question'))
+  async function editing(cell = seeded()): Promise<ChoreoModesSurface> {
+    const surface = await mount(cell)
+    await showModes(surface)
+    $(surface, '[data-mode="reader"]').click()
+    await settle(surface)
+    return surface
+  }
+  const toolbar = (event: string) => () => { document.dispatchEvent(new CustomEvent(event)) }
+  const ways: [string, (surface: ChoreoModesSurface) => void][] = [
+    ['the overview', surface => surface.showScreen('overview')],
+    ['the toolbar\u2019s Overview', toolbar('mn-choreograph-overview')],
+    ['the toolbar\u2019s New mode', toolbar('mn-choreograph-new-mode')],
+    ['New mode', surface => $(surface, '[data-action="new-mode"]').click()],
+    ['another mode', surface => $(surface, '[data-mode="legacy"]').click()],
+    ['Cancel', surface => $(surface, '[data-action="cancel"]').click()],
+  ]
+
+  it.each(ways)('%s asks first; "Keep editing" loses nothing, "Discard changes" goes on', async (_way, leave) => {
+    const surface = await editing()
+    type(name(surface), 'Careful reader')
+    await settle(surface)
+    leave(surface)
+    await settle(surface)
+    expect(question(surface)).toBe(true)
+    expect(name(surface).value).toBe('Careful reader')
+    const keep = $(surface, '[data-action="keep-editing"]')
+    expect(surface.shadowRoot!.activeElement).toBe(keep)
+    expect(keep.getAttribute('aria-describedby')).toBe('leaving-question')
+    keep.click()
+    await settle(surface)
+    expect(question(surface)).toBe(false)
+    expect(name(surface).value).toBe('Careful reader')
+
+    leave(surface)
+    await settle(surface)
+    $(surface, '[data-action="discard-changes"]').click()
+    await settle(surface)
+    expect(question(surface)).toBe(false)
+    expect(surface.shadowRoot!.querySelector<HTMLInputElement>('input[name="label"]')?.value ?? '').not.toBe('Careful reader')
+  })
+
+  it.each(ways)('%s asks nothing of an unchanged mode', async (_way, leave) => {
+    const surface = await editing()
+    type(name(surface), 'Careful reader')
+    type(name(surface), 'Reader')
+    leave(surface)
+    await settle(surface)
+    expect(question(surface)).toBe(false)
+  })
+
+  it('focus returns to where the question was asked from', async () => {
+    const surface = await editing()
+    type(name(surface), 'Careful reader')
+    await settle(surface)
+    const from = $(surface, '[data-mode="legacy"]')
+    from.focus()
+    from.click()
+    await settle(surface)
+    $(surface, '[data-action="keep-editing"]').click()
+    await settle(surface)
+    expect(surface.shadowRoot!.activeElement).toBe(from)
+  })
+
+  it('another graph and back: the unsaved mode is open again, and a saved one is not', async () => {
+    const cell = seeded()
+    const surface = await editing(cell)
+    type(name(surface), 'Careful reader')
+    await settle(surface)
+    surface.port = new ChoreographModesService(cell, 'graph-b')
+    await settle(surface)
+    expect(surface.shadowRoot!.querySelector('input[name="label"]')).toBeNull()
+    surface.port = new ChoreographModesService(cell, 'graph-a')
+    await vi.waitFor(() => expect(name(surface).value).toBe('Careful reader'))
+    expect(surface.dirty).toBe(true)
+    await vi.waitFor(() => expect($<HTMLButtonElement>(surface, '[data-action="save"]').disabled).toBe(false))
+    $(surface, '[data-action="save"]').click()
+    await vi.waitFor(() => expect($(surface, '[data-mode="reader"]').textContent).toContain('Careful reader'))
+    surface.port = new ChoreographModesService(cell, 'graph-b')
+    await settle(surface)
+    surface.port = new ChoreographModesService(cell, 'graph-a')
+    await settle(surface)
+    expect(surface.shadowRoot!.querySelector('input[name="label"]')).toBeNull()
+  })
+
+  it('the same graph of someone else is not offered the draft, and a surface made anew for the same one is', async () => {
+    const mine = {}
+    const cell = seeded()
+    const open = async (scope: object): Promise<ChoreoModesSurface> => {
+      const surface = document.createElement('choreo-modes-surface')
+      surface.draftScope = scope
+      surface.port = new ChoreographModesService(cell, 'graph-a')
+      document.body.append(surface)
+      await vi.waitFor(() => expect(surface.shadowRoot?.querySelector('[data-mode="reader"]')).not.toBeNull())
+      return surface
+    }
+    const first = await open(mine)
+    await showModes(first)
+    $(first, '[data-mode="reader"]').click()
+    await settle(first)
+    type(name(first), 'Careful reader')
+    await settle(first)
+    first.remove()
+    expect((await open({})).shadowRoot!.querySelector('input[name="label"]')).toBeNull()
+    expect(name(await open(mine)).value).toBe('Careful reader')
+  })
+
+  it('leaving the page is stopped while a mode is unsaved, and only then', async () => {
+    const surface = await editing()
+    const leavePage = (): boolean => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+    expect(leavePage()).toBe(false)
+    type(name(surface), 'Careful reader')
+    await settle(surface)
+    expect(leavePage()).toBe(true)
+    type(name(surface), 'Reader')
+    await settle(surface)
+    expect(leavePage()).toBe(false)
+  })
+
+  it('says only what a mode does today', async () => {
+    const surface = await editing()
+    const words = $(surface, '.editor').textContent!
+    expect(words).toContain('Today only an agent defined in this graph and started by Sophia Compute reads it')
+    expect(words).toContain('Today a call that needs approval is refused, not held.')
+    expect(words).not.toMatch(/at session start|pause until a person/)
+  })
+})

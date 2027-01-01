@@ -37,8 +37,8 @@ import {
 } from '@shrubbery/runtime'
 import type { ShChatPanel } from '@shrubbery/chat-kernel'
 
-import { createGardendContract, type GardendContract } from './cell/gardend-contract.js'
-import { loadConfigFromCell } from './cell/session-store.js'
+import { createGardendContract, type GardendContract } from '@shrubbery/organism/cell/gardend-contract'
+import { loadConfigFromCell } from '@shrubbery/organism/cell/session-store'
 
 const GRAPH_ID = 'atelier-dev'
 

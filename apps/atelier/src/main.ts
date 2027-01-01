@@ -45,13 +45,14 @@ import { renderWorkspace } from '@shrubbery/runtime'
 import type { ShrubberyStore, StoreState, WorkspaceConfig } from '@shrubbery/nucleus'
 
 // 3) SHELL-SIDE: the gardend-backed contract + the session-store factory.
-import { createGardendContract } from './cell/gardend-contract.js'
+import { createGardendContract } from '@shrubbery/organism/cell/gardend-contract'
 import {
   createSessionStore,
+  MemoryCellConfigReadStorage,
   workspaceConfigStore,
   type SessionStore,
   type SessionStoreState,
-} from './cell/session-store.js'
+} from '@shrubbery/organism/cell/session-store'
 
 // ── DOM handles ───────────────────────────────────────────────────────────────
 const statusEl = document.getElementById('status') as HTMLDivElement
@@ -82,7 +83,8 @@ function buildCellStore(graphId: string): SessionStore {
       // token deliberately omitted — the proxy injects it server-side.
     },
   })
-  return createSessionStore({ contract, graphId })
+  // A live read or an error, never a copy an earlier visit kept.
+  return createSessionStore({ contract, graphId, offlineStorage: new MemoryCellConfigReadStorage() })
 }
 
 let configStore: ShrubberyStore<WorkspaceConfig> | null = null
@@ -109,6 +111,11 @@ function renderCellState(
       return
     }
     const { read } = state
+    if (read.defaulted) {
+      // Garden opens a graph with no layout on its own default; the atelier shows only what the cell holds.
+      err(`this graph holds no :ux:config (NO fallback):\n${read.graphIri}\n\nSeed one with:  pnpm gardend:dev`)
+      return
+    }
     try {
       renderWorkspace(configState.read, { container: hostEl })
       const when = new Date(read.readAt).toLocaleTimeString()

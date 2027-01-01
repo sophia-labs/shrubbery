@@ -28,7 +28,7 @@ import {
   triplesToNT,
   uxConfigGraphIri,
 } from '@shrubbery/nucleus'
-import { spawnGardend, createGraphAndSeedUxConfig } from '../src/cell/spawn-gardend.js'
+import { spawnGardend, createGraphAndSeedUxConfig } from '@shrubbery/organism/cell/spawn-gardend'
 import { growDeltaNT } from '../tests/grow-delta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))

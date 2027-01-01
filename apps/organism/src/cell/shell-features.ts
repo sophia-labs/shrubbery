@@ -90,7 +90,7 @@ import {
   AgentStudioApi,
 } from './agent-studio-api.js'
 import type { MnPhanesControlEditor } from './phanes-control-editor.js'
-import { HostedSettingsCapabilities, hostedGraphSettingsWritable } from './settings-capabilities.js'
+import { HostedSettingsCapabilities, hostedCapabilitiesOf, hostedGraphSettingsWritable } from './settings-capabilities.js'
 import './agent-studio-editor.js'
 import { createGatewayApiKeyClient, type ApiKeyGatewayRootTransport } from './api-key-client.js'
 import { ApiKeyStore } from './api-key-store.js'
@@ -444,7 +444,7 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
             ? new HostedTakeHome({
                 userId: () => contract.auth!.userId(), token: () => contract.auth!.token!(),
                 whenReady: () => contract.auth!.whenReady?.() ?? Promise.resolve(),
-              }, contract.gateway.gatewayBaseUrl)
+              }, contract.gateway.gatewayBaseUrl, undefined, undefined, undefined, hostedCapabilitiesOf(contract))
             : undefined,
           billing: runtimeMode === 'hosted' && contract?.auth?.token && contract.gateway?.gatewayBaseUrl
             ? new HostedBilling({

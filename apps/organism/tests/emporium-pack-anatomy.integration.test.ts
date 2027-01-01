@@ -32,8 +32,7 @@ import type { VocabPack } from '@shrubbery/render'
 // importing the views.
 import { renderVocabPack } from '../src/cell/vocab-views.js'
 import { spawnGardend, resolveGardendBin, type GardendCell } from '../src/cell/spawn-gardend.js'
-import { EmporiumClient } from '../src/cell/emporium-client.js'
-import { loadEmporiumFromCell, type EmporiumRead } from '../src/cell/emporium-store.js'
+import { EmporiumClient, loadEmporiumFromCell, type EmporiumRead } from '@shrubbery/source/emporium'
 
 const GARDEN_BIN = resolveGardendBin()
 const BIN_PRESENT = existsSync(GARDEN_BIN)

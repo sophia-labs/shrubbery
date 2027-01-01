@@ -666,6 +666,8 @@ import { makeStarterStartupNotice } from './cell/new-user-starter-notice.js'
 import { redeemShareLinkFromLocation, showShareLinkLanding } from './cell/share-link-redemption.js'
 import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
 import { withGrapevineWorkspace } from './cell/grapevine-workspace.js'
+import { refusalWords } from './cell/compute-refusal.js'
+import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
 import { choreographRouteAppLinks, extensionRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
 import { flowAppEnabled, withFlowWorkspace } from './cell/flow-workspace.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
@@ -869,6 +871,14 @@ let deploymentContract: OrganismCellContract | null = null
 let hostedGatewayContract: HostedGatewayContract | null = null
 /** The hosted sign-in: the cloud-4 session (emailed link or code) or Cognito (the Sirin deployment). */
 let hostedAuthSession: CognitoAuthSession | SessionAuth | null = null
+/**
+ * Whether this Sophia can run workflows at all. A self-host can (its Compute may be off; Run then says so). The hosted
+ * service says so itself (`GET /me/capabilities`), and until it says yes nothing here offers a run.
+ */
+function workflowRunsOffered(): boolean {
+  return deploymentConfig.mode !== 'hosted'
+    || hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability('workflowRuns') === 'yes'
+}
 let hostedStarterStartup: HostedStarterStartup | null = null
 let hostedStarterRunId = 0
 let hostedEvidenceService: ReturnType<typeof createHostedEvidenceService> | null = null
@@ -964,7 +974,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
 //    from the GENERALIZED iter-4a components (mn-card/mn-chip/mn-badge). lit's
 //    `render` mounts these TemplateResults into the same #host frame.
 import { render as litRender } from 'lit'
-import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from './cell/emporium-store.js'
+import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from '@shrubbery/source/emporium'
 import { renderVocabCatalogue, renderVocabPack } from './cell/vocab-views.js'
 
 // ── DOM handles ───────────────────────────────────────────────────────────────
@@ -2249,7 +2259,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
       if (last) {
         state.runId = last.runId
         state.runStatus = last.status
-        try {
+        if (workflowRunsOffered()) try {
           const run = await readGraphPlanRun(workflowPlanService(), last.runId)
           state.progress = run.byLabel
           state.agents = run.agents
@@ -2259,7 +2269,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
         await loadWorkflowPlanResults(state)
       }
     }
-    if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
+    if (workflowRunsOffered() && state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
       const run = await readGraphPlanRun(workflowPlanService(), state.runId)
       state.progress = run.byLabel
       state.agents = run.agents
@@ -2272,7 +2282,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.view = workflowPlanView(state, now)
   } catch (error) {
     console.error('[wf-plan] poll failed', error)
-    state.view = { ...state.view, status: 'error', error: error instanceof Error ? error.message : String(error) }
+    state.view = { ...state.view, status: 'error', error: await refusalWords(error, workflowPlanService()) }
   } finally {
     state.inFlight = false
   }
@@ -2632,6 +2642,7 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     focus: state.focus,
     onFocus: (focus) => focusWorkflowNode(state, focus),
     agents: state.agents,
+    runsOffered: workflowRunsOffered(),
     onRun: () => void runWorkflowPlan(state),
     onStop: () => void stopWorkflowRun(state),
     onPublish: (destination) => void publishWorkflowFindings(state, destination),
@@ -2712,7 +2723,9 @@ function focusWorkflowNode(state: CurrentWorkflowPlan, focus: WorkflowFocus | nu
 async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
   const session = activeSelfHostSession()
   if (!state.plan || !state.digest || !session) {
-    state.runRefusal = session ? 'the plan is not runnable' : 'runs need a self-hosted Sophia'
+    state.runRefusal = session ? msg('The plan cannot run as it stands.')
+      : deploymentConfig.mode === 'hosted' ? msg('Workflows run on your own Sophia, not on the hosted service yet.')
+        : msg('Runs need a self-hosted Sophia.')
     state.view = workflowPlanView(state, Date.now())
     rerenderCurrentSource()
     return
@@ -2737,7 +2750,7 @@ async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.publish = { status: 'ready', message: null }
     state.view = workflowPlanView(state, Date.now())
   } catch (error) {
-    state.runRefusal = error instanceof Error ? error.message : String(error)
+    state.runRefusal = await refusalWords(error, workflowPlanService(), 'start')
     state.view = workflowPlanView(state, Date.now())
   }
   rerenderCurrentSource()
@@ -2759,7 +2772,7 @@ async function stopWorkflowRun(state: CurrentWorkflowPlan): Promise<void> {
   } catch (error) {
     if (state.runId !== runId) return
     state.runStatus = 'running'
-    state.stopFailure = error instanceof Error ? error.message : String(error)
+    state.stopFailure = await refusalWords(error, workflowPlanService())
   }
   state.view = workflowPlanView(state, Date.now())
   rerenderCurrentSource()
@@ -10467,6 +10480,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId: sourceSelect.value === 'CELL_LIVE' ? currentGraphId : null,
         shellApps: deriveAppTabs(config),
       }),
@@ -10536,6 +10550,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         : null,
       capabilities: {
         createDocument: filePaneWritable,
+        createWorkflow: workflowRunsOffered(),
         upload: filePaneWritable,
         createFolder: filePaneWritable,
         refresh: sourceSelect.value === 'CELL_LIVE',
@@ -11746,6 +11761,9 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       storage: browserLocalStorage(),
       followActivity: pageActivity,
       account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
+      refusedOperation: operation => hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability(operation === 'branch' ? 'chatBranch' : 'chatDuplicate') !== 'no' ? null
+        : operation === 'branch' ? msg('Branching a conversation is not ready on the hosted service yet.')
+          : msg('Duplicating a conversation is not ready on the hosted service yet.'),
     })
   }
   if (deploymentConfig.mode === 'hosted') {
@@ -13951,6 +13969,7 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }),
       extensionContract: contract,
@@ -13962,6 +13981,7 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }, id),
       gardenHomeService: createGardenHomeService(contract),
@@ -14051,6 +14071,9 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   })
   hostedGatewayContract = contract
   deploymentContract = contract
+  const capabilities = hostedCapabilitiesOf(contract)
+  capabilities?.subscribe(() => { if (hostedGatewayContract === contract && store) rerenderCurrentSource() })
+  void capabilities?.refresh()
   for (const scoped of hostedOwnerContracts.values()) scoped.crdt.destroyAll()
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
@@ -14394,9 +14417,9 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
 // The workspace picker lists the cell's own graph catalog, and a switch is a
 // fresh page load on `?graph=`.
 const SELF_HOST_GRAPH_STORAGE_KEY = 'shrubbery.self-host.active-graph'
-/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat, Choreograph. */
+/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat. */
 const SELF_HOST_CLOSED_ROUTES: ReadonlySet<string> = new Set([
-  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug', 'choreograph',
+  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug',
 ])
 let selfHostContract: GardendContract | null = null
 let selfHostWorkspaces: readonly WorkspaceSummary[] = []
@@ -14495,11 +14518,16 @@ async function createSelfHostWorkspace(): Promise<void> {
   }
 }
 
+/** This gardend has a Sophia Compute, running or not (a visitor to a public Sophia is offered none of it). */
+function selfHostHasCompute(): boolean {
+  const session = activeSelfHostSession()
+  return Boolean(session && !session.visitor && session.descriptor.services.choreograph?.configured)
+}
+
 async function bootSelfHost(): Promise<void> {
   const route = detectOrganismAppRoute(window.location)
-  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) {
-    window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
-  }
+  const goHome = (): void => window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
+  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) goHome()
   const url = new URL(window.location.href)
   let storedGraphId: string | null = null
   try {
@@ -14533,6 +14561,8 @@ async function bootSelfHost(): Promise<void> {
     return
   }
 
+  // Only now is it known whether this gardend has a Sophia Compute. Its page needs it to be there, not to be running.
+  if (route?.kind === 'choreograph' && !selfHostHasCompute()) goHome()
   selfHostContract = boot.contract
   selfHostMayCreateGraphs = boot.mayCreateGraphs
   deploymentContract = boot.contract

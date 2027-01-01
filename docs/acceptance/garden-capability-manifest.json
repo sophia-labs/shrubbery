@@ -1719,7 +1719,7 @@
       "domain": "emporium",
       "title": "Emporium vocabulary catalog, version/anatomy/class query and ingest into graph",
       "oracle": {"paths": ["frontend/src/components/mn-settings-page.ts", "frontend/src/services/workspace-graph-service.ts"], "signals": ["vocabulary catalog", "ingest vocabulary"]},
-      "target": {"paths": ["apps/emporium/src/shell.ts", "apps/organism/src/cell/emporium-client.ts", "apps/organism/src/cell/vocab-views.ts"], "surfaces": ["Emporium app", "vocabulary views"], "support": "required"},
+      "target": {"paths": ["apps/emporium/src/shell.ts", "packages/source/src/emporium/client.ts", "apps/organism/src/cell/vocab-views.ts"], "surfaces": ["Emporium app", "vocabulary views"], "support": "required"},
       "contracts": ["REST:GET /emporium/vocabs", "REST:GET /emporium/vocab/{name}/{version}", "REST:POST /emporium/ingest/{graph_id}"],
       "tier": "T2-local-cell",
       "modes": ["local-cell"],

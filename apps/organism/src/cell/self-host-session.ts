@@ -19,6 +19,8 @@ export interface SelfHostServiceState {
   readonly configured: boolean
   /** `unconfigured`, `stopped`, `starting`, `running`, `restarting`, `error` or `unavailable`. */
   readonly state: string
+  /** Whether gardend starts it when it boots. Absent from an older gardend, and for a service that is not configured. */
+  readonly enabled?: boolean
   /** With `unavailable`: what this computer lacks, in gardend's words (such as Node.js for chat). */
   readonly reason?: string
 }
@@ -137,6 +139,7 @@ export function parseSelfHostDescriptor(value: unknown): SelfHostDescriptor {
       services[id] = {
         configured: service.configured === true,
         state: typeof service.state === 'string' ? service.state : '',
+        ...(typeof service.enabled === 'boolean' ? { enabled: service.enabled } : {}),
         ...(typeof service.reason === 'string' && service.reason.trim() ? { reason: service.reason.trim() } : {}),
       }
     }

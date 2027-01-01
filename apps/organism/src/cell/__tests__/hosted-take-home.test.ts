@@ -15,7 +15,9 @@ import {
   TAKE_HOME_ACTION,
   TAKE_HOME_DESCRIPTION,
   TAKE_HOME_MESSAGES,
+  TAKE_HOME_NOT_READY,
 } from '../hosted-take-home.js'
+import { HostedSettingsCapabilities } from '../settings-capabilities.js'
 import { createDefaultSettingsService } from '../settings-service.js'
 
 interface Seen { method: string; path: string; authorization: string | undefined }
@@ -136,5 +138,29 @@ describe('Download my gardens', () => {
     expect(SELF_HOST_GUIDE_URL).toBe('https://github.com/sophia-labs/gardend/blob/main/docs/self-host-cloudflare-tunnel.md')
     expect(downloads).toEqual([])
     expect(seen).toEqual([])
+  })
+})
+
+describe('a service that has not built the download yet', () => {
+  const auth = { userId: () => 'alice', token: () => 'id-token' }
+  async function asked(capabilities: unknown, status = 200) {
+    answer = { status, body: { schema: 'sophia.me.capabilities.v1', subject: 'alice', capabilities } }
+    const takeHome = new HostedTakeHome(auth, base, undefined, undefined, undefined, new HostedSettingsCapabilities(auth, base))
+    await new Promise<void>(resolve => { takeHome.subscribe(resolve); setTimeout(resolve, 300) })
+    return { takeHome, actions: takeHome.decorate(account).actions ?? [] }
+  }
+
+  it.each([['says no', { phanesControl: false, takeHome: false }], ['does not name it', { phanesControl: false }]])('a service that %s: the button is disabled, with the reason, and nothing is asked', async (_name, capabilities) => {
+    const { takeHome, actions } = await asked(capabilities)
+    expect(actions[0]).toMatchObject({ id: TAKE_HOME_ACTION, disabled: true, description: TAKE_HOME_NOT_READY })
+    expect(actions[1]).toMatchObject({ id: SELF_HOST_GUIDE_ACTION })
+    expect(actions[1].disabled).toBeFalsy()
+    await takeHome.start()
+    expect(seen.map(request => request.path)).toEqual(['/me/capabilities'])
+  })
+
+  it('open when it says yes, and when it cannot say (the refusal then speaks)', async () => {
+    expect((await asked({ phanesControl: false, takeHome: true })).actions[0]).toMatchObject({ disabled: false, description: TAKE_HOME_DESCRIPTION })
+    expect((await asked({}, 503)).actions[0]).toMatchObject({ disabled: false, description: TAKE_HOME_DESCRIPTION })
   })
 })

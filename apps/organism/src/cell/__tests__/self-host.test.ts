@@ -69,6 +69,19 @@ describe('self-host build flavor', () => {
       vehicle: { configured: true, state: 'unavailable', reason: 'Chat needs Node.js 22.19 or newer.' },
       tools: { configured: true, state: 'unavailable' },
     })
+    // Whether the service is turned on; anything but a yes or a no is left out.
+    expect(parseSelfHostDescriptor({
+      kind: 'gardend-self-host', version: '0.1.5', auth: 'key', user: null,
+      services: {
+        choreograph: { configured: true, state: 'stopped', enabled: false },
+        vehicle: { configured: true, state: 'running', enabled: true },
+        tools: { configured: true, state: 'stopped', enabled: 'no' },
+      },
+    }).services).toEqual({
+      choreograph: { configured: true, state: 'stopped', enabled: false },
+      vehicle: { configured: true, state: 'running', enabled: true },
+      tools: { configured: true, state: 'stopped' },
+    })
     expect(parseSelfHostDescriptor({
       kind: 'gardend-self-host', version: '0.1.2', auth: 'cloudflare-access', user: { email: ' lucy@example.com ' },
     }).user).toEqual({ email: 'lucy@example.com' })

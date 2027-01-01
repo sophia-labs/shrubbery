@@ -682,6 +682,15 @@ describe('mn-sidebar-panel — real custom element', () => {
   })
 })
 
+describe('mn-sidebar-panel — where no workflow can run', () => {
+  it('New offers everything but a workflow', async () => {
+    const el = await mount(node => { node.capabilities = { createDocument: true, createFolder: true, createWorkflow: false } })
+    const create = await menu(el, '.new-menu')
+    const ids = [...create.shadowRoot!.querySelectorAll<HTMLElement>('[data-menu-item-id]')].map(item => item.dataset.menuItemId!)
+    expect(ids).toEqual(['new-document', 'new-whiteboard', 'new-folder'])
+  })
+})
+
 describe('mn-sidebar-panel — selection after refresh', () => {
   it('drops stale actions if the refreshed tree no longer contains the selection', async () => {
     const node = { id: 'a', label: 'Note A' }
