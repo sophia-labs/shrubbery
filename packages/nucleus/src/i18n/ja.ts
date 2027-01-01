@@ -3010,6 +3010,8 @@ export const ja = {
   'Your Morse practice in this graph, and everybody else’s.': 'このグラフでの自分と他の人のモールス練習の記録。',
   'Morse characters': 'モールス信号の文字',
   'Morse practice': 'モールス練習',
+  'Morse characters beside this document': 'このドキュメントの横にモールス符号を表示',
+  'Morse practice beside this document': 'このドキュメントの横にモールス練習を表示',
 } as const satisfies Catalog
 
 export const intentionallyIdentical = ['Sophia', 'Sophia Chat', 'Sophia Compute', 'Sophia Desk', 'Sophia Cloud', 'Sophia Labs', 'Hoja', 'Garden', 'Choreograph', 'Choreograph Studio', 'Mithras Flow', 'Grapevine', 'Phanes', 'OpenRouter', 'Discord', 'GitHub', 'IRI', 'Source Sans', 'DM Sans', 'Jakarta', 'Inter', 'Public Sans', 'Comic Neue', 'Literata', 'Lora', 'Crimson', 'Source Serif', 'Domitian', 'JetBrains Mono', 'XS', 'XL', 'Enter', 'Tab', 'Esc', 'Up/Down', 'Mod+Enter', 'Mod+Shift+S', 'A−', 'A+', 'language.english', 'language.japanese', 'chat.step.running'] as const

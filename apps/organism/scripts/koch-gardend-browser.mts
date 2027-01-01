@@ -118,6 +118,20 @@ try {
   }
   const after = await call('sparql_query', { graphId: GRAPH, query: 'SELECT (COUNT(*) AS ?n) WHERE { GRAPH ?g { ?s ?p ?o } }' })
   check('and looking at them writes nothing', JSON.stringify((before as { results?: unknown }).results ?? before) === JSON.stringify((after as { results?: unknown }).results ?? after), { before, after })
+
+  // ── Beside a document, asked for by name ──
+  for (const [face, name, text] of [['characters', 'Morse characters beside this document', 'Characters'], ['record', 'Morse practice beside this document', '100%']] as const) {
+    const desk = await newPage()
+    await desk.goto(at(`/?graph=${GRAPH}&doc=notes`))
+    await shown(desk, '.ProseMirror', 'K and M first.')
+    await desk.keyboard.press('ControlOrMeta+k')
+    await desk.keyboard.type(name, { delay: 15 })
+    await shown(desk, 'mn-command-palette', name)
+    await desk.keyboard.press('Enter')
+    check(`“${name}” puts it there`, await shown(desk, 'koch-beside', text) && await desk.locator('.ProseMirror').first().isVisible())
+    await shot(desk, `beside-${face}`)
+    await desk.context().close()
+  }
   check('no page errors', errors.length === 0, errors)
 } finally {
   for (const close of closers.reverse()) await close().catch(() => undefined)

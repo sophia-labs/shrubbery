@@ -79,4 +79,17 @@ export function register(host: KochShellHost): void {
       },
     })
   }
+
+  host.addCommands((['characters', 'record'] as const).map((face) => ({
+    id: `koch.${face}-beside`,
+    get label() { return face === 'characters' ? t('Morse characters beside this document') : t('Morse practice beside this document') },
+    category: 'Go',
+    icon,
+    keywords: ['koch', 'morse', 'cw'],
+    surfaces: ['palette'],
+    when: ({ documentId }) => documentId !== null,
+    run({ graphId, documentId }, shell) {
+      if (graphId && documentId) void shell.navigation.open({ target: { kind: 'document', graphId, documentId }, view: { faceId: `koch.${face}` } })
+    },
+  })))
 }

@@ -27,6 +27,13 @@ export interface KochFaceEngine {
   readonly auth?: { userId(): string }
 }
 
+interface Navigation {
+  open(request: {
+    readonly target: { readonly kind: 'document'; readonly graphId: string; readonly documentId: string }
+    readonly view: { readonly faceId: string }
+  }): Promise<unknown>
+}
+
 export interface KochShellHost {
   addRoute(route: {
     readonly id: string
@@ -42,4 +49,14 @@ export interface KochShellHost {
     adapters(engine: () => KochFaceEngine): readonly ResourceAdapter[]
     readonly catalogue?: { readonly title: string; readonly about: string }
   }): void
+  addCommands(commands: readonly {
+    readonly id: string
+    readonly label: string
+    readonly category: 'Go'
+    readonly icon: string
+    readonly keywords: readonly string[]
+    readonly surfaces: readonly ['palette']
+    when(context: { readonly documentId: string | null }): boolean
+    run(context: { readonly graphId: string | null; readonly documentId: string | null }, shell: { readonly navigation: Navigation }): void
+  }[]): void
 }

@@ -3008,4 +3008,6 @@ export const en = {
   'Your Morse practice in this graph, and everybody else’s.': 'Your Morse practice in this graph, and everybody else’s.',
   'Morse characters': 'Morse characters',
   'Morse practice': 'Morse practice',
+  'Morse characters beside this document': 'Morse characters beside this document',
+  'Morse practice beside this document': 'Morse practice beside this document',
 } as const
