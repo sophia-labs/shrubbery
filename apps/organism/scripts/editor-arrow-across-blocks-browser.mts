@@ -144,24 +144,35 @@ try {
   const LINE_START = macBindings ? 'Meta+ArrowLeft' : 'Home'
   const LINE_END = macBindings ? 'Meta+ArrowRight' : 'End'
 
+  // A slow machine loses a line key that comes on the heels of the click, and every arrow after it is then measured from
+  // the wrong place. Nothing is measured until the caret is where this says it is.
+  const clickThen = async (key: string, offset: number): Promise<void> => {
+    let at = { block: '(none)', offset: -1 }
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await page.mouse.click(bravo!.x, bravo!.y)
+      await page.waitForTimeout(100 * (attempt + 1))
+      await page.keyboard.press(key)
+      at = await caret()
+      if (at.block === 'BRAVO' && at.offset === offset) return
+    }
+    throw new Error(`${key} never brought the caret to ${offset} in BRAVO: ${JSON.stringify(at)}`)
+  }
+
   const results: Record<string, unknown> = {}
 
-  await page.mouse.click(bravo!.x, bravo!.y)
-  await page.keyboard.press(LINE_START)
+  await clickThen(LINE_START, 0)
   results.atStartOfBravo = await caret()
   await page.keyboard.press('ArrowLeft')
   results.afterOneLeft = await caret()
   await page.keyboard.press('ArrowLeft')
   results.afterTwoLefts = await caret()
 
-  await page.mouse.click(bravo!.x, bravo!.y)
-  await page.keyboard.press(LINE_END)
+  await clickThen(LINE_END, 'BRAVO second paragraph.'.length)
   results.atEndOfBravo = await caret()
   await page.keyboard.press('ArrowRight')
   results.afterOneRight = await caret()
 
-  await page.mouse.click(bravo!.x, bravo!.y)
-  await page.keyboard.press(LINE_START)
+  await clickThen(LINE_START, 0)
   await page.keyboard.press('ArrowUp')
   results.upFromStartOfBravo = await caret()
 

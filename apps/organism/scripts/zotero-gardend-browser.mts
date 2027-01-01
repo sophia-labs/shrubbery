@@ -106,6 +106,10 @@ async function check(name: string, body: () => Promise<void>): Promise<void> {
     failed += 1
     errors.length = 0
     console.log(`FAIL ${name}\n${(error as Error).stack}`)
+    console.log(`     the picker then: ${await page.evaluate(() => {
+      const { open, query, loading, error, notice, results } = (document.querySelector('mn-citation-picker') ?? {}) as Record<string, unknown>
+      return JSON.stringify({ open, query, loading, error, notice, results: (results as unknown[] | undefined)?.length, text: document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('.ProseMirror')?.textContent?.slice(-200) })
+    }).catch(String)}`)
     await shoot(page, `failed-${failed}`).catch(() => {})
   }
 }
