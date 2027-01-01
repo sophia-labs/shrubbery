@@ -233,8 +233,8 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
 
       const empty = c.querySelector('mn-empty-state')
       expect(empty).not.toBeNull()
-      expect(empty!.getAttribute('title')).toContain('not-a-real-app')
-      expect(empty!.getAttribute('description')).toContain('not-a-real-app')
+      expect(empty!.getAttribute('title')).toBe('No Not-a-real-app here')
+      expect(empty!.getAttribute('description')).toContain('does not have Not-a-real-app')
     })
 
     it('an UNDECLARED app renders NONE of the default spine\'s structural markers', () => {

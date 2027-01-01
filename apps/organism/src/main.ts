@@ -1539,7 +1539,7 @@ function routeApps(graphId: string, current: string | null, overDesk: boolean): 
 }
 
 /** On an app's own page: read what the graph's layout declares, from this browser's copy if it has one, and list it. */
-async function listDeclaredApps(contract: OrganismCellContract, graphId: string, current: string): Promise<void> {
+async function listDeclaredApps(contract: OrganismCellContract, graphId: string, current: string | null): Promise<void> {
   const config = await rememberedWorkspaceConfig(contract, graphId).catch(() => null)
     ?? await loadConfigFromCell(contract, graphId).then(read => read.config).catch(() => null)
   if (!config) return
@@ -12232,6 +12232,8 @@ function startCellMode(): void {
   // A same-graph store refresh must retire its old reader and workspace lease.
   currentArtifactHtmlPreview?.dispose()
   currentArtifactHtmlPreview = null
+  // Until the address follows, it still says what was open in the graph being left: that is not opened in this one.
+  const addressSpeaks = !arrivalRead || graphKeyFor(graphId) === currentGraphKey() || graphOfAddress(new URL(window.location.href)) === graphId
   // A graph (re)build invalidates any open editor claim (different cell/graph).
   if (graphKeyFor(graphId) !== currentGraphKey()) {
     store?.contract.documentActivation.cancelPreparation()
@@ -12309,7 +12311,7 @@ function startCellMode(): void {
   const nextStore = buildCellStore(graphId)
   const nextConfigStore = workspaceConfigStore(nextStore)
   store = nextStore
-  {
+  if (addressSpeaks) {
     const fromUrl = workflowPlanFromUrl()
     if (fromUrl) openWorkflowNamed(graphId, fromUrl.definition, fromUrl.inputs)
     const whiteboardId = whiteboardFromUrl()
@@ -14375,7 +14377,11 @@ function bootOrganismAppRoute(location: OrganismRouteLocation = window.location)
       workspace: graphId === currentGraphId ? workspaceTitle() : graphId,
     })
     if (deploymentContract && graphId) void listDeclaredApps(deploymentContract, graphId, routeApp)
-  } else if (route.kind === 'settings') document.title = shellTitle({ app: msg('Settings') })
+  } else if (route.kind === 'settings') {
+    document.title = shellTitle({ app: msg('Settings') })
+    const graphId = settingsCellGraph(new URL(window.location.href))
+    if (deploymentContract && graphId) void listDeclaredApps(deploymentContract, graphId, null)
+  }
   // A route frame's top bar shows the live theme / visual style too.
   reflectChromeState()
   ok(`route: loading ${mount.route.kind}`)

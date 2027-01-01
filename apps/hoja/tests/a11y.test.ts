@@ -117,7 +117,7 @@ describe('Hoja wears the shared Sophia top bar', () => {
     const app = await mounted('00000000-ordinary-user')
     expect(rows(app).map(row => row.dataset.appId)).toEqual(['garden', 'hoja', 'ovillo'])
     const hoja = rows(app).find(row => row.dataset.appId === 'hoja')!
-    expect(hoja.getAttribute('aria-label')).toBe('Hoja (experimental) app')
+    expect(hoja.getAttribute('aria-label')).toBe('Hoja (experimental)')
     expect(hoja.querySelector('.app-stage')?.textContent?.trim()).toBe('experimental')
     expect(FEATURE_TEST_SUBJECTS['hoja-v2']).toEqual([])
   })

@@ -5685,8 +5685,9 @@ function renderAppAbsentFrame(
             chrome,
           })}</header>`
         : nothing}
-      <div class="main" data-surface-main>
+      <div class="main" data-surface-main style="background:var(--mn-color-surface-base)">
         <mn-empty-state
+          style="flex:1;align-self:center"
           icon="layers"
           title=${t('No {app} here', { app: appLabel })}
           description=${t('This workspace does not have {app}. Choose another app from the list above.', { app: appLabel })}
