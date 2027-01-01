@@ -881,6 +881,7 @@ export const conversationHomeStyles = css`
     .save-dialog .history-button,
     .history-drawer sh-chat-panel .message-action-btn,
     .history-drawer sh-chat-panel .tool-call-header,
+    .history-drawer sh-chat-panel .step-line,
     .history-drawer sh-chat-panel .reasoning-header,
     .history-drawer sh-chat-panel .code-copy-btn {
       min-height: 44px;
