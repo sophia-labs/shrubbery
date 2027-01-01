@@ -228,6 +228,8 @@ export interface AppRow {
 /** The apps this person has here, in order. Every gate is asked in this function. */
 export function listApps(input: ListAppsInput): AppRow[] {
   const declared = new Set(input.declared)
+  // An app's own page lists that app. The desk may be left on one that the workspace no longer has: that is no row.
+  const ownPage = input.inShell ? null : input.current
   const rows: AppRow[] = []
   const add = (app: { readonly id: string; readonly label: string; readonly icon?: string; readonly description?: string; readonly stage?: string; readonly subject: AppSubject; readonly open: AppOpening }): void => {
     if (rows.some(row => row.id === app.id)) return
@@ -242,13 +244,13 @@ export function listApps(input: ListAppsInput): AppRow[] {
       ...(app.description ? { description: app.description } : {}),
       ...(app.stage ? { stage: app.stage } : {}),
       subject: app.subject,
-      inPlace: drawnHere || input.current === app.id,
+      inPlace: drawnHere || ownPage === app.id,
       href: appHref({ id: app.id, subject: app.subject, open }, input, open.kind === 'route' ? input.addresses?.[app.id] : undefined),
       ...(open.kind === 'site' ? { external: true } : {}),
       ...(unavailable ? { unavailable } : {}),
     })
   }
-  for (const entry of APP_ENTRIES) if (declared.has(entry.id) || input.current === entry.id || entry.offered(input)) add(entry)
+  for (const entry of APP_ENTRIES) if (declared.has(entry.id) || ownPage === entry.id || entry.offered(input)) add(entry)
   for (const route of input.routes) add({ ...route, subject: route.subject ?? 'graph', open: { kind: 'route', path: `/${route.id}` } })
   // No icon: an app only the graph knows is drawn with the first letter of its name.
   for (const id of input.declared) add({ id, label: sophiaApp(id).label, subject: 'graph', open: { kind: 'in-shell' } })
