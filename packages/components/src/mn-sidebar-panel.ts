@@ -2145,7 +2145,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     if (this._hasCapability('createDocument')) {
       entries.push(
         { id: 'new-document', label: t('New document'), icon: 'plus' },
-        { id: 'new-workflow', label: t('New workflow'), icon: 'workflow' },
+        ...(this.capabilities?.createWorkflow === false ? [] : [{ id: 'new-workflow', label: t('New workflow'), icon: 'workflow' }]),
         { id: 'new-whiteboard', label: t('New whiteboard'), icon: 'pencil' },
       )
     }

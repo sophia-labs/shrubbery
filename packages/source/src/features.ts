@@ -18,7 +18,9 @@
  *                               in with `VITE_SHRUBBERY_FEATURES=hoja-v2[,other]`.
  *
  * Hoja (`hoja-v2`) opened to everyone on 2026-09-23 (Vera); its picker entry
- * carries the `experimental` stage (sophia-suite.ts).
+ * carries the `experimental` stage (sophia-suite.ts). Who may see it is this
+ * table's question; whether a hosted build has it is `served-apps.ts`'s, and
+ * none has since 2026-12-31: the row is hidden until Hoja returns as its own app.
  *
  * Migration: when the gateway grows an audience claim on the session
  * (plans/2026-09-22-sophia-standard-layout-slots.md — `audience: 'operator'`

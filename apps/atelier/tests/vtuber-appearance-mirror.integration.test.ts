@@ -82,10 +82,11 @@ import {
   createGraphAndSeedUxConfig,
   resolveGardendBin,
   type GardendCell,
-} from '../src/cell/spawn-gardend.js'
-import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
-import { loadConfigFromCell, loadControlOverlayFromCell } from '../src/cell/session-store.js'
-import { mcpText } from '../src/cell/loopback-mcp.js'
+} from '@shrubbery/organism/cell/spawn-gardend'
+import { createGardendContract, type GardendContract } from '@shrubbery/organism/cell/gardend-contract'
+import { loadConfigFromCell } from '@shrubbery/organism/cell/session-store'
+import { mcpText } from '@shrubbery/organism/cell/loopback-mcp'
+import { dumpUxControl, loadControlOverlayFromCell } from '../src/control-overlay.js'
 
 const GRAPH_ID = 'shrubbery-atelier-appearance-mirror-it'
 const CHANNEL_ID = 'vtuber-main'
@@ -304,7 +305,7 @@ describe('REAL INTEGRATION — Atelier S2 (set_vtuber_appearance) + S3 (mirror),
   // ── (1) THE REJECTING calls run FIRST, against the pristine seed. ───────────
 
   it('(1a) REJECTED — malformed hex tint — :ux:control is byte-for-byte unchanged', async () => {
-    const before = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const before = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
     const res = await growVtuberAppearance(appearanceCell, GRAPH_ID, {
       verb: 'set_vtuber_appearance',
       target: { channelId: CHANNEL_ID },
@@ -314,12 +315,12 @@ describe('REAL INTEGRATION — Atelier S2 (set_vtuber_appearance) + S3 (mirror),
     if (res.ok) return
     expect(res.gate).toBe('fields')
     expect(res.error).toContain('accentTint')
-    const after = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const after = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
     expect(after).toEqual(before)
   })
 
   it('(1b) REJECTED — unknown channel target — :ux:control is byte-for-byte unchanged', async () => {
-    const before = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const before = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
     const res = await growVtuberAppearance(appearanceCell, GRAPH_ID, {
       verb: 'set_vtuber_appearance',
       target: { channelId: 'vtuber-does-not-exist' },
@@ -328,14 +329,14 @@ describe('REAL INTEGRATION — Atelier S2 (set_vtuber_appearance) + S3 (mirror),
     expect(res.ok).toBe(false)
     if (res.ok) return
     expect(res.gate).toBe('target')
-    const after = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const after = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
     expect(after).toEqual(before)
   })
 
   // ── (2) THE VERB — the accepted edit. ────────────────────────────────────────
 
   it('(2) ACCEPTED: growVtuberAppearance changes EXACTLY the 3 touched predicates', async () => {
-    const before = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const before = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
 
     const res = await growVtuberAppearance(appearanceCell, GRAPH_ID, {
       verb: 'set_vtuber_appearance',
@@ -346,7 +347,7 @@ describe('REAL INTEGRATION — Atelier S2 (set_vtuber_appearance) + S3 (mirror),
     if (!res.ok) return
     expect(res.channelId).toBe(CHANNEL_ID)
 
-    const after = tripleLineSet((await contract.restConcrete.dumpUxControl(GRAPH_ID)).data ?? '')
+    const after = tripleLineSet(await dumpUxControl(contract, GRAPH_ID))
     const removed = [...before].filter((l) => !after.has(l))
     const added = [...after].filter((l) => !before.has(l))
 

@@ -924,6 +924,7 @@ export {
 export {
   MnCitationPicker,
   type MnCitationItem,
+  type MnCitationNoticeActionDetail,
   type MnCitationPickDetail,
   type MnCitationSearchDetail,
 } from './mn-citation-picker.js'
@@ -942,11 +943,13 @@ export {
   type MnZoteroSourceBaseDetail,
   type MnZoteroSourceIncomingWire,
   type MnZoteroSourceItem,
+  type MnZoteroSourceNoticeActionDetail,
   type MnZoteroSourceOpenDocumentDetail,
   type MnZoteroSourceOpenTagDetail,
   type MnZoteroSourceOpenZoteroDetail,
   type MnZoteroSourcePromoteAnnotationDetail,
 } from './mn-zotero-source-workbench.js'
+export type { MnZoteroNotice } from './zotero-notice.js'
 export {
   MnWireRadialOverlay,
   type MnWireRadialContextBlock,

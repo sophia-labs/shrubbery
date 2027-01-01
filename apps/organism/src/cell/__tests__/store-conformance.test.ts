@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { isReady } from '@shrubbery/nucleus'
 import { createGardendContract } from '../gardend-contract.js'
-import { createEmporiumStore } from '../emporium-store.js'
+import { createEmporiumStore } from '@shrubbery/source/emporium'
 import { createSessionStore, workspaceConfigStore } from '../session-store.js'
 
 describe('concrete shell stores — canonical ShrubberyStore conformance', () => {

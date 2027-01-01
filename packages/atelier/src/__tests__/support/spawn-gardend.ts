@@ -3,10 +3,10 @@
  * headless gardend cell with a fresh temp profile and tears it down cleanly.
  *
  * This is a trimmed copy of the proven recipe in
- * apps/atelier/src/cell/spawn-gardend.ts (env-only config, fresh mktemp
+ * apps/organism/src/cell/spawn-gardend.ts (env-only config, fresh mktemp
  * profile per run, read loopback.json, poll /health) — duplicated here
  * rather than imported so @shrubbery/atelier-vtuber (a package) doesn't take
- * a dependency on @shrubbery/atelier (an app); packages depend on apps
+ * a dependency on an app; packages depend on apps
  * nowhere else in this monorepo. This copy drops the `createGraphAndSeedUxConfig`
  * helper (which needs @shrubbery/nucleus) — this package's tests create graphs
  * via a plain `create_graph` tools/call through mirror-artifact.ts's own
@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
-// Same current-release-build rationale as apps/atelier/src/cell/spawn-gardend.ts:
+// Same current-release-build rationale as apps/organism/src/cell/spawn-gardend.ts:
 // the release example binary serves the routes this test needs; GARDEN_BIN overrides.
 const DEFAULT_BIN = '/Users/vera/dev/sophia/garden/src-tauri/target/release/examples/gardend'
 

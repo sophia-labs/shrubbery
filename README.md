@@ -83,6 +83,8 @@ curl -H 'Accept: text/turtle' localhost:8842/emporium/workflow   # → RDF
 curl -H 'Accept: application/ld+json' localhost:8842/emporium/workflow   # → JSON-LD
 ```
 
+Sophia can cite and read the sources of a Zotero library on the same computer: [`apps/organism/ZOTERO.md`](apps/organism/ZOTERO.md).
+
 (`apps/organism` runs the same way for the workspace-shell playground; `apps/planter` serves the same four faces over any `TripleSource`.) Note: the Vite dev servers bind `[::1]` — use `localhost`, not `127.0.0.1`.
 
 For the development-only Prime execution-journal topology—local Prime and

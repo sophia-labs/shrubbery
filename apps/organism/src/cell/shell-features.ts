@@ -90,13 +90,14 @@ import {
   AgentStudioApi,
 } from './agent-studio-api.js'
 import type { MnPhanesControlEditor } from './phanes-control-editor.js'
-import { HostedSettingsCapabilities, hostedGraphSettingsWritable } from './settings-capabilities.js'
+import { HostedSettingsCapabilities, hostedCapabilitiesOf, hostedGraphSettingsWritable } from './settings-capabilities.js'
 import './agent-studio-editor.js'
 import { createGatewayApiKeyClient, type ApiKeyGatewayRootTransport } from './api-key-client.js'
 import { ApiKeyStore } from './api-key-store.js'
 import type { MnAgentStudioEditor } from './agent-studio-editor.js'
 import { nativeInvoke } from './native-host.js'
-import { createShellSettingsService } from './self-host.js'
+import { activeSelfHostSession, createShellSettingsService } from './self-host.js'
+import { ZoteroSettings } from './zotero-settings.js'
 
 interface FeatureContract {
   readonly auth?: {
@@ -443,7 +444,7 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
             ? new HostedTakeHome({
                 userId: () => contract.auth!.userId(), token: () => contract.auth!.token!(),
                 whenReady: () => contract.auth!.whenReady?.() ?? Promise.resolve(),
-              }, contract.gateway.gatewayBaseUrl)
+              }, contract.gateway.gatewayBaseUrl, undefined, undefined, undefined, hostedCapabilitiesOf(contract))
             : undefined,
           billing: runtimeMode === 'hosted' && contract?.auth?.token && contract.gateway?.gatewayBaseUrl
             ? new HostedBilling({
@@ -453,6 +454,9 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
             : undefined,
           operations,
           localAi,
+          zotero: operationsContract && !activeSelfHostSession()?.visitor
+            ? new ZoteroSettings(operationsContract, context.graphId)
+            : undefined,
           phanesControl,
           onPreferenceChange: applyPreference,
           isActionAvailable: actionId => SETTINGS_ACTIONS.has(actionId) && (

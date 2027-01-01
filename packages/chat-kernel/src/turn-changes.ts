@@ -4,7 +4,7 @@
  * The workspace chat writes through the cell's tools (the empowered-chat design, §2). The
  * "Changed in this turn" strip under a reply is the honest list of what those calls touched:
  * which documents, artifacts, folders and wires, how, whether the earlier state is still in
- * History, and how many writes were refused.
+ * History, and how many writes did not go through.
  *
  * Where an id comes from, most trusted first:
  *   1. `ToolCall.metadata.targets`: the host's own id-only receipt. A durable session record keeps
@@ -71,7 +71,7 @@ export interface TurnChange {
 
 export interface TurnChanges {
   readonly changes: readonly TurnChange[]
-  /** Write calls the workspace refused (they changed nothing). */
+  /** Write calls that ended in an error. The pane is not told whether they were refused or failed. */
   readonly refused: number
 }
 

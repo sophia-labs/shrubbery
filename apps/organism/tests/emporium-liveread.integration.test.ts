@@ -25,7 +25,7 @@ import {
   type VocabSummary,
 } from '@shrubbery/render'
 import { spawnGardend, resolveGardendBin, type GardendCell } from '../src/cell/spawn-gardend.js'
-import { EmporiumClient } from '../src/cell/emporium-client.js'
+import { EmporiumClient } from '@shrubbery/source/emporium'
 
 const GARDEN_BIN = resolveGardendBin()
 const BIN_PRESENT = existsSync(GARDEN_BIN)

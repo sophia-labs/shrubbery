@@ -387,7 +387,7 @@ async function walkSidecar(r: Rig): Promise<void> {
     const note = await text('sh-chat-panel .window-note')
     check('the window says it holds the whole conversation, and offers the original', /The whole conversation is included/.test(note) && /open the original/.test(note), note)
     const seamLine = await text('sh-chat-panel .seam-line')
-    check('the seam is dated and names the voice that picked it up', /^— .*2026 · picked up with Kimi K2\.5 —$/.test(seamLine), seamLine)
+    check('the seam is dated and names the voice that picked it up', /^— .*20\d\d · picked up with Kimi K2\.5 —$/.test(seamLine), seamLine)
     check('one line says where the window goes', /Continuing sends this conversation to Moonshot through OpenRouter\./.test(await text('sh-chat-panel .seam-notice')))
     const title = await text('sh-chat-panel .super-bar-chat-title')
     check('the chat is titled "{old title} · continued"', title === 'Monads, again · continued', title)
@@ -601,7 +601,7 @@ async function walkToday(r: Rig, kind: 'today' | 'rowless' = 'today'): Promise<v
     const briefing = routes.admitted[0]?.briefing
     check('the continuing assistant is told when it was held, and that nobody recorded which model spoke',
       !!briefing && briefing.framing.includes('held 2026-08-02\u20132026-08-02') && briefing.framing.includes('Its model was not recorded.'), briefing?.framing)
-    check('the seam is dated today and names the voice that picked it up: the House default, chosen by nobody for them', /^— .*2026 · picked up with Gemini 2\.5 Flash —$/.test(await text('sh-chat-panel .seam-line')), await text('sh-chat-panel .seam-line'))
+    check('the seam is dated today and names the voice that picked it up: the House default, chosen by nobody for them', /^— .*20\d\d · picked up with Gemini 2\.5 Flash —$/.test(await text('sh-chat-panel .seam-line')), await text('sh-chat-panel .seam-line'))
     seen.push(await deepText(page))
     await shot(`04-continued-${tag}`)
     check('no phase brings anyone back, revives or resurrects', seen.every(said => !FORBIDDEN.test(said)))
@@ -650,7 +650,7 @@ async function walkStale(r: Rig): Promise<void> {
     await page.locator('sh-continue-chooser [data-continue-confirm]').click()
     await page.waitForSelector('sh-chat-panel .seam-line', { timeout: 15_000 })
     check('Confirm opens the chat, with no refusal anywhere', (await count('sh-continue-chooser')) === 0 && !/not on offer/.test(await deepText(page)))
-    check('the seam names the House default, dated today', /^— .*2026 · picked up with House default —$/.test(await text('sh-chat-panel .seam-line')), await text('sh-chat-panel .seam-line'))
+    check('the seam names the House default, dated today', /^— .*20\d\d · picked up with House default —$/.test(await text('sh-chat-panel .seam-line')), await text('sh-chat-panel .seam-line'))
     const editor = page.locator('sh-chat-panel hoja-editor [contenteditable="true"]').first()
     await editor.click()
     await page.keyboard.type(ASK, { delay: 4 })

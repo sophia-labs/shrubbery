@@ -7,6 +7,7 @@ import { cloud2ServiceProxy } from '../../scripts/vite-cloud2-service-proxy.js'
 import { seeleCompileRoute } from './scripts/seele-compile-route.js'
 import { gardendReader } from './scripts/vite-gardend-reader.js'
 import { shellExtensions } from './scripts/vite-shell-extensions.js'
+import { appAddressesFile } from './scripts/vite-app-addresses.js'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
 
@@ -70,6 +71,7 @@ export default defineConfig({
     // Code from outside this repository, compiled into this one build when
     // SHRUBBERY_EXTENSIONS names it (src/cell/shell-extensions.ts); none by default.
     shellExtensions(),
+    appAddressesFile(),
     gardendReader(__dir, process.env.GARDEND_BROWSER_DIR),
     dynamicCellProxy({
       manifestPath: LOOPBACK_FILE,

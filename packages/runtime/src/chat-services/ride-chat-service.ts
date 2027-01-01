@@ -52,6 +52,7 @@ import {
   ChatBillingFailure,
   type ChatBranch,
   type ChatCapabilities,
+  type ChatOperationAvailability,
   type ChatDriverState,
   type ChatFollowChange,
   type ChatService,
@@ -144,6 +145,11 @@ export interface RideChatServiceOptions {
     /** The signed-in account's id; a balance for anyone else is not shown. */
     readonly userId: () => string
   }
+  /**
+   * Hosted: why this service will refuse to branch or to duplicate a conversation, in words for the person; null when
+   * it will not, or has not said. Absent (the self-host): both work.
+   */
+  readonly refusedOperation?: (operation: 'branch' | 'duplicate') => string | null
   /**
    * Why chat cannot run on this Sophia, when it cannot (gardend's `/self-host.json` `reason` for an
    * `unavailable` service: no Node.js, or an old one). The panel says it where it says what the chat may do.
@@ -923,12 +929,26 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   }
 
   const access = Object.freeze({ owner: 'write', editor: 'write', viewer: 'read' } as const)
-  let capabilities: ChatCapabilities = Object.freeze({ voice: false, continuation: false, access })
-  /** Hosted: a voice can be chosen once the catalogue has answered with at least one. */
-  const refreshCapabilities = (): void => {
-    const voice = Boolean(opts.account) && roster.length > 0
-    if (capabilities.voice !== voice) capabilities = Object.freeze({ voice, continuation: false, access })
+  const operation = (name: 'branch' | 'duplicate'): ChatOperationAvailability => {
+    const reason = opts.refusedOperation?.(name) ?? null
+    return reason ? { available: false, reason } : { available: true }
   }
+  let voiceOffered = false
+  let capabilities: ChatCapabilities | null = null
+  let capabilitiesKey = ''
+  /** What this chat can do now; the same object until something in it changes. */
+  const currentCapabilities = (): ChatCapabilities => {
+    const branch = operation('branch')
+    const duplicate = operation('duplicate')
+    const key = JSON.stringify([voiceOffered, branch, duplicate])
+    if (!capabilities || key !== capabilitiesKey) {
+      capabilitiesKey = key
+      capabilities = Object.freeze({ voice: voiceOffered, continuation: false, access, branch: Object.freeze(branch), duplicate: Object.freeze(duplicate) })
+    }
+    return capabilities
+  }
+  /** Hosted: a voice can be chosen once the catalogue has answered with at least one. */
+  const refreshCapabilities = (): void => { voiceOffered = Boolean(opts.account) && roster.length > 0 }
   const notifyRoster = (): void => {
     for (const listener of [...rosterListeners]) {
       try { listener() } catch { /* a listener's fault is its own */ }
@@ -1097,7 +1117,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       return activeSlot
     },
     get capabilities(): ChatCapabilities {
-      return capabilities
+      return currentCapabilities()
     },
     clientId,
     driverState,
@@ -1328,7 +1348,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
 
     async probeCapabilities(): Promise<ChatCapabilities> {
       if (opts.account && roster.length === 0) await loadCatalogue()
-      return capabilities
+      return currentCapabilities()
     },
 
     /**

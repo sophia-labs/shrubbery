@@ -8,6 +8,7 @@
  * poll fallback.
  */
 
+import { ServiceRefusal, serviceFailure } from './compute-refusal.js'
 import type {
   WfAgentRun,
   WfChoreographStatus,
@@ -42,7 +43,7 @@ export interface ChoreographStudioServiceOptions {
 export type ChoreographRunListRead =
   | { readonly kind: 'ok'; readonly runs: readonly WfRunListItem[] }
   | { readonly kind: 'unavailable' }
-  | { readonly kind: 'error'; readonly error: string }
+  | { readonly kind: 'error'; readonly error: string; readonly refusal?: ServiceRefusal }
 
 export type ChoreographProvenanceRead =
   | { readonly kind: 'ok'; readonly provenance: WfRunProvenance }
@@ -822,18 +823,23 @@ export class ChoreographStudioService {
     } finally {if(timer!==undefined) clearTimeout(timer)}
   }
 
-  async loadRuns(graphId: string, signal?: AbortSignal): Promise<ChoreographRunListRead> {
+  /** `base`: where the run routes are, when they are not under the graph's own address (a self-host's service proxy). */
+  async loadRuns(graphId: string, signal?: AbortSignal, base = routeBase(this.contract, graphId.trim())): Promise<ChoreographRunListRead> {
     const id = graphId.trim()
     if (!id) return { kind: 'error', error: 'A graph is required to list workflow runs.' }
     const query = new URLSearchParams({ graph_id: id, limit: '200' })
     try {
-      const response = await this.fetchImpl(`${routeBase(this.contract, id)}/workflows/runs?${query}`, {
+      const response = await this.fetchImpl(`${base}/workflows/runs?${query}`, {
         headers: await authHeaders(this.contract, 'application/json'),
         cache: 'no-store',
         signal,
       })
-      if (response.status === 404) return { kind: 'unavailable' }
-      if (!response.ok) return { kind: 'error', error: `Workflow run list failed (${response.status}).` }
+      // 404: this service has no such route; 410: its runs have moved away and none are kept here.
+      if (response.status === 404 || response.status === 410) return { kind: 'unavailable' }
+      if (!response.ok) {
+        const error = `Workflow run list failed (${response.status}).`
+        return { kind: 'error', error, refusal: new ServiceRefusal(error, serviceFailure(response, await response.json().catch(() => null))) }
+      }
       const body = object(await response.json())
       const values = Array.isArray(body.runs) ? body.runs : Array.isArray(body.items) ? body.items : []
       const runs = values.map(normalizeRun).filter((run): run is WfRunListItem => run != null)

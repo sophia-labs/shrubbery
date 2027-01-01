@@ -12,6 +12,9 @@ import type { ShrubberyContract } from '@shrubbery/nucleus'
 import type { ShellFeature } from './shell-feature-host.js'
 import { ChoreographModesService, type ChoreographModesMcp } from './choreograph-modes-service.js'
 import { ChoreographStudioService } from './choreograph-studio-service.js'
+import { refusalWords } from './compute-refusal.js'
+import { activeSelfHostSession } from './self-host.js'
+import { hostedCapabilitiesOf } from './settings-capabilities.js'
 
 interface ModesContract {
   readonly rawMcp?: unknown
@@ -29,8 +32,15 @@ function runOverviewPort(contract: unknown, graphId: string): ChoreoRunOverviewP
   if (typeof auth?.whenReady !== 'function' || typeof runtime?.graphBaseUrl !== 'function'
     || typeof runtime.mode !== 'function' || !candidate.rest) return null
   const service = new ChoreographStudioService(contract as Pick<ShrubberyContract, 'auth' | 'runtime' | 'rest'>)
+  // A self-host's runs are its Compute's, behind gardend's service proxy, and not under the graph's own address.
+  const selfHost = activeSelfHostSession()
   return { async runs() {
-    const read = await service.loadRuns(graphId)
+    const read = selfHost
+      ? await service.loadRuns(graphId, undefined, `${selfHost.origin}/services/choreograph/api`)
+      : await service.loadRuns(graphId)
+    if (read.kind === 'error' && read.refusal?.code && selfHost) {
+      return { kind: 'unavailable', reason: await refusalWords(read.refusal, selfHost) }
+    }
     if (read.kind !== 'ok') return read
     return { kind: 'ok', runs: read.runs.map(run => {
       const date = run.startedAt instanceof Date ? run.startedAt : new Date(run.startedAt ?? '')
@@ -82,14 +92,21 @@ export function bindChoreographModesSurface(
     surface.runOverviewPort = null
     return () => {}
   }
+  let live = true
+  // Hosted: runs are offered once the service says it has them, and not asked for before.
+  const capabilities = hostedCapabilitiesOf(contract)
+  const offer = (): void => { if (live) surface.runsOffered = !capabilities || capabilities.hostedCapability('workflowRuns') === 'yes' }
+  offer()
+  const release = capabilities?.subscribe(offer)
+  if (capabilities?.hostedCapability('workflowRuns') === 'unknown') void capabilities.refresh()
+  surface.draftScope = contract as object
   surface.port = new ChoreographModesService(mcp, id)
   surface.runOverviewPort = runOverviewPort(contract, id)
-  let live = true
   choreographModesGraphIds(contract)
     .then(ids => { if (live) surface.graphIds = ids })
     // Suggestions only: the scope field still accepts a typed graph id.
     .catch(() => { if (live) surface.graphIds = [] })
-  return () => { live = false }
+  return () => { live = false; release?.() }
 }
 
 export function createChoreographModesFeature<TContract = unknown>(): ShellFeature<TContract> {

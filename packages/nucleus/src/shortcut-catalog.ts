@@ -80,7 +80,7 @@ export const EDITOR_SHORTCUTS: readonly EditorShortcut[] = [
   { id: 'editor.wire-menu', label: 'Advanced wire menu', category: 'Wires and links', shortcut: 'Mod+Shift+;', binding: 'Mod-Shift-;', source: WIRES },
   { id: 'editor.wikilink', label: 'Link to a document or block', category: 'Wires and links', shortcut: 'Mod+Shift+K', binding: 'Mod-Shift-k', source: WIKILINK },
   { id: 'editor.wikilink-typed', label: 'Link to a document or block (typed)', category: 'Wires and links', shortcut: '[[' },
-  { id: 'editor.citation', label: 'Cite a source', category: 'Wires and links', shortcut: 'Mod+Shift+C', binding: 'Mod-Shift-c', source: CITATION },
+  { id: 'editor.citation', get label() { return t('Cite from Zotero') }, category: 'Wires and links', shortcut: 'Mod+Shift+C', binding: 'Mod-Shift-c', source: CITATION },
   { id: 'editor.tag', label: 'Tag (type at the start or after a space)', category: 'Wires and links', shortcut: '#' },
 
   // Find and annotate (editor-host's own key handler)

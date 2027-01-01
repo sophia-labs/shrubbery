@@ -15,10 +15,12 @@
  * exactly the R5 composer→onSend invariant, on stage.
  */
 import type { Meta, StoryObj } from '@storybook/web-components'
+import { localeSource } from '@shrubbery/nucleus'
 
 import {
   ShChatPanel,
   type ChatMessage,
+  type MessagePart,
   type ChatTheme,
 } from '@shrubbery/chat-kernel'
 
@@ -86,6 +88,7 @@ function seedMessages(): ChatMessage[] {
  * to the live element's `messages` (the host owns transport — the kernel only
  * emits the intent). */
 function mountPanel(theme: ChatTheme): ShChatPanel {
+  localeSource.set('en')
   const el = document.createElement('sh-chat-panel') as ShChatPanel
   el.style.height = '100vh'
   el.theme = theme
@@ -416,6 +419,82 @@ export const Transcript: Story = {
 export const TranscriptDark: Story = { render: () => mountTranscriptPanel('dark') }
 export const TranscriptWaiting: Story = { render: () => mountTranscriptPanel('light', true) }
 export const TranscriptWaitingDark: Story = { render: () => mountTranscriptPanel('dark', true) }
+
+/** Steps as stage directions, in every state a step can be in. Invented data; nothing is connected. */
+function stepsMessages(): ChatMessage[] {
+  const t0 = new Date(2026, 11, 31, 10, 2).getTime()
+  const tool = (id: string) => ({ type: 'tool' as const, toolCallId: id })
+  const turn = (id: string, createdAt: number, text: string, before: MessagePart[], toolCalls: ChatMessage['toolCalls'], after: MessagePart[] = []): ChatMessage => ({
+    ...assistant(text, { parts: [...before, { type: 'text', content: text }, ...after], toolCalls }),
+    id, createdAt, voice: { basis: 'live', label: 'House', id: 'house' },
+  } as ChatMessage)
+  return [
+    { ...user('Fill in stakes seven to nine from the October notes.'), createdAt: t0 },
+    turn('s1', t0 + 60_000, 'Stakes seven to nine are in the table.', [
+      { type: 'reasoning', content: 'The field notes list the readings by date; the table wants them by stake.' },
+      tool('a'), tool('b'),
+    ], [
+      { id: 'a', tool: 'read_document', status: 'completed', input: { documentId: 'transect' }, output: '{"title":"Transect protocol","blocks":12}' },
+      { id: 'b', tool: 'update_blocks', status: 'completed', input: { documentId: 'transect', edits: [{ blockId: 'b7', text: '31 ppt' }, { blockId: 'b8', text: '58 ppt' }] }, output: 'ok' },
+    ]),
+    { ...user('Check it against the other sheets, and clear out the old drafts.'), createdAt: t0 + 3 * 60_000 },
+    turn('s2', t0 + 4 * 60_000, 'The September and August sheets agree with the table. I could not find the July sheet, and I was not allowed to delete the drafts: this workspace lets me read the Drafts folder but not change it.', [
+      tool('c'), tool('d'), tool('e'), tool('f'), tool('g'), tool('h'),
+    ], [
+      { id: 'c', tool: 'search_documents', status: 'completed', input: { query: 'salinity sheet' }, output: '[]' },
+      { id: 'd', tool: 'read_document', status: 'completed', input: { documentId: 'sept' }, output: '…' },
+      { id: 'e', tool: 'read_document', status: 'completed', input: { documentId: 'aug' }, output: '…' },
+      { id: 'f', tool: 'read_document', status: 'error', input: { documentId: 'july' }, output: 'document not found: july' },
+      { id: 'g', tool: 'tide_table_lookup', status: 'completed', input: { station: 'creek mouth' }, output: 'low water 14:20' },
+      { id: 'h', tool: 'delete_document', status: 'error', input: { documentId: 'draft-1', title: 'Draft: winter plan' }, output: 'refused: the Drafts folder is read-only here' },
+    ]),
+    { ...user('Then leave a note on stake eight and look at the creek page.'), createdAt: t0 + 6 * 60_000 },
+    {
+      ...assistant('', {
+        parts: [tool('i'), tool('j')],
+        toolCalls: [
+          { id: 'i', tool: 'edit_comment', status: 'pending', input: { documentId: 'transect' }, output: null },
+          { id: 'j', tool: 'read_document', status: 'running', input: { documentId: 'creek', title: 'Creek food web' }, output: null },
+        ],
+      }),
+      id: 's3', content: '', isStreaming: true, createdAt: t0 + 7 * 60_000,
+    } as ChatMessage,
+  ]
+}
+
+function mountStepsPanel(theme: ChatTheme, locale: 'en' | 'ja' = 'en'): ShChatPanel {
+  const el = mountPanel(theme)
+  localeSource.set(locale)
+  el.messages = stepsMessages()
+  el.streaming = true
+  el.sessionTitle = 'The transect, continued'
+  el.slotSessions = ['s1', null, null]
+  el.userLabel = 'Vera'
+  el.formatModelAnnotation = () => null
+  el.messageActions = ['copy', 'read', 'regenerate', 'branch']
+  el.onHeaderAction = () => {}
+  el.onChangeAction = () => {}
+  el.changeTitle = (_subject, id) => ({ transect: 'Transect protocol', sept: 'Salinity, September', aug: 'Salinity, August' } as Record<string, string>)[id] ?? null
+  return el
+}
+
+export const Steps: Story = {
+  render: () => mountStepsPanel('light'),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const el = (canvasElement.querySelector('sh-chat-panel') ?? (canvasElement as unknown)) as ShChatPanel
+    await el.updateComplete
+    const lines = Array.from(el.querySelectorAll('.step-sentence')).map(node => node.textContent)
+    const want = [
+      'thought, read Transect protocol, edited two blocks',
+      'searched for “salinity sheet”, read two pages, could not read a page, used tide_table_lookup, was not allowed to delete Draft: winter plan',
+      'waiting to comment on Transect protocol, reading Creek food web…',
+    ]
+    if (JSON.stringify(lines) !== JSON.stringify(want)) throw new Error(`Steps.play: the lines read ${JSON.stringify(lines)}`)
+  },
+}
+export const StepsDark: Story = { render: () => mountStepsPanel('dark') }
+export const StepsJa: Story = { render: () => mountStepsPanel('light', 'ja') }
+export const StepsJaDark: Story = { render: () => mountStepsPanel('dark', 'ja') }
 
 export const ProseAndStatesDark: Story = {
   render: () => mountProsePanel('dark'),

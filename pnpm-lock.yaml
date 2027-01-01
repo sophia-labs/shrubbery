@@ -44,6 +44,9 @@ importers:
       '@shrubbery/nucleus':
         specifier: workspace:*
         version: link:../../packages/nucleus
+      '@shrubbery/organism':
+        specifier: workspace:*
+        version: link:../organism
       '@shrubbery/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -53,19 +56,10 @@ importers:
       lit:
         specifier: ^3.1.4
         version: 3.3.3
-      y-websocket:
-        specifier: ^2.0.4
-        version: 2.1.0(yjs@13.6.31)
-      yjs:
-        specifier: ^13.6.18
-        version: 13.6.31
     devDependencies:
       '@types/node':
         specifier: ^22.7.4
         version: 22.19.21
-      '@types/ws':
-        specifier: ^8.5.12
-        version: 8.18.1
       happy-dom:
         specifier: ^15.0.0
         version: 15.11.7
@@ -81,9 +75,6 @@ importers:
       vitest:
         specifier: ^3.2.6
         version: 3.2.6(@types/node@22.19.21)(happy-dom@15.11.7)(jsdom@25.0.1(canvas@3.2.3))(lightningcss@1.32.0)(sass@1.51.0)
-      ws:
-        specifier: ^8.18.0
-        version: 8.21.0
 
   apps/atelier-feed-lab:
     dependencies:
@@ -758,6 +749,9 @@ importers:
       '@shrubbery/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@shrubbery/source':
+        specifier: workspace:*
+        version: link:../../packages/source
       '@shrubbery/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

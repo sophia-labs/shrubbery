@@ -177,6 +177,9 @@ import {
   type SaveToGardenRequest,
   type SaveToGardenResult,
   type HojaWikiLinkResolver,
+  CitationPickerController,
+  type CitationLibrary,
+  type CitationNotice,
   type CitationPickerItem,
   type CitationPickerService,
   type DailyNoteCalendarAnchorDetail,
@@ -377,6 +380,7 @@ import {
   acceptPastedSelfHostKey,
   activeSelfHostSession,
   bootstrapSelfHostCell,
+  isLoopbackOrigin,
   isPermissionRefusal,
   readSelfHostChat,
   renderSelfHostKeyScreen,
@@ -603,13 +607,15 @@ import {
 import {
   artifactIdFromZoteroKey,
   createZoteroGroundingWire,
+  isZoteroSourceId,
   loadZoteroSource,
-  materializedSourceArtifactId,
   materializeZoteroSource,
+  openLocalZotero,
   QUOTES_FROM_PREDICATE,
   searchZoteroItems,
   zoteroKeyFromArtifactId,
 } from './cell/zotero-source.js'
+import { actOnZotero, checkZotero, ZoteroProblem, zoteroNotice, zoteroPossible, type ZoteroConnection } from './cell/zotero-connection.js'
 import {
   createDocumentComments,
   type DocumentCommentData,
@@ -660,6 +666,8 @@ import { makeStarterStartupNotice } from './cell/new-user-starter-notice.js'
 import { redeemShareLinkFromLocation, showShareLinkLanding } from './cell/share-link-redemption.js'
 import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
 import { withGrapevineWorkspace } from './cell/grapevine-workspace.js'
+import { refusalWords } from './cell/compute-refusal.js'
+import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
 import { choreographRouteAppLinks, extensionRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
 import { flowAppEnabled, withFlowWorkspace } from './cell/flow-workspace.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
@@ -863,6 +871,14 @@ let deploymentContract: OrganismCellContract | null = null
 let hostedGatewayContract: HostedGatewayContract | null = null
 /** The hosted sign-in: the cloud-4 session (emailed link or code) or Cognito (the Sirin deployment). */
 let hostedAuthSession: CognitoAuthSession | SessionAuth | null = null
+/**
+ * Whether this Sophia can run workflows at all. A self-host can (its Compute may be off; Run then says so). The hosted
+ * service says so itself (`GET /me/capabilities`), and until it says yes nothing here offers a run.
+ */
+function workflowRunsOffered(): boolean {
+  return deploymentConfig.mode !== 'hosted'
+    || hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability('workflowRuns') === 'yes'
+}
 let hostedStarterStartup: HostedStarterStartup | null = null
 let hostedStarterRunId = 0
 let hostedEvidenceService: ReturnType<typeof createHostedEvidenceService> | null = null
@@ -958,7 +974,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
 //    from the GENERALIZED iter-4a components (mn-card/mn-chip/mn-badge). lit's
 //    `render` mounts these TemplateResults into the same #host frame.
 import { render as litRender } from 'lit'
-import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from './cell/emporium-store.js'
+import { createEmporiumStore, type EmporiumStore, type EmporiumStoreState } from '@shrubbery/source/emporium'
 import { renderVocabCatalogue, renderVocabPack } from './cell/vocab-views.js'
 
 // ── DOM handles ───────────────────────────────────────────────────────────────
@@ -1126,14 +1142,51 @@ function makeEditorImageInserter(contract: OrganismCellContract, graphId: string
   }
 }
 
+/** How Zotero was when it was last asked, for the page's buttons and commands; null until then. */
+let zoteroConnection: ZoteroConnection | null = null
+
+function rememberZotero(connection: ZoteroConnection): void {
+  const before = zoteroPossible(zoteroConnection)
+  zoteroConnection = connection
+  if (zoteroPossible(connection) !== before) rerenderCurrentSource()
+}
+
+let zoteroAskedOf: OrganismCellContract | null = null
+
+/** Ask once in a session, when there is a document to cite in. A public visitor has no Zotero to ask for. */
+function learnZotero(contract: OrganismCellContract, graphId: string): void {
+  if (zoteroAskedOf === contract || activeVisitor()) return
+  zoteroAskedOf = contract
+  void checkZotero(contract, graphId).then(connection => { if (zoteroAskedOf === contract) rememberZotero(connection) })
+}
+
+/** What the person can do about a failure: what Zotero's own state says, or `otherwise`. */
+function zoteroNext(error: unknown, otherwise: string): string {
+  return msg(((error instanceof ZoteroProblem && zoteroNotice(error.connection)?.description) || otherwise) as never)
+}
+
+function zoteroLibrary(contract: OrganismCellContract, graphId: string): CitationLibrary {
+  const told = (connection: ZoteroConnection): CitationNotice | null => {
+    rememberZotero(connection)
+    return zoteroNotice(connection)
+  }
+  return {
+    search: query => searchZoteroItems(contract, graphId, query),
+    check: async () => told(await checkZotero(contract, graphId)),
+    act: async id => told(await actOnZotero(contract, graphId, id)),
+    explain: error => error instanceof ZoteroProblem ? zoteroNotice(error.connection) : null,
+  }
+}
+
 function makeCitationPickerService(contract: OrganismCellContract, graphId: string): CitationPickerService {
   return {
-    search(query: string): Promise<readonly CitationPickerItem[]> {
-      return searchZoteroItems(contract, graphId, query)
+    ...zoteroLibrary(contract, graphId),
+    available: () => zoteroPossible(zoteroConnection),
+    onError(error) {
+      report({ what: msg("Couldn't finish inserting the citation."), work: 'not-known', next: zoteroNext(error, 'Look at your page, then cite it again.'), error })
     },
     async materialize(item: CitationPickerItem): Promise<{ artifactId: string }> {
-      const raw = await materializeZoteroSource(contract, graphId, item.key)
-      return { artifactId: materializedSourceArtifactId(raw, item.key) }
+      return { artifactId: await materializeZoteroSource(contract, graphId, item.key) }
     },
     async ground(request): Promise<void> {
       await createZoteroGroundingWire(contract, request.graphId, {
@@ -1142,6 +1195,44 @@ function makeCitationPickerService(contract: OrganismCellContract, graphId: stri
         targetArtifactId: request.targetArtifactId,
       })
     },
+  }
+}
+
+let zoteroSourcePicker: CitationPickerController | null = null
+
+/** Find a source in the library and open its page, without citing it anywhere. */
+function pickZoteroSource(): void {
+  if (!store || sourceSelect.value !== 'CELL_LIVE') return
+  zoteroSourcePicker ??= new CitationPickerController(document.body)
+  zoteroSourcePicker.open(zoteroLibrary(store.contract, currentGraphId), item => {
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: artifactIdFromZoteroKey(item.key) },
+      view: { faceId: NAVIGATION_FACE.zoteroSource, params: { zoteroKey: item.key } },
+      origin: 'Zotero library',
+    })
+  }, 'open')
+}
+
+/**
+ * Who opens Zotero for a source. On the computer Sophia runs on, its service does; on any other, a zotero:// link
+ * reaches the Zotero of that device. 'none' where neither can find this source.
+ */
+function zoteroOpener(connection: ZoteroConnection | null): 'shell' | 'link' | 'none' {
+  const state = connection?.state
+  if (state === 'not-found' || state === 'owner-only' || state === 'not-installed' || state === 'needs-mac') return 'none'
+  if (store?.contract.runtime.mode() !== 'local' || !isLoopbackOrigin(window.location.origin)) return 'link'
+  return !state || state.startsWith('service-') || state === 'unreachable' ? 'none' : 'shell'
+}
+
+async function openInZotero(url: string): Promise<void> {
+  if (zoteroOpener(zoteroConnection) !== 'shell' || !store) {
+    window.location.assign(url)
+    return
+  }
+  try {
+    await openLocalZotero(store.contract, currentGraphId, url)
+  } catch (error) {
+    report({ what: msg("Couldn't open Zotero."), work: NOTHING_CHANGED, next: zoteroNext(error, 'Open Zotero yourself, then check again.'), error })
   }
 }
 
@@ -2168,7 +2259,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
       if (last) {
         state.runId = last.runId
         state.runStatus = last.status
-        try {
+        if (workflowRunsOffered()) try {
           const run = await readGraphPlanRun(workflowPlanService(), last.runId)
           state.progress = run.byLabel
           state.agents = run.agents
@@ -2178,7 +2269,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
         await loadWorkflowPlanResults(state)
       }
     }
-    if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
+    if (workflowRunsOffered() && state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
       const run = await readGraphPlanRun(workflowPlanService(), state.runId)
       state.progress = run.byLabel
       state.agents = run.agents
@@ -2191,7 +2282,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.view = workflowPlanView(state, now)
   } catch (error) {
     console.error('[wf-plan] poll failed', error)
-    state.view = { ...state.view, status: 'error', error: error instanceof Error ? error.message : String(error) }
+    state.view = { ...state.view, status: 'error', error: await refusalWords(error, workflowPlanService()) }
   } finally {
     state.inFlight = false
   }
@@ -2551,6 +2642,7 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     focus: state.focus,
     onFocus: (focus) => focusWorkflowNode(state, focus),
     agents: state.agents,
+    runsOffered: workflowRunsOffered(),
     onRun: () => void runWorkflowPlan(state),
     onStop: () => void stopWorkflowRun(state),
     onPublish: (destination) => void publishWorkflowFindings(state, destination),
@@ -2631,7 +2723,9 @@ function focusWorkflowNode(state: CurrentWorkflowPlan, focus: WorkflowFocus | nu
 async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
   const session = activeSelfHostSession()
   if (!state.plan || !state.digest || !session) {
-    state.runRefusal = session ? 'the plan is not runnable' : 'runs need a self-hosted Sophia'
+    state.runRefusal = session ? msg('The plan cannot run as it stands.')
+      : deploymentConfig.mode === 'hosted' ? msg('Workflows run on your own Sophia, not on the hosted service yet.')
+        : msg('Runs need a self-hosted Sophia.')
     state.view = workflowPlanView(state, Date.now())
     rerenderCurrentSource()
     return
@@ -2656,7 +2750,7 @@ async function runWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
     state.publish = { status: 'ready', message: null }
     state.view = workflowPlanView(state, Date.now())
   } catch (error) {
-    state.runRefusal = error instanceof Error ? error.message : String(error)
+    state.runRefusal = await refusalWords(error, workflowPlanService(), 'start')
     state.view = workflowPlanView(state, Date.now())
   }
   rerenderCurrentSource()
@@ -2678,7 +2772,7 @@ async function stopWorkflowRun(state: CurrentWorkflowPlan): Promise<void> {
   } catch (error) {
     if (state.runId !== runId) return
     state.runStatus = 'running'
-    state.stopFailure = error instanceof Error ? error.message : String(error)
+    state.stopFailure = await refusalWords(error, workflowPlanService())
   }
   state.view = workflowPlanView(state, Date.now())
   rerenderCurrentSource()
@@ -3023,6 +3117,9 @@ type CurrentZoteroSourceSurface = {
   readonly annotations: readonly ZoteroSourceAnnotation[]
   readonly incomingWires: readonly ZoteroSourceIncomingWire[]
   readonly promotedAnnotationKeys: ReadonlySet<string>
+  readonly connection?: ZoteroConnection | null
+  /** What the notice's button says is being done. */
+  readonly busy?: boolean
   readonly error?: string | null
 }
 let currentZoteroSourceSurface: CurrentZoteroSourceSurface | null = null
@@ -5100,12 +5197,16 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
     const latest = currentZoteroSourceSurface
     currentZoteroSourceSurface = {
       ...latest,
-      status: read.item ? 'ready' : 'error',
+      status: read.item || read.notice ? 'ready' : 'error',
       item: read.item,
       annotations: read.annotations,
       incomingWires: read.incomingWires,
+      connection: read.connection,
+      busy: false,
       error: read.error,
     }
+    // About this one source, not about the connection.
+    rememberZotero(read.connection.state === 'not-found' ? { ...read.connection, state: 'ready' } : read.connection)
     rerenderCurrentSource()
   } catch (e) {
     if (
@@ -5120,25 +5221,25 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
     currentZoteroSourceSurface = {
       ...latest,
       status: 'error',
+      busy: false,
       error: e instanceof Error ? e.message : String(e),
     }
     rerenderCurrentSource()
-    report({ what: "Couldn't read that Zotero source.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'Zotero source read error' })
+    report({ what: msg("Couldn't read that Zotero source."), work: NOTHING_CHANGED, next: msg('Try again.'), error: e, log: 'Zotero source read error' })
   }
 }
 
-function handleZoteroSourceOpenZotero(detail: ZoteroSourceOpenZoteroDetail): void {
-  ok(`open Zotero source ${detail.zoteroKey}`)
+/** The button of the page's notice: do it, then read the source again. */
+async function handleZoteroSourceNotice(action: string): Promise<void> {
+  const surface = currentZoteroSourceSurface
+  if (!surface || surface.busy || !store) return
+  currentZoteroSourceSurface = { ...surface, busy: true }
+  rerenderCurrentSource()
+  if (action !== 'check') await actOnZotero(store.contract, surface.graphId, action)
+  if (currentZoteroSourceSurface?.artifactId === surface.artifactId) await refreshZoteroSource()
 }
 
-async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Promise<void> {
-  const activeStore = liveSidebarMutationStore('open Zotero source tag')
-  if (!activeStore) return
-  try {
-    await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
-  } catch (e) {
-    report({ what: "Couldn't finish adding the Zotero source.", work: 'not-known', next: "Check the sidebar before you try again.", error: e, log: 'Zotero source materialize error' })
-  }
+function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): void {
   void shellServices.navigation.open({
     target: { kind: 'tag', graphId: currentGraphId, tagName: detail.normalizedTag || detail.tag },
     origin: 'Zotero source tag',
@@ -5158,10 +5259,21 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
   if (surface.promotedAnnotationKeys.has(detail.annotationKey)) return
   const activeStore = liveSidebarMutationStore('promote Zotero annotation')
   if (!activeStore) return
+  const graphId = currentGraphId
+  currentZoteroSourceSurface = {
+    ...surface,
+    promotedAnnotationKeys: new Set([...surface.promotedAnnotationKeys, detail.annotationKey]),
+  }
+  rerenderCurrentSource()
   try {
     const todayKey = currentTodayKey()
-    const targetDocumentId = dailyNoteDocumentId(todayKey)
-    await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
+    await materializeZoteroSource(activeStore.contract, graphId, detail.zoteroKey)
+    if (store !== activeStore || currentGraphId !== graphId || currentZoteroSourceSurface?.artifactId !== detail.artifactId) return
+    await openDailyNoteByDate(todayKey)
+    const targetDocumentId = dailyNoteForDate(todayKey)?.id ?? dailyNoteDocumentId(todayKey)
+    if (store !== activeStore || currentGraphId !== graphId || openDocId !== targetDocumentId) {
+      throw new Error('The daily note is no longer open.')
+    }
     queueZoteroPromotion({
       annotationKey: detail.annotationKey,
       sourceGraphId: currentGraphId,
@@ -5172,16 +5284,14 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
       zoteroKey: detail.zoteroKey,
       citation: detail.citation,
     })
-    currentZoteroSourceSurface = {
-      ...surface,
-      promotedAnnotationKeys: new Set([...surface.promotedAnnotationKeys, detail.annotationKey]),
-    }
-    rerenderCurrentSource()
-    await openDailyNoteByDate(todayKey)
     schedulePendingZoteroPromotionDrain()
     ok(`queued Zotero annotation ${detail.annotationKey} for ${targetDocumentId}`)
   } catch (e) {
-    report({ what: "Couldn't finish copying the annotation to your daily note.", work: 'not-known', next: "Open today's note and look before you try again.", error: e, log: 'Zotero annotation promotion error' })
+    if (currentZoteroSourceSurface?.artifactId === detail.artifactId && currentGraphId === graphId) {
+      currentZoteroSourceSurface = surface
+      rerenderCurrentSource()
+    }
+    report({ what: msg("Couldn't finish copying the passage to today's note."), work: 'not-known', next: zoteroNext(e, "Open today's note and look before you try again."), error: e, log: 'Zotero annotation promotion error' })
   }
 }
 
@@ -5223,7 +5333,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
   const pending = pendingZoteroPromotionsByDoc.get(documentId)
   if (!pending?.length) return
 
-  const live = currentLiveEditor()
+  const live = liveEditorOfDocument(currentGraphId, documentId)
   if (!live) {
     if (attempt < 20) {
       window.setTimeout(() => void drainPendingZoteroPromotionsForOpenDoc(attempt + 1), 50)
@@ -5233,9 +5343,13 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
 
   const activeStore = store
   const graphId = currentGraphId
+  // Claim before touching the editor. Its synchronous render and the async
+  // graph write can both schedule another drain of the same queue.
+  pendingZoteroPromotionsByDoc.delete(documentId)
   const remaining: PendingZoteroPromotion[] = []
   for (const promotion of pending) {
-    if (promotion.sourceGraphId !== graphId || promotion.targetDocumentId !== documentId) {
+    if (promotion.sourceGraphId !== graphId || promotion.targetDocumentId !== documentId ||
+        graphId !== currentGraphId || openDocId !== documentId) {
       remaining.push(promotion)
       continue
     }
@@ -5259,14 +5373,13 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
           predicate: QUOTES_FROM_PREDICATE,
         })
       } catch (e) {
-        report({ what: "Couldn't link the annotation to its source.", work: { safe: "The annotation text is in your note." }, next: "Add the link by hand if you need it.", error: e, log: 'Zotero grounding wire error' })
+        report({ what: msg("Couldn't link the passage to its source."), work: { safe: msg('The passage is in your note.') }, next: msg('Add the link by hand if you need it.'), error: e, log: 'Zotero grounding wire error' })
       }
     }
     ok(`promoted Zotero annotation ${promotion.annotationKey} into ${documentId}`)
   }
 
-  if (remaining.length) pendingZoteroPromotionsByDoc.set(documentId, remaining)
-  else pendingZoteroPromotionsByDoc.delete(documentId)
+  for (const promotion of remaining) queueZoteroPromotion(promotion)
 }
 
 function dailyNoteDateFromId(documentId: string | null): string | null {
@@ -6431,7 +6544,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'artifact') {
     // A file opens in the Files pane by its type (PDF original viewer, image preview, else download) when the cell
     // serves Files; Zotero items and cells older than the contract keep the artifact view.
-    if (!detail.id.startsWith('zot-') && filesVisible()) {
+    if (!isZoteroSourceId(detail.id) && filesVisible()) {
       void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, itemId: detail.id } })
       return
     }
@@ -6515,7 +6628,7 @@ function setSidebarFolderExpanded(folderId: string, expanded: boolean): void {
 }
 
 function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null): void {
-  if (artifactId.startsWith('zot-')) {
+  if (isZoteroSourceId(artifactId)) {
     openZoteroSourceFromArtifact(artifactId, zoteroKeyFromArtifactId(artifactId), 'sidebar artifact')
     return
   }
@@ -7617,6 +7730,52 @@ shellCommandRegistry.register([
   },
 ])
 
+shellCommandRegistry.register([
+  {
+    id: 'zotero.cite',
+    get label() { return msg('Cite from Zotero') },
+    category: 'Zotero',
+    icon: 'quote',
+    keywords: ['cite', 'citation', 'reference', 'source', 'paper', 'zotero'],
+    surfaces: ['palette'] as const,
+    when: () => zoteroPossible(zoteroConnection) && activeEditorHostElement()?.canEdit === true,
+    run: () => { document.dispatchEvent(new CustomEvent('open-citation-picker')) },
+  },
+  {
+    id: 'zotero.open-source',
+    get label() { return msg('Open a Zotero source') },
+    category: 'Zotero',
+    icon: 'book-open',
+    keywords: ['zotero', 'library', 'source', 'paper', 'notes', 'highlights', 'annotations'],
+    surfaces: ['palette'] as const,
+    when: () => zoteroPossible(zoteroConnection),
+    run: pickZoteroSource,
+  },
+  {
+    id: 'zotero.open-in-zotero',
+    get label() { return msg('Open in Zotero') },
+    category: 'Zotero',
+    icon: 'external-link',
+    keywords: ['zotero', 'open', 'source'],
+    surfaces: ['context'] as const,
+    appliesTo: (selection) => isZoteroSourceId(selectedDocumentId(selection) ?? ''),
+    when: () => zoteroOpener(zoteroConnection) !== 'none',
+    run: (ctx: CommandContext) => {
+      const id = selectedDocumentId(ctx.selection)
+      if (id) void openInZotero(`zotero://select/library/items/${zoteroKeyFromArtifactId(id)}`)
+    },
+  },
+  {
+    id: 'zotero.settings',
+    get label() { return msg('Zotero connection') },
+    category: 'Zotero',
+    icon: 'settings',
+    keywords: ['zotero', 'settings', 'connection', 'library', 'citation'],
+    surfaces: ['palette'] as const,
+    run: () => navigateToSettings('zotero'),
+  },
+])
+
 commandMenuEl.addEventListener('mn-select', ((event: CustomEvent<MenuSelectDetail>) => {
   const detail = event.detail
   // master §3 Slice 6: the resolution menu (WS2 §6.6) reuses the SAME
@@ -8450,6 +8609,7 @@ function installActiveEditorIntegration(claim: EditorClaim | null): void {
   editorClaim = claim
   const unbindShellFeatures = shellFeatureHost.bindProvider(claim.provider, currentShellContext())
   takeComments(store!.contract, claim.graphId, claim.documentId)
+  learnZotero(store!.contract, claim.graphId)
   const uninstallGlue = installWikiLinkPickerGlue({
     getEditor: (): PickerEditorHandle | null => editorHostElementForPane(claim.paneId)?.liveEditor ?? null,
     isCurrentEditor: editor => editorClaim === claim && editorHostElementForPane(claim.paneId)?.liveEditor === editor,
@@ -9459,6 +9619,7 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
       wireRadialContexts: active ? currentWireRadialContexts : null,
       salienceBundle: active ? currentSalienceBundle : null,
       imageInserter: claim.imageInserter,
+      citationAvailable: zoteroPossible(zoteroConnection),
       imageResolver: claim.imageResolver,
       documentAccess: visitorPaneDocumentAccess(claim) ?? viewerPaneDocumentAccess(claim) ?? salienceEditorDocumentAccess(),
       commentPaint: claim.graphId === currentGraphId && claim.documentId === openDocId ? currentCommentPaint() : null,
@@ -10319,6 +10480,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId: sourceSelect.value === 'CELL_LIVE' ? currentGraphId : null,
         shellApps: deriveAppTabs(config),
       }),
@@ -10388,6 +10550,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         : null,
       capabilities: {
         createDocument: filePaneWritable,
+        createWorkflow: workflowRunsOffered(),
         upload: filePaneWritable,
         createFolder: filePaneWritable,
         refresh: sourceSelect.value === 'CELL_LIVE',
@@ -10494,13 +10657,20 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
             promotedAnnotationKeys: zoteroSource.promotedAnnotationKeys,
             loading: zoteroSource.status === 'loading',
             error: zoteroSource.error ?? null,
+            notice: zoteroSource.connection ? zoteroNotice(zoteroSource.connection) : null,
+            busy: zoteroSource.busy ?? false,
+            opens: zoteroOpener(zoteroSource.connection ?? zoteroConnection),
+            onNoticeAction: ({ id }: { readonly id: string }) => {
+              void handleZoteroSourceNotice(id)
+            },
             onReload: (detail: ZoteroSourceBaseDetail) => {
               void refreshZoteroSource(detail)
             },
-            onOpenZotero: handleZoteroSourceOpenZotero,
-            onOpenTag: (detail: ZoteroSourceOpenTagDetail) => {
-              void handleZoteroSourceOpenTag(detail)
+            // A link opens by itself; only the shell's way needs doing.
+            onOpenZotero: ({ url }: ZoteroSourceOpenZoteroDetail) => {
+              if (zoteroOpener(currentZoteroSourceSurface?.connection ?? zoteroConnection) === 'shell') void openInZotero(url)
             },
+            onOpenTag: handleZoteroSourceOpenTag,
             onOpenDocument: handleZoteroSourceOpenDocument,
             onPromoteAnnotation: (detail: ZoteroSourcePromoteAnnotationDetail) => {
               void handleZoteroSourcePromote(detail)
@@ -11591,6 +11761,9 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       storage: browserLocalStorage(),
       followActivity: pageActivity,
       account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
+      refusedOperation: operation => hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability(operation === 'branch' ? 'chatBranch' : 'chatDuplicate') !== 'no' ? null
+        : operation === 'branch' ? msg('Branching a conversation is not ready on the hosted service yet.')
+          : msg('Duplicating a conversation is not ready on the hosted service yet.'),
     })
   }
   if (deploymentConfig.mode === 'hosted') {
@@ -12089,7 +12262,7 @@ async function openDocumentFromShell(
   if (!documentId) return
   if (openGraphOfAnotherOwner(graphId)) return
 
-  if (documentId.startsWith('zot-')) {
+  if (isZoteroSourceId(documentId)) {
     if (sourceSelect.value === 'EMPORIUM_LIVE') stopEmporiumMode()
     sourceSelect.value = 'CELL_LIVE'
     cellGraphId.value = graphId
@@ -13796,6 +13969,7 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }),
       extensionContract: contract,
@@ -13807,6 +13981,7 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }, id),
       gardenHomeService: createGardenHomeService(contract),
@@ -13896,6 +14071,9 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   })
   hostedGatewayContract = contract
   deploymentContract = contract
+  const capabilities = hostedCapabilitiesOf(contract)
+  capabilities?.subscribe(() => { if (hostedGatewayContract === contract && store) rerenderCurrentSource() })
+  void capabilities?.refresh()
   for (const scoped of hostedOwnerContracts.values()) scoped.crdt.destroyAll()
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
@@ -14239,9 +14417,9 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
 // The workspace picker lists the cell's own graph catalog, and a switch is a
 // fresh page load on `?graph=`.
 const SELF_HOST_GRAPH_STORAGE_KEY = 'shrubbery.self-host.active-graph'
-/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat, Choreograph. */
+/** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat. */
 const SELF_HOST_CLOSED_ROUTES: ReadonlySet<string> = new Set([
-  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug', 'choreograph',
+  'auth', 'signin', 'landing', 'legal', 'chat', 'chat-debug',
 ])
 let selfHostContract: GardendContract | null = null
 let selfHostWorkspaces: readonly WorkspaceSummary[] = []
@@ -14340,11 +14518,16 @@ async function createSelfHostWorkspace(): Promise<void> {
   }
 }
 
+/** This gardend has a Sophia Compute, running or not (a visitor to a public Sophia is offered none of it). */
+function selfHostHasCompute(): boolean {
+  const session = activeSelfHostSession()
+  return Boolean(session && !session.visitor && session.descriptor.services.choreograph?.configured)
+}
+
 async function bootSelfHost(): Promise<void> {
   const route = detectOrganismAppRoute(window.location)
-  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) {
-    window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
-  }
+  const goHome = (): void => window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
+  if (route && SELF_HOST_CLOSED_ROUTES.has(route.kind)) goHome()
   const url = new URL(window.location.href)
   let storedGraphId: string | null = null
   try {
@@ -14378,6 +14561,8 @@ async function bootSelfHost(): Promise<void> {
     return
   }
 
+  // Only now is it known whether this gardend has a Sophia Compute. Its page needs it to be there, not to be running.
+  if (route?.kind === 'choreograph' && !selfHostHasCompute()) goHome()
   selfHostContract = boot.contract
   selfHostMayCreateGraphs = boot.mayCreateGraphs
   deploymentContract = boot.contract

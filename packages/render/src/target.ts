@@ -158,8 +158,8 @@ export interface VocabSummary {
  * the namespace table, the class→class RELATIONSHIPS (predicate links + CRDT
  * wire rules), and the pack-level minting (slug) rule + STATS.
  *
- * These fields are PURE DATA the shell-side read-model (apps/organism
- * emporium-client) parses out of the live golden contract — the render package
+ * These fields are PURE DATA the shell-side read-model
+ * (@shrubbery/source/emporium) parses out of the live golden contract — the render package
  * stays network-free; it only ever RENDERS the shape, never fetches it. Every
  * field is OPTIONAL so a trimmed pack (or a contract that omits a section) still
  * deserializes losslessly and the views show an honest absence, never a fake.
