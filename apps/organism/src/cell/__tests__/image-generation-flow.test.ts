@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
 import { generateArtifactImage } from '../image-generation-flow.js'
-import { TauriImageProviderKeySource } from '../image-generation-service.js'
 
 function contract(mode: 'local' | 'hosted' = 'hosted'): Pick<ShrubberyContract, 'auth' | 'runtime'> {
   return {
@@ -21,15 +20,6 @@ function contract(mode: 'local' | 'hosted' = 'hosted'): Pick<ShrubberyContract, 
 }
 
 describe('image generation shell flow', () => {
-  it('reads native provider keys without importing Tauri into web builds', async () => {
-    const invoke = vi.fn(async <T>() => ({ openrouter: '  secret  ' }) as T)
-    await expect(new TauriImageProviderKeySource(
-      invoke as unknown as <T>(command: string, args?: Record<string, unknown>) => Promise<T>,
-    ).getProviderKey('openrouter')).resolves.toBe('secret')
-    expect(invoke).toHaveBeenCalledWith('get_provider_keys')
-    await expect(new TauriImageProviderKeySource().getProviderKey('openrouter')).resolves.toBeNull()
-  })
-
   it.each(['local', 'hosted'] as const)('persists generated %s versions on the source artifact with mode-correct identity', async mode => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       const headers = new Headers(init?.headers)

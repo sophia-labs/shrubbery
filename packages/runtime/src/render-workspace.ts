@@ -1364,6 +1364,8 @@ export interface WorkspaceHomeOptions {
   readonly newlyCreated?: readonly WorkspaceHomeDocument[]
   readonly recent?: readonly WorkspaceHomeDocument[]
   readonly onNewDocument?: () => void
+  /** A new, empty Sophia offers to make the example graph. */
+  readonly example?: { readonly making: boolean; readonly error: string; readonly onCreate: () => void }
   readonly onSearchGraph?: () => void
   readonly onOpenDocument?: (document: WorkspaceHomeDocument) => void
   readonly onPinDocument?: (document: WorkspaceHomeDocument, pinned: boolean) => void
@@ -2344,6 +2346,8 @@ function renderHome(
     .newlyCreated=${home.newlyCreated ?? []}
     .recent=${home.recent ?? []}
     .searchEnabled=${Boolean(home.onSearchGraph)}
+    .example=${home.example ?? null}
+    @mn-home-example=${() => home.example?.onCreate()}
     @mn-home-search=${() => home.onSearchGraph?.()}
     @mn-home-new-document=${() => home.onNewDocument?.()}
     @mn-home-open-document=${(event: Event) =>

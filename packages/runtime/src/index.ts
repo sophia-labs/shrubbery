@@ -705,6 +705,8 @@ export {
   type ChatArtifactPreviewRequest,
 } from './chat-host/index.js'
 export { accessNoteFor } from './chat-services/chat-access.js'
+export { ArchiveRequestError, createConversationArchive } from './chat-services/conversation-archive.js'
+export type { ConversationArchive } from './chat-services/conversation-archive.js'
 export type { ChatAccess, ChatAccessAdvert, ChatWorkspaceRole } from './chat-services/chat-service.js'
 export {
   CHAT_ADD_CREDITS_EVENT,

@@ -757,10 +757,9 @@ import {
   type HostedWorkspaceInfo,
 } from './cell/hosted-workspace-creation.js'
 import { HomeActivityStore, type HomeDocumentSource } from './cell/home-activity.js'
-import {
-  OpenRouterImageGenerationService,
-  TauriImageProviderKeySource,
-} from './cell/image-generation-service.js'
+import { EngineImageGeneration } from './cell/image-generation-service.js'
+import { selfHostOldChats } from './cell/self-host-old-chats.js'
+import { ControlRefused, SelfHostControl } from './cell/self-host-control.js'
 import { generateArtifactImage } from './cell/image-generation-flow.js'
 import {
   resolveOrganismDeploymentConfig,
@@ -3283,9 +3282,7 @@ let latestArtifactHistoryRequest = 0
 let currentArtifactPreviewObjectUrl: string | null = null
 let currentArtifactHtmlPreview: ArtifactLivePreview | null = null
 let currentArtifactHistoryObjectUrls = new Map<string, string>()
-const artifactImageGenerator = new OpenRouterImageGenerationService({
-  keys: new TauriImageProviderKeySource(),
-})
+const artifactImageGenerator = new EngineImageGeneration(() => (SELF_HOST ? activeSelfHostSession() : null))
 let artifactImageGenerationAbort: AbortController | null = null
 let currentExcalidrawRuntime: ExcalidrawRuntimeHandle | null = null
 let currentExcalidrawHost: MnExcalidrawCanvas | null = null
@@ -9764,6 +9761,7 @@ function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
     graphTitle: currentGraphTitle(),
     ...projection,
     onNewDocument: () => handleSidebarAction({ action: 'new-document' }),
+    ...(selfHostExampleOffered() ? { example: { ...selfHostExample, onCreate: () => { void createSelfHostExample() } } } : {}),
     ...(sourceSelect.value === 'CELL_LIVE' ? { onSearchGraph: () => openDocumentSwitcher('all') } : {}),
     onOpenDocument: (document: WorkspaceHomeDocument) => {
       void shellServices.navigation.open({ target: { kind: 'document', graphId: document.graphId, documentId: document.documentId } })
@@ -11948,11 +11946,12 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       },
       // gardend could not start chat on this computer (no Node.js, or an old one): the panel says why.
       unavailable: () => (ride.state === 'unavailable' ? ride.reason ?? 'Chat cannot start on this Sophia.' : null),
+      archive: selfHostOldChats(activeSelfHostSession()),
     })
   }
   // A self-host's chat is the hosted chat, over gardend's proxy to its own Choreograph: the self-host key
   // (or the Access cookie), the user gardend asserts, events read as JSON while the proxy cannot stream,
-  // and no gateway, so no voices, credits or archive.
+  // and no gateway, so no voices or credits.
   const selfHosted = SELF_HOST ? selfHostChat : null
   if (selfHosted) {
     return assembleChatServices(contract, getScope, 'hosted', {
@@ -11964,6 +11963,7 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
         contextRefs: () => currentChatContextRefs(),
         // gardend's admins own the place; a member (no graph creation) edits in it. Both may write.
         role: () => (selfHostMayCreateGraphs ? 'owner' : 'editor'),
+        archive: selfHostOldChats(activeSelfHostSession()),
       },
     })
   }
@@ -14653,6 +14653,8 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
 // (this origin plus /self-host.json instead of Tauri's get_loopback_manifest).
 // The workspace picker lists the cell's own graph catalog, and a switch is a
 // fresh page load on `?graph=`.
+/** What the engine calls the example graph (`create_example_graph`). */
+const EXAMPLE_GRAPH_ID = 'onboarding'
 const SELF_HOST_GRAPH_STORAGE_KEY = 'shrubbery.self-host.active-graph'
 /** Hosted pages with nothing behind them in a self-host: sign-in, the landing and legal pages, chat. */
 const SELF_HOST_CLOSED_ROUTES: ReadonlySet<string> = new Set([
@@ -14660,6 +14662,9 @@ const SELF_HOST_CLOSED_ROUTES: ReadonlySet<string> = new Set([
 ])
 let selfHostContract: GardendContract | null = null
 let selfHostWorkspaces: readonly WorkspaceSummary[] = []
+/** The engine has a graph called `onboarding`, deleted or not: the example would be made under that name. */
+let selfHostExampleTaken = true
+let selfHostExample: { readonly making: boolean; readonly error: string } = { making: false, error: '' }
 let selfHostWorkspacesStatus: 'idle' | 'loading' | 'ready' | 'error' = 'idle'
 let selfHostWorkspacesError = ''
 let selfHostWorkspaceBusyId = ''
@@ -14673,6 +14678,7 @@ async function refreshSelfHostWorkspaces(): Promise<void> {
   selfHostWorkspacesError = ''
   try {
     const catalog = await contract.restConcrete.graphs()
+    selfHostExampleTaken = catalog.graphs.some(graph => graph.graphId === EXAMPLE_GRAPH_ID)
     selfHostWorkspaces = catalog.graphs
       .filter(graph => graph.status === 'active')
       .map(graph => ({
@@ -14710,6 +14716,30 @@ function openSelfHostWorkspace(graphId: string): void {
   try { window.localStorage.setItem(SELF_HOST_GRAPH_STORAGE_KEY, graphId) } catch { /* best effort */ }
   swapWithoutCrossfade()
   window.location.assign(`/?graph=${encodeURIComponent(graphId)}`)
+}
+
+/** Offered where a Sophia is new: one workspace, nothing in it, and its owner looking. */
+function selfHostExampleOffered(): boolean {
+  return SELF_HOST && selfHostMayCreateGraphs && selfHostWorkspacesStatus === 'ready' && !selfHostExampleTaken
+    && selfHostWorkspaces.length === 1 && homeDocuments().length === 0
+}
+
+async function createSelfHostExample(): Promise<void> {
+  const session = activeSelfHostSession()
+  if (!session || selfHostExample.making) return
+  selfHostExample = { making: true, error: '' }
+  rerenderCurrentSource()
+  try {
+    await new SelfHostControl(session).tool('create_example_graph', {}, 120_000)
+    openSelfHostWorkspace(EXAMPLE_GRAPH_ID)
+  } catch (error) {
+    selfHostExample = {
+      making: false,
+      error: error instanceof ControlRefused && error.code === 'not_owner' ? msg('Only the owner of this Sophia can make the example graph.')
+        : error instanceof Error ? error.message : String(error),
+    }
+    rerenderCurrentSource()
+  }
 }
 
 async function createSelfHostWorkspace(): Promise<void> {

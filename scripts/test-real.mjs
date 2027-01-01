@@ -57,7 +57,7 @@ const SUITES = [
   { name: 'value-gutter-zone', filter: '@shrubbery/organism', script: 'test:value-gutter-zone', engines: ['chromium', 'webkit'] },
   { name: 'value-gutter-renew', filter: '@shrubbery/organism', script: 'test:value-gutter-renew', engines: ['chromium', 'webkit'] },
   // The dev server sends no CSP, so the app's own is checked twice: the style policy on the dev server, and the
-  // built SPA served with the desktop app's exact policy read from gardend's src-tauri/tauri.conf.json.
+  // built SPA served with the whole policy in apps/organism/scripts/strict-policy.txt.
   { name: 'app-csp-styles', filter: '@shrubbery/organism', script: 'test:app-csp-styles', engines: ['chromium', 'webkit'] },
   { name: 'files-after-workflow', filter: '@shrubbery/organism', script: 'test:files-after-workflow-gardend', engines: ['chromium'] },
   // The tree is the cell's workspace: writes made elsewhere show without a reload, on a graph past source_pull's
@@ -81,6 +81,8 @@ const SUITES = [
   { name: 'self-host-routes', filter: '@shrubbery/organism', script: 'test:self-host-routes', engines: ['chromium', 'webkit'] },
   // Settings, Services: real small services turned on and off, across a restart of gardend, and a member who may not.
   { name: 'settings-services', filter: '@shrubbery/organism', script: 'test:settings-services', engines: ['chromium', 'webkit'] },
+  // What only the old Garden desktop app could do: the example graph, the model keys, its chats.
+  { name: 'one-app', filter: '@shrubbery/organism', script: 'test:one-app', engines: ['chromium', 'webkit'] },
   // The address says which app and which document: a reload stays, Back returns, a copied link opens the same.
   { name: 'app-address', filter: '@shrubbery/organism', script: 'test:app-address', engines: ['chromium', 'webkit'] },
   // The vocabularies: a graph's own beside the built-in ones, as a page and beside a document.

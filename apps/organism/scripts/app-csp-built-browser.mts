@@ -1,19 +1,16 @@
 /**
- * app-csp-built-browser.mts — does the BUILT app run under the desktop app's exact Content Security Policy?
+ * app-csp-built-browser.mts — does the BUILT app run under a strict Content Security Policy?
  *
  * app-csp-styles-browser.mts checks the style half on the dev server. The dev server cannot run under the
  * app's script-src ('self' 'wasm-unsafe-eval'), so this harness serves the production bundle (vite build, then
- * vite preview with the cell proxy) and gives its HTML the whole policy that ships in the packaged app: the
- * `app.security.csp` string of gardend's src-tauri/tauri.conf.json, read from the file itself, never retyped.
+ * vite preview with the cell proxy) and gives its HTML the whole policy in scripts/strict-policy.txt: the one the old
+ * Garden desktop app shipped, kept here when that app was let go (2027-01-01).
  * Tauri adds to that policy at build time (a nonce on style-src, hashes of inline scripts on script-src) and tags
  * the inline <style> elements; this harness does the same to the HTML it serves.
  *
  * With a real gardend behind the proxy, it checks that the app boots to its local cell, that the inactive mobile
  * shell stays hidden (its stylesheet was once refused), and that the browser reported no policy violation for
  * scripts, styles, connections or workers.
- *
- * The policy file: GARDEND_TAURI_CONF, else ../gardend/src-tauri/tauri.conf.json (or ../garden/...) beside this
- * checkout, else the one on gardend's main branch on GitHub.
  *
  *   SHRUBBERY_BROWSER_ENGINE=webkit pnpm -C apps/organism run test:app-csp-built
  */
@@ -41,28 +38,10 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`app-csp-built-browser assertion failed: ${message}`)
 }
 
-/** The app's policy, from gardend's tauri.conf.json. */
-async function readAppPolicy(): Promise<string> {
-  const candidates = [
-    process.env.GARDEND_TAURI_CONF,
-    resolve(appDir, '../../../gardend/src-tauri/tauri.conf.json'),
-    resolve(appDir, '../../../garden/src-tauri/tauri.conf.json'),
-  ].filter((p): p is string => Boolean(p))
-  let text: string | null = null
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      text = readFileSync(candidate, 'utf8')
-      break
-    }
-  }
-  if (text === null) {
-    const response = await fetch('https://raw.githubusercontent.com/sophia-labs/gardend/main/src-tauri/tauri.conf.json')
-    assert(response.ok, `tauri.conf.json from gardend main (HTTP ${response.status}); set GARDEND_TAURI_CONF to a copy`)
-    text = await response.text()
-  }
-  const conf = JSON.parse(text) as { app?: { security?: { csp?: unknown } } }
-  const csp = conf.app?.security?.csp
-  assert(typeof csp === 'string' && csp.includes('script-src'), 'tauri.conf.json carries app.security.csp as one string')
+/** The strict policy this bundle is held to (scripts/strict-policy.txt). */
+function readAppPolicy(): string {
+  const csp = readFileSync(resolve(appDir, 'scripts/strict-policy.txt'), 'utf8').trim()
+  assert(csp.includes('script-src'), 'strict-policy.txt carries the policy as one line')
   return csp
 }
 
@@ -85,7 +64,7 @@ let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null
 const outDir = mkdtempSync(resolve(tmpdir(), 'shrubbery-csp-built.'))
 
 try {
-  const policy = await readAppPolicy()
+  const policy = readAppPolicy()
   const bin = resolveGardendBin()
   assert(existsSync(bin), `real gardend binary at ${bin}`)
   cell = await spawnGardend({ bin, readyTimeoutMs: 30_000 })

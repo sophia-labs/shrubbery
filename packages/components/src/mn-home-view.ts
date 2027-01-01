@@ -237,6 +237,14 @@ export class MnHomeView extends SkinAware(LitElement) {
       overflow-wrap: anywhere;
       user-select: text;
     }
+    .example { max-width: 62ch; font-size: 14px; line-height: 1.5; color: var(--home-quiet); user-select: text; }
+    .example p { margin: 0 0 8px; }
+    .example button {
+      padding: 4px 0; border: 0; background: none; color: var(--home-ink); font: inherit; cursor: pointer;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .example button:disabled { cursor: default; opacity: 0.55; text-decoration: none; }
+    .example .error { margin-top: 8px; }
     .error { color: var(--mn-color-text-danger, var(--home-ink)); }
 
     @container garden (max-width: 556px) {
@@ -274,6 +282,8 @@ export class MnHomeView extends SkinAware(LitElement) {
   @property({ type: String }) graphId = ''
   @property({ type: String }) graphTitle = ''
   @property({ attribute: false }) searchEnabled = false
+  /** Present where the example graph is offered: in a new, empty Sophia. */
+  @property({ attribute: false }) example: { readonly making: boolean; readonly error: string } | null = null
   @property({ type: String }) todayKey = ''
   @property({ attribute: false }) todayDoc: { readonly id: string; readonly updatedAt?: number } | null = null
   @property({ attribute: false }) resume: MnHomeDocument | null = null
@@ -394,6 +404,11 @@ export class MnHomeView extends SkinAware(LitElement) {
               ${this.renderSection(t('Newly Created'), this.newlyCreated.filter(doc => !isToday(doc)), false)}
               ${this.renderSection(t('Recently Opened'), this.recent.filter(doc => !isToday(doc)), false)}
               ${!hasDocuments ? html`<p class="empty">${t('Your first pages will gather here.')}</p>` : nothing}
+              ${this.example ? html`<div class="example">
+                <p>${t('To see how pages connect, you can ask for an example graph. It is a graph of its own, and you can delete it.')}</p>
+                <button type="button" ?disabled=${this.example.making} @click=${() => this.emit('mn-home-example')}>${this.example.making ? t('Making the example…') : t('Make the example graph')}</button>
+                ${this.example.error ? html`<p class="error" role="alert">${this.example.error}</p>` : nothing}
+              </div>` : nothing}
             </div>`}
       </div>
     </main>`
