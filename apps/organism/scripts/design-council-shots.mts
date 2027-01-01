@@ -387,6 +387,7 @@ async function proof(): Promise<void> {
   if (process.env.PROOF_STATES) for (const skin of skins) for (const theme of ['light', 'dark']) await group('proof', async () => {
     const p = await docPage({ settings: skin === 'default' ? { theme } : { skin, theme } })
     await conversation(p)
+    await openSteps(p)
     const tool = chatPanel(p).locator('.tool-call-header').last()
     await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-tool-${theme}`)
     // The composer escapes a typed fence and the local driver writes none, so the fence goes to the panel's own send action.
@@ -641,6 +642,11 @@ async function shots(): Promise<void> {
 
 // ── chat helpers (group 25) ─────────────────────────────────────────────────
 const chatPanel = (p: Page) => p.locator('sh-chat-panel:visible').first()
+/** In Sophia a run of steps is one line with the calls folded under it: open the last, so a call can be pressed. */
+async function openSteps(p: Page): Promise<void> {
+  const line = chatPanel(p).locator('.step-line[aria-expanded="false"]:visible').last()
+  if (await line.count()) { await line.click(); await sleep(p, 300) }
+}
 const composer = (p: Page) => chatPanel(p).locator('hoja-editor [contenteditable="true"]')
 
 /** Wait until the thread holds `n` assistant turns and nothing is still streaming. */
@@ -701,6 +707,7 @@ async function chatShots(): Promise<void> {
     await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = 0 }); await sleep(p, 800)
     await shot(p, '25j-chat-thread-top')
     await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = el.scrollHeight }); await sleep(p, 800)
+    await openSteps(p)
     const tool = chatPanel(p).locator('.tool-call-header').last()
     if (await tool.count()) {
       await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded()
