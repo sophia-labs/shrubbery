@@ -779,6 +779,8 @@ async function chatPaneShots(): Promise<void> {
       await end(p)
       await narrowRightPane(p)
       await both(p, `cp-narrow-${theme}`)
+      const more = chatPanel(p).locator('.compact-actions-trigger:visible').first()
+      if (await more.count()) { await more.click(); await sleep(p, 500); await pane(p, `cp-menu-${theme}`) }
       const wide = chatPanel(p).locator('[data-header-action="popout"]:visible').first()
       if (await wide.count()) { await wide.click(); await sleep(p, 1500); await shot(p, `cp-wide-${theme}`) } else notes.push('chatpane: no popout control visible')
       await close(p)

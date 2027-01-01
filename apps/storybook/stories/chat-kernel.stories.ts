@@ -240,6 +240,103 @@ export const ProseAndStates: Story = {
   },
 }
 
+/** The apparatus of the page on one stage: a turn that read and wrote (steps, "Changed in this turn"),
+ * thinking, a carried window and its seam, and everything a host can stand above and below the field
+ * (a notice, a question, what goes with the message, what the chat may do, the voice and the balance).
+ * Real render data in the shapes the hosts send; invented names; nothing here is connected. */
+function apparatusMessages(): ChatMessage[] {
+  const at = Date.UTC(2026, 11, 31, 18, 4)
+  return [
+    { ...user('Where did we leave the transect?'), origin: 'window', createdAt: at - 86_400_000 },
+    { ...assistant('At stake six, with the salinity table half filled in.'), origin: 'window', createdAt: at - 86_400_000, voice: { basis: 'source-recorded', label: 'Kimi K2.6', id: 'moonshotai/kimi-k2.6' } } as ChatMessage,
+    { ...user('Fill in stakes seven to nine from the field notes, and note anything odd.'), createdAt: at },
+    {
+      ...assistant('Stakes seven to nine are in the table. Stake eight reads 58 ppt, which is high for its zone: I left a comment on that row rather than changing the figure.', {
+        parts: [
+          { type: 'reasoning', content: 'The field notes list the readings by date; the table wants them by stake.' },
+          { type: 'tool', toolCallId: 'a' },
+          { type: 'tool', toolCallId: 'b' },
+          { type: 'tool', toolCallId: 'c' },
+          { type: 'tool', toolCallId: 'd' },
+          { type: 'text', content: 'Stakes seven to nine are in the table. Stake eight reads 58 ppt, which is high for its zone: I left a comment on that row rather than changing the figure.' },
+        ],
+        toolCalls: [
+          { id: 'a', tool: 'search_documents', status: 'completed', input: { query: 'field notes stake' }, output: '2 documents' },
+          { id: 'b', tool: 'read_document', status: 'completed', input: { documentId: 'field-notes', title: 'Field notes, October' }, output: '…', metadata: { truncated: true } },
+          { id: 'c', tool: 'update_blocks', status: 'completed', input: { documentId: 'transect', title: 'Transect protocol', blockId: 'b7' }, output: 'ok' },
+          { id: 'd', tool: 'edit_comment', status: 'completed', input: { documentId: 'transect', title: 'Transect protocol' }, output: 'ok' },
+        ],
+        createdAt: at + 40_000,
+        voice: { basis: 'live', label: 'House', id: 'house' },
+      }),
+    } as ChatMessage,
+    { ...user('Good. Now delete the old draft.'), createdAt: at + 120_000 },
+    {
+      ...assistant('I could not delete it: this workspace lets me read the Drafts folder but not change it.', {
+        parts: [
+          { type: 'tool', toolCallId: 'x' },
+          { type: 'text', content: 'I could not delete it: this workspace lets me read the Drafts folder but not change it.' },
+        ],
+        toolCalls: [
+          { id: 'x', tool: 'delete_document', status: 'error', input: { documentId: 'old-draft', title: 'Old draft' }, output: 'forbidden: viewer role on folder drafts' },
+        ],
+        createdAt: at + 130_000,
+        voice: { basis: 'live', label: 'House', id: 'house' },
+      }),
+    } as ChatMessage,
+  ]
+}
+
+function mountApparatusPanel(theme: ChatTheme): ShChatPanel {
+  const el = mountPanel(theme)
+  el.messages = apparatusMessages()
+  el.sessionTitle = 'The transect, continued'
+  el.slotSessions = ['s1', 's2', null]
+  el.seam = { omittedCount: 14, originalTitle: 'The transect', pickedUpAt: '2026-12-31T18:04:00Z', voiceLabel: 'House', providerNotice: 'Continuing sends this conversation to the House voice.' }
+  el.onSeamAction = () => {}
+  el.formatModelAnnotation = (msg) => (msg.role === 'assistant' && msg.origin !== 'window' ? '$0.004' : null)
+  el.messageActions = ['copy', 'read', 'regenerate', 'branch']
+  el.onHeaderAction = () => {}
+  el.onSessionAction = () => {}
+  el.onChangeAction = () => {}
+  el.changeTitle = (_subject, id) => (id === 'transect' ? 'Transect protocol' : null)
+  el.accountNote = { label: 'Credits', value: '$4.12', tone: 'ok', action: { id: 'add', label: 'Add credits' } }
+  el.onAccountAction = () => {}
+  el.accessNote = { mode: 'write', label: 'Sophia can read and change this workspace', detail: 'Changes are kept in each document\'s History.' }
+  el.contextItems = [{ ref: 'doc:transect', label: 'Transect protocol' }, { ref: 'sel', label: 'the selected passage' }]
+  el.onContextRemove = () => {}
+  el.composerNotice = { id: 'credits', tone: 'warning', title: 'Credits are running low', body: 'About ten more replies in this voice.', detail: '$4.12 left', action: { id: 'add', label: 'Add credits' }, dismiss: { id: 'dismiss', label: 'Dismiss' } }
+  el.onComposerNoticeAction = () => {}
+  el.promptCards = [{
+    id: 'q1',
+    header: 'Sophia asks',
+    question: 'Which figure should stand for stake eight?',
+    mode: 'collect',
+    options: [
+      { id: 'keep', label: 'Keep 58 ppt', description: 'As the field notes have it.' },
+      { id: 'flag', label: 'Mark it for a second reading' },
+    ],
+  }]
+  el.onPromptSubmit = () => {}
+  el.draft = 'And stake ten?'
+  return el
+}
+
+export const Apparatus: Story = {
+  render: () => mountApparatusPanel('light'),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const el = (canvasElement.querySelector('sh-chat-panel') ?? (canvasElement as unknown)) as ShChatPanel
+    await el.updateComplete
+    for (const selector of ['.turn-changes .turn-change', '.seam', '.window-note', '.message.window', '.composer-notice', '.prompt-card', '.context-line .context-item', '.chat-access', '.composer-foot .account-note', '.composer-foot .model-selector-trigger', '.message-reasoning', '.tool-call.error .tool-failure-summary']) {
+      if (!el.querySelector(selector)) throw new Error(`Apparatus.play: missing ${selector}`)
+    }
+  },
+}
+
+export const ApparatusDark: Story = {
+  render: () => mountApparatusPanel('dark'),
+}
+
 export const ProseAndStatesDark: Story = {
   render: () => mountProsePanel('dark'),
   play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
