@@ -12181,6 +12181,8 @@ function startCellMode(): void {
   // A same-graph store refresh must retire its old reader and workspace lease.
   currentArtifactHtmlPreview?.dispose()
   currentArtifactHtmlPreview = null
+  // Until the address follows, it still says what was open in the graph being left: that is not opened in this one.
+  const addressSpeaks = !arrivalRead || graphKeyFor(graphId) === currentGraphKey() || graphOfAddress(new URL(window.location.href)) === graphId
   // A graph (re)build invalidates any open editor claim (different cell/graph).
   if (graphKeyFor(graphId) !== currentGraphKey()) {
     store?.contract.documentActivation.cancelPreparation()
@@ -12258,7 +12260,7 @@ function startCellMode(): void {
   const nextStore = buildCellStore(graphId)
   const nextConfigStore = workspaceConfigStore(nextStore)
   store = nextStore
-  {
+  if (addressSpeaks) {
     const fromUrl = workflowPlanFromUrl()
     if (fromUrl) openWorkflowNamed(graphId, fromUrl.definition, fromUrl.inputs)
     const whiteboardId = whiteboardFromUrl()
