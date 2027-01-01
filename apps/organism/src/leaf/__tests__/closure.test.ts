@@ -11,7 +11,9 @@ const packages = resolve(app, '../../packages')
 function locate(specifier: string, from: string): string | null {
   const own = /^@shrubbery\/([^/]+)(\/.+)?$/.exec(specifier)
   if (own) {
-    const root = resolve(packages, own[1]!)
+    // An app that is built into the shell (Koch) keeps its own place under apps/.
+    const root = [packages, resolve(app, '..')].map((place) => resolve(place, own[1]!)).find((place) => existsSync(resolve(place, 'package.json')))
+    if (!root) throw new Error(`${specifier} is nowhere in this repository (from ${from})`)
     const { exports } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { exports: Record<string, string> }
     const target = exports[`.${own[2] ?? ''}`]
     if (!target) throw new Error(`${specifier} is not exported (from ${from})`)
