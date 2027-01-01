@@ -1,12 +1,15 @@
 import { isEnabled, localFeatureOptIns } from '@shrubbery/source/features'
 import { sophiaAppHref } from '@shrubbery/components/sophia-suite'
+import { APP_ADDRESSES, servedApps } from './served-apps.js'
 import { shellExtensionRoutes } from './shell-extensions.js'
 
 /**
  * The Garden app picker's link to the standalone Hoja notes app (/hoja/).
- * Gated by the `hoja-v2` feature: hosted = open to every session since
- * 2026-09-23 (features.ts); playground/desktop = off unless the build sets
- * `VITE_SHRUBBERY_FEATURES=hoja-v2`. An empty string hides the picker entry.
+ * Two questions: may this session see it (the `hoja-v2` feature, features.ts:
+ * every hosted session; playground/desktop only when the build sets
+ * `VITE_SHRUBBERY_FEATURES=hoja-v2`), and is it there (served-apps.ts: a hosted
+ * build must name it in `VITE_SHRUBBERY_SERVED_APPS`, and none does until Hoja
+ * returns as its own app). An empty string hides the picker entry.
  */
 export interface HojaSuiteHrefInput {
   readonly deploymentMode: 'hosted' | 'playground'
@@ -24,7 +27,9 @@ export function hojaSuiteHref(input: HojaSuiteHrefInput): string {
     localOptIns: localFeatureOptIns(input.env),
   })
   if (!enabled) return ''
-  return input.dev ? 'http://127.0.0.1:5190/' : '/hoja/'
+  if (input.dev) return 'http://127.0.0.1:5190/'
+  if (input.deploymentMode === 'hosted' && !servedApps(input.env).includes('hoja')) return ''
+  return APP_ADDRESSES.hoja as string
 }
 
 /** One suite app the Sophia top bar opens by navigation (mn-top-bar ChromeAppLink). */
