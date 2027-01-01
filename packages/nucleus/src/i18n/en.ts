@@ -1674,6 +1674,7 @@ export const en = {
   'Semantic model, embedding index, Docling, and PDF pipeline runtime.': 'Semantic model, embedding index, Docling, and PDF pipeline runtime.',
   'Semantic relationships': 'Semantic relationships',
   'Send Feedback': 'Send Feedback',
+  'Send': 'Send',
   'Send message': 'Send message',
   'Send to Zulip': 'Send to Zulip',
   'Sending message': 'Sending message',

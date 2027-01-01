@@ -1880,9 +1880,13 @@ export class ShChatHost extends LitElement {
     const state = this._store?.getState()
     if (!state) throw new Error('No chat store bound.')
     const active = this.renderRoot instanceof ShadowRoot ? this.renderRoot.activeElement : null
-    const invoker = active instanceof HTMLElement
+    // Asked from the head's menu, the line that was pressed is gone by the time the dialog closes:
+    // focus goes back to the menu's own button.
+    const fromMenu = active instanceof HTMLElement && active.closest('.header-actions-menu') !== null
+    const invoker = active instanceof HTMLElement && !fromMenu
       ? active
-      : this._panel?.querySelector<HTMLElement>('.icon-button[data-header-action="save-garden"]') ?? null
+      : [...(this._panel?.querySelectorAll<HTMLElement>('.icon-button[data-header-action="save-garden"], .compact-actions-trigger') ?? [])]
+        .find(control => control.getClientRects().length > 0) ?? null
     this._openSaveDialog(
       liveExportSource({ title: state.sessionTitle, messages: state.messages, continues: state.seam?.originalTitle ?? null }),
       invoker,

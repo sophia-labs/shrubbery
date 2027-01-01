@@ -1098,7 +1098,7 @@ try {
       && scope.__mobileParityIdentity?.hoja === hoja
       && scope.__mobileParityIdentity?.proseMirror === proseMirror
   }), 'full-screen projection cloned or replaced the live conversation surface')
-  const fullScreenMeasure = await chatPanel.locator('.composer-heading').evaluate(element =>
+  const fullScreenMeasure = await chatPanel.locator('.composer-input-wrapper').evaluate(element =>
     element.getBoundingClientRect().width)
   assert(fullScreenMeasure <= 866,
     `full-screen conversation exceeded its readable 54rem measure: ${fullScreenMeasure}`)

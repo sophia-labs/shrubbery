@@ -1676,6 +1676,7 @@ export const ja = {
   'Semantic model, embedding index, Docling, and PDF pipeline runtime.': '意味モデル、埋め込みインデックス、Docling、PDF処理の実行環境を設定できます。',
   'Semantic relationships': '意味のある関係',
   'Send Feedback': 'フィードバックを送信',
+  'Send': '送信',
   'Send message': 'メッセージを送信',
   'Send to Zulip': 'Zulipに送信',
   'Sending message': 'メッセージを送信しています',

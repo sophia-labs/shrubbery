@@ -322,7 +322,7 @@ async function run(
     const panelText = await text('sh-chat-panel')
     check('no Continue anywhere (its entry point ships later)', !/continue/i.test(panelText) && (await count('sh-continue-chooser')) === 0 && (await count('[data-continue-chooser], [data-continue-confirm], .window-open-original')) === 0, panelText.match(/.{0,30}continue.{0,30}/i)?.[0])
     check('no "Add credits" button, and nothing said of being out of credits, while nothing can sell credits', !/add credits|out of credits/i.test(panelText) && (await count('[data-account-action], .account-note-action')) === 0, panelText.match(/.{0,30}credits.{0,30}/i)?.[0])
-    check('the retired "Sophia-1 · profile-managed" entry is gone', !/profile-managed/i.test(panelText) && !/Sophia-1/.test(await text('.header')), await text('.header'))
+    check('the retired "Sophia-1 · profile-managed" entry is gone', !/profile-managed/i.test(panelText) && !/Sophia-1/.test(await text('.composer-foot')), await text('.composer-foot'))
     // Vera's ruling for the voices release (cf3cea5): each reply shows its cost, the chat shows no balance line. The
     // balance here allows requests (`can_make_requests: true`), so nothing may be said of it; a refusal still shows,
     // which the host's own suite holds (sh-chat-host-billing.test.ts, chat-billing.test.ts).
