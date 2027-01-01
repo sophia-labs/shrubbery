@@ -232,9 +232,21 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     await app.close()
 
     await page.locator('mn-reading-room .margin .note', { hasText: 'telegraph' }).tap()
+    // Every frame from here on: once the note has gone it must not show again while the engine and the room catch up.
+    await page.evaluate(() => {
+      const seen: number[] = []
+      Object.assign(window, { seen })
+      const look = (): void => {
+        const count = document.querySelector('mn-reading-room')!.shadowRoot!.querySelectorAll('.margin .note').length
+        if (seen[seen.length - 1] !== count) seen.push(count)
+        requestAnimationFrame(look)
+      }
+      look()
+    })
     await page.locator('mn-reading-room .margin [data-act="remove"]').tap()
     await until('the note to be gone', async () => !(await server.comments('walden-notes')).some(({ text }) => text))
-    same(await page.locator('mn-reading-room .margin .note').count(), 0, 'notes in the margin')
+    await page.waitForTimeout(1500)
+    same(await page.evaluate(() => (window as unknown as { seen: number[] }).seen), [1, 0], 'notes in the margin, as they changed')
     same(errors, [], 'errors')
     await context.close()
   }],
