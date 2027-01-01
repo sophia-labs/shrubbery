@@ -70,7 +70,7 @@ function plainParts(text: string): Part[] {
     part.text.push(paragraph)
     part.words += words
   }
-  return parts.map(({ html, text: said }, index) => ({ title: parts.length > 1 ? said[0]?.trim().split('\n')[0]!.slice(0, 80) ?? String(index + 1) : '', html: html.join(''), text: said.join('\n\n') }))
+  return parts.map(({ html, text: said }, index) => ({ title: parts.length > 1 ? said[0]?.trim().split('\n')[0]?.slice(0, 80) ?? String(index + 1) : '', html: html.join(''), text: said.join('\n\n') }))
 }
 
 const PART_LINES = 800
