@@ -7,6 +7,11 @@
  *   GET /emporium/vocabs                  → { vocabularies: VocabSummaryRaw[] }
  *   GET /emporium/vocab/{name}/{version}  → the golden contract JSON (classes…)
  *   (version may be a concrete version OR the literal `latest`.)
+ * With a `graphId` the graph's own vocabularies are read beside the built-in ones:
+ *   GET /emporium/vocabs/{graph}                   the same rows, each with its `source`
+ *   GET /emporium/vocabs/{graph}/{name}/{version}  the contract under `contract`
+ * which is what the engine's `emporium_vocab` tool answers too. A shell whose session goes with its tool calls
+ * gives `callTool` and needs no address.
  *
  * The one copy: Garden (apps/organism), the Emporium app and the storybook all
  * read through it.
@@ -34,8 +39,18 @@ import type {
   VocabSummary,
 } from '@shrubbery/render'
 
-/** How the client reaches the cell's /emporium routes (mirrors LoopbackTransport). */
-export interface EmporiumTransport {
+/** How the client reaches the engine: its /emporium routes, or its `emporium_vocab` tool. */
+export type EmporiumTransport = EmporiumRoutes | EmporiumTool
+
+export interface EmporiumTool {
+  readonly graphId: string
+  /** Calls a tool and gives back what it answered. */
+  readonly callTool: (name: string, args: Record<string, unknown>) => Promise<unknown>
+}
+
+export interface EmporiumRoutes {
+  /** The graph whose own vocabularies are read too. Without it, only the built-in ones are. */
+  readonly graphId?: string
   /** Base URL of the cell, e.g. http://127.0.0.1:<port> (Node) or '/cell' (browser proxy). */
   readonly baseUrl: string
   /** Bearer token to attach (Node). Omit in the browser — the proxy injects it. */
@@ -55,6 +70,9 @@ interface VocabSummaryRaw {
   namespace: string
   sha: string
   title: string
+  source?: string
+  status?: string
+  classes?: unknown[]
 }
 
 /** One raw predicate spec inside a class (golden `classes.{cls}.predicates.{curie}`). */
@@ -65,11 +83,18 @@ interface PredicateSpecRaw {
   /** Free-text provenance note — ALSO carries the `enum: a|b|c` closed-enum decl. */
   source?: string
   comment?: string
+  /** A graph's own types say these outright: the values allowed, the classes linked to, the class nested. */
+  oneOf?: string[]
+  to?: string[] | 'any'
+  class?: string
 }
 
 /** One raw class spec (golden `classes.{cls}`). */
 interface ClassSpecRaw {
   predicates?: Record<string, PredicateSpecRaw>
+  label?: string
+  description?: string
+  comment?: string
   rdf_types?: string[]
   /** The class's subject-minting convention. */
   subject_rule?: string
@@ -122,8 +147,16 @@ export class EmporiumClient {
   private readonly mode: 'fetch' | 'node-http'
   private readonly fetchImpl: typeof fetch | undefined
   private readonly base: string
+  private readonly t: EmporiumRoutes
 
-  constructor(private readonly t: EmporiumTransport) {
+  constructor(private readonly transport: EmporiumTransport) {
+    if ('callTool' in transport) {
+      this.t = { baseUrl: '' }
+      this.base = ''
+      this.mode = 'fetch'
+      return
+    }
+    const t = this.t = transport
     this.base = t.baseUrl.replace(/\/+$/, '')
     const looksAbsolute = /^https?:\/\//.test(this.base)
     this.mode = t.transport ?? (isNode && looksAbsolute ? 'node-http' : 'fetch')
@@ -135,18 +168,19 @@ export class EmporiumClient {
     }
   }
 
-  /** GET /emporium/vocabs → the catalogue rows mapped to the render VocabSummary shape. */
+  /** The catalogue rows, in the engine's order: the built-in vocabularies, then the graph's own. */
   async listVocabs(): Promise<VocabSummary[]> {
-    const res = await this.get(`${this.base}/emporium/vocabs`)
-    if (!res.ok) throw new Error(`GET /emporium/vocabs → HTTP ${res.status}`)
-    const json = JSON.parse(await res.text()) as { vocabularies?: VocabSummaryRaw[] }
-    const rows = json.vocabularies ?? []
-    return rows.map((r) => ({
+    const { graphId } = this.transport
+    const json = await this.read(graphId ? `/emporium/vocabs/${encodeURIComponent(graphId)}` : '/emporium/vocabs', {}) as { vocabularies?: VocabSummaryRaw[] }
+    return (json.vocabularies ?? []).map((r) => ({
       name: r.name,
       version: r.version,
-      namespace: r.namespace,
+      namespace: r.namespace ?? '',
       sha: r.sha,
-      title: r.title,
+      title: r.title ?? r.name,
+      ...(r.source === 'domain' || r.source === 'builtin' ? { source: r.source } : {}),
+      ...(r.status ? { status: r.status } : {}),
+      ...(Array.isArray(r.classes) ? { classCount: r.classes.length } : {}),
     }))
   }
 
@@ -161,13 +195,29 @@ export class EmporiumClient {
     version = 'latest',
     summary?: VocabSummary,
   ): Promise<VocabPack> {
-    const res = await this.get(`${this.base}/emporium/vocab/${encodeURIComponent(name)}/${encodeURIComponent(version)}`)
-    if (!res.ok) throw new Error(`GET /emporium/vocab/${name}/${version} → HTTP ${res.status}`)
-    const raw = JSON.parse(await res.text()) as VocabPackRaw
-    return mapPack(name, raw, summary)
+    const { graphId } = this.transport
+    const at = `${encodeURIComponent(name)}/${encodeURIComponent(version)}`
+    const answer = await this.read(
+      graphId ? `/emporium/vocabs/${encodeURIComponent(graphId)}/${at}` : `/emporium/vocab/${at}`,
+      { name, version },
+    )
+    if (!graphId) return mapPack(name, answer as VocabPackRaw, summary)
+    const { contract, classCatalog } = answer as { contract: VocabPackRaw; classCatalog?: { name?: string }[] }
+    const names = (classCatalog ?? []).flatMap(({ name: cls }) => cls ? [cls] : [])
+    return mapPack(name, 'callTool' in this.transport ? asWritten(contract, names) : contract, summary)
   }
 
   // ── transport primitives (mirror loopback-mcp) ──────────────────────────────
+
+  /** One answer of the engine: of its tool where that is how it is reached, else of its route. */
+  private async read(path: string, args: Record<string, unknown>): Promise<unknown> {
+    if ('callTool' in this.transport) {
+      return this.transport.callTool('emporium_vocab', { graphId: this.transport.graphId, ...args })
+    }
+    const res = await this.get(this.base + path)
+    if (!res.ok) throw new Error(`GET ${path} → HTTP ${res.status}`)
+    return JSON.parse(await res.text())
+  }
 
   private async get(url: string): Promise<HttpResponse> {
     if (this.mode === 'node-http') return this.nodeRequest('GET', url)
@@ -271,6 +321,29 @@ export function inferRelatesTo(
   return best
 }
 
+/** `rdf_types` as a tool answers it: `rdfTypes`. */
+const respelled = (key: string): string => /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(key) ? key.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase()) : key
+
+/**
+ * A contract as it was written. The engine gives every key of a tool's answer one spelling, except under `predicates`:
+ * `subject_rule` comes as `subjectRule`, and so does the name of a class, which is a key too. `classes`: the names as they
+ * are, which the answer also holds as values.
+ */
+function asWritten(contract: VocabPackRaw, classes: readonly string[]): VocabPackRaw {
+  const keys = (value: object, known: readonly string[]): object => {
+    const written = new Map(known.map((key) => [respelled(key), key]))
+    return Object.fromEntries(Object.entries(value).map(([key, held]) => [written.get(key) ?? key, held]))
+  }
+  const each = (values: object | undefined, known: readonly string[]): object =>
+    Object.fromEntries(Object.entries(values ?? {}).map(([name, value]) => [name, keys(value as object, known)]))
+  const raw = keys(contract, ['primary_prefix', 'slug_rule', 'uri_rules', 'doc_id_rules']) as VocabPackRaw
+  return {
+    ...raw,
+    classes: keys(each(raw.classes, ['rdf_types', 'subject_rule']), classes) as VocabPackRaw['classes'],
+    ...(raw.wires ? { wires: each(raw.wires, ['from_kind', 'to_kind', 'predicate_uri']) as VocabPackRaw['wires'] } : {}),
+  }
+}
+
 /** Map the raw golden-contract JSON into the render package's FULL VocabPack shape. */
 export function mapPack(name: string, raw: VocabPackRaw, summary?: VocabSummary): VocabPack {
   const rawClassEntries = Object.entries(raw.classes ?? {})
@@ -280,11 +353,11 @@ export function mapPack(name: string, raw: VocabPackRaw, summary?: VocabSummary)
     .map(([clsName, cls]): VocabClass => {
       const predicates: VocabClassPredicate[] = Object.entries(cls.predicates ?? {}).map(
         ([predName, pred]): VocabClassPredicate => {
-          const enumValues = parseEnumValues(pred.source)
+          const enumValues = pred.oneOf ?? parseEnumValues(pred.source)
           const relatesTo =
             pred.datatype === 'uri'
               ? inferRelatesTo(predName, pred.source, classNames)
-              : undefined
+              : pred.class ?? (Array.isArray(pred.to) ? pred.to[0] : undefined)
           return {
             name: predName,
             datatype: pred.datatype,
@@ -297,6 +370,8 @@ export function mapPack(name: string, raw: VocabPackRaw, summary?: VocabSummary)
       )
       return {
         name: clsName,
+        ...(cls.label ? { label: cls.label } : {}),
+        ...(cls.description ?? cls.comment ? { description: cls.description ?? cls.comment } : {}),
         predicates,
         rdfTypes: cls.rdf_types,
         ...(cls.subject_rule ? { subjectRule: cls.subject_rule } : {}),
@@ -311,13 +386,15 @@ export function mapPack(name: string, raw: VocabPackRaw, summary?: VocabSummary)
     for (const pred of cls.predicates) {
       if (pred.relatesTo) {
         const rawPred = raw.classes?.[cls.name]?.predicates?.[pred.name]
-        relationships.push({
-          from: cls.name,
-          to: pred.relatesTo,
-          predicate: pred.name,
-          kind: 'predicate',
-          ...(rawPred?.source ? { note: rawPred.source } : {}),
-        })
+        for (const to of Array.isArray(rawPred?.to) ? rawPred.to : [pred.relatesTo]) {
+          relationships.push({
+            from: cls.name,
+            to,
+            predicate: pred.name,
+            kind: 'predicate',
+            ...(rawPred?.source ? { note: rawPred.source } : {}),
+          })
+        }
       }
     }
   }

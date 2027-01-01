@@ -128,6 +128,7 @@ external consumers — deprecated-in-place, not removed (`apps/organism`
 stays byte-untouched; `git diff --stat` proves it). `vocab-views.ts` did
 **not** migrate into the package — it imports Lit and side-effect-imports
 `@shrubbery/components`, so it moved to `apps/emporium/src/vocab-views.ts`
+(since 2027-01 one copy, in `packages/emporium-views`, for both apps)
 instead, keeping `@shrubbery/source`'s `"."` barrel Lit-free.
 
 ### Nucleus `StoreStatus` `'empty'` absorption — ledgered, not decided

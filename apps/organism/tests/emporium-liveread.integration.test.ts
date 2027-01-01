@@ -25,7 +25,8 @@ import {
   type VocabSummary,
 } from '@shrubbery/render'
 import { spawnGardend, resolveGardendBin, type GardendCell } from '../src/cell/spawn-gardend.js'
-import { EmporiumClient } from '@shrubbery/source/emporium'
+import { LoopbackMcpClient } from '../src/cell/loopback-mcp.js'
+import { EmporiumClient, createEmporiumStore } from '@shrubbery/source/emporium'
 
 const GARDEN_BIN = resolveGardendBin()
 const BIN_PRESENT = existsSync(GARDEN_BIN)
@@ -126,5 +127,56 @@ describe('REAL INTEGRATION — Emporium vocab catalogue live-read from a current
     expect(md.body).toContain('http://mnemosyne.dev/memory#')
     // memory-core's real classes (Claim/MemoryRecord/… were verified live).
     expect(md.body).toContain('### `')
+  })
+
+  it("lists a graph's own vocabulary beside the built-in ones, and reads what one contains only when it is opened", async () => {
+    const mcp = new LoopbackMcpClient({ mcpUrl: cell.mcpUrl, healthUrl: `${cell.apiUrl}/health`, token: cell.token, origin: 'http://127.0.0.1' })
+    const call = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+      const answer = await mcp.toolsCall(name, args) as { isError?: boolean; structuredContent?: unknown; content?: readonly { text?: string }[] }
+      if (answer.isError) throw new Error(answer.content?.[0]?.text ?? name)
+      return answer.structuredContent ?? JSON.parse(answer.content?.[0]?.text ?? 'null')
+    }
+    const graphId = 'own-vocabulary'
+    await call('create_graph', { graphId, title: 'Own vocabulary' })
+    await call('propose_domain_ontology', {
+      graphId,
+      vocab: 'orchard',
+      title: 'Orchard',
+      rationale: 'A vocabulary to be read back.',
+      classes: [
+        { name: 'Tree', label: 'Tree', description: 'One tree.', fields: [
+          { key: 'ripeness', datatype: 'string', oneOf: ['green', 'ripe'] },
+          { key: 'bears', datatype: 'link', to: ['stone_fruit'] },
+        ] },
+        { name: 'stone_fruit', label: 'Stone fruit', fields: [{ key: 'weight', datatype: 'double' }] },
+      ],
+    })
+
+    // Over its routes and over its tool the engine says the same.
+    const asked: unknown[] = []
+    const routes = createEmporiumStore({ transport: { baseUrl: cell.apiUrl, token: cell.token, origin: 'http://127.0.0.1', graphId } })
+    const tool = createEmporiumStore({ transport: { graphId, callTool: (name, args) => { asked.push(args); return call(name, args) } } })
+    for (const store of [routes, tool]) {
+      await store.refresh()
+      expect(store.get().error).toBeNull()
+      const { vocabs: rows, classCounts, packs } = store.get().read!
+      expect(rows.find((row) => row.name === 'orchard')).toMatchObject({ source: 'domain', status: 'active', classCount: 2 })
+      expect(rows.find((row) => row.name === 'workflow')).toMatchObject({ source: 'builtin' })
+      expect(classCounts['orchard']).toBe(2)
+      expect(packs).toEqual({})
+    }
+    expect(asked).toEqual([{ graphId }])
+
+    const pack = (await tool.load('orchard'))!
+    await tool.load('orchard')
+    expect(asked).toEqual([{ graphId }, { graphId, name: 'orchard', version: 'latest' }])
+    // A tool's answer respells its keys, a route's does not: what is read is the same.
+    for (const name of ['orchard', 'workflow']) expect(await routes.load(name)).toEqual(await tool.load(name))
+    const tree = pack.classes.find((cls) => cls.name === 'Tree')!
+    expect(tree.description).toBe('One tree.')
+    expect(tree.predicates.find((predicate) => predicate.name.endsWith('ripeness'))!.enumValues).toEqual(['green', 'ripe'])
+    expect(pack.relationships).toContainEqual(expect.objectContaining({ from: 'Tree', to: 'stone_fruit' }))
+    expect(tool.get().read!.packs['orchard']).toBe(pack)
+    expect(await routes.load('no-such-vocabulary')).toBeNull()
   })
 })

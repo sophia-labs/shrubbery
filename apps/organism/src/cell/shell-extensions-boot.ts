@@ -9,5 +9,7 @@ import { registerShellExtensions } from './shell-extensions.js'
 
 // Explorer is built into Garden. Neither the renderer nor its graph reads run until this route opens.
 import { register as registerExplorer } from '../explorer/register.js'
+// The vocabularies, likewise: a page and two faces.
+import { register as registerEmporium } from '@shrubbery/emporium-views/register'
 
-registerShellExtensions([{ register: registerExplorer }, ...extensions])
+registerShellExtensions([{ register: registerExplorer }, { register: registerEmporium }, ...extensions])

@@ -5,10 +5,9 @@
  * fed by an in-process `fetch` that serves the VERBATIM captured cell responses
  * (tests/fixtures/emporium-snapshot — a real capture, not a stub) — the same
  * `fetch` injection seam the browser build uses. This exercises the whole
- * shell-side path (fetch → EmporiumClient → mapPack → rail/catalogue/detail views
- * → DOM) with no gardend. It pins: the live catalogue renders, the rail lists the
- * real packs, navigation switches the content view + grows the breadcrumb + marks
- * the active rail row, the LIST|GRAPH toggle is shell-owned reversible state, and a
+ * shell-side path (fetch → EmporiumClient → mapPack → list and detail views
+ * → DOM) with no gardend. It pins: the live catalogue renders, navigation switches the content view + grows the breadcrumb + marks
+ * the open one in the list, the LIST|GRAPH toggle is shell-owned reversible state, and a
  * search query filters the catalogue. The `*.integration.test.ts` siblings pin the
  * SAME behaviors over a spawned live cell; this pins them in the no-infra CI lane.
  */
@@ -58,6 +57,18 @@ const fixtureFetch: typeof fetch = async (input) => {
 
 const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
+/** What a person sees under the page's own element, through the elements it is made of. */
+const seen = (m: ShellElements, selector: string): HTMLElement[] => {
+  const found: HTMLElement[] = []
+  const walk = (root: ParentNode): void => {
+    found.push(...root.querySelectorAll<HTMLElement>(selector))
+    for (const el of root.querySelectorAll('emporium-vocabularies, emporium-catalogue, emporium-vocabulary')) if (el.shadowRoot) walk(el.shadowRoot)
+  }
+  walk(m.contentMount)
+  return found
+}
+const one = (m: ShellElements, selector: string): HTMLElement | null => seen(m, selector)[0] ?? null
+
 function buildMounts(): ShellElements {
   const make = (id: string): HTMLElement => {
     const el = document.createElement('div')
@@ -67,9 +78,7 @@ function buildMounts(): ShellElements {
   }
   return {
     appBarMount: make('app-bar'),
-    railMount: make('rail'),
     contentMount: make('content'),
-    statusMount: make('status'),
   }
 }
 
@@ -97,62 +106,48 @@ describe('NO-INFRA — Emporium shell from the captured-real registry', () => {
     shell?.destroy()
   })
 
-  it('renders the live catalogue: the rail lists the real packs + the bar is the Emporium masthead', () => {
+  it('renders the live catalogue under the bar, and has read no vocabulary yet', () => {
     expect(store.getState().status).toBe('ready')
-    // The packs rail lists exactly the captured packs, by name.
-    const rows = mounts.railMount.querySelectorAll('button.rail__row[data-pack]')
-    expect(rows.length).toBe(catalogue.length)
-    expect(mounts.railMount.querySelector('button.rail__row[data-pack="workflow"]')).not.toBeNull()
-    expect(
-      mounts.railMount.querySelector('button.rail__row[data-pack="sophia-memory-core"]'),
-    ).not.toBeNull()
     // The content area shows one catalogue card per pack.
-    expect(mounts.contentMount.querySelectorAll('mn-card.vocab-card[data-vocab]').length).toBe(
+    expect(seen(mounts, 'mn-card.vocab-card[data-vocab]').length).toBe(
       catalogue.length,
     )
-    // The designed product bar: masthead "Emporium", a "live" badge, the root crumb.
+    expect(store.get().read!.packs).toEqual({})
     expect(bar(mounts).brand).toBe('Emporium')
-    expect(bar(mounts).badge).toBe('live')
     expect(bar(mounts).crumbs?.map((c) => c.label)).toEqual(['Emporium'])
   })
 
-  it('navigating to a pack switches the content view, grows the breadcrumb, marks the rail row active', async () => {
+  it('navigating to a pack switches the content view, grows the breadcrumb, marks it in the list', async () => {
     shell.router.navigate({ kind: 'pack', pack: 'workflow' })
     await tick()
     // The content area swaps to that pack's detail view.
-    expect(mounts.contentMount.querySelector('.vocab-pack[data-vocab="workflow"]')).not.toBeNull()
-    expect(mounts.contentMount.querySelector('mn-card.vocab-card[data-vocab]')).toBeNull()
+    expect(one(mounts, '.vocab-pack[data-vocab="workflow"]')).not.toBeNull()
+    expect(Object.keys(store.get().read!.packs)).toEqual(['workflow'])
     // The breadcrumb trail grows Emporium → workflow (route-derived).
     expect(bar(mounts).crumbs?.map((c) => c.label)).toEqual(['Emporium', 'workflow'])
-    // The active pack's rail row carries aria-current.
-    const active = mounts.railMount.querySelector('button.rail__row[data-pack="workflow"]')!
-    expect(active.getAttribute('aria-current')).toBe('true')
-    expect(
-      mounts.railMount
-        .querySelector('button.rail__row[data-pack="sophia-memory-core"]')!
-        .getAttribute('aria-current'),
-    ).not.toBe('true')
+    // The list stays beside it, with the open one marked.
+    expect(seen(mounts, '.vocab-card[data-open]').map((card) => card.dataset.vocab)).toEqual(['workflow'])
   })
 
   it('the LIST|GRAPH relationships toggle is shell-owned, reversible state', async () => {
     shell.router.navigate({ kind: 'pack', pack: 'workflow' })
     await tick()
-    const section = () => mounts.contentMount.querySelector('mn-card[data-section="relationships"]')!
+    const section = () => one(mounts, 'mn-card[data-section="relationships"]')!
     // Defaults to the edge LIST.
     expect(section().getAttribute('data-rel-view')).toBe('list')
-    expect(mounts.contentMount.querySelector('mn-graph')).toBeNull()
+    expect(one(mounts, 'mn-graph')).toBeNull()
 
     // Flip to GRAPH (a real button click the shell listens to).
-    ;(mounts.contentMount.querySelector('[data-rel-view-btn="graph"]') as HTMLButtonElement).click()
+    ;(one(mounts, '[data-rel-view-btn="graph"]') as HTMLButtonElement).click()
     await tick()
     expect(section().getAttribute('data-rel-view')).toBe('graph')
-    expect(mounts.contentMount.querySelector('mn-graph')).not.toBeNull()
+    expect(one(mounts, 'mn-graph')).not.toBeNull()
 
     // Flip back to LIST — the toggle is reversible.
-    ;(mounts.contentMount.querySelector('[data-rel-view-btn="list"]') as HTMLButtonElement).click()
+    ;(one(mounts, '[data-rel-view-btn="list"]') as HTMLButtonElement).click()
     await tick()
     expect(section().getAttribute('data-rel-view')).toBe('list')
-    expect(mounts.contentMount.querySelector('mn-graph')).toBeNull()
+    expect(one(mounts, 'mn-graph')).toBeNull()
   })
 
   it('a search query filters the catalogue to the matching packs (honest count)', async () => {
@@ -163,17 +158,17 @@ describe('NO-INFRA — Emporium shell from the captured-real registry', () => {
     await tick()
     expect(shell.query()).toBe('workflow')
     // Only the matching pack card remains; the filter banner reports the honest count.
-    const cards = mounts.contentMount.querySelectorAll('mn-card.vocab-card[data-vocab]')
+    const cards = seen(mounts, 'mn-card.vocab-card[data-vocab]')
     expect(cards.length).toBe(1)
     expect(cards[0].getAttribute('data-vocab')).toBe('workflow')
-    const banner = mounts.contentMount.querySelector('.content-filter')!
+    const banner = one(mounts, '.content-filter')!
     expect(banner.textContent).toContain('workflow')
     expect(banner.textContent).toContain(`1 of ${catalogue.length}`)
   })
 
   it('lets the user choose ANY skin from the picker, in any order — Hotdog Stand last in the list, Garden as no attribute', async () => {
     // The live-cell sibling (emporium-shell.integration.test.ts) pins the same; this one runs without a cell.
-    // The bar is rebuilt each render, so it is re-found every time.
+    // 
     const stamped = (): string | null => document.documentElement.getAttribute('data-skin')
     type Updating = HTMLElement & { updateComplete: Promise<unknown> }
     const dropdownOf = async (): Promise<Updating> => {

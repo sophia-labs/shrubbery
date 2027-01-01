@@ -1103,108 +1103,6 @@
       #host .split-pane > *:not(:defined)::before {
         content: "⟨ " attr(data-placeholder-for) " — inert placeholder ⟩";
       }
-
-      /* ── Emporium vocab-catalogue / pack-detail views (the DOM face) ──
-         The shell owns the layout frame; the cards/chips/badges inside are the
-         GENERALIZED @shrubbery/components primitives (skin-aware, token-driven).
-         This is structural CSS only — colors come from the primitives' tokens. */
-      #host .vocab-catalogue,
-      #host .vocab-pack {
-        padding: 16px;
-        overflow: auto;
-        height: 100%;
-      }
-      #host .vocab-catalogue__intro,
-      #host .vocab-pack__desc {
-        font-size: 13px;
-        color: var(--mn-color-text-secondary, #4b5563);
-        margin: 0 0 12px;
-      }
-      #host .vocab-catalogue__grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-        gap: 12px;
-      }
-      #host .vocab-card__header,
-      #host .vocab-pack__title,
-      #host .vocab-class__header {
-        display: flex;
-        align-items: baseline;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      #host .vocab-card__name,
-      #host .vocab-pack__name,
-      #host .vocab-class__name {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-weight: 600;
-      }
-      #host .vocab-card__title,
-      #host .vocab-pack__subtitle {
-        font-size: 12px;
-        color: var(--mn-color-text-muted, #6b7280);
-      }
-      #host .vocab-card__chips,
-      #host .vocab-pack__chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-      #host .vocab-card__chips mn-chip[tone="neutral"],
-      #host .vocab-pack__chips mn-chip[tone="neutral"] {
-        max-width: 100%;
-        overflow: hidden;
-      }
-      #host .vocab-pack__nav { margin-bottom: 12px; }
-      #host .vocab-pack__head { margin-bottom: 16px; }
-      #host .vocab-pack__classes {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-      #host .vocab-pack__ns,
-      #host .vocab-class__preds {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 10px;
-        font-size: 12px;
-      }
-      #host .vocab-pack__ns th,
-      #host .vocab-class__preds th {
-        text-align: left;
-        font-weight: 600;
-        color: var(--mn-color-text-muted, #6b7280);
-        padding: 4px 8px 4px 0;
-        border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-        text-transform: var(--mn-flat-label-case, uppercase);
-        letter-spacing: var(--mn-flat-label-tracking, 0.04em);
-        font-size: 10px;
-      }
-      #host .vocab-pack__ns td,
-      #host .vocab-class__preds td {
-        padding: 4px 8px 4px 0;
-        vertical-align: top;
-        border-bottom: 1px solid var(--mn-color-border-subtle, #f1f3f5);
-      }
-      #host .vocab-pack__ns-uri,
-      #host .vocab-class__dt {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 11px;
-        color: var(--mn-color-text-secondary, #4b5563);
-        word-break: break-all;
-      }
-      #host .vocab-class__flags {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      #host .vocab-empty {
-        color: var(--mn-color-text-muted, #9ca3af);
-        font-size: 13px;
-        font-style: italic;
-      }
     </style>
   </head>
   <body>
@@ -1265,11 +1163,6 @@
         <button id="cell-refresh-btn">refresh from cell</button>
         <button id="cell-open-doc-btn">open document (live editor)</button>
         <label><input id="cell-poll" type="checkbox" checked /> live config · 3s</label>
-      </div>
-      <!-- Emporium catalogue controls (shown only when source = Emporium (live)) -->
-      <div class="controls cell-controls" id="emporium-controls" hidden>
-        <button id="emporium-refresh-btn">refresh /emporium</button>
-        <button id="emporium-back-btn" hidden>← back to catalogue</button>
       </div>
       <textarea id="seed-editor" spellcheck="false" placeholder="N-Triples seed…"></textarea>
       <div id="status">booting…</div>

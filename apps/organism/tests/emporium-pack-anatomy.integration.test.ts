@@ -30,9 +30,9 @@ import { render as litRender } from 'lit'
 import type { VocabPack } from '@shrubbery/render'
 // Registering the general primitives (incl. mn-relations) is a side effect of
 // importing the views.
-import { renderVocabPack } from '../src/cell/vocab-views.js'
+import { renderVocabPack } from '@shrubbery/emporium-views'
 import { spawnGardend, resolveGardendBin, type GardendCell } from '../src/cell/spawn-gardend.js'
-import { EmporiumClient, loadEmporiumFromCell, type EmporiumRead } from '@shrubbery/source/emporium'
+import { createEmporiumStore, type EmporiumRead } from '@shrubbery/source/emporium'
 
 const GARDEN_BIN = resolveGardendBin()
 const BIN_PRESENT = existsSync(GARDEN_BIN)
@@ -57,12 +57,14 @@ describe('REAL INTEGRATION — deepened Emporium pack-detail anatomy from a curr
       )
     }
     cell = await spawnGardend()
-    const client = new EmporiumClient({
+    const store = createEmporiumStore({ transport: {
       baseUrl: cell.apiUrl,
       token: cell.token,
       origin: 'http://127.0.0.1',
-    })
-    read = await loadEmporiumFromCell(client)
+    } })
+    await store.load('workflow')
+    await store.load('sophia-memory-core')
+    read = store.get().read!
   }, 40000)
 
   afterAll(async () => {

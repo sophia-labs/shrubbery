@@ -1,97 +1,87 @@
 /**
- * store.ts — SHELL-SIDE reactive store over the live EMPORIUM vocab catalogue,
- * mirroring organism's session-store.ts.
+ * store.ts: the vocabularies of an engine as a page or a face holds them. The list is read first. What a vocabulary
+ * contains is read when it is opened, once, and kept until the list is read again.
  *
- * It wraps the EmporiumClient (the live /emporium reader) in a tiny reactive
- * store the shell binds the DOM views to. The store:
- *   1. reads GET /emporium/vocabs (the catalogue rows), then
- *   2. eagerly reads each pack's golden contract so the CATALOGUE view can show a
- *      real class-count per pack (the list endpoint doesn't carry one) AND a
- *      requested pack-DETAIL view can render instantly from the cache.
- *
- * NO MOCKS / NO FAKED FALLBACK: a read error is surfaced verbatim in the store
- * state (status='error', error=<the real message>). The store never substitutes
- * a fake catalogue when the live read fails — the shell shows the real error.
- *
- * This is SHELL state. The pure views (the vocab-views.ts of apps/organism and of
- * apps/emporium) are handed finished VocabSummary[] / VocabPack
- * values; they never fetch.
+ * A read that fails says so, in the state or from `load`: nothing is put in its place.
  */
 
 import type { VocabPack, VocabSummary } from '@shrubbery/render'
+import type { ShrubberyStore, StoreState } from '@shrubbery/nucleus'
 import { EmporiumClient, type EmporiumTransport } from './client.js'
-import type { ShrubberyStore, StoreStatus, StoreState } from '@shrubbery/nucleus'
 
-/**
- * Re-export the canonical nucleus StoreStatus under the local name
- * apps/emporium/shell.ts imports. Members are byte-identical; this keeps the
- * shell untouched while collapsing the duplicate union onto one source.
- */
-export type EmporiumStatus = StoreStatus
-
-/** A settled live read of the catalogue + every pack's golden contract. */
 export interface EmporiumRead {
-  /** The catalogue rows (GET /emporium/vocabs). */
+  /** The rows of the list. */
   readonly vocabs: readonly VocabSummary[]
-  /** Each pack's golden contract, keyed by name (GET /emporium/vocab/{name}/latest). */
+  /** What has been opened so far, by {@link vocabKey}. */
   readonly packs: Readonly<Record<string, VocabPack>>
-  /** Per-pack class count derived from the loaded packs (name → count). */
+  /** How many classes a vocabulary has, by {@link vocabKey}, where the list said so or it has been opened. */
   readonly classCounts: Readonly<Record<string, number>>
-  /** Wall-clock ms when this read completed. */
+  /** Wall-clock ms when the list was read. */
   readonly readAt: number
 }
 
-/**
- * The emporium store's settled state = the canonical async-load envelope
- * specialized to an EmporiumRead payload. Same {status,read,error} shape — now
- * expressed as nucleus StoreState<EmporiumRead>.
- */
 export type EmporiumStoreState = StoreState<EmporiumRead>
 
 export interface EmporiumStore extends ShrubberyStore<EmporiumRead> {
-  /** Compatibility alias for existing shells; canonical store reads use get(). */
+  /** `get()` by its older name. */
   getState(): EmporiumStoreState
+  /**
+   * One vocabulary: the version named, or the one in use. Null when the list has none by that name. Rejects when it
+   * could not be read, and the next call reads again.
+   */
+  load(name: string, version?: string): Promise<VocabPack | null>
 }
 
 export interface EmporiumStoreOptions {
-  /** Transport to the cell's /emporium routes (browser: { baseUrl: '/cell' }). */
   readonly transport: EmporiumTransport
 }
 
-/** Read the catalogue + every pack's golden contract once (the full picture). */
-export async function loadEmporiumFromCell(client: EmporiumClient): Promise<EmporiumRead> {
-  const vocabs = await client.listVocabs()
-  const packs: Record<string, VocabPack> = {}
-  const classCounts: Record<string, number> = {}
-  for (const v of vocabs) {
-    const pack = await client.getVocab(v.name, 'latest', v)
-    packs[v.name] = pack
-    classCounts[v.name] = pack.classes.length
-  }
-  return { vocabs, packs, classCounts, readAt: Date.now() }
+/** A vocabulary by name, and by version too where that is an older version. */
+export function vocabKey(vocab: Pick<VocabSummary, 'name' | 'version' | 'status'>): string {
+  return isOlder(vocab) ? `${vocab.name}@${vocab.version}` : vocab.name
 }
 
-/** Build a shell-side emporium store over an EmporiumTransport. */
-export function createEmporiumStore(opts: EmporiumStoreOptions): EmporiumStore {
-  const client = new EmporiumClient(opts.transport)
+/** A version of a graph's own vocabulary that another has taken the place of. */
+export function isOlder(vocab: Pick<VocabSummary, 'status'>): boolean {
+  return vocab.status !== undefined && vocab.status !== 'active'
+}
+
+export function findVocab(vocabs: readonly VocabSummary[], name: string, version?: string): VocabSummary | undefined {
+  const named = vocabs.filter((vocab) => vocab.name === name)
+  return version ? named.find((vocab) => vocab.version === version) : named.find((vocab) => !isOlder(vocab)) ?? named.at(-1)
+}
+
+/** The list, and nothing else. */
+export async function loadEmporiumFromCell(client: EmporiumClient): Promise<EmporiumRead> {
+  const vocabs = await client.listVocabs()
+  const classCounts = Object.fromEntries(vocabs.flatMap((vocab) => vocab.classCount === undefined ? [] : [[vocabKey(vocab), vocab.classCount]]))
+  return { vocabs, packs: {}, classCounts, readAt: Date.now() }
+}
+
+export function createEmporiumStore({ transport }: EmporiumStoreOptions): EmporiumStore {
+  const client = new EmporiumClient(transport)
   let state: EmporiumStoreState = { status: 'idle', read: null, error: null }
   const subs = new Set<(s: EmporiumStoreState) => void>()
+  let listing: Promise<void> | null = null
+  const opening = new Map<string, Promise<VocabPack>>()
 
   const set = (next: EmporiumStoreState): void => {
     state = next
     for (const cb of subs) cb(state)
   }
 
-  const refresh = async (): Promise<void> => {
+  const refresh = (): Promise<void> => listing ??= (async () => {
     set({ status: 'loading', read: state.read, error: null })
     try {
       const read = await loadEmporiumFromCell(client)
+      opening.clear()
       set({ status: 'ready', read, error: null })
-    } catch (e) {
-      // Surface the REAL error verbatim — never fall back to a fake catalogue.
-      set({ status: 'error', read: state.read, error: e instanceof Error ? e.message : String(e) })
+    } catch (error) {
+      set({ status: 'error', read: state.read, error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      listing = null
     }
-  }
+  })()
 
   return {
     get: () => state,
@@ -101,5 +91,28 @@ export function createEmporiumStore(opts: EmporiumStoreOptions): EmporiumStore {
       return () => subs.delete(cb)
     },
     refresh,
+    async load(name, version) {
+      if (!state.read) await refresh()
+      if (!state.read) throw new Error(state.error ?? 'The vocabularies could not be read.')
+      const vocab = findVocab(state.read.vocabs, name, version)
+      if (!vocab) return null
+      const key = vocabKey(vocab)
+      const read = opening.get(key) ?? client.getVocab(vocab.name, isOlder(vocab) ? vocab.version : 'latest', vocab)
+      opening.set(key, read)
+      try {
+        const pack = await read
+        if (opening.get(key) === read && state.read && state.read.packs[key] !== pack) {
+          set({ ...state, read: {
+            ...state.read,
+            packs: { ...state.read.packs, [key]: pack },
+            classCounts: { ...state.read.classCounts, [key]: pack.classes.length },
+          } })
+        }
+        return pack
+      } catch (error) {
+        if (opening.get(key) === read) opening.delete(key)
+        throw error
+      }
+    },
   }
 }

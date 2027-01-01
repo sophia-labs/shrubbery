@@ -1,50 +1,14 @@
 /**
- * vocab-views.ts — the EMPORIUM `dom` face: the VOCAB-CATALOGUE view + the
- * (iter-5a DEEPENED) PACK-DETAIL view, built PURELY from the GENERALIZED
- * components (mn-card / mn-chip / mn-badge / mn-sparkline + the iter-5a
- * mn-relations) and the render package's VocabResource / VocabPack shapes.
- *
- * The pack-detail view renders the FULL pack ANATOMY from the GENERALIZED
- * primitives: pack STATS (class/predicate/relationship counts + sha), the
- * namespace table, the MINTING rules (slug + uri/doc-id), a RELATIONSHIPS section
- * with a LIST/GRAPH toggle (class→class predicate ranges + CRDT wire rules shown
- * as an edge LIST via mn-relations OR a layered class GRAPH via mn-graph — both
- * fed by the SAME relationship read-model, iter-6b), and per class:
- * required-vs-optional predicates with datatype/multi, CLOSED-ENUM values, and the
- * subject-minting rule. All from REAL live-read data, never faked.
- *
- * This is the missing fourth face of the Emporium catalogue. @shrubbery/render
- * already renders the catalogue to the three TEXT faces (markdown / Turtle /
- * JSON-LD); the `dom` face is a Lit concern and so lives OUTSIDE the Lit-free
- * render package — here, alongside the other DOM-host code. It is the exact
- * analogue of how @shrubbery/runtime owns the workspace `dom` face while
- * @shrubbery/render owns that resource's text faces.
- *
- * WHY shell-side (apps/organism), not @shrubbery/components:
- *   - @shrubbery/components is an ISLAND — its guard test forbids any import
- *     beyond lit + @shrubbery/nucleus (it must not depend on @shrubbery/render).
- *     These views consume the VocabResource / VocabPack shapes from
- *     @shrubbery/render, so they belong in the shell that already reads the live
- *     registry (the EmporiumClient is here too). The general PRIMITIVES they
- *     compose stay in the library; only the vocab-specific VIEW lives here.
- *
- * Pure presentation: lit + the registered general components + render TYPES. No
- * network, no store, no backend. The views never fetch — the shell hands them
- * REAL vocab data it read live from a cell (or nothing, in which case they show
- * an honest empty/placeholder, never faked rows).
- *
- * Skin-aware for FREE: every primitive (mn-card / mn-chip / mn-badge) mirrors
- * the ambient [data-skin] and recolors via the inherited role tokens, so the
- * Emporium (Sophia) skin turns the whole catalogue Sophia Blue with no per-skin code here.
+ * vocab-views.ts: what a vocabulary looks like: a list of them, and one in full. Both are templates over values that
+ * somebody has read already (@shrubbery/source/emporium): nothing here reads anything. The elements that do are in
+ * vocabularies.ts, and the rules of appearance in styles.ts.
  */
 
 import { t } from '@shrubbery/nucleus'
 import { html, nothing, type TemplateResult } from 'lit'
 import type { VocabPack, VocabSummary } from '@shrubbery/render'
+import { isOlder, vocabKey } from '@shrubbery/source/emporium'
 
-// Side-effect import: register the general primitives this view stamps. (The
-// organism already imports '@shrubbery/components' for the chrome; importing the
-// barrel here too is idempotent and keeps this module self-contained.)
 import '@shrubbery/components'
 
 /** Shorten a 64-hex content hash for a chip/badge label (keeps the full in title). */
@@ -52,29 +16,19 @@ export function shortSha(sha: string | undefined): string {
   return sha ? sha.slice(0, 8) : '—'
 }
 
-/** Options for the catalogue list view. */
 export interface VocabCatalogueViewOptions {
-  /**
-   * Optional per-vocabulary class count (name → count). The /emporium/vocabs
-   * LIST endpoint does not carry class counts — only the per-pack golden
-   * contract does — so the shell supplies them after reading the details. When a
-   * name is absent the card honestly omits the class-count chip (never a fake 0).
-   */
+  /** How many classes each has, by `vocabKey`. One that is absent is not guessed at. */
   readonly classCounts?: Readonly<Record<string, number>>
-  /** Fired (as `mn-card-activate`) when a pack card is activated → open detail. */
-  readonly onOpen?: (name: string) => void
+  /** The one that is open, by `vocabKey`. */
+  readonly active?: string
+  /** A narrow list beside the open one: without the namespace, which the open one shows. */
+  readonly compact?: boolean
+  readonly onOpen?: (name: string, version?: string) => void
 }
 
 /**
- * The VOCAB-CATALOGUE view — one mn-card per vocabulary pack, each surfacing the
- * catalogue facts as general primitives:
- *   - name + title       → the card header
- *   - version            → an accent mn-chip
- *   - namespace          → a neutral mn-chip (monospace-ish, full namespace)
- *   - class-count        → a muted mn-chip (only when the shell supplied it)
- *   - sha (content hash) → a success mn-badge (8-char label, full sha in title)
- *
- * Renders REAL rows only — if `vocabs` is empty it shows an honest empty state.
+ * The vocabularies, a card each: name and title, version, number of classes, namespace, and the hash of its content.
+ * Asked of a graph, the graph's own come first and apart from the built-in ones.
  */
 export function renderVocabCatalogue(
   vocabs: readonly VocabSummary[],
@@ -83,61 +37,61 @@ export function renderVocabCatalogue(
   if (vocabs.length === 0) {
     return html`
       <div class="vocab-catalogue" data-empty="true">
-        <p class="vocab-empty">${t('No vocabularies served by this cell (the live /emporium registry is empty).')}</p>
+        <p class="vocab-empty">${t('No vocabularies here.')}</p>
+      </div>
+    `
+  }
+  const own = vocabs.filter((vocab) => vocab.source === 'domain')
+  const builtIn = vocabs.filter((vocab) => vocab.source !== 'domain')
+  const grid = (rows: readonly VocabSummary[]): TemplateResult => html`
+    <div class="vocab-catalogue__grid">${rows.map((vocab) => renderVocabCard(vocab, opts))}</div>`
+  if (!vocabs.some((vocab) => vocab.source !== undefined)) {
+    return html`
+      <div class="vocab-catalogue">
+        <div class="vocab-catalogue__intro">${t('{count} vocabularies', { count: vocabs.length })}</div>
+        ${grid(vocabs)}
       </div>
     `
   }
   return html`
     <div class="vocab-catalogue">
-      <div class="vocab-catalogue__intro">
-        <strong>${vocabs.length}</strong> ${vocabs.length === 1 ? 'vocabulary' : 'vocabularies'}.
-        The pack IS the catalog.
-      </div>
-      <div class="vocab-catalogue__grid">
-        ${vocabs.map((v) => renderVocabCard(v, opts))}
-      </div>
+      ${own.length > 0 ? html`<section data-vocabs="own"><h2>${t('This workspace')}</h2>${grid(own)}</section>` : nothing}
+      ${builtIn.length > 0 ? html`<section data-vocabs="built-in"><h2>${t('Built in')}</h2>${grid(builtIn)}</section>` : nothing}
     </div>
   `
 }
 
-/** One catalogue row — an mn-card composed of the general primitives. */
 function renderVocabCard(
   v: VocabSummary,
   opts: VocabCatalogueViewOptions,
 ): TemplateResult {
-  const classCount = opts.classCounts?.[v.name]
-  const onActivate = (): void => opts.onOpen?.(v.name)
+  const key = vocabKey(v)
+  const classCount = opts.classCounts?.[key]
+  const older = isOlder(v)
+  const sha = html`<mn-badge state="success" glyph="#" label=${shortSha(v.sha)} hint=${`sha256 ${v.sha}`}></mn-badge>`
   return html`
     <mn-card
       class="vocab-card"
       data-vocab=${v.name}
+      data-version=${v.version}
+      data-open=${opts.active === key ? 'true' : nothing}
       interactive
-      label=${`Open ${v.name} pack detail`}
-      @mn-card-activate=${onActivate}
+      label=${t('Open {name}', { name: v.name })}
+      @mn-card-activate=${() => opts.onOpen?.(v.name, older ? v.version : undefined)}
     >
       <div slot="header" class="vocab-card__header">
         <span class="vocab-card__name">${v.name}</span>
-        <span class="vocab-card__title">${v.title}</span>
+        ${v.title !== v.name ? html`<span class="vocab-card__title">${v.title}</span>` : nothing}
       </div>
       <div class="vocab-card__chips">
-        <mn-chip tone="accent" glyph="v" label=${v.version} hint=${`version ${v.version}`}></mn-chip>
+        <mn-chip tone="accent" glyph="v" label=${v.version} hint=${t('version {version}', { version: v.version })}></mn-chip>
+        ${older ? html`<mn-chip tone="muted" label=${t('older version')}></mn-chip>` : nothing}
         ${classCount !== undefined
-          ? html`<mn-chip
-              tone="muted"
-              label=${`${classCount} ${classCount === 1 ? 'class' : 'classes'}`}
-              hint="classes in this pack's golden contract"
-            ></mn-chip>`
+          ? html`<mn-chip tone="muted" label=${t('{count} classes', { count: classCount })}></mn-chip>`
           : nothing}
-        <mn-chip tone="neutral" label=${v.namespace} hint=${v.namespace}></mn-chip>
+        ${opts.compact ? sha : html`<mn-chip tone="neutral" label=${v.namespace} hint=${v.namespace}></mn-chip>`}
       </div>
-      <div slot="footer" class="vocab-card__footer">
-        <mn-badge
-          state="success"
-          glyph="#"
-          label=${shortSha(v.sha)}
-          hint=${`sha256 ${v.sha}`}
-        ></mn-badge>
-      </div>
+      ${opts.compact ? nothing : html`<div slot="footer" class="vocab-card__footer">${sha}</div>`}
     </mn-card>
   `
 }
@@ -161,25 +115,11 @@ export interface VocabPackViewOptions {
   readonly onRelationshipsView?: (view: RelationshipsView) => void
   /** Fired when a class node/card is activated in the GRAPH (deep-link the class). */
   readonly onClassSelect?: (cls: string) => void
+  /** The class that the address names. */
+  readonly activeClass?: string
 }
 
-/**
- * The PACK-DETAIL view — one pack's golden contract rendered as its FULL ANATOMY
- * from the general primitives (iter-5a deepening):
- *   - a header card: the pack facts as STATS chips (version / namespace / sha +
- *     class / predicate / relationship counts as a sparkline-flanked stat strip);
- *   - the prefix → namespace table;
- *   - the pack-level MINTING rules (slug rule + per-template uri / doc-id rules);
- *   - a RELATIONSHIPS section: every class→class edge (predicate ranges + CRDT
- *     wire rules) via the general mn-relations component (from→pred→to);
- *   - ONE mn-card per class: REQUIRED vs OPTIONAL predicates grouped, each with
- *     datatype + multi (mn-chip) + required (mn-badge) + CLOSED-ENUM allowed
- *     values (mn-chip set) + the class's subject-minting rule.
- *
- * "The pack IS the catalog": every fact shown here is REAL data the shell parsed
- * live from /emporium/vocab/{name}/{version} — nothing is faked. A section the
- * contract omits shows an honest absence (it simply does not render).
- */
+/** One vocabulary in full: its numbers, prefixes, rules for names, relationships, and every class with its predicates. */
 export function renderVocabPack(
   pack: VocabPack,
   opts: VocabPackViewOptions = {},
@@ -195,7 +135,7 @@ export function renderVocabPack(
               state="neutral"
               glyph="←"
               label=${t('catalogue')}
-              hint="back to the vocabulary catalogue"
+              hint=${t('Back to the vocabularies')}
               @mn-badge-action=${() => opts.onBack?.()}
             ></mn-badge>
           </div>`
@@ -208,7 +148,7 @@ export function renderVocabPack(
         </div>
         ${pack.description ? html`<p class="vocab-pack__desc">${pack.description}</p>` : nothing}
         <div class="vocab-pack__chips">
-          <mn-chip tone="accent" glyph="v" label=${pack.version} hint=${`version ${pack.version}`}></mn-chip>
+          <mn-chip tone="accent" glyph="v" label=${pack.version} hint=${t('version {version}', { version: pack.version })}></mn-chip>
           <mn-chip tone="neutral" label=${pack.namespace} hint=${pack.namespace}></mn-chip>
           ${pack.sha
             ? html`<mn-badge state="success" glyph="#" label=${shortSha(pack.sha)} hint=${`sha256 ${pack.sha}`}></mn-badge>`
@@ -223,18 +163,13 @@ export function renderVocabPack(
 
       <div class="vocab-pack__classes">
         ${pack.classes.length === 0
-          ? html`<p class="vocab-empty">${t('This pack declares no classes.')}</p>`
-          : pack.classes.map((cls) => renderClassCard(cls))}
+          ? html`<p class="vocab-empty">${t('This vocabulary has no classes.')}</p>`
+          : pack.classes.map((cls) => renderClassCard(cls, opts))}
       </div>
     </div>
   `
 }
 
-/**
- * The pack STATS strip — class / predicate / relationship counts as muted chips
- * + a tiny sparkline of the three magnitudes (a general at-a-glance shape). The
- * sha already rides the header badge.
- */
 function renderPackStats(
   classCount: number,
   predicateCount: number,
@@ -245,25 +180,22 @@ function renderPackStats(
       <mn-chip
         tone="muted"
         glyph="◫"
-        label=${`${classCount} ${classCount === 1 ? 'class' : 'classes'}`}
-        hint="classes in this pack"
+        label=${t('{count} classes', { count: classCount })}
       ></mn-chip>
       <mn-chip
         tone="muted"
         glyph="·"
-        label=${`${predicateCount} ${predicateCount === 1 ? 'predicate' : 'predicates'}`}
-        hint="predicates across all classes"
+        label=${t('{count} predicates', { count: predicateCount })}
       ></mn-chip>
       <mn-chip
         tone="muted"
         glyph="→"
-        label=${`${relationshipCount} ${relationshipCount === 1 ? 'relationship' : 'relationships'}`}
-        hint="class→class links (predicate ranges + CRDT wires)"
+        label=${t('{count} relationships', { count: relationshipCount })}
       ></mn-chip>
       <mn-sparkline
         class="vocab-pack__stats-spark"
         .values=${[classCount, relationshipCount, predicateCount]}
-        hint="class · relationship · predicate magnitudes"
+        hint=${t('classes, relationships, predicates')}
       ></mn-sparkline>
     </div>
   `
@@ -319,17 +251,17 @@ function renderMinting(
         ${hasSlug
           ? html`<div class="vocab-pack__slug">
               ${minting.slugPattern !== undefined
-                ? html`<mn-chip tone="neutral" glyph="/" label=${`pattern ${minting.slugPattern}`} hint="slug regex"></mn-chip>`
+                ? html`<mn-chip tone="neutral" glyph="/" label=${t('pattern {pattern}', { pattern: minting.slugPattern })}></mn-chip>`
                 : nothing}${minting.slugReplacement !== undefined
-                ? html`<mn-chip tone="neutral" label=${`→ ${minting.slugReplacement || '∅'}`} hint="slug replacement"></mn-chip>`
+                ? html`<mn-chip tone="neutral" label=${`→ ${minting.slugReplacement || '∅'}`}></mn-chip>`
                 : nothing}${minting.slugLowercase !== undefined
                 ? html`<mn-chip
                     tone=${minting.slugLowercase ? 'accent' : 'muted'}
-                    label=${minting.slugLowercase ? 'lowercase' : 'preserve case'}
+                    label=${minting.slugLowercase ? t('lowercase') : t('case kept')}
                   ></mn-chip>`
                 : nothing}
             </div>`
-          : nothing}${renderMintRuleTable('subject URI rules', uriRules)}${renderMintRuleTable('doc-id rules', docIdRules)}
+          : nothing}${renderMintRuleTable(t('subject URI rules'), uriRules)}${renderMintRuleTable(t('doc-id rules'), docIdRules)}
       </div>
     </mn-card>
   `
@@ -362,16 +294,7 @@ function renderMintRuleTable(
   `
 }
 
-/**
- * The RELATIONSHIPS section — every class→class edge (predicate-range links +
- * CRDT wire rules), shown either as the iter-5a edge LIST (the general
- * mn-relations component, from→pred→to, split by provenance) OR as the iter-6b
- * layered class GRAPH (the general mn-graph component: classes as nodes,
- * predicate-range + CRDT-wire edges). A LIST/GRAPH toggle lets the user switch;
- * BOTH faces consume the SAME relationship read-model (the single source of truth)
- * — the graph adds the pack's classes as its node set so isolated classes still
- * appear as nodes. Renders nothing when the pack declares no edges.
- */
+/** Every link from class to class, as a list or as a graph. Absent when there are none. */
 function renderRelationships(
   relationships: NonNullable<VocabPack['relationships']>,
   classes: VocabPack['classes'],
@@ -387,7 +310,7 @@ function renderRelationships(
         <span>${t('Relationships')}</span>
         <mn-chip
           tone="muted"
-          label=${`${relationships.length} ${relationships.length === 1 ? 'link' : 'links'}`}
+          label=${t('{count} links', { count: relationships.length })}
         ></mn-chip>
         <span class="vocab-pack__rel-toggle" role="group" aria-label=${t('Relationships view')}>
           <button
@@ -395,17 +318,13 @@ function renderRelationships(
             data-rel-view-btn="list"
             aria-pressed=${view === 'list' ? 'true' : 'false'}
             @click=${() => opts.onRelationshipsView?.('list')}
-          >
-            list
-          </button>
+          >${t('List')}</button>
           <button
             class="vocab-pack__rel-toggle-btn ${view === 'graph' ? 'is-active' : ''}"
             data-rel-view-btn="graph"
             aria-pressed=${view === 'graph' ? 'true' : 'false'}
             @click=${() => opts.onRelationshipsView?.('graph')}
-          >
-            graph
-          </button>
+          >${t('Graph')}</button>
         </span>
       </div>
       ${view === 'graph'
@@ -427,14 +346,7 @@ function renderRelationships(
   `
 }
 
-/**
- * The GRAPH face of the relationships — the pack's class graph via the general
- * mn-graph component. NODES are the pack's classes (so an isolated class still
- * appears, not just edge endpoints); EDGES are the SAME relationship read-model
- * the list face consumes (predicate ranges solid, CRDT wires dashed). Activating a
- * node deep-links the class (onClassSelect). No data is faked — the node set + the
- * edge set are exactly what the live contract declared.
- */
+/** The same links drawn, with the classes that none of them touches. */
 function renderRelationshipsGraph(
   relationships: NonNullable<VocabPack['relationships']>,
   classes: VocabPack['classes'],
@@ -446,7 +358,7 @@ function renderRelationshipsGraph(
       <div class="vocab-pack__rel-label">${t('class graph (predicate ranges + CRDT wires)')}</div>
       <mn-graph
         interactive
-        hint="class graph: classes as nodes, predicate-range (solid) + CRDT-wire (dashed) edges"
+        hint=${t('class graph (predicate ranges + CRDT wires)')}
         .nodes=${nodes}
         .edges=${relationships}
         @mn-graph-node-select=${(e: CustomEvent) => opts.onClassSelect?.(e.detail.id)}
@@ -459,31 +371,35 @@ function renderRelationshipsGraph(
  * One class card — REQUIRED vs OPTIONAL predicates grouped, each with datatype +
  * multi + closed-enum values, plus the class's subject-minting rule.
  */
-function renderClassCard(cls: VocabPack['classes'][number]): TemplateResult {
+function renderClassCard(cls: VocabPack['classes'][number], opts: VocabPackViewOptions = {}): TemplateResult {
   const required = cls.predicates.filter((p) => p.required)
   const optional = cls.predicates.filter((p) => !p.required)
   return html`
     <mn-card class="vocab-class" data-class=${cls.name}>
       <div slot="header" class="vocab-class__header">
-        <span class="vocab-class__name">${cls.name}</span>
+        ${opts.onClassSelect
+          ? html`<button type="button" class="vocab-class__name" aria-current=${opts.activeClass === cls.name ? 'true' : nothing} @click=${() => opts.onClassSelect?.(cls.name)}>${cls.name}</button>`
+          : html`<span class="vocab-class__name">${cls.name}</span>`}
+        ${cls.label && cls.label !== cls.name ? html`<span class="vocab-card__title">${cls.label}</span>` : nothing}
         <mn-chip
           tone="muted"
-          label=${`${cls.predicates.length} ${cls.predicates.length === 1 ? 'predicate' : 'predicates'}`}
+          label=${t('{count} predicates', { count: cls.predicates.length })}
         ></mn-chip>
         ${required.length > 0
-          ? html`<mn-chip tone="warning" glyph="!" label=${`${required.length} required`}></mn-chip>`
+          ? html`<mn-chip tone="warning" glyph="!" label=${t('{n} required', { n: required.length })}></mn-chip>`
           : nothing}
       </div>
 
+      ${cls.description ? html`<p class="vocab-pack__desc">${cls.description}</p>` : nothing}
       ${cls.subjectRule
         ? html`<div class="vocab-class__subject">
-            <mn-chip tone="muted" glyph="⌖" label=${t('subject')} hint="subject-minting rule"></mn-chip>
+            <mn-chip tone="muted" glyph="⌖" label=${t('subject')}></mn-chip>
             <span class="vocab-class__subject-rule">${cls.subjectRule}</span>
           </div>`
         : nothing}
 
       ${cls.predicates.length === 0
-        ? html`<p class="vocab-empty">(no predicates)</p>`
+        ? html`<p class="vocab-empty">${t('No predicates.')}</p>`
         : html`<div class="vocab-class__groups">
             ${renderPredGroup('required', required)}${renderPredGroup('optional', optional)}
           </div>`}
@@ -502,7 +418,7 @@ function renderPredGroup(
   if (preds.length === 0) return nothing
   return html`
     <div class="vocab-class__group" data-pred-group=${group}>
-      <div class="vocab-class__group-label">${group}</div>
+      <div class="vocab-class__group-label">${group === 'required' ? t('required') : t('optional')}</div>
       <table class="vocab-class__preds">
         <thead>
           <tr><th>${t('predicate')}</th><th>${t('datatype')}</th><th>${t('flags / enum')}</th></tr>
@@ -515,28 +431,28 @@ function renderPredGroup(
                   tone=${pred.relatesTo ? 'accent' : 'neutral'}
                   glyph=${pred.relatesTo ? '→' : ''}
                   label=${pred.name}
-                  hint=${pred.relatesTo ? `links to ${pred.relatesTo}` : pred.name}
+                  hint=${pred.relatesTo ? t('links to {name}', { name: pred.relatesTo }) : pred.name}
                 ></mn-chip>
               </td>
               <td class="vocab-class__dt">${pred.datatype ?? '—'}</td>
-              <td class="vocab-class__flags">
+              <td><div class="vocab-class__flags">
                 ${group === 'required'
                   ? html`<mn-badge state="warning" glyph="!" label=${t('required')}></mn-badge>`
                   : nothing}
                 ${pred.multi
-                  ? html`<mn-chip tone="accent" label=${t('multi')} hint="multi-valued predicate"></mn-chip>`
+                  ? html`<mn-chip tone="accent" label=${t('multi')}></mn-chip>`
                   : nothing}
                 ${pred.relatesTo
-                  ? html`<mn-chip tone="accent" glyph="→" label=${pred.relatesTo} hint="object-property range"></mn-chip>`
+                  ? html`<mn-chip tone="accent" glyph="→" label=${pred.relatesTo}></mn-chip>`
                   : nothing}
                 ${pred.enumValues && pred.enumValues.length > 0
                   ? html`<span class="vocab-class__enum" data-enum=${pred.name}>
                       ${pred.enumValues.map(
-                        (v) => html`<mn-chip tone="muted" dashed label=${v} hint="closed-enum value"></mn-chip>`,
+                        (v) => html`<mn-chip tone="muted" dashed label=${v}></mn-chip>`,
                       )}
                     </span>`
                   : nothing}
-              </td>
+              </div></td>
             </tr>`,
           )}
         </tbody>

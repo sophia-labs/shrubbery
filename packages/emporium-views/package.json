@@ -1,0 +1,33 @@
+{
+  "name": "@shrubbery/emporium-views",
+  "version": "0.0.0",
+  "description": "Emporium's vocabularies as a person sees them: the list, one vocabulary, both side by side, and Sophia's /emporium route and faces. Read through @shrubbery/source/emporium.",
+  "type": "module",
+  "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./address": "./src/address.ts",
+    "./register": "./src/register.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:run": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@shrubbery/components": "workspace:*",
+    "@shrubbery/nucleus": "workspace:*",
+    "@shrubbery/render": "workspace:*",
+    "@shrubbery/runtime": "workspace:*",
+    "@shrubbery/source": "workspace:*",
+    "lit": "^3.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "typescript": "^5.4.5",
+    "vitest": "^4.0.13"
+  }
+}

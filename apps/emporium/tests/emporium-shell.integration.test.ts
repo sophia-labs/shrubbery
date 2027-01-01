@@ -41,14 +41,24 @@ function buildMounts(): ShellElements {
   }
   return {
     appBarMount: make('app-bar'),
-    railMount: make('rail'),
     contentMount: make('content'),
-    statusMount: make('status'),
   }
 }
 
 /** Drain the microtask/observer queue + let the store's async refresh settle. */
 const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** What a person sees under the page's own element, through the elements it is made of. */
+const seen = (m: ShellElements, selector: string): HTMLElement[] => {
+  const found: HTMLElement[] = []
+  const walk = (root: ParentNode): void => {
+    found.push(...root.querySelectorAll<HTMLElement>(selector))
+    for (const el of root.querySelectorAll('emporium-vocabularies, emporium-catalogue, emporium-vocabulary')) if (el.shadowRoot) walk(el.shadowRoot)
+  }
+  walk(m.contentMount)
+  return found
+}
+const one = (m: ShellElements, selector: string): HTMLElement | null => seen(m, selector)[0] ?? null
 
 describe('REAL INTEGRATION — Emporium product shell from a current cell', () => {
   let cell: GardendCell
@@ -127,65 +137,44 @@ describe('REAL INTEGRATION — Emporium product shell from a current cell', () =
     expect(bar, 'mn-app-bar mounted').not.toBeNull()
     const sr = (bar as HTMLElement).shadowRoot!
     expect(sr.querySelector('.masthead-name')?.textContent?.trim()).toBe('Emporium')
-    // Live read settled ⇒ the badge reads 'live' (honest provenance, not faked).
-    expect(sr.querySelector('.masthead-badge')?.textContent?.trim()).toBe('live')
     // At the catalogue the trail is just the Emporium root crumb.
     const crumbs = sr.querySelectorAll('.crumb')
     expect(crumbs.length).toBe(1)
     expect(crumbs[0].textContent?.trim()).toBe('Emporium')
   })
 
-  it('renders the packs RAIL with the two real live packs', () => {
-    const rows = mounts.railMount.querySelectorAll('.rail__row')
-    const names = Array.from(rows).map((r) => r.getAttribute('data-pack'))
-    expect(names).toEqual(expect.arrayContaining(['workflow', 'sophia-memory-core']))
-    // The rail header shows the live pack count.
-    expect(mounts.railMount.querySelector('.rail__head-title')?.textContent).toContain(
-      'Vocabulary Packs',
-    )
-    // Each row surfaces a live version chip + a sha badge (real facts, never faked).
-    const wfRow = mounts.railMount.querySelector('.rail__row[data-pack="workflow"]')!
-    expect(wfRow.querySelector('mn-chip[tone="accent"]')).not.toBeNull()
-    expect(wfRow.querySelector('mn-badge')).not.toBeNull()
-  })
-
   it('renders the catalogue content with one mn-card per live pack', () => {
-    const cards = mounts.contentMount.querySelectorAll('mn-card.vocab-card')
+    const cards = seen(mounts, 'mn-card.vocab-card')
     expect(cards.length).toBeGreaterThanOrEqual(2)
-    expect(mounts.contentMount.querySelector('mn-card[data-vocab="workflow"]')).not.toBeNull()
+    expect(one(mounts, 'mn-card[data-vocab="workflow"]')).not.toBeNull()
     expect(
-      mounts.contentMount.querySelector('mn-card[data-vocab="sophia-memory-core"]'),
+      one(mounts, 'mn-card[data-vocab="sophia-memory-core"]'),
     ).not.toBeNull()
   })
 
-  it('NAVIGATES rail → pack: content switches to the real pack DETAIL view', async () => {
-    // Activate the workflow rail row (a real click → router.navigate).
-    const wfRow = mounts.railMount.querySelector(
-      '.rail__row[data-pack="workflow"]',
-    ) as HTMLButtonElement
-    wfRow.click()
+  it('opens a vocabulary from the list: content switches to the real pack DETAIL view', async () => {
+    const card = one(mounts, 'mn-card[data-vocab="workflow"]')!
+    card.dispatchEvent(new CustomEvent('mn-card-activate', { bubbles: true, composed: true }))
+    await shell.store.load('workflow')
     await tick()
 
     // Route reflected in the hash (mirrors the curl URL grammar).
     expect(window.location.hash).toBe('#/emporium/workflow')
     expect(shell.router.current()).toEqual({ kind: 'pack', pack: 'workflow' })
 
-    // The content area is now the pack-detail view (real classes), not the catalogue.
-    expect(mounts.contentMount.querySelector('mn-card.vocab-card')).toBeNull()
-    expect(mounts.contentMount.querySelector('.vocab-pack__name')?.textContent).toBe('workflow')
-    const classCards = mounts.contentMount.querySelectorAll('mn-card.vocab-class')
+    // Its own view (real classes) stands beside the list.
+    expect(one(mounts, '.vocab-pack__name')?.textContent).toBe('workflow')
+    const classCards = seen(mounts, 'mn-card.vocab-class')
     expect(classCards.length).toBeGreaterThan(0)
     // AgentNode is a real workflow class (verified live in earlier iterations).
-    expect(mounts.contentMount.querySelector('mn-card[data-class="AgentNode"]')).not.toBeNull()
+    expect(one(mounts, 'mn-card[data-class="AgentNode"]')).not.toBeNull()
 
     // The breadcrumb trail grew to Emporium → workflow.
     const sr = (mounts.appBarMount.querySelector('mn-app-bar') as HTMLElement).shadowRoot!
     const crumbs = Array.from(sr.querySelectorAll('.crumb')).map((c) => c.textContent?.trim())
     expect(crumbs).toEqual(['Emporium', 'workflow'])
 
-    // The rail marks the active pack.
-    expect(wfRow.getAttribute('aria-current')).toBe('true')
-    expect(wfRow.classList.contains('rail__row--active')).toBe(true)
+    expect(card.getAttribute('data-open')).toBe('true')
   })
 
   it('breadcrumb → catalogue: clicking the Emporium crumb returns to the catalogue', async () => {
@@ -198,8 +187,8 @@ describe('REAL INTEGRATION — Emporium product shell from a current cell', () =
     expect(shell.router.current()).toEqual({ kind: 'catalogue' })
     expect(window.location.hash).toBe('#/emporium')
     // Catalogue cards are back; the pack-detail view is gone.
-    expect(mounts.contentMount.querySelector('mn-card.vocab-card')).not.toBeNull()
-    expect(mounts.contentMount.querySelector('.vocab-pack__name')).toBeNull()
+    expect(one(mounts, 'mn-card.vocab-card')).not.toBeNull()
+    expect(one(mounts, '.vocab-pack__name')).toBeNull()
   })
 
   it('class deep-link route: /emporium/{pack}/{class} resolves the real class in the pack view', async () => {
@@ -207,8 +196,8 @@ describe('REAL INTEGRATION — Emporium product shell from a current cell', () =
     await tick()
     expect(window.location.hash).toBe('#/emporium/workflow/AgentNode')
     // The pack-detail view is shown and the deep-linked class card is present.
-    expect(mounts.contentMount.querySelector('.vocab-pack__name')?.textContent).toBe('workflow')
-    expect(mounts.contentMount.querySelector('mn-card[data-class="AgentNode"]')).not.toBeNull()
+    expect(one(mounts, '.vocab-pack__name')?.textContent).toBe('workflow')
+    expect(one(mounts, 'mn-card[data-class="AgentNode"]')).not.toBeNull()
     // The trail is Emporium → workflow → AgentNode (current).
     const sr = (mounts.appBarMount.querySelector('mn-app-bar') as HTMLElement).shadowRoot!
     const crumbs = Array.from(sr.querySelectorAll('.crumb')).map((c) => c.textContent?.trim())
@@ -225,11 +214,11 @@ describe('REAL INTEGRATION — Emporium product shell from a current cell', () =
     input.dispatchEvent(new Event('input'))
     await tick()
 
-    const cards = mounts.contentMount.querySelectorAll('mn-card.vocab-card')
+    const cards = seen(mounts, 'mn-card.vocab-card')
     const names = Array.from(cards).map((c) => c.getAttribute('data-vocab'))
     expect(names).toContain('sophia-memory-core')
     expect(names).not.toContain('workflow')
     // The filter strip honestly reports the narrowing.
-    expect(mounts.contentMount.querySelector('.content-filter')?.textContent).toContain('memory')
+    expect(one(mounts, '.content-filter')?.textContent).toContain('memory')
   })
 })
