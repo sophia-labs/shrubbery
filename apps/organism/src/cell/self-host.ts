@@ -364,13 +364,15 @@ export function selfHostChatActor(_session: SelfHostSession): string {
 }
 
 /**
- * The owner of every graph on this gardend, as Choreograph names principals: its profile's, `user:default`. The
- * gateway forces the owner into each invocation it forwards; gardend 0.1.3 does not, and without one Choreograph
- * refuses to start either chat workflow (409 `workspace_chat_requires_owner_scope`). Read live against Choreograph
- * `de822be` under Vera's gardend, 2026-10-13. When gardend forces the binding itself, its value wins.
+ * The owner of every graph on this gardend, as Choreograph names principals: `user:owner`, gardend's own
+ * `GRAPH_OWNER` (loopback_service_routes.rs), which it sends as `x-graph-owner` with every call it proxies and
+ * which `workflow_run_start` names when an agent starts a plan. A step's being and the chat's Reader are minted
+ * from the owner, so the pane and gardend must say the same one: until 2026-12-16 this said `user:default` (read
+ * against Choreograph `de822be` under gardend 0.1.3, 2026-10-13, before gardend named the owner), and a plan
+ * started from the pane and the same plan started by an agent were cast as two beings with two memories.
  */
 export function selfHostGraphOwner(_session: SelfHostSession): string {
-  return 'user:default'
+  return 'user:owner'
 }
 
 /** The parts of `GET /api/choreograph/status` the chat reads. */

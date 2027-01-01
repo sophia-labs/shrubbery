@@ -34,6 +34,26 @@ describe('graph plan in the browser', () => {
     { s: `${W}#margin`, p: `${WF}documentId`, o: text('freud-dreams-1') },
   ]
 
+  it('reaches Choreograph\'s digest for a plan that names its models (2026-12-16)', async () => {
+    // The workflow on Qwen through llama.cpp, its censor on Claude; choreograph src/test/graph-plan-inference.test.ts
+    // pins the same digest.
+    const named = (s: string, provider: string, model: string): Triple[] => [
+      { s, p: `${WF}inferenceProvider`, o: text(provider) },
+      { s, p: `${WF}inferenceModel`, o: text(model) },
+    ]
+    const plan = compileGraphPlan([
+      ...triplesFromSparqlResult(FIXTURE),
+      ...named(W, 'llamacpp', 'qwen3.8-27b'),
+      ...named(`${W}#censor`, 'anthropic', 'claude-opus-5-5'),
+    ])
+    expect(plan.inference).toEqual({ provider: 'llamacpp', model: 'qwen3.8-27b' })
+    expect(plan.phases[2].steps[0].inference).toEqual({ provider: 'anthropic', model: 'claude-opus-5-5' })
+    expect(await graphPlanDigest(plan)).toBe('sha256:2b312b4cf353e4041ac3a715dea85f7b4dc917cb0427d921ba416d8464e98c7d')
+    expect(() => compileGraphPlan([...triplesFromSparqlResult(FIXTURE), ...named(W, 'ollama', 'qwen')])).toThrow(
+      /wf:inferenceProvider is "ollama"/,
+    )
+  })
+
   it('reaches Choreograph\'s digest for a plan that names its source and its destination (2026-10-19)', async () => {
     const plan = compileGraphPlan([...triplesFromSparqlResult(FIXTURE), ...extra])
     expect(plan.sources?.map((s) => s.id)).toEqual(['book'])
