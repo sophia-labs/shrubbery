@@ -8,12 +8,13 @@
  * scope suggestions. The standalone `/choreograph` route uses the same helpers.
  */
 import { isValidGraphId, type ChoreoModesSurface, type ChoreoRunOverviewPort } from '@shrubbery/components'
-import type { ShrubberyContract } from '@shrubbery/nucleus'
+import { t, type ShrubberyContract } from '@shrubbery/nucleus'
 import type { ShellFeature } from './shell-feature-host.js'
 import { ChoreographModesService, type ChoreographModesMcp } from './choreograph-modes-service.js'
 import { ChoreographStudioService } from './choreograph-studio-service.js'
-import { refusalWords } from './compute-refusal.js'
+import { refusal } from './compute-refusal.js'
 import { activeSelfHostSession } from './self-host.js'
+import { servicesSettingsPath } from './self-host-services.js'
 import { hostedCapabilitiesOf } from './settings-capabilities.js'
 
 interface ModesContract {
@@ -39,7 +40,11 @@ function runOverviewPort(contract: unknown, graphId: string): ChoreoRunOverviewP
       ? await service.loadRuns(graphId, undefined, `${selfHost.origin}/services/choreograph/api`)
       : await service.loadRuns(graphId)
     if (read.kind === 'error' && read.refusal?.code && selfHost) {
-      return { kind: 'unavailable', reason: await refusalWords(read.refusal, selfHost) }
+      const said = await refusal(read.refusal, selfHost)
+      return {
+        kind: 'unavailable', reason: said.words,
+        ...(said.off ? { link: { label: t('Open Services'), href: servicesSettingsPath(`${location.pathname}${location.search}`) } } : {}),
+      }
     }
     if (read.kind !== 'ok') return read
     return { kind: 'ok', runs: read.runs.map(run => {

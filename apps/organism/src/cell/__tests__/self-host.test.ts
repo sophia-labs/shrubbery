@@ -4,6 +4,7 @@ import {
   SELF_HOST_KEY_STORAGE_KEY,
   SelfHostSettingsService,
   claimSelfHostKey,
+  createShellSettingsService,
   isLoopbackOrigin,
   isPermissionRefusal,
   keyFromPastedText,
@@ -210,5 +211,19 @@ describe('Settings over a self-host', () => {
     expect(account.actions?.map(action => action.label)).toEqual(['Forget this key'])
     await service.action({ sectionId: 'account', actionId: 'sign-out' })
     expect(exits).toEqual(['/'])
+  })
+
+  it('has Services for whoever holds a key or signs in, and not for a visitor or on the hosted service', async () => {
+    const options = { runtimeMode: 'local' as const, storage: null }
+    const holder = new SelfHostSettingsService(options, session('key', null, []))
+    expect((await holder.load()).sections.find(section => section.id === 'services')).toMatchObject({ group: 'integrations', contentSlot: 'services' })
+    expect(holder.localServices).toBeDefined()
+
+    const visitor = new SelfHostSettingsService(options, { ...session('key', null, []), visitor: { kind: 'anonymous', fence: null, signInUrl: '' } })
+    expect((await visitor.load()).sections.map(section => section.id)).not.toContain('services')
+    expect(visitor.localServices).toBeUndefined()
+
+    const hosted = createShellSettingsService({ runtimeMode: 'hosted', storage: null })
+    expect((await hosted.load()).sections.map(section => section.id)).not.toContain('services')
   })
 })
