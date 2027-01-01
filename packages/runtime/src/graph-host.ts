@@ -44,6 +44,12 @@ export class ShGraphHost extends LitElement {
       pointer-events: none;
     }
 
+    /* Keep the canvas and camera connected, with no layout box for
+       the renderer to animate when there is no measured anchor. */
+    :host(:not([data-visible])) mn-graph-panel {
+      display: none;
+    }
+
     mn-graph-panel {
       display: flex;
       width: 100%;

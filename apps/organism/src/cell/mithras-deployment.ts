@@ -14,7 +14,7 @@ import { flowAppEnabled } from './flow-workspace.js'
  * in (folded 2026-09-23 when the Flow line merged to main).
  *
  * Only the DEFAULT changes: a visitor's own stored skin still wins, and every
- * other build keeps Garden's default byte-for-byte.
+ * other build keeps the site's default (Sophia).
  */
 export function mithrasDeployment(env: Readonly<Record<string, unknown>> | undefined): boolean {
   return env != null && flowAppEnabled(env)

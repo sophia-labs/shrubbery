@@ -29,10 +29,10 @@ const SOURCE_HIGHLIGHT_CSS = [
   'position: fixed',
   'pointer-events: none',
   'z-index: var(--mn-z-wire-overlay, 800)',
-  'border: 2px solid var(--mn-color-primary-500, #4a8b6f)',
-  'border-radius: 4px',
-  'background: rgba(74, 139, 111, 0.1)',
-  'box-shadow: 0 0 0 3px rgba(74, 139, 111, 0.15), 0 0 12px rgba(74, 139, 111, 0.1)',
+  'border: 2px solid var(--mn-flat-quiet, var(--mn-color-primary-500, #4a8b6f))',
+  'border-radius: var(--mn-flat-control-radius, 4px)',
+  'background: var(--mn-flat-region-image, rgba(74, 139, 111, 0.1))',
+  'box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px rgba(74, 139, 111, 0.15), 0 0 12px rgba(74, 139, 111, 0.1))',
   'transition: opacity 0.2s ease',
 ].join('; ')
 
@@ -40,10 +40,13 @@ const TARGET_HIGHLIGHT_CSS = [
   'position: fixed',
   'pointer-events: none',
   'z-index: calc(var(--mn-z-wire-overlay, 800) + 1)',
-  'border: 3px solid var(--mn-color-wire-target, #8b5cf6)',
-  'border-radius: 4px',
-  'background: rgba(139, 92, 246, 0.15)',
-  'box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.2)',
+  'border: 3px solid var(--mn-flat-quiet, var(--mn-color-wire-target, #8b5cf6))',
+  // With one ink the two are told apart by form: a single rule for the source, a double one for the target.
+  'outline: 1px solid var(--mn-flat-quiet, transparent)',
+  'outline-offset: 2px',
+  'border-radius: var(--mn-flat-control-radius, 4px)',
+  'background: var(--mn-flat-region-image, rgba(139, 92, 246, 0.15))',
+  'box-shadow: var(--mn-flat-region-shadow, 0 0 0 4px rgba(139, 92, 246, 0.2))',
   'transition: top 0.1s ease, left 0.1s ease, width 0.1s ease, height 0.1s ease',
   'display: none',
 ].join('; ')

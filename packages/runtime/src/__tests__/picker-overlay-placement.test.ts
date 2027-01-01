@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { placeLinkPicker } from '../picker/install-glue.js'
 import { placeEditorOverlay } from '../picker/install-glue.js'
 
 describe('editor overlay placement contract', () => {
@@ -19,6 +20,14 @@ describe('editor overlay placement contract', () => {
       viewport,
       picker,
     )).toEqual({ left: 200, top: 312, side: 'above' })
+  })
+
+  it('shrinks a link list to leave its own source line visible on either side', () => {
+    const desktop = { width: 1280, height: 640 }
+    expect(placeLinkPicker({ left: 613, right: 614, top: 250, bottom: 271 }, desktop))
+      .toEqual({ left: 613, top: 279, side: 'below', heightLimit: 349 })
+    expect(placeLinkPicker({ left: 1160, right: 1161, top: 390, bottom: 411 }, desktop))
+      .toEqual({ left: 908, top: 12, side: 'above', heightLimit: 370 })
   })
 
   it('clamps a right-edge anchor inside the viewport margin', () => {

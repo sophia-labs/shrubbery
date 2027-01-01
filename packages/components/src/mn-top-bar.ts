@@ -57,6 +57,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import { CHROME_PICKER_SKINS, type ChromeSkinId } from './chrome-skin.js'
 import './mn-skin-picker.js'
 import { hidePopover, isPopoverOpen, positionPopover, showPopover } from './popover.js'
@@ -193,7 +194,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       height: 32px;
       padding: 0 8px 0 5px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: transparent;
       color: var(--mn-top-bar-text, #111);
       font: inherit;
@@ -220,13 +221,13 @@ export class MnTopBar extends SkinAware(LitElement) {
     .masthead-badge {
       padding: 2px 5px;
       border: 1px solid var(--mn-top-bar-border, rgba(0, 0, 0, 0.12));
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.07em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-top-bar-text-muted, #4b5563);
     }
     .masthead-badge[hidden],
@@ -236,8 +237,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       color: var(--mn-top-bar-text-muted, #4b5563);
     }
 
-    /* App tiles: one colour-coded glyph square per app (Office's launcher
-       grammar). Tile colours are brand constants from component.css. */
+    /* One sheet of white behind each application print. */
     .app-tile {
       display: inline-flex;
       align-items: center;
@@ -245,10 +245,9 @@ export class MnTopBar extends SkinAware(LitElement) {
       flex: 0 0 auto;
       width: 22px;
       height: 22px;
-      border-radius: 6px;
-      background: var(--mn-app-tile-default, var(--mn-color-accent, #376d57));
-      color: #fff;
-      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+      border-radius: var(--mn-flat-control-radius, 6px);
+      background: var(--mn-app-tile-default, #fff);
+      color: var(--mn-app-tile-ink, #000);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 12px;
       font-weight: 700;
@@ -274,7 +273,7 @@ export class MnTopBar extends SkinAware(LitElement) {
       border-radius: var(--mn-radius-popover, 16px);
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -304,8 +303,8 @@ export class MnTopBar extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 11px;
       font-weight: 650;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-material-popover-text-muted, var(--mn-color-text-muted, #4b5563));
     }
     .app-grid {
@@ -337,6 +336,12 @@ export class MnTopBar extends SkinAware(LitElement) {
       border-radius: 10px;
       font-size: 16px;
     }
+    /* The plant includes its own paper. */
+    .app-tile[data-app-id='garden']:has(.sophia-mark) {
+      background: transparent;
+      box-shadow: none;
+    }
+    .sophia-mark { width: 100%; height: 100%; display: block; }
     .app-switcher-btn:hover,
     .app-switcher-btn:focus-visible {
       outline: none;
@@ -372,13 +377,13 @@ export class MnTopBar extends SkinAware(LitElement) {
       display: inline-block;
       padding: 2px 6px;
       border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.07em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
       color: var(--mn-material-popover-text-muted, var(--mn-color-text-secondary, #4b5563));
     }
@@ -449,8 +454,15 @@ export class MnTopBar extends SkinAware(LitElement) {
       gap: 2px;
       cursor: pointer;
     }
+    /* A flex box cannot ellipsize its own bare text. */
+    .breadcrumb-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .breadcrumb-menu-caret {
       display: inline-flex;
+      flex: none;
       color: var(--mn-top-bar-text-muted, #9ca3af);
     }
     .breadcrumb--menu:hover .breadcrumb-menu-caret,
@@ -477,8 +489,8 @@ export class MnTopBar extends SkinAware(LitElement) {
       gap: 4px;
       height: calc(var(--mn-control-height, 32px) - 8px);
       padding: 0 var(--mn-space-2, 8px);
-      border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: 999px;
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d1d5db));
+      border-radius: var(--mn-flat-region-radius, 999px);
       color: var(--mn-top-bar-text-muted, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
@@ -507,13 +519,6 @@ export class MnTopBar extends SkinAware(LitElement) {
         box-shadow var(--mn-transition-fast, 120ms ease);
       font-size: 16px;
     }
-    .appearance-btn {
-      white-space: nowrap;
-      font-family: var(--mn-font-mono, ui-monospace, monospace);
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: -0.04em;
-    }
     .action-btn:hover {
       background: var(--mn-color-surface-accent, #f3f4f6);
       color: var(--mn-top-bar-text, #111);
@@ -540,21 +545,22 @@ export class MnTopBar extends SkinAware(LitElement) {
       /* Region boundary = the stronger Emporium frame rule (Albers figure-ground)
          rather than Garden's soft 2px parchment border. */
       border-bottom: var(--mn-chrome-rule, 1px solid var(--mn-color-border-strong, #e5e7eb));
+      --mn-radius-control: var(--mn-flat-control-radius, 3px);
     }
-    /* Icon-only: swap the brand serif name for the compact glyph already shown,
-       and surface the per-tab icon glyph in place of the hidden caption. */
+    /* The app's name as it is written, in the reader's serif. */
     :host([data-skin='emporium']) .masthead-name {
-      font-family: var(--mn-font-chrome, inherit);
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
-      font-size: var(--mn-text-sm, 13px);
+      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
     }
-    :host([data-skin='emporium']) .app-switcher {
-      border-radius: var(--mn-radius-surface, 4px);
+    :host([data-skin='emporium']) :is(.app-switcher, .app-switcher-btn, .app-switcher-btn .app-tile) {
+      border-radius: var(--mn-flat-control-radius, 3px);
     }
-    :host([data-skin='emporium']) :is(.app-switcher-btn, .app-switcher-btn .app-tile) {
-      border-radius: var(--mn-radius-control, 3px);
+    /* By night the moon is a state, not a pressed button: quiet like its neighbours; aria-pressed says it. */
+    :host([data-skin='emporium']) .theme-action.active:not(:hover) {
+      background: transparent;
+      color: var(--mn-top-bar-text-muted, #6b7280);
     }
+    :host([data-skin='emporium']) :is(.action-btn, .theme-action.active):focus-visible { color: var(--mn-top-bar-text, #111); }
+    :host([data-skin='emporium']) .theme-action.active:not(:focus-visible) { box-shadow: none; }
 
     /* ── 98 skin structural overrides ───────────────────────────────
        The caption bar remains the host background. Controls inside it become
@@ -771,7 +777,7 @@ export class MnTopBar extends SkinAware(LitElement) {
 
   /**
    * The masthead brand glyph — a configurable ICON NAME (see icons.ts), default a
-   * real sprout icon (the fern brand) instead of an emoji. A shell may set any
+   * Garden identity (printed by the masthead and app picker). A shell may set any
    * registered icon name (e.g. 'hexagon', 'leaf', 'diamond').
    */
   @property({ type: String }) glyph = 'sprout'
@@ -960,7 +966,7 @@ export class MnTopBar extends SkinAware(LitElement) {
     const identity = sophiaApp(app.id)
     const glyph = app.icon ?? (identity.description ? identity.icon : undefined)
     const tile = glyph
-      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${icon(glyph, { size: 18 })}</span>`
+      ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${app.id === 'garden' && glyph === 'sprout' ? sophiaMark(36) : icon(glyph, { size: 27 })}</span>`
       : html`<span class="app-tile" data-app-id=${app.id} aria-hidden="true">${app.label.slice(0, 1)}</span>`
     const description = app.description ?? identity.description
     const stage = app.stage ?? identity.stage ?? ''
@@ -1018,7 +1024,7 @@ export class MnTopBar extends SkinAware(LitElement) {
           @pointerdown=${() => this._notePointer()}
           @click=${() => this._toggleLauncher()}
         >
-          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${icon(appGlyph, { size: 14 })}</span>
+          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${(activeTab?.id ?? this.activeApp) === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 17 })}</span>
           <span class="masthead-name">${appLabel}</span>
           <span class="masthead-badge" ?hidden=${!this.badge}>${this.badge}</span>
           <span class="app-picker-caret" aria-hidden="true" ?hidden=${!canPick}>${icon('chevron-down', { size: 12 })}</span>
@@ -1098,9 +1104,9 @@ export class MnTopBar extends SkinAware(LitElement) {
                   title=${isCurrentDocument ? `${breadcrumb.label} — ${t('Document actions')}` : nothing}
                   ?disabled=${Boolean(breadcrumb.disabled)}
                   @click=${(event: MouseEvent) => this._openBreadcrumb(breadcrumb, event)}
-                >${breadcrumb.label}${isCurrentDocument
-                  ? html`<span class="breadcrumb-menu-caret" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span>`
-                  : nothing}</button>`
+                >${isCurrentDocument
+                  ? html`<span class="breadcrumb-label">${breadcrumb.label}</span><span class="breadcrumb-menu-caret" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span>`
+                  : breadcrumb.label}</button>`
               })}
             </div>`
           : this.workspaces === null ? html`<slot name="breadcrumbs"></slot>` : nothing}
@@ -1117,7 +1123,7 @@ export class MnTopBar extends SkinAware(LitElement) {
             const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
             this.dispatchEvent(new CustomEvent('mn-appearance-menu', { detail: { x: box.left, y: box.bottom + 4 }, bubbles: true, composed: true }))
           }}
-        >{ }</button>
+        >${icon('sliders', { size: 16 })}</button>
         ${this.quickClipAvailable && this._showControl('quick-clip') ? html`<mn-quick-clip
           .status=${this.quickClipStatus}
           .error=${this.quickClipError}

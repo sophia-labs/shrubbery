@@ -82,7 +82,7 @@ export class MnLoading extends SkinAware(LitElement) {
     .skeleton {
       width: 100%;
       min-width: 10rem;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: linear-gradient(
         90deg,
         var(--mn-color-surface-sunken, #f3f4f6) 25%,
@@ -113,6 +113,11 @@ export class MnLoading extends SkinAware(LitElement) {
     :host([data-skin='glass'][fullscreen]) {
       background: var(--mn-color-surface-overlay);
       backdrop-filter: var(--mn-window-backdrop-filter);
+    }
+
+    /* Still, the dots and the bar say "loading" by their shape and their label. */
+    @media (prefers-reduced-motion: reduce) {
+      .dot, .pulse, .skeleton { animation: none; }
     }
 
     @keyframes mn-loading-bounce {

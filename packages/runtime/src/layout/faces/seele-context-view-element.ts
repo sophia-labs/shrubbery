@@ -78,8 +78,8 @@ export class ShSeeleContextView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
     }
     .chip {
       display: inline-flex;
@@ -87,7 +87,7 @@ export class ShSeeleContextView extends LitElement {
       gap: 6px;
       padding: 2px 10px;
       border: 1px solid var(--mn-color-border-strong, #bdb7aa);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: var(--mn-text-xs, 12px);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;

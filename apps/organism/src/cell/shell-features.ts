@@ -20,7 +20,8 @@ import type {
   MnSettingsToggleChangeDetail,
 } from '@shrubbery/components'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
-import type { EditorPdfSourceLocation, RenderWorkspaceOptions, SidebarNode } from '@shrubbery/runtime'
+import type { EditorPdfSourceLocation, RenderWorkspaceOptions } from '@shrubbery/runtime'
+import type { GraphDocumentEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { purgeHostedChatWindows, purgeRideChatState } from '@shrubbery/runtime'
 import {
   applyEditorMaterial,
@@ -63,6 +64,7 @@ import {
 import type { ProviderSecretStore } from './provider-secret-store.js'
 import { GardendSettingsOperations } from './settings-operations.js'
 import {
+  DEFAULT_SKIN,
   readAppearancePreferences,
   readAccessibilityPreferences,
   readEditorMaterialPreference,
@@ -172,34 +174,23 @@ function browserStorage(): Storage | null {
   }
 }
 
-
-function findNode(nodes: readonly SidebarNode[], id: string): SidebarNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node
-    const nested = findNode(node.children ?? [], id)
-    if (nested) return nested
-  }
-  return null
+/** The snapshot has the pending pane selection before the DOM catches up.
+ * The fixed #mn-editor-host id always belongs to the primary pane. */
+function projectedEditor(context: ShellContext<unknown>, snapshot: Readonly<RenderWorkspaceOptions>): HTMLElement | null {
+  const panes = snapshot.centerPanes?.projection
+  if (!panes) return context.host.querySelector('#mn-editor-host')
+  const pane = panes.panes.find(item => item.id === panes.activePaneId)
+  if (pane?.current.kind !== 'document' || pane.current.graphId !== context.graphId || pane.current.documentId !== context.documentId) return null
+  const token = pane.id.replace(/[^a-zA-Z0-9_-]/g, '-')
+  const selector = `sh-editor-host[data-center-pane-host="${token}"]`
+  return context.host.querySelector<HTMLElement>(selector)
+    ?? context.host.querySelector('sh-center-panes')?.shadowRoot?.querySelector<HTMLElement>(selector)
+    ?? null
 }
 
-function documentTitle(options: Readonly<RenderWorkspaceOptions>, documentId: string | null): string | null {
-  if (!documentId) return null
-  for (const section of options.sidebar?.sections ?? []) {
-    const node = findNode(section.nodes ?? [], documentId)
-    if (node) return node.label
-  }
-  return null
-}
-
-function editorText(context: ShellContext<unknown>): string | null {
-  const host = context.host.querySelector('#mn-editor-host') as {
-    liveEditor?: { getText(): string } | null
-  } | null
+function editorText(context: ShellContext<unknown>, snapshot: Readonly<RenderWorkspaceOptions>): string | null {
+  const host = projectedEditor(context, snapshot) as { liveEditor?: { getText(): string } | null } | null
   return host?.liveEditor?.getText() ?? null
-}
-
-function editorHost(context: ShellContext<unknown>): TtsEditorHost | null {
-  return context.host.querySelector('#mn-editor-host') as TtsEditorHost | null
 }
 
 type OriginalFileContract = Pick<ShrubberyContract, 'auth' | 'runtime'>
@@ -285,7 +276,7 @@ function applyPreference(
       { detail: { theme } },
     ))
   } else if ('value' in detail && detail.settingId === 'skin') {
-    const skin = isVisualIdentitySkin(detail.value) ? detail.value : 'garden'
+    const skin = isVisualIdentitySkin(detail.value) ? detail.value : DEFAULT_SKIN
     applySkin({ skin, target: root })
     applySkin({ skin, target: document.body })
     document.dispatchEvent(new CustomEvent<OrganismAppearanceChangeDetail>(
@@ -360,6 +351,30 @@ export async function settingsAction(
   }
 }
 
+const settingsOperationsOfGraph = new Map<string, GardendSettingsOperations>()
+
+/** One controller for each graph while the page lives: an import goes on, and is reported, though Settings was left. */
+function settingsOperations(
+  contract: SettingsOperationsContract,
+  context: Pick<ShellContext<unknown>, 'graphId' | 'documentId'>,
+  runtimeMode: 'local' | 'hosted',
+  base: string,
+): GardendSettingsOperations {
+  const owner = graphOwnerOf(contract as FeatureContract, context.graphId)
+  const make = () => new GardendSettingsOperations(contract, context.graphId, context.documentId, runtimeMode)
+  // Graph ids are unique only per owner: one whose owner is not known is not kept, lest it answer for another's.
+  if (runtimeMode === 'hosted' && !owner) return make()
+  const key = JSON.stringify([runtimeMode, base, contract.auth.userId(), owner ?? '', context.graphId])
+  const kept = settingsOperationsOfGraph.get(key)
+  if (kept) {
+    kept.revisit(contract, context.documentId)
+    return kept
+  }
+  const operations = make()
+  settingsOperationsOfGraph.set(key, operations)
+  return operations
+}
+
 const SETTINGS_ACTIONS = new Set(['sign-out', 'copy-api-url', 'copy-mcp-url', 'open-history'])
 
 function settingsFeature<TContract>(): ShellFeature<TContract> {
@@ -384,12 +399,7 @@ function settingsFeature<TContract>(): ShellFeature<TContract> {
       const invoke = nativeInvoke()
       const operationsContract = settingsOperationsContract(context.contract)
       const operations = operationsContract
-        ? new GardendSettingsOperations(
-            operationsContract,
-            context.graphId,
-            context.documentId,
-            runtimeMode,
-          )
+        ? settingsOperations(operationsContract, context, runtimeMode, base)
         : undefined
       const localAi = operationsContract
         ? new GardendLocalAiSettings(operationsContract, context.graphId, {
@@ -572,9 +582,9 @@ function chromeFeature<TContract>(): ShellFeature<TContract> {
       const projection = ensure(context).snapshot({
         graphId: context.graphId,
         documentId: context.documentId,
-        documentTitle: documentTitle(snapshot, context.documentId),
+        documentTitle: (context.documentId && context.graphIndex?.entry(context.documentId)?.title) || null,
         sidebarSections: snapshot.sidebar?.sections,
-        editorText: editorText(context as ShellContext<unknown>),
+        editorText: editorText(context as ShellContext<unknown>, snapshot),
       })
       return {
         chrome: {
@@ -723,14 +733,14 @@ function ttsFeature<TContract>(): ShellFeature<TContract> {
       // reset synchronously without recursively requesting another render.
       return () => active.stop(false)
     },
-    workspaceSnapshot(context) {
+    workspaceSnapshot(context, snapshot) {
       const active = ensure(context)
       active.setScope(context.graphId, context.documentId)
-      active.setEditorHost(editorHost(context as ShellContext<unknown>))
+      active.setEditorHost(projectedEditor(context, snapshot) as TtsEditorHost | null)
       return { tts: active.snapshot() }
     },
-    afterWorkspaceRender(context) {
-      ensure(context).setEditorHost(editorHost(context as ShellContext<unknown>))
+    afterWorkspaceRender(context, snapshot) {
+      ensure(context).setEditorHost(projectedEditor(context, snapshot) as TtsEditorHost | null)
     },
     destroy() {
       controller?.destroy()
@@ -746,7 +756,6 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
   let listeningRoot: HTMLElement | null = null
   let assignedHost: OriginalHost | null = null
   let renderQueued = false
-  let latestSnapshot: Readonly<RenderWorkspaceOptions> | null = null
   let mutationScope = ''
   let makeEditableStatus: 'idle' | 'saving' | 'error' = 'idle'
   let makeEditableError = ''
@@ -876,18 +885,13 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
     if (detail?.graphId === latestContext?.graphId && detail?.documentId === latestContext?.documentId
       && typeof detail?.pageNumber === 'number') void controller?.selectPage(detail.pageNumber)
   }
-  const currentDocumentNode = (): SidebarNode | null => {
-    const documentId = latestContext?.documentId
-    if (!documentId) return null
-    for (const section of latestSnapshot?.sidebar?.sections ?? []) {
-      const node = findNode(section.nodes ?? [], documentId)
-      if (node?.kind === 'document') return node
-    }
-    return null
+  const currentDocument = (): GraphDocumentEntry | null => {
+    const entry = latestContext?.documentId ? latestContext.graphIndex?.entry(latestContext.documentId) : null
+    return entry?.kind === 'document' ? entry : null
   }
   const onMakeEditable = (): void => {
     const context = latestContext
-    const node = currentDocumentNode()
+    const node = currentDocument()
     if (!context?.documentId || !node?.textReadOnly || makeEditableStatus === 'saving') return
     const mcp = (context.contract as ImportedDocumentContract | null)?.mcp
     if (!mcp || typeof mcp.toolsCall !== 'function') {
@@ -970,8 +974,7 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
     },
     workspaceSnapshot(context, snapshot) {
       latestContext = context
-      latestSnapshot = snapshot
-      const node = currentDocumentNode()
+      const node = currentDocument()
       const scope = context.documentId ? `${context.graphId}\u0000${context.documentId}` : ''
       if (scope !== mutationScope) {
         mutationScope = scope
@@ -1014,12 +1017,10 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
           : null,
       }
     },
-    afterWorkspaceRender(context) {
+    afterWorkspaceRender(context, snapshot) {
       latestContext = context
       listen(context.host)
-      const host = context.host.querySelector('#mn-editor-host') as
-        | OriginalHost
-        | null
+      const host = projectedEditor(context, snapshot) as OriginalHost | null
       if (assignedHost && assignedHost !== host) assignedHost.originalFileView = null
       assignedHost = host
       // Highlights and notes are saved into the open document's comments, so they need its live Y.Doc.
@@ -1048,7 +1049,6 @@ function originalFileFeature<TContract>(): ShellFeature<TContract> {
       assignedHost = null
       listeningRoot = null
       latestContext = null
-      latestSnapshot = null
       mutationScope = ''
       makeEditableStatus = 'idle'
       makeEditableError = ''

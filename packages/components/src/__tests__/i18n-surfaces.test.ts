@@ -68,7 +68,9 @@ describe('Japanese visible surfaces', () => {
   })
 
   it('renders Files explorer controls', async () => {
-    const root = await mount(document.createElement('mn-sidebar-panel'))
+    const sidebar = document.createElement('mn-sidebar-panel')
+    sidebar.capabilities = { createDocument: true, sort: true }
+    const root = await mount(sidebar)
     expect(root.innerHTML).toContain('ファイル')
   })
 

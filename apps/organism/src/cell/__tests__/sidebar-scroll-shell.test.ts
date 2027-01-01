@@ -27,13 +27,13 @@ describe('Garden sidebar scrolling: production shell composition', () => {
       },
     })
     await workspaceSurfaceReady(host)
-    const sidebar = host.querySelector('[data-surface-part="sidebar"] > mn-sidebar-panel') as MnSidebarPanel
+    const sidebar = host.querySelector('[data-surface-part="sidebar"] > sh-pane-tabs > mn-sidebar-panel') as MnSidebarPanel
     expect(sidebar).toBeInstanceOf(MnSidebarPanel)
     await sidebar.updateComplete
     expect(sidebar.shadowRoot!.querySelectorAll('[data-node-id]')).toHaveLength(100)
     expect(sidebar.shadowRoot!.querySelector('[data-node-id="scroll-99"]')).not.toBeNull()
     expect(sidebar.closest('sh-workspace-surface')).not.toBeNull()
-    expect(sidebar.parentElement!.classList.contains('surface-leaf')).toBe(true)
+    expect(sidebar.parentElement!.parentElement!.classList.contains('surface-leaf')).toBe(true)
     // happy-dom incorrectly lets shadow :host win over outer styles here.
     // Examine actual CSSOM rules against the actual Surface-mounted element;
     // real Chromium, separately, is the oracle for cascade/geometry/input.

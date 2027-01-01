@@ -77,6 +77,13 @@ function decodeClaims(token: string): Claims {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+interface DoorBearer {
+  readonly token: string
+  readonly expiresAt: number
+  readonly sid: string
+  readonly starterEnabled: boolean
+}
+
 export class SessionAuth implements AuthProvider {
   private readonly fetchImpl: typeof fetch
   private readonly base: string
@@ -86,7 +93,7 @@ export class SessionAuth implements AuthProvider {
   private readonly doc: SessionAuthOptions['document'] | undefined
   private readonly listeners = new Set<() => void>()
   private readonly restorePromise: Promise<void>
-  private bearer: { readonly token: string; readonly expiresAt: number; readonly sid: string } | null = null
+  private bearer: DoorBearer | null = null
   private snapshotValue: SessionSnapshot = { status: 'restoring', userId: '', identity: '' }
   private typedEmail = ''
   private inFlight: Promise<void> | null = null
@@ -108,6 +115,11 @@ export class SessionAuth implements AuthProvider {
   /** The current bearer; undefined while signed out. Read afresh per request by every transport. */
   token(): string | undefined {
     return this.bearer?.token
+  }
+
+  /** Negative capability only. Older doors still get the ordinary request. */
+  get starterEnabled(): boolean {
+    return this.bearer?.starterEnabled !== false
   }
 
   accessToken(): string | undefined {
@@ -269,7 +281,7 @@ export class SessionAuth implements AuthProvider {
       throw new SessionAuthError('unauthorized', 'You are signed out.', 401)
     }
     if (!response.ok) throw new SessionAuthError(`http_${response.status}`, `Sign-in answered HTTP ${response.status}.`, response.status)
-    const body = await response.json().catch(() => null) as { token?: unknown; expiresAt?: unknown; email?: unknown } | null
+    const body = await response.json().catch(() => null) as { token?: unknown; expiresAt?: unknown; email?: unknown; starterEnabled?: unknown } | null
     const token = str(body?.token)
     const claims = decodeClaims(token)
     const sub = str(claims.sub)
@@ -280,7 +292,9 @@ export class SessionAuth implements AuthProvider {
     // The door's token answer names the account's own address (`cloudflare/door/src/login/handlers.mjs` issueToken); its
     // `/me/profile` is the public profile and has none.
     const identity = str(body?.email) || (previous.userId === sub && previous.identity ? previous.identity : this.typedEmail)
-    this.setSnapshot({ status: 'authenticated', userId: sub, identity }, { token, expiresAt: body.expiresAt, sid: str(claims.sid) })
+    this.setSnapshot({ status: 'authenticated', userId: sub, identity }, {
+      token, expiresAt: body.expiresAt, sid: str(claims.sid), starterEnabled: body.starterEnabled !== false,
+    })
     if (!identity && this.apiBase) void this.learnEmail(sub)
   }
 
@@ -341,7 +355,7 @@ export class SessionAuth implements AuthProvider {
     this.setSnapshot({ status: 'anonymous', userId: '', identity: '' }, null)
   }
 
-  private setSnapshot(snapshot: SessionSnapshot, bearer: { token: string; expiresAt: number; sid: string } | null): void {
+  private setSnapshot(snapshot: SessionSnapshot, bearer: DoorBearer | null): void {
     this.snapshotValue = snapshot
     this.bearer = bearer
     for (const listener of [...this.listeners]) listener()

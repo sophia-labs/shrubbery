@@ -165,4 +165,56 @@ describe('CommandRegistryImpl', () => {
       { id: 'view.chat' },
     ])
   })
+
+  it('keeps two leaves\' commands of one id apart, and shows only the active leaf\'s', async () => {
+    const registry = new CommandRegistryImpl()
+    const ran: string[] = []
+    const command = (label: string, scope?: string) =>
+      makeCommand({ id: 'history.restore', label, ...(scope ? { scope } : {}), run: () => void ran.push(label) })
+    registry.register([command('shell'), command('left', 'leaf-1'), command('right', 'leaf-2')])
+    registry.register(makeCommand({ id: 'only.left', label: 'Only left', scope: 'leaf-1' }))
+
+    const labels = (leafId?: string | null) => registry.available(makeCtx({ leafId })).map(({ label }) => label)
+    expect(labels()).toEqual(['shell'])
+    expect(labels(null)).toEqual(['shell'])
+    expect(labels('leaf-1')).toEqual(['left', 'Only left'])
+    expect(labels('leaf-2')).toEqual(['right'])
+    expect(labels('leaf-3')).toEqual(['shell'])
+    expect(registry.search('only', makeCtx({ leafId: 'leaf-2' }))).toEqual([])
+
+    await registry.exec('history.restore', makeCtx({ leafId: 'leaf-2' }))
+    await registry.exec('history.restore', makeCtx())
+    await registry.exec('only.left', makeCtx({ leafId: 'leaf-2' }))
+    expect(ran).toEqual(['right', 'shell'])
+  })
+
+  it('a disposer removes only what its own call added', () => {
+    const registry = new CommandRegistryImpl()
+    const shared = makeCommand({ id: 'shared', label: 'Same object, registered twice' })
+    const first = registry.register([shared, makeCommand({ id: 'mine', label: 'Mine' })])
+    const second = registry.register(shared)
+    registry.register(makeCommand({ id: 'shared', label: 'Scoped', scope: 'leaf-1' }))
+
+    first()
+    expect(registry.get('mine')).toBeUndefined()
+    expect(registry.get('shared')).toBe(shared)
+    second()
+    second()
+    expect(registry.get('shared')).toBeUndefined()
+    expect(registry.get('shared', 'leaf-1')?.label).toBe('Scoped')
+  })
+
+  it('tells when commands come and go, once for each change', () => {
+    const registry = new CommandRegistryImpl()
+    let told = 0
+    const stop = registry.subscribe(() => { told += 1 })
+    const remove = registry.register([makeCommand({ id: 'a', label: 'A' }), makeCommand({ id: 'b', label: 'B' })])
+    expect(told).toBe(1)
+    remove()
+    remove()
+    expect(told).toBe(2)
+    stop()
+    registry.register(makeCommand({ id: 'c', label: 'C' }))
+    expect(told).toBe(2)
+  })
 })

@@ -73,6 +73,19 @@ describe('wikilink autocomplete pure event source', () => {
     }
   })
 
+  it('notifies each typed or pasted query once at the committed caret', () => {
+    const seen: Array<[string, number, number]> = []
+    const editor = mount({
+      onWikiLinkAutocompleteOpen: detail => {
+        seen.push([detail.query, editor.state.selection.from, detail.range.to])
+      },
+    })
+    editor.commands.setContent('<p></p>')
+    typeText(editor, '[[a')
+    editor.view.pasteText('rch')
+    expect(seen).toEqual([['', 3, 3], ['a', 4, 4], ['arch', 7, 7]])
+  })
+
   it('uses instance callbacks without leaking typed-trigger events to the document', () => {
     const opens: OpenWikiLinkPickerDetail[] = []
     let closes = 0

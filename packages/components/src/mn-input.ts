@@ -16,6 +16,7 @@ import { ifDefined } from 'lit/directives/if-defined.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField } from './ink-rules.js'
 
 export type MnInputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search'
 export type MnInputSize = 'sm' | 'md' | 'lg'
@@ -65,7 +66,7 @@ export class MnInput extends SkinAware(LitElement) {
       box-sizing: border-box;
       width: 100%;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, var(--mn-color-surface-base, #fff));
       color: var(--mn-color-text-primary, #111827);
       transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
@@ -180,7 +181,7 @@ export class MnInput extends SkinAware(LitElement) {
       height: 22px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -261,6 +262,10 @@ export class MnInput extends SkinAware(LitElement) {
       background: var(--mn-control-background-active);
       box-shadow: var(--mn-control-shadow-active);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField('.input-wrap')}
+    :host([data-skin='emporium']) .input-wrap.disabled { background: transparent; }
   `
 
   private readonly inputId = `mn-input-${++nextInputId}`

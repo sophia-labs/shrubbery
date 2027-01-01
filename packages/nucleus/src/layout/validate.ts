@@ -111,6 +111,7 @@ import {
   MAX_TABS,
   childNodeIds,
 } from './types.js'
+import type { ContextName } from '../context-channels.js'
 import type { Diagnostic } from './diagnostics.js'
 import { makeDiagnostic, sortDiagnostics } from './diagnostics.js'
 import { deepCloneJsonValue, deepFreeze } from './immutable.js'
@@ -237,6 +238,24 @@ const RESOURCE_LOCATOR_KEYS: Readonly<Record<(typeof RESOURCE_LOCATOR_KINDS)[num
   query: ['kind', 'graphId', 'queryId', 'revision', 'focus'],
   chat: ['kind', 'graphId', 'sessionId'],
   iri: ['kind', 'iri'],
+  artifact: ['kind', 'graphId', 'artifactId'],
+  tag: ['kind', 'graphId', 'tagName'],
+  wire: ['kind', 'graphId', 'wireId'],
+  comment: ['kind', 'graphId', 'documentId', 'commentId'],
+  block: ['kind', 'graphId', 'documentId', 'blockId'],
+  folder: ['kind', 'graphId', 'folderId'],
+  channel: ['kind', 'channel'],
+}
+
+/** Every channel name a locator may follow. A layout naming another is refused, not left empty. */
+const CONTEXT_NAMES: Readonly<Record<ContextName, true>> = { 'active-document': true, selection: true, 'active-block': true }
+
+/** The base name of a channel id ('active-document/left' is an 'active-document'), or null when it is not one. */
+export function contextNameOf(channel: string): ContextName | null {
+  const slash = channel.indexOf('/')
+  const name = slash < 0 ? channel : channel.slice(0, slash)
+  if (!Object.hasOwn(CONTEXT_NAMES, name) || slash === channel.length - 1) return null
+  return name as ContextName
 }
 
 /**
@@ -274,6 +293,21 @@ export function isWellShapedResourceLocator(value: unknown): value is ResourceLo
       return isNonEmptyString(value.graphId) && isNonEmptyString(value.sessionId)
     case 'iri':
       return isNonEmptyString(value.iri)
+    case 'artifact':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.artifactId)
+    case 'tag':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.tagName)
+    case 'wire':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.wireId)
+    case 'comment':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.documentId) && isNonEmptyString(value.commentId)
+    case 'block':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.documentId) && isNonEmptyString(value.blockId)
+    case 'folder':
+      return isNonEmptyString(value.graphId) && isNonEmptyString(value.folderId)
+
+    case 'channel':
+      return isNonEmptyString(value.channel) && contextNameOf(value.channel) !== null
     default:
       return false
   }
@@ -327,6 +361,11 @@ function isClosedSerializableValue(value: unknown, depth: number, seen: Set<unkn
     if (!isClosedSerializableValue(value[key], depth + 1, seen)) return false
   }
   return true
+}
+
+/** The guard `params` go through, for one plain-JSON value kept elsewhere (a leaf's view state). */
+export function isPlainJsonValue(value: unknown): boolean {
+  return isClosedSerializableValue(value, 0, new Set())
 }
 
 function isClosedSerializableParams(value: unknown): value is Readonly<Record<string, unknown>> {

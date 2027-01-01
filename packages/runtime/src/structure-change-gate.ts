@@ -4,7 +4,7 @@ import type { EditorStructureChangeDetail } from './editor-host.js'
  * Decides, for each `mn-editor-structure-change` event, whether the heading
  * list of the editor that sent it changed since the last event the gate saw
  * from that same editor. Consumers that only draw headings (the pane-header TOC
- * trigger and dropdown, the outline panel) ask this instead of re-rendering on
+ * trigger and dropdown) ask this instead of re-rendering on
  * every keystroke.
  *
  * - `selection` events never change headings: false.

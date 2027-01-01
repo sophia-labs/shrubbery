@@ -19,6 +19,7 @@ import { icon, iconStyles, type IconName } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
 import './mn-excalidraw-canvas.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnArtifactViewStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnArtifactViewKind = 'image' | 'pdf' | 'audio' | 'video' | 'scene' | 'html' | 'text' | 'binary'
@@ -150,7 +151,7 @@ export class MnArtifactView extends SkinAware(LitElement) {
       justify-content: center;
       width: 34px;
       height: 34px;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       color: var(--mn-color-text-accent, #1d4ed8);
       background: var(--mn-color-surface-accent, #eef2ff);
       flex: 0 0 auto;
@@ -214,7 +215,7 @@ export class MnArtifactView extends SkinAware(LitElement) {
       height: 32px;
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -240,7 +241,7 @@ export class MnArtifactView extends SkinAware(LitElement) {
       overflow: auto;
       padding: var(--mn-space-5, 20px);
       background:
-        linear-gradient(180deg, rgba(17, 24, 39, 0.035), transparent 160px),
+        var(--mn-flat-region-image, linear-gradient(180deg, rgba(17, 24, 39, 0.035), transparent 160px)),
         var(--mn-color-surface-sunken, #f8fafc);
       box-sizing: border-box;
     }
@@ -259,7 +260,7 @@ export class MnArtifactView extends SkinAware(LitElement) {
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      box-shadow: var(--mn-flat-region-shadow, 0 10px 28px rgba(15, 23, 42, 0.16));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -307,8 +308,13 @@ export class MnArtifactView extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) .glyph,
     :host([data-skin='emporium']) .icon-button {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.icon-button')}
+    :host([data-skin='emporium']) .glyph, :host([data-skin='emporium']) .refresh-warning { background: transparent; }
   `
 
   @property({ type: String }) graphId = ''

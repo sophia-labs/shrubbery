@@ -14,7 +14,6 @@ import {
   fetchArtifactBlob,
   graphCellUrl,
   normalizeArtifactRevision,
-  normalizeDocumentSnapshot,
   uploadImageForEditor,
 } from '../rest-helpers.js'
 
@@ -141,20 +140,6 @@ describe('normalizeArtifactRevision', () => {
 
   it('returns null when no revision id is present', () => {
     expect(normalizeArtifactRevision({ label: 'x' })).toBeNull()
-  })
-})
-
-describe('normalizeDocumentSnapshot', () => {
-  it('requires id and createdAt and falls back to the given graph/document ids', () => {
-    expect(normalizeDocumentSnapshot({ snapshot_id: 's1', created_at: 't', chars_added: 3 }, 'g', 'd')).toMatchObject({
-      id: 's1',
-      graphId: 'g',
-      documentId: 'd',
-      charsAdded: 3,
-      isManual: false,
-    })
-    expect(normalizeDocumentSnapshot({ snapshotId: 's2' }, 'g', 'd')).toBeNull()
-    expect(normalizeDocumentSnapshot({ snapshot_id: 's3' }, 'g', 'd')).toBeNull()
   })
 })
 

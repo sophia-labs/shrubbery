@@ -71,12 +71,18 @@ describe('mn-api-key-manager', () => {
   it('uses selected owner-qualified workspaces from the live catalog', async () => {
     const store = makeStore()
     const manager = await mount(store)
-    manager.listGraphs = async () => [{ owner: 'user:collaborator', graphId: 'research', title: 'Shared research' }]
+    manager.listGraphs = async () => [
+      { owner: 'user:collaborator', graphId: 'research', title: 'Shared research' },
+      { owner: 'user:self', graphId: 'research', title: 'Shared research' },
+    ]
     await manager.updateComplete
     await Promise.resolve()
     await manager.updateComplete
     const root = manager.shadowRoot!
     expect(root.querySelector('#api-key-owner-0')).toBeNull()
+    expect(Array.from(root.querySelectorAll('fieldset .ack .workspace-owner'), node => node.textContent)).toEqual([
+      'user:collaborator / research', 'user:self / research',
+    ])
     const checkbox = root.querySelector<HTMLInputElement>('fieldset .ack input')!
     checkbox.checked = true
     checkbox.dispatchEvent(new Event('change', { bubbles: true }))
@@ -87,6 +93,28 @@ describe('mn-api-key-manager', () => {
     await Promise.resolve()
     expect(store.created).toHaveBeenCalledWith(expect.objectContaining({ graphAllowlist: [{ owner: 'user:collaborator', graphId: 'research' }] }))
   })
+  it('only advertises approved SPARQL endpoints for a live key with graph read access', async () => {
+    const second = { owner: 'user:other', graphId: 'research' }
+    const manager = await mount(makeStore({ apiKeys: [
+      { ...key, graphAllowlist: [...key.graphAllowlist, second] },
+      { ...key, keyId: 'read-mcp', scopes: ['mcp.read'] },
+      { ...key, keyId: 'read-revoked', status: 'deleted' },
+    ] }))
+    manager.gatewayUrl = 'https://api.example.org/o/user:active/g/current'
+    const root = manager.shadowRoot!
+    await manager.updateComplete
+    expect(root.textContent).not.toContain('Connect an RDF client')
+    manager.sparqlUrl = (origin, owner, id) => origin + '/o/' + owner + '/g/' + id + '/sparql'
+    await manager.updateComplete
+    const urls = () => Array.from(root.querySelectorAll<HTMLInputElement>('[aria-label^="SPARQL URL"]'), el => el.value)
+    expect(urls()).toEqual(['https://api.example.org/o/user:alice/g/research/sparql', 'https://api.example.org/o/user:other/g/research/sparql'])
+    expect(root.textContent).toContain('Connect an MCP client')
+    manager.sparqlUrl = () => undefined
+    await manager.updateComplete
+    expect(urls()).toEqual([])
+    expect(root.textContent).not.toContain('Connect an RDF client')
+  })
+
   it('creates global keys explicitly and shows connection URLs for accessible workspaces', async () => {
     const store = makeStore({ apiKeys: [{ ...key, graphAccess: 'all_accessible', graphAllowlist: [], scopes: ['mcp.read'] }] })
     const manager = await mount(store)

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import '../choreo-modes-surface.js'
 import type { ChoreoModesSurface } from '../choreo-modes-surface.js'
 import { beingFaceMark, beingFaceShapes, knownBeingFace, NIDRA_FACE } from '../being-face-mark.js'
+import { NIDRA_CRESCENT_PATH } from '../nidra-mark.js'
 import {
   agentModesUpdate,
   agentsFromRows,
@@ -155,7 +156,7 @@ describe('a being with a face of its own', () => {
     expect(knownBeingFace('urn:sophia:face:unknown')).toBe(false)
   })
   it('draws the crescent (the same shapes as Nidra\'s mark), and nothing for a face it does not know', () => {
-    expect(beingFaceShapes(NIDRA_FACE)).toBe('<path d="M15 2.25a9.75 9.75 0 1 0 6.75 16.5A8.25 8.25 0 0 1 15 2.25z"/><circle cx="18.75" cy="6" r="0.6"/><circle cx="21.4" cy="10.5" r="0.35"/>')
+    expect(beingFaceShapes(NIDRA_FACE)).toContain(`<path d="${NIDRA_CRESCENT_PATH}"`)
     expect(beingFaceShapes('urn:sophia:face:unknown')).toBeNull()
     expect(beingFaceMark('urn:sophia:face:unknown')).toBe(nothing)
     expect(beingFaceMark(NIDRA_FACE)).not.toBe(nothing)

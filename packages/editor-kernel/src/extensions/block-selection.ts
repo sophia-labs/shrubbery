@@ -15,6 +15,7 @@ import {
   blockIndexById,
   expandSelectionRange,
   findParentIndex,
+  foldedIndentTarget,
   getHiddenIndexSet,
   getOutlinerBlocks,
   getSelectionRootIndices,
@@ -217,6 +218,8 @@ export function applyReindent(state: EditorState, delta: 1 | -1): Transaction | 
   }
 
   const tr = state.tr
+  const receiver = delta > 0 ? foldedIndentTarget(blocks, range.startIndex) : null
+  if (receiver) tr.setNodeMarkup(receiver.pos, null, { ...receiver.node.attrs, collapsed: false })
   for (let i = range.startIndex; i <= range.endIndex; i++) {
     const block = blocks[i]
     tr.setNodeMarkup(block.pos, null, { ...block.node.attrs, indent: block.indent + delta })
@@ -326,16 +329,16 @@ export const BlockSelection = Extension.create<BlockSelectionOptions>({
           runApply(applySelectParent(state), dispatch),
       deleteBlockSelection:
         () =>
-        ({ state, dispatch }) =>
-          runApply(applyDeleteSelection(state), dispatch),
+        ({ editor, state, dispatch }) =>
+          editor.isEditable && runApply(applyDeleteSelection(state), dispatch),
       indentBlockSelection:
         () =>
-        ({ state, dispatch }) =>
-          runApply(applyReindent(state, +1), dispatch),
+        ({ editor, state, dispatch }) =>
+          editor.isEditable && runApply(applyReindent(state, +1), dispatch),
       outdentBlockSelection:
         () =>
-        ({ state, dispatch }) =>
-          runApply(applyReindent(state, -1), dispatch),
+        ({ editor, state, dispatch }) =>
+          editor.isEditable && runApply(applyReindent(state, -1), dispatch),
     }
   },
 

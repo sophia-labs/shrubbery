@@ -37,10 +37,6 @@ import type {
   ArtifactHistoryRevisionDetail,
   ArtifactViewIntentDetail,
   ArtifactViewOpenDocumentDetail,
-  DocHistoryCursorDetail,
-  DocHistoryDiffStyleDetail,
-  DocHistoryRestoreDetail,
-  DocHistorySnapshotDetail,
   GraphPanelNodeOpenDetail,
   GraphPanelRefreshDetail,
   SidebarActionDetail,
@@ -328,6 +324,21 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       expect(expanded).toEqual([true])
       expect(leftCollapsed).toEqual([true])
       expect(rightCollapsed).toEqual([true])
+    })
+
+    it('keeps individual panel shortcuts on a collapsed desktop without advertising unavailable chat', () => {
+      const c = renderWorkspace(config, {
+        rightCollapsed: true,
+        chrome: { panelShortcuts: true, chatAvailable: false },
+        panelLayout: { onRightCollapsedChange: () => {} },
+      })
+      const picks: string[] = []
+      c.addEventListener('mn-panel-toggle', event => picks.push((event as CustomEvent).detail.panel))
+      const shortcuts = Array.from(c.querySelectorAll<HTMLElement>('[data-panel-shortcut]'))
+      expect(shortcuts.map(el => el.dataset.panelShortcut)).toEqual(['comments', 'wires', 'graph'])
+      shortcuts[1].click()
+      expect(picks).toEqual(['wires'])
+      expect(c.querySelector('[data-panel-restore="right"]')).not.toBeNull()
     })
 
     it('renders keyboard-reachable restore rails without mounting the editor in a pane', () => {
@@ -807,6 +818,7 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       const dropped: SidebarNodeDropDetail[] = []
       const actions: SidebarActionDetail[] = []
       const searches: string[] = []
+      const graphSearches: string[] = []
       const c = renderWorkspace(config, {
         sidebar: {
           sections,
@@ -820,6 +832,7 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
           onNodeDrop: (detail) => dropped.push(detail),
           onAction: (detail) => actions.push(detail),
           onSearchChange: (detail) => searches.push(detail.query),
+          onGraphSearch: (detail) => graphSearches.push(detail.query),
         },
       })
       const sidebar = c.querySelector('mn-sidebar-panel') as HTMLElement & {
@@ -827,12 +840,14 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
         activeId?: string | null
         selectedId?: string | null
         searchQuery?: string
+        canSearchGraph?: boolean
       }
       expect(sidebar).not.toBeNull()
       expect(sidebar.sections).toBe(sections)
       expect(sidebar.activeId).toBe('doc-a')
       expect(sidebar.selectedId).toBe('doc-b')
       expect(sidebar.searchQuery).toBe('A')
+      expect(sidebar.canSearchGraph).toBe(true)
 
       sidebar.dispatchEvent(
         new CustomEvent<SidebarNodeDetail>('mn-sidebar-node-intent', {
@@ -876,6 +891,14 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
           detail: { query: 'wire' },
         }),
       )
+      sidebar.dispatchEvent(
+        new CustomEvent<{ query: string }>('mn-sidebar-graph-search', {
+          bubbles: true,
+          composed: true,
+          detail: { query: 'wire across notes' },
+        }),
+      )
+      expect(graphSearches).toEqual(['wire across notes'])
       sidebar.dispatchEvent(
         new CustomEvent<SidebarNodeDropDetail>('mn-sidebar-node-drop', {
           bubbles: true,
@@ -1528,109 +1551,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       ])
     })
 
-    it('renders the controlled document-history overlay and forwards history intents', () => {
-      const cursors: DocHistoryCursorDetail[] = []
-      const bookmarks: DocHistorySnapshotDetail[] = []
-      const deletes: DocHistorySnapshotDetail[] = []
-      const restores: DocHistoryRestoreDetail[] = []
-      const styles: DocHistoryDiffStyleDetail[] = []
-      let saves = 0
-      let refreshes = 0
-      let closes = 0
-
-      const c = renderWorkspace(config, {
-        docHistory: {
-          title: 'Version History',
-          subtitle: '2 captured snapshots for doc-a',
-          status: 'ready',
-          snapshots: [
-            {
-              id: 'snap-a',
-              graphId: 'graph-a',
-              documentId: 'doc-a',
-              createdAt: '2026-06-23T10:00:00Z',
-              label: 'Before edit',
-              tier: '20min',
-              isManual: true,
-            },
-          ],
-          olderId: 'snap-a',
-          newerId: 'live',
-          focusedSide: 'older',
-          olderText: 'before',
-          newerText: 'after',
-          diffStatus: 'ready',
-          diffStyle: 'split',
-          onCursorChange: (detail) => cursors.push(detail),
-          onSaveCurrent: () => saves++,
-          onBookmark: (detail) => bookmarks.push(detail),
-          onDelete: (detail) => deletes.push(detail),
-          onRestore: (detail) => restores.push(detail),
-          onRefresh: () => refreshes++,
-          onClose: () => closes++,
-          onDiffStyleChange: (detail) => styles.push(detail),
-        },
-      })
-
-      const host = c.querySelector('[data-doc-history-overlay]')
-      expect(host).not.toBeNull()
-      const history = host!.querySelector('mn-doc-history-panel') as HTMLElement & {
-        title?: string
-        subtitle?: string
-        status?: string
-        olderId?: string
-        newerId?: string
-        olderText?: string
-        newerText?: string
-      }
-      expect(history).not.toBeNull()
-      expect(history.title).toBe('Version History')
-      expect(history.subtitle).toBe('2 captured snapshots for doc-a')
-      expect(history.status).toBe('ready')
-      expect(history.olderId).toBe('snap-a')
-      expect(history.newerId).toBe('live')
-      expect(history.olderText).toBe('before')
-      expect(history.newerText).toBe('after')
-
-      history.dispatchEvent(new CustomEvent<DocHistoryCursorDetail>('mn-doc-history-cursor-change', {
-        bubbles: true,
-        composed: true,
-        detail: { olderId: 'snap-a', newerId: 'live', focusedSide: 'newer' },
-      }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-save-current', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent<DocHistorySnapshotDetail>('mn-doc-history-bookmark', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent<DocHistorySnapshotDetail>('mn-doc-history-delete', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent<DocHistoryRestoreDetail>('mn-doc-history-restore', {
-        bubbles: true,
-        composed: true,
-        detail: { snapshotId: 'snap-a' },
-      }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-refresh', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent('mn-doc-history-close', { bubbles: true, composed: true }))
-      history.dispatchEvent(new CustomEvent<DocHistoryDiffStyleDetail>('mn-doc-history-diff-style-change', {
-        bubbles: true,
-        composed: true,
-        detail: { diffStyle: 'unified' },
-      }))
-
-      expect(cursors).toEqual([{ olderId: 'snap-a', newerId: 'live', focusedSide: 'newer' }])
-      expect(saves).toBe(1)
-      expect(bookmarks).toEqual([{ snapshotId: 'snap-a' }])
-      expect(deletes).toEqual([{ snapshotId: 'snap-a' }])
-      expect(restores).toEqual([{ snapshotId: 'snap-a' }])
-      expect(refreshes).toBe(1)
-      expect(closes).toBe(1)
-      expect(styles).toEqual([{ diffStyle: 'unified' }])
-    })
-
     it('chrome options reflect controlled shell state into the top and bottom bars', () => {
       // Rendered on the Garden spine: Choreograph's own spine has no bottom bar
       // (2026-09-23), but the controlled chrome state must still reach both bars.
@@ -1663,8 +1583,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       const bottom = c.querySelector('mn-bottom-bar') as HTMLElement & {
         leftCollapsed?: boolean
         rightCollapsed?: boolean
-        leftPanelMode?: string
-        panel?: string
         itemCount?: number | null
         documentStats?: unknown
         presence?: unknown[]
@@ -1677,8 +1595,6 @@ describe('INTEGRATION — real seed .nt → config → plan → renderWorkspace 
       expect(top.breadcrumbs).toHaveLength(2)
       expect(bottom.leftCollapsed).toBe(true)
       expect(bottom.rightCollapsed).toBe(true)
-      expect(bottom.leftPanelMode).toBe('graph')
-      expect(bottom.panel).toBe('wires')
       expect(bottom.itemCount).toBe(7)
       expect(bottom.documentStats).toEqual({ words: 21, characters: 99 })
       expect(bottom.presence).toHaveLength(1)

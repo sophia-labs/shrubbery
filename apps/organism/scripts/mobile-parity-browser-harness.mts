@@ -876,9 +876,11 @@ try {
     panel.requestUpdate()
   })
   await chatPanel.locator('.send-continuity[data-state="error"]').waitFor({ state: 'visible' })
-  assert((await chatPanel.locator('.send-retry').textContent())?.trim() === 'Retry send',
+  // "New chat" stands beside the recovery action and shares its class; this is the recovery action.
+  const sendRecovery = chatPanel.locator('.send-retry:not(.send-new-chat)')
+  assert((await sendRecovery.textContent())?.trim() === 'Retry send',
     'known pre-accept Sophia failure did not offer safe resubmission')
-  assert(await chatPanel.locator('.send-retry').evaluate(button =>
+  assert(await sendRecovery.evaluate(button =>
     button.getBoundingClientRect().height >= 48),
   'Sophia send recovery action is smaller than the shared touch target')
   if (checkpointDir) {
@@ -897,7 +899,7 @@ try {
     panel.requestUpdate()
   })
   await chatPanel.locator('.send-continuity[data-state="uncertain"]').waitFor({ state: 'visible' })
-  assert((await chatPanel.locator('.send-retry').textContent())?.trim() === 'Check status',
+  assert((await sendRecovery.textContent())?.trim() === 'Check status',
     'ambiguous hosted Sophia turn offered replay instead of reconciliation')
   if (checkpointDir) {
     await page.screenshot({ path: resolve(checkpointDir, '03-sophia-send-check-status.png') })
@@ -1064,7 +1066,11 @@ try {
 
   // The old separate-window affordance becomes a reversible spatial posture
   // for the exact same host, panel, Hoja element, and ProseMirror EditorView.
-  const expandConversation = chatPanel.getByRole('button', { name: 'Expand conversation' })
+  // In a rail the pane's actions are the lines of the head's menu, so the way there is the menu's button.
+  const moreActions = chatPanel.getByRole('button', { name: 'More chat actions' })
+  await moreActions.waitFor({ state: 'visible' })
+  await moreActions.click()
+  const expandConversation = chatPanel.getByRole('menu', { name: 'Chat actions' }).getByText('Expand conversation')
   await expandConversation.waitFor({ state: 'visible' })
   await expandConversation.click()
   await page.waitForFunction(() => {
@@ -1096,7 +1102,7 @@ try {
       && scope.__mobileParityIdentity?.hoja === hoja
       && scope.__mobileParityIdentity?.proseMirror === proseMirror
   }), 'full-screen projection cloned or replaced the live conversation surface')
-  const fullScreenMeasure = await chatPanel.locator('.composer-heading').evaluate(element =>
+  const fullScreenMeasure = await chatPanel.locator('.composer-input-wrapper').evaluate(element =>
     element.getBoundingClientRect().width)
   assert(fullScreenMeasure <= 866,
     `full-screen conversation exceeded its readable 54rem measure: ${fullScreenMeasure}`)
@@ -1136,8 +1142,8 @@ try {
   // where the shared app switcher is visible, before entering Choreograph.
   await mobileShell.locator('mn-mobile-tabs button').first().click()
   await page.waitForFunction(() => document.querySelector('.organism-mobile-shell')?.getAttribute('data-root') === 'home')
-  await page.locator('.organism-mobile-apps').waitFor({ state: 'visible' })
-  await page.locator('.organism-mobile-apps').selectOption('choreograph')
+  await page.locator('.organism-mobile-chrome .app-picker').click()
+  await page.locator('.organism-mobile-chrome .app-switcher-btn[data-app-id="choreograph"]').click()
   await page.waitForFunction(() => (window as unknown as {
     __organism?: { state: { activeApp?: string } }
   }).__organism?.state.activeApp === 'choreograph')

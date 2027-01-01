@@ -12,6 +12,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import './mn-badge.js'
+import { inkField, inkFocus } from './ink-rules.js'
 
 export interface MnCalendarEventSpecimenAttrs {
   id: string
@@ -89,7 +90,7 @@ export class MnCalendarEventSpecimen extends SkinAware(LitElement) {
     .time {
       margin: -1px -4px;
       padding: 1px 4px;
-      border-radius: var(--mn-radius-sm, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -136,7 +137,7 @@ export class MnCalendarEventSpecimen extends SkinAware(LitElement) {
     .subline span[contenteditable]:not([contenteditable='false']):focus {
       margin: 0 -2px;
       padding: 0 2px;
-      border-radius: var(--mn-radius-sm, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       background: var(--mn-color-surface-hover, #f9fafb);
     }
 
@@ -204,7 +205,7 @@ export class MnCalendarEventSpecimen extends SkinAware(LitElement) {
     .time-editor input[type='datetime-local'] {
       padding: 2px 6px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -221,7 +222,7 @@ export class MnCalendarEventSpecimen extends SkinAware(LitElement) {
       margin-left: auto;
       padding: 2px 6px;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-accent, var(--mn-color-accent, #2563eb));
       cursor: pointer;
@@ -231,6 +232,11 @@ export class MnCalendarEventSpecimen extends SkinAware(LitElement) {
     .time-editor-done:hover {
       background: var(--mn-color-surface-accent, #eef2ff);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField("input[type='datetime-local']")}
+    ${inkFocus('.time-editor-done')}
+    :host([data-skin='emporium']) .title[contenteditable]:not([contenteditable='false']):focus, :host([data-skin='emporium']) .subline span[contenteditable]:not([contenteditable='false']):focus { outline: 2px solid var(--mn-focus-ring-color); outline-offset: 1px; }
   `
 
   @property({ attribute: false }) attrs: MnCalendarEventSpecimenAttrs = defaultCalendarEventSpecimenAttrs()

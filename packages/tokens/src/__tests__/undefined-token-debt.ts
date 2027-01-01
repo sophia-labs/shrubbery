@@ -49,7 +49,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-color-surface-danger': UNDEFINED_ROLE,
   },
   'apps/organism/index.html': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
     '--mn-type-heading-size': TYPOGRAPHY_KNOB,
   },
   'apps/organism/src/cell/agent-studio-editor.ts': {
@@ -57,9 +56,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
   },
   'apps/organism/src/cell/flow-app-frame.ts': {
     '--mn-color-bg': UNDEFINED_ROLE,
-  },
-  'apps/organism/src/cell/grapevine-pane.ts': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
   },
   'apps/organism/src/cell/phanes-control-editor.ts': {
     '--mn-color-bg-default': UNDEFINED_ROLE,
@@ -69,7 +65,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
   },
   'apps/organism/src/cell/room-mirror.ts': {
     '--mn-color-status-critical': UNDEFINED_ROLE,
-    '--mn-color-status-good': UNDEFINED_ROLE,
     '--mn-color-status-warning': UNDEFINED_ROLE,
   },
   'apps/organism/src/cell/usage-explorer-view.ts': {
@@ -277,11 +272,7 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-color-text-disabled': UNDEFINED_ROLE,
     '--mn-focus-ring-color-soft': UNDEFINED_ROLE,
     '--mn-font-size-base': TYPOGRAPHY_KNOB,
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
     '--mn-radius-xs': UNDEFINED_ROLE,
-  },
-  'packages/runtime/src/center-panes-host.ts': {
-    '--mn-font-ui': TYPOGRAPHY_KNOB,
   },
   'packages/runtime/src/editor-host.ts': {
     '--mn-color-marginalia-ink': UNDEFINED_ROLE,
@@ -296,20 +287,8 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-kind-identity-text': UNDEFINED_ROLE,
     '--mn-kind-prose-text': UNDEFINED_ROLE,
   },
-  'packages/runtime/src/layout/faces/filmstrip-face.ts': {
-    '--mn-border': UNDEFINED_ROLE,
-    '--mn-danger': UNDEFINED_ROLE,
-    '--mn-surface-1': UNDEFINED_ROLE,
-    '--mn-surface-2': UNDEFINED_ROLE,
-    '--mn-text': UNDEFINED_ROLE,
-  },
   'packages/runtime/src/layout/faces/inbox-room-view-element.ts': {
-    '--mn-color-status-danger': UNDEFINED_ROLE,
-    '--mn-color-status-good': UNDEFINED_ROLE,
     '--mn-kind-state-good': UNDEFINED_ROLE,
-  },
-  'packages/runtime/src/layout/faces/my-work-view-element.ts': {
-    '--mn-color-status-danger': UNDEFINED_ROLE,
   },
   'packages/runtime/src/picker/install-glue.ts': {
     '--mn-type-ui-size': TYPOGRAPHY_KNOB,

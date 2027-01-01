@@ -6,13 +6,12 @@ import { bodyHtml, headHtml } from './src/page.ts'
 import { APP_DIR, checkInstallScript } from './scripts/install-script.ts'
 
 /**
- * The Sophia Labs homepage: a plain Vite shell over two workspace packages,
- * @shrubbery/tokens (the Sophia skin) and @shrubbery/components (only
- * mn-code-block, through its own subpath). It needs no other app's
- * dependencies.
+ * The Sophia Labs homepage: a plain Vite shell using the workspace
+ * tokens, nucleus prints and the mn-code-block component.
  *
- * The page is rendered into index.html at build time (src/page.ts), so it
- * reads without script; the module only defines mn-code-block. The install
+ * Two pages, index.html and tools/index.html, are rendered at build time
+ * (src/page.ts), so they read without script; the module of the second only
+ * defines mn-code-block. The install
  * script is checked against its pin before anything is built and served
  * byte for byte from public/. Static and CSP-clean: no inline script, no
  * data: URIs (`assetsInlineLimit: 0`), root-absolute asset URLs.
@@ -21,13 +20,14 @@ import { APP_DIR, checkInstallScript } from './scripts/install-script.ts'
 function page(): Plugin {
   return {
     name: 'sophia-labs-page',
-    transformIndexHtml(html) {
+    transformIndexHtml(html, { path }) {
+      const name = path.startsWith('/tools/') ? 'tools' : 'front'
       const script = checkInstallScript()
       const config = resolveConfig(JSON.parse(readFileSync(join(APP_DIR, 'site.config.json'), 'utf8')), process.env)
       for (const marker of ['<!--site:head-->', '<!--site:body-->']) {
-        if (!html.includes(marker)) throw new Error(`index.html lost its ${marker} marker`)
+        if (!html.includes(marker)) throw new Error(`${path} lost its ${marker} marker`)
       }
-      return html.replace('<!--site:head-->', headHtml(config)).replace('<!--site:body-->', bodyHtml(config, script))
+      return html.replace('<!--site:head-->', headHtml(config, name)).replace('<!--site:body-->', bodyHtml(config, script, name))
     },
   }
 }
@@ -43,5 +43,6 @@ export default defineConfig({
     emptyOutDir: true,
     assetsInlineLimit: 0,
     target: 'es2022',
+    rollupOptions: { input: { index: join(APP_DIR, 'index.html'), tools: join(APP_DIR, 'tools/index.html') } },
   },
 })

@@ -57,11 +57,13 @@ import {
   type ChatService,
   ChatServiceFailure,
   type ChatTurnHandle,
+  type ChatTurnOptions,
   type ChatTurnOutcome,
   type ChatWorkspaceRole,
   type ConversationSummary,
   type CreateSessionOpts,
   type HydratedSession,
+  withoutOmittedRefs,
 } from './chat-service.js'
 import { isPlaceholderTitle } from './conversation-home.js'
 import { parseSse } from './hosted-chat-service.js'
@@ -84,6 +86,9 @@ const LONG_POLL_MS = 25_000
 /** How long a turn waits for its event stream to open before it sends anyway. */
 const WATCH_READY_MS = 3_000
 const MAX_STREAM_RETRIES = 3
+// WebKit can close a stream several tasks before it hides the departing
+// page. Give a passive follow a chance to stop before reopening its room.
+const FOLLOW_RECONNECT_MS = 300
 /** A followed conversation whose watch failed is watched again after this long, twice as long each time it fails again (at most a minute). */
 const FOLLOW_RETRY_MS = 5_000
 const FOLLOW_RETRY_MAX_MS = 60_000
@@ -109,6 +114,12 @@ export interface RideChatServiceOptions {
   /** Slots, this browser's lease id and local titles. */
   readonly storage?: Storage | null
   readonly fetch?: Fetch
+  /** Suspend only the passive conversation watch when the hosted page sleeps.
+   * The watch resumes at the last event delivered. A submitted turn has its own transport. */
+  readonly followActivity?: {
+    isAsleep(): boolean
+    onChange(listener: () => void): () => void
+  }
   /** Long-poll wait (tests shorten it). */
   readonly longPollMs?: number
   /**
@@ -346,7 +357,7 @@ function channel<T>(): { push(value: T): void; end(): void; iterable: AsyncItera
 
 export type RideChatService = ChatService & {
   /** Send a message into the reply under way (pi's steer: delivered before the next model call). */
-  steer(sessionId: string, text: string): Promise<void>
+  steer(sessionId: string, text: string, options?: ChatTurnOptions): Promise<void>
   branchSession(sessionId: string, message: { readonly id: string; readonly content: string; readonly userIndex: number }): Promise<ChatBranch>
   duplicateSession(sessionId: string): Promise<SessionSummary>
   /** The conversations, each branch with what it was branched from. */
@@ -369,11 +380,11 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   // Who holds each conversation's lease, as last heard (null: nobody); conversations deleted; what this
   // page sent and the runs that took it (a run this page drove is not news to it).
   const holders = new Map<string, Holder | null>()
-  const gone = new Set<string>()
+  const gone = new Map<string, Extract<ChatDriverState, { kind: 'gone' }>>()
   const ownCommands = new Set<string>()
   const ownRuns = new Set<string>()
   const followers = new Map<string, Set<(change: ChatFollowChange) => void>>()
-  const summaryWaiters = new Map<string, (() => void)[]>()
+  const summaryWaiters = new Map<string, Set<() => void>>()
   const mirrorsHeard = new Map<string, number>()
   // Hosted: the voices on offer, the fee the catalogue names, who is listening, and the voice chosen per conversation
   // before its first message (ride v2 fixes a conversation's model when it begins).
@@ -510,7 +521,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
 
   function remember(summary: RideSessionSummary): RideSessionSummary {
     summaries.set(summary.sessionId, summary)
-    for (const wake of summaryWaiters.get(summary.sessionId)?.splice(0) ?? []) wake()
+    for (const wake of summaryWaiters.get(summary.sessionId) ?? []) wake()
     return summary
   }
 
@@ -549,7 +560,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
   }
 
   function driverState(sessionId: string): ChatDriverState | null {
-    if (gone.has(sessionId)) return { kind: 'gone' }
+    const unavailable = gone.get(sessionId)
+    if (unavailable) return unavailable
     const holder = holders.get(sessionId)
     if (!holder || holder.clientId === clientId) return null
     if (holder.expiresAt !== null && holder.expiresAt <= Date.now()) return null
@@ -562,7 +574,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     if (error.code === 'lease_held') {
       setHolder(sessionId, holderOf(error.details.holder, error.details.canTakeOver !== false))
     } else if (error.code === 'not_found' && summaries.has(sessionId)) {
-      gone.add(sessionId)
+      if (!gone.has(sessionId)) gone.set(sessionId, { kind: 'gone', unavailable: true })
       claimed.delete(sessionId)
       changed(sessionId, 'driver')
     }
@@ -588,7 +600,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
         setHolder(sessionId, null)
         break
       case 'session.deleted':
-        gone.add(sessionId)
+        gone.set(sessionId, { kind: 'gone' })
         claimed.delete(sessionId)
         changed(sessionId, 'driver')
         break
@@ -674,6 +686,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     sessionId: string,
     since: number,
     signal: AbortSignal,
+    purpose: 'follow' | 'turn',
   ): { ready: Promise<void>; frames: AsyncIterable<RideFrame | { kind: 'reconnected' }>; sent(): void } {
     const frames = channel<RideFrame | { kind: 'reconnected' }>()
     // The command went out before this watch was open: the first stream may join a step midway.
@@ -707,6 +720,9 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             if (!response.ok || !type.includes('text/event-stream') || !response.body) {
               // A gardend that cannot stream (0.1.3 answered 501): long-poll from here on.
               if (response.status === 501 || (response.ok && !type.includes('text/event-stream'))) streamUnavailable = true
+              // Confirm a missing watch with the protocol's JSON response. A bare
+              // proxy 404 cannot establish what happened to a conversation.
+              else if (purpose === 'follow' && response.status === 404) streamFailures = MAX_STREAM_RETRIES
               else streamFailures += 1
               await response.body?.cancel().catch(() => undefined)
               continue
@@ -731,6 +747,11 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
             if (signal.aborted) break
             streamFailures += 1
           }
+          if (purpose === 'follow' && !signal.aborted) {
+            // The loop checks for an aborted watch again before either
+            // a stream or a long poll. A 501 above still downgrades now.
+            await new Promise(resolve => setTimeout(resolve, FOLLOW_RECONNECT_MS))
+          }
           continue
         }
         markReady()
@@ -740,6 +761,9 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
           for (const raw of Array.isArray(value.events) ? (value.events as Record<string, unknown>[]) : []) take(raw)
         } catch (error) {
           if (signal.aborted) break
+          if (purpose === 'follow' && error instanceof RideFailure && error.status === 404 && error.code === 'not_found') {
+            heardRefusal(sessionId, error)
+          }
           frames.push({ kind: 'event', event: { seq: cursor, type: 'watch.failed', payload: { message: error instanceof Error ? error.message : String(error) } } })
           break
         }
@@ -949,19 +973,26 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     return loop
   }
 
-  /** Resolves once this page has a summary of the conversation (with the cursor its record was read at). */
-  function summaryOf(sessionId: string): Promise<void> {
-    if (summaries.has(sessionId)) return Promise.resolve()
+  /** Wait for the initial cursor, or release this listener if the page leaves before it arrives. */
+  function summaryOf(sessionId: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted || summaries.has(sessionId)) return Promise.resolve()
     return new Promise(resolve => {
-      const waiting = summaryWaiters.get(sessionId) ?? []
-      waiting.push(resolve)
+      const waiting = summaryWaiters.get(sessionId) ?? new Set<() => void>()
+      const done = () => {
+        signal.removeEventListener('abort', done)
+        waiting.delete(done)
+        if (!waiting.size) summaryWaiters.delete(sessionId)
+        resolve()
+      }
+      waiting.add(done)
       summaryWaiters.set(sessionId, waiting)
+      signal.addEventListener('abort', done)
     })
   }
 
   /**
    * Follow an open conversation: its events from the cursor its record was read at, while the page is
-   * visible (a hidden page holds no connection; it catches up from its cursor when it is shown again).
+   * visible and awake. A hidden or sleeping page catches up from its cursor on return.
    */
   function followSession(sessionId: string, onChange: (change: ChatFollowChange) => void): () => void {
     const listeners = followers.get(sessionId) ?? new Set()
@@ -973,7 +1004,7 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     let failures = 0
     let cursor: number | null = null
     const doc = typeof document === 'undefined' ? null : document
-    const visible = () => doc?.visibilityState !== 'hidden'
+    const shouldFollow = () => doc?.visibilityState !== 'hidden' && !opts.followActivity?.isAsleep()
     const halt = () => {
       watching?.abort()
       watching = null
@@ -981,14 +1012,17 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       retry = null
     }
     const run = async () => {
-      if (stopped || watching || !visible() || gone.has(sessionId)) return
+      if (stopped || watching || !shouldFollow() || gone.has(sessionId)) return
       const controller = new AbortController()
       watching = controller
-      await summaryOf(sessionId)
+      await summaryOf(sessionId, controller.signal)
       if (controller.signal.aborted) return
       cursor ??= summaries.get(sessionId)?.cursor ?? 0
-      const watch = startWatch(sessionId, cursor, controller.signal)
+      const watch = startWatch(sessionId, cursor, controller.signal, 'follow')
       for await (const frame of watch.frames) {
+        // The old stream may still have frames queued after a rapid sleep and wake.
+        // Leave those to the replacement watch starting at our last observed cursor.
+        if (controller.signal.aborted) break
         if (frame.kind !== 'event') continue
         if (frame.event.type === 'watch.failed') break
         cursor = Math.max(cursor ?? 0, frame.event.seq)
@@ -1006,16 +1040,18 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
         failures += 1
       }
     }
-    const onVisibility = () => {
-      if (visible()) void run()
+    const updateWatch = () => {
+      if (shouldFollow()) void run()
       else halt()
     }
-    doc?.addEventListener('visibilitychange', onVisibility)
+    const unsubscribe = opts.followActivity?.onChange(updateWatch)
+    doc?.addEventListener('visibilitychange', updateWatch)
     void run()
     return () => {
       stopped = true
       halt()
-      doc?.removeEventListener('visibilitychange', onVisibility)
+      doc?.removeEventListener('visibilitychange', updateWatch)
+      unsubscribe?.()
       listeners.delete(onChange)
       if (listeners.size === 0) followers.delete(sessionId)
     }
@@ -1083,12 +1119,16 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       }
     },
 
-    async startTurn(sessionId: string, userText: string): Promise<ChatTurnHandle> {
-      const refs = opts.contextRefs?.() ?? []
+    contextRefs(): readonly string[] {
+      return (opts.contextRefs?.() ?? []).slice(0, 100)
+    },
+
+    async startTurn(sessionId: string, userText: string, options?: ChatTurnOptions): Promise<ChatTurnHandle> {
+      const refs = withoutOmittedRefs(opts.contextRefs?.() ?? [], options?.omitContextRefs)
       await claim(sessionId, 'submit')
       // Watch first, then send: every delta of the reply is then on the stream.
       const stop = new AbortController()
-      const watching = startWatch(sessionId, summaries.get(sessionId)?.cursor ?? 0, stop.signal)
+      const watching = startWatch(sessionId, summaries.get(sessionId)?.cursor ?? 0, stop.signal, 'turn')
       await Promise.race([watching.ready, new Promise(resolve => setTimeout(resolve, WATCH_READY_MS))])
       watching.sent()
       let accepted: CommandView
@@ -1116,8 +1156,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       return driveTurn(sessionId, accepted, watching, stop)
     },
 
-    async steer(sessionId: string, text: string): Promise<void> {
-      const refs = opts.contextRefs?.() ?? []
+    async steer(sessionId: string, text: string, options?: ChatTurnOptions): Promise<void> {
+      const refs = withoutOmittedRefs(opts.contextRefs?.() ?? [], options?.omitContextRefs)
       const frame = await command(sessionId, { op: 'steer', text, ...(refs.length > 0 ? { contextRefs: [...refs].slice(0, 100) } : {}) }, 'submit')
       const accepted = asRecord(asRecord(frame.value).command)
       if (accepted.status === 'failed') {
@@ -1183,6 +1223,10 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
     },
 
     async hydrateSession(id: string): Promise<HydratedSession> {
+      // A turn seeds the projector from this read, then folds its event
+      // stream over that base. The stream can finish during the GET. Keep
+      // the boundary from the start of the read so the reply appears once.
+      const pending = inFlight.get(id)
       const graph = summaries.get(id)?.graphId ?? graphOrThrow()
       let frame: Record<string, unknown>
       try {
@@ -1200,7 +1244,6 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       const commands = Array.isArray(value.commands) ? (value.commands as Record<string, unknown>[]) : []
       // While this page's turn is under way, its reply is the stream's: the record is read up to the person's
       // message (once pi has taken it), never ahead of what the stream is about to say.
-      const pending = inFlight.get(id)
       const taken = pending && commands.some(record => record.commandId === pending.commandId && !['accepted', 'queued'].includes(String(record.status)))
       if (pending && taken) {
         let at = transcript.length - 1
@@ -1245,9 +1288,11 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       // vehicle-host moves the record to its trash (never unlinked); refused while a reply is under way.
       const graph = summaries.get(id)?.graphId ?? graphOrThrow()
       let mirror: Record<string, unknown> = {}
+      let confirmed = false
       try {
         const frame = await ride('DELETE', `/g/${graph}/sessions/${id}`, undefined, { phase: 'submit', recovery: 'none' })
         mirror = asRecord(asRecord(frame.value).mirror)
+        confirmed = true
       } catch (error) {
         // Already gone (deleted from another browser): what was asked is so.
         if (!(error instanceof RideFailure && error.code === 'not_found')) throw error
@@ -1258,7 +1303,8 @@ export function makeRideChatService(opts: RideChatServiceOptions): RideChatServi
       if (opts.trashDocument && typeof mirror.documentId === 'string' && GRAPH_ID.test(String(mirror.graphId ?? graph))) {
         await opts.trashDocument(String(mirror.graphId ?? graph), mirror.documentId).catch(() => undefined)
       }
-      gone.add(id)
+      if (confirmed) gone.set(id, { kind: 'gone' })
+      else if (!gone.has(id)) gone.set(id, { kind: 'gone', unavailable: true })
       claimed.delete(id)
       holders.delete(id)
       write(`sophia.ride.title.${id}`, null)

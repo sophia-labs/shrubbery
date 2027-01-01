@@ -176,3 +176,101 @@ describe('notes and highlights on an imported document, as Kindle lists them', (
     expect(sr(el).querySelector('.comment-cross')).toBeNull()
   })
 })
+
+describe('who wrote a comment, as far as the engine recorded it', () => {
+  const base = { author: 'Owner', text: 'Worth a citation here.', createdAt: Date.now() }
+
+  it('prints a claimed name as claimed, for the viewer or for the signer, and names the card with the same words', async () => {
+    const el = await mount(node => {
+      node.comments = [
+        { ...base, id: 'mine', claimedAuthor: 'Field reader', forViewer: true, documentPosition: 1 },
+        { ...base, id: 'theirs', author: 'lucy@example.org', claimedAuthor: 'Field reader', documentPosition: 2 },
+        { ...base, id: 'app', agentLabel: 'Reviewer-2', claimedAuthor: 'Field reader', agentApp: 'Claude', forViewer: true, documentPosition: 3 },
+        { ...base, id: 'signed', forViewer: true, documentPosition: 4 },
+        { ...base, id: 'nobody', author: '', documentPosition: 5 },
+      ]
+    })
+    const cards = [...sr(el).querySelectorAll<HTMLElement>('.comment-card')]
+    const bylines = [
+      'Field reader (claimed), for you',
+      'Field reader (claimed), for lucy@example.org',
+      'Reviewer-2 (claimed), via Claude, for you',
+      'Owner (you)',
+      'Writer not recorded',
+    ]
+    expect(cards.map(card => card.querySelector('.comment-author')?.textContent)).toEqual(bylines)
+    expect(cards.map(card => card.getAttribute('aria-label'))).toEqual(bylines.map(byline => `Comment by ${byline}`))
+  })
+
+  it('says no passage was quoted instead of drawing a quotation it does not have', async () => {
+    const el = await mount(node => { node.comments = [{ ...base, id: 'bare' }] })
+    expect(sr(el).querySelector('.comment-quoted-text')).toBeNull()
+    expect(sr(el).querySelector('.comment-no-quote')?.textContent).toBe('No passage quoted')
+    expect(sr(el).textContent).not.toContain('Selected text')
+  })
+
+  it('offers someone who may not write nothing that writes, and still lets them choose', async () => {
+    const el = await mount(element => { element.comments = comments; element.readOnly = true })
+    const chosen: string[] = []
+    el.addEventListener('mn-comment-select', event => chosen.push((event as CustomEvent<MnCommentDetail>).detail.id))
+    expect(sr(el).querySelectorAll('[data-comment-id]')).toHaveLength(3)
+    expect(sr(el).querySelectorAll('button, textarea, .placeholder')).toHaveLength(0)
+    sr(el).querySelector<HTMLElement>('[data-comment-id="comment-first"] .comment-text')!.click()
+    await el.updateComplete
+    expect(chosen).toEqual(['comment-first'])
+    expect(sr(el).querySelector('textarea')).toBeNull()
+
+    el.crossView = 'original'
+    await el.updateComplete
+    expect([...sr(el).querySelectorAll('button')].every(button => button.classList.contains('comment-cross'))).toBe(true)
+    el.crossView = null
+    el.comments = []
+    await el.updateComplete
+    expect(sr(el).querySelector('.empty-state')?.textContent?.trim()).toBe('No comments yet')
+  })
+
+  it('hands its unsaved words to the next panel, and says that comments are on their way', async () => {
+    const el = await mount(element => { element.comments = comments })
+    sr(el).querySelector<HTMLElement>('[data-comment-id="comment-first"] .comment-text')!.click()
+    await el.updateComplete
+    const typed = sr(el).querySelector('textarea')!
+    typed.value = 'Half a thought'
+    typed.dispatchEvent(new Event('input'))
+    expect(el.draft).toEqual({ commentId: 'comment-first', text: 'Half a thought' })
+
+    const next = await mount(element => { element.loading = true })
+    expect(sr(next).textContent).toContain('Loading…')
+    next.comments = comments
+    next.draft = el.draft
+    await next.updateComplete
+    expect(sr(next).querySelector('textarea')?.value).toBe('Half a thought')
+    next.draft = null
+    await next.updateComplete
+    expect(sr(next).querySelector('textarea')).toBeNull()
+  })
+
+  it('does not save one document\'s words when the field of another goes off the page', async () => {
+    const el = await mount(element => { element.comments = [comments[0]!] })
+    const saved: unknown[] = []
+    el.addEventListener('mn-comment-edit', event => saved.push((event as CustomEvent).detail))
+    el.draft = { commentId: comments[0]!.id, text: 'Typed on one' }
+    await el.updateComplete
+    const left = sr(el).querySelector('textarea')!
+    el.comments = [comments[1]!]
+    el.draft = { commentId: comments[1]!.id, text: 'Typed on the other' }
+    left.dispatchEvent(new FocusEvent('blur'))
+    await el.updateComplete
+    expect(saved).toEqual([])
+    expect(sr(el).querySelector('textarea')?.value).toBe('Typed on the other')
+    sr(el).querySelector('textarea')!.dispatchEvent(new FocusEvent('blur'))
+    expect(saved).toMatchObject([{ id: comments[1]!.id, text: 'Typed on the other' }])
+  })
+
+  it('says why there is nothing to list, before it says that anything is on its way', async () => {
+    const el = await mount(element => { element.loading = true; element.problem = 'This graph has no such document.' })
+    expect(sr(el).querySelector('[role="status"]')?.textContent).toBe('This graph has no such document.')
+    el.problem = ''
+    await el.updateComplete
+    expect(sr(el).querySelector('[role="status"]')?.textContent).toBe('Loading…')
+  })
+})

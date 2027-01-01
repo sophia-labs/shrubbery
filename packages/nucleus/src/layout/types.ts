@@ -27,6 +27,7 @@
  * across JSON, Yjs, RDF decimals, and DOM percentages (design §2.2). Pixel
  * allocation is NEVER stored — see solver.ts.
  */
+import type { ChannelId } from '../context-channels.js'
 
 /**
  * Split-divider orientation, named by LAYOUT FLOW direction (not divider
@@ -84,9 +85,27 @@ export type ResourceLocator =
     }
   | { readonly kind: 'chat'; readonly graphId: string; readonly sessionId: string }
   | { readonly kind: 'iri'; readonly iri: string }
+  /** A file in the graph, Zotero sources (`zot-…`) included. */
+  | { readonly kind: 'artifact'; readonly graphId: string; readonly artifactId: string }
+  | { readonly kind: 'tag'; readonly graphId: string; readonly tagName: string }
+  | { readonly kind: 'wire'; readonly graphId: string; readonly wireId: string }
+  /** A comment lives in its document, and its id is its own only there. */
+  | { readonly kind: 'comment'; readonly graphId: string; readonly documentId: string; readonly commentId: string }
+  /** A block of a document's text, by the id its document gave it. */
+  | { readonly kind: 'block'; readonly graphId: string; readonly documentId: string; readonly blockId: string }
+  | { readonly kind: 'folder'; readonly graphId: string; readonly folderId: string }
+  /**
+   * A subject that moves: whatever the named channel holds now
+   * (context-channels.ts). The host resolves it; a face never sees one.
+   */
+  | { readonly kind: 'channel'; readonly channel: ChannelId }
+
+/** A locator that names one resource outright, which is what every face and adapter is handed. */
+export type ConcreteResourceLocator = Exclude<ResourceLocator, { kind: 'channel' }>
 
 /** The set of legal `ResourceLocator.kind` discriminants (for shape checks). */
-export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri'] as const
+export const RESOURCE_LOCATOR_KINDS = ['document', 'graph', 'query', 'chat', 'iri', 'artifact', 'tag', 'wire', 'comment', 'block', 'folder', 'channel'] as const
+
 
 /**
  * A leaf's durable, portable intent: resource + face + face-validated params.

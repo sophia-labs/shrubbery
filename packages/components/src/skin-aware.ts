@@ -78,8 +78,12 @@ function readAmbient(el: Element, attr: string): string {
  * The resolver reads ANCESTORS only (it starts from parentElement, never self),
  * so a previously reflected value on the host never masks an ancestor change —
  * that is what avoids a feedback loop.
+ *
+ * `only` limits the mirror to one skin. The token sheets match `[data-skin=…]` on ANY element, so an element that
+ * starts to mirror also starts to receive the skin's root declarations (Glass sets a font there). Name the skin when
+ * an element needs its rules and every other skin must paint as it did.
  */
-export function SkinAware<TBase extends Constructor<LitElement>>(Base: TBase) {
+export function SkinAware<TBase extends Constructor<LitElement>>(Base: TBase, only?: string) {
   class SkinAwareElement extends Base implements SkinAwareHost {
     private _skin = ''
     private _theme = ''
@@ -118,8 +122,10 @@ export function SkinAware<TBase extends Constructor<LitElement>>(Base: TBase) {
     private _syncAmbient(): void {
       // Accept the [data-design=emporium] alias garden uses for the two-host
       // cloud pattern — it resolves to the same skin.
-      const skin = readAmbient(this, 'data-skin') || readAmbient(this, 'data-design')
-      const theme = readAmbient(this, 'data-theme')
+      const ambient = readAmbient(this, 'data-skin') || readAmbient(this, 'data-design')
+      const mirrored = only === undefined || ambient === only
+      const skin = mirrored ? ambient : ''
+      const theme = mirrored ? readAmbient(this, 'data-theme') : ''
       let changed = false
       if (skin !== this._skin) {
         this._skin = skin

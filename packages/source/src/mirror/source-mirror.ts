@@ -21,6 +21,7 @@ import {
   type SourceFaultCode,
 } from './source-fault.js'
 import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
+import { assembleParts, offerParts } from './source-parts.js'
 
 export interface SourceManifestMember {
   readonly sourceKind: 'ydoc' | 'event-log' | 'current-state' | 'derived'
@@ -188,6 +189,7 @@ export interface SourceCapabilities {
   readonly typedErrorCodes?: number
   readonly candidateAttribution?: number
   readonly conflictsDigest?: number
+  readonly knownSourceParts?: number
   readonly [key: string]: unknown
 }
 
@@ -278,8 +280,21 @@ export interface SourcePushResult {
   readonly [key: string]: unknown
 }
 
+/** The directory's lifetime of a hosted graph. Separate from the editor's
+ * graphIncarnation and the export revision. Supplied only by a transport
+ * that checks the route owner and enforces the generation on a pull. */
+export interface SourceAuthority {
+  readonly owner: string
+  readonly generation: number
+}
+
 export interface SourceSyncTransport {
-  pull(graphId: string, graphIncarnation?: string): Promise<SourceBundle>
+  pull(graphId: string, graphIncarnation?: string, authority?: SourceAuthority): Promise<SourceBundle>
+  /** Same admission and preparation as a pull. The wire reply may refer
+   * to this call's offer. Only a manager with the complete prior copy can unpack it. */
+  pullWithKnownParts?(
+    graphId: string, graphIncarnation: string, authority: SourceAuthority, known: readonly string[],
+  ): Promise<unknown>
   push(
     graphId: string,
     graphIncarnation: string,
@@ -305,6 +320,7 @@ export interface CommittedSourceMirror {
   readonly graphIncarnation: string
   readonly epoch: string
   readonly committedAt: number
+  readonly authority?: SourceAuthority
   readonly bundle: SourceBundle
 }
 
@@ -476,6 +492,9 @@ export interface SourceMirrorOptions {
   readonly identity: SourceMirrorIdentity
   readonly storage: SourceMirrorStorage
   readonly transport: SourceSyncTransport
+  readonly authority?: () => SourceAuthority | undefined
+  /** Confirm the same account and directory entry after asynchronous preparation. */
+  readonly stillSelected?: () => boolean
   readonly now?: () => number
 }
 
@@ -1527,6 +1546,16 @@ export function buildResolveCurrentOperation(
   return { kind: 'resolveCurrent', operationId: id, objectKey, conflictId, record }
 }
 
+/** The vocabulary gardend stores apart from the source ledger (`FILE_VIEWS_VOCAB`, `is_file_views_operation`). */
+const FOLDER_VIEW_VOCAB = 'garden-file-views'
+
+function isFolderViewOperation(operation: SourceOperation): boolean {
+  if (operation.kind === 'currentState' || operation.kind === 'eventLog') return operation.vocab === FOLDER_VIEW_VOCAB
+  return operation.kind === 'resolveCurrent'
+    && typeof operation.objectKey === 'string'
+    && operation.objectKey.split('\u001f')[0] === FOLDER_VIEW_VOCAB
+}
+
 export class SourceMirrorManager implements SourceMirrorSubscription {
   readonly key: string
   private readonly now: () => number
@@ -1572,6 +1601,13 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     return this.record?.bundle
   }
 
+  /** Read the receipt of the same atomic commit as the bundle. Legacy or
+   * provisionally bootstrapped records carry no verified directory scope. */
+  authorityReceipt(): (SourceAuthority & { committedAt: number }) | undefined {
+    const record = this.record
+    return record?.authority && { ...record.authority, committedAt: record.committedAt }
+  }
+
   projectionSnapshot(): SourceProjectionSnapshot | undefined {
     return this.record?.bundle.projectionSnapshot
   }
@@ -1602,6 +1638,44 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
     })
   }
 
+  private async requestBundle(
+    expected: string | undefined, authority: SourceAuthority | undefined,
+  ): Promise<{ bundle: SourceBundle; check?: () => void }> {
+    const { transport, identity } = this.options
+    const { graphId } = identity
+    const prior = this.record
+    // A name, revision or epoch alone cannot establish permission to
+    // offer a previous document. Limit this to receipt-bearing mirrors
+    // and an authority that advertised support on the previous pull.
+    if (transport.pullWithKnownParts && expected && authority?.owner &&
+        Number.isSafeInteger(authority.generation) && authority.generation > 0 &&
+        prior?.authority?.owner === authority.owner && prior.authority.generation === authority.generation &&
+        prior.key === this.key && prior.userId === identity.userId && prior.graphId === graphId &&
+        prior.bundle.graphIncarnation === expected && prior.bundle.graphId === graphId &&
+        !prior.bundle.provisional && !this.state.fenced && prior.bundle.sourceCapabilities?.knownSourceParts === 1) {
+      const pinned = { ...authority }
+      const check = () => {
+        const current = this.options.authority?.()
+        if (this.record !== prior || this.options.stillSelected?.() === false ||
+            current?.owner !== pinned.owner || current.generation !== pinned.generation) {
+          throw Error('SourceMirror: workspace changed while preparing or receiving a pull')
+        }
+      }
+      check()
+      // Local preparation is optional. A transport failure, revoked
+      // grant or malformed answer never causes a second request.
+      const offered = await offerParts(prior.bundle).catch(() => [])
+      check()
+      const wire = offered.length
+        ? await transport.pullWithKnownParts(graphId, expected, pinned, offered.map(item => item.key))
+        : await transport.pull(graphId, expected, pinned)
+      check()
+      return { bundle: assembleParts(graphId, expected, offered, wire), check }
+    }
+    const bundle = await (authority ? transport.pull(graphId, expected, authority) : transport.pull(graphId, expected))
+    return { bundle }
+  }
+
   async pull(): Promise<SourceBundle> {
     return this.serialize(async () => {
       this.publish('pulling')
@@ -1612,7 +1686,9 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         // pinned to the incarnation it knows, so a real delete and recreate still fences.
         const adoptAuthority = this.record?.bundle.provisional === true && this.outbox.length === 0
         const expected = adoptAuthority ? undefined : this.record?.graphIncarnation
-        const bundle = await this.options.transport.pull(this.options.identity.graphId, expected)
+        const scope = this.options.authority?.()
+        const authority = scope && { ...scope }
+        const { bundle, check } = await this.requestBundle(expected, authority)
         await validateSourceBundle(bundle, this.options.identity.graphId, expected)
         this.validateProgression(bundle)
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
@@ -1623,8 +1699,12 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
           graphIncarnation: bundle.graphIncarnation,
           epoch: bundle.epoch,
           committedAt: this.now(),
+          ...(authority ? { authority } : {}),
           bundle,
         }
+        // Validation also awaits hashes. Check the binding again before handing a
+        // reconstructed bundle to storage, even if it held at network completion.
+        check?.()
         // The single storage call is the completeness commit point. A quota or
         // transaction failure leaves the previous complete epoch untouched.
         await this.options.storage.commitMirror(committed)
@@ -1718,58 +1798,89 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
         return []
       }
       this.publish('pushing')
-      try {
-        const result = await this.options.transport.push(
-          this.options.identity.graphId,
-          graphIncarnation,
-          pending.map(record => record.operation),
-        )
-        await this.validatePushResult(result, graphIncarnation, pending)
-        await this.reconcileReceipts(result.receipts, true)
-        this.publish(this.outbox.some(record => record.status === 'conflict') ? 'conflict' : 'complete')
-        return result.receipts
-      } catch (error) {
-        // Four-way (master §2.3, WS4 D15 + the targeted branch, C-D4):
-        //   fence              → the WHOLE batch `rejected-stale`.
-        //   targeted-permanent → ONLY the row the authority NAMED becomes
-        //                        `rejected-permanent`; siblings keep their
-        //                        status and are re-flushed next backgroundSync.
-        //   untargeted-permanent → the WHOLE batch `rejected-permanent`
-        //                        (`source_push` rejects pre-acceptance on the
-        //                        first failing operation and returns exactly
-        //                        one error for the call — no per-operation
-        //                        result to distinguish batch-mates; documented
-        //                        limitation, not fixed here).
-        //   transient          → every status untouched, `attempts` incremented.
-        const rejection = classifyPushRejection(error, pending)
-        const fault = rejection.fault
-        const targeted = fault.code !== null && TARGETED_PERMANENT_CODES.includes(fault.code)
-        const statusFor = (record: SourceOutboxRecord): SourceOutboxStatus =>
-          isFenceFault(fault)
-            ? 'rejected-stale'
-            : targeted
-              ? record.operation.operationId === rejection.operationId
-                ? 'rejected-permanent'
-                : record.status
-              : fault.code !== null && PERMANENT_CODES.includes(fault.code)
-                ? 'rejected-permanent'
-                : record.status
-        for (const record of pending) {
-          const next: SourceOutboxRecord = {
-            ...record,
-            status: statusFor(record),
-            attempts: record.attempts + 1,
-            updatedAt: this.now(),
-            error: errorMessage(error),
-            errorCode: fault.code ?? undefined,
-          }
-          await this.options.storage.putOutbox(next)
-          this.replaceOutbox(next)
+      // The authority keeps folder-view records outside its source ledger and refuses a batch that mixes them with
+      // anything else. One mixed batch used to hold a graph's whole outbox for good, notes included (12-26 to 12-29).
+      // The ledger's operations go first: a folder's layout may name a folder made in the same outbox.
+      const batches = [
+        pending.filter(record => !isFolderViewOperation(record.operation)),
+        pending.filter(record => isFolderViewOperation(record.operation)),
+      ].filter(batch => batch.length > 0)
+      const receipts: SourceOperationReceipt[] = []
+      const failures: { readonly error: unknown; readonly fault: SourceFault }[] = []
+      for (const batch of batches) {
+        try {
+          receipts.push(...await this.pushBatch(graphIncarnation, batch))
+        } catch (error) {
+          const fault = await this.recordPushFailure(batch, error)
+          failures.push({ error, fault })
+          // The graph's lifetime is over: the other batch would meet the same fence.
+          if (isFenceFault(fault)) break
         }
-        this.publish(isFenceFault(fault) ? 'conflict' : 'error', error, fault.code)
-        throw error
       }
+      const failure = failures.find(({ fault }) => isFenceFault(fault)) ?? failures[0]
+      if (failure) {
+        this.publish(isFenceFault(failure.fault) ? 'conflict' : 'error', failure.error, failure.fault.code)
+        throw failure.error
+      }
+      this.publish(this.outbox.some(record => record.status === 'conflict') ? 'conflict' : 'complete')
+      return receipts
     })
+  }
+
+  private async pushBatch(
+    graphIncarnation: string,
+    batch: readonly SourceOutboxRecord[],
+  ): Promise<readonly SourceOperationReceipt[]> {
+    const result = await this.options.transport.push(
+      this.options.identity.graphId,
+      graphIncarnation,
+      batch.map(record => record.operation),
+    )
+    await this.validatePushResult(result, graphIncarnation, batch)
+    await this.reconcileReceipts(result.receipts, true)
+    return result.receipts
+  }
+
+  /** Write what a refused or failed push means onto each row of its batch, and say what the fault was. */
+  private async recordPushFailure(batch: readonly SourceOutboxRecord[], error: unknown): Promise<SourceFault> {
+    // Four-way (master §2.3, WS4 D15 + the targeted branch, C-D4):
+    //   fence              → the WHOLE batch `rejected-stale`.
+    //   targeted-permanent → ONLY the row the authority NAMED becomes
+    //                        `rejected-permanent`; siblings keep their
+    //                        status and are re-flushed next backgroundSync.
+    //   untargeted-permanent → the WHOLE batch `rejected-permanent`
+    //                        (`source_push` rejects pre-acceptance on the
+    //                        first failing operation and returns exactly
+    //                        one error for the call — no per-operation
+    //                        result to distinguish batch-mates; documented
+    //                        limitation, not fixed here).
+    //   transient          → every status untouched, `attempts` incremented.
+    const rejection = classifyPushRejection(error, batch)
+    const fault = rejection.fault
+    const targeted = fault.code !== null && TARGETED_PERMANENT_CODES.includes(fault.code)
+    const statusFor = (record: SourceOutboxRecord): SourceOutboxStatus =>
+      isFenceFault(fault)
+        ? 'rejected-stale'
+        : targeted
+          ? record.operation.operationId === rejection.operationId
+            ? 'rejected-permanent'
+            : record.status
+          : fault.code !== null && PERMANENT_CODES.includes(fault.code)
+            ? 'rejected-permanent'
+            : record.status
+    for (const record of batch) {
+      const next: SourceOutboxRecord = {
+        ...record,
+        status: statusFor(record),
+        attempts: record.attempts + 1,
+        updatedAt: this.now(),
+        error: errorMessage(error),
+        errorCode: fault.code ?? undefined,
+      }
+      await this.options.storage.putOutbox(next)
+      this.replaceOutbox(next)
+    }
+    return fault
   }
 
   outboxRecords(): readonly SourceOutboxRecord[] {
@@ -1849,7 +1960,10 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
       this.record = undefined
       this.publish('pulling')
       try {
-        const bundle = await this.options.transport.pull(this.options.identity.graphId)
+        const authority = this.options.authority?.()
+        const bundle = authority
+          ? await this.options.transport.pull(this.options.identity.graphId, undefined, authority)
+          : await this.options.transport.pull(this.options.identity.graphId)
         await validateSourceBundle(bundle, this.options.identity.graphId, undefined)
         this.validateProgression(bundle) // a no-op: this.record is undefined
         await this.validateReceiptBindings(bundle.receipts, bundle.revision)
@@ -1860,6 +1974,7 @@ export class SourceMirrorManager implements SourceMirrorSubscription {
           graphIncarnation: bundle.graphIncarnation,
           epoch: bundle.epoch,
           committedAt: this.now(),
+          ...(authority ? { authority } : {}),
           bundle,
         }
         await this.options.storage.commitMirror(committed)

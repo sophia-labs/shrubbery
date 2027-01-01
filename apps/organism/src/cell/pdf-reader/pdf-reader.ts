@@ -35,12 +35,12 @@
  *
  * Light DOM, one stylesheet injected once, house tokens only.
  */
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, localizeShortcutGlyphs } from '@shrubbery/nucleus'
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { ref } from 'lit/directives/ref.js'
 import { repeat } from 'lit/directives/repeat.js'
-import { unsafeSVG } from 'lit/directives/unsafe-svg.js'
+import { icon as ic } from '../reader/reader-icons.js'
 import pdfViewerCss from 'pdfjs-dist/web/pdf_viewer.css?inline'
 import { loadPdfJs } from '../pdfjs-runtime.js'
 import { PDF_READER_CSS } from './pdf-reader-styles.js'
@@ -53,14 +53,6 @@ import type {
 /* eslint-disable @typescript-eslint/no-explicit-any -- pdf.js's viewer layer is used through the narrow surface below */
 type Loose = any
 
-const ICONS: Readonly<Record<string, string>> = {
-  sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
-  up: '<path d="m18 15-6-6-6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>',
-  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
-  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="9" width="10" height="6" rx="1"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-}
-const ic = (name: string): TemplateResult => html`<svg viewBox="0 0 24 24" aria-hidden="true">${unsafeSVG(ICONS[name] ?? '')}</svg>`
 
 const STATUS_WORDS: Readonly<Record<AssertionStatus, string>> = {
   read: 'Read', check: 'To check', checked: 'Checked', corrected: 'Corrected', contested: 'Contested',
@@ -768,9 +760,9 @@ export class MnPdfReader extends LitElement {
       <button type="button" class="pr-btn" data-action="prev" aria-label=${t('Previous page')} title=${t('Previous page')} ?disabled=${!ready || this.pageNo <= 1} @click=${() => this.goToPage(this.pageNo - 1)}>${ic('up')}</button>
       <button type="button" class="pr-btn" data-action="next" aria-label=${t('Next page')} title=${t('Next page')} ?disabled=${!ready || this.pageNo >= this.pageCount} @click=${() => this.goToPage(this.pageNo + 1)}>${ic('down')}</button>
       <span class="pr-sep"></span>
-      <button type="button" class="pr-btn" data-action="zoom-out" aria-label=${t('Zoom out')} title=${t('Zoom out (⌘−)')} ?disabled=${!ready} @click=${() => this.zoomBy(1 / 1.2)}>${ic('minus')}</button>
+      <button type="button" class="pr-btn" data-action="zoom-out" aria-label=${t('Zoom out')} title=${localizeShortcutGlyphs(t('Zoom out (⌘−)'))} ?disabled=${!ready} @click=${() => this.zoomBy(1 / 1.2)}>${ic('minus')}</button>
       <span class="pr-zoom pr-page" data-zoom aria-live="off">${this.scalePct}%</span>
-      <button type="button" class="pr-btn" data-action="zoom-in" aria-label=${t('Zoom in')} title=${t('Zoom in (⌘+)')} ?disabled=${!ready} @click=${() => this.zoomBy(1.2)}>${ic('plus')}</button>
+      <button type="button" class="pr-btn" data-action="zoom-in" aria-label=${t('Zoom in')} title=${localizeShortcutGlyphs(t('Zoom in (⌘+)'))} ?disabled=${!ready} @click=${() => this.zoomBy(1.2)}>${ic('plus')}</button>
       <select class="pr-fit" aria-label=${t('Fit')} data-fit ?disabled=${!ready}
         @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'page-width' || v === 'page-fit') this.setZoom(v) }}>
         <option value="page-width" ?selected=${this.zoomMode === 'page-width'}>${t('Fit width')}</option>
@@ -778,7 +770,7 @@ export class MnPdfReader extends LitElement {
         <option value="custom" ?selected=${typeof this.zoomMode === 'number'} disabled>${this.scalePct}%</option>
       </select>
       <span class="pr-grow"></span>
-      <button type="button" class="pr-btn" data-action="find" aria-label=${t('Find in document')} title=${t('Find (⌘F)')} aria-pressed=${this.findOpen ? 'true' : 'false'} ?disabled=${!ready}
+      <button type="button" class="pr-btn" data-action="find" aria-label=${t('Find in document')} title=${localizeShortcutGlyphs(t('Find (⌘F)'))} aria-pressed=${this.findOpen ? 'true' : 'false'} ?disabled=${!ready}
         @click=${() => { if (this.findOpen) this.closeFind(); else this.openFind() }}>${ic('search')}<span class="pr-lbl">${t('Find')}</span></button>
       ${has ? html`<span class="pr-sep"></span>
         <button type="button" class="pr-btn" data-action="overlay" aria-pressed=${this.overlay ? 'true' : 'false'} title=${`${this.overlayLabel}: box each value where the page prints it`}

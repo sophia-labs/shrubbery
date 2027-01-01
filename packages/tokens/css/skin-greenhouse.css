@@ -38,7 +38,7 @@
   --mn-color-border-accent:      var(--greenhouse-accent-line);
   --mn-color-border-focus:       var(--greenhouse-accent);
   --mn-color-surface-accent:     var(--greenhouse-accent-soft);
-  --mn-focus-ring-color:         rgb(var(--greenhouse-accent-ch) / 0.68);
+  --mn-focus-ring-color:         rgb(var(--greenhouse-accent-ch) / 0.85);
   --mn-color-accent-ch:          var(--greenhouse-accent-ch);
   --mn-color-info:               #3f718b;
   --mn-color-info-strong:        #2c556c;
@@ -73,11 +73,11 @@
   /* Text - high-contrast botanical ink with muted secondary levels. */
   --mn-color-text-primary:   #18231e;
   --mn-color-text-secondary: #526059;
-  --mn-color-text-tertiary:  #737f78;
-  --mn-color-text-muted:     #94a09a;
+  --mn-color-text-tertiary:  #5a675f;
+  --mn-color-text-muted:     #5c6961;
   --mn-color-text-inverse:   #ffffff;
   --mn-color-text-title:     #122019;
-  --mn-color-text-quiet:     #66736c;
+  --mn-color-text-quiet:     #5a675f;
   --mn-color-text-on-accent: #ffffff;
 
   /* Borders - visible enough for scan paths, quiet enough for long sessions. */
@@ -92,7 +92,7 @@
   --mn-top-bar-bg:         #e9f1ec;
   --mn-top-bar-border:     #cfe0d6;
   --mn-top-bar-text:       #213f33;
-  --mn-top-bar-text-muted: #60746a;
+  --mn-top-bar-text-muted: #586b62;
   --mn-bottom-bar-bg:      #eef2ef;
   --mn-bottom-bar-border:  #d7e1da;
 
@@ -225,11 +225,11 @@
 
   --mn-color-text-primary:   #edf4f0;
   --mn-color-text-secondary: #b9c8c0;
-  --mn-color-text-tertiary:  #899b92;
-  --mn-color-text-muted:     #66766f;
+  --mn-color-text-tertiary:  #99aba2;
+  --mn-color-text-muted:     #98aba1;
   --mn-color-text-inverse:   #121816;
   --mn-color-text-title:     #f2f7f4;
-  --mn-color-text-quiet:     #899b92;
+  --mn-color-text-quiet:     #99aba2;
   --mn-color-text-on-accent: #101713;
 
   --mn-color-border-subtle:  #27312d;

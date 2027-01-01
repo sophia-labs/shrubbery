@@ -11,7 +11,6 @@
 import { Extension } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { resolveTextTriggerInput } from './text-trigger-input'
 
 export const OPEN_WIKILINK_PICKER_EVENT = 'open-wikilink-picker'
 export const CLOSE_WIKILINK_PICKER_EVENT = 'close-wikilink-picker'
@@ -77,28 +76,6 @@ function wikiLinkTriggerAtTextEnd(
   return { matchedText, query, startOffset }
 }
 
-function wikiLinkTextInputDetail(
-  view: EditorView,
-  from: number,
-  to: number,
-  text: string,
-): OpenWikiLinkPickerDetail | null {
-  const input = resolveTextTriggerInput(view, from, to, text)
-  if (!input) return null
-
-  const trigger = wikiLinkTriggerAtTextEnd(`${input.textBefore}${input.text}`)
-  if (!trigger) return null
-
-  return {
-    query: trigger.query,
-    matchedText: trigger.matchedText,
-    range: {
-      from: input.parentStart + trigger.startOffset,
-      to: input.insertionFrom + input.text.length,
-    },
-  }
-}
-
 /** Resolve the live trigger at a collapsed caret after any state transaction. */
 function wikiLinkSelectionDetail(view: EditorView): OpenWikiLinkPickerDetail | null {
   const { selection } = view.state
@@ -125,8 +102,7 @@ function detailSignature(detail: OpenWikiLinkPickerDetail): string {
 
 export const WikiLinkAutocomplete = Extension.create<WikiLinkAutocompleteOptions>({
   name: 'wikilinkAutocomplete',
-  // Observe before Collaboration/ySync's priority-1000 input owner consumes
-  // handleTextInput; return false so the CRDT plugin still performs the edit.
+  // The picker sees Escape before lower-priority editor keymaps.
   priority: 1100,
 
   addOptions() {
@@ -139,7 +115,6 @@ export const WikiLinkAutocomplete = Extension.create<WikiLinkAutocompleteOptions
 
   addProseMirrorPlugins() {
     const options = this.options
-    let lastInputSignature: string | null = null
     let activeTriggerSignature: string | null = null
 
     const open = (view: EditorView, detail: OpenWikiLinkPickerDetail): void => {
@@ -161,41 +136,18 @@ export const WikiLinkAutocomplete = Extension.create<WikiLinkAutocompleteOptions
       else close(view)
     }
 
-    const dispatchOnce = (view: EditorView, from: number, to: number, text: string): void => {
-      const signature = `${from}:${to}:${text}`
-      if (lastInputSignature === signature) return
-      lastInputSignature = signature
-      queueMicrotask(() => {
-        if (lastInputSignature === signature) lastInputSignature = null
-      })
-      const detail = wikiLinkTextInputDetail(view, from, to, text)
-      if (detail) open(view, detail)
-      else close(view)
-    }
     return [
       new Plugin({
         props: {
-          handleTextInput(view, from, to, text) {
-            dispatchOnce(view, from, to, text)
-            return false
-          },
-          handleDOMEvents: {
-            beforeinput(view, event) {
-              const input = event as InputEvent
-              if (input.inputType !== 'insertText' || !input.data) return false
-              const { from, to } = view.state.selection
-              dispatchOnce(view, from, to, input.data)
-              return false
-            },
-          },
           handleKeyDown(view, event) {
             if (event.key === 'Escape') close(view)
             return false
           },
         },
         view(view) {
-          // State reconciliation closes or updates an active trigger after
-          // deletion, selection/caret movement, pasted text, and host commands.
+          // Observe the committed caret for typing as well as paste, deletion
+          // and navigation. A beforeinput notification lets fast lookups anchor
+          // one letter behind, then deduplication masks the real position.
           reconcile(view)
           return {
             update(nextView, previousState) {

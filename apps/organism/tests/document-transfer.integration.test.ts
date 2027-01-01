@@ -6,6 +6,7 @@
  * result through Markdown and themed HTML export routes.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -19,6 +20,7 @@ import {
   loadSidebarSections,
   type SidebarDocumentRest,
 } from '../src/cell/sidebar-documents.js'
+import { createPdfOriginalPreview } from '../src/cell/pdf-original-preview.js'
 import { OrganismOriginalFileController } from '../src/cell/original-file-controller.js'
 import { FilesClient } from '../src/cell/files-contract.js'
 import { FilesNotes } from '../src/cell/files-notes.js'
@@ -307,7 +309,7 @@ describe('document transfer — real gardend', () => {
     expect(body).toContain('# Clipped Garden Contract')
     expect(body).toContain('Source: https://example.test/garden-browser-contract')
     expect(body).toContain('The real gardend web clip path extracted this paragraph.')
-    expect(body).toContain('Relative links become absolute.')
+    expect(body).toContain('[Relative links become absolute](https://example.test/deep-roots).')
     expect(body).not.toContain('Navigation noise')
     expect(body).not.toContain('Footer noise')
 
@@ -398,7 +400,7 @@ describe('document transfer — real gardend', () => {
     const importedNode = documentNode(projected, uploadedIds[0]!)
     expect(importedNode).toMatchObject({
       id: uploadedIds[0],
-      readOnly: true,
+      textReadOnly: true,
       icon: 'book-open',
       sourceFile: {
         originalFilename: 'transfer-oracle.pdf',
@@ -424,7 +426,14 @@ describe('document transfer — real gardend', () => {
     const objectUrls: string[] = []
     const revoked: string[] = []
     const downloads: Array<{ url: string; filename: string }> = []
+    // happy-dom has no 2D canvas. Give PDF.js its own Node canvas for
+    // this one operation so the real preview still paints the archived page.
+    const forPdf = createRequire(createRequire(import.meta.url).resolve('pdfjs-dist'))
+    const canvas = forPdf('@napi-rs/canvas') as {
+      createCanvas(width: number, height: number): HTMLCanvasElement
+    }
     const reader = new OrganismOriginalFileController({
+      pdfPreview: (bytes, signal) => createPdfOriginalPreview(bytes, signal, () => canvas.createCanvas(1, 1)),
       requestRender: () => undefined,
       fetch: nodeCellFetch,
       url: {
@@ -444,7 +453,7 @@ describe('document transfer — real gardend', () => {
       mimeType: 'application/pdf',
     })
     await reader.toggle()
-    expect(reader.snapshot()).toMatchObject({
+    expect(reader.snapshot(), reader.snapshot().error).toMatchObject({
       active: true,
       status: 'ready',
       src: 'blob:real-gardend-original-1',
@@ -485,14 +494,14 @@ describe('document transfer — real gardend', () => {
       },
     }, GRAPH_ID, uploadedIds[0]!)
     expect(documentNode(reloadedProjection, uploadedIds[0]!)).toMatchObject({
-      readOnly: false,
+      textReadOnly: false,
       icon: 'file-text',
       sourceFile: {
         originalFilename: 'transfer-oracle.pdf',
       },
     })
 
-    // Reuse the exact document id in another graph. Neither readOnly nor source
+    // Reuse the exact document id in another graph. Neither textReadOnly nor source
     // metadata may bleed across the graph boundary.
     await mcp.toolsCall('create_document', {
       graphId: ISOLATION_GRAPH_ID,
@@ -502,12 +511,14 @@ describe('document transfer — real gardend', () => {
     await mcp.toolsCall('flush_crdt', { graphId: ISOLATION_GRAPH_ID })
     const isolatedProjection = await loadSidebarSections(projectionRest, ISOLATION_GRAPH_ID, uploadedIds[0]!)
     expect(documentNode(isolatedProjection, uploadedIds[0]!)).toMatchObject({
-      readOnly: false,
+      textReadOnly: false,
       sourceFile: null,
     })
     reader.setScope(contract, ISOLATION_GRAPH_ID, uploadedIds[0]!, null)
     expect(reader.snapshot()).toMatchObject({ available: false, active: false })
-    expect(revoked).toEqual(['blob:real-gardend-original-1'])
+    // Both the original and the rendered page belong to the first scope.
+    expect(objectUrls).toHaveLength(2)
+    expect(revoked.sort()).toEqual(objectUrls)
     reader.destroy()
 
     // Keep the deterministic fixture bytes referenced so the test fails if the

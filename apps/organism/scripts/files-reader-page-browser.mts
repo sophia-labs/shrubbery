@@ -22,7 +22,7 @@ function check(name: string, ok: boolean, detail?: unknown): void {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` :: ${JSON.stringify(detail)}`}`)
 }
 
-function pdf(pages: number): Buffer {
+function pdf(pages: number, title = ''): Buffer {
   const objects: string[] = ['<< /Type /Catalog /Pages 2 0 R >>']
   const kids = Array.from({ length: pages }, (_, i) => `${3 + i * 2} 0 R`)
   objects.push(`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages} >>`)
@@ -33,17 +33,18 @@ function pdf(pages: number): Buffer {
     objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
   }
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  if (title) objects.push(`<< /Title (${title}) >>`)
   let out = '%PDF-1.4\n'
   const offsets: number[] = []
   objects.forEach((o, i) => { offsets.push(Buffer.byteLength(out, 'latin1')); out += `${i + 1} 0 obj\n${o}\nendobj\n` })
   const xref = Buffer.byteLength(out, 'latin1')
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
-  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${title ? ` /Info ${objects.length} 0 R` : ''} >>\nstartxref\n${xref}\n%%EOF\n`
   return Buffer.from(out, 'latin1')
 }
 
 const cell = await startFilesContractServer({ graphIncarnation: 'inc-reader-1' })
-for (const [name, type, body] of [['Field notes.pdf', 'application/pdf', pdf(3)], ['Reading list.md', 'text/markdown', Buffer.from('# Reading list\n\n- Borges\n')]] as const) {
+for (const [name, type, body] of [['Field notes.pdf', 'application/pdf', pdf(3)], ['scan-0412.pdf', 'application/pdf', pdf(1, 'The marsh in winter')], ['Reading list.md', 'text/markdown', Buffer.from('# Reading list\n\n- Borges\n')]] as const) {
   const form = new FormData(); form.set('file', new File([new Uint8Array(body)], name, { type }))
   const r = await fetch(`${cell.base}/artifacts/${cell.graphId}/files`, { method: 'POST', headers: { Authorization: `Bearer ${cell.token}` }, body: form })
   if (!r.ok) throw new Error(`seed ${name}: ${r.status}`)
@@ -88,12 +89,12 @@ try {
     await until(page, 'selection', s => !!s.rows?.find(r => r.label === 'Field notes.pdf' && r.selected))
     await row('Field notes.pdf').press('Enter')
     await until(page, 'pdf ready', s => s.preview?.kind === 'pdf' && s.preview.status === 'ready')
-    const img = page.locator('mn-pdf-reader .pdfViewer .page canvas').first()
+    const img = page.locator('.mn-files-pane mn-reader .pdfViewer .page canvas').first()
     await img.waitFor({ state: 'visible', timeout: 20000 })
     const m = await page.evaluate(() => {
       const pane = document.querySelector('.mn-files-pane') as HTMLElement
       const vis = (el: Element | null) => !!el && (el as HTMLElement).getBoundingClientRect().height > 0
-      const image = pane.querySelector('mn-pdf-reader .pdfViewer .page') as HTMLElement
+      const image = pane.querySelector('mn-reader')!.shadowRoot!.querySelector('.pdfViewer .page') as HTMLElement
       // The pane's header, the reader (its own toolbar and the pages) and the footer: no second bar around the reader.
       const bands = [...pane.querySelectorAll(':scope > header, :scope > .center, :scope > footer, :scope .opened > .bar')].filter(vis).length
       const asides = pane.querySelectorAll('aside').length
@@ -115,16 +116,33 @@ try {
     check(`${tag}: no horizontal page scroll`, m.scrollX <= 0, m)
     if (size.width === 390) check('390x844: the page is a single column at full width', m.page >= m.paneW - 40, m)
 
-    // Reload works: it asks the cell for the file again.
+    // Reload works: it asks the cell for the file again, and draws it in the reader that was there.
+    const drawn = () => page.evaluate(() => {
+      const w = window as unknown as { __reader?: Element; __canvas?: Element }
+      const reader = document.querySelector('.mn-files-pane mn-reader'), canvas = reader?.shadowRoot?.querySelector('.pdfViewer .page canvas') ?? null
+      const seen = { sameReader: reader === w.__reader, newPage: !!canvas && canvas !== w.__canvas, others: document.querySelectorAll('mn-pdf-reader').length }
+      if (!w.__reader) { w.__reader = reader ?? undefined; w.__canvas = canvas ?? undefined }
+      return seen
+    })
+    const barTitle = page.locator('.mn-files-pane mn-reader mn-reader-bar .title b'), rowTitle = page.locator('.mn-files-pane .reader-row .title')
+    check(`${tag}: the file's name is in the row, and the Reader's bar does not repeat it`, await rowTitle.isVisible() && await rowTitle.innerText() === 'Field notes.pdf' && await barTitle.textContent() === '', await barTitle.textContent())
+    check(`${tag}: a plain PDF opens in the Reader`, (await drawn()).others === 0)
     const before = cell.requests.length
     await page.locator('.mn-files-pane [data-action="reload"]').click()
-    await page.waitForFunction(() => document.querySelector('mn-pdf-reader .pdfViewer .page canvas'), undefined, { timeout: 20000 })
+    let after = await drawn()
+    for (const t = Date.now(); !after.newPage && Date.now() - t < 20000; after = await drawn()) await page.waitForTimeout(100)
+    check(`${tag}: Reload draws the page again, in the same reader`, after.newPage && after.sameReader && after.others === 0, after)
     check(`${tag}: Reload reads the file again`, cell.requests.length > before)
 
     // Back restores the face and the selection.
     await page.locator('.mn-files-pane [data-action="back"]').click()
     const back = await until(page, 'back', s => s.preview === null)
     check(`${tag}: Back restores the List face and the selection`, back.face === 'list' && !!back.rows?.find(r => r.label === 'Field notes.pdf' && r.selected), back)
+    // A PDF with a title of its own says it in the bar: another fact than the file's name in the row.
+    await row('scan-0412.pdf').dblclick()
+    await page.waitForFunction(() => (document.querySelector('.mn-files-pane mn-reader')?.shadowRoot?.querySelector('mn-reader-bar') as { title?: string } | null)?.title === 'The marsh in winter', undefined, { timeout: 15000 }).catch(() => undefined)
+    check(`${tag}: a PDF with its own title keeps it in the Reader's bar`, await barTitle.textContent() === 'The marsh in winter' && await rowTitle.innerText() === 'scan-0412.pdf', await barTitle.textContent())
+    await page.screenshot({ path: resolve(shots, `titled-${tag}.png`) })
     await context.close()
   }
 

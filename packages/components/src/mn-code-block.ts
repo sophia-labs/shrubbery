@@ -104,6 +104,13 @@ function say(key: MnCodeBlockTextKey, params: Readonly<Record<string, string>> =
   return MN_CODE_BLOCK_ENGLISH[key].replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match)
 }
 
+/** A language is a proper name: the same in every locale, so it needs no catalog. An unlisted tag shows as given. */
+const LANGUAGES: Readonly<Record<string, string>> = {
+  bash: 'Bash', css: 'CSS', html: 'HTML', javascript: 'JavaScript', js: 'JavaScript', json: 'JSON', python: 'Python',
+  rust: 'Rust', sh: 'Shell', shell: 'Shell', sparql: 'SPARQL', sql: 'SQL', toml: 'TOML', ts: 'TypeScript',
+  turtle: 'Turtle', typescript: 'TypeScript', yaml: 'YAML',
+}
+
 @customElement('mn-code-block')
 export class MnCodeBlock extends SkinAware(LitElement) {
 
@@ -122,7 +129,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     }
     .block {
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       overflow: hidden;
     }
@@ -147,8 +154,8 @@ export class MnCodeBlock extends SkinAware(LitElement) {
       flex: 0 0 auto;
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: var(--mn-text-2xs, 10px);
-      letter-spacing: var(--mn-tracking-label, 0.06em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.06em));
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-color-text-quiet, #6b7280);
     }
     .copy {
@@ -159,7 +166,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
       height: 28px;
       padding: 0 10px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       font: inherit;
@@ -224,7 +231,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .block {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 4px));
     }
     :host(${BEVELLED}) .block {
       border: 0;
@@ -318,7 +325,7 @@ export class MnCodeBlock extends SkinAware(LitElement) {
     return html`<div class="block" part="block">
       <div class="head">
         <span class="label">${this.label}</span>
-        ${this.language ? html`<span class="language">${this.language}</span>` : nothing}
+        ${this.language ? html`<span class="language">${LANGUAGES[this.language] ?? this.language}</span>` : nothing}
         <button
           class="copy"
           type="button"

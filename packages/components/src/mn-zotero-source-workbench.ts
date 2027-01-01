@@ -15,6 +15,8 @@ import { customElement, property } from 'lit/decorators.js'
 import { styleMap } from 'lit/directives/style-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkRows, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export interface MnZoteroSourceItem {
   readonly key?: string | null
@@ -125,8 +127,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       color: var(--mn-color-text-muted, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     h1 {
@@ -158,7 +160,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       gap: 6px;
       padding: 0 12px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -195,7 +197,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
       min-width: 0;
       margin-bottom: 8px;
       border: 1px solid var(--mn-color-border-subtle, #eef2f7);
-      border-radius: var(--mn-radius-xl, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-xl, 10px));
       background: var(--mn-color-surface-base, #fff);
       box-sizing: border-box;
     }
@@ -250,8 +252,8 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
 
     .annotation-meta .kind {
       font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .promote,
@@ -316,7 +318,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
     .tag {
       min-height: 24px;
       padding: 0 8px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-subtle, #f3f4f6);
       font-size: var(--mn-text-xs, 12px);
     }
@@ -334,6 +336,16 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
         grid-template-columns: minmax(0, 1fr);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, .btn')}
+    ${inkText('button, .btn')}
+    ${inkRows('.incoming')}
+    :host([data-skin='emporium']) .promote { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .incoming .rel { color: var(--mn-color-text-secondary); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .actions { margin-inline-start: -13px; } }
+    /* The left edge is the highlight's own colour: it stays. */
+    :host([data-skin='emporium']) .annotation { border-width: 0 0 1px 2px; border-radius: 0; background: transparent; }
   `
 
   @property({ type: String }) artifactId = ''
@@ -465,7 +477,7 @@ export class MnZoteroSourceWorkbench extends SkinAware(LitElement) {
         ${hasQuote ? html`<div class="quote">${annotation.text}</div>` : nothing}
         ${hasComment ? html`<div class="note">${annotation.comment}</div>` : nothing}
         <div class="annotation-meta">
-          <span class="kind">${annotation.kind || 'annotation'}</span>
+          <span class="kind">${displayValue(annotation.kind || 'annotation')}</span>
           ${clean(annotation.page) ? html`<span>p. ${annotation.page}</span>` : nothing}
           ${promoted
             ? html`<span class="promoted">${icon('check', { size: 13 })}Promoted</span>`

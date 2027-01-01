@@ -45,7 +45,6 @@ interface HarnessState {
   readonly ready?: boolean
   readonly error?: string | null
   readonly viewMode?: string
-  readonly leftPanelMode?: 'files' | 'graph'
   readonly leftCollapsed?: boolean
   readonly rightPanel?: string
   readonly rightCollapsed?: boolean
@@ -152,6 +151,75 @@ async function rememberGraphIdentity(page: Page): Promise<void> {
     if (!host || !panel || !three || !canvas) throw new Error('cannot remember an incomplete graph identity')
     ;(window as unknown as { __graphProofIdentity?: unknown }).__graphProofIdentity = { host, panel, three, canvas }
   })
+}
+
+// A parked canvas keeps the camera and scene, with no more GPU work
+// until a real panel has room for it again.
+async function waitForGraphAnimation(page: Page, active: boolean): Promise<void> {
+  await page.waitForFunction((playing) => {
+    const graph = document.querySelector('sh-graph-host')?.shadowRoot?.querySelector('mn-graph-panel')
+      ?.shadowRoot?.querySelector('mn-graph-three') as (HTMLElement & {
+      _deferred?: unknown; _raf?: number; _renderer?: unknown
+    }) | null
+    return Boolean(graph?._renderer) && Boolean(graph?._raf) === playing && Boolean(graph?._deferred) !== playing
+  }, active)
+}
+
+// Scrolling the panel outside the viewport should be as quiet as collapsing
+// it, even while it still has a nonzero layout box. Move it back in place
+// and check the original WebGL context resumes.
+async function verifyViewportPause(page: Page): Promise<void> {
+  const graph = page.locator('sh-graph-host mn-graph-panel mn-graph-three')
+  const previous = await graph.evaluate(el => {
+    const current = el.style.transform
+    el.style.transform = 'translateX(200vw)'
+    return current
+  })
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('sh-graph-host')?.shadowRoot?.querySelector('mn-graph-panel')
+    const scene = panel?.shadowRoot?.querySelector('mn-graph-three') as (HTMLElement & { _raf: number }) | null
+    return scene && scene.clientHeight > 0 && scene.getBoundingClientRect().left >= innerWidth && !scene._raf
+  })
+  const quiet = await graph.evaluate(async (el) => {
+    const scene = el as HTMLElement & { _renderer: { info: { render: { frame: number } } } }
+    const draw = scene._renderer.info.render
+    const before = draw.frame
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    return draw.frame === before
+  })
+  assert(quiet, 'the graph rendered outside the viewport')
+  await graph.evaluate((el, transform) => { el.style.transform = transform }, previous)
+  await waitForGraphAnimation(page, true)
+}
+
+async function verifyVisibleLabel(page: Page, id: string): Promise<void> {
+  const report = await page.locator('sh-graph-host mn-graph-panel mn-graph-three').evaluate(async (el, id) => {
+    const root = el.shadowRoot!
+    const layer = root.querySelector('.labels')!
+    const label = layer.querySelector<HTMLElement>('.node-label-overlay.selected[data-node-id="' + id + '"]')
+    if (!label) throw new Error('missing label for the selected document')
+    let hiddenWrites = 0
+    const observer = new MutationObserver(changes => {
+      for (const change of changes) {
+        if (!(change.target as Element).classList.contains('selected')) hiddenWrites++
+      }
+    })
+    observer.observe(layer, { subtree: true, attributes: true, attributeFilter: ['style'] })
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+    observer.disconnect()
+    const scene = el as HTMLElement & {
+      _camera: unknown
+      _nodeViews: Map<string, { group: { position: { clone(): { project(camera: unknown): Point3 } } } }>
+    }
+    const point = scene._nodeViews.get(id)!.group.position.clone().project(scene._camera)
+    const box = layer.getBoundingClientRect()
+    const text = label.getBoundingClientRect()
+    const dx = text.left + text.width / 2 - (box.left + box.width * (0.5 + point.x * 0.5))
+    const dy = text.top + text.height / 2 - (box.top + box.height * (0.5 - point.y * 0.5))
+    return { hiddenWrites, offset: Math.hypot(dx, dy) }
+  }, id)
+  assert(report.hiddenWrites === 0, 'invisible labels were laid out during animation')
+  assert(report.offset < 2, 'the selected label drifted away from the projected node')
 }
 
 async function graphIdentity(page: Page): Promise<Record<string, boolean>> {
@@ -290,6 +358,10 @@ try {
   assert(controlled.selectedNodeId === 'doc-beta', 'accessible activation did not update controlled selection')
   assert(controlled.selectedNodeIds?.includes('doc-beta'), 'accessible activation did not emit node selection')
 
+  await verifyVisibleLabel(page, 'doc-beta')
+  await verifyViewportPause(page)
+  await verifyVisibleLabel(page, 'doc-beta')
+
   // A real canvas click selects the projected object. Garden focus behavior
   // moves OrbitControls toward that node; Center restores the scene framing.
   const focusBefore = await graphSnapshot(page)
@@ -355,49 +427,25 @@ try {
   })
   assertIdentity(await graphIdentity(page), 'graph-only restoration')
 
-  // Drive the real bottom-bar Files/Graph control. The graph moves from its
-  // right-rail anchor into the actual left surface while the Class-C host,
-  // panel, Three scene, canvas, camera, and WebGL context remain continuous.
+  // Leave through the pane's tabs and come back. The graph is hidden while it has no anchor; the Class-C host,
+  // panel, Three scene, canvas, camera and WebGL context must be the same ones on return.
   await page.waitForTimeout(350)
-  const beforeLeftMove = await graphSnapshot(page)
-  const leftGraphToggle = page.locator('mn-bottom-bar button[aria-label="Graph"]')
-  const bottomBarGeometry = await leftGraphToggle.evaluate((button) => {
-    const rect = button.getBoundingClientRect()
-    const center = (button.getRootNode() as ShadowRoot).querySelector('.center-section')?.getBoundingClientRect()
-    const left = (button.getRootNode() as ShadowRoot).querySelector('.left-section')?.getBoundingClientRect()
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
-    return {
-      button: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
-      center: center ? { left: center.left, right: center.right, top: center.top, bottom: center.bottom } : null,
-      left: left ? { left: left.left, right: left.right, top: left.top, bottom: left.bottom } : null,
-      hit: hit?.tagName ?? null,
-    }
-  })
-  assert(
-    bottomBarGeometry.button.right <= (bottomBarGeometry.left?.right ?? Number.POSITIVE_INFINITY) + 0.5,
-    `left Graph toggle overflowed its grid track: ${JSON.stringify(bottomBarGeometry)}`,
-  )
-  await leftGraphToggle.click({ timeout: 5_000 })
+  const beforeLeave = await graphSnapshot(page)
+  await page.locator('sh-pane-tabs[data-pane="right"] [data-tab="comments"]').click()
   await page.waitForFunction(() => {
-    const current = (window as unknown as {
-      __graphHarness?: { state: HarnessState }
-    }).__graphHarness?.state
-    const leftAnchor = document.querySelector(
-      '.split-pane[data-role="sidebar"] [data-graph-panel-anchor][data-graph-panel-location="left"]',
-    )
-    return current?.leftPanelMode === 'graph'
-      && current.leftCollapsed === false
-      && current.rightPanel === 'none'
-      && leftAnchor != null
-      && document.querySelector('.right-panel [data-graph-panel-anchor]') == null
-      && document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
+    const current = (window as unknown as { __graphHarness?: { state: HarnessState } }).__graphHarness?.state
+    return current?.rightPanel === 'comments' && !document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
   })
-  assertIdentity(await graphIdentity(page), 'Files-to-Graph left-surface move')
+  await page.locator('sh-pane-tabs[data-pane="right"] [data-tab="graph"]').click()
+  await page.waitForFunction(() => {
+    const current = (window as unknown as { __graphHarness?: { state: HarnessState } }).__graphHarness?.state
+    return current?.rightPanel === 'graph' && document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
+  })
+  assertIdentity(await graphIdentity(page), 'graph tab round trip')
   await page.waitForTimeout(120)
-  const leftScene = await graphSnapshot(page)
-  assert(leftScene.hostRect.width > 200 && leftScene.hostRect.height > 400, 'left graph did not receive usable browser geometry')
-  assert(!leftScene.contextLost && leftScene.renderCalls > 0, 'left-surface move lost the WebGL renderer')
-  assert(distance(leftScene.camera, beforeLeftMove.camera) < 0.05, 'left-surface move reset the graph camera')
+  const afterLeave = await graphSnapshot(page)
+  assert(!afterLeave.contextLost && afterLeave.renderCalls > 0, 'tab round trip lost the WebGL renderer')
+  assert(distance(afterLeave.camera, beforeLeave.camera) < 0.05, 'tab round trip reset the graph camera')
 
   // Drive OrbitControls through native pointer input, then use the real panel
   // Center control and assert its canonical workspace framing direction.
@@ -497,39 +545,6 @@ try {
     (window as unknown as { __graphHarness?: { state: { viewMode?: string } } })
       .__graphHarness?.state.viewMode === 'workspace')
 
-  // Round-trip through Files and the right Graph toggle. The graph is hidden
-  // while it has no anchor, then the same persistent canvas returns at right.
-  await page.locator('mn-bottom-bar button[aria-label="Files"]').click()
-  await page.waitForFunction(() => {
-    const current = (window as unknown as { __graphHarness?: { state: HarnessState } }).__graphHarness?.state
-    return current?.leftPanelMode === 'files'
-      && document.querySelector('.split-pane[data-role="sidebar"] mn-sidebar-panel') != null
-      && !document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
-  })
-  assertIdentity(await graphIdentity(page), 'Graph-to-Files left-surface move')
-  await page.locator('mn-bottom-bar button[aria-label="Toggle graph panel"]').click()
-  await page.waitForFunction(() => {
-    const current = (window as unknown as { __graphHarness?: { state: HarnessState } }).__graphHarness?.state
-    return current?.rightPanel === 'graph'
-      && document.querySelector('[data-graph-panel-location="right"]') != null
-      && document.querySelector('sh-graph-host')?.hasAttribute('data-visible')
-  })
-  assertIdentity(await graphIdentity(page), 'right-graph restoration')
-
-  await page.setViewportSize({ width: 820, height: 720 })
-  await page.locator('mn-bottom-bar button[aria-label="Graph"]').click({ timeout: 5_000 })
-  await page.waitForFunction(() =>
-    document.querySelector('[data-graph-panel-location="left"]') != null
-      && document.querySelector('sh-graph-host')?.hasAttribute('data-visible'))
-  await page.waitForTimeout(120)
-  assertIdentity(await graphIdentity(page), 'compact Files-to-Graph move')
-  const compactLeftScene = await graphSnapshot(page)
-  assert(
-    compactLeftScene.hostRect.width >= 175 && compactLeftScene.hostRect.height > 300,
-    `compact left graph measured ${compactLeftScene.hostRect.width}x${compactLeftScene.hostRect.height}`,
-  )
-  assert(!compactLeftScene.contextLost && compactLeftScene.renderCalls > 0, 'compact move lost WebGL rendering')
-
   const expectedDevWarnings = consoleWarnings.filter(message => message.includes('Lit is in dev mode'))
   // Chromium emits these only because the proof deliberately reads the WebGL
   // framebuffer for pixel evidence. They are driver diagnostics, not app logs.
@@ -558,8 +573,7 @@ try {
     canvasNodeFocus: true,
     nativeOrbitAndRecenter: true,
     persistentIdentityAcrossReorderAndCollapse: true,
-    persistentIdentityAcrossLeftRightSurfaceMoves: true,
-    desktopAndCompactLeftSurface: true,
+    persistentIdentityAcrossRightTabSwitch: true,
     persistentIdentityAcrossProjectionMutation: true,
     documentHelixAndPortal: true,
     consoleErrors,

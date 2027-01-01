@@ -7,7 +7,8 @@
  * host projects every node, edge, mode and durable selection into properties;
  * the component owns only GPU and ephemeral presentation state and emits user
  * intents. It never reads a store, performs navigation, or talks to a backend.
- * The WebGL renderer/canvas lives for the component's full connected lifetime;
+ * The WebGL renderer/canvas lives for the component's full connected lifetime
+ * (and releases its context when that ends);
  * controlled projection changes dispose and rebuild scene objects in place so
  * layout or data churn cannot reset the context, camera, or OrbitControls.
  *
@@ -23,6 +24,8 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type { MnGraphEdge, MnGraphNode } from './mn-graph.js'
+import { inkContrast, inkFocus, inkScrim, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 interface LayoutPoint {
   x: number
@@ -35,6 +38,8 @@ interface NodeView {
   readonly group: THREE.Group
   readonly hit: THREE.Mesh
   readonly label: HTMLDivElement
+  readonly phase: number
+  readonly speed: number
   readonly radius: number
   readonly basePosition: THREE.Vector3
   readonly baseScale: THREE.Vector3
@@ -54,15 +59,80 @@ interface EdgeView {
   readonly category: WireCategory
 }
 
+/** Every colour the drawing uses, read from the theme's `--mn-graph-*` tokens. */
 interface Palette {
-  readonly accent: number
-  readonly accentStrong: number
-  readonly border: number
-  readonly surface: number
-  readonly text: string
-  readonly muted: string
-  readonly wire: number
+  readonly stage: number
+  readonly mote: number
+  readonly outline: number
+  readonly edge: number
+  readonly lit: number
+  readonly near: number
+  readonly page: number
+  readonly root: number
+  readonly folder: number
+  readonly artifact: number
+  readonly artifactPlain: number
+  readonly tag: number
+  readonly board: number
+  readonly object: number
+  readonly quiet: number
+  readonly stone: number
+  readonly heading: number
+  readonly list: number
+  readonly listOrdered: number
+  readonly task: number
+  readonly taskDone: number
+  readonly code: number
+  readonly table: number
+  readonly math: number
+  readonly query: number
+  readonly wires: Readonly<Record<WireCategory, number>>
 }
+
+type PaletteInk = Exclude<keyof Palette, 'wires'>
+
+// The fallbacks are the light theme's values, for a page that loads no token sheet.
+const PALETTE_INKS: Readonly<Record<PaletteInk, readonly [token: string, fallback: number]>> = {
+  stage: ['--mn-graph-stage', 0xeee6da],
+  mote: ['--mn-graph-mote', 0x9da3a0],
+  outline: ['--mn-graph-outline', 0x385453],
+  edge: ['--mn-graph-edge', 0x587671],
+  lit: ['--mn-graph-lit', 0xf1b448],
+  near: ['--mn-graph-near', 0x90bfac],
+  page: ['--mn-graph-page', 0xfdfcfb],
+  root: ['--mn-graph-root', 0x295644],
+  folder: ['--mn-graph-folder', 0x5a947e],
+  artifact: ['--mn-graph-artifact', 0x3d6673],
+  artifactPlain: ['--mn-graph-artifact-plain', 0x7fa1a7],
+  tag: ['--mn-graph-tag', 0xc49444],
+  board: ['--mn-graph-board', 0xf2d87b],
+  object: ['--mn-graph-object', 0x9b442e],
+  quiet: ['--mn-graph-quiet', 0xa3b7b0],
+  stone: ['--mn-graph-stone', 0x587671],
+  heading: ['--mn-graph-heading', 0x44675e],
+  list: ['--mn-graph-list', 0x5a947e],
+  listOrdered: ['--mn-graph-list-ordered', 0x25453e],
+  task: ['--mn-graph-task', 0x90bfac],
+  taskDone: ['--mn-graph-task-done', 0x295644],
+  code: ['--mn-graph-code', 0x385453],
+  table: ['--mn-graph-table', 0x3d6673],
+  math: ['--mn-graph-math', 0x1e2e5e],
+  query: ['--mn-graph-query', 0xc49444],
+}
+
+const PALETTE_WIRES: Readonly<Record<WireCategory, readonly [token: string, fallback: number]>> = {
+  default: ['--mn-graph-wire-default', 0x587671],
+  quantity: ['--mn-graph-wire-quantity', 0x5a947e],
+  quality: ['--mn-graph-wire-quality', 0xc49444],
+  relation: ['--mn-graph-wire-relation', 0x7a5fc7],
+  modality: ['--mn-graph-wire-modality', 0x0e7c98],
+  connective: ['--mn-graph-wire-connective', 0x6f7a00],
+  disjunctive: ['--mn-graph-wire-disjunctive', 0xb5512f],
+  conjunctive: ['--mn-graph-wire-conjunctive', 0xa94b98],
+}
+
+/** The attributes on the page's root that choose a theme or a skin. */
+const THEME_ATTRIBUTES = ['data-theme', 'data-skin', 'data-design', 'class', 'style']
 
 export type MnGraphThreeDimension = '2d' | '3d'
 export type MnGraphThreeViewMode = 'workspace' | 'document'
@@ -133,26 +203,13 @@ const MIN_WORLD = 4.4
 const CAMERA_FOCUS_LERP_SPEED = 0.06
 const HELIX_RADIUS = 3.8
 const WORKSPACE_SPREAD_SCALE = 0.4
-const WORKSPACE_BASE_RING_RADIUS = 1.3
-const WORKSPACE_RING_RADIUS_STEP = 1.65
+// The first ring must fit sibling labels. Later rings are relative to
+// their parent, so increasing the step with depth squeezes every root
+// document together when a daily note lives four folders down.
+const WORKSPACE_BASE_RING_RADIUS = 6.5
+const WORKSPACE_RING_RADIUS_STEP = 3.8
 const WORKSPACE_RING_VERTICAL_DROP = 2
 const WORKSPACE_RING_VERTICAL_JITTER = 0.5
-const GARDEN_BACKGROUND = 0x2a3328
-const GARDEN_CREAM = 0xf8faf5
-const GARDEN_PARCHMENT = 0xe8eddf
-const GARDEN_STONE = 0x6b7568
-
-const WIRE_COLORS: Record<WireCategory, number> = {
-  default: 0x8a9180,
-  quantity: 0x7d9b8a,
-  quality: 0xb8937a,
-  relation: 0x9a8bb0,
-  modality: 0x8ba5b8,
-  connective: 0xa3b87a,
-  disjunctive: 0xc49a7c,
-  conjunctive: 0xb88a9a,
-}
-
 const PREDICATE_CATEGORIES: Readonly<Record<string, WireCategory>> = {
   partOf: 'quantity',
   contains: 'quantity',
@@ -362,6 +419,23 @@ export function layoutGardenWorkspace(
   ): void => {
     const candidates = ids.filter((id) => !visited.has(id) && byId.has(id))
     if (candidates.length === 0) return
+    // A large, flat folder has no hierarchy to encode in angular sectors.
+    // Fill the disk at a uniform density instead of stacking the pages on a rim.
+    if (depth === 0 && candidates.length >= 32 && candidates.every(id => !children.get(id)?.length)) {
+      const turn = Math.PI * (3 - Math.sqrt(5))
+      const outer = WORKSPACE_BASE_RING_RADIUS * spreadFactor
+      candidates.forEach((id, index) => {
+        const angle = index * turn
+        const radius = outer * Math.sqrt((index + 3) / (candidates.length + 2))
+        positions.set(id, {
+          x: radius * Math.cos(angle),
+          y: 0,
+          z: radius * Math.sin(angle),
+        })
+        visited.add(id)
+      })
+      return
+    }
     const weights = candidates.map((id) => Math.pow(Math.max(1, leafCount(id, children)), 0.6))
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
     let cumulative = 0
@@ -373,7 +447,7 @@ export function layoutGardenWorkspace(
       const sliceWidth = sliceEnd - sliceStart
       const jitter = (random01(hash(id)) - 0.5) * Math.min(sliceWidth * 0.25, 0.2)
       const angle = (sliceStart + sliceEnd) / 2 + jitter
-      const baseRadius = (WORKSPACE_BASE_RING_RADIUS + depth * WORKSPACE_RING_RADIUS_STEP) * spreadFactor
+      const baseRadius = (depth === 0 ? WORKSPACE_BASE_RING_RADIUS : WORKSPACE_RING_RADIUS_STEP) * spreadFactor
       const radius = baseRadius + (random01(hash(id) + 1) - 0.5) * 0.4
       const point = {
         x: Math.cos(angle) * radius + (parentPosition?.x ?? 0),
@@ -527,26 +601,65 @@ function curveFor(
   )
 }
 
-function cssColorToHex(value: string, fallback: number): number {
-  const color = value.trim()
-  if (!color) return fallback
-  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+type Rgba = readonly [red: number, green: number, blue: number, alpha: number]
+
+/**
+ * A colour as the browser computes it: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and
+ * `rgba()` with commas or spaces, and `color(srgb …)`, which is what `color-mix()`
+ * computes to. Channels are 0 to 255. Null for anything else.
+ */
+export function parseCssColor(value: string): Rgba | null {
+  const color = value.trim().toLowerCase()
+  const hex = color.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/)
   if (hex) {
-    const raw = hex[1]
-    const expanded = raw.length === 3 ? raw.split('').map((c) => `${c}${c}`).join('') : raw
-    return Number.parseInt(expanded, 16)
+    const raw = hex[1].length <= 4 ? hex[1].split('').map((c) => `${c}${c}`).join('') : hex[1]
+    const channel = (at: number): number => Number.parseInt(raw.slice(at, at + 2), 16)
+    return [channel(0), channel(2), channel(4), raw.length === 8 ? channel(6) / 255 : 1]
   }
-  const rgb = color.match(/rgba?\(([^)]+)\)/i)
-  if (rgb) {
-    const [r, g, b] = rgb[1].split(',').map((part) => Number.parseFloat(part.trim()))
-    if ([r, g, b].every((n) => Number.isFinite(n))) return (r << 16) + (g << 8) + b
-  }
-  return fallback
+  const fn = color.match(/^(rgba?|color)\(([^)]+)\)$/)
+  if (!fn) return null
+  const srgb = fn[1] === 'color'
+  if (srgb && !/^srgb\s/.test(fn[2].trim())) return null
+  const parts = fn[2].replace(/^\s*srgb\s+/, '').split(/[\s,/]+/).filter(Boolean)
+  if (parts.length < 3) return null
+  // rgb() counts a channel to 255, color(srgb) to 1; a percentage is of the whole either way.
+  const channel = (part: string): number =>
+    part.endsWith('%') ? (Number.parseFloat(part) / 100) * 255 : Number.parseFloat(part) * (srgb ? 255 : 1)
+  const [r, g, b] = parts.slice(0, 3).map(channel)
+  const alpha = parts[3]
+  const a = alpha === undefined ? 1 : alpha.endsWith('%') ? Number.parseFloat(alpha) / 100 : Number.parseFloat(alpha)
+  if (![r, g, b, a].every((n) => Number.isFinite(n))) return null
+  return [r, g, b, Math.min(1, Math.max(0, a))]
 }
 
-function cssColorString(value: string, fallback: string): string {
-  const color = value.trim()
-  return color && !color.startsWith('color-mix(') ? color : fallback
+/** One colour laid over another; the result is opaque when the one beneath is. */
+function over(top: Rgba, beneath: Rgba): Rgba {
+  const a = top[3]
+  return [0, 1, 2].map((at) => top[at] * a + beneath[at] * (1 - a)).concat(1) as unknown as Rgba
+}
+
+function toHex(color: Rgba): number {
+  const byte = (n: number): number => Math.min(255, Math.max(0, Math.round(n)))
+  return (byte(color[0]) << 16) + (byte(color[1]) << 8) + byte(color[2])
+}
+
+// A browser gives a page about sixteen live WebGL contexts and takes the oldest
+// one away past that. So the probe runs until it first succeeds, once per page,
+// and hands its context straight back.
+let pageHasWebGL = false
+
+function probeWebGL(): boolean {
+  if (pageHasWebGL) return true
+  try {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!context) return false
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    pageHasWebGL = true
+    return true
+  } catch {
+    return false
+  }
 }
 
 @customElement('mn-graph-three')
@@ -571,10 +684,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
       min-height: inherit;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background:
-        radial-gradient(circle at 14% 18%, rgba(184, 209, 146, 0.1), transparent 30%),
-        #2a3328;
+        var(--mn-graph-stage, var(--mn-color-surface-sunken, #eee6da));
       box-sizing: border-box;
     }
 
@@ -594,7 +706,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       height: auto;
       min-height: 0;
       border-color: var(--mn-color-border-accent, var(--mn-color-accent, #2f7d5f));
-      box-shadow: var(--mn-shadow-modal, 0 24px 72px rgba(15, 23, 42, 0.36));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 72px rgba(15, 23, 42, 0.36)));
     }
 
     .stage {
@@ -639,10 +751,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
     .node-label-overlay {
       position: absolute;
-      max-width: 18ch;
+      inset: 0 auto auto 0;
+      width: max-content;
+      max-width: min(154px, calc(100% - 12px));
+      box-sizing: border-box;
       padding: 3px 6px;
       border: 1px solid color-mix(in srgb, var(--mn-color-border-subtle, #d8e2dc) 72%, transparent);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: color-mix(in srgb, var(--mn-color-surface-raised, #fff) 86%, transparent);
       color: var(--mn-color-text-primary, #111827);
       font-size: var(--mn-text-2xs, 10px);
@@ -651,15 +766,23 @@ export class MnGraphThree extends SkinAware(LitElement) {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+      box-shadow: var(--mn-flat-region-shadow, 0 4px 14px rgba(15, 23, 42, 0.08));
       translate: -50% -50%;
       user-select: none;
       opacity: 0;
       transition: opacity 120ms ease;
     }
 
-    .node-label-overlay.selected {
+    .node-label-overlay[data-placed] {
       opacity: 1;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 14px;
+    }
+
+    .node-label-overlay[data-placed].selected {
+      opacity: 1;
+      background: var(--mn-color-surface-raised, #fff);
       border-color: var(--mn-color-border-accent, var(--mn-color-accent, #2f7d5f));
       color: var(--mn-color-text-accent, var(--mn-color-accent, #2f7d5f));
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #2f7d5f) 18%, transparent);
@@ -671,7 +794,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       display: grid;
       place-items: center;
       padding: var(--mn-space-6, 24px);
-      color: #d4e4be;
+      color: var(--mn-color-text-secondary, #385453);
       font-size: var(--mn-text-xs, 12px);
       text-align: center;
       pointer-events: none;
@@ -693,11 +816,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
       height: 30px;
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d8e2dc);
-      border-radius: var(--mn-radius-control, 6px);
-      background: rgba(26, 31, 24, 0.78);
-      color: #d4e4be;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      background: color-mix(in srgb, var(--mn-color-surface-raised, #fdfcfb) 86%, transparent);
+      color: var(--mn-color-text-secondary, #385453);
       cursor: pointer;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+      box-shadow: var(--mn-flat-region-shadow, 0 6px 18px rgba(15, 23, 42, 0.12));
     }
 
     .graph-tool:hover,
@@ -707,41 +830,75 @@ export class MnGraphThree extends SkinAware(LitElement) {
       outline: none;
     }
 
+    .context-lost {
+      position: absolute;
+      z-index: 10;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px;
+      background: var(--mn-graph-stage, var(--mn-color-surface-sunken, #eee6da));
+      color: var(--mn-color-text-primary, #202a36);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .context-lost p {
+      margin: 0;
+    }
+
+    .context-lost button {
+      padding: 6px 12px;
+      border: 1px solid var(--mn-color-border-strong, #9da3a0);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
     .node-tooltip {
       position: absolute;
       z-index: 8;
       max-width: min(280px, calc(100% - 24px));
       padding: 8px 10px;
-      border: 1px solid rgba(184, 209, 146, 0.42);
-      border-radius: 7px;
-      background: rgba(26, 31, 24, 0.94);
-      color: #f8faf5;
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
+      border-radius: var(--mn-flat-control-radius, 7px);
+      background: var(--mn-color-surface-elevated, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
       font-size: 12px;
       line-height: 1.35;
-      box-shadow: 0 9px 24px rgba(0, 0, 0, 0.28);
+      box-shadow: var(--mn-flat-float-shadow, 0 9px 24px rgba(0, 0, 0, 0.16));
       pointer-events: none;
       transform: translate(12px, 12px);
     }
 
     .tooltip-kind {
       margin-bottom: 2px;
-      color: #b8d192;
+      color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .node-card {
       position: absolute;
       z-index: 9;
       width: min(270px, calc(100% - 16px));
+      box-sizing: border-box;
+      max-height: min(182px, calc(100% - 16px));
+      overflow: auto;
+      overflow-wrap: anywhere;
       padding: 14px;
-      border: 1px solid rgba(184, 209, 146, 0.52);
-      border-radius: 10px;
-      background: rgba(31, 38, 29, 0.97);
-      color: #f8faf5;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.34);
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
+      border-radius: var(--mn-flat-control-radius, 10px);
+      background: var(--mn-color-surface-elevated, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
+      box-shadow: var(--mn-flat-float-shadow, 0 16px 38px rgba(0, 0, 0, 0.2));
     }
 
     .node-card header {
@@ -753,11 +910,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
 
     .node-card .badge {
-      color: #b8d192;
+      color: var(--mn-color-text-accent, #295644);
       font-size: 9px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .node-card h3 {
@@ -768,17 +925,17 @@ export class MnGraphThree extends SkinAware(LitElement) {
     .node-card blockquote {
       margin: 10px 0;
       padding-left: 10px;
-      border-left: 2px solid rgba(184, 209, 146, 0.5);
-      color: #d4e4be;
+      border-left: 2px solid var(--mn-color-border-accent, #295644);
+      color: var(--mn-color-text-secondary, #385453);
       font: 12px/1.45 var(--mn-font-prose, Georgia, serif);
     }
 
     .card-close,
     .card-open,
     .edge-nav {
-      border: 1px solid rgba(184, 209, 146, 0.42);
-      background: rgba(90, 104, 88, 0.38);
-      color: #f8faf5;
+      border: 1px solid var(--mn-color-border-default, #d4d4ce);
+      background: var(--mn-color-surface-raised, #fdfcfb);
+      color: var(--mn-color-text-primary, #202a36);
       cursor: pointer;
     }
 
@@ -792,7 +949,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       width: 100%;
       margin-top: 12px;
       padding: 8px 10px;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       font-weight: 700;
     }
 
@@ -806,8 +963,18 @@ export class MnGraphThree extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) .shell {
-      border-radius: var(--mn-radius-none, 0);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-none, 0));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkScrim('.modal-backdrop')}
+    :host([data-skin='emporium']) .modal-backdrop { background: var(--mn-color-backdrop); }
+    ${inkText('.card-close, .card-open, .edge-nav')}
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']:not([data-fullscreen])) .shell { border-color: transparent; }
+    }
+    ${inkContrast('.shell')}
   `
 
   /** Same graph node contract as mn-graph. */
@@ -844,17 +1011,28 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _edgeViews: EdgeView[] = []
   private _labels: HTMLDivElement | null = null
   private _resizeObserver: ResizeObserver | null = null
+  private _drawingSize: { width: number; height: number; ratio: number } | null = null
+  private _deferred: { rebuild: boolean; recenter: boolean } | null = null
+  private _colors: Palette | null = null
+  private _themeObserver: MutationObserver | null = null
+  private _schemeQuery: MediaQueryList | null = null
   private _raf = 0
+  private _viewport: IntersectionObserver | null = null
+  private _inView = true
+  private _labelPoint = new THREE.Vector3()
+  private _overviewLabels: NodeView[] = []
+  private _visibleLabels = new Set<NodeView>()
   private _clock = new THREE.Clock()
   private _hoveredNodeId = ''
   private _hoveredEdgeId = ''
   private _dragStart: { x: number; y: number } | null = null
   private _dragging = false
+  private _autoFit = true
   private _cameraFocusTarget: THREE.Vector3 | null = null
   private _selectedNodeId = ''
   private _edgePanTimer = 0
   private _sceneSignature = ''
-  private _webGLAvailable: boolean | null = null
+  @state() private _contextLost = false
 
   protected firstUpdated(): void {
     this._sceneSignature = this._currentSceneSignature()
@@ -864,6 +1042,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
   connectedCallback(): void {
     super.connectedCallback()
     this.ownerDocument.addEventListener('keydown', this._onDocumentKeyDown)
+    this._watchTheme()
+    // Put back after a removal released the renderer: draw again.
+    if (this.hasUpdated && !this._renderer) {
+      void this.updateComplete.then(() => {
+        if (this.isConnected && !this._renderer) this._rebuild(true)
+      })
+    }
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -886,7 +1071,9 @@ export class MnGraphThree extends SkinAware(LitElement) {
       const signature = this._currentSceneSignature()
       if (signature !== this._sceneSignature) {
         this._sceneSignature = signature
-        this._rebuild(changed.has('dimension') || changed.has('viewMode'))
+        // A freshly opened page gets its linked nodes after the editor has
+        // mounted. Include late arrivals until the reader moves the camera.
+        this._rebuild(this._autoFit || changed.has('dimension') || changed.has('viewMode'))
       }
     }
     if (changed.has('animated')) this._syncAnimation()
@@ -899,22 +1086,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('keydown', this._onDocumentKeyDown)
-    this._cleanup()
+    this._unwatchTheme()
     super.disconnectedCallback()
-  }
-
-  private _hasWebGL(): boolean {
-    try {
-      const canvas = document.createElement('canvas')
-      return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
-    } catch {
-      return false
-    }
-  }
-
-  private _supportsWebGL(): boolean {
-    if (this._webGLAvailable == null) this._webGLAvailable = this._hasWebGL()
-    return this._webGLAvailable
+    // A move disconnects and reconnects in one task and keeps its canvas and
+    // camera. Only an element that stays out gives up its context.
+    queueMicrotask(() => {
+      if (!this.isConnected) this._cleanup()
+    })
   }
 
   private _currentSceneSignature(): string {
@@ -926,23 +1104,58 @@ export class MnGraphThree extends SkinAware(LitElement) {
     })
   }
 
+  /**
+   * The palette as this element's place in the page resolves it. Each token is set
+   * as the colour of a hidden probe and read back computed, so that `var()`,
+   * `color-mix()` and translucent values all arrive as plain colours. A translucent
+   * one is laid over the page's base surface, since a WebGL stage has nothing behind it.
+   */
   private _palette(): Palette {
-    const style = getComputedStyle(this)
-    const accent = style.getPropertyValue('--mn-color-accent')
-    const accentStrong = style.getPropertyValue('--mn-color-text-accent-strong')
-    const border = style.getPropertyValue('--mn-color-border-accent')
-    const surface = style.getPropertyValue('--mn-color-surface-raised')
-    const text = style.getPropertyValue('--mn-color-text-primary')
-    const muted = style.getPropertyValue('--mn-color-text-tertiary')
-    return {
-      accent: cssColorToHex(accent, 0x2f7d5f),
-      accentStrong: cssColorToHex(accentStrong, 0x1f553f),
-      border: cssColorToHex(border, 0x89b99f),
-      surface: cssColorToHex(surface, 0xffffff),
-      text: cssColorString(text, '#111827'),
-      muted: cssColorString(muted, '#6b7280'),
-      wire: 0xc99a3a,
+    const probe = this.ownerDocument.createElement('span')
+    probe.hidden = true
+    this.renderRoot.appendChild(probe)
+    const computed = (css: string): Rgba | null => {
+      probe.style.color = ''
+      probe.style.color = css
+      return probe.style.color ? parseCssColor(getComputedStyle(probe).color) : null
     }
+    const paper = over(computed('var(--mn-color-surface-base, #ffffff)') ?? [255, 255, 255, 1], [255, 255, 255, 1])
+    const read = ([token, fallback]: readonly [string, number]): number => {
+      const color = computed(`var(${token}, #${fallback.toString(16).padStart(6, '0')})`)
+      return color ? toHex(over(color, paper)) : fallback
+    }
+    const inks = {} as Record<PaletteInk, number>
+    for (const key of Object.keys(PALETTE_INKS) as PaletteInk[]) inks[key] = read(PALETTE_INKS[key])
+    const wires = {} as Record<WireCategory, number>
+    for (const key of Object.keys(PALETTE_WIRES) as WireCategory[]) wires[key] = read(PALETTE_WIRES[key])
+    probe.remove()
+    return { ...inks, wires }
+  }
+
+  /** Draw again in the new colours when the page changes theme or skin. The camera stays where it is. */
+  private readonly _onThemeChange = (): void => {
+    if (!this._renderer || !this._scene) return
+    if (JSON.stringify(this._palette()) === JSON.stringify(this._colors)) return
+    this._rebuild(false)
+  }
+
+  private _watchTheme(): void {
+    if (this._themeObserver || typeof MutationObserver === 'undefined') return
+    this._themeObserver = new MutationObserver(this._onThemeChange)
+    const root = this.ownerDocument.documentElement
+    this._themeObserver.observe(root, { attributes: true, attributeFilter: THEME_ATTRIBUTES })
+    if (this.ownerDocument.body) {
+      this._themeObserver.observe(this.ownerDocument.body, { attributes: true, attributeFilter: THEME_ATTRIBUTES })
+    }
+    this._schemeQuery = globalThis.matchMedia?.('(prefers-color-scheme: dark)') ?? null
+    this._schemeQuery?.addEventListener('change', this._onThemeChange)
+  }
+
+  private _unwatchTheme(): void {
+    this._themeObserver?.disconnect()
+    this._themeObserver = null
+    this._schemeQuery?.removeEventListener('change', this._onThemeChange)
+    this._schemeQuery = null
   }
 
   private _setHeadless(message: string): void {
@@ -960,21 +1173,30 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this._setHeadless('No graph nodes.')
       return
     }
-    if (!this._supportsWebGL()) {
+    if (!probeWebGL()) {
       this._cleanup()
       this._setHeadless('Three.js graph renderer is waiting for WebGL in this environment.')
       return
     }
     this._setHeadless('')
+    if (!this._resizeObserver && typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(this._onStageResize)
+      this._resizeObserver.observe(this._stage)
+    }
+    if (this._deferIfCollapsed(true, recenter)) return
+    recenter ||= this._deferred?.recenter ?? false
+    this._deferred = null
 
     const palette = this._palette()
+    this._colors = palette
     const initialized = this._ensureRenderer()
     if (!initialized) return
     this._clearScene()
 
     this._scene = new THREE.Scene()
-    this._scene.background = new THREE.Color(GARDEN_BACKGROUND)
-    this._scene.fog = new THREE.Fog(GARDEN_BACKGROUND, 40, 100)
+    this._scene.background = new THREE.Color(palette.stage)
+    this._scene.fog = new THREE.Fog(palette.stage, 40, 100)
+    this._renderer?.setClearColor(palette.stage, 1)
 
     this._scene.add(new THREE.AmbientLight(0xffffff, 1.8))
     const key = new THREE.DirectionalLight(0xffffff, 1.15)
@@ -983,17 +1205,17 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const rim = new THREE.DirectionalLight(0xffffff, 0.85)
     rim.position.set(-5, 3, -8)
     this._scene.add(rim)
-    this._createBackgroundTexture()
+    this._createBackgroundTexture(palette)
 
     this._syncControlsForView()
 
     const positions = layoutForView(resolvedNodes, this.edges, this._dimension(), this.viewMode)
     this._buildEdges(positions)
     this._buildNodes(resolvedNodes, positions, palette)
-    this._resize()
+    // Only paint after both the projection and the scene are ready.
+    this._resize(false)
     if (recenter) this.recenter()
-    else this._renderFrame()
-    this._syncAnimation()
+    this._syncAnimation(!recenter)
   }
 
   private _ensureRenderer(): boolean {
@@ -1010,11 +1232,22 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this._setHeadless('Three.js graph renderer is waiting for WebGL in this environment.')
       return false
     }
-    renderer.setClearColor(GARDEN_BACKGROUND, 1)
+    renderer.setClearColor(this._colors?.stage ?? PALETTE_INKS.stage[1], 1)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.domElement.setAttribute('aria-hidden', 'true')
     this._stage.appendChild(renderer.domElement)
     this._renderer = renderer
+    this.ownerDocument.addEventListener('visibilitychange', this._onPageVisibility)
+    if (typeof IntersectionObserver !== 'undefined') {
+      this._viewport = new IntersectionObserver((entries, observer) => {
+        if (observer !== this._viewport) return
+        const visible = entries[entries.length - 1]?.isIntersecting
+        if (visible == null || visible === this._inView) return
+        this._inView = visible
+        this._syncDrawing()
+      })
+      this._viewport.observe(this._stage)
+    }
 
     const labels = document.createElement('div')
     labels.className = 'labels'
@@ -1024,16 +1257,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000)
     this._camera.position.set(0, 14, 18)
     this._controls = new OrbitControls(this._camera, renderer.domElement)
-    this._controls.enableDamping = true
+    this._controls.enableDamping = this.animated
+    this._controls.addEventListener('change', this._redrawStatic)
+    this._controls.addEventListener('start', this._claimCamera)
     this._controls.dampingFactor = 0.05
     this._controls.enablePan = true
     this._controls.autoRotateSpeed = 0.08
     this._syncControlsForView()
     this._installEvents(renderer.domElement)
-    this._resizeObserver = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => this._resize())
-      : null
-    this._resizeObserver?.observe(this._stage)
     this._clock.start()
     return true
   }
@@ -1041,26 +1272,53 @@ export class MnGraphThree extends SkinAware(LitElement) {
   private _syncControlsForView(): void {
     if (!this._controls) return
     this._controls.minDistance = this.viewMode === 'document' ? 2 : 5
-    this._controls.maxDistance = this.viewMode === 'document' ? 60 : 35
+    const currentDistance = this._controls.target.distanceTo(this._controls.object.position)
+    this._controls.maxDistance = Math.max(this.viewMode === 'document' ? 60 : 35, currentDistance * 1.5)
     this._controls.maxPolarAngle = this.viewMode === 'document' ? Math.PI : Math.PI * 0.8
     this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
   }
 
-  private _syncAnimation(): void {
-    if (this._controls) this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
-    if (!this.animated && this._raf) {
+  // Wheel zoom and keyboard orbit still need one draw on a paused canvas.
+  private _redrawStatic = (): void => {
+    if (!this.animated && !this._raf && this._canDraw()) this._raf = requestAnimationFrame(this._tick)
+  }
+
+  private _syncAnimation(paint = true): void {
+    if (this._controls) {
+      this._controls.enableDamping = this.animated
+      this._controls.autoRotate = this.animated && this.viewMode === 'workspace'
+    }
+    this._syncDrawing(paint)
+  }
+
+  private _onPageVisibility = (): void => this._syncDrawing()
+
+  private _canDraw(): boolean {
+    return !this._contextLost && !this._deferred && this._inView && !this.ownerDocument.hidden
+  }
+
+  // An offscreen panel may still have a perfectly valid size. Stop the
+  // frame loop without resetting the user's orbit, focus or canvas.
+  private _syncDrawing(paint = true): void {
+    const visible = this._canDraw()
+    if ((!this.animated || !visible) && this._raf) {
       window.cancelAnimationFrame(this._raf)
       this._raf = 0
     }
-    if (this.animated && this._renderer && this._scene && this._camera && !this._raf) this._tick()
-    else this._renderFrame()
+    if (!visible) return
+    if (paint) this._renderFrame()
+    if (this.animated && this._renderer && this._scene && this._camera && !this._raf) {
+      this._raf = window.requestAnimationFrame(this._tick)
+    }
   }
 
-  private _createBackgroundTexture(): void {
+  private _createBackgroundTexture(palette: Palette): void {
     if (!this._scene) return
     const count = 200
     const positions = new Float32Array(count * 3)
     const colors = new Float32Array(count * 3)
+    const stage = new THREE.Color(palette.stage)
+    const mote = new THREE.Color(palette.mote)
     for (let index = 0; index < count; index += 1) {
       const offset = index * 3
       const radius = 15 + random01(index * 13 + 7) * 25
@@ -1069,10 +1327,11 @@ export class MnGraphThree extends SkinAware(LitElement) {
       positions[offset] = radius * Math.sin(phi) * Math.cos(theta)
       positions[offset + 1] = radius * Math.sin(phi) * Math.sin(theta) - 5
       positions[offset + 2] = radius * Math.cos(phi)
-      const brightness = 0.25 + random01(index * 23 + 5) * 0.15
-      colors[offset] = brightness * 0.85
-      colors[offset + 1] = brightness
-      colors[offset + 2] = brightness * 0.75
+      // Each mote sits somewhere between the stage's colour and the mote ink.
+      const strength = 0.55 + random01(index * 23 + 5) * 0.45
+      colors[offset] = stage.r + (mote.r - stage.r) * strength
+      colors[offset + 1] = stage.g + (mote.g - stage.g) * strength
+      colors[offset + 2] = stage.b + (mote.b - stage.b) * strength
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -1103,14 +1362,14 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const rotation = new THREE.Euler()
     let radius = NODE_RADIUS
     let geometry: THREE.BufferGeometry
-    let color = GARDEN_STONE
+    let color = palette.stone
     let wireframe = false
     let opacity = 1
 
     if (this._dimension() === '2d') {
       return {
         geometry: new THREE.CircleGeometry(radius, 40),
-        color: kind === 'graph' ? palette.accent : GARDEN_PARCHMENT,
+        color: kind === 'graph' ? palette.root : palette.page,
         radius,
         scale,
         rotation,
@@ -1123,7 +1382,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
         geometry = new THREE.TorusGeometry(radius * 0.62, radius * 0.24, 10, 20)
         rotation.x = -Math.PI * 0.35
         rotation.z = random01(hash(node.id) + 50) * 0.3 - 0.15
-        color = 0x9cbd6a
+        color = palette.folder
       } else if (kind === 'artifact') {
         geometry = new THREE.IcosahedronGeometry(radius * 0.8, 0)
         rotation.set(
@@ -1131,86 +1390,86 @@ export class MnGraphThree extends SkinAware(LitElement) {
           random01(hash(node.id) + 53) * Math.PI * 2,
           random01(hash(node.id) + 54) * Math.PI * 2,
         )
-        color = node.documentId || node.ingestedDocumentId ? 0x9cbd6a : 0xb8d192
+        color = node.documentId || node.ingestedDocumentId ? palette.artifact : palette.artifactPlain
       } else if (kind === 'graph') {
         radius = 0.42
         geometry = new THREE.DodecahedronGeometry(radius, 0)
-        color = palette.accent
+        color = palette.root
       } else if (kind === 'tag') {
         geometry = new THREE.TetrahedronGeometry(radius * 0.72, 0)
-        color = 0xd4e4be
+        color = palette.tag
       } else if (kind === 'whiteboard') {
         // A board is a drawn page: a broad, thin panel, tilted a little and warmer than a text document.
         geometry = new THREE.BoxGeometry(radius * 1.6, radius * 0.1, radius * 1.15)
         rotation.y = random01(hash(node.id) + 50) * Math.PI * 0.3 - 0.15
         rotation.x = 0.28
-        color = 0xe3c77d
+        color = palette.board
       } else if (kind === 'object') {
         // A typed object a wire reaches: a faceted gem, not a page.
         geometry = new THREE.OctahedronGeometry(radius * 0.7, 0)
-        color = 0xb69ad0
+        color = palette.object
       } else if (kind === 'read-only-document' || node.readOnly) {
         geometry = new THREE.SphereGeometry(radius * 0.75, 16, 12)
         scale.set(0.9, 0.6, 1)
-        color = 0xd4e4be
+        color = palette.quiet
         opacity = 0.72
       } else {
         geometry = new THREE.BoxGeometry(radius * 1.1, radius * 0.2, radius * 1.4)
         rotation.y = random01(hash(node.id) + 50) * Math.PI * 0.4 - 0.2
         rotation.z = (random01(hash(node.id) + 51) - 0.5) * 0.12
-        color = GARDEN_PARCHMENT
+        color = palette.page
       }
     } else if (kind === 'heading') {
       radius = 0.5
       geometry = new THREE.SphereGeometry(radius, 16, 16)
       scale.set(1, 0.7, 0.6)
-      color = 0xb8d192
+      color = palette.heading
     } else if (kind === 'paragraph') {
       geometry = new THREE.SphereGeometry(radius * 0.8, 12, 12)
       scale.set(1.1, 0.8, 1)
-      color = GARDEN_PARCHMENT
+      color = palette.page
     } else if (kind === 'bullet') {
       geometry = new THREE.SphereGeometry(radius * 0.5, 12, 12)
-      color = 0x9cbd6a
+      color = palette.list
     } else if (kind === 'ordered') {
       geometry = new THREE.SphereGeometry(radius * 0.55, 12, 12)
-      color = 0x7fa647
+      color = palette.listOrdered
     } else if (kind === 'task') {
       geometry = new THREE.OctahedronGeometry(radius * 0.55, 0)
-      color = node.checked ? 0x658538 : 0xb8d192
+      color = node.checked ? palette.taskDone : palette.task
     } else if (kind === 'blockquote') {
       geometry = new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, radius * 0.15, 16)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'code') {
       geometry = new THREE.BoxGeometry(radius, radius * 0.3, radius * 0.7)
-      color = 0x5a6858
+      color = palette.code
     } else if (kind === 'footnote') {
       geometry = new THREE.SphereGeometry(radius * 0.35, 12, 12)
       scale.set(0.8, 1.2, 0.8)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'portal') {
       geometry = new THREE.SphereGeometry(radius * 0.75, 12, 12)
-      color = GARDEN_PARCHMENT
+      color = palette.page
       wireframe = true
       opacity = 0.42
     } else if (kind === 'image') {
       geometry = new THREE.BoxGeometry(radius * 1.15, radius * 0.12, radius * 0.9)
-      color = 0xd4e4be
+      color = palette.quiet
     } else if (kind === 'math') {
       geometry = new THREE.DodecahedronGeometry(radius * 0.65, 0)
-      color = 0x9a8bb0
+      color = palette.math
     } else if (kind === 'table') {
       geometry = new THREE.BoxGeometry(radius * 0.9, radius * 0.18, radius * 0.9)
-      color = 0x8ba5b8
+      color = palette.table
     } else if (kind === 'query') {
       geometry = new THREE.ConeGeometry(radius * 0.55, radius, 8)
-      color = 0xa3b87a
+      color = palette.query
     } else if (kind === 'horizontal-rule') {
       geometry = new THREE.BoxGeometry(radius * 1.3, radius * 0.08, radius * 0.08)
-      color = 0x8a9180
+      color = palette.stone
     } else {
       geometry = new THREE.SphereGeometry(radius * 0.6, 12, 12)
-      color = GARDEN_STONE
+      color = palette.stone
     }
     return { geometry, color, radius, scale, rotation, wireframe, opacity }
   }
@@ -1247,7 +1506,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
         const halo = new THREE.Mesh(
           new THREE.RingGeometry(shape.radius * 1.1, shape.radius * 1.28, 32),
           new THREE.MeshBasicMaterial({
-            color: WIRE_COLORS[wiredCategory],
+            color: palette.wires[wiredCategory],
             transparent: true,
             opacity: 0.55,
             side: THREE.DoubleSide,
@@ -1259,7 +1518,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       if (node.kind === 'document' || node.kind === 'whiteboard' || node.kind === 'code' || node.kind === 'image') {
         hit.add(new THREE.LineSegments(
           new THREE.EdgesGeometry(shape.geometry, 20),
-          new THREE.LineBasicMaterial({ color: 0x2a2f29, transparent: true, opacity: 0.62 }),
+          new THREE.LineBasicMaterial({ color: palette.outline, transparent: true, opacity: 0.62 }),
         ))
       }
       scene.add(group)
@@ -1269,11 +1528,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
       label.dataset.nodeId = node.id
       label.textContent = node.label ?? node.id
       label.title = node.note ?? node.label ?? node.id
-      label.style.color = '#f8faf5'
       this._labels?.appendChild(label)
 
+      const seed = hash(node.id)
       this._nodeViews.set(node.id, {
         node,
+        phase: random01(seed + 70) * Math.PI * 2,
+        speed: 0.3 + random01(seed + 71) * 0.3,
         group,
         hit,
         label,
@@ -1283,17 +1544,36 @@ export class MnGraphThree extends SkinAware(LitElement) {
         baseColor: shape.color,
       })
     }
+    // Bound projection work even for a workspace with thousands of nodes.
+    // Give the selected node first choice. Hover has its own full-title tooltip.
+    const rank = (view: NodeView) => {
+      if (wiredCategories.has(view.node.id)) return 0
+      if (view.node.kind === 'graph' || view.node.kind === 'heading') return 1
+      if (view.node.documentId || view.node.kind === 'portal') return 2
+      return 3
+    }
+    const ranked = [...this._nodeViews.values()].sort((a, b) => rank(a) - rank(b))
+    if (ranked.length <= 32) this._overviewLabels = ranked
+    else {
+      const priority = Math.min(16, ranked.filter(view => rank(view) <= 1).length)
+      const stride = (ranked.length - priority) / (32 - priority)
+      this._overviewLabels = ranked.slice(0, priority)
+      for (let i = 0; i < 32 - priority; i++) {
+        this._overviewLabels.push(ranked[priority + Math.floor(i * stride)])
+      }
+    }
     this._refreshHighlights()
   }
 
   private _buildEdges(positions: Map<string, LayoutPoint>): void {
+    const palette = this._colors ?? this._palette()
     const scene = this._scene!
     const nodes = new Map(resolveNodes(this.nodes, this.edges).map((node) => [node.id, node] as const))
     this.edges.forEach((edge, index) => {
       const curve = curveFor(edge, positions, index, this.viewMode, nodes)
       if (!curve) return
       const category = edge.category ?? wireCategoryForPredicate(edge.predicate)
-      const color = edge.kind === 'wire' ? WIRE_COLORS[category] : GARDEN_STONE
+      const color = edge.kind === 'wire' ? palette.wires[category] : palette.edge
       const material = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
@@ -1388,6 +1668,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     canvas.addEventListener('pointercancel', this._onPointerUp)
     canvas.addEventListener('dblclick', this._onDoubleClick)
     canvas.addEventListener('mouseleave', this._onPointerLeave)
+    canvas.addEventListener('webglcontextlost', this._onContextLost)
+    canvas.addEventListener('webglcontextrestored', this._onContextRestored)
   }
 
   private _removeEvents(canvas: HTMLCanvasElement): void {
@@ -1397,22 +1679,78 @@ export class MnGraphThree extends SkinAware(LitElement) {
     canvas.removeEventListener('pointercancel', this._onPointerUp)
     canvas.removeEventListener('dblclick', this._onDoubleClick)
     canvas.removeEventListener('mouseleave', this._onPointerLeave)
+    canvas.removeEventListener('webglcontextlost', this._onContextLost)
+    canvas.removeEventListener('webglcontextrestored', this._onContextRestored)
   }
 
-  private _resize(): void {
+  // The browser can take a context away (too many on the page, a GPU reset).
+  private _onContextLost = (event: Event): void => {
+    event.preventDefault()
+    this._contextLost = true
+    this._syncDrawing(false)
+  }
+
+  private _onContextRestored = (): void => {
+    this._contextLost = false
+    this._drawingSize = null
+    this._resize(false)
+    this._syncDrawing()
+  }
+
+  private _redraw(): void {
+    this._cleanup()
+    this._rebuild(true)
+  }
+
+  // The persistent host parks the panel while the user is in Files.
+  // A zero-height panel may still change width on every workspace write.
+  // Hold the same camera and canvas. On return draw the latest data once.
+  private _deferIfCollapsed(rebuild: boolean, recenter: boolean): boolean {
+    if (!this._resizeObserver || !this._stage || (this._stage.clientWidth && this._stage.clientHeight)) return false
+    this._deferred = {
+      rebuild: rebuild || Boolean(this._deferred?.rebuild),
+      recenter: recenter || Boolean(this._deferred?.recenter),
+    }
+    this._syncAnimation(false)
+    return true
+  }
+
+  private _claimCamera = (): void => { this._autoFit = false }
+
+  private _onStageResize = (): void => {
+    if (!this._stage || this._deferIfCollapsed(false, false)) return
+    const pending = this._deferred
+    this._deferred = null
+    if (pending?.rebuild) {
+      this._rebuild(pending.recenter)
+      return
+    }
+    this._resize(!pending && !this._autoFit)
+    if (this._autoFit) this.recenter()
+    if (pending) this._syncAnimation()
+  }
+
+  private _resize(paint = true): void {
     if (!this._stage || !this._renderer || !this._camera) return
     const width = Math.max(1, this._stage.clientWidth || this._stage.getBoundingClientRect().width || 640)
     const height = Math.max(1, this._stage.clientHeight || this._stage.getBoundingClientRect().height || 360)
-    this._renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this._renderer.setSize(width, height, false)
+    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    const last = this._drawingSize
+    if (last && width === last.width && height === last.height && ratio === last.ratio) return
+    // setPixelRatio itself calls setSize. Both write canvas.width and
+    // canvas.height, which resets WebGL even if the size hasn't changed.
+    // A new workspace document must never reallocate a stationary canvas.
+    this._renderer.setDrawingBufferSize(width, height, ratio)
+    this._drawingSize = { width, height, ratio }
     this._camera.aspect = width / height
     this._camera.updateProjectionMatrix()
-    this._renderFrame()
+    if (paint) this._renderFrame()
   }
 
   /** Public imperative seam used by the controlled panel's Center View action. */
   recenter(): void {
     if (!this._camera || !this._controls) return
+    this._autoFit = true
     this._cameraFocusTarget = null
     const box = new THREE.Box3()
     for (const view of this._nodeViews.values()) box.expandByPoint(view.basePosition)
@@ -1421,10 +1759,28 @@ export class MnGraphThree extends SkinAware(LitElement) {
     const size = empty ? new THREE.Vector3(MIN_WORLD, MIN_WORLD, MIN_WORLD) : box.getSize(new THREE.Vector3())
     const span = Math.max(MIN_WORLD, size.x, size.y, size.z)
     const fov = THREE.MathUtils.degToRad(this._camera.fov)
-    const distance = Math.max(8, (span / (2 * Math.tan(fov / 2))) * 1.45)
     const direction = this.viewMode === 'document'
       ? new THREE.Vector3(6, 5, 12).normalize()
-      : new THREE.Vector3(0, 14, 18).normalize()
+      : new THREE.Vector3(0, 23, 13).normalize()
+    // Fit in camera space, including the horizontal extent in a narrow rail.
+    const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize()
+    const up = new THREE.Vector3().crossVectors(direction, right)
+    const delta = new THREE.Vector3()
+    let distance = Math.max(8, span / 2)
+    for (const view of this._nodeViews.values()) {
+      delta.copy(view.basePosition).sub(center)
+      const radius = view.radius * 1.25
+      const halfExtent = Math.max(
+        (Math.abs(delta.dot(right)) + radius) / this._camera.aspect,
+        Math.abs(delta.dot(up)) + radius,
+      )
+      distance = Math.max(distance, delta.dot(direction) + 1.18 * halfExtent / Math.tan(fov / 2))
+    }
+    this._controls.maxDistance = Math.max(this._controls.maxDistance, distance * 1.5)
+    if (this._scene?.fog instanceof THREE.Fog) {
+      this._scene.fog.near = Math.max(40, distance + span * 0.6)
+      this._scene.fog.far = this._scene.fog.near + Math.max(60, span)
+    }
     this._camera.position.copy(center).addScaledVector(direction, distance)
     this._camera.up.set(0, 1, 0)
     this._camera.lookAt(center)
@@ -1439,18 +1795,16 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _tick = (): void => {
-    this._renderFrame()
-    if (this.animated) this._raf = window.requestAnimationFrame(this._tick)
+    this._raf = 0
+    this._syncDrawing()
   }
 
   private _renderFrame = (): void => {
-    if (!this._renderer || !this._scene || !this._camera || !this._stage) return
-    const elapsed = this._clock.getElapsedTime()
+    if (!this._canDraw() || !this._renderer || !this._scene || !this._camera || !this._stage) return
+    const elapsed = this.animated ? this._clock.getElapsedTime() : 0
+    const amplitude = this.viewMode === 'workspace' ? 0.04 : 0.025
     for (const view of this._nodeViews.values()) {
-      const phase = random01(hash(view.node.id) + 70) * Math.PI * 2
-      const speed = 0.3 + random01(hash(view.node.id) + 71) * 0.3
-      const amplitude = this.viewMode === 'workspace' ? 0.04 : 0.025
-      view.group.position.y = view.basePosition.y + Math.sin(elapsed * speed + phase) * amplitude
+      view.group.position.y = view.basePosition.y + Math.sin(elapsed * view.speed + view.phase) * amplitude
     }
     for (const edge of this._edgeViews) {
       const behavior = CATEGORY_PARTICLES[edge.category]
@@ -1488,7 +1842,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       }
     }
     if (this._cameraFocusTarget && this._controls) {
-      this._controls.target.lerp(this._cameraFocusTarget, CAMERA_FOCUS_LERP_SPEED)
+      this._controls.target.lerp(this._cameraFocusTarget, this.animated ? CAMERA_FOCUS_LERP_SPEED : 1)
       if (this._controls.target.distanceToSquared(this._cameraFocusTarget) < 0.0001) {
         this._controls.target.copy(this._cameraFocusTarget)
         this._cameraFocusTarget = null
@@ -1499,28 +1853,72 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._positionLabels()
   }
 
+  // Label a bounded set of neighbours without measuring a DOM box for every
+  // node in every frame. Prefer the active node, and avoid covering its dot.
   private _positionLabels(): void {
-    if (!this._stage || !this._camera) return
-    const width = this._stage.clientWidth || 1
-    const height = this._stage.clientHeight || 1
-    for (const view of this._nodeViews.values()) {
-      const pos = view.group.position.clone()
-      pos.project(this._camera)
-      const x = (pos.x * 0.5 + 0.5) * width
-      const y = (-pos.y * 0.5 + 0.5) * height
-      view.label.style.left = `${x}px`
-      view.label.style.top = `${y}px`
-      view.label.style.visibility = pos.z < 1 ? 'visible' : 'hidden'
-      view.label.classList.toggle(
-        'selected',
-        view.node.id === (this.selectedNodeId || this._selectedNodeId) || view.node.id === this._hoveredNodeId,
-      )
+    const camera = this._camera
+    if (!camera || !this._drawingSize) return
+    const { width, height } = this._drawingSize
+    const selected = this.selectedNodeId || this._selectedNodeId
+    // Keep the targets still when the pointer approaches a caption. Promoting
+    // the hovered node here moved this and nearby labels before pointer-up.
+    const candidates = new Set([this._nodeViews.get(selected), ...this._overviewLabels])
+    const placed = new Set<NodeView>()
+    const points: { x: number; y: number; r: number; view: NodeView }[] = []
+    const scale = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    for (const view of candidates) {
+      if (!view) continue
+      const pos = this._labelPoint.copy(view.group.position).project(camera)
+      if (pos.z > 1 || pos.z < -1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1) continue
+      const x = (pos.x * .5 + .5) * width
+      const y = (.5 - pos.y * .5) * height
+      const r = Math.max(5, Math.min(32, scale * view.radius / camera.position.distanceTo(view.group.position)))
+      points.push({ x, y, r, view })
     }
+    const boxes: { x: number; y: number; half: number }[] = []
+    for (const { x, y, r, view } of points) {
+      const label = view.label
+      const chars = view.node.label?.length ?? view.node.id.length
+      const half = Math.min(77, Math.max(24, (chars * 7 + 16) / 2), width / 2 - 6)
+      if (half < 16 || height < 36) break
+      const clampX = (cx: number) => Math.max(half + 5, Math.min(width - half - 5, cx))
+      const dx = r + half + 4
+      const dy = r + 14
+      const choices = [
+        [clampX(x), y + dy], [clampX(x), y - dy], [x + dx, y], [x - dx, y],
+        [clampX(x + half * .75), y + dy], [clampX(x - half * .75), y + dy],
+        [clampX(x + half * .75), y - dy], [clampX(x - half * .75), y - dy],
+      ]
+      const choice = choices.find(([cx, cy]) => cx >= half && cx + half <= width && cy >= 14 && cy <= height - 14
+        && !boxes.some(box => Math.abs(cx - box.x) < half + box.half + 4 && Math.abs(cy - box.y) < 26)
+        && !points.some(p => Math.abs(cx - p.x) < half + p.r && Math.abs(cy - p.y) < 11 + p.r))
+      if (!choice && boxes.length) continue
+      const [cx, cy] = choice ?? [clampX(x), y + dy <= height - 14 ? y + dy : Math.max(14, y - dy)]
+      boxes.push({ x: cx, y: cy, half })
+      label.style.maxWidth = `${2 * half}px`
+      label.style.transform = `translate(${Math.round(cx)}px, ${Math.round(cy)}px)`
+      label.style.visibility = 'visible'
+      label.toggleAttribute('data-placed', true)
+      placed.add(view)
+    }
+    for (const view of this._visibleLabels) {
+      if (placed.has(view)) continue
+      view.label.style.visibility = 'hidden'
+      view.label.removeAttribute('data-placed')
+    }
+    this._visibleLabels = placed
   }
 
   private _hitAt(clientX: number, clientY: number): { node: NodeView | null; edge: EdgeView | null } | null {
     if (!this._renderer || !this._camera) return null
     const rect = this._renderer.domElement.getBoundingClientRect()
+    // The canvas receives drag and wheel gestures even over a label. For a
+    // click, prefer the visible caption to any unrelated dot behind it.
+    for (const view of this._visibleLabels) {
+      const box = view.label.getBoundingClientRect()
+      if (box.width && box.height && clientX >= box.left && clientX <= box.right &&
+          clientY >= box.top && clientY <= box.bottom) return { node: view, edge: null }
+    }
     const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
     const y = -(((clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1)
     this._raycaster.setFromCamera(new THREE.Vector2(x, y), this._camera)
@@ -1560,7 +1958,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
 
   private _onPointerUp = (event: PointerEvent): void => {
     if (!this.interactive || !this._renderer) return
-    if (!this._dragging) {
+    if (!this._dragging && event.type !== 'pointercancel' && event.button === 0) {
       const hit = this._hitAt(event.clientX, event.clientY)
       if (hit?.node) this._selectNode(hit.node.node, event)
       else if (hit?.edge) this._selectEdge(hit.edge.edge)
@@ -1680,6 +2078,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
   }
 
   private _refreshHighlights(): void {
+    const palette = this._colors ?? this._palette()
     const selected = this.selectedNodeId || this._selectedNodeId
     const hoveredEdge = this._edgeViews.find((edge) => edge.id === this._hoveredEdgeId)
     for (const view of this._nodeViews.values()) {
@@ -1687,7 +2086,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       const hovered = view.node.id === this._hoveredNodeId
       const active = view.node.id === selected
       const material = view.hit.material as THREE.MeshToonMaterial
-      material.color.setHex(hovered || active ? GARDEN_CREAM : connected ? 0xd4e4be : view.baseColor)
+      material.color.setHex(hovered || active ? palette.lit : connected ? palette.near : view.baseColor)
       const multiplier = hovered ? 1.15 : active ? 1.22 : connected ? 1.1 : 1
       view.group.scale.copy(view.baseScale).multiplyScalar(multiplier)
       view.label.classList.toggle('selected', hovered || active)
@@ -1695,7 +2094,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
     for (const edge of this._edgeViews) {
       const hovered = edge.id === this._hoveredEdgeId
       edge.material.opacity = hovered ? 1 : edge.edge.kind === 'wire' ? 0.55 : 0.48
-      edge.material.color.setHex(hovered ? 0xffffff : edge.edge.kind === 'wire' ? WIRE_COLORS[edge.category] : GARDEN_STONE)
+      edge.material.color.setHex(hovered ? palette.lit : edge.edge.kind === 'wire' ? palette.wires[edge.category] : palette.edge)
     }
   }
 
@@ -1777,11 +2176,12 @@ export class MnGraphThree extends SkinAware(LitElement) {
     return styles[zone] ?? ''
   }
 
-  private _edgeZoneArrow(zone: string): string {
-    const arrows: Readonly<Record<string, string>> = {
-      n: '↑', s: '↓', e: '→', w: '←', ne: '↗', nw: '↖', se: '↘', sw: '↙',
-    }
-    return arrows[zone] ?? ''
+  private _edgeZoneArrow(zone: string) {
+    const step = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'].indexOf(zone)
+    if (step < 0) return nothing
+    return html`<span style=${`display:inline-flex;transform:rotate(${step * 45}deg)`}>
+      ${icon('arrow-right', { size: 18 })}
+    </span>`
   }
 
   private _onDocumentKeyDown = (event: KeyboardEvent): void => {
@@ -1808,7 +2208,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
       this.removeAttribute('role')
       this.removeAttribute('aria-modal')
     }
-    void this.updateComplete.then(() => this._resize())
+    void this.updateComplete.then(this._onStageResize)
   }
 
   private _clearScene(): void {
@@ -1823,6 +2223,8 @@ export class MnGraphThree extends SkinAware(LitElement) {
     this._renderer?.renderLists.dispose()
     this._scene = null
     this._labels?.replaceChildren()
+    this._overviewLabels = []
+    this._visibleLabels.clear()
     this._nodeViews.clear()
     this._edgeViews = []
     this._hoveredNodeId = ''
@@ -1834,17 +2236,29 @@ export class MnGraphThree extends SkinAware(LitElement) {
       window.cancelAnimationFrame(this._raf)
       this._raf = 0
     }
+    this.ownerDocument.removeEventListener('visibilitychange', this._onPageVisibility)
+    this._viewport?.disconnect()
+    this._viewport = null
+    this._inView = true
     this._resizeObserver?.disconnect()
     this._resizeObserver = null
+    this._drawingSize = null
+    this._deferred = null
     this._stopEdgePan()
     this._clearScene()
+    this._controls?.removeEventListener('start', this._claimCamera)
+    this._controls?.removeEventListener('change', this._redrawStatic)
     this._controls?.dispose()
     this._controls = null
     if (this._renderer) {
       this._removeEvents(this._renderer.domElement)
       this._renderer.domElement.remove()
+      // dispose() frees three's objects but keeps the context until the canvas
+      // is collected; release it now.
       this._renderer.dispose()
+      this._renderer.forceContextLoss()
     }
+    this._contextLost = false
     this._labels?.remove()
     this._labels = null
     this._renderer = null
@@ -1904,7 +2318,7 @@ export class MnGraphThree extends SkinAware(LitElement) {
               style=${`left:${this._tooltip.x}px;top:${this._tooltip.y}px`}
               role="status"
             >
-              <div class="tooltip-kind">${this._tooltip.kind}</div>
+              <div class="tooltip-kind">${displayValue(this._tooltip.kind)}</div>
               ${this._tooltip.label}
             </div>`
           : nothing}
@@ -1916,13 +2330,13 @@ export class MnGraphThree extends SkinAware(LitElement) {
               @click=${(event: Event) => event.stopPropagation()}
             >
               <header>
-                <span class="badge">${(this._expanded.node.kind ?? 'node').replaceAll('-', ' ')}</span>
+                <span class="badge">${displayValue(this._expanded.node.kind ?? 'node')}</span>
                 <button
                   class="card-close"
                   type="button"
                   aria-label=${msg('Close graph card')}
                   @click=${() => { this._expanded = null }}
-                >×</button>
+                >${icon('x', { size: 13 })}</button>
               </header>
               <h3>${this._expanded.node.label ?? this._expanded.node.id}</h3>
               ${this._expanded.node.snippet
@@ -1932,10 +2346,16 @@ export class MnGraphThree extends SkinAware(LitElement) {
                 class="card-open"
                 type="button"
                 @click=${() => this._activateNode(this._expanded!.node)}
-              >Open ${this._expanded.node.kind === 'artifact' ? 'artifact' : this._expanded.node.kind === 'tag' ? 'tag' : 'document'} →</button>
+              >Open ${this._expanded.node.kind === 'artifact' ? 'artifact' : this._expanded.node.kind === 'tag' ? 'tag' : 'document'} ${icon('arrow-right', { size: 14 })}</button>
             </article>`
           : nothing}
         <div class="headless"></div>
+        ${this._contextLost
+          ? html`<div class="context-lost" role="status">
+              <p>${msg('The graph drawing was lost.')}</p>
+              <button type="button" @click=${() => this._redraw()}>${msg('Redraw graph')}</button>
+            </div>`
+          : nothing}
       </div>
     `
   }

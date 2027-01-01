@@ -1,13 +1,15 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   blockIdOf,
   blockIndexById,
   findParentIndex,
+  getHiddenIndexSet,
   getOutlinerBlocks,
   getSubtreeRange,
   topLevelBlockStartPos,
+  type OutlinerBlock,
 } from '../outliner-tree'
 
 declare module '@tiptap/core' {
@@ -49,12 +51,27 @@ export function zoomTargetIdAtSelection(state: EditorState): string | null {
   return node ? blockIdOf(node) : null
 }
 
+// The menu, gutter and initial deep links can focus a different branch from
+// the current selection. Preserve a visible caret, but never let typing land
+// in a block that the new zoom or a restored fold will hide.
+function keepSelectionVisible(tr: Transaction, blocks: OutlinerBlock[], zoom = -1): Transaction {
+  const { from, to } = tr.selection
+  const hidden = getHiddenIndexSet(blocks, zoom)
+  const obscured = blocks.findIndex((block, index) => hidden.has(index) && from < block.end && to > block.pos)
+  const scope = zoom >= 0 ? getSubtreeRange(blocks, zoom) : null
+  if (obscured < 0 && (!scope || (from >= scope.from && to <= scope.to))) return tr
+  let target = zoom >= 0 ? zoom : obscured
+  while (hidden.has(target)) target = findParentIndex(blocks, target)
+  if (target >= 0) tr.setSelection(Selection.near(tr.doc.resolve(blocks[target].pos)))
+  return tr
+}
+
 export function applyZoomInto(state: EditorState, blockId: string): Transaction | false {
   if (!blockId) return false
   const blocks = getOutlinerBlocks(state.doc)
-  if (blockIndexById(blocks, blockId) === -1) return false
-  if (getZoomedBlockId(state) === blockId) return false
-  return setZoomMeta(state.tr, { blockId })
+  const index = blockIndexById(blocks, blockId)
+  if (index < 0 || getZoomedBlockId(state) === blockId) return false
+  return keepSelectionVisible(setZoomMeta(state.tr, { blockId }), blocks, index)
 }
 
 export function applyZoomCurrent(state: EditorState): Transaction | false {
@@ -64,7 +81,7 @@ export function applyZoomCurrent(state: EditorState): Transaction | false {
 
 export function applyZoomOut(state: EditorState): Transaction | false {
   if (!isZoomActive(state)) return false
-  return setZoomMeta(state.tr, EMPTY_ZOOM)
+  return keepSelectionVisible(setZoomMeta(state.tr, EMPTY_ZOOM), getOutlinerBlocks(state.doc))
 }
 
 export function zoomParentId(state: EditorState): string | null {

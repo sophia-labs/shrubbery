@@ -6,11 +6,12 @@
  * all playback/settings changes leave as intent events.
  */
 
-import { LocaleController, t } from '@shrubbery/nucleus'
+import { LocaleController, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField, inkFocus } from './ink-rules.js'
 
 export type MnTtsStatus = 'idle' | 'loading' | 'playing' | 'paused'
 export type MnTtsTier = 'classic' | 'enhanced' | 'local' | string
@@ -98,7 +99,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       justify-content: center;
       padding: var(--mn-space-1, 4px);
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -160,7 +161,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 2px var(--mn-space-1, 4px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -180,6 +181,12 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       flex: 0 0 auto;
       background: var(--mn-color-border-default, #d1d5db);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, select')}
+    ${inkField('select')}
+    :host([data-skin='emporium']) .tts-btn.stop { color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .tts-btn.stop:is(:hover, :focus-visible) { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
   `
 
   @property({ type: String, reflect: true }) status: MnTtsStatus = 'idle'
@@ -190,7 +197,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
   @property({ type: Number }) speed = 1
   @property({ attribute: false }) speeds: readonly number[] = DEFAULT_SPEEDS
   @property({ attribute: false }) tiers: readonly MnTtsTierOption[] = DEFAULT_TIERS
-  @property({ type: String, attribute: 'stop-shortcut' }) stopShortcut = 'Ctrl+Alt+L'
+  @property({ type: String, attribute: 'stop-shortcut' }) stopShortcut = 'Mod+Alt+L'
   @property({ type: Boolean, reflect: true }) mobile = false
 
   private emitAction(detail: MnTtsActionDetail): void {
@@ -270,7 +277,7 @@ export class MnTtsPlayer extends SkinAware(LitElement) {
       <div class="tts-bar">
         <div class="controls">
           ${this.renderPlaybackControls()}
-          <button type="button" class="tts-btn stop" title=${`Stop (${this.stopShortcut})`} @click=${this.stop}>
+          <button type="button" class="tts-btn stop" title=${`Stop (${formatShortcutLabel(this.stopShortcut)})`} @click=${this.stop}>
             ${icon('stop', { size: 14 })}
           </button>
           ${this.renderBlockControls()}

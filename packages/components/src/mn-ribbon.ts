@@ -87,7 +87,7 @@ export class MnRibbon extends SkinAware(LitElement) {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      letter-spacing: var(--mn-tracking-label, 0);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0));
     }
 
     /* ── EMPORIUM skin: square segments + uppercase labels (sophia structure) ── */
@@ -95,7 +95,7 @@ export class MnRibbon extends SkinAware(LitElement) {
       border-radius: 0;
     }
     :host([data-skin='emporium']) .labels span {
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
   `
 

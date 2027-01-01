@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.7.4",
-    "oxigraph": "0.5.9",
+    "oxigraph": "0.5.11",
     "typescript": "^5.4.5",
     "vitest": "^4.0.13"
   }

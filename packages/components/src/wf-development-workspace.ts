@@ -6,6 +6,7 @@ import { keyed } from 'lit/directives/keyed.js'
 import type { DevelopmentWorkspaceViewState, DevelopmentWorkspaceIntent, DevelopmentRun, DevelopmentFile } from '@shrubbery/nucleus'
 import { SkinAware } from './skin-aware.js'
 import './wf-development-ide.js'
+import { inkChosen, inkField, inkFocus, inkText } from './ink-rules.js'
 
 function short(value?: string | null): string { return value ? (value.length > 18 ? `${value.slice(0, 15)}…` : value) : 'Not recorded' }
 function date(value: string): string { return Number.isNaN(Date.parse(value)) ? value : new Date(value).toLocaleString() }
@@ -18,16 +19,16 @@ export class WfDevelopmentWorkspace extends SkinAware(LitElement) {
     * { box-sizing:border-box; } .workspace { height:100%; display:flex; flex-direction:column; }
     header { padding:16px 20px; border-bottom:1px solid var(--mn-color-border-subtle,#dfe5dc); display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
     h2 { font-size:17px; font-weight:600; margin:0 0 5px; } .identity { flex:1; min-width:150px; }
-    .eyebrow { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--mn-color-text-tertiary,#647462); margin-bottom:6px; }
+    .eyebrow { font-size:10px; text-transform:var(--mn-flat-label-case, uppercase); letter-spacing:var(--mn-flat-label-tracking, .1em); color:var(--mn-color-text-tertiary,#647462); margin-bottom:6px; }
     .muted { color:var(--mn-color-text-tertiary,#69746c); font-size:11px; line-height:1.6; } .mono,code,pre { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
-    button,select { color:inherit; font:inherit; border:1px solid var(--mn-color-border-subtle,#d8dfd4); border-radius:5px; background:var(--mn-color-surface-base,#fff); padding:7px 10px; }
+    button,select { color:inherit; font:inherit; border:1px solid var(--mn-color-border-subtle,#d8dfd4); border-radius:var(--mn-flat-control-radius, 5px); background:var(--mn-color-surface-base,#fff); padding:7px 10px; }
     button { cursor:pointer; } button:hover { background:var(--mn-color-panel-bg,#f0f5ee); } button:disabled { cursor:default; opacity:.5; }
     button:focus-visible,select:focus-visible { outline:2px solid var(--mn-color-accent,#598263); outline-offset:2px; }
     .primary { background:var(--mn-color-accent,#426c47); color:white; border-color:transparent; } .actions { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
     label { display:grid; gap:5px; font-size:11px; color:var(--mn-color-text-tertiary,#69746c); } select { max-width:260px; color:var(--mn-color-text-primary,#25332a); }
     .columns { min-height:0; flex:1; display:grid; grid-template-columns:210px minmax(250px,1fr) 265px; }
     .tree { border-right:1px solid var(--mn-color-border-subtle,#dfe5dc); background:var(--mn-color-panel-bg,#fafbf8); overflow:auto; padding:17px 10px; }
-    .tree h3,.side h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; font-weight:600; margin:0 0 12px; } .tree h3 { margin-left:8px; }
+    .tree h3,.side h3 { font-size:11px; text-transform:var(--mn-flat-label-case, uppercase); letter-spacing:var(--mn-flat-label-tracking, .07em); font-weight:600; margin:0 0 12px; } .tree h3 { margin-left:8px; }
     .file { border:0; display:block; text-align:left; width:100%; padding:10px 9px; margin:3px 0; overflow-wrap:anywhere; }
     .file[aria-current=true] { background:var(--mn-color-accent-subtle,#e5eee0); color:var(--mn-color-accent,#345f3d); } .file-kind { display:block; font-size:10px; opacity:.65; margin-top:3px; }
     main { overflow:auto; padding:20px; min-width:0; } .file-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; margin-bottom:18px; }
@@ -35,7 +36,7 @@ export class WfDevelopmentWorkspace extends SkinAware(LitElement) {
     .cell-bar { display:flex; align-items:center; gap:8px; margin-bottom:7px; } .cell-bar .caption { flex:1; font-size:12px; }
     .side { overflow:auto; border-left:1px solid var(--mn-color-border-subtle,#dfe5dc); padding:19px 16px; background:var(--mn-color-panel-bg,#fafbf8); }
     .side section + section { margin-top:26px; padding-top:20px; border-top:1px solid var(--mn-color-border-subtle,#dfe5dc); }
-    .participant { margin:12px 0; } .participant strong { font-size:12px; font-weight:600; } .badge { font-size:10px; padding:2px 5px; border-radius:3px; background:var(--mn-color-accent-subtle,#eaf0e6); white-space:nowrap; }
+    .participant { margin:12px 0; } .participant strong { font-size:12px; font-weight:600; } .badge { font-size:10px; padding:2px 5px; border-radius:var(--mn-flat-control-radius, 3px); background:var(--mn-color-accent-subtle,#eaf0e6); white-space:nowrap; }
     dl { margin:13px 0; font-size:11px; line-height:1.5; } dt { color:var(--mn-color-text-tertiary,#6b756e); margin-top:9px; } dd { margin:2px 0 0; overflow-wrap:anywhere; }
     .run { border-left:2px solid var(--mn-color-accent,#779572); margin:10px 0; padding:8px 12px; background:var(--mn-color-panel-bg,#f7f9f5); }
     .run-heading { display:flex; gap:8px; justify-content:space-between; align-items:center; font-size:11px; }
@@ -45,6 +46,16 @@ export class WfDevelopmentWorkspace extends SkinAware(LitElement) {
     .empty { padding:35px 20px; color:var(--mn-color-text-tertiary,#69746c); line-height:1.7; } time { font-variant-numeric:tabular-nums; }
     @media(max-width:1050px) { .columns { grid-template-columns:170px minmax(220px,1fr); } .side { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:20px; border-top:1px solid #dfe5dc; max-height:240px; } .side section + section { margin:0; padding:0; border:0; } }
     @media(max-width:600px) { header { padding:12px; } .columns { display:flex; flex-direction:column; overflow:auto; } .tree { max-height:150px; flex-shrink:0; border-bottom:1px solid #dfe5dc; } main { overflow:visible; padding:14px; } .side { display:block; max-height:none; overflow:visible; } .side section + section { margin-top:22px; } }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('button:not(.primary)')}
+    ${inkField('select')}
+    ${inkChosen(".file[aria-current='true']")}
+    :host([data-skin='emporium']) .file-kind { opacity: 1; color: var(--mn-color-text-muted); font-size: 11px; }
+    :host([data-skin='emporium']) .primary { color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .primary:hover { background: var(--mn-color-accent-hover); }
+    :host([data-skin='emporium']) .side, :host([data-skin='emporium']) .tree { border-color: var(--mn-color-border-subtle); }
   `
   private intent(action: DevelopmentWorkspaceIntent['action'], id?: string): void {
     this.dispatchEvent(new CustomEvent<DevelopmentWorkspaceIntent>('development-workspace-intent', { detail:{ action,...(id ? {id} : {}) }, bubbles:true, composed:true }))

@@ -6,15 +6,18 @@
  * data and emits an execute intent; the shell/runtime owns the registry/context.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, ariaKeyShortcuts, formatShortcutLabel, localizeLabel, t, type ShortcutPlatform } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { containTab, deepestActiveElement } from './modal-focus.js'
 import './mn-search-input.js'
 import type { MnSearchInput, MnSearchInputDetail } from './mn-search-input.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
-export type MnShortcutPlatform = 'auto' | 'mac' | 'windows' | 'linux' | 'other'
+export type MnShortcutPlatform = ShortcutPlatform
+export { formatShortcutLabel }
 
 export interface MnShortcutCommand {
   readonly id: string
@@ -34,58 +37,6 @@ export interface MnShortcutRunDetail {
     readonly ctrlKey: boolean
     readonly metaKey: boolean
   }
-}
-
-function currentPlatform(): Exclude<MnShortcutPlatform, 'auto'> {
-  if (typeof navigator === 'undefined') return 'other'
-  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
-    ?? navigator.platform
-    ?? ''
-  const text = platform.toLowerCase()
-  if (text.includes('mac') || text.includes('iphone') || text.includes('ipad')) return 'mac'
-  if (text.includes('win')) return 'windows'
-  if (text.includes('linux')) return 'linux'
-  return 'other'
-}
-
-export function formatShortcutLabel(
-  shortcut: string,
-  platform: MnShortcutPlatform = 'auto',
-): string {
-  const actualPlatform = platform === 'auto' ? currentPlatform() : platform
-  const parts = shortcut
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
-
-  if (actualPlatform === 'mac') {
-    return parts
-      .map((part) => {
-        const key = part.toLowerCase()
-        if (key === 'mod' || key === 'cmd' || key === 'meta') return '⌘'
-        if (key === 'shift') return '⇧'
-        if (key === 'alt' || key === 'option') return '⌥'
-        if (key === 'ctrl' || key === 'control') return '⌃'
-        if (key === 'enter' || key === 'return') return '↵'
-        if (key === 'arrowup') return '↑'
-        if (key === 'arrowdown') return '↓'
-        if (key === 'arrowleft') return '←'
-        if (key === 'arrowright') return '→'
-        return part.length === 1 ? part.toUpperCase() : part
-      })
-      .join('')
-  }
-
-  return parts
-    .map((part) => {
-      const key = part.toLowerCase()
-      if (key === 'mod' || key === 'cmd' || key === 'meta') return 'Ctrl'
-      if (key === 'ctrl' || key === 'control') return 'Ctrl'
-      if (key === 'alt' || key === 'option') return 'Alt'
-      if (key === 'shift') return 'Shift'
-      return part
-    })
-    .join('+')
 }
 
 function normalize(text: string): string {
@@ -127,7 +78,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     .backdrop {
       position: absolute;
       inset: 0;
-      background: var(--mn-color-surface-overlay, rgba(15, 23, 42, 0.48));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
     }
 
     .dialog {
@@ -138,10 +89,10 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       max-height: min(720px, calc(100dvh - var(--mn-space-8, 32px)));
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, rgba(15, 23, 42, 0.16));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22)));
     }
 
     .header {
@@ -172,7 +123,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       flex: 0 0 auto;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -203,9 +154,9 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .row {
@@ -218,7 +169,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-2, 8px) var(--mn-space-4, 16px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: inherit;
       font: inherit;
@@ -267,9 +218,9 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12)));
       color: var(--mn-color-text-secondary, #374151);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: var(--mn-text-xs, 12px);
@@ -296,7 +247,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) 0 0;
       }
 
       .header,
@@ -305,6 +256,10 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         padding-left: var(--mn-space-4, 16px);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('.close-btn')}
+    ${inkChosen('.row.selected')}
   `
 
   @property({ type: Boolean, reflect: true }) open = false
@@ -317,6 +272,18 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
   @state() private selectedIndex = 0
 
   @query('mn-search-input') private searchInput?: MnSearchInput
+
+  private returnFocus: HTMLElement | null = null
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('open') && this.open) this.returnFocus = deepestActiveElement(this.ownerDocument)
+  }
+
+  private restoreFocus(): void {
+    const target = this.returnFocus
+    this.returnFocus = null
+    if (target?.isConnected) target.focus()
+  }
 
   override connectedCallback(): void {
     super.connectedCallback()
@@ -379,6 +346,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     this.open = false
     this.query = ''
     this.selectedIndex = 0
+    this.restoreFocus()
     this.dispatchEvent(new CustomEvent('mn-close', { bubbles: true, composed: true }))
   }
 
@@ -400,6 +368,12 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
       this.close()
       return
     }
+    if (event.key === 'Tab') {
+      const dialog = this.renderRoot.querySelector<HTMLElement>('.dialog')
+      if (dialog) containTab(event, dialog, this.ownerDocument)
+      return
+    }
+    if (event.key === 'Enter' && (event.composedPath()[0] as Element).classList?.contains('close-btn')) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       this.selectedIndex = Math.min(this.selectedIndex + 1, Math.max(0, rows.length - 1))
@@ -433,6 +407,7 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
     this.open = false
     this.query = ''
     this.selectedIndex = 0
+    this.restoreFocus()
     this.dispatchEvent(
       new CustomEvent<MnShortcutRunDetail>('mn-shortcut-run', {
         detail: {
@@ -456,10 +431,11 @@ export class MnShortcutsDialog extends SkinAware(LitElement) {
         type="button"
         class=${selected ? 'row selected' : 'row'}
         ?disabled=${Boolean(command.disabled)}
-        aria-keyshortcuts=${command.shortcut}
+        aria-keyshortcuts=${ariaKeyShortcuts(command.shortcut, this.platform)}
         aria-current=${selected ? 'true' : 'false'}
         @click=${(event: MouseEvent) => this.run(command, event)}
         @mouseenter=${() => { this.selectedIndex = index }}
+        @focus=${() => { this.selectedIndex = index }}
       >
         <span class="label">${localizeLabel(command.label)}</span>
         <span class="keys"><kbd>${formatShortcutLabel(command.shortcut, this.platform)}</kbd></span>

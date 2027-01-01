@@ -386,7 +386,7 @@ export class MnMobileFileList extends LitElement {
       box-sizing: border-box;
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-accent);
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base);
       color: var(--mn-color-text-primary);
       font: inherit;
@@ -419,7 +419,7 @@ export class MnMobileFileList extends LitElement {
       min-height: var(--mn-mobile-touch-target);
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base);
       color: var(--mn-color-text-primary);
       font: inherit;
@@ -445,7 +445,7 @@ export class MnMobileFileList extends LitElement {
       margin-right: var(--mn-space-2, 8px);
       padding: 0;
       border: none;
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: transparent;
       color: var(--mn-color-text-muted);
       cursor: pointer;
@@ -578,7 +578,7 @@ export class MnMobileFileList extends LitElement {
     .ctx-backdrop {
       position: fixed;
       inset: 0;
-      background: var(--mn-color-surface-overlay);
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
     }
 
     .ws-backdrop {
@@ -597,13 +597,14 @@ export class MnMobileFileList extends LitElement {
       width: min(100%, 480px);
       transform: translateX(-50%);
       background: var(--mn-color-surface-base);
-      border-top-left-radius: var(--mn-radius-xl, 16px);
-      border-top-right-radius: var(--mn-radius-xl, 16px);
+      border-top-left-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 16px));
+      border-top-right-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 16px));
       padding-bottom: env(safe-area-inset-bottom, 0px);
       max-height: min(72dvh, 620px);
       overflow-y: auto;
-      box-shadow: var(--mn-shadow-modal);
-      outline: none;
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal));
+      /* Flat at night has no shadow: this hairline is the sheet's edge. Transparent in every other skin. */
+      outline: 1px solid var(--mn-flat-quiet, transparent);
       box-sizing: border-box;
     }
 
@@ -806,7 +807,7 @@ export class MnMobileFileList extends LitElement {
       .ws-sheet,
       .ctx-sheet {
         bottom: var(--mn-space-4, 16px);
-        border-radius: var(--mn-radius-xl, 16px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 16px));
       }
     }
 

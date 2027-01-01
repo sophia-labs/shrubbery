@@ -28,6 +28,7 @@
  * config would mask corruption.
  */
 
+import { pollAllowed } from '@shrubbery/runtime'
 import { pageActivity } from './page-activity.js'
 import {
   GARDEN_DEFAULT,
@@ -72,6 +73,9 @@ export interface CellRestClient extends RestClient {
     rows?: Array<Record<string, string>>
     [k: string]: unknown
   }>
+  /** The hosted door can decline a timer read without starting a graph.
+   *  No result means leave the last good config and its timestamp alone. */
+  pollUxConfig?(graphId: string): Promise<{ data?: string } | undefined>
   dumpUxConfig(graphId: string): Promise<{
     data?: string
     [k: string]: unknown
@@ -487,8 +491,11 @@ export function createSessionStore<C extends CellContract>(opts: SessionStoreOpt
       // `set()` comparing answers, the `loading` hop would otherwise be the one
       // change that is real on every single tick.
       if (source !== 'poll') set({ status: 'loading', read: state.read, error: null })
-      const env = await contract.restConcrete.dumpUxConfig(graphId)
-      if (!isCurrentRefresh()) return
+      const rest = contract.restConcrete
+      const env = source === 'poll' && rest.pollUxConfig
+        ? await rest.pollUxConfig(graphId)
+        : await rest.dumpUxConfig(graphId)
+      if (!isCurrentRefresh() || env === undefined) return
       const nt = env.data ?? ''
       // A poll that finds the dump text it already holds does no parsing,
       // validating or publishing: the answer cannot differ. (Compare the dump
@@ -592,7 +599,7 @@ export function createSessionStore<C extends CellContract>(opts: SessionStoreOpt
     // timers running in the background). Skip ticks while hidden and make up
     // for it with one read the moment the page is visible again.
     pollTimer = setInterval(() => {
-      if (!hidden()) void refresh('poll')
+      if (!hidden() && pollAllowed()) void refresh('poll')
     }, intervalMs)
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       const onVisibility = (): void => {

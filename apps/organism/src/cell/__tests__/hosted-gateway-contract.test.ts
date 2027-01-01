@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { installPollGate } from '@shrubbery/runtime'
 import type { AuthProvider } from '@shrubbery/nucleus'
 import {
   createHostedGatewayContract,
+  HostedGatewayMcpClient,
 } from '../hosted-gateway-contract.js'
 import {
   GatewayHttpError,
@@ -93,6 +95,63 @@ class MemoryStorage implements AuthStorage {
 function encoded(value: unknown): string {
   return btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
+
+describe('Hosted config reads', () => {
+  it('leaves sleeping workspaces and the current config alone until an explicit refresh', async () => {
+    const dump = { body: mcpResult({ data: '# no workspace node\n' }) }
+    const asleep = { status: 503, body: { code: 'graph_asleep' } }
+    const network = fetchQueue(dump, asleep, asleep, dump)
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+    })
+    const offlineStorage = { get: vi.fn(), put: vi.fn(), delete: vi.fn() }
+    const session = createSessionStore({ graphId: 'quartos', contract, offlineStorage })
+    vi.useFakeTimers()
+    let active = true
+    const reset = installPollGate({ allowed: () => active, minIntervalMs: 5000, graphAuthoredMinIntervalMs: 60000 })
+    try {
+      await session.refresh()
+      const ready = session.get()
+      expect(ready.status).toBe('ready')
+      const onChange = vi.fn()
+      session.subscribe(onChange)
+      session.startPoll(60000)
+      await vi.advanceTimersByTimeAsync(60000)
+      await session.nudge?.()
+      active = false
+      await vi.advanceTimersByTimeAsync(180000)
+      expect(session.get()).toBe(ready)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(offlineStorage.get).not.toHaveBeenCalled()
+      await session.refresh()
+      const expected = [null, 'background', 'background', null]
+      expect(network.calls.map(c => new Headers(c.init.headers).get('x-sophia-activity'))).toEqual(expected)
+      for (const c of network.calls) expect(requestBody(c)).toMatchObject({
+        params: { name: 'rdf_dump', arguments: { graphId: 'quartos' } },
+      })
+    } finally {
+      session.stopPoll()
+      reset()
+      vi.useRealTimers()
+    }
+  })
+
+  it('propagates access failures, malformed answers and other unavailable responses', async () => {
+    const network = fetchQueue(
+      { status: 403, body: { code: 'graph_asleep' } },
+      { status: 503, raw: 'offline' },
+      { status: 503, body: { code: 'engine_failure' } },
+      { body: mcpResult({ data: '# updated' }) },
+    )
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+    })
+    for (const status of [403, 503, 503]) {
+      await expect(contract.restConcrete.pollUxConfig('g')).rejects.toMatchObject({ status })
+    }
+    await expect(contract.restConcrete.pollUxConfig('g')).resolves.toMatchObject({ data: '# updated' })
+  })
+})
 
 describe('GatewayTransport', () => {
   it('normalizes the root and builds encoded graph routes without losing a base path', () => {
@@ -892,6 +951,53 @@ describe('HostedGatewayContract', () => {
       arguments: { wires: Array<Record<string, unknown>> }
     }).arguments
     expect(args.wires[0].wireId).toBe('caller-wire')
+  })
+
+  it.each(['source_pull', 'sparql_query', 'rdf_dump'])(
+    'asks for a single copy only when the caller parses %s as JSON text',
+    async name => {
+      const answer = { sample: '早期\n"Die Bühne"', values: [null, false, 42] }
+      const both = {
+        jsonrpc: '2.0', id: 1,
+        result: { content: [{ type: 'text', text: JSON.stringify(answer) }], structuredContent: answer },
+      }
+      const network = fetchQueue({ body: mcpResult(answer) }, { body: both }, { body: both }, { body: both })
+      const rawMcp = new HostedGatewayMcpClient(new GatewayTransport({
+        gatewayBaseUrl: 'https://gateway.test', auth: new MutableAuth(), fetch: network.fetch,
+      }))
+      const args = { graphId: 'notes' }
+      await expect(rawMcp.callTool(name, args, { background: true })).resolves.toEqual(answer)
+      await expect(rawMcp.callTool(name, args)).resolves.toEqual(answer)
+      await expect(rawMcp.toolsCall(name, args)).resolves.toEqual(both.result)
+      await expect(rawMcp.callTool('read_document', args)).resolves.toEqual(answer)
+      const text = { name, arguments: args, _meta: { 'sophia-labs.com/result': 'json-text' } }
+      expect(network.calls.map(call => requestBody(call).params)).toEqual([
+        text, text, { name, arguments: args }, { name: 'read_document', arguments: args },
+      ])
+      expect(network.calls.map(call => new Headers(call.init.headers).get('x-sophia-activity')))
+        .toEqual(['background', null, null, null])
+    },
+  )
+
+  it('routes one-time document creation by its exact graph_id and refuses ambiguous scope before sending', async () => {
+    const network = fetchQueue({ body: mcpResult({ success: true, outcome: 'created' }) })
+    const contract = createHostedGatewayContract({
+      gatewayBaseUrl: 'https://gateway.test',
+      auth: new MutableAuth(),
+      fetch: network.fetch,
+    })
+    const mcp = contract.rawMcp
+    const create = (args: Record<string, unknown>) => mcp.callTool('create_document_once', args)
+    await expect(create({ graphId: 'wrong' })).rejects.toThrow('graph_id')
+    await expect(create({ graph_id: 'notes', graphId: 'other' })).rejects.toThrow('graph_id')
+    await expect(create({ graph_id: ' notes ' })).rejects.toThrow('graph_id')
+    await expect(mcp.callTool('read_document', { graph_id: 'notes' })).rejects.toThrow('graphId')
+    expect(network.calls).toHaveLength(0)
+    const args = { graph_id: 'notes', document_id: 'doc', title: 'Finding', parentId: null, order: 1 }
+    await expect(create(args)).resolves.toMatchObject({ success: true, outcome: 'created' })
+    expect(network.calls).toHaveLength(1)
+    expect(network.calls[0].url).toBe('https://gateway.test/g/notes/mcp')
+    expect(requestBody(network.calls[0]).params).toEqual({ name: 'create_document_once', arguments: args })
   })
 
   it('requires graph scoping on the structural MCP shell adapter', async () => {

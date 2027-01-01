@@ -1,5 +1,5 @@
 /**
- * RENDER-SMOKE — the chrome bars render REAL lucide SVG icons, not emoji.
+ * RENDER-SMOKE — the chrome bars render the engraved SVG signs.
  *
  * NO MOCKS: mounts the REAL <mn-top-bar> + <mn-app-bar> custom elements into the
  * (happy-dom) document and inspects their REAL shadow DOM. Proves the icon port
@@ -8,13 +8,14 @@
  *   (b) NO emoji codepoint (☀️🌙👁⚙🌱⧉⌕✕◆) survives in the rendered output.
  *
  * This is the guard that the top-bar EMOJI became real icons — and that the
- * Shadow-DOM iconStyles rule (stroke: currentColor) ships with each component.
+ * Shadow-DOM iconStyles rule (fill: currentColor) ships with each component.
  */
 import { render } from 'lit'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import '../mn-top-bar.js'
 import '../mn-app-bar.js'
-import { icon } from '../icons.js'
+import { getAvailableIcons, hasIcon, icon } from '../icons.js'
+import { signPath } from '@shrubbery/nucleus/signs'
 import type { MnTopBar } from '../mn-top-bar.js'
 import type { MnAppBar, MnCrumb } from '../mn-app-bar.js'
 
@@ -40,6 +41,27 @@ function btnByLabel(root: ShadowRoot, label: string): HTMLButtonElement {
 }
 
 describe('render-smoke — icon vocabulary', () => {
+  it('renders each engraved plate with visible geometry and inherited ink', () => {
+    const host = document.createElement('div')
+    const names = getAvailableIcons()
+    expect(new Set(names).size).toBe(names.length)
+    for (const name of names) {
+      render(icon(name), host)
+      const plate = host.querySelector('svg.mn-icon > path')
+      expect(plate, name).not.toBeNull()
+      expect(plate?.getAttribute('d')).toBe(signPath(name))
+      expect(signPath(name)).toMatch(/^M[MZ0-9 ]+Z$/)
+      expect(plate?.getAttribute('fill')).toBe('currentColor')
+      expect(plate?.getAttribute('fill-rule')).toBe('evenodd')
+      expect(plate?.getAttribute('stroke')).toBe('none')
+    }
+    expect(hasIcon('toString')).toBe(false)
+    expect(hasIcon('__proto__')).toBe(false)
+    expect(signPath('garden')).toBe(signPath('sprout'))
+    expect(signPath('task-list')).toBe(signPath('list-checks'))
+    expect(icon('settings')).toBe(icon('settings'))
+  })
+
   it('renders the home route glyph as a real SVG without an unknown-icon warning', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const host = document.createElement('div')
@@ -63,7 +85,7 @@ async function skinPickerTrigger(root: ShadowRoot): Promise<Element> {
 }
 
 describe('render-smoke — mn-top-bar renders icons, no emoji', () => {
-  it('theme/skin/settings + masthead + switcher render <svg>, never emoji', async () => {
+  it('places the sprout beside Garden and keeps the other glyphs as SVG, without emoji', async () => {
     const el = document.createElement('mn-top-bar') as MnTopBar
     // Slice 10: the switcher is config-derived (no hardcoded tab list), so a
     // direct mount must supply fixture tabs to exercise the switcher glyphs.
@@ -80,19 +102,35 @@ describe('render-smoke — mn-top-bar renders icons, no emoji', () => {
     expect((await skinPickerTrigger(root)).querySelector('svg')).not.toBeNull()
     expect(btnByLabel(root, 'Settings').querySelector('svg')).not.toBeNull()
 
-    // masthead brand glyph + both switcher tab glyphs are svgs too.
-    expect(root.querySelector('.masthead-icon svg')).not.toBeNull()
-    const switcherSvgs = root.querySelectorAll('.switcher-icon svg')
-    expect(switcherSvgs.length).toBe(2)
-
-    // There are at least 5 icons total (theme, skin, settings, masthead, 2 tabs).
-    expect(root.querySelectorAll('svg').length).toBeGreaterThanOrEqual(5)
+    for (const [position, size] of [['masthead', '22'], ['switcher', '36']]) {
+      const image = root.querySelector(`.${position}-icon[data-app-id="garden"] img.sophia-mark`)
+      expect(image?.getAttribute('src')).toMatch(/^data:image\/webp;base64,UklG/)
+      expect(image?.getAttribute('alt')).toBe('')
+      expect(image?.getAttribute('height')).toBe(size)
+      expect(image?.getAttribute('width')).toBe(size)
+    }
+    expect(root.querySelector('.switcher-icon[data-app-id="choreograph"] svg')).not.toBeNull()
+    expect(root.querySelectorAll('svg, img.sophia-mark').length).toBeGreaterThanOrEqual(5)
 
     // (b) NO emoji codepoint remains anywhere in the rendered output.
     const text = shadowText(root)
     for (const e of EMOJI) {
       expect(text.includes(e), `emoji ${e} should be gone`).toBe(false)
     }
+  })
+
+  it('honors a custom Garden glyph in the masthead and switcher', async () => {
+    const el = document.createElement('mn-top-bar') as MnTopBar
+    el.apps = [
+      { id: 'garden', label: 'Garden', icon: 'leaf' },
+      { id: 'choreograph', label: 'Choreograph', icon: 'layers' },
+    ]
+    document.body.appendChild(el)
+    await el.updateComplete
+    const root = el.shadowRoot!
+    expect(root.querySelector('.sophia-mark')).toBeNull()
+    expect(root.querySelector('.masthead-icon svg')).not.toBeNull()
+    expect(root.querySelectorAll('.switcher-icon svg').length).toBe(2)
   })
 
   it('the theme button shows the moon icon when isDark (still an svg, no emoji)', async () => {
@@ -105,13 +143,13 @@ describe('render-smoke — mn-top-bar renders icons, no emoji', () => {
     for (const e of EMOJI) expect(shadowText(root).includes(e)).toBe(false)
   })
 
-  it('the component ships the iconStyles rule (stroke: currentColor) in shadow CSS', async () => {
+  it('the component ships the iconStyles rule (fill: currentColor) in shadow CSS', async () => {
     const el = document.createElement('mn-top-bar') as MnTopBar
     const styles = (el.constructor as { styles?: unknown }).styles
     const list = Array.isArray(styles) ? styles : styles ? [styles] : []
     const css = list.map((s) => (s as { cssText?: string }).cssText ?? '').join('\n')
     expect(css).toMatch(/\.mn-icon/)
-    expect(css).toMatch(/stroke:\s*currentColor/)
+    expect(css).toMatch(/fill:\s*currentColor/)
   })
 })
 
@@ -164,12 +202,12 @@ describe('render-smoke — mn-app-bar renders icons, no emoji', () => {
     for (const e of EMOJI) expect(shadowText(root).includes(e)).toBe(false)
   })
 
-  it('the component ships the iconStyles rule (stroke: currentColor) in shadow CSS', async () => {
+  it('the component ships the iconStyles rule (fill: currentColor) in shadow CSS', async () => {
     const el = document.createElement('mn-app-bar') as MnAppBar
     const styles = (el.constructor as { styles?: unknown }).styles
     const list = Array.isArray(styles) ? styles : styles ? [styles] : []
     const css = list.map((s) => (s as { cssText?: string }).cssText ?? '').join('\n')
     expect(css).toMatch(/\.mn-icon/)
-    expect(css).toMatch(/stroke:\s*currentColor/)
+    expect(css).toMatch(/fill:\s*currentColor/)
   })
 })

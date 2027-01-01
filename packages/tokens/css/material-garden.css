@@ -32,10 +32,10 @@
  * ──────────────────────────────────────────────────────────────────────────── */
 
 :is(:root:not([data-skin]), [data-skin="garden"]) {
-  --mn-material-popover-tint:  rgb(255 254 250 / 0.84);   /* surface-raised @ .84 */
+  --mn-material-popover-tint:  rgb(253 252 251 / 0.84);   /* surface-raised @ .84 */
   --mn-material-popover-solid: var(--mn-color-surface-raised);
   --mn-material-popover-filter-glass: blur(20px) saturate(160%) contrast(0.6) brightness(1.15);
-  --mn-material-popover-edge:  rgb(30 69 48 / 0.16);      /* fern-800 hairline */
+  --mn-material-popover-edge:  rgb(33 52 56 / 0.16);      /* book ink */
   --mn-material-popover-text-muted: #625d56;
   --mn-material-specular:      inset 0 1px 0 rgb(255 255 255 / 0.62);
   --mn-material-lift:          0 1px 2px rgb(22 50 35 / 0.08), 0 12px 32px rgb(22 50 35 / 0.14);
@@ -45,7 +45,7 @@
   --mn-material-popover-filter: var(--mn-material-popover-filter-glass);
   --mn-material-popover-shadow: var(--mn-material-specular), var(--mn-material-lift);
 
-  /* Docked bars keep their solid fern masthead (component.css / theme-dark.css)
+  /* Docked bars keep their solid masthead (component.css / theme-dark.css)
      and take the material's specular edge. */
   --mn-shadow-chrome:      var(--mn-material-specular), 0 1px 5px rgb(22 50 35 / 0.05);
   --mn-top-bar-height:     46px;
@@ -57,28 +57,28 @@
   --mn-garden-control-bg:        var(--mn-color-surface-raised);
   --mn-garden-control-bg-hover:  var(--mn-ref-fern-50);
   --mn-garden-control-bg-active: var(--mn-ref-fern-100);
-  --mn-garden-control-edge:      rgb(30 69 48 / 0.16);
+  --mn-garden-control-edge:      rgb(33 52 56 / 0.16);
   --mn-garden-control-text:      var(--mn-ref-fern-800);
   /* The lip: a 1px, zero-blur shade under the control — a printed edge. */
-  --mn-garden-control-shadow:    0 1px 0 rgb(30 69 48 / 0.12);
-  --mn-garden-control-shadow-active: inset 0 1px 0 rgb(30 69 48 / 0.10);
+  --mn-garden-control-shadow:    0 1px 0 rgb(33 52 56 / 0.12);
+  --mn-garden-control-shadow-active: inset 0 1px 0 rgb(33 52 56 / 0.10);
   /* The mark: a tonal fern disc with a hard crescent of shade at lower
      right (two flat tones, one crisp edge) and a hairline ring. */
   --mn-garden-orb:
     radial-gradient(circle at 42% 38%, var(--mn-ref-fern-100) 0 60%, var(--mn-ref-fern-200) calc(60% + 0.5px));
   --mn-garden-orb-mark:          var(--mn-ref-fern-800);
-  --mn-garden-orb-shadow:        inset 0 0 0 1px rgb(30 69 48 / 0.14);
+  --mn-garden-orb-shadow:        inset 0 0 0 1px rgb(33 52 56 / 0.14);
   /* Switch "on": flat accent, never the disc. */
   --mn-garden-track-on:          var(--mn-color-accent);
   /* Opaque content cards: a hairline and the same 1px lip. */
-  --mn-garden-card-edge:         rgb(30 69 48 / 0.11);
-  --mn-garden-card-shadow:       0 1px 0 rgb(30 69 48 / 0.07);
+  --mn-garden-card-edge:         rgb(33 52 56 / 0.11);
+  --mn-garden-card-shadow:       0 1px 0 rgb(33 52 56 / 0.07);
   --mn-garden-track-off:         var(--mn-ref-parchment-200);
   --mn-garden-track-edge:        var(--mn-ref-parchment-500);
 }
 
 [data-theme="dark"]:is(:root:not([data-skin]), [data-skin="garden"]) {
-  --mn-material-popover-tint:  rgb(39 44 37 / 0.86);      /* surface-raised @ .86 */
+  --mn-material-popover-tint:  rgb(27 43 46 / 0.86);      /* surface-raised @ .86 */
   --mn-material-popover-filter-glass: blur(20px) saturate(140%) contrast(0.6) brightness(0.7);
   --mn-material-popover-edge:  rgb(188 218 195 / 0.14);   /* fern-200 hairline */
   --mn-material-popover-text-muted: #b4baae;

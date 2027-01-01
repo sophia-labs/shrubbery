@@ -164,7 +164,7 @@ export class MnEnergyLedgerElement extends SkinAware(LitElement) {
       font-variant-numeric: tabular-nums;
       font-size: 0.75rem;
       padding: 2px 8px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-surface-sunken, #f3f4f6);
       color: var(--mn-color-text-secondary, #4b5563);
     }

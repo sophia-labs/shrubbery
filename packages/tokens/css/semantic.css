@@ -10,58 +10,58 @@
 
 :root {
   /* ── Surfaces ─────────────────────────────────────────────────────────── */
-  --mn-color-surface-canvas:   var(--mn-ref-parchment-50);  /* Room around the work */
-  --mn-color-surface-base:     var(--mn-ref-parchment-0);   /* Primary paper */
-  --mn-color-surface-editor:   #fffdf8;                     /* Long-form reading paper */
-  --mn-color-surface-panel:    #f7f5ef;                     /* Persistent side furniture */
-  --mn-color-surface-chrome:   #ecf2ed;                     /* Bars and fixed controls */
-  --mn-color-surface-raised:   #fffefa;                     /* Controls and cards */
-  --mn-color-surface-elevated: #fffefa;                     /* Menus and drawers */
-  --mn-color-surface-overlay:  #fffefa;                     /* Modal material */
-  --mn-color-surface-subtle:   #f7f5f0;                     /* Quiet grouped content */
-  --mn-color-surface-warm:     #faf6ec;                     /* Editorial callouts */
-  --mn-color-surface-sunken:   var(--mn-ref-parchment-100); /* Recessed wells */
+  --mn-color-surface-canvas:   var(--mn-ref-goo-leather);  /* Room around the work */
+  --mn-color-surface-base:     var(--mn-ref-goo-paper);   /* Primary paper */
+  --mn-color-surface-editor:   var(--mn-ref-goo-paper);                     /* Long-form reading paper */
+  --mn-color-surface-panel:    var(--mn-ref-goo-parchment);                     /* Persistent side furniture */
+  --mn-color-surface-chrome:   var(--mn-ref-goo-parchment);                     /* Bars and fixed controls */
+  --mn-color-surface-raised:   var(--mn-ref-goo-raised);                     /* Controls and cards */
+  --mn-color-surface-elevated: var(--mn-ref-goo-raised);                     /* Menus and drawers */
+  --mn-color-surface-overlay:  var(--mn-ref-goo-raised);                     /* Modal material */
+  --mn-color-surface-subtle:   var(--mn-ref-goo-parchment);                     /* Quiet grouped content */
+  --mn-color-surface-warm:     var(--mn-ref-goo-linen);                     /* Editorial callouts */
+  --mn-color-surface-sunken:   var(--mn-ref-goo-leather); /* Recessed wells */
+  --mn-color-surface-code:     #f3f1ec;                    /* Code blocks. Night: theme-dark.css. */
   --mn-color-surface-hover:    rgba(30, 69, 48, 0.055);     /* Botanical hover wash */
   --mn-color-surface-active:   rgba(30, 69, 48, 0.10);      /* Chrome pressed wash */
-  --mn-color-surface-accent:   var(--mn-ref-fern-50);       /* Tinted selected-item bg */
-  --mn-color-surface-accent-subtle: rgba(74, 136, 96, 0.09);
-  --mn-color-surface-accent-strong: var(--mn-ref-fern-100);
+  --mn-color-surface-accent:   var(--mn-ref-goo-hint);       /* Tinted selected-item bg */
+  --mn-color-surface-accent-subtle: rgba(68, 103, 94, 0.09);
+  --mn-color-surface-accent-strong: var(--mn-ref-goo-selected);
   --mn-color-backdrop: rgba(24, 29, 24, 0.26);
-  --mn-atmosphere:
-    radial-gradient(circle at 54% -18%, rgba(109, 162, 124, 0.13), transparent 42%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.42), transparent 38%);
+  --mn-atmosphere:radial-gradient(ellipse at 64% 0, rgb(241 200 127 / .09), transparent 48%),
+    linear-gradient(125deg, rgb(255 255 255 / .23), transparent 50%);
 
   /* ── Text ─────────────────────────────────────────────────────────────── */
-  --mn-color-text-primary:       var(--mn-ref-parchment-900);
-  --mn-color-text-secondary:     var(--mn-ref-parchment-600);
-  --mn-color-text-tertiary:      #635e57;  /* was #6f6a62: 4.47:1 on the bottom bar */
-  --mn-color-text-muted:         #67625b;
-  --mn-color-text-inverse:       var(--mn-ref-parchment-0);
-  --mn-color-text-link:          var(--mn-ref-indigo-700);
-  --mn-color-text-link-hover:    var(--mn-ref-indigo-900);
-  --mn-color-text-accent:        var(--mn-ref-fern-600);   /* Interactive text, active icons */
-  --mn-color-text-accent-strong: var(--mn-ref-fern-700);   /* Stronger accent for headings */
-  --mn-color-text-on-accent:     var(--mn-ref-parchment-0);
+  --mn-color-text-primary:       var(--mn-ref-goo-ink);
+  --mn-color-text-secondary:     var(--mn-ref-goo-zinc);
+  --mn-color-text-tertiary:      var(--mn-ref-goo-quiet);
+  --mn-color-text-muted:         var(--mn-ref-goo-quiet);
+  --mn-color-text-inverse:       var(--mn-ref-goo-raised);
+  --mn-color-text-link:          var(--mn-ref-goo-seal);
+  --mn-color-text-link-hover:    var(--mn-ref-goo-copper);
+  --mn-color-text-accent:        var(--mn-ref-goo-jade);   /* Interactive text, active icons */
+  --mn-color-text-accent-strong: var(--mn-ref-goo-book);   /* Stronger accent for headings */
+  --mn-color-text-on-accent:     var(--mn-ref-goo-raised);
   --mn-color-text-danger:        var(--mn-ref-carmine-700);
-  --mn-color-text-warning:       var(--mn-ref-ochre-600);
-  --mn-color-text-success:       var(--mn-ref-moss-500);
-  --mn-color-text-title:         var(--mn-ref-parchment-950);
-  --mn-color-text-quiet:         #67625b;
+  --mn-color-text-warning:       var(--mn-ref-ochre-700);
+  --mn-color-text-success:       var(--mn-ref-moss-700);
+  --mn-color-text-title:         var(--mn-ref-goo-book);
+  --mn-color-text-quiet:         var(--mn-ref-goo-quiet);
 
   /* ── Borders ──────────────────────────────────────────────────────────── */
-  --mn-color-border-subtle:  rgba(64, 61, 56, 0.11);
-  --mn-color-border-default: var(--mn-ref-parchment-200);
-  --mn-color-border-strong:  var(--mn-ref-parchment-300);
-  --mn-color-border-accent:  var(--mn-ref-fern-600);
-  --mn-color-border-focus:   var(--mn-ref-fern-600);
+  --mn-color-border-subtle:  var(--mn-ref-goo-hair);
+  --mn-color-border-default: var(--mn-ref-goo-edge);
+  --mn-color-border-strong:  var(--mn-ref-goo-frame);
+  --mn-color-border-accent:  var(--mn-ref-goo-jade);
+  --mn-color-border-focus:   var(--mn-ref-goo-patina);
   --mn-color-border:         var(--mn-color-border-default); /* Garden compatibility alias */
-  --mn-color-rule:           rgba(43, 67, 55, 0.13);
-  --mn-color-rule-strong:    rgba(43, 67, 55, 0.22);
+  --mn-color-rule:           rgb(33 52 56 / .12);
+  --mn-color-rule-strong:    rgb(33 52 56 / .21);
 
   /* ── Accent solids ────────────────────────────────────────────────────── */
-  --mn-color-accent:        var(--mn-ref-fern-600);
-  --mn-color-accent-hover:  var(--mn-ref-fern-700);
-  --mn-color-accent-active: var(--mn-ref-fern-800);
+  --mn-color-accent:        var(--mn-ref-goo-jade);
+  --mn-color-accent-hover:  var(--mn-ref-goo-pine);
+  --mn-color-accent-active: var(--mn-ref-goo-book);
 
   /* ── Mnemosyne frontend compatibility roles ────────────────────────────
    * The mature Garden frontend exposed these names globally. Several lifted
@@ -106,24 +106,24 @@
      computes to transparent where it is used (the Garden, research and
      greenhouse selection and hover washes did not exist).
      color-formulas.test.ts holds this. */
-  --mn-color-accent-ch: 74 136 96;
+  --mn-color-accent-ch: 68 103 94;
 
   --mn-color-interactive-hover:    rgb(var(--mn-color-accent-ch) / 0.08);
   --mn-color-interactive-active:   rgb(var(--mn-color-accent-ch) / 0.15);
   --mn-color-interactive-selected: rgb(var(--mn-color-accent-ch) / 0.12);
 
   /* ── Focus composites ─────────────────────────────────────────────────── */
-  --mn-focus-ring-color: var(--mn-color-border-focus);
-  --mn-focus-ring:       0 0 0 1px var(--mn-focus-ring-color), 0 0 0 4px rgb(var(--mn-color-accent-ch) / 0.16);
+  --mn-focus-ring-color: var(--mn-ref-goo-patina);
+  --mn-focus-ring:       0 0 0 2px var(--mn-focus-ring-color), 0 0 0 5px rgb(var(--mn-color-accent-ch) / 0.16);
 
   /* ── Status quads ─────────────────────────────────────────────────────── */
-  --mn-color-success:         var(--mn-ref-moss-500);
-  --mn-color-success-strong:  var(--mn-ref-moss-700);
+  --mn-color-success:         var(--mn-ref-moss-700);
+  --mn-color-success-strong:  var(--mn-ref-moss-800);
   --mn-color-success-surface: var(--mn-ref-moss-50);
   --mn-color-success-border:  var(--mn-ref-moss-200);
 
-  --mn-color-warning:         var(--mn-ref-ochre-600);
-  --mn-color-warning-strong:  var(--mn-ref-ochre-700);
+  --mn-color-warning:         var(--mn-ref-ochre-700);
+  --mn-color-warning-strong:  var(--mn-ref-ochre-800);
   --mn-color-warning-surface: var(--mn-ref-ochre-50);
   --mn-color-warning-border:  var(--mn-ref-ochre-200);
 
@@ -201,6 +201,48 @@
   --mn-chart-mark-radius: 4px;
   --mn-chart-marker-min:  8px;
   --mn-chart-fill-gap:    2px;
+
+  /* ── Graph view: the drawing of a workspace or a document as a network ────
+     Read by mn-graph-three. The stage is the theme's recessed well, so the
+     drawing follows light, dark and skin; the inks are the reference palette's
+     named colours, chosen to read on that well. Dark values are in
+     theme-dark.css. A skin that has its own palette overrides what it needs.
+     Shapes carry the node's kind as well, so no ink has to work alone. */
+  --mn-graph-stage:          var(--mn-color-surface-sunken);
+  --mn-graph-mote:           var(--mn-ref-goo-frame);     /* the dust in the room */
+  --mn-graph-outline:        var(--mn-ref-goo-zinc);      /* the edge drawn round a page */
+  --mn-graph-edge:           var(--mn-ref-goo-tin);       /* a line of the hierarchy */
+  --mn-graph-lit:            var(--mn-ref-goo-amber);     /* the node or line under the pointer */
+  --mn-graph-near:           var(--mn-ref-goo-reed);      /* the two ends of the line under the pointer */
+  --mn-graph-page:           var(--mn-ref-goo-raised);    /* documents, paragraphs */
+  --mn-graph-root:           var(--mn-color-accent);      /* the graph itself */
+  --mn-graph-folder:         var(--mn-ref-goo-lichen);
+  --mn-graph-artifact:       var(--mn-ref-goo-lapis);     /* a file whose text has been read in */
+  --mn-graph-artifact-plain: var(--mn-ref-goo-sea);       /* a file kept as it came */
+  --mn-graph-tag:            var(--mn-ref-goo-bronze);
+  --mn-graph-board:          var(--mn-ref-goo-wheat);
+  --mn-graph-object:         var(--mn-ref-goo-seal);
+  --mn-graph-quiet:          var(--mn-ref-goo-fog);       /* read-only pages, quotations, footnotes, images */
+  --mn-graph-stone:          var(--mn-ref-goo-tin);       /* a kind with no ink of its own */
+  --mn-graph-heading:        var(--mn-ref-goo-patina);
+  --mn-graph-list:           var(--mn-ref-goo-lichen);
+  --mn-graph-list-ordered:   var(--mn-ref-goo-pine);
+  --mn-graph-task:           var(--mn-ref-goo-reed);
+  --mn-graph-task-done:      var(--mn-ref-goo-jade);
+  --mn-graph-code:           var(--mn-ref-goo-zinc);
+  --mn-graph-table:          var(--mn-ref-goo-lapis);
+  --mn-graph-math:           var(--mn-ref-goo-blue);
+  --mn-graph-query:          var(--mn-ref-goo-bronze);
+  /* Wires by the category of their predicate. Five of the eight take the
+     chart's categorical hues, which are already checked on both themes. */
+  --mn-graph-wire-default:     var(--mn-ref-goo-tin);
+  --mn-graph-wire-quantity:    var(--mn-ref-goo-lichen);
+  --mn-graph-wire-quality:     var(--mn-ref-goo-bronze);
+  --mn-graph-wire-relation:    var(--mn-chart-categorical-3);
+  --mn-graph-wire-modality:    var(--mn-chart-categorical-1);
+  --mn-graph-wire-connective:  var(--mn-chart-categorical-4);
+  --mn-graph-wire-disjunctive: var(--mn-chart-categorical-2);
+  --mn-graph-wire-conjunctive: var(--mn-chart-categorical-5);
   /* Numerals wear tabular lining figures wherever they appear (dashboards,
      stat tiles, table cells) — global, not Observatory-only. */
   --mn-font-numeral: var(--mn-font-mono);
@@ -217,6 +259,9 @@
   --mn-font-sans:    'Source Sans 3 Variable', 'Source Sans 3', -apple-system, sans-serif;
   --mn-font-utility: var(--mn-font-sans);
   --mn-font-mono:    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  /* Interface text in pane headers and side editors: whatever the skin's chrome
+     speaks. Declared on the root only, so it follows each skin's --mn-font-chrome. */
+  --mn-font-ui:      var(--mn-font-chrome);
 
   /* ── Typography size scale ────────────────────────────────────────────── */
   --mn-text-2xs: 0.625rem;   /* 10px */

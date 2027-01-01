@@ -13,6 +13,7 @@ import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
+import { inkChosen, inkFocus } from './ink-rules.js'
 
 export interface MnFolderPickerOption {
   readonly id: string
@@ -84,9 +85,9 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22)));
     }
 
     .header {
@@ -123,7 +124,7 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #4b5563);
       cursor: pointer;
@@ -160,7 +161,7 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       cursor: pointer;
@@ -245,7 +246,7 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
     .footer button {
       min-height: var(--mn-control-height, 30px);
       padding: 0 var(--mn-space-3, 12px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
       font-size: var(--mn-text-sm, 13px);
       font-weight: 600;
@@ -266,7 +267,14 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
       min-width: 92px;
       border: 1px solid var(--mn-color-primary-600, #2563eb);
       background: var(--mn-color-primary-600, #2563eb);
-      color: var(--mn-color-on-primary, #fff);
+      color: var(--mn-picker-confirm-ink, var(--mn-color-on-primary, #fff));
+    }
+
+    /* The ring is the fill's own ink in some skins: a gap keeps them apart. */
+    .footer .confirm-button:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
+      box-shadow: none;
     }
 
     .confirm-button:hover:not(:disabled) {
@@ -298,7 +306,7 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) 0 0;
       }
 
       .header {
@@ -352,6 +360,14 @@ export class MnFolderPickerDialog extends SkinAware(LitElement) {
         flex: 1 1 auto;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .overlay { background: var(--mn-color-backdrop); }
+    :host([data-skin='emporium']) .title { font-family: var(--mn-font-display); } /* every dialog's title has one voice */
+    :host([data-skin='emporium']) .folder-icon { color: var(--mn-color-text-secondary); }
+    ${inkFocus('.close-button, .folder-item, .footer button')}
+    ${inkChosen('.folder-item.selected')}
+    :host([data-skin='emporium']) .folder-item.selected { border-color: transparent; }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

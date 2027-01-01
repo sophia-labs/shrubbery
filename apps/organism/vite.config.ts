@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import { dynamicCellProxy } from '../../scripts/vite-cell-proxy.js'
 import { cloud2ServiceProxy } from '../../scripts/vite-cloud2-service-proxy.js'
 import { seeleCompileRoute } from './scripts/seele-compile-route.js'
+import { gardendReader } from './scripts/vite-gardend-reader.js'
 import { shellExtensions } from './scripts/vite-shell-extensions.js'
 
 const __dir = dirname(fileURLToPath(import.meta.url))
@@ -69,6 +70,7 @@ export default defineConfig({
     // Code from outside this repository, compiled into this one build when
     // SHRUBBERY_EXTENSIONS names it (src/cell/shell-extensions.ts); none by default.
     shellExtensions(),
+    gardendReader(__dir, process.env.GARDEND_BROWSER_DIR),
     dynamicCellProxy({
       manifestPath: LOOPBACK_FILE,
       websocket: true,
@@ -87,6 +89,7 @@ export default defineConfig({
     ...(cloud2ProxyEnabled ? [cloud2ServiceProxy({ ...cloud2ProxyValues, websocket: true })] : []),
     seeleCompileRoute(),
   ],
+  worker: { format: 'es' },
   optimizeDeps: {
     // The browser entry point resolves web_bg.wasm relative to its own module.
     // Prebundling rewrites that module into .vite/deps without copying the
@@ -100,7 +103,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
-      // Multi-page build: the playground root (`index.html`) plus the RETIRED
+      // Multi-page build: a local-only research reader, the playground root (`index.html`) plus the RETIRED
       // Observatory page (`observatory.html`), which is now a tiny STATIC
       // redirect to `/?graph=observatory` — the Observatory renders inside the
       // normal Organism workspace whenever the active graph's :ux:config
@@ -111,6 +114,14 @@ export default defineConfig({
       // deliberately NOT part of the production build.
       input: {
         main: resolve(__dir, 'index.html'),
+        try: resolve(__dir, 'try/index.html'),
+        // A first visit needs only the email form. Keep the additional
+        // entry out of desktop, guest-only and standalone builds.
+        ...(process.env.VITE_AUTH?.trim().toLowerCase() === 'session' && process.env.VITE_GATEWAY_BASE_URL?.trim()
+          ? { enter: resolve(__dir, 'enter/index.html') }
+          : {}),
+        // One leaf at an address (src/leaf/), beside a person's own Sophia. The hosted web has no sign-in for it.
+        ...(process.env.VITE_SHRUBBERY_SELF_HOST?.trim() === '1' ? { leaf: resolve(__dir, 'leaf.html') } : {}),
         observatory: resolve(__dir, 'observatory.html'),
       },
     },

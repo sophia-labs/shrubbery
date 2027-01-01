@@ -1,3 +1,4 @@
+import { icon as uiIcon } from './icons.js'
 /**
  * mn-relations — a GENERAL, skin-aware, token-driven RELATIONS view: a list of
  * directed FROM → (predicate) → TO links between named nodes.
@@ -28,8 +29,10 @@
 
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { LocaleController } from '@shrubbery/nucleus'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
+import { displayValue } from './display-value.js'
 
 /** One directed relation edge: from → (predicate) → to. */
 export interface MnRelation {
@@ -50,6 +53,8 @@ export interface MnRelation {
 
 @customElement('mn-relations')
 export class MnRelations extends SkinAware(LitElement) {
+  protected readonly _locale = new LocaleController(this)
+
   static styles = css`
     :host {
       display: block;
@@ -65,7 +70,7 @@ export class MnRelations extends SkinAware(LitElement) {
       gap: 8px;
       flex-wrap: wrap;
       padding: 4px 6px;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       border: 1px solid transparent;
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 11px);
@@ -91,7 +96,7 @@ export class MnRelations extends SkinAware(LitElement) {
       display: inline-flex;
       align-items: center;
       padding: 1px 8px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       border: 1px solid var(--mn-color-border-default, #e5e7eb);
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111);
@@ -129,18 +134,18 @@ export class MnRelations extends SkinAware(LitElement) {
     }
     .kind {
       font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
       color: var(--mn-color-text-muted, #9ca3af);
     }
 
     /* ── EMPORIUM skin: square sockets + uppercase endpoints (sophia structure) ── */
     :host([data-skin='emporium']) .socket {
-      border-radius: var(--mn-radius-surface, 4px);
-      text-transform: uppercase;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
     :host([data-skin='emporium']) .edge {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
     }
   `
 
@@ -163,10 +168,10 @@ export class MnRelations extends SkinAware(LitElement) {
       <span class="connector" part="connector">
         <span class="line"></span>
         <span class="pred" part="pred">${rel.predicate}</span>
-        <span class="arrow" aria-hidden="true">→</span>
+        <span class="arrow" aria-hidden="true">${uiIcon('arrow-right', { size: 13 })}</span>
       </span>
       <span class="socket to" part="socket-to">${rel.to}</span>
-      <span class="kind" part="kind">${kind}</span>
+      <span class="kind" part="kind">${displayValue(kind)}</span>
     `
     const cls = classMap({ edge: true, [kind]: true })
     const title = rel.note

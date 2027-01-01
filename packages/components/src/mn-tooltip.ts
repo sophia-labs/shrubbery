@@ -6,6 +6,7 @@
  * `popover-open` attribute so behavior remains testable and layout-stable.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
@@ -36,10 +37,10 @@ export class MnTooltip extends SkinAware(LitElement) {
       padding: 4px 8px;
       overflow: visible;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-text-primary, #111827);
       color: var(--mn-color-text-inverse, #fff);
-      box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18)));
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.2;
       pointer-events: none;
@@ -61,7 +62,7 @@ export class MnTooltip extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       padding: 1px 4px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -218,7 +219,7 @@ export class MnTooltip extends SkinAware(LitElement) {
       <div id=${this.tooltipId} popover="manual" role="tooltip" aria-live="polite">
         <span class="tip-inner">
           <span class="tip-label">${this.label}</span>
-          ${this.shortcut ? html`<span class="tip-shortcut" aria-hidden="true">${this.shortcut}</span>` : nothing}
+          ${this.shortcut ? html`<span class="tip-shortcut" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>` : nothing}
         </span>
       </div>
     `

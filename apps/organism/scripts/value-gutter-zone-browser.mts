@@ -5,10 +5,9 @@
  * REPORTED: "value gutter hover zone needs to be further right. it blocks right
  * side of typing line".
  *
- * `_salienceHitForEvent` opens the gutter when the pointer is within 24px of a
- * block's RIGHT edge, measured inside the block. Blocks carry 8px of right
- * padding. So on any line that runs to the edge, 16px of the hover zone lies
- * over text, and the popover opens at the pointer, on top of that text.
+ * The optional revised gutter places a row of marks beside the first line.
+ * Exercise the visible target, including on a long, wrapped paragraph.
+ * The classic, in-block hover mode is a separate setting.
  *
  * Measured here on a paragraph long enough to wrap, so its lines reach the
  * right edge:
@@ -106,12 +105,15 @@ try {
     const host = document.querySelector('sh-editor-host') as HTMLElement | null
     return (host?.shadowRoot?.querySelectorAll('.editor-mount [contenteditable="true"] > p').length ?? 0) >= 2
   }, undefined, { timeout: 60_000 })
+  await page.evaluate(() => document.fonts.ready)
+  await page.locator('sh-editor-host .editor-mount [contenteditable="true"] > p .value-marks').first().waitFor({state:'attached'})
   await page.waitForTimeout(1200)
 
   const geometry = await page.evaluate(() => {
     const host = document.querySelector('sh-editor-host') as HTMLElement | null
     const paragraph = host?.shadowRoot?.querySelector('.editor-mount [contenteditable="true"] > p') as HTMLElement | null
-    if (!paragraph) return null
+    const marker = paragraph?.querySelector<HTMLElement>('.value-marks')?.getBoundingClientRect()
+    if (!paragraph || !marker || !marker.width || !marker.height) return null
     const block = paragraph.getBoundingClientRect()
     // The text's real right edge: the widest line box of the paragraph's text.
     const range = document.createRange()
@@ -127,13 +129,19 @@ try {
     const contentRight = block.right - parseFloat(getComputedStyle(paragraph).paddingRight || '0')
     return {
       blockRight: Math.round(block.right),
+      markerLeft: marker.left,
+      markerX: marker.left + marker.width / 2,
+      markerY: marker.top + marker.height / 2,
+      secondLineTop: lines[1]?.top ?? block.bottom,
       textRight: Math.round(Math.max(textRight, contentRight)),
       raggedTextRight: Math.round(textRight),
       lineY: Math.round(middle.top + middle.height / 2),
       lineCount: lines.length,
     }
   })
-  assert(geometry, 'the long paragraph rendered')
+  assert(geometry, 'the long paragraph and its value marks rendered')
+  assert(geometry.markerLeft >= geometry.textRight, 'the marks sit outside the text column')
+  assert(geometry.markerY < geometry.secondLineTop, 'the marks sit at the first line')
   assert(geometry!.lineCount >= 3, `the paragraph wraps, so its lines reach the edge: ${geometry!.lineCount} lines`)
   console.log(`${engineName} geometry:`, JSON.stringify(geometry))
 
@@ -144,7 +152,7 @@ try {
   })
 
   // (2) On the last characters of a full line.
-  await page.mouse.move(geometry!.textRight - 4, geometry!.lineY)
+  await page.mouse.move(geometry.textRight - 4, geometry.markerY)
   await page.waitForTimeout(500)
   const onText = await gutterOpen()
   console.log('hover on the last characters of a line:', JSON.stringify(onText))
@@ -152,16 +160,25 @@ try {
   await page.mouse.move(700, 900)
   await page.waitForTimeout(600)
 
-  // (3) In the zone: the strip just past the block's right edge, in the editor
-  // sheet's right padding, where there is never any text.
-  const zoneX = geometry!.blockRight + 12
-  await page.mouse.move(zoneX, geometry!.lineY)
+  // Check the wrapped text too. Moving down a paragraph should leave its text unobscured.
+  await page.mouse.move(geometry.textRight - 4, geometry.lineY)
   await page.waitForTimeout(500)
+  const onWrapped = await gutterOpen()
+  await page.mouse.move(700, 900)
+  await page.waitForTimeout(600)
+
+  // (3) Hover the visible row on the first line. The space beside the
+  // middle of a multi-line paragraph is not a gutter control.
+  const zoneX = geometry.markerX
+  const row = page.locator('sh-editor-host .editor-mount [contenteditable="true"] > p').first().locator('.value-marks').first()
+  await page.mouse.move(geometry.textRight - 8, geometry.markerY, { steps: 4 })
+  await row.hover({ timeout: 5_000 })
+  await page.locator('sh-editor-host .salience-gutter').waitFor({ state: 'visible', timeout: 5_000 })
   const inZone = await gutterOpen()
   console.log(`hover in the zone (x=${zoneX}):`, JSON.stringify(inZone))
 
   const failures: string[] = []
-  if (onText.open) failures.push('hovering the last characters of a line opened the value gutter over the text')
+  if (onText.open || onWrapped.open) failures.push('hovering the last characters of a line opened the value gutter over the text')
   if (!inZone.open) failures.push(`hovering the zone at x=${zoneX} did not open the value gutter`)
   if (inZone.open ? (inZone.left ?? 0) < geometry!.textRight : false) {
     failures.push(`the opened gutter covers the text column: its left edge ${inZone.left} is inside text reaching ${geometry!.textRight}`)

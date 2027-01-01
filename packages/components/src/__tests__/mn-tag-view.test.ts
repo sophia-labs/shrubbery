@@ -53,6 +53,43 @@ describe('mn-tag-view — real custom element', () => {
     expect(customElements.get('mn-tag-view')).toBeDefined()
   })
 
+  it('filters checklists and opens the right source without changing a task', async () => {
+    const el = await mount(view => {
+      view.tasks = true
+      view.status = 'ready'
+      view.blocks = Array.from({ length: 240 }, (_, i) => ({
+        id: 'item-' + i, blockId: 'block-' + i, documentId: 'd' + i, documentTitle: 'WT-' + i,
+        text: i % 2 ? 'Count pages' : 'Review cover', checked: i % 2 === 1,
+      }))
+    })
+    const root = el.shadowRoot!
+    const click = async (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click()
+      await el.updateComplete
+    }
+    expect(root.querySelectorAll('.block-row')).toHaveLength(80)
+    await click('.more-tasks')
+    expect(root.querySelectorAll('.block-row')).toHaveLength(120)
+    await click('[data-filter=done]')
+    expect(root.querySelectorAll('.block-row')).toHaveLength(80)
+    expect(root.querySelector('.block-text')?.textContent).toContain('Count pages')
+    const filter = root.querySelector<HTMLInputElement>('[type=search]')!
+    filter.value = 'wt-239'
+    filter.dispatchEvent(new Event('input'))
+    await el.updateComplete
+    expect(root.querySelectorAll('.block-row')).toHaveLength(1)
+    const opened: MnTagViewOpenBlockDetail[] = []
+    el.addEventListener('mn-tag-view-open-block', event => opened.push((event as CustomEvent).detail))
+    await click('.block-row')
+    expect(opened[0]).toMatchObject({ documentId: 'd239', blockId: 'block-239' })
+    await click('[data-filter=open]')
+    expect(root.querySelector('[role=status]')?.textContent).toContain('No matching tasks')
+    await click('[data-filter=all]')
+    expect(root.querySelector('[data-block-id=block-239]')).toBeTruthy()
+    expect(el.blocks[239].checked).toBe(true)
+    el.remove()
+  })
+
   it('renders loading, empty, and error states from controlled props', async () => {
     const el = await mount((node) => {
       node.tag = 'pragma'
@@ -64,13 +101,16 @@ describe('mn-tag-view — real custom element', () => {
     el.blocks = []
     await el.updateComplete
     expect(sr(el).querySelector('mn-empty-state')?.getAttribute('title')).toBe('No blocks tagged #pragma')
+    expect(sr(el).querySelector('mn-empty-state')?.getAttribute('description')).toBe('Type #pragma in a block to add one.')
 
     el.status = 'error'
     el.error = 'SPARQL failed'
     await el.updateComplete
     const empty = sr(el).querySelector('mn-empty-state')!
     expect(empty.getAttribute('title')).toBe('Could not load #pragma')
-    expect(empty.getAttribute('description')).toBe('SPARQL failed')
+    // The plain sentence first; the exact error stays, under it.
+    expect(empty.getAttribute('description')).toBe('Nothing was changed. Select the tag again to retry.')
+    expect(empty.querySelector('[slot="description"]')?.textContent).toBe('SPARQL failed')
   })
 
   it('groups ready blocks by source document and renders stable row ids', async () => {

@@ -238,7 +238,11 @@ describe('S2 pure batch — Tier-B real editor behavior', () => {
 
   it('WikiLink onWikiLinkClick callback (host seam) is plumbed via KernelOptions', () => {
     let clicked: WikiLinkAttrs | null = null
-    const editor = mount({ onWikiLinkClick: (a: WikiLinkAttrs) => (clicked = a) })
+    let placement: 'split' | undefined
+    const editor = mount({ onWikiLinkClick: (a: WikiLinkAttrs, where?: 'split') => {
+      clicked = a
+      placement = where
+    } })
     editor.commands.setContent('<p></p>')
     editor.commands.insertWikiLink({ targetDocId: 'doc-7', label: 'Funes' })
 
@@ -248,6 +252,9 @@ describe('S2 pure batch — Tier-B real editor behavior', () => {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(clicked).not.toBeNull()
     expect(clicked!.targetDocId).toBe('doc-7')
+    expect(placement).toBeUndefined()
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    expect(placement).toBe('split')
   })
 
   it('insertCitation inserts a real citation chip node', () => {

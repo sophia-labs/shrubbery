@@ -7,6 +7,7 @@
  * service, not native proof: the real cell proof is the :5182 run against
  * Sirin, recorded outside this repository (2026-09-15).
  */
+import { createDetachedLeafHost } from '../../leaf-host.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { QueryBlockResult, QueryBlockRow, QueryBlockService } from '../../../editor-services/query-block-service.js'
 import { CTA_NS } from '../../../despacho/cuenta-reading.js'
@@ -104,6 +105,7 @@ async function mountFocus(subject: string, mode: 'chapter' | 'entry' = 'chapter'
     descriptor,
     lease: { key: adapter.resourceKey(locator), shape: 'derived', value: handle, released: false, release() {} },
     constraints: { minWidth: 0, minHeight: 0, overflow: 'clip' },
+    host: createDetachedLeafHost(),
   }
   const view = await createCardFocusFace().mount(context)
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -185,6 +187,7 @@ describe('card.focus — the focus as what it is (synthetic service, not native 
       descriptor: { schemaVersion: 1, faceId: CARD_FOCUS_FACE_ID, resource: locator },
       lease: { key: adapter.resourceKey(locator), shape: 'derived', value: handle, released: false, release() {} },
       constraints: { minWidth: 0, minHeight: 0, overflow: 'clip' },
+      host: createDetachedLeafHost(),
     })
     expect(target.textContent).toContain('This room has no focus')
     expect(service.queries).toHaveLength(0)

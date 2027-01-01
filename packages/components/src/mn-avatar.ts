@@ -15,15 +15,17 @@ import { icon, iconStyles } from './icons.js'
 export type MnAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 export type MnAvatarPresence = 'online' | 'offline' | 'away' | 'busy'
 
+// Keep the same deterministic slot for each name, including when a picture
+// fails to load. Each default ink takes white lettering in both themes.
 const INITIAL_COLORS = [
-  '#3b82f6',
-  '#0ea5e9',
-  '#10b981',
-  '#f59e0b',
-  '#ef4444',
-  '#8b5cf6',
-  '#ec4899',
-  '#06b6d4',
+  'var(--mn-ref-goo-slate, #264559)',
+  'var(--mn-ref-goo-seal, #9b442e)',
+  'var(--mn-ref-goo-jade, #295644)',
+  'var(--mn-ref-goo-lapis, #3d6673)',
+  'var(--mn-ref-goo-mahogany, #593b33)',
+  'var(--mn-ref-goo-nocturne, #1f2c48)',
+  'var(--mn-ref-goo-rust, #ac4931)',
+  'var(--mn-ref-goo-patina, #44675e)',
 ]
 
 @customElement('mn-avatar')
@@ -141,7 +143,7 @@ export class MnAvatar extends SkinAware(LitElement) {
       position: absolute;
       border: 2px solid var(--mn-color-surface-base, #fff);
       border-radius: 999px;
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12)));
     }
 
     .size-xs .presence {
@@ -195,6 +197,10 @@ export class MnAvatar extends SkinAware(LitElement) {
     .presence-busy {
       background: var(--mn-color-danger, #ef4444);
     }
+
+    /* Sophia: rules, not boxes. */
+    /* A colour tells people apart; one account on its own is a ring of ink. The colour is set inline. */
+    :host([data-skin='emporium'][alone]) .initials { background-color: transparent !important; color: var(--mn-color-text-primary); box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
   `
 
   @property({ type: String, reflect: true }) size: MnAvatarSize = 'md'

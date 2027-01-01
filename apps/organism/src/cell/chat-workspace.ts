@@ -6,7 +6,6 @@
  *    document first, which the model reads as "this document"; then its focused block as `doc#block`;
  *    then the other open documents; or an open artifact).
  *  - `workspaceRoleOf`: the person's role on the bound graph, from the gateway's graph list.
- *  - `snapshotBefore`: the History version to stand at when a change link says "before this turn".
  *  - `makeChatArtifactPreviewPort`: the chat's live HTML preview over the shell's own artifact read and
  *    workspace-room watch (the same `ArtifactLivePreview` the center pane uses).
  */
@@ -51,27 +50,6 @@ export function workspaceRoleOf(
 ): ChatWorkspaceRole | null {
   const role = graphs.find(graph => graph.graphId === graphId)?.role
   return role === 'owner' || role === 'editor' || role === 'viewer' ? role : null
-}
-
-function timeOf(value: string | number | Date): number {
-  if (value instanceof Date) return value.getTime()
-  if (typeof value === 'number') return value
-  return Date.parse(value)
-}
-
-/** The newest History version taken before `before` (ms), or null. */
-export function snapshotBefore(
-  snapshots: readonly { readonly id: string; readonly createdAt: string | number | Date }[],
-  before: number | null | undefined,
-): string | null {
-  if (typeof before !== 'number' || !Number.isFinite(before)) return null
-  let best: { id: string; at: number } | null = null
-  for (const snapshot of snapshots) {
-    const at = timeOf(snapshot.createdAt)
-    if (!Number.isFinite(at) || at >= before) continue
-    if (!best || at > best.at) best = { id: snapshot.id, at }
-  }
-  return best?.id ?? null
 }
 
 export interface ChatArtifactPreviewSource {

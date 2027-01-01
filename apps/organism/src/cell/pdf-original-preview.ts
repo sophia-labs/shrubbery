@@ -60,7 +60,11 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   })
 }
 
-export const createPdfOriginalPreview: PdfOriginalPreviewFactory = async (bytes, signal) => {
+export async function createPdfOriginalPreview(
+  bytes: Uint8Array,
+  signal: AbortSignal,
+  makeCanvas: () => HTMLCanvasElement = () => document.createElement('canvas'),
+): Promise<PdfOriginalPreview> {
   checkAbort(signal)
   const pdfjs = await loadPdfJs()
   checkAbort(signal)
@@ -110,7 +114,7 @@ export const createPdfOriginalPreview: PdfOriginalPreviewFactory = async (bytes,
           if (disposed) throw new DOMException('PDF preview cancelled', 'AbortError')
           const base = page.getViewport({ scale: 1 })
           const viewport = page.getViewport({ scale: pdfPreviewScale(base.width, base.height) })
-          canvas = document.createElement('canvas')
+          canvas = makeCanvas()
           canvas.width = Math.max(1, Math.ceil(viewport.width))
           canvas.height = Math.max(1, Math.ceil(viewport.height))
           const context = canvas.getContext('2d', { alpha: false })

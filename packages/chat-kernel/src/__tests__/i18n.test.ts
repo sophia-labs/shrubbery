@@ -17,7 +17,7 @@ describe('Japanese chat chrome', () => {
     document.body.append(element)
     await element.updateComplete
     expect(element.querySelector('.send-button')?.getAttribute('aria-label')).toBe('メッセージを送信')
-    expect(element.querySelector('.composer-label')?.textContent).toContain('にメッセージ')
+    expect((element.querySelector('hoja-editor') as HTMLElement & { placeholder: string }).placeholder).toContain('にメッセージ')
     localeSource.set('en')
     await element.updateComplete
     expect(element.querySelector('.send-button')?.getAttribute('aria-label')).toBe('Send message')

@@ -24,6 +24,49 @@ export {
 } from './navigation-service.js'
 
 export {
+  type GraphArtifactEntry,
+  type GraphDocumentEntry,
+  type GraphFolderEntry,
+  type GraphIndex,
+  type GraphIndexEntry,
+  type GraphIndexes,
+  type GraphIndexLease,
+  type GraphIndexService,
+  createGraphIndexes,
+} from './graph-index.js'
+
+export {
+  type CommentDraft,
+  type DocumentCommentData,
+  type DocumentComments,
+  type DocumentCommentsLease,
+  type DocumentCommentsService,
+  type DocumentCommentsServiceOptions,
+  type DocumentCommentsSource,
+  commentsFromYMap,
+  createDocumentComments,
+  createDocumentCommentsSource,
+} from './document-comments.js'
+
+export {
+  type DocumentOutline,
+  type DocumentOutlineLease,
+  type DocumentOutlineOptions,
+  type DocumentOutlineService,
+  type OutlineHeading,
+  createDocumentOutlines,
+} from './document-outline.js'
+
+export {
+  type DocumentWires,
+  type DocumentWiresLease,
+  type DocumentWiresOptions,
+  type DocumentWiresService,
+  createDocumentWires,
+  wireContextOf,
+} from './document-wires.js'
+
+export {
   type WikiLinkSearchService,
   type WikiLinkSearchScope,
   type WikiLinkSuggestionItem,
@@ -51,6 +94,13 @@ export {
   tagSuggestionListSparql,
   tagSuggestionsFromRows,
 } from './tag-search-service.js'
+
+export {
+  normalizeStoredTagName,
+  tagNamesFromTerm,
+  taggedBlocksSparql,
+  taggedBlockCounts,
+} from './tagged-blocks.js'
 
 export {
   type WireService,
@@ -203,6 +253,12 @@ export {
   type DocumentSnapshotListResult,
   type DocumentSnapshotTransport,
 } from './document-snapshot-service.js'
+
+export {
+  createDocumentHistoryService,
+  type DocumentHistoryService,
+  type DocumentVersionText,
+} from './document-history-service.js'
 
 export {
   createWorkspaceCatalogService,

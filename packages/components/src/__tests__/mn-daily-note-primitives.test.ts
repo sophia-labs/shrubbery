@@ -145,7 +145,9 @@ describe('mn-daily-note-row', () => {
     expect(row.classList.contains('is-past')).toBe(true)
     expect(el.shadowRoot!.querySelector('.title')?.textContent).toBe('Monday · June 22')
     expect(el.shadowRoot!.querySelector('.relative-time')?.textContent).toBe('2 hr ago')
-    expect(el.shadowRoot!.querySelector('.today-link')?.textContent).toBe('← today')
+    const today = el.shadowRoot!.querySelector('.today-link')
+    expect(today?.textContent?.trim()).toBe('today')
+    expect(today?.querySelector('svg path')).not.toBeNull()
 
     el.displayedDate = '2026-06-24'
     await el.updateComplete

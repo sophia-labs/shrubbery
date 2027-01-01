@@ -43,7 +43,7 @@ function fixture() {
         documents.set(id, { title: String(args.title), revision: 1, tiptapJson: args.tiptapJson })
         return {
           success: true, graphId: 'tour-new', documentId: id,
-          revision: 1, durability, durabilityChecked: durability === 'published' || durability === 'local',
+          revision: 1, durability, durabilityChecked: durability === 'published' || durability === 'journaled' || durability === 'local',
         }
       }
       if (name === 'read_document') {
@@ -93,8 +93,9 @@ describe('authored Garden onboarding edition', () => {
 })
 
 describe('guarded fresh hosted tour seeding', () => {
-  it('writes each page once and verifies exact content separately from published durability', async () => {
-    const { input, documents, requests } = fixture()
+  it.each(['journaled', 'published'])('writes each page once and verifies exact content separately from %s durability', async durability => {
+    const { input, documents, requests, setDurability } = fixture()
+    setDurability(durability)
     const report = await seedGardenOnboarding(input)
     expect(report).toMatchObject({ status: 'created', contentVerified: true, durabilityConfirmed: true, graphId: 'tour-new' })
     expect(report.firstDocumentId).toBe(GARDEN_ONBOARDING_PAGES[0].documentId)
@@ -166,6 +167,8 @@ describe('guarded fresh hosted tour seeding', () => {
     // flag alone is not the current engine's real durability classification.
     (response: Record<string, unknown>) => ({ ...response, durability: undefined, durabilityChecked: true }),
     (response: Record<string, unknown>) => ({ ...response, durability: 'pending', durabilityChecked: true }),
+    (response: Record<string, unknown>) => ({ ...response, durability: 'journaled', durabilityChecked: false }),
+    (response: Record<string, unknown>) => ({ ...response, durability: 'journaled', durabilityChecked: undefined }),
   ])('stops at a refused or mismatched write acknowledgement without retrying', async corrupt => {
     const { input, mcp, requests } = fixture()
     const original = mcp.callTool

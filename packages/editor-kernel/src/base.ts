@@ -130,6 +130,12 @@ export function baseExtensions(opts: BaseExtensionsOptions = {}): Extensions {
       bulletList: false,
       orderedList: false,
       listItem: false,
+      // Its Delete handler assumes a wrapping list and can resolve beyond
+      // the document when a flat task is the final block.
+      listKeymap: false,
+      // Flat list items already accept a caret and Enter twice exits them.
+      // Keep the trailing paragraph for tables and non-editable embeds.
+      trailingNode: { notAfter: ['listItem'] },
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false },
       // History ownership: by default it is ours (no Collaboration to own it).
@@ -156,6 +162,8 @@ export function baseExtensions(opts: BaseExtensionsOptions = {}): Extensions {
     TableRow,
     TableHeader,
     TableCell,
-    Placeholder,
+    // The invitation on an empty page (drawn by the host's `.is-editor-empty` rule). Nested, because the first block
+    // of an outline is often a list item's own paragraph.
+    Placeholder.configure({ placeholder: 'Write, or type / to add something and [[ to link a page.', includeChildren: true }),
   ]
 }

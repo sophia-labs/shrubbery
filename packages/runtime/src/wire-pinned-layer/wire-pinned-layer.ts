@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -127,9 +128,9 @@ export class ShWirePinnedLayer extends LitElement {
       min-height: 78px;
       border: 1px solid var(--mn-color-wire-200, var(--mn-color-border-default, #d0d7de));
       border-top: 3px solid var(--mn-color-wire-400, var(--mn-color-border-accent, #6aa4ff));
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: 0 4px 24px rgba(15, 23, 42, 0.16);
+      box-shadow: var(--mn-flat-float-shadow, 0 4px 24px rgba(15, 23, 42, 0.16));
       color: var(--mn-color-text-primary, #17202a);
       pointer-events: auto;
       box-sizing: border-box;
@@ -216,7 +217,7 @@ export class ShWirePinnedLayer extends LitElement {
       width: 24px;
       height: 24px;
       border: 0;
-      border-radius: 5px;
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: transparent;
       color: var(--mn-color-text-muted, #697386);
       cursor: pointer;
@@ -276,7 +277,7 @@ export class ShWirePinnedLayer extends LitElement {
     .wire-control {
       min-height: 24px;
       border: 1px solid var(--mn-color-border-subtle, #d0d7de);
-      border-radius: 5px;
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: var(--mn-color-surface-raised, #f6f8fa);
       color: var(--mn-color-text-secondary, #394150);
       cursor: pointer;
@@ -300,12 +301,12 @@ export class ShWirePinnedLayer extends LitElement {
 
     .wire-bidirectional {
       border: 1px solid var(--mn-color-border-subtle, #d0d7de);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-2xs, 0.625rem);
       line-height: 1;
       padding: 3px 6px;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .predicate-picker {
@@ -325,8 +326,8 @@ export class ShWirePinnedLayer extends LitElement {
       color: var(--mn-color-text-muted, #697386);
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .predicate-options {
@@ -338,7 +339,7 @@ export class ShWirePinnedLayer extends LitElement {
     .predicate-option {
       min-height: 24px;
       border: 1px solid var(--mn-color-border-subtle, #d0d7de);
-      border-radius: 5px;
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: var(--mn-color-surface-raised, #f6f8fa);
       color: var(--mn-color-text-secondary, #394150);
       cursor: pointer;
@@ -372,7 +373,7 @@ export class ShWirePinnedLayer extends LitElement {
       flex: 1 1 0;
       min-height: 24px;
       border: 1px solid var(--mn-color-border-subtle, #d0d7de);
-      border-radius: 5px;
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: var(--mn-color-surface-raised, #f6f8fa);
       color: var(--mn-color-text-muted, #697386);
       cursor: pointer;
@@ -380,7 +381,7 @@ export class ShWirePinnedLayer extends LitElement {
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: 650;
       padding: 0 6px;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .context-button.active {
@@ -412,7 +413,7 @@ export class ShWirePinnedLayer extends LitElement {
     .action {
       min-height: 26px;
       border: 1px solid var(--mn-color-border-subtle, #d0d7de);
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #394150);
       cursor: pointer;
@@ -1162,7 +1163,7 @@ export class ShWirePinnedLayer extends LitElement {
             aria-label=${t('Swap wire direction')}
             ?disabled=${node.bidirectional}
             @click=${() => this.updateWireNode(node, node.predicate, false, true)}
-          >⇄</button>
+          >${uiSign('compare', 'mn-sign', 14)}</button>
           <button
             type="button"
             class="wire-control ${predicateOpen ? 'active' : ''}"

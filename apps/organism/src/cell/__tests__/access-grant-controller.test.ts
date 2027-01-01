@@ -526,7 +526,7 @@ describe('OrganismAccessGrantController', () => {
       expect(controller.snapshot()?.notice).toBe('Only people with access can open this graph now.')
       // Widening asked twice; narrowing never asks.
       expect(confirm).toHaveBeenCalledTimes(2)
-      expect(confirm.mock.calls[1]).toEqual([expect.objectContaining({ title: 'Let anyone with the link view this graph?' })])
+      expect(confirm.mock.calls[1]).toEqual([expect.objectContaining({ title: 'Let anyone with the link read these documents?' })])
     })
 
     it('changes nothing when the owner cancels a widening', async () => {

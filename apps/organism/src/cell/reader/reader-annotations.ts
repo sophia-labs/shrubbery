@@ -2,6 +2,7 @@
  * The document's comments, as the Reader draws them over the original: a person's highlights and notes (made in the
  * Reader, with a colour and a place), an agent's findings (comments by quote), and the text's own highlight marks.
  */
+import { claimedWriterName } from '@shrubbery/nucleus'
 import type { WorkspaceComment } from '@shrubbery/runtime'
 import { quoteAnnotationsFor, type DocumentQuoteState } from '../document-quote-sources.js'
 import { readerColor, type ReaderAnnotation, type ReaderPlace } from './reader-model.js'
@@ -34,8 +35,8 @@ export function readerAnnotationsFor(
         prefix: comment.anchor?.prefix ?? null,
         suffix: comment.anchor?.suffix ?? null,
         mine: comment.madeInReader === true,
-        author: comment.claimedAuthor || annotation.author,
-        signedBy: comment.claimedAuthor ? comment.author : null,
+        author: annotation.author,
+        signedBy: claimedWriterName(comment) ? comment.author : null,
       }
     })
 }

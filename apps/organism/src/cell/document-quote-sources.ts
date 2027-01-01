@@ -5,10 +5,11 @@
  * each with the text of the block it sits in, which the matcher uses to choose
  * among repeated passages.
  *
- * The Y types are read by shape, as `document-comments.ts` does, so this never
+ * The Y types are read by shape, as the runtime's `document-comments.ts` does, so this never
  * depends on which copy of yjs created them.
  */
 
+import { writerByline } from '@shrubbery/nucleus'
 import type { WorkspaceComment } from '@shrubbery/runtime'
 import type { SourceQuoteAnnotation } from './source-quote-annotations.js'
 
@@ -120,7 +121,7 @@ export function quoteAnnotationsFor(
       kind: 'comment',
       quote: comment.quotedText ?? '',
       text: comment.text,
-      author: comment.author,
+      author: writerByline(comment),
       context: comment.blockId ? state?.blockText.get(comment.blockId) ?? null : null,
     }))
   return [...fromComments, ...(state?.highlights ?? [])]

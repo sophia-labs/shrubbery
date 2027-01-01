@@ -366,4 +366,22 @@ describe('the Files tree: a state gives way to an icon with a name, never to "UN
       expect(await flat()).toMatch(/\.badge\.state-text \{[^}]*max-width: none/)
     })
   })
+  // Which of them is drawn depends on real widths: scripts/file-pane-browser-harness.mts measures that.
+  it('a type the name already ends in is told from one it does not show, and both are heard', async () => {
+    const el = await mount(e => {
+      e.sections = [{ id: 'artifacts', label: 'Files', nodes: [
+        pdf('a', 'tide-tables.pdf', { badge: 'PDF' }), pdf('b', 'Tide tables', { badge: 'PDF' }),
+        pdf('c', 'heron.JPG', { badge: 'jpeg', fileType: 'jpeg' }), pdf('d', 'Scan.pdf', { badge: 'Pending' }),
+      ] }]
+    })
+    const classes = (id: string) => [...badgeOf(el, id)!.classList].slice(1)
+    expect(classes('a')).toEqual(['type-badge', 'in-name'])
+    expect(classes('b')).toEqual(['type-badge', 'not-in-name'])
+    expect(classes('c')).toEqual(['type-badge', 'in-name'])
+    expect(classes('d')).toEqual([])
+    // It is still in the row, with its word, for a screen reader.
+    expect(badgeOf(el, 'a')!.label).toBe('PDF')
+    expect(badgeOf(el, 'a')!.shadowRoot!.textContent).toContain('PDF')
+    expect(badgeOf(el, 'a')!.closest('[aria-hidden="true"]')).toBeNull()
+  })
 })

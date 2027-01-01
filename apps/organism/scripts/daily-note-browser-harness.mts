@@ -20,6 +20,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { createServer as createViteServer, type ProxyOptions, type ViteDevServer } from 'vite'
+import { shellExtensions } from './vite-shell-extensions.js'
 import { WebSocket as NodeWebSocket } from 'ws'
 import * as Y from 'yjs'
 import {
@@ -119,11 +120,11 @@ async function selectLiveHome(page: Page): Promise<void> {
       const home = surface?.querySelector<HTMLElement>('mn-home-view')
       const row = home?.shadowRoot?.querySelector('mn-daily-note-row')
       const editor = surface?.querySelector<HTMLElement>('sh-editor-host')
-      return document.body.dataset.organismMode === 'local-cell'
+      return document.body?.dataset.organismMode === 'local-cell'
         && graphInput?.value === expectedGraphId
         && status?.classList.contains('ok') === true
         && status.textContent?.includes('LIVE cell read') === true
-        && (row !== null || editor !== null)
+        && Boolean(row || editor)
     }, graphId, { timeout: 60_000 })
     return
   }
@@ -249,6 +250,9 @@ async function editorGeometry(page: Page): Promise<EditorGeometry> {
     if (!frame || !header || !anchor || !host || !proseMirror) {
       throw new Error('Daily Note editor geometry nodes are incomplete')
     }
+    if (host.shadowRoot?.querySelector<HTMLElement>('.outline-title')?.getClientRects().length) {
+      throw new Error('The daily date already has its own banner')
+    }
     return {
       frame: frame.getBoundingClientRect().toJSON(),
       header: header.getBoundingClientRect().toJSON(),
@@ -287,7 +291,9 @@ async function assertEditorIsUsable(page: Page): Promise<EditorGeometry> {
   const proseMirror = page.locator('sh-editor-host .ProseMirror')
   // Default Playwright click performs hit-target/actionability checks. It will
   // fail instead of forcing a click through an occluding or zero-sized pane.
-  await proseMirror.click({ position: { x: 64, y: 64 } })
+  // In a narrow sheet x=64 is the bullet's menu button. Click the first
+  // paragraph where a reader would type, independent of padding and skin.
+  await proseMirror.locator('p').first().click()
   const focused = await page.evaluate(() => {
     const host = document.querySelector<HTMLElement>('sh-editor-host')
     const proseMirror = host?.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -483,6 +489,9 @@ async function runPanelLayoutMatrix(page: Page): Promise<Record<string, unknown>
     const raw = sessionStorage.getItem('shrubbery.organism.panel-layout.v1')
     return raw ? JSON.parse(raw).leftExpanded === true : false
   })
+  // Session storage updates before the surface commits the next layout.
+  await page.locator('sh-workspace-surface [data-layout-node-id="workspace-panel:right"]')
+    .waitFor({ state: 'detached', timeout: 5000 })
   assert(
     await page.locator('sh-workspace-surface [data-layout-node-id="workspace-panel:right"]').count() === 0,
     'expanded left mode did not collapse right rail',
@@ -622,6 +631,9 @@ try {
   vite = await createViteServer({
     root: appDir,
     configFile: false,
+    // The production entry imports virtual:shrubbery-shell-extensions even
+    // with no extensions configured. Keep the isolated cell proxy below.
+    plugins: [shellExtensions()],
     server: {
       host: '127.0.0.1',
       port,

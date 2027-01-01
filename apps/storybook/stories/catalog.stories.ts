@@ -350,8 +350,6 @@ function renderPrimitive(tag: string): TemplateResult | null {
       return html`
         <div style="height:430px;border:1px solid var(--mn-color-border-default);overflow:hidden;">
           <mn-doc-history-panel
-            title="Document History"
-            subtitle="Garden parity plan"
             status="ready"
             olderId="snap-2h"
             newerId="live"

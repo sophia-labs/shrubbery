@@ -35,6 +35,13 @@ const sections: readonly FilePaneSection[] = [
 ]
 
 describe('controlled file-pane read model', () => {
+  it('keeps numeric file names in natural order with stable ID ties', () => {
+    const nodes = ['Exhibit 10', 'exhibit 2', 'Exhibit 2'].map((label, i) => ({
+      kind: 'document' as const, id: String(3 - i), label,
+    }))
+    expect(sortFilePaneNodes(nodes).map(node => node.id)).toEqual(['1', '2', '3'])
+  })
+
   it('sorts recursively without mutating the host projection', () => {
     const sourceNodes = sections[0].nodes!
     const sorted = sortFilePaneNodes(sourceNodes, {

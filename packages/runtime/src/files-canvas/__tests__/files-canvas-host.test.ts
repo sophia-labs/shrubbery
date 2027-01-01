@@ -107,6 +107,20 @@ describe('<mn-files-canvas>: the card plane', () => {
     expect(h.intents.some(i => i.kind === 'disconnect')).toBe(false)
   })
 
+  it('marks the two cards a drawn line joins, so the line has an edge to end at; hidden lines mark none', async () => {
+    const connections = [{ id: 'c1', source: A, target: B, relation: 'rel', label: 'cites', state: 'proposed' as const, attribution: null }]
+    const marked = (h: { root: ShadowRoot }) => [...h.root.querySelectorAll('.card[data-connected]')].length
+    expect(marked(await mount({ connections }))).toBe(2)
+    expect(marked(await mount({ connections, connectionsVisible: false }))).toBe(0)
+    expect(marked(await mount({}))).toBe(0)
+  })
+
+  it('a contested or refused placement says its state on the word, which keeps its frame; a saving one does not', async () => {
+    const word = async (state: 'contested' | 'rejected' | 'pending') => (await mount({ placementStates: { [JSON.stringify(['owner', 'graph', 'inc-1', 'artifact', 'a'])]: state } })).root.querySelector('.annunciator')!
+    expect([(await word('contested')).getAttribute('data-state'), (await word('rejected')).getAttribute('data-state'), (await word('pending')).hasAttribute('data-state')])
+      .toEqual(['contested', 'rejected', false])
+  })
+
   it('connectionsVisible false draws no connector at all', async () => {
     const h = await mount({ connections: [{ id: 'c1', source: A, target: B, relation: 'rel', label: 'cites', state: 'proposed', attribution: null }], connectionsVisible: false })
     expect(h.root.querySelector('.conn-label')).toBeNull()

@@ -66,6 +66,7 @@ export type {
   ChatConversationState,
   ChatContinuityAction,
   ChatDraftChangeReason,
+  ChatContextItem,
   ChatEmptySuggestion,
   ChatPresentation,
   ChatPromptCard,

@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 const providerHarness = vi.hoisted(() => ({ instances: [] as Array<{
   serverUrl: string
   roomName: string
+  options: { resyncInterval?: number }
   awareness: object
   synced: boolean
   params: Record<string, string>
@@ -40,6 +41,7 @@ vi.mock('y-websocket', () => ({
       readonly serverUrl: string,
       readonly roomName: string,
       readonly doc: Y.Doc,
+      readonly options: { resyncInterval?: number },
     ) {
       providerHarness.instances.push(this)
     }
@@ -98,6 +100,36 @@ describe('deriveWsBase', () => {
 })
 
 describe('LoopbackCrdtBackend lifecycle', () => {
+  it('checks a quiet browser workspace before the 30 s reconnect, without adding document timers', () => {
+    vi.stubGlobal('WebSocket', RecordingWebSocket)
+    try {
+      const backend = new LoopbackCrdtBackend({ mcpUrl: 'http://127.0.0.1:7090/mcp' })
+      const tree = backend.open({ kind: 'workspace', graphId: 'garden' }, new Y.Doc())
+      const note = backend.open({ kind: 'doc', graphId: 'garden', docId: 'notes' }, new Y.Doc())
+      expect(providerHarness.instances[0].options.resyncInterval).toBe(20_000)
+      expect(providerHarness.instances[1].options.resyncInterval).toBeUndefined()
+      tree.destroy()
+      note.destroy()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not start a timer requiring WebSocket.OPEN on a polyfill-only host', () => {
+    vi.stubGlobal('WebSocket', undefined)
+    try {
+      const backend = new LoopbackCrdtBackend({
+        mcpUrl: 'http://127.0.0.1:7090/mcp',
+        WebSocketPolyfill: RecordingWebSocket,
+      })
+      const tree = backend.open({ kind: 'workspace', graphId: 'garden' }, new Y.Doc())
+      expect(providerHarness.instances[0].options.resyncInterval).toBeUndefined()
+      tree.destroy()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('prefetches with zero providers, then renders that snapshot before room sync', async () => {
     const snapshot = new Y.Doc()
     snapshot.getText('body').insert(0, 'prepared')

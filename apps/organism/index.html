@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-skin="emporium" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -7,7 +7,11 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <title>Garden</title>
-    <link rel="icon" type="image/png" href="/sophialabslogo.png" />
+    <!-- Before anything paints: the stored skin and theme. A file, not inline, so a script-src 'self' policy allows it. -->
+    <script src="/first-paint.js"></script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <style>
       /* ── The REAL design tokens now come from @shrubbery/tokens (imported in
          main.ts as tokens.css): the layered reference → semantic → component →
@@ -20,7 +24,7 @@
       body {
         font-family: var(--mn-font-sans);
         color: var(--mn-color-text-primary);
-        background: #f6f7f9;
+        background: var(--mn-color-surface-canvas, #f7f6f1);
         display: grid;
         /* Clean single-column app is the DEFAULT; the debug rail adds a second
            track only when opted in (see below). */
@@ -107,7 +111,7 @@
       }
       #host .organism-route-legal {
         display: flex;
-        background: #f7f5f0;
+        background: var(--mn-color-surface-base, #f7f6f1);
       }
       #host .legal-frame {
         width: 100%;
@@ -153,7 +157,7 @@
         min-height: 0;
         display: flex;
         border: 1px solid var(--mn-color-border-default);
-        border-radius: 10px;
+        border-radius: var(--mn-flat-region-radius, 10px);
         overflow: hidden;
       }
       #host .chat-debug-panel > sh-chat-host {
@@ -250,7 +254,7 @@
         font-size: 12px;
         padding: 4px 8px;
         border: 1px solid #d1d5db;
-        border-radius: 4px;
+        border-radius: var(--mn-flat-control-radius, 4px);
         background: #fff;
         cursor: pointer;
       }
@@ -295,8 +299,8 @@
         color: #6b7280;
         background: #f9fafb;
         border-bottom: 1px solid #e5e7eb;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        text-transform: var(--mn-flat-label-case, uppercase);
+        letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       }
       #host {
         flex: 1;
@@ -319,15 +323,21 @@
         align-items: center;
         justify-content: center;
         gap: 14px;
-        color: var(--mn-color-text-muted, #6b7280);
-        background: #fff;
+        color: var(--mn-color-text-secondary, #385453);
+        background: var(--mn-color-surface-base, #f7f6f1);
+      }
+      @media (prefers-color-scheme: dark) {
+        #host .boot-placeholder {
+          color: var(--mn-color-text-secondary, #ccd6d0);
+          background: var(--mn-color-surface-base, #131f21);
+        }
       }
       #host .boot-placeholder__logo {
         animation: boot-fade 1.6s ease-in-out infinite;
       }
       #host .boot-placeholder__label {
         font-size: 13px;
-        letter-spacing: 0.02em;
+        letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       }
       @keyframes boot-fade {
         0%, 100% { opacity: 0.4; transform: scale(0.97); }
@@ -371,14 +381,14 @@
         color: var(--mn-color-text-danger, #b91c1c);
         background: var(--mn-color-surface-sunken, #fef2f2);
         border: 1px solid var(--mn-color-border-default, #fecaca);
-        border-radius: 8px;
+        border-radius: var(--mn-flat-region-radius, 8px);
       }
       #host .cell-error-panel__retry {
         font: inherit;
         font-size: 13px;
         padding: 6px 16px;
         border: 1px solid var(--mn-color-border-default, #d1d5db);
-        border-radius: 6px;
+        border-radius: var(--mn-flat-control-radius, 6px);
         background: var(--mn-color-surface-raised, #fff);
         color: var(--mn-color-text-primary, #111827);
         cursor: pointer;
@@ -527,20 +537,20 @@
         padding: 0;
         border: 1px solid var(--mn-color-border-default, #d1d5db);
         background: var(--mn-color-panel-bg, #fff);
-        color: var(--mn-color-text-muted, #6b7280);
+        color: var(--mn-flat-quiet, var(--mn-color-text-muted, #6b7280));
         cursor: pointer;
         font: inherit;
       }
       #host .panel-edge-btns button:first-child {
         border-bottom: 0;
-        border-radius: 4px 0 0 0;
+        border-radius: var(--mn-flat-control-radius, 4px) 0 0 0;
       }
       #host .panel-edge-btns button:last-child {
-        border-radius: 0 0 0 4px;
+        border-radius: 0 0 0 var(--mn-flat-control-radius, 4px);
       }
       #host .panel-edge-btn {
         border-left: 0;
-        border-radius: 0 4px 4px 0;
+        border-radius: 0 var(--mn-flat-control-radius, 4px) var(--mn-flat-control-radius, 4px) 0;
       }
       #host .panel-edge-btn:hover,
       #host .panel-edge-btn:focus-visible,
@@ -570,6 +580,51 @@
         color: var(--mn-color-text-accent, #2563eb);
         outline: none;
       }
+      #host .collapse-rail.panel-shortcuts {
+        display: flex;
+        flex: 0 0 40px;
+        box-sizing: border-box;
+        width: 40px;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+        cursor: default;
+        background: var(--mn-color-panel-bg, #fff);
+        color: var(--mn-color-text-secondary, #4b5563);
+      }
+      .panel-shortcuts .panel-restore {
+        width: 30px;
+        height: 30px;
+        border: 0;
+        border-radius: var(--mn-flat-control-radius, 4px);
+        background: transparent;
+        color: inherit;
+        font-size: 18px;
+        cursor: pointer;
+      }
+      .panel-shortcuts .panel-restore:hover,
+      .panel-shortcuts .panel-restore:focus-visible {
+        background: var(--mn-color-surface-hover, #f3f4f6);
+      }
+      .panel-shortcuts .panel-shortcut {
+        position: relative;
+        display: inline-flex;
+      }
+      .panel-shortcuts .panel-count {
+        position: absolute;
+        pointer-events: none;
+        right: -1px;
+        bottom: -3px;
+        min-width: 14px;
+        padding: 0 2px;
+        box-sizing: border-box;
+        border-radius: 10px;
+        text-align: center;
+        font: 600 10px/14px var(--mn-font-chrome, system-ui, sans-serif);
+        background: var(--mn-color-interactive-selected, #dbeafe);
+        color: var(--mn-color-text-primary, #111827);
+      }
       #host .right-panel {
         display: flex;
         width: 100%;
@@ -589,6 +644,10 @@
       }
       #host .right-panel-body[hidden],
       #host .right-panel-chat-slot[hidden] { display: none; }
+      /* The phone and tablet shell has its own navigation; pane heads stay off it. */
+      [data-organism-mobile-shell='true'] sh-pane-tabs::part(head) { display: none; }
+      /* With no tab showing, each panel prints its own name again. */
+      [data-organism-mobile-shell='true'] sh-pane-tabs > * { --sh-pane-title-display: initial; }
       #host .right-panel:last-child {
         border-bottom: 0;
       }
@@ -645,7 +704,8 @@
       /* The file pane owns a column flex layout: header/controls stay put
          while its remaining-height body scrolls. The generic block wrapper
          above must not turn that body into an unbounded, clipped list. */
-      #host sh-workspace-surface .surface-leaf > mn-sidebar-panel {
+      #host sh-workspace-surface .surface-leaf > mn-sidebar-panel,
+      #host sh-workspace-surface .surface-leaf > sh-pane-tabs > mn-sidebar-panel {
         display: flex;
       }
       #host sh-workspace-surface .right-panel {
@@ -658,6 +718,18 @@
       }
       #host sh-workspace-surface [data-layout-divider] > span {
         transition: width 100ms ease, height 100ms ease, background-color 100ms ease;
+      }
+      #host sh-workspace-surface [data-layout-divider="center-root-split"] > span {
+        width: 2px !important;
+        background: color-mix(in srgb, var(--mn-color-text-primary, #60746f) 28%, transparent) !important;
+      }
+      #host sh-workspace-surface [data-layout-divider="center-root-split"]::after {
+        content: '';
+        position: absolute;
+        inset: calc(50% - 13px) 4px;
+        border-radius: 3px;
+        background: var(--mn-color-border-strong, #87948c);
+        pointer-events: none;
       }
       #host sh-workspace-surface [data-layout-divider]:hover > span,
       #host sh-workspace-surface [data-layout-divider]:focus-visible > span {
@@ -682,7 +754,8 @@
       :root[data-zen] #host [data-role="center"][data-surface-part="pane-header"],
       :root[data-zen] #host [data-role="center"][data-surface-part="daily-note-header"],
       :root[data-zen] #host [data-layout-node-kind="split"][data-layout-node-id^="center-"],
-      :root[data-zen] #host [data-layout-divider^="center-"] {
+      :root[data-zen] #host [data-layout-divider^="center-"],
+      :root[data-zen] #host :is([data-layout-node-id^="companion:"], [data-layout-divider^="companion:"]) {
         display: none !important;
       }
       :root[data-zen] #host [data-role="center"]:is([data-surface-part="center-content"], [data-surface-part="center-route"]):not([data-active="false"]) {
@@ -694,6 +767,7 @@
         background: var(--mn-editor-canvas-surface, var(--mn-color-surface-canvas));
       }
       #host .surface-pane-header {
+        container: pane-tools / inline-size;
         display: flex;
         align-items: center;
         gap: 2px;
@@ -719,7 +793,11 @@
       }
       #host [data-surface-part='pane-header'][data-active='true'] .pane-position {
         background: var(--mn-color-accent, #4d8768);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #4d8768) 15%, transparent);
+        box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #4d8768) 15%, transparent));
+      }
+      /* Sophia: the dot says which pane is active, so one pane alone has none. */
+      :root[data-skin='emporium'] #host .surface-pane-header .pane-position[data-only-pane] {
+        display: none;
       }
       #host .surface-pane-header button {
         box-sizing: border-box;
@@ -730,13 +808,14 @@
       }
       #host .surface-pane-header .pane-command,
       #host .surface-pane-header .split-command {
+        flex: none;
         display: inline-grid;
         place-items: center;
         min-width: 27px;
         height: 27px;
         padding: 0 6px;
-        border-radius: 5px;
-        color: var(--mn-color-text-secondary, #627068);
+        border-radius: var(--mn-flat-control-radius, 5px);
+        color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #627068));
         cursor: pointer;
       }
       #host .surface-pane-header .pane-command:hover:not(:disabled),
@@ -749,9 +828,70 @@
         outline: 2px solid var(--mn-color-border-focus, #4d8768);
         outline-offset: -1px;
       }
+      /* Quiet at rest means full ink once reached, by the keyboard too. */
+      :root[data-skin='emporium'] #host .surface-pane-header :is(.pane-command, .split-command):focus-visible {
+        color: var(--mn-color-text-primary, #28332d);
+      }
       #host .surface-pane-header :is(.pane-command, .split-command):disabled {
         opacity: 0.34;
         cursor: not-allowed;
+      }
+      /* The folders before the title give way first; the title keeps its words. */
+      #host .surface-pane-header .pane-folders {
+        display: flex;
+        flex: 0 100 auto;
+        /* Room for one shortened folder and its slash; a narrower pane takes the width from the title. */
+        min-width: 2.75em;
+        overflow: hidden;
+        align-items: center;
+        gap: 2px;
+        color: var(--mn-color-text-tertiary, #7a8580);
+        white-space: nowrap;
+      }
+      #host .surface-pane-header .pane-folder {
+        /* Never narrower than its ellipsis and a letter: a sliver of a word reads as damage. */
+        min-width: 2em;
+        padding: 0 2px;
+        overflow: hidden;
+        border-radius: var(--mn-flat-control-radius, 3px);
+        text-overflow: ellipsis;
+      }
+      #host .surface-pane-header button.pane-folder {
+        cursor: pointer;
+      }
+      #host .surface-pane-header button.pane-folder:hover {
+        color: var(--mn-color-text-primary, #28332d);
+        text-decoration: underline;
+      }
+      #host .surface-pane-header button.pane-folder:focus-visible {
+        outline: 2px solid var(--mn-color-border-focus, #4d8768);
+        outline-offset: -1px;
+      }
+      /* The way out of zen (cell/zen-exit.ts): there when the pointer moves or it has focus. */
+      .zen-exit {
+        position: fixed;
+        top: var(--mn-space-3, 12px);
+        right: var(--mn-space-3, 12px);
+        z-index: var(--mn-z-popover, 1100);
+        padding: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
+        border: 1px solid var(--mn-color-border-default, #d0d7de);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+        background: var(--mn-color-surface-raised, #fffdf8);
+        color: var(--mn-color-text-secondary, #536159);
+        font: 500 var(--mn-text-xs, 0.75rem)/1.45 var(--mn-font-ui, system-ui, sans-serif);
+        cursor: pointer;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--mn-transition-fast, 120ms ease);
+      }
+      .zen-exit[data-visible],
+      .zen-exit:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .zen-exit:focus-visible {
+        outline: 2px solid var(--mn-color-border-focus, #4d8768);
+        outline-offset: 2px;
       }
       #host .surface-pane-header .pane-title {
         min-width: 0;
@@ -763,11 +903,52 @@
         white-space: nowrap;
         cursor: pointer;
       }
+      /* With one pane open its head leaves the document's name out: the last thing on the left holds the right side in place. */
+      #host .surface-pane-header [data-lead-end] {
+        margin-inline-end: auto;
+      }
+      /* A companion's head (sh-leaf-head): the leaf's name, then the one fact it gives. */
+      #host sh-leaf-head {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #host .surface-pane-header .leaf-title {
+        flex: none;
+        margin-inline: 6px 0;
+        cursor: default;
+      }
+      #host .surface-pane-header .leaf-status {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin-inline: 6px auto;
+        overflow: hidden;
+        color: var(--mn-color-text-tertiary, #7a8580);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       #host .surface-pane-header .split-command {
         min-width: auto;
+        white-space: nowrap;
         padding-inline: 8px;
         border: 1px solid var(--mn-color-border-subtle, #d9d4c9);
         font-size: 11px;
+      }
+      #host .surface-pane-header .open-glyph { display: none; }
+      @container pane-tools (max-width: 520px) {
+        #host .surface-pane-header .pane-folders { display: none; }
+        #host .surface-pane-header .pane-title { padding-inline: 2px; }
+        #host .surface-pane-header .toc-btn { max-width: 94px; }
+      }
+      @container pane-tools (max-width: 380px) {
+        #host .surface-pane-header .open-key { display: none; }
+        #host .surface-pane-header .open-glyph { display: block; }
+        #host .surface-pane-header .pane-command { padding-inline: 3px; min-width: 23px; }
+        #host .surface-pane-header .toc-btn { max-width: 30px; gap: 0; }
+      }
+      @container pane-tools (max-width: 235px) {
+        #host .surface-pane-header .pane-position { display: none; }
+        #host .surface-pane-header [data-pane-forward]:disabled { display: none; }
       }
       #host .toc-wrap {
         position: relative;
@@ -783,22 +964,23 @@
         gap: 5px;
         padding: 2px 7px;
         border: 1px solid transparent;
-        border-radius: 5px;
+        border-radius: var(--mn-flat-control-radius, 5px);
         background: none;
         color: var(--mn-color-text-secondary, #536159);
         cursor: pointer;
         font: 500 12px/1.45 var(--mn-font-ui, system-ui, sans-serif);
       }
+      /* Sophia: the head's words are one size, and its contents arrow as quiet as its neighbours. */
+      :root[data-skin='emporium'] #host .surface-pane-header :is(.toc-btn, [data-pane-open]) {
+        font-size: 11px;
+      }
+      :root[data-skin='emporium'] #host .toc-btn:not(:hover, :focus-visible, [aria-expanded='true']) {
+        color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #536159));
+      }
       #host .toc-btn:hover {
         border-color: var(--mn-color-border-subtle, #ddd8ce);
         background: var(--mn-color-surface-hover, rgba(65, 91, 75, 0.06));
         color: var(--mn-color-text-primary, #28332d);
-      }
-      #host .toc-btn-label {
-        overflow: hidden;
-        max-width: 160px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
       #host .toc-icon {
         width: 12px;
@@ -818,9 +1000,9 @@
         overflow-y: auto;
         padding: 4px;
         border: 1px solid var(--mn-color-border-subtle, #ddd8ce);
-        border-radius: 8px;
+        border-radius: var(--mn-flat-control-radius, 8px);
         background: var(--mn-color-surface-base, #fffdf8);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        box-shadow: var(--mn-flat-float-shadow, 0 4px 12px rgba(0, 0, 0, 0.15));
       }
       #host .toc-dropdown:not([popover-open]):not(:popover-open) {
         display: none;
@@ -832,7 +1014,7 @@
         width: 100%;
         padding: 5px 10px;
         border: 0;
-        border-radius: 5px;
+        border-radius: var(--mn-flat-control-radius, 5px);
         background: none;
         color: var(--mn-color-text-secondary, #536159);
         cursor: pointer;
@@ -869,9 +1051,8 @@
         gap: 10px;
         padding: 24px;
         color: var(--mn-color-text-secondary, #65716a);
-        background:
-          radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mn-color-accent, #4d8768) 8%, transparent), transparent 42%),
-          var(--mn-color-surface-editor, #fffdf8);
+        background-color: var(--mn-color-surface-editor, #fffdf8);
+        background-image: var(--mn-flat-region-image, radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mn-color-accent, #4d8768) 8%, transparent), transparent 42%));
         font: 13px/1.45 var(--mn-font-ui, system-ui, sans-serif);
         text-align: center;
       }
@@ -879,7 +1060,7 @@
         min-height: 32px;
         padding: 0 12px;
         border: 1px solid var(--mn-color-border-default, #c8c2b7);
-        border-radius: 6px;
+        border-radius: var(--mn-flat-control-radius, 6px);
         color: var(--mn-color-accent-strong, #2f684b);
         background: var(--mn-color-surface-raised, #fff);
         cursor: pointer;
@@ -979,8 +1160,8 @@
         color: var(--mn-color-text-muted, #6b7280);
         padding: 4px 8px 4px 0;
         border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        text-transform: var(--mn-flat-label-case, uppercase);
+        letter-spacing: var(--mn-flat-label-tracking, 0.04em);
         font-size: 10px;
       }
       #host .vocab-pack__ns td,
@@ -1097,7 +1278,7 @@
         <!-- Pre-module boot placeholder — replaced by the render host on first
              paint (Lit render() into #host). See .boot-placeholder above. -->
         <div class="boot-placeholder" aria-hidden="true">
-          <img class="boot-placeholder__logo" src="/sophialabslogo.png" alt="" width="44" height="44" />
+          <img class="boot-placeholder__logo" src="/sophialabslogo.png" alt="" width="58" height="58" />
           <div class="boot-placeholder__label">Loading your workspace…</div>
         </div>
       </div>

@@ -117,7 +117,7 @@ export interface CatalogEntry {
  */
 const BUILT_CHROME: ReadonlyArray<{ tag: string; blurb: string }> = [
   { tag: 'mn-top-bar', blurb: 'Chrome top bar — app picker + launcher, per-app toolbar, inert breadcrumb slot, action buttons.' },
-  { tag: 'mn-bottom-bar', blurb: 'Chrome bottom bar — panel toggles + three inert status slots.' },
+  { tag: 'mn-bottom-bar', blurb: 'Chrome bottom bar — status only, in three inert slots.' },
 ]
 
 /**

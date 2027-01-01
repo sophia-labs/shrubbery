@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus } from './ink-rules.js'
 
 export type MnRestoreOperationState =
   | 'pending'
@@ -108,6 +109,10 @@ export class MnRestoreOverlay extends SkinAware(LitElement) {
       opacity: 0.92;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .spinner-ring { animation: none; }
+    }
+
     @keyframes restore-spin {
       to {
         transform: rotate(360deg);
@@ -178,8 +183,8 @@ export class MnRestoreOverlay extends SkinAware(LitElement) {
     }
 
     .progress-label {
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
     }
 
     .error-detail {
@@ -195,7 +200,7 @@ export class MnRestoreOverlay extends SkinAware(LitElement) {
       min-height: 34px;
       padding: 0 var(--mn-space-5, 20px);
       border: 1px solid rgba(255, 255, 255, 0.32);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: rgba(255, 255, 255, 0.08);
       color: white;
       font: inherit;
@@ -218,6 +223,21 @@ export class MnRestoreOverlay extends SkinAware(LitElement) {
     .secondary-button {
       background: transparent;
     }
+
+    /* Sophia: rules, not boxes. */
+    /* The skin's overlay is paper, so the white ink of the dark veil would be paper on paper. */
+    :host([data-skin='emporium']) { color: var(--mn-color-text-primary); backdrop-filter: none; }
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .title { color: inherit; }
+    :host([data-skin='emporium']) .message, :host([data-skin='emporium']) .progress-label, :host([data-skin='emporium']) .error-detail { color: var(--mn-color-text-secondary); }
+    :host([data-skin='emporium']) .spinner-ring { border-color: var(--mn-color-border-default); border-top-color: currentColor; }
+    :host([data-skin='emporium']) .state-icon { border-color: transparent; background: transparent; }
+    :host([data-skin='emporium']) .progress-track { background: var(--mn-color-border-default); }
+    :host([data-skin='emporium']) .progress-fill { background: currentColor; }
+    :host([data-skin='emporium']) .dismiss-button { border-color: var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .dismiss-button:hover { background: var(--mn-color-accent-hover); }
+    :host([data-skin='emporium']) .dismiss-button.secondary-button { border-color: transparent; background: transparent; color: inherit; }
+    :host([data-skin='emporium']) .dismiss-button.secondary-button:hover { background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: Boolean, reflect: true }) active = false

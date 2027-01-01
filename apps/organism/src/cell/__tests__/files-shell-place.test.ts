@@ -10,6 +10,8 @@ import type { FilePaneSection, FileCanvasIntent, WorkspaceFileRef } from '@shrub
 import { FilesClient, readFilesAdvert } from '../files-contract.js'
 import { FilesShell } from '../files-shell.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarDocument, type SidebarFolder } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { contractFor, mcpFor, startFilesContractServer, type FilesContractServer, type FilesContractServerOptions } from './support/files-contract-server.js'
 
 interface Rig {
@@ -30,11 +32,12 @@ async function rig(options: FilesContractServerOptions = {}): Promise<Rig> {
   const server = await startFilesContractServer(options)
   const client = new FilesClient(contractFor(server), mcpFor(server))
   let sections: FilePaneSection[] = []
+  let entries: GraphIndexEntry[] = []
   const opened: Rig['opened'] = []
   // The advert as the shell reads it: from the cell's own /api/capabilities.
   const caps = await fetch(`${server.base}/api/capabilities`, { headers: { Authorization: `Bearer ${server.token}` } }).then(r => r.json())
   const advert = readFilesAdvert(caps)
-  const binding = () => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections })
+  const binding = () => ({ graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections, entries })
   const out: Rig = {
     server, client, opened,
     shell: undefined as never,
@@ -48,6 +51,7 @@ async function rig(options: FilesContractServerOptions = {}): Promise<Rig> {
       const docs: SidebarDocument[] = listing.documents.map(d => ({ id: String(d.id), label: String(d.label), parentId: (d.parentId as string | null) ?? null,
         order: Number(d.order), readOnly: false, sourceFile: null }))
       sections = sidebarSectionsFromDocuments(docs, null, [], folders, new Set(), artifacts) as FilePaneSection[]
+      entries = graphIndexEntries({ docs, folders, artifacts })
       out.shell.bind(binding())
     },
     canvas: () => out.shell.options()!.canvas as never,

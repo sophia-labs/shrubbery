@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from '
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus } from './ink-rules.js'
 
 export type MnStorageThreshold = 80 | 90 | 95 | 100
 export type MnStorageBannerTone = 'warning' | 'error'
@@ -60,11 +61,15 @@ export class MnStorageBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       margin: var(--mn-space-2, 8px) var(--mn-space-4, 16px) 0;
       padding: var(--mn-space-3, 12px) var(--mn-space-4, 16px);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       font-size: var(--mn-type-ui-size, var(--mn-text-sm, 13px));
       line-height: 1.5;
       animation: mn-storage-banner-in 300ms ease-out;
       box-sizing: border-box;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .banner { animation: none; }
     }
 
     @keyframes mn-storage-banner-in {
@@ -115,7 +120,7 @@ export class MnStorageBanner extends SkinAware(LitElement) {
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-1-5, 6px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       cursor: pointer;
       font-size: var(--mn-type-ui-size, var(--mn-text-sm, 13px));
       font-weight: 600;
@@ -150,7 +155,7 @@ export class MnStorageBanner extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       background: transparent;
       cursor: pointer;
       opacity: 0.65;
@@ -197,6 +202,13 @@ export class MnStorageBanner extends SkinAware(LitElement) {
       min-width: 44px;
       min-height: 44px;
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium']) .banner { border-left: 2px solid currentColor; }
+    ${inkFocus('button')}
+    :host([data-skin='emporium']) .banner .upgrade-btn { background: var(--mn-color-accent); color: var(--mn-color-text-on-accent); }
+    :host([data-skin='emporium']) .banner .upgrade-btn:hover { background: var(--mn-color-accent-hover); }
+    :host([data-skin='emporium']) .dismiss-btn { opacity: 1; }
   `
 
   @property({ attribute: false }) threshold: MnStorageBannerConfig | null = null

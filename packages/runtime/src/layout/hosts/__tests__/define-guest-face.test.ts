@@ -4,6 +4,7 @@
  * call tracking, `fixtures.ts`'s own convention — no spy framework), a real
  * `<div>` mounted into `document.body`.
  */
+import { createDetachedLeafHost } from '../../leaf-host.js'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import { describe, expect, it } from 'vitest'
 import { FaceRegistry } from '../../face-registry.js'
@@ -113,6 +114,7 @@ describe('defineGuestFace — the full story: register, seal, mount, update, dis
       descriptor,
       lease: leaseFor(backendValue),
       constraints: { minWidth: 0, minHeight: 0, overflow: 'scroll' },
+      host: createDetachedLeafHost(),
     })) as GuestFaceView
 
     // The guest received a real GuestHostContext, sourced from the mount context.
@@ -160,6 +162,7 @@ describe('defineGuestFace — the full story: register, seal, mount, update, dis
       descriptor: descriptorFor('test.guest-face'),
       lease: leaseFor({}),
       constraints: { minWidth: 0, minHeight: 0, overflow: 'scroll' },
+      host: createDetachedLeafHost(),
     })) as GuestFaceView
 
     expect(harness.mountCalls[0].base).toBe('/')
@@ -178,6 +181,7 @@ describe('defineGuestFace — the full story: register, seal, mount, update, dis
       descriptor,
       lease: leaseFor({}),
       constraints: { minWidth: 0, minHeight: 0, overflow: 'scroll' },
+      host: createDetachedLeafHost(),
     })) as GuestFaceView
 
     expect(view.serialize()).toBe(descriptor)

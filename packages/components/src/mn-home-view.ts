@@ -5,12 +5,15 @@
  * activity history, daily-note creation, and persistence remain shell concerns.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { formatShortcutLabel, LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { folio } from '@shrubbery/nucleus/folio'
+import { inkFocus } from './ink-rules.js'
 import './mn-daily-note-row.js'
+import { sentenceForm } from './display-value.js'
 
 export interface MnHomeDocument {
   readonly graphId: string
@@ -54,320 +57,215 @@ export class MnHomeView extends SkinAware(LitElement) {
     :host {
       display: block;
       height: 100%;
+      min-width: 0;
       overflow: hidden;
-      color: var(--mn-color-text-primary, #18211b);
-      background: var(--mn-color-surface-canvas, #f5f3ed);
-      font-family: var(--mn-font-chrome, system-ui, sans-serif);
+      font-family: var(--mn-font-sans, system-ui, sans-serif);
+      color: var(--mn-color-text-primary);
+      background: var(--mn-color-surface-canvas);
     }
+    * { box-sizing: border-box; }
     .home {
-      box-sizing: border-box;
       width: 100%;
       height: 100%;
-      padding: var(--mn-space-10, 2.5rem) var(--mn-space-8, 2rem) var(--mn-space-16, 4rem);
+      padding: clamp(16px, 4vh, 42px) clamp(16px, 5%, 56px) 40px;
       overflow-y: auto;
+      scrollbar-gutter: stable both-edges;
       user-select: none;
-      background-color: var(--mn-color-surface-canvas, #f5f3ed);
-      background-image: var(--mn-atmosphere, none);
-      scrollbar-gutter: stable;
+      container: garden / inline-size;
+      --home-paper: var(--mn-color-surface-canvas);
+      --home-ink: var(--mn-color-text-primary);
+      --home-quiet: var(--mn-color-text-secondary);
+      --home-rule: var(--mn-color-border-subtle);
+      --home-hover: var(--mn-color-surface-hover);
+    }
+    :host([data-skin="emporium"]) .home {
+      --home-ink: var(--mn-ref-parchment-950);
+      --home-quiet: var(--mn-ref-parchment-600);
+      --home-paper: var(--mn-ref-parchment-0);
+      --home-rule: var(--mn-ref-parchment-200);
+      --home-hover: var(--mn-ref-parchment-100);
+      color: var(--home-ink);
+      background: var(--home-paper);
+    }
+    :host([data-skin="emporium"][data-theme="dark"]) .home {
+      --home-ink: var(--mn-ref-parchment-0);
+      --home-quiet: var(--mn-ref-parchment-300);
+      --home-paper: var(--mn-ref-parchment-950);
+      --home-rule: var(--mn-ref-parchment-700);
+      --home-hover: var(--mn-ref-parchment-800);
     }
     .home-inner {
-      width: 100%;
-      max-width: 460px;
-      margin: 0 auto;
+      max-width: 800px;
+      margin-inline: auto;
+      border-top: 5px solid currentColor;
+      --columns: minmax(150px, 26%) minmax(0, 1fr);
     }
     .heading {
-      margin-bottom: var(--mn-space-8, 2rem);
-      text-align: center;
-    }
-    .welcome-copy { display: none; }
-    .bookplate {
       display: grid;
-      grid-template-columns: minmax(28px, 72px) auto minmax(28px, 72px);
-      gap: var(--mn-space-3, 0.75rem);
+      grid-template-columns: minmax(0, 1fr) 26%;
       align-items: center;
-      justify-content: center;
-      margin: 0 auto var(--mn-space-3, 0.75rem);
-      color: var(--mn-color-text-accent, #376d57);
+      column-gap: 16px;
+      row-gap: 19px;
+      padding-block: clamp(18px, 3.3cqi, 30px);
     }
-    .bookplate::before,
-    .bookplate::after {
-      width: 100%;
-      height: 1px;
-      content: '';
-      background: var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-    }
-    .mark {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 0;
-    }
-    h1 {
-      margin: 0;
-      color: var(--mn-color-text-title, var(--mn-color-text-primary, #18211b));
-      font-family: var(--mn-font-display, var(--mn-font-serif, Georgia, serif));
-      font-size: clamp(var(--mn-text-4xl, 2.375rem), 7vw, 3.25rem);
-      font-weight: 500;
-      letter-spacing: -0.045em;
-      line-height: 1;
-    }
+    .bookplate { width: 100%; height: auto; max-height: 166px; grid-area: 1 / 2 / 3; }
     .workspace {
-      margin: 0 0 var(--mn-space-2, 0.5rem);
-      color: var(--mn-color-text-accent, var(--mn-color-text-muted, #66736a));
-      font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin: 0 0 8px;
+      font-size: 13px;
       font-weight: 600;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      color: var(--home-quiet);
+      overflow-wrap: anywhere;
     }
-    .actions {
-      display: flex;
-      width: 100%;
-      margin-bottom: var(--mn-space-5, 1.25rem);
+    .heading > div { min-width: 0; }
+    ::slotted([slot="workspace"]) { display: flex; width: fit-content; max-width: 100%; margin-bottom: 8px; }
+    h1 {
+      margin: 0 0 0 -.052em;
+      font-size: clamp(42px, 10.6cqi, 86px);
+      font-weight: 760;
+      line-height: .98;
+      letter-spacing: -.049em;
     }
-    .actions.resume-actions { margin-bottom: var(--mn-space-2, 0.5rem); }
-    .home-action-btn {
-      flex: 1;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      min-width: 0;
-      min-height: 48px;
-      padding: 0.625rem 0.875rem;
-      border: 0;
-      border-top: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      border-bottom: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      border-radius: 0;
-      background: transparent;
-      color: var(--mn-color-text-secondary, #66736a);
-      cursor: pointer;
-      font-family: var(--mn-font-sans, system-ui, sans-serif);
-      font-size: var(--mn-text-sm, 0.875rem);
-      font-weight: 600;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition:
-        background var(--mn-transition-fast, 120ms ease),
-        color var(--mn-transition-fast, 120ms ease);
-    }
-    .home-action-btn:hover {
-      color: var(--mn-color-text-accent-strong, #2d6a4f);
-      background: var(--mn-color-surface-accent, #edf6ef);
-    }
-    .home-action-btn:active { background: var(--mn-color-surface-active, #e4eee7); }
-    .home-action-btn.resume {
-      justify-content: flex-start;
-      gap: var(--mn-space-3, 0.75rem);
-      min-height: 68px;
-      padding-inline: var(--mn-space-4, 1rem);
-      color: var(--mn-color-text-accent-strong, #2d6a4f);
-      background: var(--mn-color-surface-warm, var(--mn-color-surface-accent, #edf6ef));
-      text-align: left;
-    }
-    .resume-glyph { display: inline-flex; flex: 0 0 auto; }
-    .resume-copy { display: flex; min-width: 0; flex-direction: column; gap: 0.1rem; }
-    .resume-kicker {
-      color: var(--mn-color-text-tertiary, var(--mn-color-text-muted, #66736a));
-      font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
-      font-weight: 600;
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
-    }
-    .resume-title {
-      overflow: hidden;
-      color: var(--mn-color-text-primary, #18211b);
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-base, 0.9375rem);
-      font-weight: 500;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .action-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .practice { margin-top: var(--mn-space-7, 1.75rem); }
-    .daily { width: 100%; margin-top: var(--mn-space-1, 0.25rem); }
-    .dream {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 0.625rem;
-      min-height: 48px;
-      margin-top: var(--mn-space-1, 0.25rem);
-      padding: 0.625rem 0.75rem;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-base, 0.9375rem);
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition: background var(--mn-transition-fast, 120ms ease);
-    }
-    .dream:hover { background: var(--mn-color-surface-accent, #edf6ef); }
-    .dream:active { background: var(--mn-color-surface-active, #e4eee7); }
-    .dream .time, .row .time {
-      margin-left: auto;
-      color: var(--mn-color-text-muted, #66736a);
-      font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-xs, 0.75rem);
-      flex-shrink: 0;
-    }
-    .state {
-      min-height: 120px;
-      display: grid;
-      place-items: center;
-      border-top: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      border-bottom: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      color: var(--mn-color-text-muted, #66736a);
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-style: italic;
-      text-align: center;
-    }
-    .state.error { color: var(--mn-color-text-danger, #a12a2a); }
-    section { width: 100%; margin-top: var(--mn-space-8, 2rem); }
-    h2 {
-      display: flex;
-      gap: var(--mn-space-3, 0.75rem);
-      align-items: center;
-      margin: 0 0 var(--mn-space-2, 0.5rem);
-      color: var(--mn-color-text-quiet, var(--mn-color-text-muted, #66736a));
-      font-family: var(--mn-font-utility, system-ui, sans-serif);
-      font-size: var(--mn-text-2xs, 0.625rem);
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-    }
-    h2::after {
-      height: 1px;
-      flex: 1;
-      content: '';
-      background: var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: var(--mn-space-2, 0.5rem);
-      min-height: 52px;
-      border-bottom: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      transition: background var(--mn-transition-fast, 120ms ease);
-    }
-    .row:hover { background: var(--mn-color-neutral-100, var(--mn-color-surface-hover, #f3f7f4)); }
-    .row:active { background: var(--mn-color-surface-active, #e4eee7); }
-    .open {
-      flex: 1;
-      min-width: 0;
-      min-height: 52px;
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      border: 0;
-      padding: 0 var(--mn-space-2, 0.5rem);
-      background: transparent;
-      color: var(--mn-color-text-primary, #18211b);
-      cursor: pointer;
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-base, 0.9375rem);
-      text-align: left;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .open .mn-icon { color: var(--mn-color-text-accent, var(--mn-color-text-muted, #66736a)); flex-shrink: 0; }
-    .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pin {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      width: 44px;
-      min-height: 44px;
+    button {
       padding: 0;
-      border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      color: inherit;
       background: transparent;
-      color: var(--mn-color-text-muted, #66736a);
+      border: 0;
       cursor: pointer;
-      opacity: 0;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-      transition:
-        opacity var(--mn-transition-fast, 120ms ease),
-        background var(--mn-transition-fast, 120ms ease),
-        color var(--mn-transition-fast, 120ms ease);
+      text-align: left;
+      font: inherit;
+      min-width: 0;
     }
-    .row:hover .pin, .pin:focus-visible, .pin[aria-pressed='true'] {
-      opacity: 1;
+    button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    ${inkFocus('button', -2)}
+    .quick { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+    .quick button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 41px;
+      padding: 8px 15px;
+      border: 1px solid var(--home-ink);
+      font-size: 14px;
+      font-weight: 620;
+      letter-spacing: -.023em;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
     }
-    .pin:hover {
-      color: var(--mn-color-text-primary, #18211b);
-      background: var(--mn-color-surface-hover, #f3f7f4);
-    }
-    .empty {
+    .quick button:focus-visible { outline-offset: 3px; outline-color: var(--home-ink); }
+    .new-document { background: var(--home-ink); color: var(--home-paper); }
+    .new-document:hover { outline: 1px solid var(--home-ink); outline-offset: 2px; }
+    .search-graph:hover { background: var(--home-hover); }
+    kbd { margin-left: 10px; color: var(--home-quiet); font: 500 12px var(--mn-font-mono, monospace); }
+    .resume, section {
+      display: grid;
+      grid-template-columns: var(--columns);
+      align-items: start;
       width: 100%;
-      margin: var(--mn-space-8, 2rem) 0 0;
-      padding-top: var(--mn-space-5, 1.25rem);
-      border-top: 1px solid var(--mn-color-rule, var(--mn-color-border-subtle, #d8ded9));
-      color: var(--mn-color-text-muted, #66736a);
-      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
-      font-size: var(--mn-text-base, 0.9375rem);
-      font-style: italic;
-      text-align: center;
+      padding-block: 9px;
+      border-top: 1px solid var(--home-ink);
     }
-    button:focus-visible {
-      outline: none;
-      box-shadow: var(--mn-focus-ring, 0 0 0 2px #2d6a4f);
+    .resume { align-items: center; padding-block: 18px; }
+    .resume-kicker, h2 {
+      margin: 0;
+      padding-right: 14px;
+      font-size: 16px;
+      line-height: 1.25;
+      letter-spacing: -.034em;
+      font-weight: 680;
+      overflow-wrap: anywhere;
     }
-    @media (hover: none) {
-      .pin { opacity: 0.68; }
+    h2 { padding-top: 11px; }
+    .resume-copy {
+      display: flex;
+      gap: 18px;
+      min-width: 0;
+      align-items: center;
+      justify-content: space-between;
+      font-size: clamp(19px, 3.5cqi, 28px);
+      font-weight: 660;
+      line-height: 1.19;
+      letter-spacing: -.041em;
     }
-    @media (max-width: 620px) {
-      .home { padding: 27px 18px 120px; scrollbar-gutter: auto; }
-      .heading { margin-bottom: 28px; text-align: left; }
-      .bookplate { display: none; }
-      .workspace { margin-bottom: 7px; font-size: 10px; letter-spacing: 0.12em; }
-      h1 { font-size: clamp(36px, 10vw, 46px); line-height: 1.05; }
-      .welcome-copy {
-        display: block;
-        margin: 10px 0 0;
-        color: var(--mn-color-text-secondary, #58665c);
-        font: 15px/1.45 var(--mn-font-prose, Georgia, serif);
-      }
-      .actions { margin-bottom: 18px; }
-      .home-action-btn.new-document {
-        justify-content: flex-start;
-        min-height: 56px;
-        padding: 0 18px;
-        border: 1px solid var(--mn-color-text-accent-strong, #2d6a4f);
-        border-radius: 16px;
-        background: var(--mn-color-text-accent-strong, #2d6a4f);
-        color: var(--mn-color-surface-raised, #fff);
-        box-shadow: 0 2px 0 rgb(25 65 43 / 0.16);
-        font-size: 15px;
-      }
-      .home-action-btn.resume {
-        min-height: 72px;
-        border: 1px solid var(--mn-garden-card-edge, var(--mn-color-rule, #d8ded9));
-        border-radius: 16px;
-        background: var(--mn-color-surface-raised, #fff);
-        box-shadow: var(--mn-garden-card-shadow, none);
-      }
-      section { margin-top: 29px; }
-      h2 { margin-bottom: 12px; font-size: 11px; }
-      h2::after { display: none; }
-      .rows {
-        overflow: hidden;
-        border: 1px solid var(--mn-garden-card-edge, var(--mn-color-rule, #d8ded9));
-        border-radius: 16px;
-        background: var(--mn-color-surface-raised, #fff);
-        box-shadow: var(--mn-garden-card-shadow, none);
-      }
-      .row { min-height: 58px; padding-inline: 8px; }
-      .row:last-child { border-bottom: 0; }
-      .open { min-height: 58px; font-size: 16px; }
-      .pin { opacity: 0.75; }
-      .dream, .daily { border-radius: 14px; background: var(--mn-color-surface-raised, #fff); }
+    .resume-glyph { display: flex; padding-right: 7px; }
+    .resume:hover .resume-title { text-decoration: underline; text-underline-offset: .15em; }
+    .row, .daily, .dream, .open, .pin {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      gap: 10px;
+    }
+    .rows, .daily, .dream { grid-column: 2; }
+    .dream span:not(.time) { overflow-wrap: anywhere; }
+    .row + .row, .daily + .dream { border-top: 1px solid var(--home-rule); }
+    .open, .dream {
+      flex: 1;
+      min-height: 42px;
+      padding: 7px 4px;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.35;
+      letter-spacing: -.018em;
+    }
+    .row:hover, .dream:hover, .pin:focus-visible { background: var(--home-hover); }
+    .title, .resume-title {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .time {
+      margin-left: auto;
+      color: var(--home-quiet);
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 450;
+      font-variant-numeric: tabular-nums;
+    }
+    .pin { justify-content: center; flex: 0 0 34px; height: 36px; color: var(--home-quiet); }
+    .pin:hover { background: var(--home-ink); color: var(--home-paper); }
+    mn-daily-note-row { flex: 1; min-width: 0; max-width: none; }
+    .empty, .state {
+      margin: 0;
+      padding-block: 24px;
+      border-top: 1px solid var(--home-ink);
+      font-size: 16px;
+      color: var(--home-quiet);
+      overflow-wrap: anywhere;
+      user-select: text;
+    }
+    .error { color: var(--mn-color-text-danger, var(--home-ink)); }
+
+    @container garden (max-width: 556px) {
+      .home-inner { --columns: minmax(0, 1fr); border-top-width: 4px; }
+      .heading { grid-template-columns: minmax(0, 1fr) 23%; row-gap: 15px; }
+      .quick { grid-column: 1 / -1; }
+      .quick button { flex: 1 1 auto; min-height: 44px; }
+      .bookplate { grid-row: 1; max-height: 88px; }
+      .rows, .daily, .dream { grid-column: 1; }
+      .resume { gap: 7px; }
+      h2, .resume-kicker { padding: 6px 0; font-size: 15px; }
+      .resume-kicker { padding: 0; }
+      .open, .dream { min-height: 46px; }
+      .pin { flex-basis: 40px; height: 42px; }
+    }
+    @container garden (max-width: 490px) {
+      kbd { display: none; }
+      .quick button { gap: 6px; font-size: 13px; padding-inline: 8px; }
+      .row, .daily { gap: 4px; }
+      h1 { font-size: clamp(30px, 14cqi, 55px); }
+    }
+    @container garden (max-width: 278px) {
+      .time { display: none; }
+      .quick button { width: 100%; }
+      .heading { column-gap: 6px; }
+      h1 { overflow-wrap: anywhere; }
+    }
+    @media (forced-colors: active) {
+      .quick button, .pin { border: 1px solid ButtonText; }
     }
   `
 
@@ -375,6 +273,7 @@ export class MnHomeView extends SkinAware(LitElement) {
   @property({ type: String }) error = ''
   @property({ type: String }) graphId = ''
   @property({ type: String }) graphTitle = ''
+  @property({ attribute: false }) searchEnabled = false
   @property({ type: String }) todayKey = ''
   @property({ attribute: false }) todayDoc: { readonly id: string; readonly updatedAt?: number } | null = null
   @property({ attribute: false }) resume: MnHomeDocument | null = null
@@ -395,6 +294,16 @@ export class MnHomeView extends SkinAware(LitElement) {
     this.emit('mn-home-pin-document', { document, pinned } satisfies MnHomePinDetail)
   }
 
+  private renderPin(document: MnHomeDocument, pinned: boolean) {
+    return html`<button
+      class="pin"
+      type="button"
+      aria-label=${pinned ? `Unpin ${document.title}` : `Pin ${document.title}`}
+      aria-pressed=${pinned ? 'true' : 'false'}
+      @click=${() => this.pin(document, !pinned)}
+    >${icon(pinned ? 'x' : 'pin', { size: 14 })}</button>`
+  }
+
   private renderSection(label: string, documents: readonly MnHomeDocument[], pinned: boolean) {
     if (documents.length === 0) return nothing
     return html`<section aria-label=${label}>
@@ -403,30 +312,48 @@ export class MnHomeView extends SkinAware(LitElement) {
         ${documents.map(document => html`<div class="row" data-document-id=${document.documentId}>
           <button class="open" type="button" @click=${() => this.open(document)}>
             ${icon(document.readOnly ? 'book-open' : pinned ? 'pin' : 'file-text', { size: 16 })}
-            <span class="title">${document.title || 'Untitled'}</span>
+            <span class="title" title=${document.title || 'Untitled'}>${document.title || 'Untitled'}</span>
           </button>
           ${document.timestamp ? html`<span class="time">${relativeTime(document.timestamp)}</span>` : nothing}
-          <button
-            class="pin"
-            type="button"
-            aria-label=${pinned ? `Unpin ${document.title}` : `Pin ${document.title}`}
-            aria-pressed=${pinned ? 'true' : 'false'}
-            @click=${() => this.pin(document, !pinned)}
-          >${icon(pinned ? 'x' : 'pin', { size: 14 })}</button>
+          ${this.renderPin(document, pinned)}
         </div>`)}
       </div>
     </section>`
   }
 
   render() {
-    const hasDocuments = this.pinned.length + this.newlyCreated.length + this.recent.length > 0
+    const workspace = this.graphTitle.trim() || sentenceForm(this.graphId)
+    const today = this.todayKey ? this.todayDoc?.id : undefined
+    const isToday = (doc: MnHomeDocument) => doc.documentId === today
+    const dailyPin = today && !this.pinned.some(isToday)
+      ? this.newlyCreated.find(isToday) ?? this.recent.find(isToday) : null
+    const hasDocuments = !!today || this.pinned.length + this.newlyCreated.length + this.recent.length > 0
     return html`<main class="home" aria-label=${t('Garden home')}>
       <div class="home-inner">
         <header class="heading">
-          <span class="bookplate" aria-hidden="true"><span class="mark">${icon('sprout', { size: 30 })}</span></span>
-          ${this.graphTitle || this.graphId ? html`<p class="workspace">${this.graphTitle || this.graphId}</p>` : nothing}
-          <h1>Garden</h1>
-          <p class="welcome-copy">${t('A little room for what’s growing.')}</p>
+          <div>
+            <slot name="workspace">${workspace && workspace.toLowerCase() !== 'garden'
+              ? html`<p class="workspace">${icon('layers', { size: 15 })}${workspace}</p>`
+              : nothing}</slot>
+            <h1>Garden</h1>
+          </div>
+          <svg class="bookplate" aria-hidden="true" viewBox="0 0 1200 960" width="1200" height="960">
+            <path fill="currentColor" fill-rule="evenodd" d=${folio}></path>
+          </svg>
+          ${this.status === 'ready' ? html`
+            <div class="actions quick">
+              <button class="home-action-btn new-document" type="button" @click=${() => this.emit('mn-home-new-document')}>
+                ${icon('file-plus-corner', { size: 15 })}<span class="action-label">${t('New document')}</span>
+              </button>
+              ${this.searchEnabled ? html`<button
+                class="home-action-btn search-graph" type="button"
+                aria-label=${t('Search graph')} aria-keyshortcuts="Control+O Meta+O"
+                @click=${() => this.emit('mn-home-search')}
+              >
+                ${icon('search', { size: 15 })}<span>${t('Search graph')}</span>
+                <kbd aria-hidden="true">${formatShortcutLabel('Mod+O')}</kbd>
+              </button>` : nothing}
+            </div>` : nothing}
         </header>
 
         ${this.status === 'loading'
@@ -434,42 +361,38 @@ export class MnHomeView extends SkinAware(LitElement) {
           : this.status === 'error'
             ? html`<div class="state error" role="alert">${this.error || t('Workspace documents are unavailable.')}</div>`
             : html`<div class="ready">
-              ${this.resume ? html`<div class="actions resume-actions">
+              ${this.resume && !isToday(this.resume) ? html`<div class="actions resume-actions">
                 <button
                   class="home-action-btn resume"
                   type="button"
                   aria-label=${`Resume ${this.resume.title || 'Untitled'}`}
                   @click=${() => this.open(this.resume!)}
                 >
-                  <span class="resume-glyph">${icon('arrow-left', { size: 15 })}</span>
+                  <span class="resume-kicker">${t('Continue writing')}</span>
                   <span class="resume-copy">
-                    <span class="resume-kicker">${t('Continue writing')}</span>
-                    <span class="resume-title">${this.resume.title || 'Untitled'}</span>
+                    <span class="resume-title" title=${this.resume.title || 'Untitled'}>${this.resume.title || 'Untitled'}</span>
+                    <span class="resume-glyph">${icon('arrow-right', { size: 23 })}</span>
                   </span>
                 </button>
               </div>` : nothing}
-              <div class="actions">
-                <button class="home-action-btn new-document" type="button" @click=${() => this.emit('mn-home-new-document')}>
-                  ${icon('file-plus-corner', { size: 15 })}<span class="action-label">${t('New document')}</span>
-                </button>
-              </div>
               ${this.todayKey || this.dreamJournal ? html`<section class="practice" aria-label=${t('Daily practice')}>
                 <h2>${t('Daily practice')}</h2>
                 ${this.todayKey ? html`<div class="daily">
-                  <mn-daily-note-row
+                  <mn-daily-note-row data-home
                     displayed-date=${this.todayKey}
                     today-key=${this.todayKey}
                     .doc=${this.todayDoc}
                   ></mn-daily-note-row>
+                  ${dailyPin ? this.renderPin(dailyPin, false) : nothing}
                 </div>` : nothing}
                 ${this.dreamJournal ? html`<button class="dream" type="button" @click=${() => this.open(this.dreamJournal!)}>
                   ${icon('moon', { size: 16 })}<span>${t('Dream Journal')}</span>
                   ${this.dreamJournal.timestamp ? html`<span class="time">${relativeTime(this.dreamJournal.timestamp)}</span>` : nothing}
                 </button>` : nothing}
               </section>` : nothing}
-              ${this.renderSection('Pinned', this.pinned, true)}
-              ${this.renderSection(t('Newly Created'), this.newlyCreated, false)}
-              ${this.renderSection(t('Recently Opened'), this.recent, false)}
+              ${this.renderSection(t('Pinned'), this.pinned, true)}
+              ${this.renderSection(t('Newly Created'), this.newlyCreated.filter(doc => !isToday(doc)), false)}
+              ${this.renderSection(t('Recently Opened'), this.recent.filter(doc => !isToday(doc)), false)}
               ${!hasDocuments ? html`<p class="empty">${t('Your first pages will gather here.')}</p>` : nothing}
             </div>`}
       </div>

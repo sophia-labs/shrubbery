@@ -69,7 +69,7 @@ const ADMITTED: ReadonlyArray<readonly [string, { styles?: CSSResultGroup }, str
   ['mn-sidebar-panel controls', MnSidebarPanel, ':is(.icon-button, .section-header, .node-menu, .column-row) {'],
   ['mn-sidebar-panel selection', MnSidebarPanel, ':is(.tree-row, .column-row):is(:hover'],
   ['mn-toolbar overflow', MnToolbarOverflow, '.overflow-button {'],
-  ['mn-bottom-bar toggles', MnBottomBar, '.toggle-btn:hover'],
+  ['mn-bottom-bar runtime pill', MnBottomBar, '.runtime-pill {'],
   ['mn-workspace-selector trigger', MnWorkspaceSelector, '.trigger {'],
   ['mn-top-bar actions', MnTopBar, '.action-btn {'],
   ['mn-app-bar actions', MnAppBar, '.action-btn {'],

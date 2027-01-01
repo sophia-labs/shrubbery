@@ -65,13 +65,13 @@ describe('REAL INTEGRATION — Garden bundle consumed by the generic Planter hos
       expect(container.dataset.siteBundle).toBe(GARDEN_SITE_BUNDLE.id)
       expect(container.dataset.siteRoute).toBe('workspace')
       expect(mount.bundleState()).toMatchObject({
-        skin: 'garden',
+        skin: 'emporium',
         theme: 'light',
         leftWidth: GARDEN_SITE_BUNDLE.panels.left.default,
         rightWidth: GARDEN_SITE_BUNDLE.panels.right.default,
       })
       expect(document.documentElement.dataset.theme).toBe('light')
-      expect(document.documentElement.hasAttribute('data-skin')).toBe(false)
+      expect(document.documentElement.dataset.skin).toBe('emporium')
 
       const app = container.querySelector('.app-container')
       expect(app).not.toBeNull()
@@ -84,6 +84,8 @@ describe('REAL INTEGRATION — Garden bundle consumed by the generic Planter hos
       // The skin picker names the skin it chose; the bundle takes any skin it offers, in any order,
       // and ignores what it does not offer. (There is no cycling toggle any more.)
       const choose = (skin: string): void => { container.querySelector('mn-top-bar')!.dispatchEvent(composed('mn-skin-select', { skin })) }
+      choose('garden')
+      expect(document.documentElement.hasAttribute('data-skin')).toBe(false)
       choose('emporium')
       expect(document.documentElement.dataset.skin).toBe('emporium')
       choose('98')

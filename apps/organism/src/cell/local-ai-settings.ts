@@ -580,7 +580,9 @@ export class GardendLocalAiSettings {
         id: 'semantic-model-status',
         label: 'Embedding model',
         value: stringValue(this.modelStatus.displayName) || stringValue(this.modelStatus.modelId) || 'Unknown',
-        detail: modelState.label,
+        detail: `${this.modelStatus.prepared
+          ? 'Ready to find passages by meaning.'
+          : 'Passages cannot be found by meaning until this model is ready.'}\n${modelState.label}`,
         tone: modelState.tone,
       })
       if (this.hosted) metrics.push({
@@ -593,7 +595,9 @@ export class GardendLocalAiSettings {
         id: 'semantic-index-status',
         label: 'Graph index',
         value: formatCount(this.indexStatus.blockCount, 'block'),
-        detail: `${indexState.label} · ${formatCount(this.indexStatus.documentCount, 'document')}${finiteNumber(this.indexStatus.staleDocumentCount) ? ` · ${formatCount(this.indexStatus.staleDocumentCount, 'stale document')}` : ''}`,
+        detail: `${this.indexStatus.indexedAt && !finiteNumber(this.indexStatus.staleDocumentCount)
+          ? 'Your documents are indexed for search by meaning.'
+          : 'Some documents cannot be found by meaning yet.'}\n${indexState.label} · ${formatCount(this.indexStatus.documentCount, 'document')}${finiteNumber(this.indexStatus.staleDocumentCount) ? ` · ${formatCount(this.indexStatus.staleDocumentCount, 'stale document')}` : ''}`,
         tone: indexState.tone,
       })
     }
@@ -652,7 +656,7 @@ export class GardendLocalAiSettings {
       selects.push({
         id: 'pdfEngine',
         label: 'PDF ingestion',
-        description: 'Choose the preferred parser. Unavailable runtimes fall back explicitly.',
+        description: 'Choose how PDFs are read. The reader actually in use is shown above.',
         value: stringValue(this.pdfStatus?.preferredEngineId) || 'auto',
         options: pdfOptions,
         disabled: this.loading,
@@ -665,7 +669,7 @@ export class GardendLocalAiSettings {
         id: 'prepare-semantic-model',
         label: 'Prepare embedding model',
         status: this.modelStatus.prepared ? 'ready' : 'idle',
-        detail: stringValue(this.modelStatus.reason) || `${modelState.label}. Model files stay in the local model cache.`,
+        detail: `${this.modelStatus.prepared ? 'The model is ready.' : 'Needed before passages can be found by meaning.'}\n${stringValue(this.modelStatus.reason) || `${modelState.label}. Model files stay in the local model cache.`}`,
         actionLabel: this.modelStatus.prepared ? 'Load again' : 'Prepare',
         disabled: this.modelStatus.runtimeAvailable === false || this.loading,
       }))
@@ -676,8 +680,10 @@ export class GardendLocalAiSettings {
         label: 'Refresh graph semantic index',
         status: this.indexStatus.exists !== false && this.indexStatus.compatible !== false && this.indexStatus.indexedAt
           ? (finiteNumber(this.indexStatus.staleDocumentCount) ? 'idle' : 'ready') : 'idle',
-        detail: stringValue(this.indexStatus.compatibilityReason) || stringValue(this.indexStatus.reason)
-          || (this.writable ? `Flush persisted document projections, then index ${this.graphId}.` : 'An editor or owner role is required to refresh this workspace’s index.'),
+        detail: [
+          this.writable ? 'Updates what search by meaning knows about your documents.' : 'An editor or owner role is required to refresh this workspace’s index.',
+          stringValue(this.indexStatus.compatibilityReason) || stringValue(this.indexStatus.reason),
+        ].filter(Boolean).join('\n'),
         actionLabel: 'Refresh',
         disabled: this.loading || !this.writable || this.modelStatus?.runtimeAvailable === false,
       }))

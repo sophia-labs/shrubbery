@@ -10,6 +10,7 @@ import { ifDefined } from 'lit/directives/if-defined.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField } from './ink-rules.js'
 
 export type MnTextareaResize = 'none' | 'vertical' | 'horizontal' | 'both'
 
@@ -55,7 +56,7 @@ export class MnTextarea extends SkinAware(LitElement) {
       width: 100%;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, var(--mn-color-surface-base, #fff));
       color: var(--mn-color-text-primary, #111827);
       transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
@@ -171,6 +172,10 @@ export class MnTextarea extends SkinAware(LitElement) {
     :host([data-skin='glass']) .wrap.focused:not(.error-state) {
       box-shadow: var(--mn-control-shadow-active), var(--mn-focus-ring);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField('.wrap')}
+    :host([data-skin='emporium']) .wrap.disabled { background: transparent; }
   `
 
   private readonly textareaId = `mn-textarea-${++nextTextareaId}`

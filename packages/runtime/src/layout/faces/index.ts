@@ -63,7 +63,8 @@ export {
   createDocHistoryFace,
   createDocHistoryResourceAdapter,
   type DocHistoryParams,
-  type DocHistoryRoomResource,
+  type DocHistoryResource,
+  type DocHistoryResourceOptions,
 } from './doc-history-face.js'
 
 export {

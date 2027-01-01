@@ -4,16 +4,19 @@
  * canvas intents turned into mediated commands, preferences saved, opening routed by type. Over real HTTP to a server
  * that speaks CONTRACT-files v1, with the sidebar sections built by the shell's own tree builder.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilePaneSection, FileCanvasIntent, WorkspaceFileRef } from '@shrubbery/nucleus'
 import { FilesClient, readFilesAdvert, type FilesAdvert } from '../files-contract.js'
 import { FilesShell, type FilesShellBinding } from '../files-shell.js'
 import { sidebarSectionsFromDocuments, type SidebarArtifact, type SidebarFolder } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 import { contractFor, mcpFor, startFilesContractServer, type FilesContractServer } from './support/files-contract-server.js'
 
 let server: FilesContractServer
 let client: FilesClient
 let sections: FilePaneSection[]
+let entries: GraphIndexEntry[] = []
 let shell: FilesShell
 let advert: FilesAdvert | null
 let menus: { labels: string[]; x: number; y: number; choose(label: string): void }[]
@@ -25,12 +28,13 @@ async function refresh(): Promise<void> {
     order: Number(f.order), section: f.section === 'artifacts' ? 'artifacts' : 'documents' }))
   const artifacts: SidebarArtifact[] = listing.artifacts.map(a => ({ id: String(a.id), label: String(a.label), parentId: (a.parentId as string | null) ?? null,
     order: Number(a.order), mimeType: String(a.mimeType), status: String(a.status), fileType: String(a.fileType) }))
-  sections = sidebarSectionsFromDocuments([{ id: 'doc-1', label: 'A document', parentId: null, order: 1, readOnly: false } as never], null, [],
-    folders, new Set(), artifacts) as FilePaneSection[]
+  const docs = [{ id: 'doc-1', label: 'A document', parentId: null, order: 1, readOnly: false, sourceFile: null }]
+  sections = sidebarSectionsFromDocuments(docs, null, [], folders, new Set(), artifacts) as FilePaneSection[]
+  entries = graphIndexEntries({ docs, folders, artifacts })
   shell.bind(binding())
 }
 function binding(partial: Partial<FilesShellBinding> = {}): FilesShellBinding {
-  return { graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections, ...partial }
+  return { graphId: server.graphId, ownerId: 'owner-1', graphIncarnation: server.graphIncarnation, writable: true, advert, sections, entries, ...partial }
 }
 const canvas = () => shell.options()!.canvas!
 const intent = (value: FileCanvasIntent) => canvas().onIntent(value)
@@ -43,6 +47,7 @@ beforeEach(async () => {
   advert = readFilesAdvert({ files: { version: 1, maxUploadBytes: 52_428_800 } })
   menus = []
   sections = []
+  entries = []
   shell = new FilesShell({
     client, refresh, onChange: () => {},
     menu: ({ items, x, y, onSelect }) => { menus.push({ labels: items.map(i => i.label), x, y, choose: label => onSelect(items.find(i => i.label === label)!.id) }) },
@@ -297,9 +302,9 @@ describe('reloading an opened file', () => {
     await client.upload(server.graphId, new File(['%PDF-1.4'], 'again.pdf', { type: 'application/pdf' }), { parentId: null, artifactId: 'file-again' })
     await refresh()
     shell.openFile('file-again')
-    await settle()
+    // Ready waits for the Reader's module as well as the bytes.
+    await vi.waitFor(() => expect(shell.options()!.preview).toMatchObject({ kind: 'pdf', status: 'ready' }), { timeout: 10000 })
     const downloads = () => server.requests.filter(r => r.path.startsWith(`/artifacts/${server.graphId}/file-again/download`)).length
-    expect(shell.options()!.preview).toMatchObject({ kind: 'pdf', status: 'ready' })
     const before = downloads()
     shell.options()!.onReloadPreview!()
     await settle()

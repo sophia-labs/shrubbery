@@ -29,7 +29,7 @@ import type { EditorRoomPool } from '@shrubbery/runtime'
 import type { AuthProvider } from '@shrubbery/nucleus'
 import type { SourceOutboxRecord } from '@shrubbery/source'
 import * as Y from 'yjs'
-import { replayWorkspaceIntents, workspaceEntitiesOf, type WorkspaceEntityState } from './offline-workspace-overlay.js'
+import { replayWorkspaceIntents, workspaceEntitiesOf, type WorkspaceEntityState } from './workspace-entities.js'
 import type { SidebarArtifact, SidebarDocument, SidebarDocumentSourceFile, SidebarFolder } from './sidebar-documents.js'
 
 /** The workspace maps the tree is made of. */

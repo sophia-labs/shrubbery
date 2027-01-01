@@ -120,6 +120,10 @@ export class HomeActivityStore {
     })
   }
 
+  isPinned(graphId: string, documentId: string): boolean {
+    return this.graph(graphId).pinned.includes(documentId)
+  }
+
   setPinned(graphId: string, documentId: string, pinned: boolean): void {
     const graph = this.graph(graphId)
     const next = graph.pinned.filter(id => id !== documentId)

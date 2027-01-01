@@ -1,3 +1,4 @@
+import { sign as uiSign } from './sign.js'
 /**
  * The Files pane (design §12.1): one center route with a header (where you are, the face switch, the view, New folder,
  * Upload), the center (the folder canvas, the list, or the opened file) and one status line at the foot. The shell's own
@@ -7,7 +8,7 @@
  * A verb the shell cannot honour is absent, not disabled (Law 6). Persistent conditions (read-only, preferences that
  * cannot be saved) are one note above the center; transient messages are the status line's, one polite live region.
  */
-import { t } from '@shrubbery/nucleus'
+import { t, localizeShortcutGlyphs } from '@shrubbery/nucleus'
 import { html, nothing, type TemplateResult } from 'lit'
 import { repeat } from 'lit/directives/repeat.js'
 import { ref } from 'lit/directives/ref.js'
@@ -230,7 +231,7 @@ const STYLE = html`<style>
     color: var(--mn-color-text-primary);
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--mn-radius-control, 6px);
+    border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     padding: 2px var(--mn-space-2, 8px);
     min-height: var(--mn-control-height, 28px);
     cursor: pointer;
@@ -240,16 +241,20 @@ const STYLE = html`<style>
   .mn-files-pane nav .crumb { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
   .mn-files-pane nav button[aria-current='location'] { font-weight: 600; }
   .mn-files-pane nav .sep { color: var(--mn-color-text-secondary); }
-  .mn-files-pane .tool { border-color: var(--mn-color-border-default); background: var(--mn-color-surface-raised); }
+  /* A flat skin draws no frame round a tool at rest; the 1px stays, transparent, for the pressed state to colour. */
+  .mn-files-pane .tool { border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default)); border-width: 1px; border-style: solid; background: var(--mn-color-surface-raised); }
   .mn-files-pane .tool:hover, .mn-files-pane nav button:hover, .mn-files-pane .seg button:hover { background: var(--mn-color-interactive-hover); }
   .mn-files-pane button:focus-visible, .mn-files-pane select:focus-visible, .mn-files-pane input:focus-visible { outline: none; box-shadow: var(--mn-focus-ring); }
   .mn-files-pane .actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--mn-space-2, 8px); }
-  .mn-files-pane .seg { display: inline-flex; border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-control, 6px); overflow: hidden; }
+  .mn-files-pane .seg { display: inline-flex; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default)); border-width: 1px; border-style: solid; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); overflow: hidden; }
   .mn-files-pane .seg button { border-radius: 0; }
   .mn-files-pane .seg button[aria-checked='true'] { background: var(--mn-color-interactive-selected); }
+  /* The switch clips a ring drawn outside its buttons, so a flat skin draws it inside. */
+  .mn-files-pane .seg button:focus-visible { outline: 2px solid transparent; outline-offset: -2px; }
+  :root[data-skin='emporium'] .mn-files-pane .seg button:focus-visible { outline-color: var(--mn-color-border-focus); box-shadow: none; }
   .mn-files-pane .view { display: inline-flex; align-items: center; gap: var(--mn-space-2, 8px); font-size: var(--mn-text-sm, 12px); }
   .mn-files-pane select { font: inherit; font-size: var(--mn-text-sm, 12px); color: var(--mn-color-text-primary); background: var(--mn-color-surface-raised);
-    border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-control, 6px); min-height: var(--mn-control-height, 28px); }
+    border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); min-height: var(--mn-control-height, 28px); }
   .mn-files-pane .note { margin: 0; padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px); font-size: var(--mn-text-sm, 12px);
     background: var(--mn-color-surface-subtle); border-bottom: 1px solid var(--mn-color-border-subtle); color: var(--mn-color-text-secondary); }
   .mn-files-pane .center { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -274,7 +279,7 @@ const STYLE = html`<style>
   .mn-files-pane .list .head { font-weight: 600; color: var(--mn-color-text-secondary); position: sticky; top: 0; background: var(--mn-color-surface-base); }
   .mn-files-pane .list .name { display: flex; align-items: center; gap: var(--mn-space-2, 8px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mn-files-pane .list input.rename { font: inherit; min-width: 0; flex: 1 1 auto; color: var(--mn-color-text-primary);
-    background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-control, 6px);
+    background: var(--mn-color-surface-raised); border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
     padding: 1px var(--mn-space-1, 4px); }
   .mn-files-pane .list input.rename[aria-invalid='true'] { border-color: var(--mn-color-text-danger); }
   .mn-files-pane .list .rename-wrap { display: inline-flex; align-items: center; gap: var(--mn-space-1, 4px); min-width: 0; flex: 1 1 auto; }
@@ -301,9 +306,14 @@ const STYLE = html`<style>
   .mn-files-pane .opened { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .mn-files-pane > header.reader-row { flex-wrap: nowrap; }
   .mn-files-pane .reader-row .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--mn-text-sm, 12px); }
+  /* A running head, as in a book: the page's heading says the name while it is in view; scrolled away, the row does. Its room is always kept. */
+  .mn-files-pane .reader-row .title.running { visibility: hidden; font-weight: 400; color: var(--mn-flat-quiet, var(--mn-color-text-secondary)); }
+  .mn-files-pane[data-heading-away] .reader-row .title.running { visibility: visible; }
+  .mn-files-pane .reader-row .tool:is([data-action='download'], [data-action='reload'], [data-action='source']) { color: var(--mn-flat-quiet, var(--mn-color-text-primary)); }
+  .mn-files-pane .reader-row .tool:is([data-action='download'], [data-action='reload'], [data-action='source']):is(:hover, :focus-visible, [aria-pressed='true']) { color: var(--mn-color-text-primary); }
   .mn-files-pane .reader-row .pages { display: inline-flex; align-items: center; gap: var(--mn-space-1, 4px); font-size: var(--mn-text-sm, 12px); flex: 0 0 auto; }
   .mn-files-pane .reader-row .pages input { width: 3.5em; font: inherit; color: inherit; background: var(--mn-color-surface-raised);
-    border: 1px solid var(--mn-color-border-default); border-radius: var(--mn-radius-control, 6px); min-height: var(--mn-control-height, 28px); }
+    border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default))); border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); min-height: var(--mn-control-height, 28px); }
   .mn-files-pane .reader-row .of { display: none; }
   .mn-files-pane .reader-row .tool { flex: 0 0 auto; }
   .mn-files-pane .reader-row button:disabled { opacity: 0.48; cursor: default; }
@@ -329,12 +339,14 @@ const STYLE = html`<style>
   .mn-files-pane .opened .file-page dt { text-align: right; }
   .mn-files-pane .opened .file-page dd { margin: 0; color: var(--mn-color-text-primary); }
   .mn-files-pane .opened .file-page .tool { margin-top: var(--mn-space-2, 8px); }
-  .mn-files-pane .reader-row .kind { flex: 0 0 auto; font-size: var(--mn-text-xs, 11px); color: var(--mn-color-text-secondary);
-    border: 1px solid var(--mn-color-border-subtle); border-radius: var(--mn-radius-control, 6px); padding: 1px var(--mn-space-1, 4px); white-space: nowrap; }
+  .mn-files-pane .reader-row .kind { flex: 0 0 auto; font-size: var(--mn-text-xs, 11px); color: var(--mn-flat-quiet, var(--mn-color-text-secondary));
+    border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-width: 1px; border-style: solid; border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px)); padding: 1px var(--mn-space-1, 4px); white-space: nowrap; }
   .mn-files-pane .reader-row .tool[aria-pressed='true'] { background: var(--mn-color-interactive-selected); }
   .mn-files-pane > footer { display: flex; align-items: center; gap: var(--mn-space-2, 8px); padding: 2px var(--mn-space-3, 12px);
     min-height: var(--mn-row-height, 28px); border-top: 1px solid var(--mn-color-border-subtle); font-size: var(--mn-text-sm, 12px);
     color: var(--mn-color-text-secondary); }
+  /* One file is open: the folder's count is out of sight and stays in the live region; a message, an action or Undo brings the line back. */
+  .mn-files-pane > footer[data-out-of-sight] { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
   .mn-files-pane > footer [role='status'] { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mn-files-pane > footer .pulse { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--mn-color-border-accent); animation: mn-files-pulse 1.4s ease-in-out infinite; }
   @keyframes mn-files-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
@@ -343,11 +355,10 @@ const STYLE = html`<style>
   .mn-files-pane > footer button { font: inherit; color: var(--mn-color-text-accent); background: transparent; border: 0; cursor: pointer;
     text-decoration: underline; padding: 0 var(--mn-space-1, 4px); }
   .mn-files-pane .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  /* One row at every width: below 520px the buttons keep their glyph and lose their word, and the name gives way. */
+  /* One row at every width: below 520px the buttons keep their glyph and lose their word, and the name is cut short. */
   @container (max-width: 520px) {
     .mn-files-pane .reader-row .label, .mn-files-pane .reader-row .kind { display: none; }
     .mn-files-pane .reader-row .of { display: inline; }
-    .mn-files-pane .reader-row .title { display: none; }
     .mn-files-pane .reader-row .pages { margin-inline-end: auto; }
   }
   @container (max-width: 560px) { .mn-files-pane .list [role='row'] { grid-template-columns: minmax(0, 1fr) 5rem; } .mn-files-pane .list .size { display: none; }
@@ -364,21 +375,24 @@ function chooseFiles(event: Event, value: WorkspaceFilesOptions): void {
 
 /**
  * The opened file's one row (design §12.2): Back, the name, the page controls of a PDF, Reload and Download. It replaces the
- * breadcrumb while a file is open, so the reader is three regions: this row, the page, the status line.
+ * breadcrumb while a file is open, so the reader is three regions: this row, the page, the status line. When the page's own
+ * `heading` is the same text (a picture) the name is a running head, drawn only while that heading is scrolled away and never said twice to a
+ * screen reader; a datasheet's heading is the part, so both stay, and a plain PDF has no page.
  */
-function renderReaderRow(value: WorkspaceFilesOptions, preview: FilesPanePreview | null, name: string): TemplateResult {
+function renderReaderRow(value: WorkspaceFilesOptions, preview: FilesPanePreview | null, name: string, heading: string | null = null): TemplateResult {
   const pdf = preview?.kind === 'pdf' ? preview : null
+  const saidBelow = heading?.trim() === name.trim()
   return html`<header class="reader-row" role="toolbar" aria-label=${t('Opened file')} ${ref(roving)}>
-    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => value.onClosePreview()}>← <span class="label">${t('Back')}</span></button>
-    <span class="title" title=${name}>${name}</span>
+    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => value.onClosePreview()}>${uiSign('arrow-left', 'mn-sign', 14)}<span class="label">${t('Back')}</span></button>
+    ${saidBelow ? html`<span class="title running" aria-hidden="true">${name}</span>` : html`<span class="title" title=${name}>${name}</span>`}
     ${preview?.kind === 'reader' && preview.label ? html`<span class="kind" data-kind-label>${preview.label}</span>` : nothing}
     ${preview?.kind === 'reader' && typeof preview.source === 'boolean' && value.onPreviewSource ? html`<button type="button" class="tool"
       data-action="source" aria-pressed=${preview.source ? 'true' : 'false'} aria-label=${t('Show the source')}
       @click=${() => value.onPreviewSource?.(!preview.source)}>&lt;/&gt;<span class="label"> ${t('Source')}</span></button>` : nothing}
     ${pdf && value.onReloadPreview ? html`<button type="button" class="tool" data-action="reload" aria-label=${t('Reload original file')}
-      @click=${() => value.onReloadPreview?.()}>↻<span class="label"> ${t('Reload')}</span></button>` : nothing}
+      @click=${() => value.onReloadPreview?.()}>${uiSign('refresh', 'mn-sign', 14)}<span class="label"> ${t('Reload')}</span></button>` : nothing}
     ${value.onDownload && preview?.kind !== 'file' ? html`<button type="button" class="tool" data-action="download" aria-label="Download ${name}"
-      @click=${() => value.onDownload?.()}>↓<span class="label"> Download</span></button>` : nothing}
+      @click=${() => value.onDownload?.()}>${uiSign('download', 'mn-sign', 14)}<span class="label"> Download</span></button>` : nothing}
   </header>`
 }
 /** The header is one Tab stop; the arrows move inside it. */
@@ -386,7 +400,7 @@ function roving(el: Element | undefined): void { if (el) rovingToolbar(el) }
 
 function renderTrashRow(trash: FilesPaneTrash): TemplateResult {
   return html`<header class="reader-row" role="toolbar" aria-label=${t('Trash')} ${ref(roving)}>
-    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => trash.onBack()}>← <span class="label">${t('Back')}</span></button>
+    <button type="button" class="tool" data-action="back" aria-label=${t('Back to files')} @click=${() => trash.onBack()}>${uiSign('arrow-left', 'mn-sign', 14)}<span class="label">${t('Back')}</span></button>
     <span class="title">${t('Trash')}</span>
   </header>`
 }
@@ -417,12 +431,12 @@ function renderTrash(trash: FilesPaneTrash): TemplateResult {
 
 function renderHeader(value: WorkspaceFilesOptions): TemplateResult {
   if (value.trash) return renderTrashRow(value.trash)
-  if (value.page) return renderReaderRow(value, value.preview, value.page.name)
+  if (value.page) return renderReaderRow(value, value.preview, value.page.name, value.page.title)
   if (value.preview) return renderReaderRow(value, value.preview, value.preview.name)
   const crumbs = value.breadcrumbs
   return html`<header role="toolbar" aria-label=${t('Files')} ${ref(roving)}>
     <nav aria-label=${t('Folder path')}>
-      ${crumbs.map((crumb, index) => html`<span class="crumb">${index ? html`<span class="sep" aria-hidden="true">›</span>` : nothing}<button
+      ${crumbs.map((crumb, index) => html`<span class="crumb">${index ? html`<span class="sep" aria-hidden="true">${uiSign('chevron-right', 'mn-sign', 11)}</span>` : nothing}<button
         type="button" aria-current=${index === crumbs.length - 1 ? 'location' : nothing}
         @click=${() => value.onNavigate(crumb.id)}>${crumb.label}</button></span>`)}
     </nav>
@@ -446,7 +460,7 @@ function renderHeader(value: WorkspaceFilesOptions): TemplateResult {
         title=${t('Only the files with a value the readers disagreed on')}
         @click=${() => value.needsLook?.onToggle(!value.needsLook.on)}>Disputed · ${value.needsLook.count}</button>` : nothing}
       ${value.onOpenTrash ? html`<button type="button" class="tool" data-action="trash" title=${t('Trash')} @click=${() => value.onOpenTrash?.()}>${t('Trash')}</button>` : nothing}
-      ${value.canCreate ? html`<button type="button" class="tool" data-action="new-folder" title=${t('New folder (⌘⇧N)')}
+      ${value.canCreate ? html`<button type="button" class="tool" data-action="new-folder" title=${localizeShortcutGlyphs(t('New folder (⌘⇧N)'))}
         @click=${() => value.onNewFolder()}>${t('New folder')}</button>` : nothing}
       ${value.canUpload ? html`<button type="button" class="tool" data-action="upload" title=${`Upload files (up to ${value.maxUploadLabel} each)`}
         @click=${(e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click()}>${t('Upload')}</button><input
@@ -561,6 +575,7 @@ function renderPreview(value: WorkspaceFilesOptions, preview: FilesPanePreview):
     return html`<section class="opened pdf" aria-label=${`Original of ${preview.name}`}><mn-reader
       .source=${preview.data ? pdfReaderSource(preview.fileKey || preview.name, preview.data) : null}
       .title=${preview.name}
+      hide-file-name
       .status=${preview.status === 'loading' ? 'loading' : preview.status === 'error' ? 'error' : 'ready'}
       .error=${preview.status === 'error' ? preview.error : ''}
       annotate-note="Import the PDF to highlight it and write notes on it."
@@ -636,7 +651,7 @@ function renderFilePage(value: WorkspaceFilesOptions, preview: FilePagePreview):
       </dl>
       ${preview.status === 'loading' ? html`<p>Reading ${preview.name}…</p>` : nothing}
       ${value.onDownload ? html`<button type="button" class="tool" data-action="download" aria-label="Download ${preview.name}"
-        @click=${() => value.onDownload?.()}>↓ Download</button>` : nothing}
+        @click=${() => value.onDownload?.()}>${uiSign('download', 'mn-sign', 14)} Download</button>` : nothing}
       ${preview.status === 'error' ? html`<p class="error" role="alert">${preview.error}</p>` : nothing}
     </div>
   </section>`
@@ -653,6 +668,10 @@ function renderSource(value: WorkspaceFilesOptions): TemplateResult {
 export function renderFilesPane(value: WorkspaceFilesOptions): TemplateResult {
   const status = value.status
   const page = value.page
+  const fileOpen = !value.trash && !!(page || value.preview)
+  // The count gives way to an open file, unless it is all a busy folder has to say (a sheet queued, no page yet).
+  const countHidden = fileOpen && (!status.busy || !!status.message)
+  const outOfSight = fileOpen && !status.busy && !status.message && !status.action && !status.undoLabel
   const center = value.trash ? renderTrash(value.trash)
     : page ? renderFilesPage(page, {
       onSection: (id, open) => value.onPageSection?.(id, open),
@@ -671,10 +690,10 @@ export function renderFilesPane(value: WorkspaceFilesOptions): TemplateResult {
     ${renderHeader(value)}
     ${value.banner ? html`<p class="note" role="note">${value.banner}</p>` : nothing}
     <div class="center">${center}</div>
-    <footer>
+    <footer ?data-out-of-sight=${outOfSight}>
       ${status.busy ? html`<span class="pulse" aria-hidden="true" data-busy></span>` : nothing}
-      <span role="status" aria-live="polite" aria-busy=${status.busy ? 'true' : 'false'} data-tone=${status.tone ?? 'info'}><span class="steady">${status.text}</span>${status.message
-        ? html` · <span class="message">${status.message}</span>` : nothing}</span>
+      <span role="status" aria-live="polite" aria-busy=${status.busy ? 'true' : 'false'} data-tone=${status.tone ?? 'info'}><span class=${countHidden ? 'steady visually-hidden' : 'steady'}>${status.text}${status.message ? ' · ' : nothing}</span>${status.message
+        ? html`<span class="message">${status.message}</span>` : nothing}</span>
       ${status.action ? html`<button type="button" data-action="status-action" @click=${() => status.action?.onAction()}>${status.action.label}</button>` : nothing}
       ${status.undoLabel ? html`<button type="button" data-action="undo" @click=${() => value.onUndo()}>${status.undoLabel}</button>` : nothing}
     </footer>

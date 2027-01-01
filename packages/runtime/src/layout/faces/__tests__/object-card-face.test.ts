@@ -6,6 +6,7 @@ import type { ResourceLocator } from '@shrubbery/nucleus/layout'
 import { describe, expect, it } from 'vitest'
 import { createFragmentFaceRegistry } from '../../fragment-face-set.js'
 import type { FaceMountContext } from '../../types.js'
+import { createDetachedLeafHost } from '../../leaf-host.js'
 import { createObjectCardFace, createObjectCardResourceAdapter, isObjectCardLocator, OBJECT_CARD_FACE_ID } from '../object-card-face.js'
 import type { ShObjectView } from '../../../object-view/object-view-element.js'
 import { fixtureTypedObjectService, loadFixtures, TYPED_ITEM } from '../../../object-view/__tests__/typed-fixture-store.js'
@@ -22,6 +23,7 @@ async function mount(locator: ResourceLocator, params?: Record<string, unknown>)
     descriptor: { schemaVersion: 1, faceId: OBJECT_CARD_FACE_ID, resource: locator, ...(params ? { params } : {}) },
     lease: { key: adapter.resourceKey(locator), shape: 'derived', value: handle, released: false, release() {} },
     constraints: { minWidth: 0, minHeight: 0, overflow: 'scroll' },
+    host: createDetachedLeafHost(),
   }
   const view = await createObjectCardFace().mount(context)
   const element = target.querySelector('sh-object-view') as ShObjectView | null

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { SidebarSection } from '@shrubbery/runtime'
 import {
   ownedDocumentIds,
   parseVisitorFences,
@@ -16,29 +15,20 @@ const fence = { graphId: 'cow-tools-guide', folderId: 'moo', account: ACCOUNT, n
 const writer: VisitorState = { kind: 'account', fence, signInUrl: 'https://cow-tools.example/' }
 const reader: VisitorState = { kind: 'anonymous', fence: null, signInUrl: 'https://cow-tools.example/' }
 
-// The tree as the shell builds it: the visitors' folder `moo` with `moo-sub`, and `guide` elsewhere.
-const sections: SidebarSection[] = [{
-  id: 'documents',
-  label: 'Documents',
-  nodes: [
-    {
-      id: 'moo', label: 'Moo-vements of the Spirit', kind: 'folder', parentId: null, children: [
-        { id: 'mine', label: 'My note', kind: 'document', parentId: 'moo', children: [] },
-        { id: 'theirs', label: 'Their note', kind: 'document', parentId: 'moo', children: [] },
-        { id: 'owners', label: 'Owner in moo', kind: 'document', parentId: 'moo', children: [] },
-        { id: 'moo-sub', label: 'Sub', kind: 'folder', parentId: 'moo', children: [
-          { id: 'mine-deep', label: 'Deep', kind: 'document', parentId: 'moo-sub', children: [] },
-        ] },
-      ],
-    },
-    {
-      id: 'elsewhere', label: 'Guide', kind: 'folder', parentId: null, children: [
-        { id: 'guide', label: 'The guide', kind: 'document', parentId: 'elsewhere', children: [] },
-        { id: 'moved-out', label: 'Moved out', kind: 'document', parentId: 'elsewhere', children: [] },
-      ],
-    },
-  ],
-}] as unknown as SidebarSection[]
+// The graph's index: the visitors' folder `moo` with `moo-sub`, and `guide` elsewhere.
+const at = (parentId: string | null, kind: 'folder' | 'document' = 'document') => ({ kind, parentId })
+const entries = new Map(Object.entries({
+  moo: at(null, 'folder'),
+  mine: at('moo'),
+  theirs: at('moo'),
+  owners: at('moo'),
+  'moo-sub': at('moo', 'folder'),
+  'mine-deep': at('moo-sub'),
+  elsewhere: at(null, 'folder'),
+  guide: at('elsewhere'),
+  'moved-out': at('elsewhere'),
+}))
+const entry = (id: string) => entries.get(id) ?? null
 
 // gardend's get_workspace: each document row's extra.createdBy.
 const workspace = { documents: [
@@ -57,28 +47,28 @@ describe('visitor mode', () => {
   })
 
   it('owns only its documents inside the fence', () => {
-    expect(visitorOwns(sections, 'cow-tools-guide', 'mine', writer, owned)).toBe(true)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'mine-deep', writer, owned)).toBe(true)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'theirs', writer, owned)).toBe(false)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'owners', writer, owned)).toBe(false)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'guide', writer, owned)).toBe(false)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'moved-out', writer, owned), 'moved out by the owner: read-only').toBe(false)
-    expect(visitorOwns(sections, 'other-graph', 'mine', writer, owned)).toBe(false)
-    expect(visitorOwns(sections, 'cow-tools-guide', 'mine', reader, owned)).toBe(false)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'mine', writer, owned)).toBe(true)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'mine-deep', writer, owned)).toBe(true)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'theirs', writer, owned)).toBe(false)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'owners', writer, owned)).toBe(false)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'guide', writer, owned)).toBe(false)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'moved-out', writer, owned), 'moved out by the owner: read-only').toBe(false)
+    expect(visitorOwns(entry, 'other-graph', 'mine', writer, owned)).toBe(false)
+    expect(visitorOwns(entry, 'cow-tools-guide', 'mine', reader, owned)).toBe(false)
   })
 
   it('opens only its own documents for editing, never offering Make Editable', () => {
-    const mine = visitorDocumentAccess(sections, 'cow-tools-guide', 'mine', writer, 'Moo', owned)
+    const mine = visitorDocumentAccess(entry, 'cow-tools-guide', 'mine', writer, 'Moo', owned)
     expect(mine).toMatchObject({ readOnly: false, makeEditable: false })
-    const guide = visitorDocumentAccess(sections, 'cow-tools-guide', 'guide', writer, 'Moo', owned)
+    const guide = visitorDocumentAccess(entry, 'cow-tools-guide', 'guide', writer, 'Moo', owned)
     expect(guide.readOnly).toBe(true)
     expect(guide.makeEditable).toBe(false)
-    expect(visitorDocumentAccess(sections, 'cow-tools-guide', 'guide', reader, 'Moo', owned).readOnlyLabel).toContain('sign in')
+    expect(visitorDocumentAccess(entry, 'cow-tools-guide', 'guide', reader, 'Moo', owned).readOnlyLabel).toContain('sign in')
   })
 
   it('offers the sidebar only what gardend would take', () => {
     const say = (action: string, nodeId?: string, visitor = writer) =>
-      visitorSidebarRefusal({ action, ...(nodeId ? { nodeId } : {}) } as never, sections, 'cow-tools-guide', visitor, 'Moo', owned)
+      visitorSidebarRefusal({ action, ...(nodeId ? { nodeId } : {}) } as never, entry, 'cow-tools-guide', visitor, 'Moo', owned)
     expect(say('new-document')).toBeNull()
     expect(say('new-document', undefined, reader)).toContain('Sign in')
     expect(say('new-folder')).not.toBeNull()
@@ -93,7 +83,7 @@ describe('visitor mode', () => {
 
   it('drags only its own documents, and only inside the fence', () => {
     const drop = (sourceId: string, parentId: string | null) =>
-      visitorDropRefusal({ sourceId } as never, sections, 'cow-tools-guide', writer, parentId, owned)
+      visitorDropRefusal({ sourceId } as never, entry, 'cow-tools-guide', writer, parentId, owned)
     expect(drop('mine', 'moo-sub')).toBeNull()
     expect(drop('mine', 'elsewhere')).not.toBeNull()
     expect(drop('mine', null)).not.toBeNull()

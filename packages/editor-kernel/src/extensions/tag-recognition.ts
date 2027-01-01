@@ -195,7 +195,9 @@ export const TagRecognition = Extension.create<TagRecognitionOptions>({
           const chipType = state.schema.nodes.tagChip
           const leadingLength = match[0].indexOf('#')
           const replaceFrom = range.from + leadingLength
-          const replaceTo = range.to - 1
+          // The character that completed the marker is not in the document yet: `range.to` is the caret, at
+          // the end of the typed name, and handling the rule swallows that character.
+          const trigger = match[0].slice(-1)
           const matchedText = match[0].trimStart()
 
           if (!chipType) {
@@ -221,14 +223,12 @@ export const TagRecognition = Extension.create<TagRecognitionOptions>({
             return
           }
 
-          state.tr.replaceWith(
-            replaceFrom,
-            replaceTo,
-            chipType.create({
-              name: tagName,
-              date: absoluteDate,
-            }),
-          )
+          const chip = chipType.create({
+            name: tagName,
+            date: absoluteDate,
+          })
+          state.tr.replaceWith(replaceFrom, range.to, chip)
+          if (trigger !== '\n') state.tr.insertText(trigger, replaceFrom + chip.nodeSize)
 
           notifyScheduledTag({
             options,

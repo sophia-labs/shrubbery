@@ -165,15 +165,6 @@ describe('skin-aware chrome — shadow CSS consumes the skin role tokens (densit
     expect(css).toMatch(/display:\s*var\(--mn-label-display/)
   })
 
-  it('mn-bottom-bar: toggles size off --mn-control-height + skin radius + label flag', async () => {
-    const { el } = await mountUnder<MnBottomBar>('mn-bottom-bar', 'garden', 'light')
-    const css = styleText(el)
-    expect(css).toMatch(/var\(--mn-control-height/) // toggle height density
-    expect(css).toMatch(/border-radius:\s*var\(--mn-radius-control/)
-    expect(css).toMatch(/border-radius:\s*var\(--mn-radius-surface/) // the toggle well
-    expect(css).toMatch(/display:\s*var\(--mn-label-display/) // icon-only label flag
-  })
-
   it('both carry real :host([data-skin=emporium]) structural rules (the Emporium STRUCTURE)', async () => {
     const { el: top } = await mountUnder<MnTopBar>('mn-top-bar', 'emporium', 'light')
     const { el: bottom } = await mountUnder<MnBottomBar>('mn-bottom-bar', 'emporium', 'light')
@@ -195,7 +186,6 @@ describe('skin-aware chrome — shadow CSS consumes the skin role tokens (densit
     expect(styleText(top)).toMatch(/var\(--mn-98-raised/)
     expect(styleText(top)).toMatch(/var\(--mn-98-sunken/)
     expect(styleText(bottom)).toMatch(BEVELLED)
-    expect(styleText(bottom)).toMatch(/var\(--mn-98-raised/)
     expect(styleText(bottom)).toMatch(/var\(--mn-98-sunken/)
   })
 
@@ -230,17 +220,6 @@ describe('skin-aware chrome — icon-only structure: the caption stays in the DO
     }
     // accessible name survives icon-only mode.
     expect(tabs[0].getAttribute('aria-label')).toBe('Garden app')
-  })
-
-  it('mn-bottom-bar: each toggle carries BOTH an icon glyph and the label caption', async () => {
-    const { el } = await mountUnder<MnBottomBar>('mn-bottom-bar', 'emporium', 'light')
-    const toggles = Array.from(el.shadowRoot!.querySelectorAll('.toggle-btn'))
-    expect(toggles.length).toBe(7) // Files/Graph/Outline (left) + Sophia/Comments/Wires/Graph (right)
-    for (const t of toggles) {
-      expect(t.querySelector('.toggle-icon')).not.toBeNull()
-      expect(t.querySelector('.toggle-label')).not.toBeNull()
-      expect(t.getAttribute('aria-label')).toBeTruthy() // a11y name independent of caption
-    }
   })
 })
 

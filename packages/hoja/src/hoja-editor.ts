@@ -150,9 +150,9 @@ export class HojaEditor extends LitElement {
       min-width: 0;
       overflow: clip;
       border: 1px solid var(--mn-color-border-default, #c9d2cc);
-      border-radius: var(--mn-radius-control, 0.75rem);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 0.75rem));
       background: var(--mn-color-surface-raised, var(--mn-color-surface-base, #fff));
-      box-shadow: var(--mn-shadow-xs, 0 1px 2px rgba(26, 45, 35, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-xs, 0 1px 2px rgba(26, 45, 35, 0.08)));
       transition:
         border-color var(--mn-transition-fast, 120ms ease),
         box-shadow var(--mn-transition-fast, 120ms ease),
@@ -223,7 +223,7 @@ export class HojaEditor extends LitElement {
 
     hoja-editor .hoja-editor__mount .ProseMirror code {
       border: 1px solid var(--mn-color-border-subtle, rgba(50, 70, 58, 0.14));
-      border-radius: var(--mn-radius-xs, 0.25rem);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-xs, 0.25rem));
       background: var(--mn-color-surface-sunken, rgba(50, 70, 58, 0.08));
       padding: 0.08em 0.28em;
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -231,7 +231,7 @@ export class HojaEditor extends LitElement {
     }
 
     hoja-editor .hoja-editor__mount .wikilink {
-      border-radius: var(--mn-radius-xs, 0.25rem);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-xs, 0.25rem));
       background: var(--mn-color-surface-accent-subtle, rgba(57, 118, 90, 0.1));
       color: var(--mn-color-text-accent, #2e6a4f);
       padding-inline: 0.14em;
@@ -313,7 +313,7 @@ export class HojaEditor extends LitElement {
     hoja-editor .hoja-editor__wikilink-status {
       min-height: 3rem;
       box-sizing: border-box;
-      border-radius: var(--mn-radius-control, 0.6rem);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 0.6rem));
       padding: var(--mn-space-2, 0.5rem) var(--mn-space-3, 0.75rem);
     }
 
@@ -396,7 +396,7 @@ export class HojaEditor extends LitElement {
       flex: 0 0 auto;
       place-items: center;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 0.6rem);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 0.6rem));
       background: transparent;
       color: var(--mn-color-text-secondary, #4d5952);
       padding: 0;
@@ -456,9 +456,9 @@ export class HojaEditor extends LitElement {
       min-width: 2.25rem;
       min-height: 2.25rem;
       border-color: var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 0.55rem;
+      border-radius: var(--mn-flat-control-radius, 0.55rem);
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-xs, 0 1px 2px rgb(26 45 35 / 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-xs, 0 1px 2px rgb(26 45 35 / 0.08)));
     }
 
     hoja-editor .hoja-editor__format-tray .hoja-editor__format-button[aria-pressed='true'] {
@@ -625,7 +625,7 @@ export class HojaEditor extends LitElement {
       padding: 0.75rem 1rem;
       overflow-x: auto;
       border: 1px solid var(--mn-color-border-subtle, rgba(50, 70, 58, 0.14));
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-sunken, rgba(50, 70, 58, 0.06));
       white-space: pre;
       overflow-wrap: normal;
@@ -641,7 +641,7 @@ export class HojaEditor extends LitElement {
       inset: 6px 6px auto auto;
       padding: 3px 8px;
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #58665c);
       font: 600 11px/1.3 var(--mn-font-utility, system-ui, sans-serif);
@@ -699,7 +699,7 @@ export class HojaEditor extends LitElement {
       height: 30px;
       padding: 0;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -738,7 +738,7 @@ export class HojaEditor extends LitElement {
     hoja-editor[posture='page'] .ProseMirror .outliner-collapsed-count {
       margin-inline-start: 6px;
       padding: 2px 6px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-accent, #edf6ef);
       color: var(--mn-color-text-accent, #376d57);
       font: 650 11px/1 var(--mn-font-utility, system-ui, sans-serif);
@@ -750,9 +750,9 @@ export class HojaEditor extends LitElement {
       width: 180px;
       padding: 6px;
       border: 1px solid var(--mn-material-popover-edge, var(--mn-color-border-subtle, #d8ded9));
-      border-radius: 14px;
+      border-radius: var(--mn-flat-control-radius, 14px);
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
-      box-shadow: var(--mn-material-popover-shadow, 0 12px 30px rgb(0 0 0 / 0.14));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, 0 12px 30px rgb(0 0 0 / 0.14)));
       backdrop-filter: var(--mn-material-popover-filter, none);
     }
     hoja-editor .hoja-editor__outliner-menu button {
@@ -761,7 +761,7 @@ export class HojaEditor extends LitElement {
       min-height: 38px;
       padding: 0 11px;
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: transparent;
       color: var(--mn-color-text-primary, #18211b);
       font: 13px/1.2 var(--mn-font-utility, system-ui, sans-serif);
@@ -770,8 +770,11 @@ export class HojaEditor extends LitElement {
     }
     hoja-editor .hoja-editor__outliner-menu button:hover,
     hoja-editor .hoja-editor__outliner-menu button:focus-visible {
-      outline: none;
       background: var(--mn-color-surface-hover, #edf6ef);
+    }
+    hoja-editor .hoja-editor__outliner-menu button:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, #3d7f5f);
+      outline-offset: -2px;
     }
 
     @media (max-width: 640px) {
@@ -1394,17 +1397,20 @@ export class HojaEditor extends LitElement {
     }))
   }
 
+  /** The button is typing `[[`: the same words land in the text, so what is typed next narrows the list.
+   * A selection becomes the query. */
   private requestWikiLinkFromToolbar(): void {
     if (!this.editor || this.disabled || this.readOnly) return
+    this.editor.view.focus()
     this.editor.commands.focus()
+    // Pressed again while the list is open: look again, without typing a second `[[`.
+    if (this.activeWikiLinkRequest) {
+      this.openWikiLinkRequest({ ...this.activeWikiLinkRequest, requestId: ++hojaWikiLinkRequest })
+      return
+    }
     const { from, to } = this.editor.state.selection
     const query = from === to ? '' : this.editor.state.doc.textBetween(from, to, ' ')
-    this.openWikiLinkRequest({
-      requestId: ++hojaWikiLinkRequest,
-      query,
-      matchedText: query,
-      range: { from, to },
-    })
+    this.editor.view.dispatch(this.editor.state.tr.insertText(`[[${query}`, from, to))
   }
 
   private wikiLinkOptionId(index: number): string {

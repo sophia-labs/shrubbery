@@ -26,6 +26,18 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`editor-material-browser-harness assertion failed: ${message}`)
 }
 
+/** The page's mark in the skin's accent: the dot of the block that has the caret. All misses are reported together, at the end. */
+const wrongMarks: string[] = []
+async function expectMark(page: Page, colour: string): Promise<void> {
+  const read = () => page.evaluate(() => {
+    const dot = document.querySelector('sh-editor-host')?.shadowRoot?.querySelector('.outliner-control[data-block-focused] .outliner-node-button')
+    return dot ? getComputedStyle(dot, '::before').backgroundColor : 'no marked block'
+  })
+  let seen = await read()
+  for (let tries = 0; tries < 20 && seen !== colour; tries++) { await page.waitForTimeout(100); seen = await read() }
+  if (seen !== colour) wrongMarks.push(`${await page.evaluate(() => `${document.documentElement.dataset.skin ?? 'garden'} ${document.documentElement.dataset.editorMaterial ?? ''}`)}: ${seen}, expected ${colour}`)
+}
+
 async function waitForSettings(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const state = (window as unknown as {
@@ -137,6 +149,7 @@ async function appendThroughPointerCaret(page: Page, expectedHeading: string, su
 const server = await createServer({
   root: appDir,
   configFile: resolve(appDir, 'vite.config.ts'),
+  cacheDir: resolve(artifactDir, 'editor-material-vite-cache'),
   server: {
     host: '127.0.0.1',
     port: requestedPort,
@@ -153,6 +166,7 @@ if (!port) throw new Error('Editor-material browser harness could not resolve it
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1800, height: 1100 } })
 const page = await context.newPage()
+await page.addInitScript('globalThis.__name = (f) => f') // tsx names the functions inside evaluate
 const pageErrors: string[] = []
 const consoleErrors: string[] = []
 page.on('pageerror', error => pageErrors.push(error.stack ?? error.message))
@@ -219,7 +233,7 @@ try {
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-light.png`, fullPage: false })
 
   // The page is orthogonal to skin: Emporium (Sophia) recolors the room and page
-  // affordances Sophia Blue without allowing Garden's green canvas to leak through.
+  // affordances in book ink without allowing Garden's green canvas to leak through.
   // The skin control is a picker (a drop-down listing every skin): open it and choose from the list.
   const chooseSkin = async (id: string): Promise<void> => {
     await page.locator('mn-top-bar mn-skin-picker button.trigger').click()
@@ -231,11 +245,7 @@ try {
   await page.evaluate(() => new Promise<void>(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   }))
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 53, 107)'
-  })
+  await expectMark(page, 'rgb(33, 52, 56)')
   const emporium = await page.locator('sh-editor-host').evaluate((host) => {
     const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
     const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -244,36 +254,42 @@ try {
     return {
       mountBackground: getComputedStyle(mount).backgroundColor,
       editorBackground: getComputedStyle(editor).backgroundColor,
-      markerBackground: getComputedStyle(heading, '::before').backgroundColor,
     }
   })
-  assert(emporium.mountBackground === 'rgb(241, 244, 247)', 'Emporium canvas leaked Garden material')
+  assert(emporium.mountBackground === 'rgb(247, 246, 241)', `the room round the page is not Sophia's paper: ${emporium.mountBackground}`)
   assert(emporium.editorBackground === 'rgb(255, 253, 248)', 'Emporium recolored the physical page')
-  assert(
-    emporium.markerBackground === 'rgb(0, 53, 107)',
-    `Emporium paper affordances did not turn Sophia Blue: ${emporium.markerBackground}`,
-  )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium.png`, fullPage: false })
+
+  // By night the room turns near-black and the sheet stays a sheet of paper, with its own dark ink.
+  const readSheet = () => page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { room: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror p').color, heading: at('.ProseMirror h1').color }
+  })
+  const setTheme = async (theme: 'light' | 'dark'): Promise<void> => {
+    await page.locator('mn-top-bar button[aria-label="Toggle theme"]').click()
+    await page.waitForFunction((want) => document.documentElement.dataset.theme === want, theme)
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+  await setTheme('dark')
+  const sophiaNight = await readSheet()
+  assert(
+    JSON.stringify(sophiaNight) === JSON.stringify({ room: 'rgb(12, 16, 17)', sheet: 'rgb(255, 253, 248)', ink: 'rgb(41, 39, 35)', heading: 'rgb(17, 17, 15)' }),
+    `Sophia's paper by night: ${JSON.stringify(sophiaNight)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-emporium-dark.png`, fullPage: false })
+  await setTheme('light')
 
   // The same global control chooses 98 and Glass, then Garden.
   await chooseSkin('98')
   await page.waitForFunction(() => document.documentElement.dataset.skin === '98'
     && window.__organism?.state.skin === '98')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(0, 0, 128)'
-  })
+  await expectMark(page, 'rgb(0, 0, 128)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-98.png`, fullPage: false })
 
   await chooseSkin('glass')
   await page.waitForFunction(() => document.documentElement.dataset.skin === 'glass'
     && window.__organism?.state.skin === 'glass')
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector<HTMLElement>('.ProseMirror h1')
-    return heading && getComputedStyle(heading, '::before').backgroundColor === 'rgb(22, 140, 184)'
-  })
+  await expectMark(page, 'rgb(22, 140, 184)')
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-paper-glass.png`, fullPage: false })
 
   await chooseSkin('garden')
@@ -362,9 +378,7 @@ try {
     const verticalRuler = getComputedStyle(mount, '::after')
     const toolbarStyle = getComputedStyle(toolbar)
     const toolbarRoot = toolbar.shadowRoot
-    const toolbarShell = toolbarRoot?.querySelector<HTMLElement>('.toolbar-scroll-shell')
-    const toolbarScroller = toolbarRoot?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    const toolbarScrollEnd = toolbarRoot?.querySelector<HTMLElement>('[data-toolbar-scroll="end"]')
+    const toolbarRow = toolbarRoot?.querySelector<HTMLElement>('mn-toolbar.editor-row')
     return {
       rootMaterial: document.documentElement.dataset.editorMaterial,
       hostMaterial: host.getAttribute('editor-material'),
@@ -382,12 +396,9 @@ try {
       verticalRulerHeight: verticalRuler.height,
       toolbarBackground: toolbarStyle.backgroundColor,
       toolbarShadow: toolbarStyle.boxShadow,
-      toolbarOverflows: toolbarShell?.dataset.overflow,
-      toolbarAtStart: toolbarShell?.dataset.atStart,
-      toolbarAtEnd: toolbarShell?.dataset.atEnd,
-      toolbarClientWidth: toolbarScroller?.clientWidth ?? 0,
-      toolbarScrollWidth: toolbarScroller?.scrollWidth ?? 0,
-      toolbarScrollControlDisplay: toolbarScrollEnd ? getComputedStyle(toolbarScrollEnd).display : 'none',
+      toolbarClientWidth: toolbarRow?.clientWidth ?? 0,
+      toolbarScrollWidth: toolbarRow?.scrollWidth ?? 0,
+      toolbarHasMore: Boolean(toolbarRoot?.querySelector('[data-toolbar-more]')),
     }
   })
   assert(
@@ -414,126 +425,20 @@ try {
   assert(classic.toolbarBackground === 'rgb(221, 223, 227)', 'functional toolbar did not adopt classic chrome')
   assert(classic.toolbarShadow !== 'none', 'classic toolbar lost its raised accent edge')
   assert(
-    classic.toolbarOverflows === 'true'
-      && classic.toolbarAtStart === 'true'
-      && classic.toolbarAtEnd === 'false'
-      && classic.toolbarScrollWidth > classic.toolbarClientWidth,
-    'intermediate-width toolbar overflow was not measured honestly',
+    classic.toolbarScrollWidth <= classic.toolbarClientWidth + 1,
+    `the toolbar row is clipped: ${classic.toolbarScrollWidth}px of commands in ${classic.toolbarClientWidth}px`,
   )
-  assert(classic.toolbarScrollControlDisplay === 'flex', 'toolbar overflow has no visible edge affordance')
-
-  const scrollToolbarRight = page.getByRole('button', { name: 'Scroll toolbar right' })
-  const scrollToolbarLeft = page.getByRole('button', { name: 'Scroll toolbar left' })
-  assert(await scrollToolbarRight.isEnabled(), 'right toolbar edge control starts disabled')
-  assert(!(await scrollToolbarLeft.isEnabled()), 'left toolbar edge control starts enabled at the first command')
-  let toolbarScrollClicks = 0
-  while (toolbarScrollClicks < 64) {
-    const before = await page.locator('sh-editor-host').evaluate((host) => {
-      const root = host.shadowRoot?.querySelector('mn-editor-toolbar')?.shadowRoot
-      const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-      const maxScroll = scroller ? Math.max(0, scroller.scrollWidth - scroller.clientWidth) : 0
-      return {
-        geometryAtEnd: Boolean(scroller && scroller.scrollLeft >= maxScroll - 1),
-        scrollLeft: scroller?.scrollLeft ?? 0,
-      }
-    })
-    if (before.geometryAtEnd) break
-    // Font/layout settlement can increase the scroll range just after a smooth
-    // scroll disabled the edge control. Wait for either the new geometry to be
-    // terminal or the control to re-enable; never click a transiently disabled
-    // button and never call that transient state success.
-    if (!(await scrollToolbarRight.isEnabled())) {
-      await page.waitForFunction(() => {
-        const root = document.querySelector('sh-editor-host')?.shadowRoot
-          ?.querySelector('mn-editor-toolbar')?.shadowRoot
-        const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-        const end = root?.querySelector<HTMLElement>('[data-toolbar-scroll="end"]')
-        if (!scroller || !end) return false
-        const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
-        return scroller.scrollLeft >= maxScroll - 1 || !end.hasAttribute('disabled')
-      }, undefined, { timeout: 5_000 })
-      continue
-    }
-    await scrollToolbarRight.click()
-    toolbarScrollClicks += 1
-    let lastScrollLeft = before.scrollLeft
-    let stableSamples = 0
-    let toolbarScrollSettled = false
-    let after = { scrollLeft: before.scrollLeft, maxScroll: 0 }
-    for (let sample = 0; sample < 100; sample += 1) {
-      await page.waitForTimeout(50)
-      after = await page.locator('sh-editor-host').evaluate((host) => {
-        const root = host.shadowRoot?.querySelector('mn-editor-toolbar')?.shadowRoot
-        const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-        if (!scroller) throw new Error('toolbar scroller disappeared after edge-control click')
-        return {
-          scrollLeft: scroller.scrollLeft,
-          maxScroll: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
-        }
-      })
-      if (after.scrollLeft >= after.maxScroll - 1) {
-        toolbarScrollSettled = true
-        break
-      }
-      if (after.scrollLeft > before.scrollLeft + 1) {
-        stableSamples = Math.abs(after.scrollLeft - lastScrollLeft) < 0.25
-          ? stableSamples + 1
-          : 0
-        if (stableSamples >= 3) {
-          toolbarScrollSettled = true
-          break
-        }
-      }
-      lastScrollLeft = after.scrollLeft
-    }
-    assert(
-      toolbarScrollSettled,
-      `toolbar did not settle after scrolling: previous=${before.scrollLeft}, `
-        + `current=${after.scrollLeft}, max=${after.maxScroll}`,
-    )
-  }
-  await page.waitForFunction(() => {
-    const root = document.querySelector('sh-editor-host')?.shadowRoot
-      ?.querySelector('mn-editor-toolbar')?.shadowRoot
-    const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    if (!scroller) return false
-    return scroller.scrollLeft >= Math.max(0, scroller.scrollWidth - scroller.clientWidth) - 1
-  }, undefined, { timeout: 10_000 })
-  const toolbarEndState = await page.locator('sh-editor-host').evaluate((host) => {
-    const toolbar = host.shadowRoot?.querySelector('mn-editor-toolbar')
-    const root = toolbar?.shadowRoot
-    const shell = root?.querySelector<HTMLElement>('.toolbar-scroll-shell')
-    const scroller = root?.querySelector<HTMLElement>('.toolbar-scroll-shell > mn-toolbar')
-    const finalControl = root?.querySelector<HTMLElement>('[data-search-open]')
-    const scrollerRect = scroller?.getBoundingClientRect()
-    const finalRect = finalControl?.getBoundingClientRect()
-    return {
-      atEnd: shell?.dataset.atEnd,
-      scrollLeft: scroller?.scrollLeft ?? 0,
-      geometryAtEnd: Boolean(
-        scroller
-        && scroller.scrollLeft >= Math.max(0, scroller.scrollWidth - scroller.clientWidth) - 1
-      ),
-      finalControlVisible: Boolean(
-        scrollerRect
-        && finalRect
-        && finalRect.left >= scrollerRect.left - 1
-        && finalRect.right <= scrollerRect.right + 1
-      ),
-    }
-  })
+  assert(classic.toolbarHasMore, 'toolbar has no More menu')
+  await page.locator('mn-editor-toolbar [data-toolbar-more] button.trigger').click()
   assert(
-    toolbarEndState.atEnd === 'true'
-      && toolbarEndState.geometryAtEnd
-      && toolbarEndState.scrollLeft > 0,
-    'toolbar edge control did not reach the final command group',
+    await page.locator('mn-editor-toolbar [data-toolbar-more] [data-menu-item-id="shortcuts"]').isVisible(),
+    'More did not open',
   )
-  assert(toolbarEndState.finalControlVisible, 'final toolbar commands remain clipped after scrolling')
-  assert(await scrollToolbarLeft.isEnabled(), 'left toolbar edge control did not enable after scrolling')
+  await page.keyboard.press('Escape')
 
   const classicSkinAccents = {
-    garden: 'rgb(55, 109, 87)',
-    emporium: 'rgb(76, 29, 149)',
+    garden: 'rgb(50, 111, 76)',
+    emporium: 'rgb(33, 52, 56)',
     '98': 'rgb(0, 0, 128)',
     glass: 'rgb(22, 140, 184)',
     research: 'rgb(88, 111, 147)',
@@ -552,11 +457,7 @@ try {
     await page.evaluate(() => new Promise<void>(resolve => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     }))
-    await page.waitForFunction((accent) => {
-      const heading = document.querySelector('sh-editor-host')?.shadowRoot
-        ?.querySelector<HTMLElement>('.ProseMirror h1')
-      return heading && getComputedStyle(heading, '::before').backgroundColor === accent
-    }, expectedAccent)
+    await expectMark(page, expectedAccent)
     const skinMaterial = await page.locator('sh-editor-host').evaluate((host) => {
       const mount = host.shadowRoot?.querySelector<HTMLElement>('.editor-mount')
       const editor = host.shadowRoot?.querySelector<HTMLElement>('.ProseMirror')
@@ -565,15 +466,10 @@ try {
       return {
         pasteboard: getComputedStyle(mount).backgroundColor,
         page: getComputedStyle(editor).backgroundColor,
-        accent: getComputedStyle(heading, '::before').backgroundColor,
       }
     })
     assert(skinMaterial.pasteboard === 'rgb(156, 161, 169)', `${skin} recolored the classic pasteboard`)
     assert(skinMaterial.page === 'rgb(255, 255, 255)', `${skin} recolored the classic page`)
-    assert(
-      skinMaterial.accent === expectedAccent,
-      `${skin} did not retain its classic-page accent (${skinMaterial.accent})`,
-    )
   }
   await page.evaluate(() => {
     document.documentElement.removeAttribute('data-skin')
@@ -628,6 +524,19 @@ try {
     `Chromium repainted the computed-white classic page: ${JSON.stringify(paintedPagePixel)}`,
   )
   await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-dark.png`, fullPage: false })
+
+  // The same page in Sophia by night: the pasteboard, the sheet, its ink and its toolbar belong to Word, not to the skin.
+  await page.evaluate(() => { for (const el of [document.documentElement, document.body]) el.dataset.skin = 'emporium' })
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  const sophiaWord = await page.locator('sh-editor-host').evaluate((host) => {
+    const at = (selector: string) => getComputedStyle(host.shadowRoot!.querySelector<HTMLElement>(selector)!)
+    return { board: at('.editor-mount').backgroundColor, sheet: at('.ProseMirror').backgroundColor, ink: at('.ProseMirror').color, toolbar: at('mn-editor-toolbar').backgroundColor }
+  })
+  assert(
+    JSON.stringify(sophiaWord) === JSON.stringify({ board: 'rgb(156, 161, 169)', sheet: 'rgb(255, 255, 255)', ink: 'rgb(32, 33, 36)', toolbar: 'rgb(221, 223, 227)' }),
+    `Classic Word in Sophia by night: ${JSON.stringify(sophiaWord)}`,
+  )
+  await page.screenshot({ path: `${artifactDir}/shrubbery-art-classic-word-emporium-dark.png`, fullPage: false })
 
   // Presentation-only still means live editing. Exercise the real ProseMirror
   // room under the classic toolbar rather than accepting a screenshot as proof.
@@ -688,8 +597,25 @@ try {
     'continuous editing unexpectedly retained a material attribute',
   )
 
+  // A wide desktop can hold a narrow writing pane between the two sidebars.
+  // A window media query used to reserve 280px of empty margin in that pane.
+  await chooseSkin('emporium')
+  const host = page.locator('sh-editor-host')
+  await page.waitForFunction(() => document.querySelector('sh-editor-host')?.getAttribute('editor-skin') === 'emporium')
+  for (const width of [320, 578, 960]) {
+    const fit = await host.evaluate((element, width) => {
+      const mount = element.shadowRoot!.querySelector<HTMLElement>('.editor-mount')!
+      element.style.setProperty('width', `${width}px`, 'important')
+      const result = { available: mount.clientWidth, content: mount.scrollWidth }
+      element.style.removeProperty('width')
+      return result
+    }, width)
+    assert(fit.available === width && fit.content === width, `${width}px pane scrolls to ${fit.content}px`)
+  }
+
   assert(pageErrors.length === 0, `page errors: ${pageErrors.join('\n')}`)
   assert(consoleErrors.length === 0, `console errors: ${consoleErrors.join('\n')}`)
+  assert(!wrongMarks.length, `the page's mark is not in the skin's accent:\n${wrongMarks.join('\n')}`)
   process.stdout.write(`${JSON.stringify({
     ok: true,
     browser: 'chromium',
@@ -709,6 +635,7 @@ try {
     editorBehaviorLive: true,
     shadowDomPointerCaret: true,
     mobileContinuousFallback: true,
+    emporiumNarrowPane: true,
     screenshots: [
       `${artifactDir}/shrubbery-art-paper-light.png`,
       `${artifactDir}/shrubbery-art-paper-emporium.png`,

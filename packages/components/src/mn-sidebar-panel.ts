@@ -11,7 +11,7 @@
  * to application state.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { formatShortcutLabel, LocaleController, localeSource, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -29,19 +29,20 @@ import type {
   FilePaneSortChangeDetail,
   FilePaneStorage,
 } from '@shrubbery/nucleus'
-import { rovingToolbar } from '@shrubbery/nucleus/roving-toolbar'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED, WINDOW_LISTED } from './bevelled-skins.js'
 import { icon, iconStyles, type IconName, type IconResult } from './icons.js'
 import './mn-badge.js'
 import './mn-file-glyph.js'
+import './mn-dropdown-button.js'
+import type { MnDropdownEntry, MnDropdownSelectDetail } from './mn-dropdown-button.js'
 import {
   DEFAULT_FILE_PANE_GROUPING,
   DEFAULT_FILE_PANE_SORT,
   deriveFilePaneColumns,
   filePaneLifecycle,
+  filePaneNodeMatches,
   filterFilePaneNodes,
-  findFilePaneNode,
   groupFilePaneSections,
   sortFilePaneNodes,
   validFilePanePath,
@@ -97,7 +98,6 @@ function defaultIcon(kind: MnSidebarNodeKind | undefined): IconName {
       return 'hash'
     case 'artifact':
       return 'diamond'
-    case 'document':
     default:
       return 'file-text'
   }
@@ -123,6 +123,21 @@ function fileTypeOf(node: MnSidebarNode): string {
   return node.fileType ?? node.sourceFile?.fileType ?? (subtype && subtype !== 'octet-stream' ? subtype : '')
 }
 
+/** The other endings a type goes by. */
+const TYPE_ENDINGS: Readonly<Record<string, readonly string[]>> = {
+  jpeg: ['jpg'], jpg: ['jpeg'], tiff: ['tif'], tif: ['tiff'], html: ['htm'], markdown: ['md'], md: ['markdown'], plain: ['txt'],
+}
+
+/** Whether a badge is only the file's type, and then whether the file's name ends in it. */
+function typeBadge(node: MnSidebarNode, badge: string): 'in-name' | 'not-in-name' | null {
+  const type = fileTypeOf(node).toLowerCase()
+  const word = badge.trim().toLowerCase()
+  // A producer may cut a long type short, so the badge is its beginning.
+  if (node.kind !== 'artifact' || node.sourceState || !type || !word || !type.startsWith(word)) return null
+  const name = node.label.trim().toLowerCase()
+  return [type, ...(TYPE_ENDINGS[type] ?? [])].some(ending => name.endsWith(`.${ending}`)) ? 'in-name' : 'not-in-name'
+}
+
 @customElement('mn-sidebar-panel')
 export class MnSidebarPanel extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -146,12 +161,14 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       --mn-section-gap: 16px;
     }
 
+    /* The filter has the whole width. Its optional graph action appears while filtering. */
     .sidebar-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--mn-space-2, 8px);
       min-height: var(--mn-y-slice-1-height, 44px);
-      padding: 0 var(--mn-space-3, 12px);
+      padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border-bottom: 1px solid var(--mn-color-rule, #e5e7eb);
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 46%, transparent);
       box-sizing: border-box;
@@ -162,7 +179,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       position: relative;
       display: flex;
       align-items: center;
-      flex: 1 1 auto;
+      flex: 1 0 100%;
       min-width: 0;
     }
 
@@ -179,7 +196,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       min-width: 0;
       height: var(--mn-control-height, 28px);
       padding: 0 8px 0 30px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
+      border: 1px solid var(--mn-control-edge, var(--mn-color-border-subtle, #d1d5db));
       border-radius: var(--mn-radius-control, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
@@ -192,17 +209,56 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         background var(--mn-transition-fast, 120ms ease);
     }
 
+    /* A skin may name its placeholder's ink; without one it stays the browser's own. */
+    .search-input::placeholder { color: var(--mn-color-text-tertiary); }
     .search-input:focus {
       border-color: var(--mn-color-border-focus, #2563eb);
       outline: none;
       box-shadow: var(--mn-focus-ring, 0 0 0 2px var(--mn-focus-ring-color, #2563eb));
     }
 
-    .header-actions {
+    .graph-search {
       display: flex;
+      flex: 1 0 100%;
+      min-width: 0;
+      min-height: 28px;
+      box-sizing: border-box;
       align-items: center;
-      gap: 2px;
-      flex: 0 0 auto;
+      justify-content: space-between;
+      gap: var(--mn-space-1, 4px);
+      border: 0;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      padding: 0 var(--mn-space-2, 8px);
+      background: transparent;
+      color: var(--mn-color-text-accent, #1d4ed8);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .graph-search:hover {
+      background: var(--mn-color-surface-hover, #f3f4f6);
+    }
+
+    .graph-search kbd {
+      color: var(--mn-color-text-secondary, #374151);
+      font: inherit;
+      font-size: var(--mn-text-xs, 12px);
+      white-space: nowrap;
+    }
+
+    .header-actions {
+      container: file-actions / inline-size;
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--mn-space-2, 8px);
+      min-width: 0;
+    }
+
+    .view-menu {
+      margin-left: auto;
     }
 
     .icon-button {
@@ -222,40 +278,21 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         color var(--mn-transition-fast, 120ms ease);
     }
 
+    .open-tasks span { display: none; }
+    @container file-actions (min-width: 252px) {
+      .open-tasks {
+        width: auto;
+        padding: 0 4px;
+        gap: 5px;
+        font: inherit;
+        color: var(--mn-color-text-primary, #111827);
+      }
+      .open-tasks span { display: inline; }
+    }
+
     .icon-button:hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-primary, #111827);
-    }
-
-    .sidebar-controls {
-      display: flex;
-      min-height: 34px;
-      align-items: center;
-      gap: 4px;
-      padding: 3px var(--mn-space-3, 12px);
-      border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 24%, transparent);
-      box-sizing: border-box;
-      flex: 0 0 auto;
-    }
-
-    .sort-select {
-      min-width: 0;
-      height: 26px;
-      flex: 1 1 130px;
-      padding: 0 24px 0 7px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
-      background: var(--mn-color-surface-raised, #fff);
-      color: var(--mn-color-text-secondary, #4b5563);
-      font: inherit;
-      font-size: var(--mn-text-xs, 12px);
-    }
-
-    .control-toggle[aria-pressed='true'] {
-      background: var(--mn-color-surface-accent-strong, #eef2ff);
-      color: var(--mn-color-text-accent, #3730a3);
-      box-shadow: inset 0 0 0 1px var(--mn-color-border-accent, #2563eb);
     }
 
     .operational-banner {
@@ -307,7 +344,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       height: 4px;
       overflow: hidden;
       border-radius: 999px;
-      background: var(--mn-color-surface-sunken, #e5e7eb);
+      background: var(--mn-meter-track, var(--mn-color-surface-sunken, #e5e7eb));
     }
 
     .storage-fill {
@@ -355,7 +392,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 6px);
       background: var(--mn-color-surface-accent, rgba(61, 127, 95, 0.08));
       border: 2px dashed var(--mn-color-border-accent, #3d7f5f);
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
       color: var(--mn-color-text-accent, #3d7f5f);
       pointer-events: none;
     }
@@ -426,8 +463,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.055em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.055em);
+      text-transform: var(--mn-flat-label-case, uppercase);
       flex: 0 0 auto;
     }
 
@@ -468,8 +505,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .column-list {
@@ -502,6 +539,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     .column-row.active {
       background: var(--mn-color-surface-accent-strong, #eef2ff);
       color: var(--mn-color-text-accent, #3730a3);
+      box-shadow: var(--mn-selected-edge, none);
     }
 
     .column-row:focus-visible {
@@ -646,6 +684,37 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       border-left-color: var(--mn-color-border-accent, #2563eb);
       font-weight: var(--mn-font-weight-medium, 500);
     }
+
+    /* The open row; a row that is only selected keeps the accent. */
+    .tree-row.active {
+      border-left-color: var(--mn-row-mark, var(--mn-color-border-accent, #2563eb));
+    }
+
+    .pinned-row { padding-left: var(--mn-space-2, 8px); }
+    .pinned-open {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+      padding: 5px 0;
+      background: transparent;
+      border: none;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      font-family: var(--mn-font-prose, Georgia, serif);
+      cursor: pointer;
+    }
+    .pinned-open > span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .pinned-open > svg { flex-shrink: 0; }
+    .pinned-remove { opacity: 0; }
+    .pinned-row:is(:focus-within, :hover) .pinned-remove { opacity: 1; }
+    @media (hover: none) { .pinned-remove { opacity: 1; } }
 
     .tree-row.disabled {
       opacity: 0.55;
@@ -810,6 +879,27 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       line-height: 14px;
     }
 
+    /* Sophia: a file's type is drawn unless the name beside it is seen to end in it ("tide-tables.pdf"); then it is
+       only heard. Drawn, it is whole, and the tail of the name gives way. A 1px box with a 1px pull takes no width.
+       The other skins draw the badge they always drew. */
+    :host([data-skin='emporium']) .trail:has(> .type-badge) {
+      /* The trail's floor less the indent: at any depth a drawn type then ends inside the narrowest row. */
+      min-width: max(0px, calc(12ch - var(--mn-tree-indent, 14px) * var(--level)));
+    }
+    :host([data-skin='emporium']) .label:has(+ .type-badge) {
+      min-width: 0;
+    }
+    :host([data-skin='emporium']) .badge.type-badge {
+      flex: none;
+      max-width: none;
+    }
+    :host([data-skin='emporium']) .trail:not([data-name-cut]) > .badge.type-badge.in-name {
+      width: 1px;
+      height: 1px;
+      margin-left: -1px;
+      clip-path: inset(50%);
+    }
+
     /* A lifecycle state is two things, and exactly one SHOWS. Wide: the word,
        whole (it is only shown where it fits beside the name's floor, so it never
        truncates). Narrow: an icon that names the state in its aria-label and its
@@ -862,6 +952,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
     .node-menu {
       margin-left: 2px;
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #4b5563));
       opacity: 0;
       transition: opacity var(--mn-transition-fast, 120ms ease);
     }
@@ -873,17 +964,35 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
 
     .empty {
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
+      overflow-wrap: anywhere;
       color: var(--mn-color-text-tertiary, #9ca3af);
       font-size: var(--mn-text-xs, 12px);
       font-style: italic;
     }
 
-    :host([data-skin='emporium']) {
-      border-right: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #d1d5db));
+    /* The divider beside the panel draws this edge at rest; more contrast does not leave it to a neighbour. */
+    @media (prefers-contrast: more) {
+      :host([data-skin='emporium']) { border-right: 1px solid var(--mn-color-border-default, #d1d5db); }
+    }
+
+    :host([data-skin='emporium']) .node-menu:is(:hover, :focus-visible) { color: var(--mn-color-text-primary, #111827); }
+
+    /* The focused row is ringed like every other control, not with the 1px line of the row last focused. */
+    :host([data-skin='emporium']) .tree:focus-within .tree-row.focused:not(.selected):not(.active):focus-visible {
+      box-shadow: inset 0 0 0 2px var(--mn-color-border-focus, #2563eb);
+    }
+
+    :host([data-skin='emporium']) .type-badge::part(badge) { text-transform: uppercase; } /* an initialism: PDF */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .type-badge::part(badge) {
+        padding: 0;
+        border-color: transparent;
+        background: transparent;
+        color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #6b7280));
+      }
     }
 
     :host([data-skin='emporium']) .search-input,
-    :host([data-skin='emporium']) .sort-select,
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .section-header,
     :host([data-skin='emporium']) .column-row {
@@ -894,7 +1003,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       border-right: 2px groove var(--mn-98-face);
       background: var(--mn-98-face);
     }
-    :host(${BEVELLED}) :is(.search-input, .sort-select) {
+    :host(${BEVELLED}) .search-input {
       border: 0;
       border-radius: 0;
       background: var(--mn-color-surface-sunken);
@@ -941,7 +1050,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.4);
       backdrop-filter: var(--mn-window-backdrop-filter);
     }
-    :host([data-skin='glass']) :is(.search-input, .sort-select) {
+    :host([data-skin='glass']) .search-input {
       border: var(--mn-control-border);
       background: var(--mn-color-surface-sunken);
       box-shadow: var(--mn-control-shadow-active);
@@ -957,9 +1066,9 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     }
 
     .icon-button:focus-visible,
+    .graph-search:focus-visible,
     .section-header:focus-visible,
     .tree-row:focus-visible,
-    .sort-select:focus-visible,
     .column-row:focus-visible,
     .node-menu:focus-visible {
       outline: none;
@@ -975,11 +1084,19 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   `
 
   @property({ attribute: false }) sections: readonly MnSidebarSection[] = DEFAULT_SECTIONS
+  @property({ attribute: false }) pinnedDocuments: readonly {
+    readonly graphId: string
+    readonly documentId: string
+    readonly title: string
+  }[] = []
+  @property({ attribute: false }) onOpenTasks?: () => void
+  @state() private pinsCollapsed = false
   @property({ type: String }) searchQuery = ''
   @property({ type: String }) selectedId: string | null = null
   @property({ type: String }) activeId: string | null = null
   @property({ type: Boolean }) showHeaderActions = true
   @property({ type: String }) searchPlaceholder = 'Search'
+  @property({ type: Boolean, attribute: false }) canSearchGraph = false
   @property({ type: String, reflect: true }) presentation: MnSidebarPresentation = 'tree'
   @property({ attribute: false }) sort: MnSidebarSort = DEFAULT_FILE_PANE_SORT
   @property({ attribute: false }) grouping: MnSidebarGrouping = DEFAULT_FILE_PANE_GROUPING
@@ -991,6 +1108,9 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   @property({ attribute: false }) capabilities: MnSidebarCapabilities | null = null
 
   @state() private locallyCollapsed = new Set<string>()
+  @state() private searchCollapsed = new Set<string>()
+  @state() private searchCollapsedFolders = new Set<string>()
+  private pendingFilterKey: { field: HTMLInputElement; query: string; key: string } | null = null
   @state() private focusedNodeId: string | null = null
   @state() private draggedNodeId: string | null = null
   @state() private fileDropActive = false
@@ -998,7 +1118,86 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   @state() private dropPosition: MnSidebarDropPosition | null = null
   @state() private localSelectedIds = new Set<string>()
   @state() private localColumnPaths = new Map<string, readonly string[]>()
+  private pendingColumn: {
+    sectionId: string
+    folderIds: readonly string[]
+    focusFrom: EventTarget | null
+  } | null = null
   private selectionAnchorId: string | null = null
+
+  private widthObserver: ResizeObserver | null = null
+  private measuring = 0
+  private readonly onFontsLoaded = (): void => this._measureSoon()
+
+  override connectedCallback(): void {
+    super.connectedCallback()
+    if (typeof ResizeObserver !== 'undefined') {
+      this.widthObserver = new ResizeObserver(() => this._measureNames())
+      this.widthObserver.observe(this)
+    }
+    this.ownerDocument.fonts?.addEventListener?.('loadingdone', this.onFontsLoaded)
+  }
+
+  override disconnectedCallback(): void {
+    this.pendingColumn = null
+    this.pendingFilterKey = null
+    this.widthObserver?.disconnect()
+    this.widthObserver = null
+    if (this.measuring) cancelAnimationFrame(this.measuring)
+    this.measuring = 0
+    this.ownerDocument.fonts?.removeEventListener?.('loadingdone', this.onFontsLoaded)
+    super.disconnectedCallback()
+  }
+
+  private pendingReveal: string | null = null
+
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed)
+    // Ctrl+O, graph links and history can all open a note far outside the
+    // visible tree. Keep the caret in the editor and never chase later scrolls.
+    if (changed.has('activeId')) this.pendingReveal = this.activeId
+    if (this.searchQuery.trim() || this.presentation !== 'tree') this.pendingReveal = null
+    if (this.pendingReveal && this.status === 'ready') {
+      const row = this.shadowRoot?.querySelector<HTMLElement>('[data-node-id].active')
+      if (row?.dataset.nodeId === this.pendingReveal) {
+        this.pendingReveal = null
+        row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+      }
+    }
+    if (this.pendingColumn) this._revealColumn(changed.has('columnPaths'))
+    if (this.pendingFilterKey && changed.has('searchQuery')) {
+      const { field, query, key } = this.pendingFilterKey
+      this.pendingFilterKey = null
+      queueMicrotask(() => {
+        if (this.shadowRoot?.activeElement === field && field.value === query && this.searchQuery === query) {
+          this._activateSearchResult(key)
+        }
+      })
+    }
+    this._measureSoon()
+  }
+
+  /** Once, before the next paint, however many updates asked. */
+  private _measureSoon(): void {
+    if (this.measuring || typeof requestAnimationFrame === 'undefined') return
+    this.measuring = requestAnimationFrame(() => { this.measuring = 0; this._measureNames() })
+  }
+
+  /**
+   * Mark the names that are cut short: their file's type is then drawn. The question is whether the whole name fits
+   * the whole trail, so the answer does not change when the badge itself takes some of the width. All reads come
+   * before all writes.
+   */
+  private _measureNames(): void {
+    const trails = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('.type-badge.in-name'), badge => badge.parentElement!)
+    const text = this.ownerDocument.createRange()
+    // Not scrollWidth against clientWidth: both are rounded, and a name cut by half a pixel lost its ending unseen.
+    const cut = trails.map(trail => {
+      text.selectNodeContents(trail.firstElementChild!)
+      return text.getBoundingClientRect().width > trail.getBoundingClientRect().width + 0.01
+    })
+    trails.forEach((trail, index) => { trail.toggleAttribute('data-name-cut', cut[index]) })
+  }
 
   private _hasCapability(capability: keyof MnSidebarCapabilities): boolean {
     // Null preserves the legacy fully-interactive component contract. Once a
@@ -1059,35 +1258,102 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   }
 
   private _onSearchInput(event: Event): void {
+    this.pendingFilterKey = null
     const query = (event.target as HTMLInputElement).value
     this._emit('mn-sidebar-search-change', { query })
+  }
+
+  private _clearSearch(event: KeyboardEvent): void {
+    this.pendingFilterKey = null
+    const field = this.renderRoot.querySelector<HTMLInputElement>('.search-input')
+    if (!field?.value) return
+    event.preventDefault()
+    event.stopPropagation()
+    field.value = ''
+    field.focus()
+    this._emit('mn-sidebar-search-change', { query: '' })
+  }
+
+  private _onSearchKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (event.key === 'Escape') {
+      this._clearSearch(event)
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return
+    // The host batches renders. A key pressed just after typing must wait for
+    // that query, and is discarded if the user types again or leaves.
+    const field = event.currentTarget as HTMLInputElement
+    if (field.value !== this.searchQuery) {
+      this.pendingFilterKey = { field, query: field.value, key: event.key }
+      event.preventDefault()
+      return
+    }
+    if (this._activateSearchResult(event.key)) event.preventDefault()
+  }
+
+  private _activateSearchResult(key: string): boolean {
+    const query = this.searchQuery.trim().toLocaleLowerCase()
+    if (key === 'Enter' && !query) return false
+    const direct = ({ node }: VisibleSidebarNode) => !node.disabled && (!query || filePaneNodeMatches(node, query))
+    const visible = this._visibleNodes()
+    if (key === 'ArrowUp') visible.reverse()
+    const hit = visible.find(direct)
+    if (!hit) return false
+    if (key === 'Enter') this._openNode(hit.node)
+    else this._setFocus(hit.node.id)
+    return true
+  }
+
+  // A section with an action forms a two-button toolbar. Preserve its last
+  // focused button for the next Tab or Shift+Tab into the group.
+  private _sectionToolbarFocus(event: FocusEvent): void {
+    const toolbar = event.currentTarget as HTMLElement
+    for (const button of toolbar.querySelectorAll('button')) {
+      button.tabIndex = button === event.target ? 0 : -1
+    }
+  }
+
+  private _sectionToolbarKey(event: KeyboardEvent): void {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const toolbar = event.currentTarget as HTMLElement
+    const [header, action] = toolbar.querySelectorAll('button')
+    if (!header || !action) return
+    const next = event.key === 'Home' ? header : event.key === 'End' ? action
+      : event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+        ? (event.target === header ? action : header) : null
+    if (!next) return
+    event.preventDefault()
+    event.stopPropagation()
+    next.focus()
   }
 
   private _toggleSection(section: MnSidebarSection): void {
     const collapsed = this._sectionCollapsed(section)
     const nextCollapsed = !collapsed
     if (section.collapsed === undefined) {
-      const next = new Set(this.locallyCollapsed)
+      const filtering = this.searchQuery.trim().length > 0
+      const next = new Set(filtering ? this.searchCollapsed : this.locallyCollapsed)
       if (nextCollapsed) next.add(section.id)
       else next.delete(section.id)
-      this.locallyCollapsed = next
+      if (filtering) this.searchCollapsed = next
+      else this.locallyCollapsed = next
     }
     this._emit('mn-sidebar-section-toggle', { id: section.id, collapsed: nextCollapsed, section })
   }
 
   private _sectionCollapsed(section: MnSidebarSection): boolean {
-    return section.collapsed ?? this.locallyCollapsed.has(section.id)
-  }
-
-  protected override updated(changed: PropertyValues<this>): void {
-    super.updated(changed)
-    // The sidebar's action and organization controls are one toolbar, one Tab stop (arrows move inside it).
-    rovingToolbar(...Array.from(this.renderRoot.querySelectorAll('[role="toolbar"]')) as [Element, ...Element[]])
+    const collapsed = this.searchQuery.trim() ? this.searchCollapsed : this.locallyCollapsed
+    return section.collapsed ?? collapsed.has(section.id)
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed)
     const changedKeys = changed as ReadonlyMap<PropertyKey, unknown>
+    if (changedKeys.has('searchQuery')) {
+      if (this.searchCollapsed.size) this.searchCollapsed = new Set()
+      if (this.searchCollapsedFolders.size) this.searchCollapsedFolders = new Set()
+    }
     if (
       changedKeys.has('sections')
       || changedKeys.has('searchQuery')
@@ -1095,10 +1361,13 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       || changedKeys.has('selectedIds')
       || changedKeys.has('activeId')
       || changedKeys.has('locallyCollapsed')
+      || changedKeys.has('searchCollapsed')
+      || changedKeys.has('searchCollapsedFolders')
       || changedKeys.has('presentation')
       || changedKeys.has('sort')
       || changedKeys.has('grouping')
       || changedKeys.has('columnPaths')
+      || changedKeys.has('localColumnPaths')
     ) {
       const visible = this._visibleNodes()
       if (!visible.some(({ node }) => node.id === this.focusedNodeId && !node.disabled)) {
@@ -1115,6 +1384,25 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     ) {
       this.fileDropActive = false
     }
+  }
+
+  // The render and keyboard passes share the filtered tree and direct-hit count.
+  private _filterMemo = new WeakMap<MnSidebarSection, {
+    query: string
+    nodes: readonly MnSidebarNode[]
+    count: number
+  }>()
+
+  private _sectionRows(section: MnSidebarSection, query: string) {
+    const source = section.nodes ?? []
+    if (!query) return { nodes: source, count: this._sectionCount(section, source) }
+    const memo = this._filterMemo.get(section)
+    if (memo?.query === query) return memo
+    let count = 0
+    const nodes = filterFilePaneNodes(source, query, () => { count++ })
+    const result = { query, nodes, count }
+    this._filterMemo.set(section, result)
+    return result
   }
 
   private _visibleNodes(): VisibleSidebarNode[] {
@@ -1134,47 +1422,44 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     const visit = (nodes: readonly MnSidebarNode[], level: number): void => {
       nodes.forEach((node, siblingIndex) => {
         visible.push({ node, level, siblingIndex, siblingCount: nodes.length })
-        if (node.expanded && node.children?.length) visit(node.children, level + 1)
+        if (this._expanded(node) && node.children?.length) visit(node.children, level + 1)
       })
     }
     for (const section of sections) {
       if (this._sectionCollapsed(section)) continue
-      visit(filterFilePaneNodes(section.nodes ?? [], query), 0)
+      visit(this._sectionRows(section, query).nodes, 0)
     }
     return visible
   }
 
-  private _nodeById(id: string | null): MnSidebarNode | null {
-    if (!id) return null
-    const visit = (nodes: readonly MnSidebarNode[]): MnSidebarNode | null => {
+  // Resolving a range selection should walk a given tree once, even when the
+  // selection spans hundreds of files. Hosts replace immutable section arrays.
+  private _nodeIndex = new WeakMap<readonly MnSidebarSection[], Map<string, {
+    node: MnSidebarNode
+    parent: MnSidebarNode | null
+  }>>()
+
+  private _lookupNode(id: string) {
+    const cached = this._nodeIndex.get(this.sections)
+    if (cached) return cached.get(id)
+    const index = new Map<string, { node: MnSidebarNode; parent: MnSidebarNode | null }>()
+    const visit = (nodes: readonly MnSidebarNode[], parent: MnSidebarNode | null) => {
       for (const node of nodes) {
-        if (node.id === id) return node
-        const child = node.children?.length ? visit(node.children) : null
-        if (child) return child
+        if (!index.has(node.id)) index.set(node.id, { node, parent })
+        if (node.children?.length) visit(node.children, node)
       }
-      return null
     }
-    for (const section of this.sections) {
-      const node = visit(section.nodes ?? [])
-      if (node) return node
-    }
-    return findFilePaneNode(this.sections.flatMap(section => section.nodes ?? []), id)
+    for (const section of this.sections) visit(section.nodes ?? [], null)
+    this._nodeIndex.set(this.sections, index)
+    return index.get(id)
+  }
+
+  private _nodeById(id: string | null): MnSidebarNode | null {
+    return id ? this._lookupNode(id)?.node ?? null : null
   }
 
   private _parentOf(id: string): MnSidebarNode | null {
-    const visit = (nodes: readonly MnSidebarNode[], parent: MnSidebarNode | null): MnSidebarNode | null => {
-      for (const node of nodes) {
-        if (node.id === id) return parent
-        const nested = node.children?.length ? visit(node.children, node) : null
-        if (nested) return nested
-      }
-      return null
-    }
-    for (const section of this.sections) {
-      const parent = visit(section.nodes ?? [], null)
-      if (parent) return parent
-    }
-    return null
+    return this._lookupNode(id)?.parent ?? null
   }
 
   private _containsNode(ancestor: MnSidebarNode, candidateId: string): boolean {
@@ -1243,7 +1528,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     })
   }
 
-  private _selectFromPointer(event: MouseEvent, node: MnSidebarNode): boolean {
+  private _selectNode(event: MouseEvent | KeyboardEvent, node: MnSidebarNode): boolean {
     const multi = this._hasCapability('multiSelect')
     const additive = multi && (event.metaKey || event.ctrlKey)
     const ranged = multi && event.shiftKey
@@ -1274,9 +1559,12 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   }
 
   private _onNodeKeyDown(event: KeyboardEvent, node: MnSidebarNode): void {
-    if (event.target !== event.currentTarget) return
+    if (event.target !== event.currentTarget || event.defaultPrevented || event.isComposing) return
     if (this._onNodeMenuKeyDown(event, node)) return
     switch (event.key) {
+      case 'Escape':
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) this._clearSearch(event)
+        return
       case 'ArrowDown':
         event.preventDefault()
         this._moveFocus(1)
@@ -1301,8 +1589,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       case 'ArrowRight':
         if (node.kind !== 'folder' || !node.children?.length) return
         event.preventDefault()
-        if (!node.expanded) {
-          this._emit<MnSidebarNodeDetail>('mn-sidebar-node-toggle', { id: node.id, node })
+        if (!this._expanded(node)) {
+          this._toggleNode(node)
         } else {
           const child = node.children?.find(candidate => !candidate.disabled)
           if (child) this._setFocus(child.id)
@@ -1310,8 +1598,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         return
       case 'ArrowLeft':
         event.preventDefault()
-        if (node.kind === 'folder' && node.expanded) {
-          this._emit<MnSidebarNodeDetail>('mn-sidebar-node-toggle', { id: node.id, node })
+        if (node.kind === 'folder' && this._expanded(node)) {
+          this._toggleNode(node)
           return
         }
         {
@@ -1326,22 +1614,22 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       case ' ':
         event.preventDefault()
         if (node.kind === 'folder') {
-          this._emit<MnSidebarNodeDetail>('mn-sidebar-node-toggle', { id: node.id, node })
+          this._toggleNode(node)
         } else {
           this._openNode(node)
         }
         return
       case 'F2': {
         event.preventDefault()
-        const active = this._nodeById(this.activeId) ?? node
-        if (active.kind !== 'tag') this._nodeAction('rename', active)
+        // A tree key acts on the focused row, never on whichever document is open.
+        if (node.kind !== 'tag') this._nodeAction('rename', node)
         return
       }
       case 'Delete':
         event.preventDefault()
         if (node.kind !== 'tag') this._nodeAction('delete', node)
         return
-      default:
+      default: {
         if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return
         const query = event.key.toLocaleLowerCase()
         const visible = this._visibleNodes().filter(({ node: candidate }) => !candidate.disabled)
@@ -1354,20 +1642,31 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
             return
           }
         }
+      }
     }
   }
 
   private _onNodeClick(event: MouseEvent, node: MnSidebarNode): void {
     if (node.disabled) return
     this.focusedNodeId = node.id
-    const selectionOnly = this._selectFromPointer(event, node)
+    const selectionOnly = this._selectNode(event, node)
     this._emit<MnSidebarNodeDetail>('mn-sidebar-node-select', { id: node.id, node })
     if (!selectionOnly) this._openNode(node)
     ;(event.currentTarget as HTMLElement).focus({ preventScroll: true })
   }
 
-  private _toggleNode(event: MouseEvent, node: MnSidebarNode): void {
-    event.stopPropagation()
+  private _expanded(node: MnSidebarNode): boolean {
+    return node.expanded === true && !this.searchCollapsedFolders.has(node.id)
+  }
+
+  private _toggleNode(node: MnSidebarNode): void {
+    if (this.searchQuery.trim()) {
+      const next = new Set(this.searchCollapsedFolders)
+      if (this._expanded(node)) next.add(node.id)
+      else next.delete(node.id)
+      this.searchCollapsedFolders = next
+      return
+    }
     this._emit<MnSidebarNodeDetail>('mn-sidebar-node-toggle', { id: node.id, node })
   }
 
@@ -1587,7 +1886,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     })
   }
 
-  private _commitColumnPath(sectionId: string, folderIds: readonly string[]): void {
+  private _commitColumnPath(sectionId: string, folderIds: readonly string[], focusFrom: EventTarget | null = null): void {
+    this.pendingColumn = { sectionId, folderIds, focusFrom }
     if (this.columnPaths === null) {
       const next = new Map(this.localColumnPaths)
       next.set(sectionId, [...folderIds])
@@ -1597,31 +1897,55 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       sectionId,
       folderIds: [...folderIds],
     })
-    void this.updateComplete.then(() => {
-      const section = Array.from(this.shadowRoot?.querySelectorAll<HTMLElement>('[data-columns-section]') ?? [])
-        .find(candidate => candidate.dataset.columnsSection === sectionId)
-      const columns = section?.querySelector<HTMLElement>('.columns')
-      if (columns) columns.scrollLeft = columns.scrollWidth
+    this.requestUpdate()
+  }
+
+  /** A controlled host may not send the new path until its next frame. */
+  private _revealColumn(hostPathChanged: boolean): void {
+    const pending = this.pendingColumn
+    if (!pending) return
+    if (pending.focusFrom && this.shadowRoot?.activeElement !== pending.focusFrom) {
+      this.pendingColumn = null
+      return
+    }
+    const path = this._columnPath(pending.sectionId)
+    if (path.length !== pending.folderIds.length || path.some((id, index) => id !== pending.folderIds[index])) {
+      if (hostPathChanged || this._resolvedPresentation() !== 'columns') this.pendingColumn = null
+      return
+    }
+    this.pendingColumn = null
+    const section = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-columns-section]'))
+      .find(candidate => candidate.dataset.columnsSection === pending.sectionId)
+    const columns = section?.querySelector<HTMLElement>('.columns')
+    if (!columns) return
+    columns.scrollLeft = columns.scrollWidth
+    if (!pending.focusFrom) return
+    const child = columns.querySelector<HTMLElement>('.column:last-child [data-column-node]:not([disabled])')
+    // Focusing updates the roving Tab stop. Let the current render finish first.
+    queueMicrotask(() => {
+      if (!child?.isConnected || this.shadowRoot?.activeElement !== pending.focusFrom) return
+      child.focus({ preventScroll: true })
+      child.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     })
   }
 
   private _onColumnNodeClick(
-    event: MouseEvent,
+    event: MouseEvent | KeyboardEvent,
     section: MnSidebarSection,
     node: MnSidebarNode,
     columnIndex: number,
   ): void {
     if (node.disabled) return
     this.focusedNodeId = node.id
-    const selectionOnly = this._selectFromPointer(event, node)
+    const selectionOnly = this._selectNode(event, node)
     this._emit<MnSidebarNodeDetail>('mn-sidebar-node-select', { id: node.id, node })
     if (!selectionOnly && node.kind === 'folder') {
       const next = [...this._columnPath(section.id).slice(0, columnIndex), node.id]
-      this._commitColumnPath(section.id, next)
+      this._commitColumnPath(section.id, next, event instanceof KeyboardEvent ? event.currentTarget : null)
     } else if (!selectionOnly) {
       this._openNode(node)
     }
-    if (event.currentTarget instanceof HTMLElement) {
+    if (event instanceof MouseEvent && event.currentTarget instanceof HTMLElement) {
       event.currentTarget.focus({ preventScroll: true })
     }
   }
@@ -1631,19 +1955,35 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     section: MnSidebarSection,
     node: MnSidebarNode,
     columnIndex: number,
+    siblings: readonly MnSidebarNode[],
   ): void {
-    if (event.target !== event.currentTarget) return
+    if (event.target !== event.currentTarget || event.defaultPrevented || event.isComposing) return
     if (this._onNodeMenuKeyDown(event, node)) return
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault()
+      const enabled = siblings.filter(candidate => !candidate.disabled)
+      const current = enabled.indexOf(node)
+      const target = event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1
+        : current + (event.key === 'ArrowDown' ? 1 : -1)
+      if (enabled[target]) this._setFocus(enabled[target].id)
+      return
+    }
+    if (event.key === 'F2') {
+      event.preventDefault()
+      if (node.kind !== 'tag') this._nodeAction('rename', node)
+      return
+    }
     if (event.key === 'Enter' || (event.key === 'ArrowRight' && node.kind === 'folder')) {
       event.preventDefault()
-      this._onColumnNodeClick(new MouseEvent('click'), section, node, columnIndex)
+      this._onColumnNodeClick(event, section, node, columnIndex)
       return
     }
     if (event.key === 'ArrowLeft' && columnIndex > 0) {
       event.preventDefault()
-      const next = this._columnPath(section.id).slice(0, Math.max(0, columnIndex - 1))
-      this._commitColumnPath(section.id, next)
-      const parentId = this._columnPath(section.id)[columnIndex - 1]
+      const path = this._columnPath(section.id)
+      const parentId = path[columnIndex - 1]
+      this._commitColumnPath(section.id, path.slice(0, columnIndex - 1))
       if (parentId) this._setFocus(parentId)
     }
   }
@@ -1689,7 +2029,8 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     const state = filePaneLifecycle(node)
     const explicit = node.badge && node.badge.trim().toLowerCase() !== state?.toLowerCase() ? node.badge : null
     if (explicit) {
-      return html`<mn-badge class="badge" part="badge" size="sm" state=${node.badgeTone ?? 'neutral'} label=${explicit}
+      const type = typeBadge(node, explicit)
+      return html`<mn-badge class=${type ? `badge type-badge ${type}` : 'badge'} part="badge" size="sm" state=${node.badgeTone ?? 'neutral'} label=${explicit}
         title=${explicit} data-source-state=${node.sourceState ?? nothing}></mn-badge>`
     }
     if (!state) return nothing
@@ -1706,10 +2047,15 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     section: MnSidebarSection,
     node: MnSidebarNode,
     columnIndex: number,
+    column: {
+      siblings: readonly MnSidebarNode[]
+      selection: ReadonlySet<string>
+      pathId?: string
+      tabStopId?: string
+    },
   ): TemplateResult {
-    const selected = node.selected || this._selectedIdSet().has(node.id)
+    const selected = node.selected || column.selection.has(node.id)
     const active = node.active || node.id === this.activeId
-    const pathSelected = this._columnPath(section.id)[columnIndex] === node.id
     const kind = node.kind ?? 'document'
     const lead = this._leadingIcon(node, kind, selected || active, 15)
     return html`
@@ -1719,10 +2065,11 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
           'column-row': true,
           selected,
           active,
-          'path-selected': pathSelected,
+          'path-selected': column.pathId === node.id,
         })}
         data-column-node
         data-node-id=${node.id}
+        tabindex=${column.tabStopId === node.id ? '0' : '-1'}
         data-kind=${kind}
         data-status=${node.status ?? nothing}
         aria-pressed=${selected ? 'true' : 'false'}
@@ -1730,7 +2077,16 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         ?disabled=${node.disabled}
         draggable=${this._canDrag(node) ? 'true' : 'false'}
         @click=${(event: MouseEvent) => this._onColumnNodeClick(event, section, node, columnIndex)}
-        @keydown=${(event: KeyboardEvent) => this._onColumnNodeKeyDown(event, section, node, columnIndex)}
+        @keydown=${(event: KeyboardEvent) => this._onColumnNodeKeyDown(event, section, node, columnIndex, column.siblings)}
+        @focus=${() => {
+          this.focusedNodeId = node.id
+          this._intentNode(node)
+        }}
+        @blur=${() => this._endIntentNode(node)}
+        @pointerenter=${() => this._intentNode(node)}
+        @pointerleave=${(event: PointerEvent) => {
+          if (this.shadowRoot?.activeElement !== event.currentTarget) this._endIntentNode(node)
+        }}
         @contextmenu=${(event: MouseEvent) => this._onNodeContextMenu(event, node)}
         @dragstart=${(event: DragEvent) => this._onDragStart(event, node)}
         @dragend=${() => this._clearDragState()}
@@ -1740,7 +2096,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
       >
         <span class="node-icon" role=${lead.state ? 'img' : nothing} aria-label=${lead.state ?? nothing}
           title=${lead.state ?? nothing} aria-hidden=${lead.state ? nothing : 'true'}>${lead.icon}</span>
-        <span class="trail"><span class="column-label">${node.label}</span>${this._renderTrail(node, lead.state !== null)}</span>
+        <span class="trail"><span class="column-label" title=${node.label}>${node.label}</span>${this._renderTrail(node, lead.state !== null)}</span>
         ${node.kind === 'folder'
           ? html`<span class="column-chevron" aria-hidden="true">${icon('chevron-right', { size: 14 })}</span>`
           : nothing}
@@ -1748,8 +2104,9 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     `
   }
 
-  private _renderColumnsSection(section: MnSidebarSection): TemplateResult {
-    const columns = deriveFilePaneColumns(section, this._columnPath(section.id), this.sort)
+  private _renderColumnsSection(section: MnSidebarSection, selection: ReadonlySet<string>): TemplateResult {
+    const path = this._columnPath(section.id)
+    const columns = deriveFilePaneColumns(section, path, this.sort)
     const count = this._sectionCount(section, section.nodes ?? [])
     return html`
       <section class="columns-section" data-columns-section=${section.id}>
@@ -1759,75 +2116,111 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
           ${count === null ? nothing : html`<span class="section-count">${count}</span>`}
         </div>
         <div class="columns" role="group" aria-label=${`${section.label} columns`}>
-          ${columns.map((column, columnIndex) => html`
-            <div class="column" data-column-index=${columnIndex} data-parent-id=${column.parentId ?? ''}>
-              <div class="column-header">${column.parentLabel}</div>
-              <div class="column-list">
-                ${column.nodes.length > 0
-                  ? column.nodes.map(node => this._renderColumnNode(section, node, columnIndex))
-                  : html`<div class="empty">${t('Empty folder')}</div>`}
+          ${columns.map((column, columnIndex) => {
+            const pathId = path[columnIndex]
+            const tabStop = column.nodes.find(node => !node.disabled && node.id === this.focusedNodeId)
+              ?? column.nodes.find(node => !node.disabled && node.id === pathId)
+              ?? column.nodes.find(node => !node.disabled)
+            const context = { siblings: column.nodes, selection, pathId, tabStopId: tabStop?.id }
+            return html`
+              <div class="column" data-column-index=${columnIndex} data-parent-id=${column.parentId ?? ''}>
+                <div class="column-header">${column.parentLabel}</div>
+                <div class="column-list" role="group" aria-label=${column.parentLabel}>
+                  ${column.nodes.length > 0
+                    ? column.nodes.map(node => this._renderColumnNode(section, node, columnIndex, context))
+                    : html`<div class="empty">${t('Empty folder')}</div>`}
+                </div>
               </div>
-            </div>
-          `)}
+            `
+          })}
         </div>
       </section>
     `
   }
 
-  private _renderControls(): TemplateResult | typeof nothing {
-    if (!this._hasCapability('sort') && !this._hasCapability('group')) return nothing
-    return html`
-      <div class="sidebar-controls" role="toolbar" aria-label=${t('File organization controls')}>
-        ${this._hasCapability('sort')
-          ? html`
-              <select
-                class="sort-select"
-                aria-label=${t('Sort files')}
-                .value=${this.sort.criterion}
-                @change=${(event: Event) => this._changeSort(
-                  (event.target as HTMLSelectElement).value as MnSidebarSortCriterion,
-                )}
-              >
-                <option value="manual">${t('Manual order')}</option>
-                <option value="alphabetical">${t('Alphabetical')}</option>
-                <option value="created">${t('Date created')}</option>
-                <option value="last-accessed">${t('Last accessed')}</option>
-                <option value="connectivity">${t('Most connected')}</option>
-              </select>
-              <button
-                type="button"
-                class="icon-button"
-                aria-label=${this.sort.direction === 'asc' ? t('Sort ascending') : t('Sort descending')}
-                title=${this.sort.direction === 'asc' ? 'Ascending' : 'Descending'}
-                @click=${this._reverseSort}
-              >${icon(this.sort.direction === 'asc' ? 'arrow-up' : 'arrow-down', { size: 15 })}</button>
-            `
-          : nothing}
-        ${this._hasCapability('group')
-          ? html`
-              <select
-                class="sort-select kind-select"
-                aria-label=${t('Show')}
-                title=${t('Show')}
-                .value=${this.grouping.kind ?? 'all'}
-                @change=${(event: Event) => this._setKindFilter((event.target as HTMLSelectElement).value as 'all' | 'documents' | 'files')}
-              >
-                <option value="all">${t('All')}</option>
-                <option value="documents">${t('Documents')}</option>
-                <option value="files">${t('Files')}</option>
-              </select>
-              <button
-                type="button"
-                class="icon-button control-toggle"
-                aria-label=${t('Show folders')}
-                title=${t('Show folders')}
-                aria-pressed=${String(this.grouping.showFolders)}
-                @click=${() => this._toggleGrouping('showFolders')}
-              >${icon('folder', { size: 15 })}</button>
-            `
-          : nothing}
-      </div>
-    `
+  /** Everything one can make here, behind one labelled control. */
+  private _newEntries(): MnDropdownEntry[] {
+    if (!this.showHeaderActions) return []
+    const entries: MnDropdownEntry[] = []
+    if (this._hasCapability('createDocument')) {
+      entries.push(
+        { id: 'new-document', label: t('New document'), icon: 'plus' },
+        { id: 'new-workflow', label: t('New workflow'), icon: 'workflow' },
+        { id: 'new-whiteboard', label: t('New whiteboard'), icon: 'pencil' },
+      )
+    }
+    if (this._hasCapability('createFolder')) entries.push({ id: 'new-folder', label: t('New folder'), icon: 'folder' })
+    if (this._hasCapability('upload')) entries.push({ id: 'upload', label: t('Upload files or folders'), icon: 'upload' })
+    return entries
+  }
+
+  /** Sort and filter, behind one menu; the checks show what is in force. */
+  private _viewEntries(): MnDropdownEntry[] {
+    const entries: MnDropdownEntry[] = []
+    if (this._hasCapability('sort')) {
+      const criteria: readonly (readonly [MnSidebarSortCriterion, string])[] = [
+        ['manual', t('Manual order')],
+        ['alphabetical', t('Alphabetical')],
+        ['created', t('Date created')],
+        ['last-accessed', t('Last accessed')],
+        ['connectivity', t('Most connected')],
+      ]
+      entries.push({ type: 'header', content: t('Sort files') })
+      for (const [id, label] of criteria) entries.push({ id: `sort:${id}`, label, checked: this.sort.criterion === id })
+      entries.push(
+        { type: 'divider' },
+        { id: 'direction:asc', label: t('Sort ascending'), checked: this.sort.direction === 'asc' },
+        { id: 'direction:desc', label: t('Sort descending'), checked: this.sort.direction === 'desc' },
+      )
+    }
+    if (this._hasCapability('group')) {
+      const kind = this.grouping.kind ?? 'all'
+      if (entries.length) entries.push({ type: 'divider' })
+      entries.push(
+        { type: 'header', content: t('Show') },
+        { id: 'kind:all', label: t('All'), checked: kind === 'all' },
+        { id: 'kind:documents', label: t('Documents'), checked: kind === 'documents' },
+        { id: 'kind:files', label: t('Files'), checked: kind === 'files' },
+        { type: 'divider' },
+        { id: 'folders', label: t('Show folders'), checked: this.grouping.showFolders },
+      )
+    }
+    return entries
+  }
+
+  private _onNewSelect(event: CustomEvent<MnDropdownSelectDetail>): void {
+    event.stopPropagation()
+    this._action(event.detail.id as MnSidebarAction)
+  }
+
+  private _onViewSelect(event: CustomEvent<MnDropdownSelectDetail>): void {
+    event.stopPropagation()
+    const [group, value] = event.detail.id.split(':')
+    if (group === 'sort') this._changeSort(value as MnSidebarSortCriterion)
+    else if (group === 'direction') { if (value !== this.sort.direction) this._reverseSort() }
+    else if (group === 'kind') this._setKindFilter(value as 'all' | 'documents' | 'files')
+    else if (group === 'folders') this._toggleGrouping('showFolders')
+  }
+
+  private _renderMenus(): TemplateResult | typeof nothing {
+    const create = this._newEntries()
+    const view = this._viewEntries()
+    if (!create.length && !view.length) return nothing
+    const menuClosed = (event: Event): void => event.stopPropagation()
+    return html`<div class="header-actions" role="group" aria-label=${t('File actions')}>
+      ${create.length
+        ? html`<mn-dropdown-button class="new-menu" size="sm" icon-name="plus" label=${t('New')} menu-label=${t('New')}
+            .entries=${create} @mn-select=${this._onNewSelect} @mn-close=${menuClosed}></mn-dropdown-button>`
+        : nothing}
+      ${this.onOpenTasks ? html`<button type="button" class="icon-button open-tasks"
+        @click=${this.onOpenTasks} title=${t('Tasks')} aria-label=${t('Tasks')}>
+        ${icon('list-checks', { size: 16 })}<span>${t('Tasks')}</span>
+      </button>` : nothing}
+      ${view.length
+        ? html`<mn-dropdown-button class="view-menu" size="sm" variant="ghost" placement="bottom-end" label=${t('View')}
+            menu-label=${t('View')} .entries=${view} @mn-select=${this._onViewSelect} @mn-close=${menuClosed}></mn-dropdown-button>`
+        : nothing}
+    </div>`
   }
 
   private _renderOperationalBanner(): TemplateResult | typeof nothing {
@@ -1872,10 +2265,10 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     `
   }
 
-  private _renderSelectionBar(): TemplateResult | typeof nothing {
-    const selected = this._selectedIdSet()
+  private _renderSelectionBar(selected: ReadonlySet<string>): TemplateResult | typeof nothing {
     if (!this._hasCapability('multiSelect') || selected.size <= 1) return nothing
     const nodes = this._selectionNodes(selected)
+    if (nodes.length <= 1) return nothing
     return html`
       <div class="selection-bar" role="status">
         <span class="selection-copy">${nodes.length} items selected</span>
@@ -1906,16 +2299,19 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         ? 'Files not loaded'
         : 'Loading files…'
     const copy = this.status === 'error'
-      ? this.error.trim() || 'The workspace file projection is unavailable.'
+      ? 'Your documents were not changed. Try again.'
       : this.status === 'idle'
         ? 'Open a workspace to browse its documents and artifacts.'
-        : 'Reading the workspace projection.'
+        : 'Reading your documents.'
     return html`
       <div class="state-surface" data-sidebar-state=${this.status} role=${this.status === 'error' ? 'alert' : 'status'}>
         <div class="state-card">
           ${icon(this.status === 'error' ? 'alert-circle' : this.status === 'idle' ? 'folder' : 'loader-circle', { size: 22 })}
           <div class="state-title">${title}</div>
           <div>${copy}</div>
+          ${this.status === 'error' && this.error.trim()
+            ? html`<pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">${this.error.trim()}</pre>`
+            : nothing}
           ${this.status === 'error' && this._hasCapability('refresh')
             ? html`<button type="button" class="icon-button" aria-label=${t('Retry files')} @click=${() => this._action('refresh')}>
                 ${icon('refresh', { size: 15 })}
@@ -1934,20 +2330,18 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
   private _renderNode(
     node: MnSidebarNode,
     level: number,
-    siblingIndex = 0,
-    siblingCount = 1,
+    siblingIndex: number,
+    siblingCount: number,
+    selection: ReadonlySet<string>,
   ): TemplateResult[] {
     const children = node.children ?? []
-    const expanded = node.expanded === true
+    const expanded = this._expanded(node)
     const hasChildren = children.length > 0
-    const selected = node.selected || this._selectedIdSet().has(node.id)
+    const selected = node.selected || selection.has(node.id)
     const active = node.active || node.id === this.activeId
     const kind = node.kind ?? 'document'
-    const fallbackFocusId = this.selectedId
-      ?? this.activeId
-      ?? this._visibleNodes().find(({ node: candidate }) => !candidate.disabled)?.node.id
-      ?? null
-    const focused = node.id === (this.focusedNodeId ?? fallbackFocusId)
+    // willUpdate already picked the tab stop. Walking the tree here costs a full scan per row.
+    const focused = node.id === this.focusedNodeId
     const dragging = node.id === this.draggedNodeId
     const dropBefore = node.id === this.dropTargetId && this.dropPosition === 'before'
     const dropInside = node.id === this.dropTargetId && this.dropPosition === 'inside'
@@ -2005,7 +2399,10 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
           tabindex="-1"
           aria-hidden=${hasChildren ? 'false' : 'true'}
           aria-label=${expanded ? 'Collapse' : t('Expand')}
-          @click=${(event: MouseEvent) => this._toggleNode(event, node)}
+          @click=${(event: MouseEvent) => {
+            event.stopPropagation()
+            this._toggleNode(node)
+          }}
         >
           ${icon('chevron-right', { size: 14 })}
         </button>
@@ -2013,7 +2410,7 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
           title=${lead.state ?? nothing} aria-hidden=${lead.state ? nothing : 'true'}>
           ${lead.icon}
         </span>
-        <span class="trail"><span class="label">${node.label}</span>${this._renderTrail(node, lead.state !== null)}</span>
+        <span class="trail"><span class="label" title=${node.label}>${node.label}</span>${this._renderTrail(node, lead.state !== null)}</span>
         ${typeof node.count === 'number' ? html`<span class="node-count">${node.count}</span>` : nothing}
         ${this._hasCapability('contextMenu')
           ? html`<button
@@ -2031,16 +2428,53 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     return [
       row,
       ...(expanded
-        ? children.flatMap((child, index) => this._renderNode(child, level + 1, index, children.length))
+        ? children.flatMap((child, index) => this._renderNode(child, level + 1, index, children.length, selection))
         : []),
     ]
   }
 
-  private _renderSection(section: MnSidebarSection): TemplateResult {
+  private _noMatchText(section: MnSidebarSection): string {
+    const chars = Array.from(this.searchQuery.trim())
+    const query = chars.length > 48 ? `${chars.slice(0, 24).join('')}…${chars.slice(-16).join('')}` : chars.join('')
+    return t(section.id === 'tags' ? 'sidebar.noTagsMatch' : 'sidebar.noMatch', { query })
+  }
+
+  // Shortcuts stay outside the tree, so a document has exactly one draggable,
+  // selectable row and filtering it never produces a duplicate result.
+  private _renderPins(): TemplateResult | typeof nothing {
+    if (!this.pinnedDocuments.length || this.searchQuery.trim()) return nothing
+    return html`
+      <section class="section" aria-label=${t('Pinned')}>
+        <button class="section-header" type="button" aria-expanded=${String(!this.pinsCollapsed)}
+          @click=${() => { this.pinsCollapsed = !this.pinsCollapsed }}>
+          <span class="section-heading">${icon('pin', { size: 14 })}${t('Pinned')}</span>
+          <span class="section-count">${this.pinnedDocuments.length}</span>
+        </button>
+        ${this.pinsCollapsed ? nothing : this.pinnedDocuments.map(doc => html`
+          <div class=${classMap({ 'tree-row': true, 'pinned-row': true, active: doc.documentId === this.activeId })}>
+            <button type="button" class="pinned-open" data-pin-id=${doc.documentId}
+              title=${doc.title} aria-current=${doc.documentId === this.activeId ? 'page' : nothing}
+              @click=${(event: MouseEvent) => this._emit('mn-sidebar-open-pin', { ...doc, split: event.shiftKey })}
+              @keydown=${(event: KeyboardEvent) => {
+                if (event.key !== 'Enter' || !event.shiftKey) return
+                event.preventDefault()
+                this._emit('mn-sidebar-open-pin', { ...doc, split: true })
+              }}>
+              ${icon('file-text', { size: 15 })}<span>${doc.title}</span>
+            </button>
+            <button type="button" class="pinned-remove icon-button"
+              aria-label=${t('Unpin Document') + ' · ' + doc.title} title=${t('Unpin Document')}
+              @click=${() => this._emit('mn-sidebar-unpin', doc)}>${icon('x', { size: 14 })}</button>
+          </div>
+        `)}
+      </section>
+    `
+  }
+
+  private _renderSection(section: MnSidebarSection, selection: ReadonlySet<string>): TemplateResult {
     const query = this.searchQuery.trim().toLocaleLowerCase()
-    const nodes = filterFilePaneNodes(section.nodes ?? [], query)
+    const { nodes, count } = this._sectionRows(section, query)
     const collapsed = this._sectionCollapsed(section)
-    const count = this._sectionCount(section, nodes)
     const header = html`<button
           type="button"
           class="section-header"
@@ -2058,8 +2492,10 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     return html`
       <section class="section" data-section-id=${section.id}>
         ${action
-          ? html`<div class="section-head">${header}<button
+          ? html`<div class="section-head" role="toolbar" aria-label=${section.label}
+              @focusin=${this._sectionToolbarFocus} @keydown=${this._sectionToolbarKey}>${header}<button
               type="button"
+              tabindex="-1"
               class="icon-button section-action"
               data-action-id=${action.id}
               aria-label=${action.label}
@@ -2074,12 +2510,15 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
           ${nodes.length > 0
             ? html`<div class="tree" role="tree">
                 ${repeat(
-                  nodes.flatMap((node, index) => this._renderNode(node, 0, index, nodes.length)),
+                  nodes.flatMap((node, index) => this._renderNode(node, 0, index, nodes.length, selection)),
                   (_, index) => index,
                   (part) => part,
                 )}
               </div>`
-            : html`<div class="empty">${section.emptyLabel ?? t('No items')}</div>`}
+            : html`<div class="empty">${query && section.nodes?.length
+                // The section has entries; the filter is what emptied it.
+                ? this._noMatchText(section)
+                : section.emptyLabel ?? t('No items')}</div>`}
         </div>
       </section>
     `
@@ -2092,20 +2531,21 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
     const columnSections = sections.filter(section =>
       section.id === 'documents' || section.id === 'tree' || (section.id === 'artifacts' && this.grouping.separateArtifacts),
     )
-    const controls = this._renderControls()
     const operationalBanner = this._renderOperationalBanner()
     const storage = this._renderStorage()
-    const selectionBar = this._renderSelectionBar()
+    const selection = this._selectedIdSet()
+    const selectionBar = this._renderSelectionBar(selection)
     const body = unavailable !== nothing
       ? unavailable
       : resolvedPresentation === 'columns'
         ? html`<div class="columns-sections" data-file-pane-body="columns">
             ${columnSections.length > 0
-              ? columnSections.map(section => this._renderColumnsSection(section))
+              ? columnSections.map(section => this._renderColumnsSection(section, selection))
               : html`<div class="empty">${t('No file sections')}</div>`}
           </div>`
         : html`<div class="sections" data-file-pane-body=${resolvedPresentation}>
-            ${sections.map((section) => this._renderSection(section))}
+            ${this._renderPins()}
+            ${sections.map((section) => this._renderSection(section, selection))}
           </div>`
     return html`
       <div class="sidebar-header" data-file-pane-presentation=${resolvedPresentation}>
@@ -2122,60 +2562,22 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
             placeholder=${this.searchPlaceholder}
             .value=${this.searchQuery}
             @input=${this._onSearchInput}
+            @blur=${() => { this.pendingFilterKey = null }}
+            @keydown=${this._onSearchKeyDown}
             aria-label=${this.searchPlaceholder}
           />
         </label>
-        ${this.showHeaderActions
-          ? html`
-              <div class="header-actions" role="toolbar" aria-label=${t('File actions')}>
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New document')}
-                      title=${t('New document')}
-                      @click=${() => this._action('new-document')}
-                    >${icon('plus', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New workflow')}
-                      title=${t('New workflow')}
-                      @click=${() => this._action('new-workflow')}
-                    >${icon('workflow', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createDocument')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New whiteboard')}
-                      title=${t('New whiteboard')}
-                      @click=${() => this._action('new-whiteboard')}
-                    >${icon('pencil', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('upload')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('Upload')}
-                      title=${t('Upload files or folders')}
-                      @click=${() => this._action('upload')}
-                    >${icon('upload', { size: 16 })}</button>`
-                  : nothing}
-                ${this._hasCapability('createFolder')
-                  ? html`<button
-                      type="button"
-                      class="icon-button"
-                      aria-label=${t('New folder')}
-                      title=${t('New folder')}
-                      @click=${() => this._action('new-folder')}
-                    >${icon('folder', { size: 16 })}</button>`
-                  : nothing}
-              </div>
-            `
+        ${this.canSearchGraph && this.searchQuery.trim()
+          ? html`<button
+              type="button"
+              class="graph-search"
+              aria-label=${t('Search graph')}
+              aria-keyshortcuts="Control+O Meta+O"
+              title=${`${t('Search graph')} (${formatShortcutLabel('Mod+O')})`}
+              @click=${() => this._emit('mn-sidebar-graph-search', { query: this.searchQuery })}
+            >${t('Search graph')}<kbd>${formatShortcutLabel('Mod+O')}</kbd></button>`
           : nothing}
+        ${this._renderMenus()}
       </div>
       <div
         class="sidebar-content ${this.fileDropActive ? 'file-drop-active' : ''}"
@@ -2183,7 +2585,6 @@ export class MnSidebarPanel extends SkinAware(LitElement) {
         @dragleave=${this._onSidebarDragLeave}
         @drop=${this._onSidebarDrop}
       >
-        ${controls}
         ${operationalBanner}
         ${storage}
         ${selectionBar}

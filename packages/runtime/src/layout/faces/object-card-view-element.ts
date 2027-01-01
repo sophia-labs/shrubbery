@@ -36,6 +36,7 @@
  * per-proposal bylines), and `affordance` (proposal action buttons, Slice 5).
  * `object-card-kind-parity.test.ts` guards this duplication against drift.
  */
+import { FLAT_MARKS } from '../../flat-marks.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
@@ -152,6 +153,7 @@ export class ShObjectCardView extends LitElement {
   protected readonly _locale = new LocaleController(this)
 
   static styles = css`
+    ${FLAT_MARKS}
     ${OBJECT_KIND_STYLES}
     :host {
       display: flex;
@@ -174,9 +176,9 @@ export class ShObjectCardView extends LitElement {
       box-sizing: border-box;
       gap: var(--mn-space-2, 8px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
     }
     header.identity {
       display: flex;
@@ -185,8 +187,8 @@ export class ShObjectCardView extends LitElement {
     }
     .class-line {
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
     }
     h1.title {
       margin: 0;
@@ -213,8 +215,8 @@ export class ShObjectCardView extends LitElement {
       color: var(--mn-color-text-muted);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       white-space: nowrap;
       padding-top: 0.15em;
     }
@@ -268,8 +270,8 @@ export class ShObjectCardView extends LitElement {
     section.proposals h2 {
       margin: 0;
       font-size: var(--mn-text-xs, 12px);
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       color: var(--mn-color-text-muted);
     }
     .proposals-header {
@@ -296,8 +298,9 @@ export class ShObjectCardView extends LitElement {
       flex-direction: column;
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-2, 8px);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: 1px solid var(--mn-color-border-subtle);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
     }
     li.proposal[data-projected] {
       border-color: var(--mn-stance-contested-edge, var(--mn-color-border-subtle));
@@ -329,8 +332,12 @@ export class ShObjectCardView extends LitElement {
     .proposal-actions button,
     .compose-action button {
       font: inherit;
+      background: var(--mn-flat-region-image, revert);
+      border: var(--sh-button-border, revert);
+      border-radius: var(--mn-flat-control-radius, revert);
       cursor: pointer;
     }
+    button:focus-visible { outline: var(--sh-focus-ring, revert); }
     .proposal-record {
       margin-top: var(--mn-space-1, 4px);
     }

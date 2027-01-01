@@ -160,7 +160,7 @@ describe('GardendSettingsOperations', () => {
       ['import-notion', false],
       ['import-roam', false],
     ])
-    expect(imports.notes?.join(' ')).toContain('terminal job result')
+    expect(imports.notes?.join(' ')).toContain('only once it has finished')
 
     const graphOps = snapshot.sections.find(section => section.id === 'graph-ops')!
     expect(graphOps.actions?.filter(action => !action.disabled).map(action => action.id)).toEqual([
@@ -241,7 +241,7 @@ describe('GardendSettingsOperations', () => {
     ])
   })
 
-  it('duplicates, exports real TriG bytes, and imports a graph archive without claiming archive export', async () => {
+  it('duplicates, exports real TriG bytes, and imports a graph archive', async () => {
     const backend = successfulBackend()
     const archive = file('garden-backup.tar.gz')
     const prompts = ['settings-copy', 'Settings Copy', 'settings-imported', 'Imported Settings']
@@ -263,11 +263,11 @@ describe('GardendSettingsOperations', () => {
       new_title: 'Settings Copy',
     })
 
-    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph' })
+    await operations.action({ sectionId: 'graph-ops', actionId: 'export-graph-statements' })
     expect(saved).toHaveLength(1)
     expect(saved[0]!.filename).toBe('settings-oracle.trig')
     expect(await saved[0]!.blob.text()).toBe('<s> <p> <o> .\n')
-    expect(operations.snapshot().current?.detail).toContain('1 quad')
+    expect(operations.snapshot().current?.detail).toBe('Download started: settings-oracle.trig (14 bytes).\nStatements: 1')
 
     await operations.action({ sectionId: 'graph-ops', actionId: 'import-graph' })
     const graphImport = backend.seen.find(request => request.method === 'POST' && request.path.endsWith('/graphs/import'))!
@@ -275,6 +275,51 @@ describe('GardendSettingsOperations', () => {
     expect((graphImport.body as FormData).get('new_graph_id')).toBe('settings-imported')
     expect((graphImport.body as FormData).get('new_title')).toBe('Imported Settings')
     expect(operations.snapshot().current?.detail).toContain('settings-imported')
+    // Its end is kept for a page after a reload until it has been on show.
+    const again = (): GardendSettingsOperations => new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', { fetch: backend.fetch, pollIntervalMs: 0 })
+    expect(again().snapshot().current).toMatchObject({ id: 'import-graph', status: 'running' })
+    operations.shown({ id: 'graph-ops', title: 'Graph Ops', jobs: [{ id: 'import-graph', label: 'Import', status: 'running' }] })
+    expect(again().snapshot().current).not.toBeNull()
+    operations.shown(operations.decorateSections([{ id: 'graph-ops', title: 'Graph Ops' }])[0])
+    expect(again().snapshot().current).toBeNull()
+  })
+
+  it('offers the TriG file as the quieter way beside the archive, in the row of Export graph', () => {
+    const operations = new GardendSettingsOperations(contract(), GRAPH_ID, null, 'local', { fetch: successfulBackend().fetch })
+    const [section] = operations.decorateSections([{
+      id: 'graph-ops', title: 'Graph Ops', actions: [{ id: 'export-graph', label: 'Export graph' }, { id: 'import-graph', label: 'Import graph' }],
+    }])
+    expect(section!.actions!.map(action => [action.id, action.secondary?.id, action.secondary?.label])).toEqual([
+      ['export-graph', 'export-graph-statements', 'Export statements (TriG)'],
+      ['import-graph', undefined, undefined],
+    ])
+    expect(operations.supports('export-graph-statements')).toBe(true)
+  })
+
+  it('offers neither Import nor Duplicate where the engine holds one graph, and promises no Import there', async () => {
+    const backend = successfulBackend()
+    const operations = new GardendSettingsOperations(contract('hosted'), GRAPH_ID, null, 'hosted', { fetch: backend.fetch })
+    const [section] = operations.decorateSections([{
+      id: 'graph-ops', title: 'Graph Ops', actions: ['duplicate-graph', 'export-graph', 'import-graph'].map(id => ({ id, label: id })),
+    }])
+    const [duplicate, exported, imported] = section!.actions!
+    for (const action of [duplicate, imported]) expect(action).toMatchObject({ disabled: true, description: 'Not available in hosted Sophia yet.' })
+    expect(exported!.disabled).toBe(false)
+    expect(exported!.description).toMatch(/as one archive \(\.tar\.gz\)\. Left out:/)
+    await operations.action({ sectionId: 'graph-ops', actionId: 'import-graph' })
+    expect(operations.snapshot().current).toBeNull()
+    expect(backend.seen).toEqual([])
+  })
+
+  it('asks before a restore, in a dialog whose confirming button is the dangerous one', async () => {
+    const backend = successfulBackend()
+    const asked = vi.fn(async () => false)
+    const operations = new GardendSettingsOperations(
+      { ...contract(), ui: { ...contract().ui, confirm: asked } }, GRAPH_ID, null, 'local', { fetch: backend.fetch },
+    )
+    await operations.action({ sectionId: 'history', actionId: 'restore-point:rp-existing' })
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Restore graph', variant: 'danger' }))
+    expect(backend.seen.some(request => request.path.endsWith('/restores'))).toBe(false)
   })
 
   it('defaults promptValue to contract.ui.prompt (themed dialog), never a native window.prompt, when no override is given', async () => {
@@ -377,8 +422,8 @@ describe('GardendSettingsOperations', () => {
     expect(failed.snapshot().current).toMatchObject({
       status: 'failed',
       progress: null,
-      detail: expect.stringContaining('Backend refused'),
+      detail: 'The engine refused this. Nothing was changed.',
+      engine: expect.stringContaining('Backend refused'),
     })
-    expect(failed.snapshot().current?.detail).not.toContain('complete')
   })
 })

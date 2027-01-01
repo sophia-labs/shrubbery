@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import '../mn-bottom-bar.js'
 import type { MnBottomBar, ChromeSourceStatus } from '../mn-bottom-bar.js'
@@ -18,7 +19,8 @@ describe('situated local-copy status explanation', () => {
   it('is compact and neutral when unknown; explains on click without an action', async () => {
     const bar = await mount(), actions: unknown[] = []
     bar.addEventListener('mn-source-badge-activate', event => actions.push(event))
-    expect(trigger(bar).textContent?.trim()).toBe('?Local copy')
+    expect(trigger(bar).textContent?.trim()).toBe('Local copy')
+    expect(trigger(bar).querySelector('path')?.getAttribute('d')).toBe(signPath('help'))
     expect(trigger(bar).getAttribute('data-state')).toBe('unknown')
     expect(trigger(bar).getAttribute('aria-expanded')).toBe('false')
     expect(popup(bar).hasAttribute('popover-open')).toBe(false)

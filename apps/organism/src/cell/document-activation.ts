@@ -92,7 +92,22 @@ export interface ClearUserOptions {
   readonly retainRecoveries?: boolean
 }
 
+/** A document last saved without a live handshake may need another visit.
+ * This is a hint, never an acknowledgement or a source of document bytes. */
+export type OfflineDocumentHint = Pick<DocumentCacheRecord, 'documentId' | 'incarnation' | 'savedAt'>
+
+function offlineHint(
+  record: Omit<DocumentCacheRecord, 'update'>, user: string, graph: string, schema: number,
+): OfflineDocumentHint | undefined {
+  if (record.authority !== 'offline' || record.userId !== user || record.graphId !== graph ||
+      record.schemaVersion !== schema || !record.incarnation ||
+      typeof record.documentId !== 'string' || !record.documentId.trim() ||
+      record.key !== documentActivationKey(record)) return
+  return { documentId: record.documentId, incarnation: record.incarnation, savedAt: record.savedAt }
+}
+
 export interface DocumentActivationStorage {
+  offlineDocuments?(userId: string, graphId: string, schema: number): Promise<readonly OfflineDocumentHint[]>
   readonly kind?: 'memory' | 'indexeddb'
   get(key: string): Promise<DocumentCacheRecord | undefined>
   put(record: DocumentCacheRecord): Promise<void>
@@ -491,6 +506,28 @@ export class IndexedDbDocumentActivationStorage implements DocumentActivationSto
     }
   }
 
+  async offlineDocuments(userId: string, graphId: string, schema: number): Promise<readonly OfflineDocumentHint[]> {
+    // The owner already scopes the database. Restrict this cursor to the first
+    // two components of documentActivationKey, even for IDs containing quotes
+    // or commas. No index migration or in-memory collection of document bodies.
+    const prefix = JSON.stringify([userId, graphId]).slice(0, -1) + ','
+    const range = IDBKeyRange.bound(prefix, prefix + '\uffff')
+    const db = await this.open()
+    const tx = db.transaction(CACHE_STORE_NAME, 'readonly')
+    const done = idbTransaction(tx)
+    const hints: OfflineDocumentHint[] = []
+    const request = tx.objectStore(CACHE_STORE_NAME).openCursor(range)
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      const hint = offlineHint(cursor.value, userId, graphId, schema)
+      if (hint) hints.push(hint)
+      cursor.continue()
+    }
+    await done
+    return hints
+  }
+
   async put(record: DocumentCacheRecord): Promise<void> {
     const db = await this.open()
     const transaction = db.transaction(CACHE_STORE_NAME, 'readwrite')
@@ -691,6 +728,15 @@ export class MemoryDocumentActivationStorage implements DocumentActivationStorag
     return record ? copyRecord(record) : undefined
   }
 
+  async offlineDocuments(userId: string, graphId: string, schema: number): Promise<readonly OfflineDocumentHint[]> {
+    const hints: OfflineDocumentHint[] = []
+    for (const record of this.records.values()) {
+      const hint = offlineHint(record, userId, graphId, schema)
+      if (hint) hints.push(hint)
+    }
+    return hints
+  }
+
   async put(record: DocumentCacheRecord): Promise<void> {
     this.records.set(record.key, copyRecord(record))
   }
@@ -809,6 +855,10 @@ export class DocumentActivationCache {
     if (!Number.isFinite(maxMemoryBytes) || maxMemoryBytes < 1) {
       throw new Error('DocumentActivationCache: maxMemoryBytes must be positive')
     }
+  }
+
+  async offlineDocuments(userId: string, graphId: string, schema: number) {
+    return this.storage.offlineDocuments?.(userId, graphId, schema)
   }
 
   async get(key: DocumentActivationKey): Promise<DocumentCacheHit | undefined> {
@@ -988,6 +1038,11 @@ function delayed(signal: AbortSignal, delayMs: number): {
  */
 export class DocumentActivationManager {
   readonly cache: DocumentActivationCache
+
+  async offlineDocuments(userId: string, graphId: string) {
+    return this.cache.offlineDocuments(userId, graphId, this.schemaVersion)
+  }
+
   private readonly fetchUpdate: DocumentActivationManagerOptions['fetchUpdate']
   private readonly fetchSnapshot: DocumentActivationManagerOptions['fetchSnapshot']
   private readonly schemaVersion: number

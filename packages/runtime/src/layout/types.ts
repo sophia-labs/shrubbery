@@ -31,7 +31,8 @@ import {
   type ViewDescriptor,
   type ViewportAllocation,
 } from '@shrubbery/nucleus/layout'
-import type { ShrubberyStore } from '@shrubbery/nucleus'
+import type { ContextName, ShrubberyStore } from '@shrubbery/nucleus'
+import type { LeafHost } from './leaf-host.js'
 
 // ── geometry / constraints ──────────────────────────────────────────────────
 
@@ -297,6 +298,8 @@ export interface FaceMountContext<D extends ViewDescriptor = ViewDescriptor> {
   readonly descriptor: D
   readonly lease: ResourceLease
   readonly constraints: LeafConstraints
+  /** What this leaf may say to, and ask of, the page. A page with no shell gives a detached one, which refuses. */
+  readonly host: LeafHost
 }
 
 /**
@@ -320,9 +323,20 @@ export interface FaceView<D extends ViewDescriptor = ViewDescriptor> {
   blur(): void | Promise<void>
   resize(box: PixelBox, constraints: LeafConstraints): void
   serialize(): D
+  /**
+   * The person has started working in this leaf by clicking or tabbing into
+   * it. Unlike `focus`, it must not move DOM focus, which is already where they put it.
+   */
+  activated?(): void
+  /**
+   * Take a new subject without remounting. Return false to be remounted. The
+   * host releases the old lease after true.
+   */
+  rebind?(lease: ResourceLease, descriptor: ViewDescriptor): boolean | Promise<boolean>
   /** Best-effort EPHEMERAL view state (scroll/selection/sort) — never shared, never part of `ViewDescriptor`. */
   serializeViewState?(): unknown
-  hydrateViewState?(state: unknown): void
+  /** Called once, after `mount` and before the first `resize`. `sameSubject` is false when the state was kept over another resource. */
+  hydrateViewState?(state: unknown, info: { readonly sameSubject: boolean }): void
   dispose(reason: DisposeReason): void | Promise<void>
 }
 
@@ -353,6 +367,19 @@ export interface FaceRegistration<D extends ViewDescriptor = ViewDescriptor> {
   readonly resourceAdapterId: string
   /** Defense in depth beyond `faceId` lookup: does THIS face actually make sense over this resource kind? */
   accepts(locator: ResourceLocator): boolean
+  /** Channels this face may follow. Absent: it can only be fixed. */
+  readonly follows?: readonly ContextName[]
+  /**
+   * Where a follower of `channel` looks next: when that channel holds nothing this face shows, its subject is what
+   * `fallback` holds. Both are in `follows`. The Inspector follows the selection, and with nothing selected it shows the
+   * open document.
+   */
+  readonly followsElse?: { readonly channel: ContextName; readonly fallback: ContextName }
+
+  /** What an unfilled leaf says when its channel holds nothing. */
+  readonly emptyText?: () => string
+  /** Draws that state instead of the words, for a pane that has always looked like itself when it is empty. */
+  readonly emptyElement?: () => HTMLElement
   /**
    * CLOSED params validator — a `ClosedFaceParamsSchema`, constructible only
    * through `closedParamsSchema`/`noFaceParams` (or the explicit,

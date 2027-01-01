@@ -52,6 +52,7 @@ import {
   type CreateSessionOpts,
   type HydratedSession,
 } from './chat-service.js'
+import { isPlaceholderTitle, titleFromText } from './conversation-home.js'
 import { InProcessChatStore } from './in-process-chat-store.js'
 
 /** A turn driver: given the user text, produce a REAL ChatEvent stream. The
@@ -125,9 +126,14 @@ export function makeLocalChatService(opts: LocalChatServiceOptions = {}): ChatSe
 
       // (1) Append the user message to the store immediately (mirrors garden:
       //     the user message persists before the turn streams).
-      const { messages: existing } = store.getSession(sessionId)
+      const { session, messages: existing } = store.getSession(sessionId)
       const userMsg = makeUserMessage(userText)
       store.appendMessages(sessionId, [userMsg])
+      // A conversation with no name of its own is named by what was first said in it.
+      if (isPlaceholderTitle(session.title)) {
+        const title = titleFromText(userText.replace(/\[\[|\]\]/g, ''))
+        if (title) store.patchSession(sessionId, title)
+      }
       aborted.set(sessionId, false)
 
       // (2) The base projector state = the persisted history (incl. the user

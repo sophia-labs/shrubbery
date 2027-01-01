@@ -2,7 +2,7 @@
  * Shell-side projection for the global document switcher.
  *
  * The controlled `mn-document-switcher` stays pure UI. This file owns the
- * Organism-specific shaping of sidebar documents and command-registry commands
+ * Organism-specific shaping of the graph's documents and command-registry commands
  * into rows the component can render.
  */
 
@@ -17,9 +17,31 @@ import type {
 import type { Command, CommandContext, CommandRegistry } from '@shrubbery/nucleus'
 import type { OfflineSemanticSearchHit } from '@shrubbery/source'
 import { graphSubject } from '@shrubbery/runtime'
-import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
+import { folderPathOf } from './pane-folder-path.js'
 
 const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+
+/** One cancelled search, scoped to the live graph. Never retain a closed session. */
+export class DocumentSearchRecall {
+  private current: { session: WeakRef<object>; graphKey: string; query: string } | null = null
+
+  begin(session: object | null, graphKey: string, eligible: boolean): string {
+    const previous = this.current
+    this.current = null
+    if (!session || !eligible) return ''
+    this.current = { session: new WeakRef(session), graphKey, query: '' }
+    return previous?.graphKey === graphKey && previous.session.deref() === session ? previous.query : ''
+  }
+
+  finish(session: object | null, graphKey: string, escapedQuery: string): void {
+    if (!escapedQuery.trim() || !session || this.current?.graphKey !== graphKey || this.current.session.deref() !== session) {
+      this.current = null
+      return
+    }
+    this.current.query = escapedQuery
+  }
+}
 
 interface QueryResult {
   readonly rows?: ReadonlyArray<Record<string, string>>
@@ -166,6 +188,10 @@ function matchesDocument(item: MnDocumentSwitcherDocumentItem, query: string): b
   return label.includes(q) || item.id.toLowerCase().includes(q) || path.includes(q)
 }
 
+// Search reorders the full graph on each keystroke. Reuse the default locale
+// collator instead of constructing one for every pair of names.
+const compareText = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
+
 function sortDocuments(
   items: readonly MnDocumentSwitcherDocumentItem[],
   query: string,
@@ -175,14 +201,15 @@ function sortDocuments(
     ...item,
     compositeScore: scoreDocument(item, query),
   }))
+  const byName = sort === 'alphabetical' || !normalized(query)
   out.sort((left, right) => {
-    if (sort === 'alphabetical' || !normalized(query)) {
-      return left.label.localeCompare(right.label, undefined, { sensitivity: 'base' })
-    }
-    const scoreDelta = (right.compositeScore ?? 0) - (left.compositeScore ?? 0)
-    return scoreDelta || left.label.localeCompare(right.label, undefined, { sensitivity: 'base' })
+    return (byName ? 0 : right.compositeScore - left.compositeScore) || compareText(left.label, right.label)
   })
   return out
+}
+
+export function compareDocumentSwitcherBlocksByName(left: MnDocumentSwitcherBlockItem, right: MnDocumentSwitcherBlockItem): number {
+  return compareText(left.label, right.label) || compareText(left.snippet ?? '', right.snippet ?? '')
 }
 
 function sortBlocks(
@@ -195,47 +222,27 @@ function sortBlocks(
     compositeScore: scoreBlock(item, query),
   }))
   out.sort((left, right) => {
-    if (sort === 'alphabetical') {
-      return left.label.localeCompare(right.label, undefined, { sensitivity: 'base' }) ||
-        (left.snippet ?? '').localeCompare(right.snippet ?? '', undefined, { sensitivity: 'base' })
-    }
-    const scoreDelta = (right.compositeScore ?? 0) - (left.compositeScore ?? 0)
-    return scoreDelta || left.label.localeCompare(right.label, undefined, { sensitivity: 'base' })
+    if (sort === 'alphabetical') return compareDocumentSwitcherBlocksByName(left, right)
+    return right.compositeScore - left.compositeScore || compareText(left.label, right.label)
   })
   return out
 }
 
-export function documentSwitcherDocumentsFromSidebar(
-  sections: readonly SidebarSection[],
+export function documentSwitcherDocumentsFromEntries(
+  entries: readonly GraphIndexEntry[],
   graphId: string,
 ): MnDocumentSwitcherDocumentItem[] {
-  const documents: MnDocumentSwitcherDocumentItem[] = []
-
-  function visit(node: SidebarNode, parents: readonly string[]): void {
-    const pathParts = [...parents]
-    if (node.kind === 'folder') pathParts.push(title(node.label, node.id))
-
-    if (node.kind === 'document' || node.kind === undefined) {
-      documents.push({
-        kind: 'document',
-        id: node.id,
-        documentId: node.id,
-        graphId,
-        label: title(node.label, node.id),
-        path: pathParts.join(' / ') || null,
-        readOnly: Boolean(node.readOnly),
-      })
-    }
-
-    for (const child of node.children ?? []) visit(child, pathParts)
-  }
-
-  for (const section of sections) {
-    if (section.id !== 'documents') continue
-    for (const node of section.nodes ?? []) visit(node, [])
-  }
-
-  return documents
+  const folders = new Map(entries.filter((entry) => entry.kind === 'folder').map((entry) => [entry.id, entry]))
+  return entries.filter((entry) => entry.kind === 'document').map((entry) => ({
+    kind: 'document',
+    id: entry.id,
+    documentId: entry.id,
+    graphId,
+    label: title(entry.title, entry.id),
+    path: folderPathOf(entry.id, (id) => (id === entry.id ? entry : folders.get(id) ?? null))
+      .map((folder) => title(folder.label, folder.id)).join(' / ') || null,
+    readOnly: false,
+  }))
 }
 
 export function documentSwitcherItems(
@@ -251,6 +258,49 @@ export function documentSwitcherItems(
     sort,
   )
 }
+
+/**
+ * One list, grouped by document: the documents whose names matched come first, each followed by its own passages;
+ * then the other documents' passages, kept together, in the order of each document's best passage. The incoming
+ * order (the sort the person chose) is otherwise preserved. A passage whose words are already listed for that
+ * document is left out: nested blocks (a table cell and its paragraph) would show as rows no one can tell apart.
+ */
+export function groupDocumentSwitcherResults(
+  documents: readonly MnDocumentSwitcherItem[],
+  blocks: readonly MnDocumentSwitcherBlockItem[],
+): MnDocumentSwitcherItem[] {
+  const passages = new Map<string, MnDocumentSwitcherBlockItem[]>()
+  const listed = new Set<string>()
+  for (const block of blocks) {
+    const words = block.snippet?.trim()
+    if (words) {
+      const key = `${block.documentId}\n${words}`
+      if (listed.has(key)) continue
+      listed.add(key)
+    }
+    const group = passages.get(block.documentId)
+    if (group) group.push(block)
+    else passages.set(block.documentId, [block])
+  }
+  const out: MnDocumentSwitcherItem[] = []
+  for (const item of documents) {
+    const documentId = item.documentId ?? item.id
+    out.push(item, ...(passages.get(documentId) ?? []))
+    passages.delete(documentId)
+  }
+  for (const group of passages.values()) out.push(...group)
+  return out
+}
+
+/** How this list was matched, said once above it. `similar` is true only when the local index actually answered. */
+export function documentSwitcherMethod(scope: MnDocumentSwitcherScope, similar: boolean): string {
+  if (scope === 'actions') return ''
+  if (scope === 'documents') return 'Matching document names'
+  return similar ? 'Matching words and spellings' : 'Matching the exact text'
+}
+
+const BLOCK_SCAN_LIMIT = 200
+export const DOCUMENT_SWITCHER_BLOCK_LIMIT = 40
 
 export function documentSwitcherBlocksSparql(graphId: string, query: string): string {
   // Block text lives ONLY in the per-document projection graphs
@@ -270,6 +320,10 @@ export function documentSwitcherBlocksSparql(graphId: string, query: string): st
     '    ?block doc:textContent ?text .',
     `    ?block <${RDF_TYPE}> ?type .`,
     '    OPTIONAL { ?block doc:nodeId ?nodeBlockId . }',
+    // A list item's text is also projected on its inner paragraph. Keep the
+    // actionable parent before applying the scan and ranking limits. Do not
+    // discard children with their own distinct text.
+    '    FILTER NOT EXISTS { ?owner doc:childNode ?block ; a doc:ListItem ; doc:textContent ?text . ?block a doc:Paragraph . }',
     '  }',
     `  FILTER(STRSTARTS(STR(?g), "${docGraphPrefix}"))`,
     `  FILTER(CONTAINS(LCASE(STR(?text)), ${needle}))`,
@@ -280,7 +334,7 @@ export function documentSwitcherBlocksSparql(graphId: string, query: string): st
     // rank the rows it sees — an arbitrary first-40 loses the best matches
     // for common words (review, 2026-10-02). The fused list is
     // still capped at 40 after scoring.
-    'LIMIT 200',
+    `LIMIT ${BLOCK_SCAN_LIMIT}`,
   ].join('\n')
 }
 
@@ -340,10 +394,53 @@ export async function loadDocumentSwitcherBlocks(
   query: string,
   sort: MnDocumentSwitcherSort,
   resolveTitle?: (documentId: string) => string | null,
-): Promise<MnDocumentSwitcherBlockItem[]> {
-  if (normalized(query).length < 2) return []
+): Promise<{ items: MnDocumentSwitcherBlockItem[]; scanLimitReached: boolean }> {
+  if (normalized(query).length < 2) return { items: [], scanLimitReached: false }
   const result = (await rest.query(graphId, documentSwitcherBlocksSparql(graphId, query))) as QueryResult
-  return documentSwitcherBlockItemsFromRows(result.rows ?? [], graphId, query, sort, resolveTitle)
+  const rows = result.rows ?? []
+  return {
+    items: documentSwitcherBlockItemsFromRows(rows, graphId, query, sort, resolveTitle),
+    // Check before removing duplicates and orphaned projections.
+    scanLimitReached: rows.length >= BLOCK_SCAN_LIMIT,
+  }
+}
+
+/** Find literal occurrences of the current title, with no semantic expansion or
+ * writes. A linked passage is not a reason to suppress the rest of its source. */
+export async function findUnlinkedReferences(
+  rest: DocumentSwitcherRest, graphId: string, documentId: string, title: string,
+  resolveTitle: (id: string) => string | null,
+  incoming: readonly { otherGraphId: string; otherDocumentId: string; otherBlockId?: string }[],
+) {
+  const linked = new Set(incoming
+    .filter(wire => wire.otherGraphId === graphId && wire.otherBlockId)
+    .map(wire => JSON.stringify([wire.otherDocumentId, wire.otherBlockId])))
+  const { items, scanLimitReached } = await loadDocumentSwitcherBlocks(
+    rest, graphId, title, 'exact', resolveTitle,
+  )
+  const rows: { documentId: string; blockId: string; title: string; before: string; match: string; after: string }[] = []
+  // Quoting the title keeps punctuation (including brackets) literal.
+  const literal = title.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!literal) return { rows, limited: false }
+  const pattern = new RegExp(literal, 'iu')
+  for (const item of items) {
+    if (item.documentId === documentId || linked.has(JSON.stringify([item.documentId, item.blockId]))) continue
+    const text = item.snippet ?? ''
+    // Some older projections retain the literal wikilink markup.
+    const plain = text.replace(/\[\[[^\]]*\]\]/g, value => ' '.repeat(value.length))
+    const hit = pattern.exec(plain)
+    if (!hit) continue
+    if (rows.length === 20) return { rows, limited: true }
+    const start = hit.index
+    const end = start + hit[0].length
+    rows.push({
+      documentId: item.documentId, blockId: item.blockId, title: item.label,
+      before: (start > 54 ? '…' : '') + text.slice(Math.max(0, start - 54), start).replace(/^[\uDC00-\uDFFF]/, ''),
+      match: hit[0],
+      after: text.slice(end, end + 90).replace(/[\uD800-\uDBFF]$/, '') + (end + 90 < text.length ? '…' : ''),
+    })
+  }
+  return { rows, limited: scanLimitReached }
 }
 
 export function documentSwitcherOfflineSemanticItems(
@@ -385,7 +482,7 @@ function rankMap(items: readonly MnDocumentSwitcherBlockItem[]): Map<string, num
 export function reciprocalRankFuseDocumentSwitcherBlocks(
   lexical: readonly MnDocumentSwitcherBlockItem[],
   semantic: readonly MnDocumentSwitcherBlockItem[],
-  limit = 40,
+  limit = DOCUMENT_SWITCHER_BLOCK_LIMIT,
 ): MnDocumentSwitcherBlockItem[] {
   const lexicalRanks = rankMap(lexical)
   const semanticRanks = rankMap(semantic)

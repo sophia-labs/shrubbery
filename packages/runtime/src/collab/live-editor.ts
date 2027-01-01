@@ -40,17 +40,22 @@
  */
 
 import * as Y from 'yjs'
-export { captureEditorSelection, editorBlockContext, placeCaretInBlock } from './editor-interaction.js'
+export { captureEditorSelection, editorBlockContext, editorBlockLabel, placeCaretInBlock } from './editor-interaction.js'
 import { css, unsafeCSS } from 'lit'
 import { Editor, Extension, type JSONContent } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import { yCursorPlugin } from '@tiptap/y-tiptap'
 import { Awareness } from 'y-protocols/awareness'
 import { acquireRoomHistory, createViewUndoAdapter } from './room-history.js'
+import { createHistorySelection } from './room-history-selection.js'
 import {
   blockIndexById,
   getAncestorsByBlockId,
+  blockIdOf,
+  blockIndexAtPos,
+  findParentIndex,
   getHeadingOutline,
+  getHiddenIndexSet,
   getOutlinerBlocks,
   getZoomedBlockId,
   kernelCoreExtensionOptions,
@@ -248,11 +253,39 @@ export interface LiveHeadingOutlineEntry {
  * the same opaque-handle trick as liveZoomSnapshot, so the island host can
  * offer a live table-of-contents without importing the kernel directly.
  */
-export function liveHeadingOutline(editor: Pick<Editor, 'state'>): LiveHeadingOutlineEntry[] {
+export function liveHeadingOutline(editor: Pick<Editor, 'state'>, includeFolded = false): LiveHeadingOutlineEntry[] {
   const zoomBlockId = getZoomedBlockId(editor.state)
-  if (!zoomBlockId) return getHeadingOutline(editor.state.doc)
-  const zoomRootIndex = blockIndexById(getOutlinerBlocks(editor.state.doc), zoomBlockId)
-  return getHeadingOutline(editor.state.doc, zoomRootIndex === -1 ? undefined : zoomRootIndex)
+  const zoomRootIndex = zoomBlockId ? blockIndexById(getOutlinerBlocks(editor.state.doc), zoomBlockId) : -1
+  return getHeadingOutline(editor.state.doc, zoomRootIndex === -1 ? undefined : zoomRootIndex, includeFolded)
+}
+
+/**
+ * The block to show for one of `ids`: itself, or the nearest block above it that can be seen when it is folded away.
+ * Null when the document does not have it, or when the editor is zoomed into another part.
+ */
+export function liveRevealTarget(
+  editor: Pick<Editor, 'state'>,
+  ids: ReadonlySet<string>,
+  includeFolded = false,
+): { readonly blockId: string; readonly itself: boolean } | null {
+  let found: { readonly pos: number; readonly blockId: string } | null = null
+  editor.state.doc.descendants((node, pos) => {
+    const id: unknown = node.attrs['data-block-id']
+    if (found === null && typeof id === 'string' && ids.has(id)) found = { pos, blockId: id }
+    return found === null
+  })
+  if (found === null) return null
+  const { pos, blockId } = found as { readonly pos: number; readonly blockId: string }
+  const blocks = getOutlinerBlocks(editor.state.doc)
+  const zoomedInto = getZoomedBlockId(editor.state)
+  const zoomRoot = zoomedInto ? blockIndexById(blocks, zoomedInto) : -1
+  const hidden = getHiddenIndexSet(blocks, zoomRoot === -1 ? undefined : zoomRoot, includeFolded)
+  let index = blockIndexAtPos(blocks, pos)
+  // A block the outliner does not know, such as code, is hidden by neither.
+  if (!hidden.has(index)) return { blockId, itself: true }
+  while (index !== -1 && hidden.has(index)) index = findParentIndex(blocks, index)
+  const above = index === -1 ? null : blockIdOf(blocks[index].node)
+  return above ? { blockId: above, itself: false } : null
 }
 
 /** The Y.XmlFragment field name Collaboration binds to (matches garden). */
@@ -345,7 +378,7 @@ export const editorSemanticStyles = css`
     padding: 0.55em 0.8em 0.6em;
     border-left: 2px solid color-mix(in srgb, currentColor 22%, transparent);
     background: color-mix(in srgb, currentColor 3.5%, transparent);
-    border-radius: 0 4px 4px 0;
+    border-radius: var(--mn-flat-region-radius, 0 4px 4px 0);
     cursor: default;
   }
   .unsupported-block-label {
@@ -379,7 +412,7 @@ export const editorSemanticStyles = css`
     padding: 0.5em 0.8em 0.6em;
     border-left: 2px solid color-mix(in srgb, currentColor 22%, transparent);
     background: color-mix(in srgb, currentColor 3.5%, transparent);
-    border-radius: 0 4px 4px 0;
+    border-radius: var(--mn-flat-region-radius, 0 4px 4px 0);
     cursor: default;
   }
   .opaque-block-head {
@@ -393,7 +426,7 @@ export const editorSemanticStyles = css`
   }
   .opaque-block-type {
     padding: 0.05em 0.45em;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-control-radius, 4px);
     background: color-mix(in srgb, currentColor 8%, transparent);
     color: var(--mn-color-text-secondary, #475467);
     font: 500 var(--mn-text-2xs, 0.72rem)/1.5 var(--mn-font-mono, ui-monospace, monospace);
@@ -403,7 +436,7 @@ export const editorSemanticStyles = css`
     min-height: 32px;
     padding: 0 0.5em;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-control-radius, 4px);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -418,7 +451,7 @@ export const editorSemanticStyles = css`
     padding: 0.5em 0.6em;
     max-height: 24em;
     overflow: auto;
-    border-radius: 4px;
+    border-radius: var(--mn-flat-region-radius, 4px);
     background: color-mix(in srgb, currentColor 5%, transparent);
     font: 400 var(--mn-text-xs, 0.78rem)/1.5 var(--mn-font-mono, ui-monospace, monospace);
     white-space: pre;
@@ -520,6 +553,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
   const yDoc = opts.doc as Y.Doc
   ensureCollaborationRangeFactory(opts.element)
   const roomHistory = acquireRoomHistory(yDoc, COLLAB_FIELD)
+  const historySelection = createHistorySelection(roomHistory.manager)
   const viewUndo = createViewUndoAdapter(yDoc, COLLAB_FIELD)
   const awareness = isAwarenessProtocol(opts.awareness) ? opts.awareness : null
   const cursorExtension = awareness
@@ -546,7 +580,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
             tr.setMeta('preventDispatch', true)
             if (!roomHistory.manager.canUndo()) return false
             if (!dispatch) return true
-            roomHistory.manager.undo()
+            historySelection.replay(editor, 'undo')
             return true
           },
         redo:
@@ -555,7 +589,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
             tr.setMeta('preventDispatch', true)
             if (!roomHistory.manager.canRedo()) return false
             if (!dispatch) return true
-            roomHistory.manager.redo()
+            historySelection.replay(editor, 'redo')
             return true
           },
       }
@@ -588,6 +622,7 @@ export function createLiveCollabEditor(opts: LiveCollabEditorOptions): Editor {
     throw error
   }
 
+  historySelection.observe(editor)
   const destroyEditor = editor.destroy.bind(editor)
   let destroyed = false
   editor.destroy = () => {

@@ -82,6 +82,7 @@ import {
   type TurnChanges,
   turnChangesOf,
 } from './turn-changes.js'
+import { nothingChanged, toolWords, type ToolWords } from './tool-words.js'
 import {
   filterVoices,
   formatContextLength,
@@ -107,6 +108,39 @@ const marked = new Marked({
   breaks: true, // Convert \n to <br>
   gfm: true, // GitHub Flavored Markdown
 })
+
+/** `[[label]]` in a sent message or a reply, drawn as the link a document would draw. Used only where the
+ * panel can open it; code spans and fences never reach this inline rule. */
+const referenceMarked = new Marked({
+  breaks: true,
+  gfm: true,
+  extensions: [{
+    name: 'chatWikilink',
+    level: 'inline',
+    start: (src: string) => {
+      const at = src.indexOf('[[')
+      return at < 0 ? undefined : at
+    },
+    tokenizer: (src: string) => {
+      const match = /^\[\[([^\[\]\n]+)\]\]/.exec(src)
+      return match ? { type: 'chatWikilink', raw: match[0], label: match[1]!.trim() } : undefined
+    },
+    renderer: (token) => {
+      const label = String(token.label)
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+      return `<a class="chat-wikilink" href="#" data-wikilink="${label}">${label}</a>`
+    },
+  }],
+})
+
+let referenceRequest = 0
+
+/** One thing that will be sent with the next message besides its words. */
+export type ChatContextItem = {
+  /** What the host calls it; handed back when the person leaves it out. */
+  ref: string
+  label: string
+}
 
 export type ChatEmptySuggestion = {
   id?: string
@@ -171,6 +205,25 @@ export type ChatPromptSubmitDetail = {
   prompt: ChatPromptCard
   answers: readonly string[]
   summary: string
+}
+
+/** A silence this long between two turns is a pause worth a stage direction (the time, set between
+ * the speeches). Shorter gaps say nothing; the time of every turn stays reachable in its record. */
+export const TRANSCRIPT_PAUSE_MS = 20 * 60 * 1000
+
+/** Why a turn is preceded by its time: the conversation opens, a new day began, or there was a pause. */
+export type TranscriptPause = 'opening' | 'day' | 'pause'
+
+/** Whether the time stands before this turn as a stage direction, given the turn before it. Pure: it is
+ * read off the two recorded times, which do not change, so a turn never gains or loses its direction
+ * while it is on the page. A turn with no recorded time gets none. */
+export function transcriptPause(previousAt: number | null, at: number): TranscriptPause | null {
+  if (!(at > 0)) return null
+  if (previousAt === null || !(previousAt > 0)) return 'opening'
+  const before = new Date(previousAt)
+  const now = new Date(at)
+  if (before.getFullYear() !== now.getFullYear() || before.getMonth() !== now.getMonth() || before.getDate() !== now.getDate()) return 'day'
+  return at - previousAt >= TRANSCRIPT_PAUSE_MS ? 'pause' : null
 }
 
 const DEFAULT_EMPTY_STATE_SUGGESTIONS: ChatEmptySuggestion[] = [
@@ -367,7 +420,8 @@ function removalNote(removal: ChangeRemoval): string | null {
     case 'folder': return 'Deleted. A folder keeps no history.'
     case 'wire': return null
     case 'text': return 'The earlier text is in History.'
-    case 'comment': return 'The earlier version is in History.'
+    // History snapshots hold a document's title and blocks, never its comments.
+    case 'comment': return 'Deleted comments are not kept in History.'
   }
 }
 
@@ -532,6 +586,7 @@ export interface ChatKernelOptions {
   sessionTitle?: string | null
   /** Host-projected assistant/brand label for the sidebar chat superbar. */
   assistantLabel?: string
+  userLabel?: string
   /** Host-projected active session slot. */
   activeSlot?: ChatSessionSlot
   /** Host-projected session ids bound to the three Garden slots. */
@@ -544,7 +599,8 @@ export interface ChatKernelOptions {
   draftIdentity?: string | null
   /** Host-owned graph-scoped reference lookup. Hoja never imports Garden. */
   composerReferenceResolver?: HojaWikiLinkResolver
-  /** Host-projected composer placeholder for specialized sidebar chats. */
+  /** Host-projected composer placeholder for specialized sidebar chats. Empty by default:
+   * the hint above the field already says how to send. */
   composerPlaceholder?: string
   /** Host-projected empty-state copy + prompt starters. */
   emptyIcon?: string
@@ -649,6 +705,14 @@ export interface ChatKernelOptions {
   renderToolFace?: (tool: ToolCall) => unknown
   /** A name for a changed thing the turn did not name (the host knows its documents' titles). */
   changeTitle?: (subject: ChangeSubject, id: string) => string | null
+  /** What goes with the next message besides its words, exactly as the host will send it. Empty: nothing said. */
+  contextItems?: readonly ChatContextItem[]
+  /** How many things the person has left out of the next message. */
+  contextOmitted?: number
+  /** Intent: leave this out of the next message. */
+  onContextRemove?: (ref: string) => void
+  /** Intent: send everything again. */
+  onContextRestore?: () => void
 }
 
 @customElement('sh-chat-panel')
@@ -673,13 +737,15 @@ export class ShChatPanel extends LitElement {
   @property({ type: String }) currentModel = ''
   @property({ type: String }) sessionTitle: string | null = null
   @property({ type: String }) assistantLabel = 'Sophia'
+  /** The name the person's own turns are headed by. Empty: the language's word for "You". */
+  @property({ type: String }) userLabel = ''
   @property({ type: Number }) activeSlot: ChatSessionSlot = 0
   @property({ attribute: false }) slotSessions: readonly (string | null)[] = [null, null, null]
   @property({ attribute: false }) draft = ''
   @property({ attribute: false }) draftDetail: HojaComposerDetail | null = null
   @property({ type: String }) draftIdentity: string | null = null
   @property({ attribute: false }) composerReferenceResolver?: HojaWikiLinkResolver
-  @property({ type: String }) composerPlaceholder = 'Press Enter to send'
+  @property({ type: String }) composerPlaceholder = ''
   @property({ type: String }) emptyIcon = '✦'
   @property({ type: String }) emptyTitle = 'What are you thinking about?'
   @property({ type: String }) emptyDescription = 'I can...'
@@ -729,6 +795,12 @@ export class ShChatPanel extends LitElement {
   @property({ attribute: false }) renderArtifactPreview?: (request: ChatArtifactPreviewRequest) => unknown
   @property({ attribute: false }) renderToolFace?: (tool: ToolCall) => unknown
   @property({ attribute: false }) changeTitle?: (subject: ChangeSubject, id: string) => string | null
+  @property({ attribute: false }) contextItems: readonly ChatContextItem[] = []
+  @property({ attribute: false }) contextOmitted = 0
+  @property({ attribute: false }) onContextRemove?: (ref: string) => void
+  @property({ attribute: false }) onContextRestore?: () => void
+  /** Why a reference in a message could not be opened. */
+  @property({ attribute: false }) private referenceNotice: string | null = null
 
   /** What each reply changed, read once per tool-call list (a new list is a new reading). */
   private readonly turnChangesCache = new WeakMap<readonly ToolCall[], TurnChanges>()
@@ -894,6 +966,7 @@ export class ShChatPanel extends LitElement {
     // A finished conversation reads from the top: nothing scrolls it to the end,
     // and there is no new message to announce.
     if (this.transcriptOnly) return
+    this.nameTheEnterKey()
     if (changed.has('messages')) {
       // A streaming assistant edits the final message in place semantically: the
       // array identity changes, but its length does not. Treat every post-mount
@@ -1011,7 +1084,10 @@ export class ShChatPanel extends LitElement {
     if (!streamingMsg) return this.replyIsIn() ? t('Finishing...') : this.thinkingLabel()
 
     const runningTool = streamingMsg.toolCalls.find((tool) => tool.status === 'pending' || tool.status === 'running')
-    if (runningTool) return t('chat.runningTool', { name: runningTool.tool })
+    if (runningTool) {
+      const words = this.toolStepWords(runningTool)
+      return words ? `${words.running}… (${runningTool.tool})` : t('chat.runningTool', { name: runningTool.tool })
+    }
     if (streamingMsg.content) return t('Responding...')
     return this.thinkingLabel()
   }
@@ -1059,6 +1135,61 @@ export class ShChatPanel extends LitElement {
     return this.headerActions === undefined || this.headerActions.includes(action)
   }
 
+  /** Whether a reply is under way that the host can stop. */
+  private canStop(): boolean {
+    return this.streaming && this.onHeaderAction !== undefined && this.headerActionAllowed('stop')
+  }
+
+  /** Escape in the composer stops the reply, unless something nearer (the reference list, a menu) took it. */
+  private composerKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.isComposing) return
+    if (!this.canStop() || this.modelPickerOpen || this.contextMenu || this.headerMenuOpen) return
+    event.preventDefault()
+    this.headerAction('stop')
+  }
+
+  private canOpenReferences(): boolean {
+    return !this.transcriptOnly && this.onSurfaceAction !== undefined && this.composerReferenceResolver !== undefined
+  }
+
+  private handleReferenceClick(event: Event): void {
+    const link = (event.target as Element | null)?.closest?.('a[data-wikilink]')
+    if (!link) return
+    event.preventDefault()
+    void this.openReference(link.getAttribute('data-wikilink') ?? '')
+  }
+
+  /** A message keeps only the words `[[label]]`: the document is the one the workspace names exactly so. */
+  private async openReference(label: string): Promise<void> {
+    const resolve = this.composerReferenceResolver
+    if (!label || !resolve) return
+    this.referenceNotice = null
+    try {
+      const found = await resolve(
+        { requestId: --referenceRequest, query: label, matchedText: `[[${label}]]`, range: { from: 0, to: 0 } },
+        { signal: new AbortController().signal },
+      )
+      const wanted = label.toLowerCase()
+      const match = found.find(item => item.label.trim().toLowerCase() === wanted && item.blockPreview !== 'Artifact')
+      if (!match) {
+        this.referenceNotice = `No document named “${label}” was found.`
+        return
+      }
+      this.onSurfaceAction?.({
+        documentId: match.targetDocId,
+        title: match.label,
+        action: 'open',
+        blockId: match.targetBlockId ?? null,
+      })
+    } catch (error) {
+      this.referenceNotice = `“${label}” could not be looked up: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  private markdownToHtml(content: string): string {
+    return (this.canOpenReferences() ? referenceMarked : marked).parse(content) as string
+  }
+
   private setDraft(
     text: string,
     detail: HojaComposerDetail | null = null,
@@ -1085,6 +1216,7 @@ export class ShChatPanel extends LitElement {
       || this.sendState === 'uncertain'
     ) return
     const context = composer ? { composer } satisfies ChatSendContext : undefined
+    this.referenceNotice = null
     this.setDraft('', null, 'submit-clear')
     this.scrollToBottom(true)
     this.onSend?.(text, context)
@@ -1105,6 +1237,14 @@ export class ShChatPanel extends LitElement {
 
   private composerElement(): HojaEditor | null {
     return this.querySelector<HojaEditor>('hoja-editor[posture="composer"]')
+  }
+
+  /** A touch keyboard writes "send" on the key that sends. The field exists once the editor has drawn itself. */
+  private nameTheEnterKey(): void {
+    const composer = this.composerElement()
+    void composer?.updateComplete.then(() => {
+      composer.querySelector('.ProseMirror')?.setAttribute('enterkeyhint', 'send')
+    })
   }
 
   private handleComposerChange(detail: HojaComposerDetail): void {
@@ -1334,7 +1474,7 @@ export class ShChatPanel extends LitElement {
 
     // No code fences — render whole content as markdown (PROSE SITE A: sanitized).
     if (parts.length === 0) {
-      const htmlContent = this.sanitize(marked.parse(content) as string)
+      const htmlContent = this.sanitize(this.markdownToHtml(content))
       return html`<div class="markdown-content">${unsafeHTML(htmlContent)}</div>`
     }
 
@@ -1343,7 +1483,7 @@ export class ShChatPanel extends LitElement {
         // PROSE SITE B (the per-part loop path): sanitized too. Missing this is
         // the easy XSS regression — any message with a code fence forces this
         // branch.
-        const htmlContent = this.sanitize(marked.parse(part.content) as string)
+        const htmlContent = this.sanitize(this.markdownToHtml(part.content))
         return html`<div class="markdown-content">${unsafeHTML(htmlContent)}</div>`
       }
 
@@ -1408,7 +1548,11 @@ export class ShChatPanel extends LitElement {
     return (value.startsWith('{') && value.endsWith('}')) || (value.startsWith('[') && value.endsWith(']'))
   }
 
-  private renderToolCall(tool: ToolCall): TemplateResult | typeof nothing {
+  private toolStepWords(tool: ToolCall): ToolWords | null {
+    return toolWords(tool, id => this.safeChangeTitle('document', id))
+  }
+
+  private renderToolCall(tool: ToolCall, turn: readonly ToolCall[] = [tool]): TemplateResult | typeof nothing {
     const face = this.transcriptOnly ? null : this.renderToolFace?.(tool)
     if (face !== null && face !== undefined && face !== nothing) {
       return html`<div class="tool-call tool-call-face" data-tool=${tool.tool} data-status=${tool.status}>${face}</div>`
@@ -1426,6 +1570,8 @@ export class ShChatPanel extends LitElement {
     const isError = tool.status === 'error'
     const kind = toolActivityKind(tool.tool)
     const testimony = toolTestimonyLabels(tool)
+    const words = this.toolStepWords(tool)
+    const running = tool.status === 'running' || tool.status === 'pending'
 
     return html`
       <div class="tool-call ${isExpanded ? 'expanded' : ''} ${isError ? 'error' : ''}" data-activity-kind=${kind}>
@@ -1450,14 +1596,21 @@ export class ShChatPanel extends LitElement {
               ${testimony.map((label) => html`<span class="tool-testimony-label" data-testimony=${label}>${label}</span>`)}
             </div>`
           : nothing}
-        ${isError && tool.output
-          ? html`<div class="tool-call-error">${tool.output}</div>`
+        ${running && words ? html`<div class="tool-step">${words.running}…</div>` : nothing}
+        ${isError
+          ? html`<div class="tool-failure">
+              <p class="tool-failure-summary">
+                ${words ? words.failed : 'This step could not be completed.'}
+                ${nothingChanged(tool, turn) ? 'Nothing was changed.' : nothing}
+              </p>
+              ${tool.output ? html`<div class="tool-call-error">${tool.output}</div>` : nothing}
+            </div>`
           : nothing}
         ${isExpanded
           ? html`
               <div class="tool-call-details">
                 ${this.renderToolDataBlock('Input', tool.input)}
-                ${this.renderToolDataBlock(isError ? t('Error') : 'Output', tool.output)}
+                ${isError ? nothing : this.renderToolDataBlock('Output', tool.output)}
                 ${this.renderOutputNotRetained(tool)}
                 ${this.renderToolDataBlock(t('Testimony'), tool.metadata)}
               </div>
@@ -1641,7 +1794,7 @@ export class ShChatPanel extends LitElement {
     }
     // tool part
     const tool = msg.toolCalls.find((t) => t.id === part.toolCallId)
-    return tool ? html`<div class="tool-calls" role="list">${this.renderToolCall(tool)}</div>` : nothing
+    return tool ? html`<div class="tool-calls" role="list">${this.renderToolCall(tool, msg.toolCalls)}</div>` : nothing
   }
 
   /** A message from an earlier conversation, carried read-only in the window. */
@@ -1670,12 +1823,21 @@ export class ShChatPanel extends LitElement {
     const isWindow = this.isWindowMessage(msg)
     // Nobody pretends to be anybody: an earlier assistant is named as such, and
     // the voice mark beside it says only what the record says.
-    const author = msg.role === 'user'
-      ? 'You'
+    // A message that names its own speaker (another being in the room) is headed by that name.
+    const speaker = msg.speaker?.trim() || null
+    const author = speaker ?? (msg.role === 'user'
+      ? (this.userLabel || t('You'))
       : isWindow
         ? 'Earlier assistant'
-        : this.assistantLabel
+        : this.assistantLabel)
     const time = isWindow ? this.formatWindowTime(msg.createdAt) : this.formatTime(msg.createdAt)
+    const index = this.messages.indexOf(msg)
+    const previous = index > 0 ? this.messages[index - 1] : null
+    const pause = this.transcriptOnly || index < 0 ? null : transcriptPause(previous ? previous.createdAt : null, msg.createdAt)
+    const pauseText = pause === null ? '' : pause === 'pause' && !isWindow ? this.formatTime(msg.createdAt) : this.formatWindowTime(msg.createdAt)
+    // The same speaker going on (a reply in two messages) is not announced twice in a row.
+    const continues = previous !== null && previous.role === msg.role && (previous.speaker?.trim() || null) === speaker
+      && this.isWindowMessage(previous) === isWindow && pause === null
 
     // NOTE: return the parts array DIRECTLY (not wrapped in a bare html`${array}`
     // template) — a template whose sole content is a single array binding
@@ -1694,19 +1856,21 @@ export class ShChatPanel extends LitElement {
             </div>
             ${msg.toolCalls.length > 0
               ? html`<div class="tool-calls" role="list" aria-label=${t('Tool calls')}>
-                  ${msg.toolCalls.map((t) => this.renderToolCall(t))}
+                  ${msg.toolCalls.map((t) => this.renderToolCall(t, msg.toolCalls))}
                 </div>`
               : nothing}
           `
 
     return html`
       <article
-        class="message ${msg.role} ${isWindow ? 'window' : ''}"
+        class="message ${msg.role} ${isWindow ? 'window' : ''} ${continues ? 'continues' : ''}"
         data-message-id=${msg.id}
         data-origin=${isWindow ? 'window' : nothing}
-        aria-label="${msg.role === 'user' ? t('Your message') : isWindow ? t('Earlier assistant message') : `${this.assistantLabel} message`}"
+        data-pause=${pause ?? nothing}
+        aria-label="${speaker ? t('chat.messageFrom', { name: speaker }) : msg.role === 'user' ? t('Your message') : isWindow ? t('Earlier assistant message') : `${this.assistantLabel} message`}"
         @contextmenu=${(e: MouseEvent) => this.openMessageContextMenu(e, msg)}
       >
+        ${pause && pauseText ? html`<div class="message-pause"><time datetime=${new Date(msg.createdAt).toISOString()}>${pauseText}</time></div>` : nothing}
         <div class="message-byline" aria-hidden="true">
           <span class="message-author">${author}</span>
           <span class="message-byline-rule"></span>
@@ -1716,7 +1880,12 @@ export class ShChatPanel extends LitElement {
           ${msg.parts && msg.parts.length > 0 && showTyping
             ? html`<div class="message-content">${this.renderTypingIndicator()}</div>`
             : nothing}
-          ${msg.error ? html`<div class="message-error" role="alert">${msg.error}</div>` : nothing}
+          ${msg.error && !msg.toolCalls.some((call) => call.status === 'error' && call.output === msg.error)
+            ? html`<div class="message-error" role="alert">
+                <p class="message-error-summary">Sophia could not finish this reply.</p>
+                <code class="message-error-detail">${msg.error}</code>
+              </div>`
+            : nothing}
         </div>
         ${this.renderTurnChanges(msg, isWindow)}
         ${this.renderTurnPreviews(msg, isWindow)}
@@ -1882,6 +2051,9 @@ export class ShChatPanel extends LitElement {
         ${change.removal && removalNote(change.removal)
           ? html`<span class="turn-change-note">${removalNote(change.removal)}</span>`
           : nothing}
+        ${change.removal !== 'comment' && change.verbs.includes('comment-removed') && !gone
+          ? html`<span class="turn-change-note">${removalNote('comment')}</span>`
+          : nothing}
       </li>
     `
   }
@@ -1933,7 +2105,7 @@ export class ShChatPanel extends LitElement {
                 aria-label=${t('Read aloud')}
                 title=${t('Read aloud')}
               >
-                🔊
+                <span class="control-glyph" aria-hidden="true">🔊</span><span class="control-word" aria-hidden="true">${t('Read aloud')}</span>
               </button>
             `
           : nothing}
@@ -1948,8 +2120,8 @@ export class ShChatPanel extends LitElement {
                 title="${this.copiedMessageId === msg.id ? 'Copied!' : t('Copy message')}"
               >
                 ${this.copiedMessageId === msg.id
-                  ? html`✓<span class="copy-toast">${t('Copied to clipboard')}</span>`
-                  : '⧉'}
+                  ? html`<span class="control-glyph" aria-hidden="true">✓</span><span class="control-word" aria-hidden="true">${t('code.copied')}</span><span class="copy-toast">${t('Copied to clipboard')}</span>`
+                  : html`<span class="control-glyph" aria-hidden="true">⧉</span><span class="control-word" aria-hidden="true">${t('Copy')}</span>`}
               </button>
             `
           : nothing}
@@ -1963,7 +2135,7 @@ export class ShChatPanel extends LitElement {
                 aria-label=${t('Regenerate')}
                 title=${t('Regenerate')}
               >
-                ↻
+                <span class="control-glyph" aria-hidden="true">↻</span><span class="control-word" aria-hidden="true">${t('Regenerate')}</span>
               </button>
             `
           : nothing}
@@ -2542,7 +2714,7 @@ export class ShChatPanel extends LitElement {
         >
           <span class="model-name">${this.currentModelLabel()}</span>
           ${locked
-            ? html`<span class="model-lock" aria-hidden="true">▣</span>`
+            ? html`<span class="model-lock" aria-hidden="true">▣</span><span class="model-lock-word" aria-hidden="true">${t('chat.voiceFixed')}</span>`
             : html`<span class="chevron" aria-hidden="true">v</span>`}
         </button>
         ${this.modelPickerOpen && !locked
@@ -2649,7 +2821,7 @@ export class ShChatPanel extends LitElement {
         ?disabled=${options.disabled}
       >
         <span class="header-action-symbol" aria-hidden="true">${symbol}</span>
-        ${compact ? html`<span>${localizeLabel(label)}</span>` : nothing}
+        ${compact ? html`<span>${localizeLabel(label)}</span>` : html`<span class="control-word" aria-hidden="true">${localizeLabel(label)}</span>`}
       </button>
     `
   }
@@ -2674,9 +2846,6 @@ export class ShChatPanel extends LitElement {
     }
     if (this.headerActionAllowed('refresh')) {
       entries.push({ action: 'refresh', get label() { return t('Refresh messages') }, symbol: '↻', options: {} })
-    }
-    if (this.streaming && this.headerActionAllowed('stop')) {
-      entries.push({ action: 'stop', get label() { return t('Stop generating') }, symbol: '■', options: { danger: true } })
     }
     if (this.headerActionAllowed(presentationAction)) {
       entries.push({ action: presentationAction, label: presentationLabel, symbol: presentationSymbol, options: {} })
@@ -2841,8 +3010,8 @@ export class ShChatPanel extends LitElement {
       <section class="prompt-card" data-prompt-id=${prompt.id}>
         <div class="prompt-card-head">
           ${prompt.header ? html`<span class="prompt-card-kicker">${prompt.header}</span>` : nothing}
-          ${prompt.options.length > 1
-            ? html`<span class="prompt-card-count">${prompt.multi ? 'multiple' : 'choose one'}</span>`
+          ${prompt.options.length > 0
+            ? html`<span class="prompt-card-count">${prompt.multi && prompt.options.length > 1 ? 'multiple' : 'choose one'}</span>`
             : nothing}
         </div>
         <div class="prompt-card-question">${prompt.question}</div>
@@ -2910,8 +3079,7 @@ export class ShChatPanel extends LitElement {
     const suggestions = this.emptySuggestions
     return html`
       <div class="empty-state">
-        <div class="empty-icon">${this.emptyIcon}</div>
-        <p class="empty-eyebrow">${t('chat.conversationWith', { name: this.assistantLabel })}</p>
+        <div class="empty-icon" aria-hidden="true">${this.emptyIcon}</div>
         <h3 class="empty-title">${localizeLabel(this.emptyTitle)}</h3>
         <p class="empty-description">${localizeLabel(this.emptyDescription)}</p>
         ${suggestions.length > 0
@@ -2958,7 +3126,8 @@ export class ShChatPanel extends LitElement {
         return 'Retry loading the conversation to send.'
       case 'ready':
       default:
-        return this.composerPlaceholder
+        // The field itself says whom it writes to, once; a host's own words for it win.
+        return this.composerPlaceholder || t('chat.writeTo', { name: this.assistantLabel })
     }
   }
 
@@ -2968,9 +3137,13 @@ export class ShChatPanel extends LitElement {
     if (this.sendState === 'uncertain') return 'Check status before sending again'
     if (this.effectiveConversationState() !== 'ready') return 'Available when the conversation is ready'
     if (this.sendDisabled) return 'Sending is unavailable'
-    if (this.streaming && this.steerWhileStreaming) return `Enter steers ${this.assistantLabel} while it is responding`
-    if (this.streaming) return `${this.assistantLabel} is responding`
-    return 'Enter sends · Shift+Enter adds a line'
+    // A touch keyboard has no Esc, and may not report Shift with Enter: promise only what it can do.
+    const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+    // While a reply runs, the status beside this hint says what Sophia is doing; the hint names only the keys.
+    const escape = this.canStop() && !touch ? 'Esc stops' : ''
+    if (this.streaming && this.steerWhileStreaming) return ['Enter steers', escape].filter(Boolean).join(' · ')
+    if (this.streaming) return escape
+    return touch ? t('chat.enterSends') : 'Enter sends · Shift+Enter adds a line'
   }
 
   private continuityAction(action: ChatContinuityAction): void {
@@ -3084,6 +3257,35 @@ export class ShChatPanel extends LitElement {
                   >${dismiss.label}</button>`
                 : nothing}
             </span>`
+          : nothing}
+      </div>
+    `
+  }
+
+  /** "With: …": what the host says goes with the next message, each removable. */
+  private renderContextLine(): TemplateResult | typeof nothing {
+    const items = this.contextItems
+    if (this.readOnly || (items.length === 0 && this.contextOmitted === 0)) return nothing
+    return html`
+      <div class="context-line" role="group" aria-label="Sent with your message">
+        <span class="context-label">With:</span>
+        ${items.length === 0 ? html`<span class="context-none">your words only</span>` : nothing}
+        ${items.map((item) => html`
+          <span class="context-item" data-context-ref=${item.ref}>
+            <span class="context-name">${item.label}</span>
+            ${this.onContextRemove
+              ? html`<button
+                  class="context-remove"
+                  type="button"
+                  aria-label=${`Leave out ${item.label}`}
+                  title=${`Leave out ${item.label}`}
+                  @click=${() => this.onContextRemove?.(item.ref)}
+                >×</button>`
+              : nothing}
+          </span>
+        `)}
+        ${this.contextOmitted > 0 && this.onContextRestore
+          ? html`<button class="context-restore" type="button" @click=${() => this.onContextRestore?.()}>Put back</button>`
           : nothing}
       </div>
     `
@@ -3245,29 +3447,26 @@ export class ShChatPanel extends LitElement {
       || this.sendState === 'uncertain'
     const draftEmpty = this.draftDetail?.isEmpty ?? !this.draft.trim()
     const sendBtnDisabled = draftEmpty || (this.streaming && !this.steerWhileStreaming) || composerDisabled
+    // While a reply runs Stop stands where Send stood; a host that steers keeps Send beside it for a written draft.
+    const canStop = this.canStop()
+    const steering = canStop && this.steerWhileStreaming && !draftEmpty
 
     return html`
       <div class="chat-chrome">
         <div class="super-bar">
           <button
             class="super-bar-identity"
+            data-session-history
             @click=${() => this.sessionAction({ type: 'open-history' })}
             title=${t('Chat history')}
             aria-label=${t('Open chat history')}
           >
-            <span class="super-bar-icon" aria-hidden="true">☰</span>
             <span class="super-bar-sophia">${this.assistantLabel}</span>
             <span class="super-bar-sep">—</span>
             <span class="super-bar-chat-title">${this.displaySessionTitle()}</span>
+            <span class="super-bar-icon" aria-hidden="true"></span>
           </button>
           <div class="super-bar-slots" aria-label=${t('Chat sessions')}>${this.renderSuperBarSlots()}</div>
-        </div>
-
-        <div class="header">
-          <div class="header-left">${this.renderModelSelector()}${this.renderAccountNote()}</div>
-          <div class="header-status" role="status">
-            ${this.streaming ? html`<span class="status-streaming">${this.streamingHint()}</span>` : nothing}
-          </div>
           ${this.renderHeaderActions()}
         </div>
       </div>
@@ -3288,6 +3487,7 @@ export class ShChatPanel extends LitElement {
           aria-live="polite"
           aria-busy="${this.streaming || this.sendState === 'saving' ? 'true' : 'false'}"
           aria-label=${t('Chat messages')}
+          @click=${(event: Event) => this.handleReferenceClick(event)}
           @wheel=${(event: WheelEvent) => this.handleMessagesWheel(event)}
           @scroll=${() => this.handleMessagesScroll()}
         >
@@ -3308,17 +3508,23 @@ export class ShChatPanel extends LitElement {
           : nothing}
       </div>
 
-      <div class="composer" data-chat-footer role="group" aria-label=${t('Chat composer')}>
-        ${this.renderComposerNotice()}
-        ${this.renderPromptCards()}
-        ${this.renderComposerControls()}
-        ${this.renderSendContinuity()}
-        ${this.renderAccessNote()}
-        <div class="composer-heading">
-          <span class="composer-label">${t('chat.writeTo', { name: this.assistantLabel })}</span>
-          <span class="composer-hint">${this.composerGuidanceText()}</span>
+      <div
+        class="composer"
+        data-chat-footer
+        role="group"
+        aria-label=${t('Chat composer')}
+        @keydown=${(event: KeyboardEvent) => this.composerKeyDown(event)}
+      >
+        <div class="composer-apparatus" data-chat-apparatus>
+          ${this.renderComposerNotice()}
+          ${this.renderPromptCards()}
+          ${this.renderComposerControls()}
+          ${this.renderSendContinuity()}
+          ${this.renderAccessNote()}
+          ${this.referenceNotice ? html`<div class="reference-notice" role="status">${this.referenceNotice}</div>` : nothing}
+          ${this.renderContextLine()}
         </div>
-        <div class="composer-input-wrapper">
+        <div class="composer-input-wrapper ${steering ? 'steering' : ''}">
           <hoja-editor
             posture="composer"
             .value=${this.draft}
@@ -3332,26 +3538,52 @@ export class ShChatPanel extends LitElement {
             .onChange=${(detail: HojaComposerDetail) => this.handleComposerChange(detail)}
             .onSubmit=${(detail: HojaComposerDetail) => this.send(detail)}
           ></hoja-editor>
-          ${this.draftDetail?.isEmpty === false || this.draft.trim()
-            ? html`<button
-                class="clear-button"
-                @click=${() => this.clearDraft()}
-                title=${t('Clear message')}
-                aria-label=${t('Clear message')}
-              >
-                ×
-              </button>`
-            : nothing}
-          <button
-            class="send-button"
-            ?disabled=${sendBtnDisabled}
-            @click=${() => this.send(this.draftDetail)}
-            title=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
-            aria-label=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
-            aria-busy=${this.sendState === 'saving' ? 'true' : 'false'}
-          >
-            ${this.sendState === 'saving' ? '…' : '➤'}
-          </button>
+          <div class="composer-actions">
+            ${this.draftDetail?.isEmpty === false || this.draft.trim()
+              ? html`<button
+                  class="clear-button"
+                  @click=${() => this.clearDraft()}
+                  title=${t('Clear message')}
+                  aria-label=${t('Clear message')}
+                >
+                  <span class="control-glyph" aria-hidden="true">×</span><span class="control-word">${t('Clear')}</span>
+                </button>`
+              : nothing}
+            ${!canStop || steering
+              ? html`<button
+                  class="send-button ${steering ? 'steer-send' : ''}"
+                  ?disabled=${sendBtnDisabled}
+                  @click=${() => this.send(this.draftDetail)}
+                  title=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
+                  aria-label=${this.sendState === 'saving' ? t('Sending message') : t('Send message')}
+                  aria-busy=${this.sendState === 'saving' ? 'true' : 'false'}
+                >
+                  <span class="control-glyph" aria-hidden="true">${this.sendState === 'saving' ? '…' : '➤'}</span><span class="control-word" aria-hidden="true">${this.sendState === 'saving' ? '…' : t('Send')}</span>
+                </button>`
+              : nothing}
+            ${canStop
+              ? html`<button
+                  class="send-button stop-button"
+                  type="button"
+                  data-header-action="stop"
+                  @click=${() => this.headerAction('stop')}
+                  title=${`${t('Stop generating')} (Esc)`}
+                  aria-label=${t('Stop generating')}
+                  aria-keyshortcuts="Escape"
+                >
+                  <span class="stop-square control-glyph" aria-hidden="true"></span><span class="control-word" aria-hidden="true">${t('Stop')}</span>
+                </button>`
+              : nothing}
+          </div>
+        </div>
+        <div class="composer-foot">
+          <div class="composer-voice">${this.renderModelSelector()}${this.renderAccountNote()}</div>
+          <div class="composer-state">
+            <span class="composer-status" role="status">
+              ${this.streaming ? html`<span class="status-streaming">${this.streamingHint()}</span>` : nothing}
+            </span>
+            <span class="composer-hint">${this.composerGuidanceText()}</span>
+          </div>
         </div>
       </div>
 
@@ -3405,8 +3637,8 @@ export class ShChatPanel extends LitElement {
       right: max(20px, calc((100% - 54rem) / 2 + 20px));
     }
 
-    /* Desktop keeps the established two-row chrome. Compact posture turns this
-       same DOM into one adaptive header surface below; no parallel chat face. */
+    /* The head is one row at every width: the conversation's title, which opens the
+       history; the three places a conversation can be kept open in; the pane's own actions. */
     sh-chat-panel .chat-chrome {
       display: contents;
     }
@@ -3420,10 +3652,13 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       flex: 0 0 40px;
       padding: 0 12px;
-      border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
+      border-bottom: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #f3f4f6) 52%, transparent);
       box-sizing: border-box;
-      overflow: hidden;
+      /* Wide enough, the actions stand in the row; otherwise they are one menu. */
+      container: sh-chat-head / inline-size;
+      position: relative;
+      z-index: 2;
     }
 
     sh-chat-panel .super-bar-identity {
@@ -3431,10 +3666,11 @@ export class ShChatPanel extends LitElement {
       align-items: center;
       gap: 8px;
       min-width: 0;
-      flex: 1 1 auto;
+      flex: 0 1 auto;
+      margin-inline-end: auto;
       padding: 4px 8px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -3445,23 +3681,30 @@ export class ShChatPanel extends LitElement {
       background: var(--mn-color-surface-hover, rgba(0, 0, 0, 0.04));
     }
 
+    /* The mark that the title opens a list: the chevron the shell's own document title has. */
     sh-chat-panel .super-bar-icon {
-      color: var(--mn-color-text-tertiary, #9b9b9b);
-      font-size: 12px;
       flex: 0 0 auto;
+      width: 5px;
+      height: 5px;
+      margin: 0 2px 3px 0;
+      border: solid var(--mn-color-text-tertiary, #9b9b9b);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
     }
 
     sh-chat-panel .super-bar-sophia {
+      display: var(--sh-pane-title-display, block);
       flex: 0 0 auto;
       color: var(--mn-color-text-primary, #1a1a1a);
       font-size: 13px;
       font-family: var(--mn-font-display, var(--mn-font-prose, Georgia, serif));
       font-weight: 650;
-      letter-spacing: 0.045em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.045em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .super-bar-sep {
+      display: var(--sh-pane-title-display, block);
       flex: 0 0 auto;
       color: var(--mn-color-text-tertiary, #9b9b9b);
       font-size: 12px;
@@ -3491,16 +3734,24 @@ export class ShChatPanel extends LitElement {
       width: 24px;
       height: 24px;
       padding: 0;
-      border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 5px;
+      border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
+      border-radius: var(--mn-flat-control-radius, 5px);
       background: transparent;
-      color: var(--mn-color-text-tertiary, #9b9b9b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #9b9b9b));
       cursor: pointer;
       font: 11px/1 var(--mn-font-sans, system-ui, sans-serif);
     }
 
+    sh-chat-panel .slot-indicator:not(.filled):not(.active) {
+      border-style: dashed;
+    }
+
     sh-chat-panel .slot-indicator.filled {
-      color: var(--mn-color-text-secondary, #6b6b6b);
+      color: var(--mn-color-text-primary, #1a1a1a);
+      border-color: var(--mn-color-border-strong, #cfcfcf);
+      background: var(--mn-color-surface-sunken, #ededed);
+      box-shadow: inset 0 -3px 0 var(--mn-color-accent, #587a69);
+      font-weight: 600;
     }
 
     sh-chat-panel .slot-indicator.active {
@@ -3515,38 +3766,104 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-primary, #1a1a1a);
     }
 
-    sh-chat-panel .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
-      background: color-mix(in srgb, var(--mn-color-surface-panel, #fff) 82%, transparent);
-      flex: 0 0 auto;
-    }
-
-    sh-chat-panel .header-status {
-      font-size: 12px;
-      color: var(--mn-color-text-secondary, #6b6b6b);
-    }
-
     sh-chat-panel .header-right {
       display: flex;
       align-items: center;
       gap: 4px;
-      margin-left: auto;
+      flex: 0 0 auto;
     }
 
+    /* The pane's own actions: one menu of named actions in a column, the row of them where there is room. */
     sh-chat-panel .header-actions-wide {
-      display: flex;
+      display: none;
       align-items: center;
       gap: 4px;
     }
 
+    /* The menu hangs from the head row, not from its own button: in a narrow rail it must not leave the pane. */
     sh-chat-panel .compact-header-actions {
+      display: block;
+    }
+
+    @container sh-chat-head (min-width: 44rem) {
+      sh-chat-panel .header-actions-wide { display: flex; }
+      sh-chat-panel .compact-header-actions { display: none; }
+    }
+
+    sh-chat-panel .compact-actions-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      background: transparent;
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #6b6b6b));
+      cursor: pointer;
+      font: 13px/1 var(--mn-font-sans, system-ui, sans-serif);
+      letter-spacing: 0.08em;
+    }
+
+    sh-chat-panel .compact-actions-trigger:hover,
+    sh-chat-panel .compact-actions-trigger:focus-visible {
+      outline: none;
+      background: var(--mn-color-surface-hover, rgba(0, 0, 0, 0.06));
+      color: var(--mn-color-text-primary, #1a1a1a);
+      box-shadow: var(--mn-focus-ring, none);
+    }
+
+    sh-chat-panel .header-actions-menu {
+      position: absolute;
+      top: calc(100% + 2px);
+      right: var(--sh-chat-inset, 8px);
+      z-index: 80;
+      display: flex;
+      width: min(248px, calc(100% - 16px));
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px;
+      border: 1px solid var(--mn-color-border, #e5e5e5);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 12px));
+      background: var(--mn-color-surface-elevated, var(--mn-color-surface-base, #fff));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.16)));
+    }
+
+    sh-chat-panel .header-action-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 32px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
+      background: transparent;
+      color: var(--mn-color-text-primary, #1a1a1a);
+      cursor: pointer;
+      font: 13px/1.2 var(--mn-font-sans, system-ui, sans-serif);
+      text-align: left;
+    }
+
+    sh-chat-panel .header-action-menu-item:hover:not(:disabled),
+    sh-chat-panel .header-action-menu-item:focus-visible {
+      outline: none;
+      background: var(--mn-color-surface-hover, rgba(0, 0, 0, 0.06));
+    }
+
+    sh-chat-panel .header-action-menu-item:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    sh-chat-panel .header-action-menu-item.danger {
+      color: var(--mn-color-danger, #dc2626);
+    }
+
+    /* A control may carry its word beside its glyph; a skin shows one of the two. */
+    sh-chat-panel .control-word {
       display: none;
-      position: relative;
     }
 
     sh-chat-panel .icon-button {
@@ -3557,9 +3874,9 @@ export class ShChatPanel extends LitElement {
       height: 28px;
       padding: 0;
       border: 1px solid transparent;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
-      color: var(--mn-color-text-secondary, #6b6b6b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #6b6b6b));
       cursor: pointer;
       font: 14px/1 var(--mn-font-sans, system-ui, sans-serif);
     }
@@ -3590,8 +3907,8 @@ export class ShChatPanel extends LitElement {
       min-width: 1em;
     }
 
+    /* The picker rises from the pane's foot over the text, as wide as the column allows. */
     sh-chat-panel .model-dropdown {
-      position: relative;
       display: inline-block;
       max-width: 220px;
     }
@@ -3603,8 +3920,8 @@ export class ShChatPanel extends LitElement {
       max-width: 220px;
       min-height: 30px;
       padding: 6px 10px;
-      border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 6px;
+      border: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -3648,23 +3965,30 @@ export class ShChatPanel extends LitElement {
       transition: transform 0.16s ease;
     }
 
+    /* The lock's word, for a skin that says it instead of drawing it. */
+    sh-chat-panel .model-lock-word {
+      display: none;
+    }
+
     sh-chat-panel .model-dropdown.open .chevron {
       transform: rotate(180deg);
     }
 
     sh-chat-panel .model-picker {
       position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
+      bottom: calc(100% + 6px);
+      left: var(--sh-chat-inset, 8px);
+      right: var(--sh-chat-inset, 8px);
       z-index: 20;
       display: flex;
       flex-direction: column;
-      min-width: 360px;
+      max-width: 30rem;
+      max-height: min(440px, 64vh);
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-raised, #f5f5f5);
-      box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.14));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.14)));
     }
 
     sh-chat-panel .model-picker-backdrop,
@@ -3767,11 +4091,12 @@ export class ShChatPanel extends LitElement {
     }
 
     /* MESSAGES */
+    /* The conversation keeps a real share of the pane whatever stands above the field. */
     sh-chat-panel .messages-wrapper {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
-      min-height: 0;
+      min-height: min(var(--sh-chat-min-conversation, 11rem), 40%);
       overflow: hidden;
       isolation: isolate;
     }
@@ -3790,11 +4115,11 @@ export class ShChatPanel extends LitElement {
       flex-direction: column;
       gap: 18px;
       background:
-        linear-gradient(
+        var(--mn-flat-region-image, linear-gradient(
           180deg,
           color-mix(in srgb, var(--mn-color-accent, #587a69) 2.5%, transparent),
           transparent 180px
-        ),
+        )),
         var(--mn-color-surface-base, #fbfaf7);
     }
 
@@ -3810,10 +4135,10 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       padding: 0;
       border: none;
-      border-radius: 50%;
+      border-radius: var(--mn-flat-control-radius, 50%);
       background: var(--mn-color-surface-raised, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      box-shadow: var(--mn-flat-region-shadow, 0 2px 8px rgba(0, 0, 0, 0.15));
       cursor: pointer;
       font: 16px/1 var(--mn-font-sans, system-ui, sans-serif);
       transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
@@ -3836,7 +4161,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .scroll-to-bottom:hover {
       background: var(--mn-color-surface-hover, #ececec);
       color: var(--mn-color-text-primary, #1a1a1a);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      box-shadow: var(--mn-flat-region-shadow, 0 4px 12px rgba(0, 0, 0, 0.2));
       transform: scale(1.05);
     }
 
@@ -3896,6 +4221,10 @@ export class ShChatPanel extends LitElement {
       align-self: stretch;
     }
 
+    sh-chat-panel .message-pause {
+      display: none;
+    }
+
     sh-chat-panel .message-byline {
       display: flex;
       width: min(100%, 42rem);
@@ -3903,8 +4232,8 @@ export class ShChatPanel extends LitElement {
       gap: 8px;
       color: var(--mn-color-text-tertiary, #7e7a72);
       font: 650 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .message.user .message-byline {
@@ -3924,7 +4253,7 @@ export class ShChatPanel extends LitElement {
       height: 6px;
       border-radius: 999px;
       background: var(--mn-color-accent, #587a69);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #587a69) 12%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--mn-color-accent, #587a69) 12%, transparent));
       content: '';
     }
 
@@ -3953,8 +4282,9 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel .message.user .message-bubble.streaming {
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)),
-        0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #587a69) 22%, transparent);
+      box-shadow: var(--mn-flat-region-shadow,
+        var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)),
+        0 0 0 2px color-mix(in srgb, var(--mn-color-accent, #587a69) 22%, transparent));
     }
 
     sh-chat-panel .message.assistant .message-bubble {
@@ -3970,10 +4300,10 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .message.user .message-bubble {
       max-width: min(88%, 36rem);
       padding: 10px 15px;
-      border-radius: var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px));
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 2px 8px rgba(38, 58, 48, 0.08)));
     }
 
     sh-chat-panel .message-content {
@@ -4101,14 +4431,14 @@ export class ShChatPanel extends LitElement {
       overflow-x: auto;
       background: var(--mn-color-surface-sunken, #f1efe9);
       padding: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
     }
 
     /* Inline code was font-only — a monospace run with no chip, so it read as
        a font accident rather than a marked token. */
     sh-chat-panel .markdown-content code {
       padding: 0.1em 0.32em;
-      border-radius: var(--mn-radius-sm, 2px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 2px));
       background: var(--mn-color-surface-sunken, #f1efe9);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: 0.9em;
@@ -4192,7 +4522,7 @@ export class ShChatPanel extends LitElement {
       height: 7px;
       border-radius: 50%;
       background: var(--transcript-accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--transcript-accent) 14%, transparent);
+      box-shadow: var(--mn-flat-region-shadow, 0 0 0 3px color-mix(in srgb, var(--transcript-accent) 14%, transparent));
     }
 
     sh-chat-panel .transcript-title {
@@ -4229,7 +4559,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 9px;
       border: 1px solid color-mix(in srgb, var(--transcript-accent) 26%, var(--mn-color-border, #e5e5e5));
-      border-radius: 6px;
+      border-radius: var(--mn-flat-region-radius, 6px);
       background: color-mix(in srgb, var(--transcript-accent) 5%, var(--mn-color-surface-subtle, #f8f8f8));
       color: var(--mn-color-text-primary, #1a1a1a);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -4252,7 +4582,7 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-size: 11px;
       font-variant-numeric: tabular-nums;
-      color: var(--mn-color-text-tertiary, #9b9b9b);
+      color: var(--mn-flat-quiet, var(--mn-color-text-tertiary, #9b9b9b));
       box-sizing: border-box;
     }
 
@@ -4297,7 +4627,7 @@ export class ShChatPanel extends LitElement {
       cursor: pointer;
       color: inherit;
       padding: 2px 4px;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       transition: background var(--mn-transition-fast, 110ms ease), color var(--mn-transition-fast, 110ms ease);
     }
 
@@ -4322,7 +4652,7 @@ export class ShChatPanel extends LitElement {
       margin-top: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 30%, transparent));
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-danger-surface, color-mix(in srgb, var(--mn-color-danger, #dc2626) 7%, transparent));
       color: var(--mn-color-text-danger, var(--mn-color-danger, #dc2626));
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
@@ -4336,9 +4666,11 @@ export class ShChatPanel extends LitElement {
     }
 
     /* CODE BLOCKS */
+    /* In a filled message the block has a ground of its own; the message's ink may not hold on it. */
+    sh-chat-panel .message.user .code-block { color: var(--mn-color-text-primary, #1a1a1a); }
     sh-chat-panel .code-block {
       margin: var(--mn-space-3, 12px) 0;
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
       background: var(--mn-color-surface-sunken, #f1efe9);
@@ -4376,8 +4708,8 @@ export class ShChatPanel extends LitElement {
       font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-size: var(--mn-text-2xs, 0.625rem);
       font-weight: var(--mn-font-weight-semibold, 600);
-      letter-spacing: var(--mn-tracking-label, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .code-copy-btn {
@@ -4385,7 +4717,7 @@ export class ShChatPanel extends LitElement {
       align-items: center;
       gap: 4px;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-default, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-default, 4px));
       padding: 2px 6px;
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
@@ -4440,7 +4772,7 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel .tool-call {
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-region-radius, 8px);
       margin: 4px 0;
       background: var(--mn-color-surface-base, #fff);
     }
@@ -4493,7 +4825,7 @@ export class ShChatPanel extends LitElement {
       align-items: center;
       min-height: 18px;
       padding: 0 5px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: 10px;
       font-weight: 750;
       letter-spacing: .02em;
@@ -4617,8 +4949,8 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .tool-json,
@@ -4628,7 +4960,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 8px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 6px;
+      border-radius: var(--mn-flat-region-radius, 6px);
       background: var(--mn-color-surface-subtle, #f8f8f8);
       color: var(--mn-color-text-primary, #1a1a1a);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -4667,9 +4999,38 @@ export class ShChatPanel extends LitElement {
     /* A red border alone puts the whole card at alarm pitch while saying
        nothing about which part failed. Tint the failure text instead, so the
        card stays a card and the error reads as its own region. */
+    sh-chat-panel .tool-step {
+      padding: 0 10px 6px;
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .tool-failure {
+      border-top: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 24%, transparent));
+    }
+
+    sh-chat-panel .tool-failure-summary,
+    sh-chat-panel .message-error-summary {
+      margin: 0;
+      color: var(--mn-color-text-primary, #1a1a1a);
+    }
+
+    sh-chat-panel .tool-failure-summary {
+      padding: 6px 10px;
+      font-size: var(--mn-text-sm, 0.8125rem);
+    }
+
+    sh-chat-panel .message-error-detail {
+      display: block;
+      margin-top: var(--mn-space-1, 4px);
+      font-family: var(--mn-font-mono, ui-monospace, monospace);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     sh-chat-panel .tool-call-error {
       padding: 6px 10px;
-      border-top: 1px solid var(--mn-color-danger-border, color-mix(in srgb, var(--mn-color-danger, #dc2626) 24%, transparent));
+      font-family: var(--mn-font-mono, ui-monospace, monospace);
       background: var(--mn-color-danger-surface, color-mix(in srgb, var(--mn-color-danger, #dc2626) 6%, transparent));
       color: var(--mn-color-text-danger, var(--mn-color-danger, #dc2626));
       font-size: var(--mn-text-xs, 0.75rem);
@@ -4691,7 +5052,7 @@ export class ShChatPanel extends LitElement {
       gap: 8px;
       padding: 8px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-base, #fff);
       cursor: pointer;
       text-align: left;
@@ -4720,9 +5081,9 @@ export class ShChatPanel extends LitElement {
       min-width: 190px;
       padding: 4px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+      box-shadow: var(--mn-flat-float-shadow, 0 14px 34px rgba(0, 0, 0, 0.16));
     }
 
     sh-chat-panel .chat-menu-item {
@@ -4733,7 +5094,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 5px 8px;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: var(--mn-color-text-primary, #1a1a1a);
       font: inherit;
@@ -4833,14 +5194,6 @@ export class ShChatPanel extends LitElement {
       opacity: 0.85;
     }
 
-    sh-chat-panel .empty-eyebrow {
-      margin: 2px 0 4px;
-      color: var(--mn-color-accent, #587a69);
-      font: 700 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.11em;
-      text-transform: uppercase;
-    }
-
     sh-chat-panel .empty-title {
       margin: 0;
       color: var(--mn-color-text-primary, #1a1a1a);
@@ -4866,7 +5219,7 @@ export class ShChatPanel extends LitElement {
       max-width: 290px;
       margin-top: 12px;
       padding-top: 12px;
-      border-top: 1px solid var(--mn-color-border, #e5e5e5);
+      border-top: 1px solid var(--mn-chat-head-edge, var(--mn-color-border, #e5e5e5));
     }
 
     sh-chat-panel .suggestion-btn {
@@ -4877,7 +5230,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 5px 8px;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
       font: 14px/1.35 var(--mn-font-prose, Georgia, 'Times New Roman', serif);
@@ -4999,7 +5352,7 @@ export class ShChatPanel extends LitElement {
       min-height: 26px;
       padding: 3px 9px;
       border: 1px solid currentColor;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -5020,7 +5373,7 @@ export class ShChatPanel extends LitElement {
       margin: 0 0 8px;
       padding: 4px 8px;
       border: 1px solid var(--mn-color-border-subtle, var(--mn-color-border, #e5e7eb));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: 13px;
@@ -5037,7 +5390,7 @@ export class ShChatPanel extends LitElement {
       min-height: 32px;
       padding: 3px 9px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -5104,11 +5457,11 @@ export class ShChatPanel extends LitElement {
       transform: translateX(-50%);
       z-index: var(--mn-z-toast, 1600);
       padding: 6px 12px;
-      border-radius: 6px;
+      border-radius: var(--mn-flat-control-radius, 6px);
       background: var(--mn-color-text-primary, #1a1a1a);
       color: var(--mn-color-surface-base, #fff);
       font-size: 13px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+      box-shadow: var(--mn-flat-float-shadow, 0 10px 28px rgba(0, 0, 0, 0.18));
       pointer-events: none;
     }
 
@@ -5117,34 +5470,92 @@ export class ShChatPanel extends LitElement {
       position: relative;
       z-index: 1;
       box-sizing: border-box;
-      flex: 0 0 auto;
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
       min-width: 0;
+      min-height: 0;
       padding: var(--mn-space-3, 12px);
       border-top: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #eeeae2) 36%, var(--mn-color-surface-panel, #fbfaf7));
     }
 
-    sh-chat-panel .composer-heading {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      margin: 0 2px 7px;
+    sh-chat-panel .composer > * {
+      flex: 0 0 auto;
     }
 
-    sh-chat-panel .composer-label {
-      color: var(--mn-color-text-primary, #282622);
-      font-family: var(--mn-font-display, var(--mn-font-prose, Georgia, serif));
-      font-size: 13px;
-      font-weight: 650;
-      letter-spacing: 0.01em;
+    /* What stands above the field (a notice, a question, what goes with the message) gives way first:
+       when the pane is short it is bounded and scrolls, so the conversation keeps its share and the
+       field, its buttons and the foot stay where they are. Nothing in it is hidden. */
+    sh-chat-panel .composer > .composer-apparatus {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* The foot of the pane: who answers and what it costs at the left; what is happening
+       and what the keys do at the right. One quiet line, as the shell's own foot is. */
+    sh-chat-panel .composer-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2px 12px;
+      min-height: 30px;
+      margin: 6px 2px 0;
+    }
+
+    /* The state takes what the voice leaves on the line, and is its own size container: the key
+       hint is asked only whether it fits there. (The foot itself cannot be the container: the voice
+       picker hangs from inside it and must keep the composer as its frame.) */
+    sh-chat-panel .composer-state {
+      container: sh-chat-state / inline-size;
+      display: flex;
+      flex: 1 1 0;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 0 8px;
+      min-width: 5rem;
+      text-align: end;
+    }
+
+    sh-chat-panel .composer-status {
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font: 12px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
+    }
+
+    sh-chat-panel .composer-status:empty {
+      display: none;
     }
 
     sh-chat-panel .composer-hint {
       color: var(--mn-color-text-tertiary, #817d75);
       font: 11px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      white-space: nowrap;
     }
+
+    /* Where the key hint does not fit beside the voice (a narrow rail) it would take a line of its
+       own. It is taken out of sight there and stays in the page for a screen reader. */
+    @container sh-chat-state (max-width: 14rem) {
+      sh-chat-panel .composer-hint {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
+    /* A narrow head gives the title the room: the three places and the menu stand closer. */
+    @container sh-chat-head (max-width: 17rem) {
+      sh-chat-panel .super-bar-slots { gap: 0; }
+      sh-chat-panel .slot-indicator { width: 19px; }
+      sh-chat-panel .compact-actions-trigger { width: 22px; letter-spacing: 0; }
+    }
+
 
     sh-chat-panel .prompt-card-stack {
       display: flex;
@@ -5156,9 +5567,9 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .prompt-card {
       padding: 10px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.03));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.03)));
     }
 
     sh-chat-panel .prompt-card-head {
@@ -5174,9 +5585,9 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .prompt-card-kicker {
@@ -5209,7 +5620,7 @@ export class ShChatPanel extends LitElement {
       min-width: 0;
       padding: 8px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #1a1a1a);
       cursor: pointer;
@@ -5262,7 +5673,7 @@ export class ShChatPanel extends LitElement {
       overflow: auto;
       padding: 7px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -5288,7 +5699,7 @@ export class ShChatPanel extends LitElement {
       padding: 6px 8px;
       resize: vertical;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-surface-base, #fff);
       color: inherit;
       font: inherit;
@@ -5305,7 +5716,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 0 10px;
       border: 0;
-      border-radius: var(--mn-radius-control, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
       cursor: pointer;
@@ -5335,9 +5746,9 @@ export class ShChatPanel extends LitElement {
       gap: 6px;
       padding: 3px;
       border: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #f7f7f7);
-      box-shadow: var(--mn-shadow-sm, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, none));
     }
 
     sh-chat-panel .composer-control-group.disabled {
@@ -5350,7 +5761,7 @@ export class ShChatPanel extends LitElement {
       font-size: 11px;
       font-weight: 650;
       line-height: 1;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
     }
 
@@ -5365,7 +5776,7 @@ export class ShChatPanel extends LitElement {
       min-height: 24px;
       padding: 0 8px;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -5418,10 +5829,16 @@ export class ShChatPanel extends LitElement {
       display: none;
     }
 
-    sh-chat-panel .clear-button {
+    sh-chat-panel .composer-actions {
       position: absolute;
-      right: 48px;
+      right: 4px;
       bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    sh-chat-panel .clear-button {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -5429,7 +5846,7 @@ export class ShChatPanel extends LitElement {
       height: 40px;
       padding: 0;
       border: none;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-raised, #f5f5f5);
       color: var(--mn-color-text-secondary, #6b6b6b);
       cursor: pointer;
@@ -5442,16 +5859,13 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel .send-button {
-      position: absolute;
-      right: 4px;
-      bottom: 4px;
       display: flex;
       align-items: center;
       justify-content: center;
       width: 40px;
       height: 40px;
       padding: 0;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       border: none;
       background: var(--mn-color-accent, #2563eb);
       color: var(--mn-color-text-on-accent, #fff);
@@ -5464,7 +5878,7 @@ export class ShChatPanel extends LitElement {
        control itself. */
     sh-chat-panel .send-button:hover:not(:disabled) {
       background: var(--mn-color-accent-hover, #1d4ed8);
-      box-shadow: var(--mn-shadow-sm, 0 1px 3px rgba(30, 27, 22, 0.18));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 3px rgba(30, 27, 22, 0.18)));
     }
 
     sh-chat-panel .send-button:active:not(:disabled) {
@@ -5475,6 +5889,87 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .send-button:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    sh-chat-panel .stop-square {
+      width: 12px;
+      height: 12px;
+      border-radius: var(--mn-radius-sm, 3px);
+      background: currentColor;
+    }
+
+    /* Steering shows Send beside Stop: Hoja's foot keeps room for all three. */
+    sh-chat-panel .composer-input-wrapper.steering hoja-editor[posture='composer'] .hoja-editor__footer {
+      padding-inline-end: 9rem;
+    }
+
+    sh-chat-panel .context-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--mn-space-1, 4px);
+      margin-bottom: var(--mn-space-1, 4px);
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-family: var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .context-item {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      padding-inline-start: var(--mn-space-2, 8px);
+      border: 1px solid var(--mn-color-border, #e5e5e5);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+    }
+
+    sh-chat-panel .context-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    sh-chat-panel .context-remove,
+    sh-chat-panel .context-restore {
+      min-width: 24px;
+      min-height: 24px;
+      border: none;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    sh-chat-panel .context-restore {
+      text-decoration: underline;
+    }
+
+    sh-chat-panel .context-remove:focus-visible,
+    sh-chat-panel .context-restore:focus-visible,
+    sh-chat-panel .chat-wikilink:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, var(--mn-color-accent, #587a69));
+      outline-offset: 1px;
+    }
+
+    sh-chat-panel .reference-notice {
+      margin-bottom: var(--mn-space-1, 4px);
+      color: var(--mn-color-text-secondary, #6b6b6b);
+      font-size: var(--mn-text-xs, 0.75rem);
+    }
+
+    sh-chat-panel .message-content a.chat-wikilink {
+      border-radius: var(--mn-radius-sm, 0.25rem);
+      background: var(--mn-color-surface-accent-subtle, rgba(57, 118, 90, 0.1));
+      color: var(--mn-color-text-accent, #2e6a4f);
+      padding-inline: 0.14em;
+      text-decoration: underline dotted;
+      text-underline-offset: 0.16em;
+    }
+
+    sh-chat-panel .message.user .message-content a.chat-wikilink {
+      background: transparent;
+      color: inherit;
     }
 
     sh-chat-panel .clear-button:active {
@@ -5510,17 +6005,15 @@ export class ShChatPanel extends LitElement {
     /* ═══════════════════════ DARK MODE ═══════════════════════
        EVERY selector here is sh-chat-panel[data-theme="dark"] — the rename is
        load-bearing: against the OLD mn-chat-panel host these would silently
-       no-op. Activated by applyTheme() writing data-theme on the host. */
+       no-op. Activated by applyTheme() writing data-theme on the host.
+       A rule for :where(:not([data-skin='emporium'])) restates a border that Sophia
+       takes from its day rule instead, so that its day and night agree. */
     sh-chat-panel[data-theme='dark'] {
       background: var(--mn-color-surface-panel, var(--mn-color-surface-base, #1a1a1a));
       color: var(--mn-color-text-primary, #e8e8e8);
     }
 
-    sh-chat-panel[data-theme='dark'] .header {
-      border-bottom-color: var(--mn-color-rule, var(--mn-color-border, #333));
-    }
-
-    sh-chat-panel[data-theme='dark'] .super-bar {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .super-bar {
       border-bottom-color: var(--mn-color-rule, #333);
     }
 
@@ -5537,8 +6030,11 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel[data-theme='dark'] .slot-indicator {
-      border-color: var(--mn-color-border-default, #333);
       color: var(--mn-color-text-muted, #777);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .slot-indicator {
+      border-color: var(--mn-color-border-default, #333);
     }
 
     sh-chat-panel[data-theme='dark'] .slot-indicator.filled {
@@ -5557,7 +6053,7 @@ export class ShChatPanel extends LitElement {
     }
 
     sh-chat-panel[data-theme='dark'] .icon-button {
-      color: var(--mn-color-text-secondary, #aaa);
+      color: var(--mn-flat-quiet, var(--mn-color-text-secondary, #aaa));
     }
 
     sh-chat-panel[data-theme='dark'] .icon-button:hover:not(:disabled) {
@@ -5571,8 +6067,11 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel[data-theme='dark'] .model-selector-trigger {
       background: var(--mn-color-surface-raised, #242424);
-      border-color: var(--mn-color-border-default, #333);
       color: var(--mn-color-text-secondary, #aaa);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .model-selector-trigger {
+      border-color: var(--mn-color-border-default, #333);
     }
 
     sh-chat-panel[data-theme='dark'] .model-selector-trigger:hover:not(:disabled) {
@@ -5584,7 +6083,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .model-picker {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .model-picker-providers {
@@ -5618,13 +6117,13 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom {
       background: var(--mn-color-surface-raised, #242424);
       color: var(--mn-color-text-secondary, #aaa);
-      box-shadow: var(--mn-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.32));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.32)));
     }
 
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom:hover {
       background: var(--mn-color-surface-hover, #333);
       color: var(--mn-color-text-primary, #e8e8e8);
-      box-shadow: var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.4));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.4)));
     }
 
     sh-chat-panel[data-theme='dark'] .scroll-to-bottom.has-new {
@@ -5666,10 +6165,13 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel[data-theme='dark'] .tool-call {
       background: var(--mn-color-surface-subtle, #1e1e1e);
+    }
+
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call {
       border-color: var(--mn-color-border-default, #333);
     }
 
-    sh-chat-panel[data-theme='dark'] .tool-call:hover {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call:hover {
       border-color: var(--mn-color-border-strong, #444);
     }
 
@@ -5681,7 +6183,7 @@ export class ShChatPanel extends LitElement {
       border-top-color: var(--mn-color-border-default, #333);
     }
 
-    sh-chat-panel[data-theme='dark'] .tool-call.error {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .tool-call.error {
       border-color: var(--mn-color-danger, #ef4444);
     }
 
@@ -5701,13 +6203,13 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel[data-theme='dark'] .chat-message-menu {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .header-actions-menu {
       background: var(--mn-color-surface-elevated, #242424);
       border-color: var(--mn-color-border-default, #333);
-      box-shadow: var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-popover, 0 14px 34px rgba(0, 0, 0, 0.45)));
     }
 
     sh-chat-panel[data-theme='dark'] .header-action-menu-item {
@@ -5748,10 +6250,6 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-accent, #60a5fa);
     }
 
-    sh-chat-panel[data-theme='dark'] .empty-eyebrow {
-      color: var(--mn-color-accent, #86b49e);
-    }
-
     sh-chat-panel[data-theme='dark'] .empty-title {
       color: var(--mn-color-text-primary, #e8e8e8);
     }
@@ -5760,7 +6258,7 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-secondary, #aaa);
     }
 
-    sh-chat-panel[data-theme='dark'] .empty-suggestions {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .empty-suggestions {
       border-top-color: var(--mn-color-border-default, #333);
     }
 
@@ -5781,12 +6279,8 @@ export class ShChatPanel extends LitElement {
       background: var(--mn-color-text-muted, #777);
     }
 
-    sh-chat-panel[data-theme='dark'] .composer {
+    sh-chat-panel[data-theme='dark']:where(:not([data-skin='emporium'])) .composer {
       border-top-color: var(--mn-color-rule, #333);
-    }
-
-    sh-chat-panel[data-theme='dark'] .composer-label {
-      color: var(--mn-color-text-primary, #e8e8e8);
     }
 
     sh-chat-panel[data-theme='dark'] .composer-hint {
@@ -5918,7 +6412,7 @@ export class ShChatPanel extends LitElement {
     }
     sh-chat-panel:is(:not([data-skin]), [data-skin='garden']) .empty-suggestions {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
       gap: 8px;
       max-width: 400px;
       margin-top: 16px;
@@ -5960,30 +6454,18 @@ export class ShChatPanel extends LitElement {
         --sh-chat-compact-target: var(--mn-touch-target-size, 48px);
       }
 
-      sh-chat-panel .chat-chrome {
-        position: relative;
+      /* One head row on a phone too: the title, the three places, the menu. Each is a full target. */
+      sh-chat-panel .super-bar {
         z-index: 30;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        grid-template-areas:
-          'identity status actions'
-          'model slots slots';
-        gap: 4px 8px;
+        height: auto;
         flex: 0 0 auto;
-        padding: max(4px, env(safe-area-inset-top)) 8px 8px;
-        border-bottom: 1px solid var(--mn-color-border, #e5e5e5);
+        gap: 4px;
+        padding: max(4px, env(safe-area-inset-top)) 8px 4px;
         background: var(--mn-chat-header-bg, var(--mn-color-surface-panel, #fff));
-        box-shadow: var(--mn-shadow-chrome, 0 1px 0 rgba(0, 0, 0, 0.02));
-        box-sizing: border-box;
-      }
-
-      sh-chat-panel .super-bar,
-      sh-chat-panel .header {
-        display: contents;
+        box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-chrome, 0 1px 0 rgba(0, 0, 0, 0.02)));
       }
 
       sh-chat-panel .super-bar-identity {
-        grid-area: identity;
         min-width: 0;
         min-height: var(--sh-chat-compact-target);
         padding: 0 8px;
@@ -5999,125 +6481,35 @@ export class ShChatPanel extends LitElement {
       }
 
       sh-chat-panel .super-bar-slots {
-        grid-area: slots;
-        gap: 4px;
+        gap: 0;
       }
 
       sh-chat-panel .slot-indicator {
-        width: var(--sh-chat-compact-target);
+        width: 40px;
         height: var(--sh-chat-compact-target);
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 13px;
       }
 
-      sh-chat-panel .header-left {
-        grid-area: model;
-        min-width: 0;
-      }
-
-      sh-chat-panel .header-status {
-        grid-area: status;
-        max-width: 104px;
-        overflow: hidden;
-        font-size: 12px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      sh-chat-panel .header-right {
-        grid-area: actions;
-        margin-left: 0;
-      }
-
-      sh-chat-panel .header-actions-wide {
-        display: none;
-      }
-
-      sh-chat-panel .compact-header-actions {
-        display: block;
-      }
-
       sh-chat-panel .compact-actions-trigger {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: var(--sh-chat-compact-target);
+        width: 40px;
         height: var(--sh-chat-compact-target);
-        padding: 0;
-        border: 0;
-        border-radius: var(--mn-radius-control, 8px);
-        background: transparent;
-        color: var(--mn-color-text-secondary, #6b6b6b);
-        cursor: pointer;
-        font: 16px/1 var(--mn-font-sans, system-ui, sans-serif);
-        letter-spacing: 0.08em;
-      }
-
-      sh-chat-panel .compact-actions-trigger:hover,
-      sh-chat-panel .compact-actions-trigger:focus-visible {
-        outline: none;
-        background: var(--mn-color-surface-hover, rgba(0, 0, 0, 0.06));
-        box-shadow: var(--mn-focus-ring, none);
-      }
-
-      sh-chat-panel .header-actions-menu {
-        position: absolute;
-        top: calc(100% + 6px);
-        right: 0;
-        z-index: 80;
-        display: flex;
-        width: min(248px, calc(100vw - 16px));
-        flex-direction: column;
-        gap: 2px;
-        padding: 6px;
-        border: 1px solid var(--mn-color-border, #e5e5e5);
-        border-radius: var(--mn-radius-surface, 12px);
-        background: var(--mn-color-surface-elevated, var(--mn-color-surface-base, #fff));
-        box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(0, 0, 0, 0.16));
+        font-size: 16px;
       }
 
       sh-chat-panel .header-action-menu-item {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
         min-height: var(--sh-chat-compact-target);
-        padding: 0 12px;
-        border: 0;
-        border-radius: var(--mn-radius-control, 8px);
-        background: transparent;
-        color: var(--mn-color-text-primary, #1a1a1a);
-        cursor: pointer;
-        font: 14px/1.2 var(--mn-font-sans, system-ui, sans-serif);
-        text-align: left;
+        font-size: 14px;
       }
 
-      sh-chat-panel .header-action-menu-item:hover:not(:disabled),
-      sh-chat-panel .header-action-menu-item:focus-visible {
-        outline: none;
-        background: var(--mn-color-surface-hover, rgba(0, 0, 0, 0.06));
-      }
-
-      sh-chat-panel .header-action-menu-item:disabled {
-        cursor: not-allowed;
-        opacity: 0.45;
-      }
-
-      sh-chat-panel .header-action-menu-item.danger {
-        color: var(--mn-color-danger, #dc2626);
-      }
-
-      sh-chat-panel .model-dropdown,
-      sh-chat-panel .model-selector,
-      sh-chat-panel .model-selector-trigger {
-        width: 100%;
-        max-width: none;
+      sh-chat-panel .composer-foot {
+        min-height: var(--sh-chat-compact-target);
       }
 
       sh-chat-panel .model-selector-trigger {
         min-height: var(--sh-chat-compact-target);
         padding: 0 12px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 13px;
       }
 
@@ -6136,7 +6528,7 @@ export class ShChatPanel extends LitElement {
         width: auto;
         min-width: 0;
         max-height: min(72dvh, 560px);
-        border-radius: var(--mn-radius-surface, 16px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 16px));
       }
 
       sh-chat-panel .model-picker-head {
@@ -6154,7 +6546,7 @@ export class ShChatPanel extends LitElement {
         width: var(--sh-chat-compact-target);
         height: var(--sh-chat-compact-target);
         flex: 0 0 var(--sh-chat-compact-target);
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
       }
 
       sh-chat-panel .model-picker-body {
@@ -6185,7 +6577,7 @@ export class ShChatPanel extends LitElement {
         min-width: max-content;
         min-height: var(--sh-chat-compact-target);
         padding: 0 16px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 14px;
       }
 
@@ -6198,7 +6590,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .model-picker-model {
         min-height: var(--sh-chat-compact-target);
         padding: 0 12px;
-        border-radius: var(--mn-radius-control, 8px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 8px));
         font-size: 15px;
       }
 
@@ -6241,7 +6633,7 @@ export class ShChatPanel extends LitElement {
 
       sh-chat-panel .message-bubble {
         padding: 12px 14px;
-        border-radius: var(--mn-radius-surface, 14px);
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 14px));
         line-height: 1.6;
       }
 
@@ -6255,7 +6647,7 @@ export class ShChatPanel extends LitElement {
       sh-chat-panel .message.user .message-bubble {
         max-width: 90%;
         padding: 11px 15px;
-        border-radius: var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px);
+        border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 16px) var(--mn-radius-surface, 16px) 5px var(--mn-radius-surface, 16px));
       }
 
       sh-chat-panel .message-byline,
@@ -6315,7 +6707,7 @@ export class ShChatPanel extends LitElement {
         inset: auto 8px max(8px, var(--mn-viewport-inset-bottom, env(safe-area-inset-bottom))) 8px !important;
         min-width: 0;
         padding: 6px;
-        border-radius: var(--mn-radius-surface, 14px);
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 14px));
       }
 
       sh-chat-panel .chat-menu-item {
@@ -6342,18 +6734,6 @@ export class ShChatPanel extends LitElement {
         z-index: 25;
         padding: 10px 10px calc(10px + var(--mn-viewport-inset-bottom, env(safe-area-inset-bottom)));
         background: color-mix(in srgb, var(--mn-color-surface-chrome, #eeeae2) 38%, var(--mn-color-surface-panel, #fbfaf7));
-      }
-
-      sh-chat-panel .composer-heading {
-        margin: 0 4px 7px;
-      }
-
-      sh-chat-panel .composer-label {
-        font-size: 14px;
-      }
-
-      sh-chat-panel .composer-hint {
-        font-size: 10px;
       }
 
       sh-chat-panel .prompt-card {
@@ -6426,25 +6806,27 @@ export class ShChatPanel extends LitElement {
         padding-inline-end: 7rem;
       }
 
-      /* Compact chat already names both key behaviors in .composer-heading.
+      /* The composer's foot already names both key behaviors.
          Repeating the same sentence inside Hoja competes with formatting and
          reference targets, and can collapse to a meaningless single glyph. */
       sh-chat-panel hoja-editor[posture='composer'] .hoja-editor__key-hint {
         display: none;
       }
 
-      sh-chat-panel .clear-button {
-        right: 58px;
+      sh-chat-panel .composer-actions {
+        right: 5px;
         bottom: 5px;
-        width: var(--sh-chat-compact-target);
+        gap: 5px;
+      }
+
+      sh-chat-panel .clear-button {
+        min-width: var(--sh-chat-compact-target);
         height: var(--sh-chat-compact-target);
         font-size: 20px;
       }
 
       sh-chat-panel .send-button {
-        right: 5px;
-        bottom: 5px;
-        width: var(--sh-chat-compact-target);
+        min-width: var(--sh-chat-compact-target);
         height: var(--sh-chat-compact-target);
       }
 
@@ -6455,21 +6837,14 @@ export class ShChatPanel extends LitElement {
         height: var(--sh-chat-compact-target);
       }
 
-      /* Compact conversation: one calm identity row, then session controls. */
-      sh-chat-panel .chat-chrome {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-          'identity actions'
-          'model slots';
-        gap: 3px 8px;
-        padding: max(8px, env(safe-area-inset-top)) 12px 9px;
+      /* Compact conversation: one calm identity row. */
+      sh-chat-panel .super-bar {
+        padding: max(8px, env(safe-area-inset-top)) 12px 6px;
         background: var(--mn-color-surface-chrome, #f5f3ed);
       }
       sh-chat-panel .super-bar-identity {
-        min-height: 42px;
         padding-inline: 4px;
       }
-      sh-chat-panel .super-bar-icon { font-size: 17px; color: var(--mn-color-text-accent, #376d57); }
       sh-chat-panel .super-bar-sophia { font-size: 17px; letter-spacing: -0.025em; text-transform: none; }
       sh-chat-panel .super-bar-sep { display: none; }
       sh-chat-panel .super-bar-chat-title {
@@ -6477,16 +6852,9 @@ export class ShChatPanel extends LitElement {
         border-left: 1px solid var(--mn-color-border-subtle, #d8ded9);
         font-size: 12px;
       }
-      sh-chat-panel .header-status { display: none; }
       sh-chat-panel .model-selector-trigger {
-        min-height: 36px;
-        border-radius: 12px;
+        border-radius: var(--mn-flat-control-radius, 12px);
         background: var(--mn-color-surface-raised, #fff);
-      }
-      sh-chat-panel .slot-indicator {
-        width: 36px;
-        height: 36px;
-        border-radius: 11px;
       }
       sh-chat-panel .messages-container { padding: 18px 16px 24px; }
       sh-chat-panel .empty-state {
@@ -6498,11 +6866,10 @@ export class ShChatPanel extends LitElement {
         height: 56px;
         margin-bottom: 5px;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #d8ded9));
-        border-radius: 18px;
+        border-radius: var(--mn-flat-control-radius, 18px);
         background: var(--mn-color-surface-accent, #edf6ef);
         opacity: 1;
       }
-      sh-chat-panel .empty-eyebrow { font-size: 10px; }
       sh-chat-panel .empty-title { font-size: clamp(25px, 7vw, 31px); letter-spacing: -0.04em; }
       sh-chat-panel .empty-description { max-width: 31ch; font-size: 14px; line-height: 1.45; }
       sh-chat-panel .empty-suggestions {
@@ -6519,7 +6886,7 @@ export class ShChatPanel extends LitElement {
         align-items: flex-start;
         padding: 9px 14px;
         border: 1px solid var(--mn-garden-card-edge, var(--mn-color-border-subtle, #d8ded9));
-        border-radius: 14px;
+        border-radius: var(--mn-flat-control-radius, 14px);
         background: var(--mn-color-surface-raised, #fff);
         box-shadow: var(--mn-garden-card-shadow, none);
         font: 13px/1.35 var(--mn-font-sans, system-ui, sans-serif);
@@ -6530,9 +6897,6 @@ export class ShChatPanel extends LitElement {
         border-top-color: var(--mn-color-border-subtle, #d8ded9);
         background: var(--mn-color-surface-chrome, #f5f3ed);
       }
-      sh-chat-panel .composer-heading { margin-bottom: 8px; }
-      sh-chat-panel .composer-label { font-size: 14px; }
-      sh-chat-panel .composer-hint { display: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -6565,10 +6929,6 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel:is([data-skin='98'], [data-skin='glass'], [data-skin='hotdog-stand']) .super-bar-sep,
     sh-chat-panel:is([data-skin='98'], [data-skin='glass'], [data-skin='hotdog-stand']) .super-bar-chat-title {
       color: var(--mn-chat-superbar-text-muted, var(--mn-color-text-secondary));
-    }
-    sh-chat-panel:is([data-skin='98'], [data-skin='glass'], [data-skin='hotdog-stand']) .header {
-      background: var(--mn-chat-header-bg, color-mix(in srgb, var(--mn-color-surface-panel, #fff) 82%, transparent));
-      backdrop-filter: var(--mn-window-backdrop-filter, none);
     }
     sh-chat-panel:is([data-skin='98'], [data-skin='glass'], [data-skin='hotdog-stand']) .messages-container {
       background: var(--mn-chat-transcript-bg, var(--mn-color-surface-base, #fff));
@@ -6672,7 +7032,7 @@ export class ShChatPanel extends LitElement {
 
     /* VOICE PICKER — a searchable catalogue with the House default pinned and the
        facts a person weighs (price, context, tools) on every entry. */
-    sh-chat-panel .header-left {
+    sh-chat-panel .composer-voice {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -6692,7 +7052,7 @@ export class ShChatPanel extends LitElement {
       min-height: 32px;
       padding: 6px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #1a1a1a);
       font: 13px/1.3 var(--mn-font-sans, system-ui, sans-serif);
@@ -6717,8 +7077,8 @@ export class ShChatPanel extends LitElement {
       padding: 8px 14px 2px;
       color: var(--mn-color-text-tertiary, #7e7a72);
       font: 650 10px/1.2 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .model-picker-model-note {
@@ -6746,7 +7106,7 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .voice-badge {
       padding: 0 6px;
       border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       font-size: 10px;
       line-height: 16px;
       letter-spacing: 0.02em;
@@ -6803,7 +7163,7 @@ export class ShChatPanel extends LitElement {
       min-height: 30px;
       padding: 4px 10px;
       border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -6859,7 +7219,7 @@ export class ShChatPanel extends LitElement {
       gap: 5px;
       padding: 3px 8px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #6b6b6b);
       font: 11px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
       font-variant-numeric: tabular-nums;
@@ -6992,7 +7352,7 @@ export class ShChatPanel extends LitElement {
       margin-bottom: 8px;
       padding: 8px 12px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: 13px;
@@ -7067,14 +7427,8 @@ export class ShChatPanel extends LitElement {
     /* Phone: the search box and the account chip are touch-sized, the notice
        stacks, and the account chip yields width to the picker. */
     @media (max-width: 600px) {
-      sh-chat-panel .header-left {
+      sh-chat-panel .composer-voice {
         gap: 6px;
-      }
-
-      sh-chat-panel .header-left .model-dropdown {
-        flex: 1 1 0;
-        width: auto;
-        min-width: 0;
       }
 
       sh-chat-panel .model-picker-search {
@@ -7184,7 +7538,7 @@ export class ShChatPanel extends LitElement {
       margin: 6px 0 2px;
       padding: 8px 10px;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-subtle, #f8f7f4);
       font: 12px/1.45 var(--mn-font-chrome, system-ui, sans-serif);
     }
@@ -7194,8 +7548,8 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-tertiary, #817d75);
       font-size: 11px;
       font-weight: 650;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     sh-chat-panel .turn-change-list {
@@ -7294,7 +7648,7 @@ export class ShChatPanel extends LitElement {
       margin: 6px 0 2px;
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-base, #fff);
     }
 
@@ -7307,6 +7661,1119 @@ export class ShChatPanel extends LitElement {
       border-radius: var(--mn-radius-surface, 8px);
       background: var(--mn-color-surface-raised);
       box-shadow: var(--mn-shadow-card, none);
+    }
+
+    /* ═══════════════════════ SOPHIA: THE PAGE ═══════════════════════
+       In Sophia a conversation is a page. What the reader wrote heads each section, under a
+       hairline that carries its time; what Sophia answered is the text beneath it; everything
+       else (steps, changes, voice, balance, state) is apparatus, set small in the utility face.
+       One ink on the paper, rules and no boxes, and one measure shared by the head, the text
+       and the field. These rules name roles, never a colour of either theme, so day and night
+       are the same block. The other skins keep their bubbles: nothing here reaches them. */
+
+    sh-chat-panel[data-skin='emporium'] {
+      --sh-chat-measure: 42rem;
+      --sh-chat-gutter: 16px;
+      /* The column: the gutter in a narrow pane, the measure centred in a wide one. */
+      --sh-chat-inset: max(var(--sh-chat-gutter), calc((100% - var(--sh-chat-measure)) / 2));
+      --sh-chat-rule: var(--mn-color-border-default);
+      --sh-chat-quiet: var(--mn-flat-quiet);
+    }
+
+    /* ── One measure ── */
+    sh-chat-panel[data-skin='emporium'] :is(.super-bar, .composer) {
+      padding-inline: var(--sh-chat-inset);
+    }
+
+    /* The text keeps the same inset on each of its turns and not on the scroller, so that the scroller
+       can be asked how wide the pane is (whether there is a margin for the names to hang in). */
+    sh-chat-panel[data-skin='emporium'] .messages-container {
+      padding-inline: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .messages-container > * {
+      box-sizing: border-box;
+      padding-inline: var(--sh-chat-inset);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .connection-banner-slot > * {
+      padding-inline: var(--sh-chat-inset);
+    }
+
+    sh-chat-panel[data-skin='emporium'][presentation='fullscreen'] :is(.messages-container, .composer, .connection-banner-slot) > * {
+      width: auto;
+      margin-inline: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'][presentation='fullscreen'] .scroll-to-bottom {
+      right: var(--sh-chat-inset);
+    }
+
+    /* ── The head: the page's title, its three places, its menu ── */
+    sh-chat-panel[data-skin='emporium'] .super-bar {
+      gap: 2px;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .super-bar-identity {
+      margin-inline-start: -8px;
+      gap: 7px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .super-bar-chat-title {
+      color: var(--mn-color-text-primary);
+      font-family: var(--mn-font-prose);
+      font-size: 14px;
+      font-style: normal;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .super-bar-icon {
+      border-color: var(--sh-chat-quiet);
+    }
+
+    /* Slots are numerals. The open one has the 2px line of ink that the tabs above have (a frame is how focus is drawn),
+       a kept conversation a fine one, and an empty slot is the bare numeral. */
+    sh-chat-panel[data-skin='emporium'] .slot-indicator {
+      border-color: transparent;
+      border-style: solid;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .slot-indicator:is(.filled, .active) {
+      border-color: transparent;
+      border-radius: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .slot-indicator.filled {
+      box-shadow: inset 0 -1px 0 currentColor;
+      color: var(--sh-chat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .slot-indicator.active {
+      box-shadow: inset 0 -2px 0 currentColor;
+    }
+
+    /* Forced colours drop both lines; the open slot keeps a frame there. */
+    @media (forced-colors: active) {
+      sh-chat-panel[data-skin='emporium'] .slot-indicator.active { border-color: Highlight; }
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.slot-indicator, .icon-button, .compact-actions-trigger):is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+
+    /* The pane's actions are named, in the menu and in the row: a word, not a glyph. */
+    sh-chat-panel[data-skin='emporium'] :is(.header-action-symbol, .chat-menu-icon) {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .icon-button {
+      width: auto;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .icon-button .control-word {
+      display: inline;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .header-actions-menu {
+      padding: 4px 0;
+      border-color: var(--sh-chat-rule);
+      background: var(--mn-color-surface-base);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .header-action-menu-item {
+      border-radius: 0;
+    }
+
+    /* ── The text ── */
+    sh-chat-panel[data-skin='emporium'] .messages-container {
+      container: sh-chat-text / inline-size;
+      gap: 0;
+      padding-block: 0 28px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message {
+      gap: 0;
+    }
+
+    /* A transcript. Two people are talking, and the page says so the way a printed interview or a play
+       text does: each speech under its speaker's name in small capitals, both speeches in the same face
+       at the same size. The one who asks is found by the name in full ink and by the air before the
+       turn; the one who answers sits close under what it answers. */
+    sh-chat-panel[data-skin='emporium'] .message {
+      position: relative;
+      padding-top: 6px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.user {
+      align-items: stretch;
+      padding-top: 16px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message:first-child {
+      padding-top: 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.continues {
+      padding-top: 4px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message, .message.user) .message-byline {
+      display: block;
+      width: auto;
+      margin: 0 0 1px;
+      color: var(--sh-chat-quiet);
+      font: 600 0.8125rem/1.5 var(--mn-font-prose);
+      font-variant-caps: all-small-caps;
+      font-variant-numeric: oldstyle-nums;
+      letter-spacing: 0.07em;
+      text-transform: none;
+      overflow-wrap: anywhere;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message.user .message-byline {
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-author {
+      display: inline;
+      white-space: normal;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-author::before,
+    sh-chat-panel[data-skin='emporium'] .message-byline-rule {
+      display: none;
+    }
+
+    /* The same speaker going on is not named again. */
+    sh-chat-panel[data-skin='emporium'] .message.continues .message-byline {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.user.window, .message.assistant, .message.assistant.window) .message-bubble {
+      --mn-color-text-on-accent: var(--mn-color-text-primary);
+      width: auto;
+      max-width: none;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--mn-color-text-primary);
+    }
+
+    /* Her record (time, copy, branch) is one quiet line shown to the pointer or the keyboard. It takes no
+       room of its own, so that the answer sits close under what it answers: it lies at the right, in the
+       air before the next turn. On a touch screen, where it is always shown, it keeps its line. */
+    sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
+      width: auto;
+      min-height: 0;
+      padding-left: 0;
+      color: var(--sh-chat-quiet);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      sh-chat-panel[data-skin='emporium'] .message.user .message-meta {
+        height: 0;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        justify-content: flex-end;
+        overflow: visible;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .message.user .message-meta > * {
+        position: relative;
+        z-index: 1;
+        background: var(--mn-color-surface-base);
+      }
+    }
+
+    /* Time is a stage direction: it stands between the speeches where the conversation opens, a new day
+       begins, or there was a real pause. Otherwise it waits in each turn's record. */
+    sh-chat-panel[data-skin='emporium'] .message-pause {
+      display: block;
+      margin: 0 0 12px;
+      color: var(--sh-chat-quiet);
+      font: italic 0.8125rem/1.4 var(--mn-font-prose);
+      font-variant-numeric: oldstyle-nums tabular-nums;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message:not(:first-child)[data-pause] {
+      padding-top: 30px;
+    }
+
+    /* Where the page has a margin, the names hang in it, as in a play text: the speeches then share one
+       left edge and the eye runs down the names. */
+    @container sh-chat-text (min-width: 62rem) {
+      sh-chat-panel[data-skin='emporium'] :is(.message, .message.user) .message-byline {
+        position: absolute;
+        left: calc(var(--sh-chat-inset) - 9.75rem);
+        width: 8.5rem;
+        margin: 0;
+        line-height: var(--mn-leading-prose, 1.72);
+        padding-top: 0.12rem;
+        text-align: end;
+      }
+
+      /* Under a stage direction the name still stands beside the first line of the speech. */
+      sh-chat-panel[data-skin='emporium'] .message[data-pause] .message-byline {
+        margin-top: calc(0.8125rem * 1.4 + 12px);
+      }
+    }
+
+    /* A reply still being written ends in the stroke of the pen: a short line of ink that breathes. */
+    sh-chat-panel[data-skin='emporium'] .message.assistant .message-bubble.streaming::after {
+      display: block;
+      width: 1.5em;
+      height: 2px;
+      margin-top: 10px;
+      background: var(--mn-color-text-primary);
+      content: '';
+      animation: shChatPen 1.4s ease-in-out infinite;
+    }
+
+    @keyframes shChatPen {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    sh-chat-panel[data-skin='emporium'] .typing-indicator .typing-dot {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .typing-indicator {
+      display: block;
+      height: 0;
+      padding: 0;
+    }
+
+    /* Under a reply, its record: when, in which voice, at what cost, and what can be done with it. */
+    sh-chat-panel[data-skin='emporium'] .message.assistant .message-meta {
+      width: auto;
+      min-height: 18px;
+      margin-top: 2px;
+      padding-left: 0;
+      column-gap: 10px;
+      color: var(--sh-chat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-actions {
+      order: 2;
+      gap: 10px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-action-btn {
+      padding: 2px 0;
+      border-radius: 0;
+      font: inherit;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-action-btn .control-glyph {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-action-btn .control-word {
+      display: inline;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-action-btn:is(:hover, :focus-visible) {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .message-action-btn.copied {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+    }
+
+    /* Every turn's time waits in its record: it shows with the actions, to the pointer or the keyboard,
+       and stays in sight under the latest turn. (A touch screen has no pointer: there it is always shown.) */
+    @media (hover: hover) and (pointer: fine) {
+      sh-chat-panel[data-skin='emporium'] .message .message-meta > .message-time {
+        order: 1;
+        opacity: 0;
+        transition: opacity var(--mn-transition-fast, 110ms ease);
+      }
+
+      sh-chat-panel[data-skin='emporium'] .message:is(:hover, :focus-within, :last-child) .message-meta > .message-time,
+      sh-chat-panel[data-skin='emporium'] .message:last-child .message-actions {
+        opacity: 1;
+      }
+    }
+
+    /* A reply still being written has no record yet. */
+    sh-chat-panel[data-skin='emporium'] .message.assistant:has(.message-bubble.streaming) .message-meta {
+      visibility: hidden;
+    }
+
+    /* A message carried from an earlier conversation keeps its name, because it is someone else's. */
+    sh-chat-panel[data-skin='emporium'] .message.window {
+      color: var(--mn-color-text-secondary);
+    }
+
+    /* Code and tables are drawn the same whoever writes them. */
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :not(pre) > code {
+      background: var(--mn-color-surface-code);
+      font-weight: 400;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :is(pre, pre code, th) {
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.message.user, .message.assistant) .message-content :is(th, td) {
+      border-color: var(--mn-color-border-subtle);
+    }
+
+    /* A fenced block hangs from a rule at its left, as a quotation does; its label and Copy sit above it. */
+    sh-chat-panel[data-skin='emporium'] .code-block {
+      border: 0;
+      border-left: 1px solid var(--sh-chat-rule);
+      background: transparent;
+      font-weight: 400;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .code-block-header {
+      padding: 0 0 0 12px;
+      border-bottom: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .code-block pre {
+      padding: 4px 0 4px 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(
+      .code-lang-badge,
+      .tool-data-label,
+      .model-picker-group-label,
+      .prompt-card-kicker,
+      .prompt-card-count
+    ) {
+      font-size: 11px;
+    }
+
+    /* ── Apparatus: steps ──
+       A step is one line: what kind, which tool, how it ended. Its evidence opens beneath it and
+       hangs from a rule. Several steps are the lines of a list, not a stack of cards. */
+    sh-chat-panel[data-skin='emporium'] .tool-calls {
+      margin: 6px 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-call:not(.tool-call-face) {
+      margin: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-call-header {
+      justify-content: flex-start;
+      gap: 10px;
+      min-height: 24px;
+      padding: 0;
+      color: var(--mn-color-text-secondary);
+      font: 12px/1.4 var(--mn-font-utility);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-call-header:hover {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-call-header:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus);
+      outline-offset: 2px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-toggle {
+      width: 10px;
+      font-size: 9px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-call-name {
+      font-size: 12px;
+    }
+
+    /* What kind of tool, and what its answer testifies: words, not coloured chips. */
+    sh-chat-panel[data-skin='emporium'] .tool-call .tool-kind {
+      min-height: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--sh-chat-quiet);
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-status-icon {
+      font-size: 11px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-status-icon.success {
+      color: var(--sh-chat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-spinner {
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.tool-step, .tool-testimony, .tool-failure, .tool-call-details) {
+      margin: 0 0 0 4px;
+      padding: 0 0 6px 15px;
+      border: 0;
+      border-left: 1px solid var(--sh-chat-rule);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-failure-summary {
+      padding: 2px 0;
+    }
+
+    /* A step that failed says so in its words and its cross; nothing is framed or filled in red. */
+    sh-chat-panel[data-skin='emporium'] .tool-call-error {
+      padding: 0 0 2px;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-data-block {
+      padding: 4px 0;
+      border-top: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.tool-json, .tool-output-text) {
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-testimony .tool-testimony-label {
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--mn-color-text-secondary);
+      font-size: 11px;
+      font-weight: 400;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .tool-testimony .tool-testimony-label + .tool-testimony-label::before {
+      margin-inline-end: 5px;
+      content: '·';
+    }
+
+    /* Thinking is a step like any other. */
+    sh-chat-panel[data-skin='emporium'] .reasoning-header {
+      gap: 10px;
+      min-height: 24px;
+      font-family: var(--mn-font-utility);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .reasoning-toggle {
+      width: 10px;
+      font-size: 9px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .reasoning-content {
+      margin: 0 0 4px 4px;
+      padding-left: 15px;
+      border-left: 1px solid var(--sh-chat-rule);
+    }
+
+    /* A reply that could not be finished: its words under a rule of the danger ink, no field. */
+    sh-chat-panel[data-skin='emporium'] .message-error {
+      padding: 6px 0 0;
+      border: 0;
+      border-top: 1px solid currentColor;
+      background: transparent;
+    }
+
+    /* ── Apparatus: what the turn changed ──
+       A short list under its label, hanging from the same rule as a step's evidence. */
+    sh-chat-panel[data-skin='emporium'] .turn-changes {
+      margin: 8px 0 0 4px;
+      padding: 0 0 0 15px;
+      border: 0;
+      border-left: 1px solid var(--sh-chat-rule);
+      background: transparent;
+      font-family: var(--mn-font-utility);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .turn-changes-title {
+      color: var(--sh-chat-quiet);
+      font-weight: 400;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .transcript-part:not(.warning) {
+      --transcript-accent: var(--mn-color-text-secondary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .transcript-part.warning {
+      --transcript-accent: var(--mn-color-warning);
+    }
+
+    /* ── An empty page ──
+       It has its question where the first line will stand, and below it what Sophia can do, as
+       lines to touch. The rest is paper. */
+    sh-chat-panel[data-skin='emporium'] .empty-state {
+      align-items: flex-start;
+      gap: 2px;
+      padding-block: 20px 24px;
+      text-align: start;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.empty-icon, .suggestion-icon) {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .empty-title {
+      font-family: var(--mn-font-prose);
+      font-size: var(--mn-text-base, 0.9375rem);
+      font-weight: 600;
+      line-height: 1.5;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .empty-description {
+      font-size: var(--mn-text-base, 0.9375rem);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .empty-suggestions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      width: auto;
+      max-width: none;
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .suggestion-btn {
+      justify-content: flex-start;
+      min-height: 28px;
+      padding: 2px 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--mn-color-text-secondary);
+      font: var(--mn-text-base, 0.9375rem) / 1.5 var(--mn-font-prose);
+      text-align: start;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .suggestion-btn:is(:hover, :focus-visible):not(:disabled) {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    /* A conversation on its way: three still lines, drawn as rules are, where its first message will stand. */
+    sh-chat-panel[data-skin='emporium'] .conversation-loading {
+      margin: 0;
+      padding: 24px 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .conversation-loading span {
+      height: 2px;
+      border-radius: 0;
+      background: var(--mn-color-border-default);
+      animation: none;
+    }
+
+    /* The seam and the note above a carried window are lines of the page, set left with everything else. */
+    sh-chat-panel[data-skin='emporium'] :is(.window-note, .seam) {
+      align-items: baseline;
+      justify-content: flex-start;
+      text-align: start;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .messages-container > .seam {
+      align-items: flex-start;
+      margin-inline: var(--sh-chat-inset);
+      padding-inline: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .window-open-original {
+      padding-inline: 0;
+    }
+
+    /* The way back to the end lies over the text: paper, with an edge where its shadow was. */
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom {
+      right: var(--sh-chat-inset);
+      bottom: 0;
+      width: 32px;
+      height: 24px;
+      border: 1px solid var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      border-bottom: 0;
+      border-radius: 0;
+      background: var(--mn-color-surface-base);
+      font-size: 13px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom:not(.has-new):hover {
+      border-color: var(--mn-color-text-primary);
+      background: var(--mn-color-surface-base);
+      transform: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom.has-new {
+      border-color: transparent;
+      animation: shChatFabIn var(--mn-transition-normal, 180ms ease) both;
+    }
+
+    /* A banner keeps its colour in its words and its rule; the ground stays paper. */
+    sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
+      border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+      background: transparent;
+    }
+
+    /* ── The field ──
+       The rule that closes the page is the field's edge: at least 3:1, and two pixels of ink
+       while the reader is writing. The field itself is paper, and says whom it writes to. */
+    sh-chat-panel[data-skin='emporium'] .composer {
+      padding-block: 10px 6px;
+      border-top: 1px solid var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer:has(hoja-editor[posture='composer'] .ProseMirror:focus) {
+      box-shadow: inset 0 1px 0 var(--mn-color-border-focus);
+      border-top-color: var(--mn-color-border-focus);
+    }
+
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] {
+      --hoja-composer-padding-inline: 0px;
+      --hoja-composer-padding-block: 2px;
+      --hoja-composer-min-block-size: 3rem;
+    }
+
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] .hoja-editor__frame,
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] .hoja-editor__frame:focus-within {
+      border-color: transparent;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    /* A closed field says what to do next: its words are not faded. */
+    sh-chat-panel[data-skin='emporium'] hoja-editor[disabled] .hoja-editor__frame {
+      opacity: 1;
+    }
+
+    /* Hoja's tools and the pane's own (clear, send, stop) are one row of words at the field's foot. */
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] .hoja-editor__footer {
+      min-height: 30px;
+      gap: 14px;
+      padding: 0 9rem 0 0;
+      border-top: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] :is(.hoja-editor__format-toggle, .hoja-editor__wikilink-toggle) {
+      color: var(--sh-chat-quiet);
+      font-size: 0.8125rem;
+    }
+
+    sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] :is(.hoja-editor__format-toggle, .hoja-editor__wikilink-toggle):is(:hover, [aria-expanded='true']) {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+    }
+
+    @media (min-width: 601px) {
+      sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] :is(.hoja-editor__format-toggle, .hoja-editor__wikilink-toggle) {
+        min-width: 0;
+        min-height: 28px;
+      }
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-actions {
+      right: 0;
+      bottom: 2px;
+      gap: 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-actions .control-glyph {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-actions .control-word {
+      display: inline;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .clear-button {
+      width: auto;
+      height: 28px;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--sh-chat-quiet);
+      font: 12px/1 var(--mn-font-utility);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .clear-button:is(:hover, :focus-visible) {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Send is solid ink when there is something to send, and a quiet word when there is not. */
+    sh-chat-panel[data-skin='emporium'] .send-button {
+      width: auto;
+      min-width: 52px;
+      height: 28px;
+      padding: 0 12px;
+      background: var(--mn-color-text-primary);
+      color: var(--mn-color-surface-base);
+      font: 600 12px/1 var(--mn-font-utility);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .send-button:hover:not(:disabled) {
+      background: var(--mn-color-text-primary);
+      box-shadow: 0 0 0 1px var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .send-button:disabled {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--sh-chat-rule);
+      color: var(--sh-chat-quiet);
+      opacity: 1;
+    }
+
+    /* The foot: the voice and the balance at the left, the state and the keys at the right. */
+    sh-chat-panel[data-skin='emporium'] .composer-foot {
+      margin: 2px 0 0;
+      min-height: 26px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-voice {
+      gap: 2px 12px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-selector-trigger {
+      min-height: 24px;
+      margin-inline-start: -6px;
+      padding: 2px 6px;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-selector-trigger:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus);
+      outline-offset: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-selector-trigger .chevron {
+      width: 4px;
+      height: 4px;
+      margin-bottom: 3px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      font-size: 0;
+      transform: rotate(45deg);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-dropdown.open .chevron {
+      margin-bottom: -2px;
+      transform: rotate(225deg);
+    }
+
+    /* A fixed voice says so in a word. */
+    sh-chat-panel[data-skin='emporium'] .model-selector-trigger.locked {
+      color: var(--sh-chat-quiet);
+      opacity: 1;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-lock {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-lock-word {
+      display: inline;
+      font-size: 11px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .account-note {
+      padding: 0;
+      border: 0;
+    }
+
+    /* The voice picker floats. In a list, hover is a wash; chosen is an ink edge as well. */
+    sh-chat-panel[data-skin='emporium'] :is(.model-selector-trigger:not(:disabled), .model-picker-provider, .model-picker-model:not(:disabled)):hover {
+      background: var(--mn-color-surface-hover);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-picker {
+      border-color: var(--sh-chat-rule);
+      background: var(--mn-color-surface-base);
+    }
+
+    /* A short roster takes a short sheet; a long one stops where it always did. */
+    @media (min-width: 601px) {
+      sh-chat-panel[data-skin='emporium'] .model-picker-body {
+        grid-template-rows: minmax(0, 1fr);
+        max-height: 340px;
+      }
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-picker-pinned {
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.model-picker-provider.active, .model-picker-model.selected) {
+      background: var(--mn-color-interactive-selected);
+      box-shadow: inset 2px 0 0 var(--mn-color-text-primary);
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .model-picker-model.selected :is(.model-picker-model-meta, .model-picker-model-note) {
+      opacity: 1;
+    }
+
+    /* Fields inside the pane: a boundary at 3:1 or better, and two pixels of ink on focus. */
+    sh-chat-panel[data-skin='emporium'] :is(.model-picker-search-input, .prompt-freeform-input) {
+      border-color: var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
+      border-radius: var(--mn-flat-control-radius);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.model-picker-search-input, .prompt-freeform-input)::placeholder {
+      color: var(--sh-chat-quiet);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-freeform-input:focus {
+      border-color: var(--mn-color-border-focus);
+      box-shadow: 0 0 0 1px var(--mn-color-border-focus);
+    }
+
+    /* ── What stands above the field: lines, each from the host, none in a box ── */
+
+    /* What went with the message ("With: …"): names in a line, each with its own way out. */
+    sh-chat-panel[data-skin='emporium'] .context-item {
+      padding-inline-start: 0;
+      border: 0;
+      color: var(--mn-color-text-primary);
+    }
+
+    /* What the chat may do here: its sentence; the open and the ringed dot are words already. */
+    sh-chat-panel[data-skin='emporium'] .chat-access {
+      margin: 0 0 6px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .chat-access::before {
+      display: none;
+    }
+
+    /* What became of the last message: a line above the field, not a box. */
+    sh-chat-panel[data-skin='emporium'] .send-continuity {
+      padding-inline: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    /* A notice from the host (credit, size): its words between two rules; the tone is in the words. */
+    sh-chat-panel[data-skin='emporium'] .composer-notice {
+      padding: 8px 0;
+      border: 0;
+      border-bottom: 1px solid var(--sh-chat-rule);
+      border-radius: 0;
+      background: transparent;
+    }
+
+    /* What a notice offers is said in words, as the balance line says it. */
+    sh-chat-panel[data-skin='emporium'] .composer-notice-actions button {
+      padding-inline: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-notice-actions {
+      gap: 16px;
+    }
+
+    /* In a narrow rail the notice's words keep the line and what it offers goes under them.
+       (A phone already stacks them.) */
+    @media (min-width: 601px) {
+      sh-chat-panel[data-skin='emporium'] .composer-notice {
+        flex-wrap: wrap;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .composer-notice-copy {
+        flex: 1 1 11rem;
+      }
+    }
+
+    /* When what stands above the field is cut short, a hairline at its foot says there is more below;
+       at the end of it the paper covers the line. */
+    sh-chat-panel[data-skin='emporium'] .composer > .composer-apparatus {
+      background:
+        linear-gradient(var(--mn-color-surface-base), var(--mn-color-surface-base)) bottom / 100% 2px no-repeat local,
+        linear-gradient(var(--mn-color-text-primary), var(--mn-color-text-primary)) bottom / 100% 1px no-repeat scroll;
+    }
+
+    /* Nothing to submit yet: the same outline an empty Send wears. */
+    sh-chat-panel[data-skin='emporium'] .prompt-submit:disabled {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--sh-chat-rule);
+      color: var(--sh-chat-quiet);
+      opacity: 1;
+    }
+
+    /* A question's answers are the lines of a list under its rule: hover is a wash,
+       focus is the ring, chosen is an ink edge, and a chosen line in focus shows both. */
+    sh-chat-panel[data-skin='emporium'] .prompt-card {
+      padding: 0 0 8px;
+      border: 0;
+      border-bottom: 1px solid var(--sh-chat-rule);
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-card-options {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option {
+      padding: 8px 12px;
+      border: 0;
+      border-top: 1px solid var(--mn-color-border-default);
+      border-radius: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-freeform {
+      margin-top: 0;
+      border-top-style: solid;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option:is(:hover, :focus-visible):not(:disabled) {
+      border-color: var(--mn-color-border-default);
+      background: var(--mn-color-surface-hover);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option.selected:not(:disabled) {
+      border-color: var(--mn-color-border-default);
+      background: var(--mn-color-interactive-selected);
+      box-shadow: inset 3px 0 0 var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .prompt-option.selected:focus-visible:not(:disabled) {
+      box-shadow: inset 5px 0 0 var(--mn-color-surface-base), inset 8px 0 0 var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(
+      .prompt-option:not(:disabled),
+      .chat-menu-item,
+      .header-action-menu-item
+    ):focus-visible {
+      outline: 2px solid var(--mn-color-border-focus);
+      outline-offset: -2px;
+    }
+
+    /* The host's own controls above the field (a mode, a scope): words in a line; the chosen one is underlined in ink. */
+    sh-chat-panel[data-skin='emporium'] .composer-control-group {
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .composer-control-option.selected {
+      border-radius: 0;
+      background: transparent;
+      box-shadow: inset 0 -2px 0 var(--mn-color-text-primary);
+      color: var(--mn-color-text-primary);
+    }
+
+    /* Forced colours drop washes and shadows, the marks of a chosen answer: it gets a thick edge.
+       Not an outline, which is how focus is drawn. */
+    @media (forced-colors: active) {
+      sh-chat-panel .prompt-option.selected[aria-pressed='true'] {
+        border-left: 4px solid Highlight;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .send-button:not(:disabled) {
+        border: 1px solid ButtonText;
+      }
+    }
+
+    /* A reader who asks for more contrast gets the rules in full ink. */
+    @media (prefers-contrast: more) {
+      sh-chat-panel[data-skin='emporium'] {
+        --sh-chat-rule: var(--mn-color-text-primary);
+        --sh-chat-quiet: var(--mn-color-text-secondary);
+      }
+
+      sh-chat-panel[data-skin='emporium'] .connection-banner:is(.error, .readonly, .offline, .reconnecting) {
+        border-bottom-color: currentColor;
+      }
+    }
+
+    /* A phone keeps the page and gives every control a full target. */
+    @media (max-width: 600px) {
+      sh-chat-panel[data-skin='emporium'] .super-bar {
+        background: transparent;
+        box-shadow: none;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .super-bar-chat-title {
+        padding-left: 0;
+        border-left: 0;
+        font-size: 15px;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .composer {
+        padding-block: 10px calc(6px + var(--mn-viewport-inset-bottom, env(safe-area-inset-bottom)));
+        background: transparent;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .empty-state {
+        padding-block: 20px 24px;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .empty-title {
+        font-size: 1rem;
+        letter-spacing: 0;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .empty-suggestions {
+        display: flex;
+        margin-top: 0;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .suggestion-btn {
+        min-height: var(--sh-chat-compact-target);
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font: 1rem/1.4 var(--mn-font-prose);
+      }
+
+      sh-chat-panel[data-skin='emporium'] :is(.clear-button, .send-button) {
+        height: 36px;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .composer-actions {
+        bottom: 5px;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .clear-button {
+        min-width: 44px;
+      }
+
+      sh-chat-panel[data-skin='emporium'] hoja-editor[posture='composer'] .hoja-editor__footer {
+        padding-inline-end: 10rem;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .message-action-btn {
+        min-height: 36px;
+      }
     }
   `
 }

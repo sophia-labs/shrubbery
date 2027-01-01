@@ -8,6 +8,7 @@
  * than throwing, so the real `mount()` path can be exercised in a plain DOM
  * (happy-dom) environment without a live gardend cell.
  */
+import { createDetachedLeafHost } from '../../leaf-host.js'
 import { describe, expect, it } from 'vitest'
 import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
 import type { ResourceLease } from '../../types.js'
@@ -149,6 +150,7 @@ describe('obs.evidence-chain — mount()', () => {
       descriptor,
       lease: leaseFor(handle, adapter.resourceKey(locator)),
       constraints: face.constraints!(descriptor),
+      host: createDetachedLeafHost(),
     })
 
     const tableView = target.querySelector('sh-sparql-table-view') as ShSparqlTableView
@@ -189,6 +191,7 @@ describe('obs.evidence-chain — mount()', () => {
       descriptor,
       lease: leaseFor(handle, 'test-key'),
       constraints: face.constraints!(descriptor),
+      host: createDetachedLeafHost(),
     })
 
     const tableView = target.querySelector('sh-sparql-table-view') as ShSparqlTableView

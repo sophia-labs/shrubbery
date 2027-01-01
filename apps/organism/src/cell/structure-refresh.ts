@@ -3,20 +3,18 @@
  * mount). It used to run a whole-shell render 140 ms after every typing pause.
  * The only things in the shell that follow the document as it is typed are:
  *
- * - the heading list (pane-header TOC trigger and dropdown, outline panel),
+ * - the heading list (pane-header TOC trigger and dropdown),
  * - the document graph panel, when open,
  * - the word/character count in the bottom bar.
  *
  * So: a full render only when the headings changed (or the graph panel is
  * open), and otherwise just the bottom-bar count, set directly. Selection-only
- * events keep their old rule (render at 0 ms if the outline or graph panel is
- * open).
+ * events render at 0 ms if the graph panel is open, and otherwise not at all.
  */
 export type StructureChangeReason = 'mounted' | 'transaction' | 'selection'
 
 export interface StructureRefreshPorts {
   graphWantsRefresh(): boolean
-  outlineWantsRefresh(): boolean
   /** The whole-shell render (`rerenderCurrentSource`). */
   fullRender(): void
   /** Update just the document statistics in the bottom bar. */
@@ -63,7 +61,7 @@ export function createStructureRefresher(
       const graph = ports.graphWantsRefresh()
       let delay = STRUCTURE_REFRESH_DEBOUNCE_MS
       if (reason === 'selection') {
-        if (!graph && !ports.outlineWantsRefresh()) return
+        if (!graph) return
         pendingFull = true
         delay = 0
       } else if (headingsChanged || graph) {

@@ -13,6 +13,7 @@ import type {
   WorkspaceTtsActionDetail,
   WorkspaceTtsOptions,
 } from '@shrubbery/runtime'
+import { readAloudKey } from './shell-shortcuts.js'
 
 const PREFERENCES_KEY = 'shrubbery:tts-preferences'
 const HIGHLIGHT_CLASS = 'tts-reading-highlight'
@@ -449,14 +450,14 @@ export class OrganismTtsController {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || isEditableControl(event.target) || !this.available) return
-    if (!(event.metaKey || event.ctrlKey)) return
-    if (event.code !== 'KeyL' && event.key.toLowerCase() !== 'l') return
+    const action = readAloudKey(event)
+    if (!action) return
     if (!this.editorHost?.liveEditor || !this.documentId) return
     event.preventDefault()
     event.stopPropagation()
-    if (event.altKey) {
+    if (action === 'stop') {
       this.stop()
-    } else if (event.shiftKey) {
+    } else if (action === 'start') {
       if (this.status !== 'idle') this.stop(false)
       this.start(true)
     } else if (this.status === 'playing') {

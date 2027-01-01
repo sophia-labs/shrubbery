@@ -24,7 +24,9 @@ export const BEING_MARK_STYLES = css`
   .mark {
     display: inline-grid; place-items: center; flex: none; width: var(--being-mark-size, 22px); height: var(--being-mark-size, 22px);
     border: 1px solid color-mix(in srgb, var(--agent-color) 48%, transparent); border-radius: calc(var(--being-mark-size, 22px) * .3);
-    background: color-mix(in srgb, var(--agent-color) 18%, var(--mn-color-surface-raised, #fff)); color: var(--agent-color);
+    background: color-mix(in srgb, var(--agent-color) 18%, var(--mn-color-surface-raised, #fff));
+    /* The ground and the frame carry the being's colour; its letter is ink with some of it, 4.5:1 for every being. */
+    color: color-mix(in srgb, var(--agent-color) 40%, var(--mn-color-text-primary, #1c2420));
     font: 650 calc(var(--being-mark-size, 22px) * .48)/1 var(--mn-font-display, Georgia, serif); user-select: none;
   }
 `
@@ -74,7 +76,7 @@ export class ShBeingFace extends LitElement {
   static override styles = [BEING_MARK_STYLES, css`
     :host { display: block; color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.45 var(--mn-font-chrome); }
     * { box-sizing: border-box; }
-    .card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--mn-color-border-subtle); border-radius: 10px; background: var(--mn-color-surface-raised); }
+    .card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle)); border-radius: var(--mn-flat-region-radius, 10px); background: var(--mn-color-surface-raised); }
     .card .mark { --being-mark-size: 44px; }
     .who { min-width: 0; }
     .name { font: 600 15px/1.25 var(--mn-font-chrome); overflow-wrap: anywhere; }

@@ -12,6 +12,7 @@ import { customElement, property, query } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { hidePopover, showPopover } from './popover.js'
+import { inkField, inkFocus, inkScrim } from './ink-rules.js'
 
 export interface MnInputDialogConfirmDetail {
   readonly value: string
@@ -78,9 +79,9 @@ export class MnInputDialog extends SkinAware(LitElement) {
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-overlay, #fff);
-      box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22)));
     }
 
     .dialog:focus {
@@ -101,7 +102,7 @@ export class MnInputDialog extends SkinAware(LitElement) {
       flex: 0 0 auto;
       align-items: center;
       justify-content: center;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-text-accent, #2563eb);
     }
@@ -136,13 +137,14 @@ export class MnInputDialog extends SkinAware(LitElement) {
       height: var(--mn-control-height-lg, 36px);
       padding: 0 var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
       box-sizing: border-box;
     }
 
+    .input::placeholder { color: var(--mn-color-text-tertiary); }
     .input:focus {
       border-color: var(--mn-focus-ring-color, #2563eb);
       outline: none;
@@ -162,7 +164,7 @@ export class MnInputDialog extends SkinAware(LitElement) {
     button {
       min-height: var(--mn-control-height, 30px);
       padding: 0 var(--mn-space-3, 12px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
       font: inherit;
       font-size: var(--mn-text-sm, 13px);
@@ -197,6 +199,13 @@ export class MnInputDialog extends SkinAware(LitElement) {
       min-width: 92px;
     }
 
+    /* The ring is the fill's own ink in some skins: a gap keeps them apart. */
+    .confirm-button:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, #2563eb);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+
     .confirm-button:hover:not(:disabled) {
       background: var(--mn-color-accent-hover, #1d4ed8);
       border-color: var(--mn-color-accent-hover, #1d4ed8);
@@ -222,7 +231,7 @@ export class MnInputDialog extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) var(--mn-flat-control-radius, var(--mn-radius-xl, 12px)) 0 0;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
       }
@@ -252,6 +261,13 @@ export class MnInputDialog extends SkinAware(LitElement) {
         min-height: 48px;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkScrim('.overlay')}
+    ${inkField('.input')}
+    ${inkFocus('button, .input')}
+    /* One file icon stood for a new folder and a new name alike; the title says which. */
+    :host([data-skin='emporium']) .icon-container { display: none; }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

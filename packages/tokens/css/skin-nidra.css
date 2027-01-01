@@ -233,6 +233,7 @@
   --mn-color-surface-elevated: var(--mn-ref-nidra-night-300);
   --mn-color-surface-overlay:  var(--mn-ref-nidra-night-400);
   --mn-color-surface-sunken:   var(--mn-ref-nidra-night-0);
+  --mn-color-surface-code:     var(--mn-color-surface-sunken);
   --mn-color-surface-warm:     color-mix(in srgb, var(--mn-ref-sophia-amber-400) 6%, var(--mn-ref-nidra-night-150));
   --mn-color-surface-hover:    rgb(var(--mn-color-accent-ch) / 0.08);
   --mn-color-surface-active:   rgb(var(--mn-color-accent-ch) / 0.14);

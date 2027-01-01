@@ -17,6 +17,7 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkChosen, inkField, inkFocus, inkRegion, inkText } from './ink-rules.js'
 
 export type MnOriginalViewerKind = 'auto' | 'pdf' | 'html' | 'text' | 'epub' | 'image' | 'file'
 export type MnOriginalViewerStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'unavailable'
@@ -182,7 +183,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
       gap: 5px;
       padding: 0 10px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -324,7 +325,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
       max-width: 100%;
       min-height: 30px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: inherit;
       font: inherit;
@@ -336,7 +337,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
       width: 100%;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
       background: var(--mn-color-surface-base, #fff);
-      box-shadow: var(--mn-shadow-md, 0 12px 30px rgba(31, 41, 51, 0.16));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-md, 0 12px 30px rgba(31, 41, 51, 0.16)));
       box-sizing: border-box;
     }
 
@@ -442,7 +443,7 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
       max-width: 560px;
       padding: 18px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-raised, #fff);
       box-sizing: border-box;
     }
@@ -622,6 +623,14 @@ export class MnOriginalViewer extends SkinAware(LitElement) {
         border-bottom: 1px solid var(--mn-color-border-default, #d1d5db);
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button, .file-action')}
+    ${inkFocus('.chapter-button, .annotation-button', -2)}
+    ${inkText('button:not(.annotation-button), .file-action')}
+    ${inkChosen(".chapter-button[aria-current='true']")}
+    ${inkField('.pdf-navigation input, .source-mapping select')}
+    ${inkRegion('.file-panel', 'border-color: transparent;')}
   `
 
   @property({ type: String }) graphId = ''

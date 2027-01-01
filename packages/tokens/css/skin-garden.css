@@ -1,5 +1,5 @@
 /* ═══ SKIN: garden (default) ══════════════════════════════════════════════════
- * The current fern / Literata / rounded identity. This is the :root default
+ * Jade, Literata and rounded controls. This is the :root default
  * (semantic.css + component.css already carry the Garden values), so the
  * sux dim-skin "garden" value applies NO attribute — its appliesAttribute is
  * "[data-skin] absent (removeAttribute)".
@@ -19,23 +19,23 @@
   --mn-font-chrome:  'Literata Variable', 'Literata', Georgia, 'Times New Roman', serif;
   --mn-font-display: var(--mn-font-chrome);
 
-  /* Accent system — fern. */
-  --mn-color-accent:             var(--mn-ref-fern-600);
-  --mn-color-accent-hover:       var(--mn-ref-fern-700);
-  --mn-color-accent-active:      var(--mn-ref-fern-800);
-  --mn-color-text-accent:        var(--mn-ref-fern-600);
-  --mn-color-text-accent-strong: var(--mn-ref-fern-700);
-  --mn-color-border-accent:      var(--mn-ref-fern-600);
-  --mn-color-border-focus:       var(--mn-ref-fern-600);
-  --mn-color-surface-accent:     var(--mn-ref-fern-50);
-  --mn-focus-ring-color:         var(--mn-ref-fern-600);
-  --mn-color-accent-ch:          74 136 96;  /* fern-500 */
+  /* Accent system — jade. */
+  --mn-color-accent:             var(--mn-ref-goo-jade);
+  --mn-color-accent-hover:       var(--mn-ref-goo-pine);
+  --mn-color-accent-active:      var(--mn-ref-goo-book);
+  --mn-color-text-accent:        var(--mn-ref-goo-jade);
+  --mn-color-text-accent-strong: var(--mn-ref-goo-book);
+  --mn-color-border-accent:      var(--mn-ref-goo-jade);
+  --mn-color-border-focus:       var(--mn-ref-goo-patina);
+  --mn-color-surface-accent:     var(--mn-ref-goo-hint);
+  --mn-focus-ring-color:         var(--mn-ref-goo-patina);
+  --mn-color-accent-ch:          68 103 94;  /* patina */
 
-  /* Top bar — fern masthead. */
-  --mn-top-bar-bg:         linear-gradient(102deg, #dbecde 0%, #e6f1e8 58%, #e1ede4 100%);
-  --mn-top-bar-border:     rgba(38, 90, 61, 0.22);
-  --mn-top-bar-text:       var(--mn-ref-fern-800);
-  --mn-top-bar-text-muted: var(--mn-ref-fern-700);  /* fern-500 read 3.4:1 on the fern-100 masthead */
+  /* Top bar — book ink on paper. */
+  --mn-top-bar-bg:         var(--mn-ref-goo-paper);
+  --mn-top-bar-border:     var(--mn-ref-goo-rule);
+  --mn-top-bar-text:       var(--mn-ref-goo-book);
+  --mn-top-bar-text-muted: var(--mn-ref-goo-zinc);
 
   /* Geometry — rounded, comfortable. */
   --mn-radius-control: var(--mn-radius-md);

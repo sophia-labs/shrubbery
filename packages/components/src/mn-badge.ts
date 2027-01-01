@@ -1,3 +1,4 @@
+import { statusGlyph } from './icons.js'
 /**
  * mn-badge — Garden-compatible, GENERAL, skin-aware, token-driven badge
  * primitive (optionally a clickable pill that emits a request event).
@@ -24,8 +25,8 @@
  *     tokens; the verify-settle / ring-sweep keyframes are preserved as general
  *     motion.
  *
- * SKIN-AWARE via the SkinAware mixin (square shoulders + uppercase under
- * Emporium; rounded + sentence case under Garden). Colors flow through inherited
+ * SKIN-AWARE via the SkinAware mixin (under Emporium a small corner and the
+ * label's own case). Colors flow through inherited
  * --mn-* tokens — no per-skin color code.
  *
  * Dependencies: lit ONLY. No stores, no wf-model, no backend (island-guarded).
@@ -225,10 +226,11 @@ export class MnBadge extends SkinAware(LitElement) {
       font-weight: 600;
     }
 
-    /* ── EMPORIUM skin: square shoulders + uppercase (sophia structure) ─────── */
+    /* ── EMPORIUM skin: a small corner and the label's own case ─────────────── */
     :host([data-skin='emporium']) .badge {
-      border-radius: var(--mn-radius-surface, 4px);
-      text-transform: uppercase;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
+      letter-spacing: var(--mn-flat-label-tracking, 0);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
   `
 
@@ -277,7 +279,7 @@ export class MnBadge extends SkinAware(LitElement) {
     // glyph is ALWAYS a span (empty when unset) to avoid a `nothing` part
     // adjacent to the <slot> — happy-dom mis-parses that and drops the slot
     // fallback. The empty span collapses via .glyph:empty.
-    const inner = html`<span class="glyph" part="glyph" aria-hidden="true">${this.glyph}</span><slot
+    const inner = html`<span class="glyph" part="glyph" aria-hidden="true">${statusGlyph(this.glyph)}</span><slot
         >${this.label}</slot
       >`
     if (this.interactive) {

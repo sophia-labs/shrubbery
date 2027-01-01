@@ -1205,9 +1205,10 @@ try {
   // The seed `write_document` call (this file's own seeding step) already
   // minted ONE real automatic snapshot (tier `20min`) — the panel's REAL
   // snapshot list already reflects it, fetched from the real cell.
-  const dhSeedSnapshotCount = await page.evaluate(() =>
-    ((document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { snapshots: readonly unknown[] }).snapshots.length),
-  )
+  const { dhSeedSnapshotCount, dhSeedSnapshotId } = await page.evaluate(() => {
+    const { snapshots } = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { snapshots: readonly { id: string }[] }
+    return { dhSeedSnapshotCount: snapshots.length, dhSeedSnapshotId: snapshots[0]?.id ?? '' }
+  })
   assert(dhSeedSnapshotCount >= 1, `expected the seed write_document's own automatic snapshot to already be listed: got ${dhSeedSnapshotCount}`)
   console.log(`[layout-workbench] doc.history: real <mn-doc-history-panel> mounted, status=ready, ${dhSeedSnapshotCount} real snapshot(s) already listed from the real cell (the seed write's own automatic one)`)
 
@@ -1215,25 +1216,21 @@ try {
   const dhIdentityCapture = await page.evaluate((editorLeafId) => {
     const editorHost = document.querySelector(`[data-layout-node-id="${editorLeafId}"] sh-editor-host`) as (HTMLElement & { liveEditor?: unknown }) | null
     const panel = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as HTMLElement | null
-    const hiddenHost = document.querySelector('[data-layout-node-id="HDOC"] sh-editor-host') as (HTMLElement & { liveEditor?: unknown }) | null
     ;(window as unknown as { __dhCaptured: Record<string, unknown> }).__dhCaptured = {
       editorHost,
       editorLiveEditor: editorHost?.liveEditor ?? null,
       panel,
-      hiddenHost,
-      hiddenHostLiveEditor: hiddenHost?.liveEditor ?? null,
     }
     return {
       hasEditorHost: editorHost != null,
       hasEditorLiveEditor: editorHost?.liveEditor != null,
       hasPanel: panel != null,
-      hasHiddenHost: hiddenHost != null,
-      hiddenHostIsNotVisibleEditor: hiddenHost !== editorHost,
+      historyHasEditor: document.querySelector('[data-layout-node-id="HDOC"] sh-editor-host') != null,
     }
   }, docHistoryRootLeafId)
   assert(dhIdentityCapture.hasEditorHost && dhIdentityCapture.hasEditorLiveEditor, 'the visible hoja.document leaf has a live editor before any doc.history interaction')
   assert(dhIdentityCapture.hasPanel, 'the doc.history leaf mounted a real <mn-doc-history-panel>')
-  assert(dhIdentityCapture.hasHiddenHost && dhIdentityCapture.hiddenHostIsNotVisibleEditor, 'doc.history mounted its OWN hidden companion <sh-editor-host>, distinct from the visible editor leaf\'s host')
+  assert(!dhIdentityCapture.historyHasEditor, 'doc.history must not mount an editor: both sides of its comparison come from the engine')
 
   // Type real text into the live editor through the real ProseMirror view.
   await dhEditor.click()
@@ -1247,39 +1244,21 @@ try {
   // `docHistoryRootLeafId` inside a browser-evaluated predicate.
   await page.waitForFunction((leafId) => document.querySelector(`[data-layout-node-id="${leafId}"] sh-editor-host`)
     ?.shadowRoot?.querySelector('.ProseMirror')?.textContent === 'doc.history proof v1', docHistoryRootLeafId, { timeout: 15000 })
-  // The SAME shared Y.Doc, read through doc.history's own hidden companion
-  // host's REAL liveEditor.getText() — no parallel text extraction.
-  await waitFor(page, () => {
-    const hidden = document.querySelector('[data-layout-node-id="HDOC"] sh-editor-host') as (HTMLElement & { liveEditor?: { getText(): string } | null }) | null
-    return (hidden?.liveEditor?.getText() ?? '') === 'doc.history proof v1'
-  }, 15000)
-  console.log('[layout-workbench] doc.history: live edit in the visible leaf is immediately visible through doc.history\'s hidden companion host (shared Y.Doc, same document)')
+  // With no Refresh: the leaf hears the room change, waits a second for it to be still, and reads the engine again.
+  const typedAt = Date.now()
+  await waitFor(page, () => (document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { newerText?: string } | null)
+    ?.newerText === 'doc.history proof v1', 15000)
+  console.log(`[layout-workbench] doc.history: an edit in the visible leaf reached the history leaf's live side ${Date.now() - typedAt} ms after typing, with no Refresh`)
 
   // Capture a REAL snapshot boundary — click the REAL Save button inside the
   // REAL <mn-doc-history-panel>'s shadow DOM. A genuine POST against the real
   // gardend cell's `/v1/documents/{graphId}/{documentId}/snapshots` route.
-  //
-  // REAL-MECHANICS FINDING: `loopback_hosted_create_manual_document_snapshot`
-  // snapshots the document's own PERSISTED (last-flushed) state, not the live
-  // in-memory CRDT session — so this manual snapshot's own text is the SEED
-  // write's "seed content for doc-history proof", not the "doc.history proof
-  // v1" just typed above (which is live-but-unflushed at click time; gardend
-  // relies on its own periodic auto-flush, which this proof does not wait
-  // out). An explicit flush-before-save was tried and DROPPED: issuing
-  // `POST /documents/{g}/{d}/flush` while this document's hocuspocus session
-  // is live reproducibly breaks that WebSocket (`Invalid frame header`) on
-  // this build — a real, worth-flagging rough edge, not a mock-avoidance
-  // workaround. The proof below asserts the REAL (persisted) snapshot text
-  // instead of fighting that edge: the diff is still real, still shows a real
-  // divergence, and doc.history's own "Live (now)" row is exactly the escape
-  // hatch a real user has for "what's unflushed right now" in the meantime.
   const saveButton = page.locator('[data-layout-node-id="HDOC"] mn-doc-history-panel')
     .locator('.rail-header .ghost-button', { hasText: 'Save' })
   await saveButton.click()
-  await page.waitForFunction((expectedCount) => {
-    const panel = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { snapshots?: readonly unknown[] } | null
-    return (panel?.snapshots?.length ?? 0) === expectedCount
-  }, dhSeedSnapshotCount + 1, { timeout: 15000 })
+  // The edit may have made automatic versions of its own by now, which the leaf lists by itself.
+  await waitFor(page, () => (document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { snapshots?: readonly { isManual?: boolean }[] } | null)
+    ?.snapshots?.[0]?.isManual === true, 15000)
   // The backend lists newest-first (`document_history_hosted.rs`'s own
   // `Reverse(history_sort_key(...))` sort) — the just-created MANUAL
   // snapshot is therefore index 0, ahead of the seed's older automatic one.
@@ -1295,19 +1274,21 @@ try {
   // is always the synthetic "Live (now)" row (`_rows()`'s own header
   // comment), so the real rendered count is snapshots + 1.
   const railRowCount = await page.locator('[data-layout-node-id="HDOC"] mn-doc-history-panel').locator('.rail-row').count()
-  assert(railRowCount === dhSeedSnapshotCount + 2, `expected ${dhSeedSnapshotCount + 2} rendered rail rows (live + ${dhSeedSnapshotCount + 1} snapshots): got ${railRowCount}`)
+  const { listedCount, seedIndex } = await page.evaluate((seedId) => {
+    const { snapshots } = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { snapshots: readonly { id: string }[] }
+    return { listedCount: snapshots.length, seedIndex: snapshots.findIndex((snapshot) => snapshot.id === seedId) }
+  }, dhSeedSnapshotId)
+  assert(listedCount > dhSeedSnapshotCount && railRowCount === listedCount + 1, `expected a rail row for live and each of ${listedCount} versions: got ${railRowCount}`)
   const savedRow = page.locator('[data-layout-node-id="HDOC"] mn-doc-history-panel').locator('.rail-row').nth(1)
   await savedRow.waitFor({ state: 'visible', timeout: 15000 })
   const savedRowLabel = (await savedRow.locator('.row-label').textContent())?.trim() ?? ''
   assert(savedRowLabel.startsWith('Manual: '), `expected the real rendered row label to carry the "Manual: " prefix `
     + `(mn-doc-history-panel.ts's own _renderRow): got '${savedRowLabel}'`)
 
-  // Select the real saved snapshot as "older" (against the default "newer" =
-  // live) via a REAL click on the REAL rail row — the same
-  // `mn-doc-history-cursor-change` intent a human user fires. The live text
-  // (typed above, still only in-session) already diverges from the
-  // snapshot's real persisted text — a genuine diff, not "no changes".
-  await savedRow.click()
+  // Compare the seed's version with the live document through a REAL click on
+  // its REAL rail row, the intent a person fires.
+  const seedRow = page.locator('[data-layout-node-id="HDOC"] mn-doc-history-panel').locator('.rail-row').nth(seedIndex + 1)
+  await seedRow.click()
   await waitFor(page, () => {
     const panel = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as { diffStatus?: string } | null
     return panel?.diffStatus === 'ready'
@@ -1315,8 +1296,8 @@ try {
   // The real rendered selection — `data-cursor` on the clicked row now
   // carries 'older' (mn-doc-history-panel.ts's own `_renderRow`), not just
   // the panel's own `.olderId` property.
-  const savedRowCursor = await savedRow.getAttribute('data-cursor')
-  assert(savedRowCursor?.includes('older') === true, `expected the real rendered row's data-cursor to include 'older' after the click: got '${savedRowCursor}'`)
+  const seedRowCursor = await seedRow.getAttribute('data-cursor')
+  assert(seedRowCursor?.includes('older') === true, `expected the real rendered row's data-cursor to include 'older' after the click: got '${seedRowCursor}'`)
   const diffState = await page.evaluate(() => {
     const panel = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel') as unknown as {
       olderId: string
@@ -1325,13 +1306,11 @@ try {
     }
     return { olderId: panel.olderId, olderText: panel.olderText, newerText: panel.newerText }
   })
-  assert(diffState.olderId === savedSnapshotId, `expected the panel's olderId to be the real saved snapshot: ${JSON.stringify(diffState)}`)
-  // Older = the real snapshot's real PERSISTED text (this section's own
-  // "REAL-MECHANICS FINDING" comment above), fetched from the real cell.
+  assert(diffState.olderId === dhSeedSnapshotId, `expected the panel's olderId to be the seed's version: ${JSON.stringify(diffState)}`)
+  // Older = the seed version's text, fetched from the real cell.
   assert(diffState.olderText === 'seed content for doc-history proof', `expected the real snapshot TEXT (fetched from the real cell) as the older side: ${JSON.stringify(diffState)}`)
-  // Newer = the real LIVE text, read through doc.history's own hidden
-  // companion host — the still-unflushed edit typed above.
-  assert(diffState.newerText === 'doc.history proof v1', `expected the real LIVE text (read through the hidden host) as the newer side: ${JSON.stringify(diffState)}`)
+  // Newer = the live document, read from the engine through the same flattening.
+  assert(diffState.newerText === 'doc.history proof v1', `expected the real LIVE text as the newer side: ${JSON.stringify(diffState)}`)
 
   // Assert the panel actually RENDERED real diff lines for BOTH sides of the
   // divergence — not just internal state (real Lit render, real
@@ -1355,27 +1334,22 @@ try {
   const removedOrChanged = [...diffLineTexts.removed, ...diffLineTexts.changed]
   assert(addedOrChanged.some((text) => text.includes('doc.history proof v1')), `expected a real rendered diff line containing the live (newer) divergence: ${JSON.stringify(diffLineTexts)}`)
   assert(removedOrChanged.some((text) => text.includes('seed content for doc-history proof')), `expected a real rendered diff line containing the persisted (older) snapshot text: ${JSON.stringify(diffLineTexts)}`)
-  console.log('[layout-workbench] doc.history: real diff rendered beside the live editor — older = real fetched (persisted) snapshot text, newer = real live text read through the shared Y.Doc, both from the SAME document, both sides independently rendered')
+  console.log('[layout-workbench] doc.history: real diff rendered beside the live editor — older = real fetched (persisted) snapshot text, newer = the live document read from the engine, both from the SAME document, both sides independently rendered')
 
   // ── Neither leaf remounted, at any point in this whole section ──────────
   const dhAfterIdentity = await page.evaluate((editorLeafId) => {
     const captured = (window as unknown as { __dhCaptured: Record<string, unknown> }).__dhCaptured
     const editorHost = document.querySelector(`[data-layout-node-id="${editorLeafId}"] sh-editor-host`) as (HTMLElement & { liveEditor?: unknown }) | null
     const panel = document.querySelector('[data-layout-node-id="HDOC"] mn-doc-history-panel')
-    const hiddenHost = document.querySelector('[data-layout-node-id="HDOC"] sh-editor-host') as (HTMLElement & { liveEditor?: unknown }) | null
     return {
       editorHostSame: editorHost === captured.editorHost,
       editorLiveEditorSame: editorHost?.liveEditor != null && editorHost.liveEditor === captured.editorLiveEditor,
       panelSame: panel === captured.panel,
-      hiddenHostSame: hiddenHost === captured.hiddenHost,
-      hiddenHostLiveEditorSame: hiddenHost?.liveEditor != null && hiddenHost.liveEditor === captured.hiddenHostLiveEditor,
     }
   }, docHistoryRootLeafId)
   assert(dhAfterIdentity.editorHostSame, 'the visible hoja.document leaf\'s host must NOT have remounted across the whole doc.history interaction')
   assert(dhAfterIdentity.editorLiveEditorSame, 'the visible hoja.document leaf\'s liveEditor handle must NOT have been recreated')
   assert(dhAfterIdentity.panelSame, 'the doc.history leaf\'s <mn-doc-history-panel> must NOT have remounted')
-  assert(dhAfterIdentity.hiddenHostSame, 'doc.history\'s own hidden companion host must NOT have remounted')
-  assert(dhAfterIdentity.hiddenHostLiveEditorSame, 'doc.history\'s hidden companion liveEditor handle must NOT have been recreated')
   console.log('[layout-workbench] doc.history: NEITHER leaf remounted at any point — split, type, save, select, diff all landed on the SAME live views throughout')
 
   // ── Screenshot artifact, saved OUTSIDE the repo tree ─────────────────────

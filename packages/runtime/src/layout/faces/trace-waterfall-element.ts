@@ -14,6 +14,7 @@
  * Privacy: renders names, numbers and the trimmed attributes only. Tokens only (`--mn-*`), light and dark follow the
  * theme tokens. All visible copy goes through `t()`.
  */
+import { sign } from '../../sign.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -80,8 +81,8 @@ export class ShTraceWaterfall extends LitElement {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-3, 12px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
     }
     header {
       display: flex;
@@ -114,7 +115,7 @@ export class ShTraceWaterfall extends LitElement {
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-base);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       padding: 2px 8px;
       cursor: pointer;
     }
@@ -215,7 +216,7 @@ export class ShTraceWaterfall extends LitElement {
       flex: 0 0 auto;
       font-size: var(--mn-text-2xs, 11px);
       padding: 0 6px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-sunken);
       border: 1px solid var(--mn-color-border-subtle);
@@ -271,7 +272,7 @@ export class ShTraceWaterfall extends LitElement {
       min-height: 56px;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       background: var(--mn-color-surface-sunken);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       font-size: var(--mn-text-xs, 12px);
     }
     .detail dl {
@@ -450,7 +451,7 @@ export class ShTraceWaterfall extends LitElement {
                       type="button"
                       aria-label=${isOpen ? t('trace.collapse', { name: node.span.name }) : t('trace.expand', { name: node.span.name })}
                       @click=${(event: Event) => { event.stopPropagation(); this.toggle(node.span.spanId) }}
-                    >${isOpen ? '▾' : '▸'}</button>`
+                    >${sign(isOpen ? 'chevron-down' : 'chevron-right', 'mn-sign', 11)}</button>`
                   : html`<span class="caret-spacer"></span>`}
                 <span class="name">${node.span.name}</span>
                 ${node.orphan ? html`<span class="tag">${t('trace.orphanTag')}</span>` : nothing}

@@ -297,6 +297,9 @@ export function createHojaDocumentFace(): FaceRegistration {
           pm.focus()
           return true
         },
+        activated() {
+          host.paneActive = true
+        },
         blur() {
           host.paneActive = false
           proseMirrorEl()?.blur()

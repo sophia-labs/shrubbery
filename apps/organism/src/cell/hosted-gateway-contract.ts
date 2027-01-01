@@ -33,9 +33,11 @@ import {
   type RdfDumpEnvelope,
   type SparqlQueryEnvelope,
 } from './gardend-contract.js'
+import { graphAsleep } from './gateway-http-error.js'
 import {
   GatewayTransport,
   gatewayMcpText,
+  type GatewayCallOptions,
   type GatewayGraphInfo,
   type GatewayMcpResult,
   type GatewayTransportOptions,
@@ -122,17 +124,29 @@ export class HostedGatewayRestClient implements RestClient {
     graphId: string,
     sourceGraphIri: string,
     format = 'application/n-triples',
+    options?: Pick<GatewayCallOptions, 'background'>,
   ): Promise<RdfDumpEnvelope> {
     const result = await this.gateway.toolsCall(graphId, 'rdf_dump', {
       graphId,
       format,
       sourceGraphIri,
-    })
+    }, options)
     return parsedMcpEnvelope<RdfDumpEnvelope>('dump', gatewayMcpText(result))
   }
 
   dumpUxConfig(graphId: string): Promise<RdfDumpEnvelope> {
     return this.dump(graphId, uxConfigGraphIri(graphId))
+  }
+
+  async pollUxConfig(graphId: string): Promise<RdfDumpEnvelope | undefined> {
+    try {
+      return await this.dump(graphId, uxConfigGraphIri(graphId), undefined, { background: true })
+    } catch (error) {
+      // A sleeping graph skipped the poll. This says nothing about the
+      // validity of our current config. Any other failure keeps its normal path.
+      if (graphAsleep(error)) return undefined
+      throw error
+    }
   }
 
   dumpUxControl(graphId: string): Promise<RdfDumpEnvelope> {
@@ -232,7 +246,16 @@ export class HostedGatewaySalienceService implements SalienceService {
 export class HostedGatewayMcpClient {
   constructor(private readonly gateway: GatewayTransport) {}
 
-  async toolsCall(name: string, args: Record<string, unknown>, options: { readonly background?: boolean } = {}): Promise<GatewayMcpResult> {
+  async toolsCall(name: string, args: Record<string, unknown>, options: GatewayCallOptions = {}): Promise<GatewayMcpResult> {
+    // create_document_once has a closed schema. It accepts graph_id only.
+    // Derive the URL from the very same field we send to the cell.
+    if (name === 'create_document_once') {
+      const graphId = args.graph_id
+      if (typeof graphId !== 'string' || !graphId || graphId.trim() !== graphId || 'graphId' in args) {
+        throw new Error('HostedGatewayMcpClient.create_document_once(): a single graph_id is required')
+      }
+      return this.gateway.toolsCall(graphId, name, args, options)
+    }
     const graphId = typeof args.graphId === 'string' ? args.graphId.trim() : ''
     if (!graphId) {
       throw new Error(`HostedGatewayMcpClient.${name}(): graphId is required`)
@@ -241,8 +264,11 @@ export class HostedGatewayMcpClient {
   }
 
   /** `background`: a poll no person waits on (the room mirror's re-read); see GatewayTransport.toolsCall. */
-  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: { readonly background?: boolean } = {}): Promise<unknown> {
-    const result = await this.toolsCall(name, { ...args }, options)
+  async callTool(name: string, args: Readonly<Record<string, unknown>>, options: GatewayCallOptions = {}): Promise<unknown> {
+    // Only the payload reader opts in. Raw toolsCall consumers still get the
+    // standard envelope. An older engine can ignore the per-call preference.
+    const jsonText = name === 'source_pull' || name === 'rdf_dump' || name === 'sparql_query'
+    const result = await this.toolsCall(name, { ...args }, jsonText ? { ...options, jsonText } : options)
     if (result.structuredContent !== undefined) return result.structuredContent
     const text = gatewayMcpText(result)
     return text ? JSON.parse(text) as unknown : undefined
@@ -346,6 +372,7 @@ export function createHostedGatewayContract(
   sourceMirror = new SourceMirrorRuntime({
     liveRest,
     caller: rawMcp,
+    authority: graphId => gateway.sourceAuthority(graphId),
     auth: options.auth,
     documentActivation,
     ...(options.sourceMirrorStorage ? { storage: options.sourceMirrorStorage } : {}),

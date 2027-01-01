@@ -29,7 +29,7 @@
  *
  * SKIN-AWARE: via the SkinAware mixin it mirrors the ambient [data-skin] /
  * [data-theme] onto its host, so `:host([data-skin=emporium])` shadow rules light
- * up (square shoulders, tight density, uppercase tracked masthead) and the accent
+ * up (small corners, tight density, the masthead in the serif) and the accent
  * / font / surface colors flow in through the inherited --mn-* role tokens. Under
  * Garden it is the comfortable rounded fern bar; under Emporium (Sophia) the
  * Sophia Blue Swiss bar. NO per-skin color code lives here — only the structural skin bits a
@@ -147,8 +147,8 @@ export class MnAppBar extends SkinAware(LitElement) {
     .masthead-badge {
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.08em);
+      text-transform: var(--mn-flat-label-case, uppercase);
       color: var(--mn-color-text-accent, #6366f1);
       margin-top: 1px;
     }
@@ -316,15 +316,16 @@ export class MnAppBar extends SkinAware(LitElement) {
        the structural bits a token alone can't express. */
     :host([data-skin='emporium']) {
       border-bottom: var(--mn-chrome-rule, 1px solid var(--mn-color-border-strong, #e5e7eb));
+      --mn-radius-control: var(--mn-flat-control-radius, 3px);
     }
     :host([data-skin='emporium']) .masthead-name {
-      font-family: var(--mn-font-display, inherit);
-      letter-spacing: var(--mn-tracking-label, 0.06em);
-      text-transform: uppercase;
+      font-family: var(--mn-font-prose, var(--mn-font-serif, Georgia, serif));
+      letter-spacing: 0;
       font-size: var(--mn-text-md, 16px);
     }
-    :host([data-skin='emporium']) .search {
-      border-radius: var(--mn-radius-none, 0);
+    :host([data-skin='emporium']) .action-btn.active:not(:hover) {
+      background: transparent;
+      color: var(--mn-top-bar-text-muted, #6b7280);
     }
 
     :host(${BEVELLED}) {
@@ -418,7 +419,7 @@ export class MnAppBar extends SkinAware(LitElement) {
 
   /**
    * The masthead glyph. Prefer a registered ICON NAME (see icons.ts) — it renders
-   * as an inline lucide SVG. Default 'diamond' (a real icon, was the '◆' emoji).
+   * as an inline Goo impression. Default 'diamond' (a real icon, was the '◆' emoji).
    * For backward-compat a non-icon string still renders as literal text (so a
    * shell that sets a custom char/emoji keeps working).
    */

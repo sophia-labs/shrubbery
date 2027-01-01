@@ -22,6 +22,36 @@ export function trunkSegments(start: number, end: number, gaps: readonly GutterG
 /** Gap padding around an embed, so the line ends clear of its edge. */
 const EMBED_GAP_PAD = 6
 
+interface OutlineRow {
+  x: number
+  y: number
+  bottom: number
+  indent: number
+}
+
+/** A parent owns a vertical guide only while it has visible descendants.
+ * The row below the last child can be on any level. Never join two peers. */
+export function branchPath(rows: readonly OutlineRow[], gaps: readonly GutterGap[]): string {
+  const parents: number[] = []
+  const lines: string[] = []
+  for (let i = 0; i <= rows.length; i++) {
+    const next = rows[i]
+    while (parents.length && (!next || rows[parents[parents.length - 1]].indent >= next.indent)) {
+      const start = parents.pop()!
+      if (start === i - 1) continue
+      const parent = rows[start]
+      const last = rows[i - 1]
+      const x = Math.floor(parent.x) + 0.5
+      const end = Math.min(last.bottom - 4, next ? next.y - 11 : Infinity)
+      for (const [from, to] of trunkSegments(parent.y + 11, end, gaps)) {
+        lines.push(`M ${x} ${from} V ${to}`)
+      }
+    }
+    if (next) parents.push(i)
+  }
+  return lines.join(' ')
+}
+
 /** Passive linework for the live outliner. Kept outside ProseMirror so layout
  * measurement never becomes an editor transaction or a collaborative edit. */
 export function installOutlinerGutter(mount: HTMLElement, editor: HTMLElement): () => void {
@@ -43,32 +73,32 @@ export function installOutlinerGutter(mount: HTMLElement, editor: HTMLElement): 
     // rather than document offsets: folded/zoomed blocks have no client rects,
     // and wrapped text, tables, images and indentation supply their real sizes.
     const origin = mount.getBoundingClientRect()
-    const points = Array.from(editor.querySelectorAll<HTMLElement>('.outliner-node-button'))
-      .filter(button => button.getClientRects().length > 0)
-      .map(button => {
-        const rect = button.getBoundingClientRect()
-        return {
-          x: rect.left + rect.width / 2 - origin.left + mount.scrollLeft - mount.clientLeft,
-          y: rect.top + rect.height / 2 - origin.top + mount.scrollTop - mount.clientTop,
-        }
+    const dx = mount.scrollLeft - mount.clientLeft - origin.left
+    const dy = mount.scrollTop - mount.clientTop - origin.top
+    const points: OutlineRow[] = []
+    for (const button of editor.querySelectorAll<HTMLElement>('.outliner-node-button')) {
+      const rect = button.getBoundingClientRect()
+      if (!rect.width || !rect.height) continue
+      let row = button
+      while (row.parentElement && row.parentElement !== editor) row = row.parentElement
+      points.push({
+        x: rect.left + rect.width / 2 + dx, y: rect.top + rect.height / 2 + dy,
+        bottom: row.getBoundingClientRect().bottom + dy,
+        indent: Number(row.dataset.indent || 0),
       })
-    // One uninterrupted trunk; short level branches end at nested stations.
-    // No dangling extension above the first or below the last visible node.
-    const x = Math.min(...points.map(point => point.x))
-    const gaps = Array.from(editor.querySelectorAll<HTMLElement>('[data-block-embed]'))
-      .filter(embed => embed.getClientRects().length > 0)
-      .map(embed => {
-        const rect = embed.getBoundingClientRect()
-        const top = rect.top - origin.top + mount.scrollTop - mount.clientTop
-        return { top: top - EMBED_GAP_PAD, bottom: top + rect.height + EMBED_GAP_PAD }
-      })
-    const line = points.length < 2 ? '' : [
-      ...trunkSegments(points[0].y, points[points.length - 1].y, gaps).map(([from, to]) => `M ${x} ${from} V ${to}`),
-      ...points.filter(point => point.x > x).map(point => `M ${x} ${point.y} H ${point.x}`),
-    ].join(' ')
-    path.setAttribute('d', line)
+    }
+    const gaps: GutterGap[] = []
+    for (const embed of editor.querySelectorAll<HTMLElement>('[data-block-embed]')) {
+      const rect = embed.getBoundingClientRect()
+      if (!rect.width || !rect.height) continue
+      const top = rect.top + dy
+      gaps.push({ top: top - EMBED_GAP_PAD, bottom: top + rect.height + EMBED_GAP_PAD })
+    }
+    const line = branchPath(points, gaps)
+    if (path.getAttribute('d') !== line) path.setAttribute('d', line)
     // Paper material can override a dark shell's tokens inside ProseMirror.
-    svg.style.color = getComputedStyle(editor).getPropertyValue('--mn-color-text-tertiary').trim() || '#697386'
+    const ink = getComputedStyle(editor).getPropertyValue('--mn-color-text-tertiary').trim() || '#697386'
+    if (svg.style.color !== ink) svg.style.color = ink
 
     const blocks = new Set(Array.from(editor.children))
     for (const block of observed) {
@@ -84,9 +114,16 @@ export function installOutlinerGutter(mount: HTMLElement, editor: HTMLElement): 
   const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
   resize?.observe(editor)
   resize?.observe(mount)
-  const changes = new MutationObserver(schedule)
+  const title = mount.querySelector(':scope > .outline-title')
+  if (title) resize?.observe(title)
+  const changes = new MutationObserver(records => {
+    // ProseMirror rewrites its class even on plain caret movement. Unchanged
+    // attributes cannot move the gutter. ResizeObserver covers text wrapping.
+    if (records.some(record => !record.attributeName
+      || record.oldValue !== (record.target as Element).getAttribute(record.attributeName))) schedule()
+  })
   changes.observe(editor, {
-    subtree: true, childList: true, characterData: true, attributes: true,
+    subtree: true, childList: true, characterData: !resize, attributes: true, attributeOldValue: true,
     attributeFilter: ['class', 'style', 'data-indent'],
   })
   const theme = new MutationObserver(schedule)

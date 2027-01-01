@@ -2,11 +2,9 @@
  * mn-document-outline — controlled left-rail table-of-contents + structural
  * outliner controls for the currently open document.
  *
- * Pure projection: the shell computes `headings`/`activeHeadingId` from the
- * live editor's LiveEditorHandle.getHeadings()/getCurrentHeadingId() (plus
- * the mn-editor-heading-in-view-change event for live scroll-position
- * highlighting) and passes them in as controlled props — this component
- * owns no editor/document state itself. Clicking a heading emits
+ * Pure projection: whoever draws it (the `doc.outline` leaf, or a page through
+ * `renderWorkspace`) passes `headings` and `activeHeadingId` in as controlled
+ * props — this component owns no editor/document state itself. Clicking a heading emits
  * `mn-outline-navigate`; clicking one of the structural commands (collapse/
  * expand/zoom/move/select — relocated here from the editor toolbar's old
  * "Outliner" button group) emits `mn-outline-command`. No stores, no
@@ -14,7 +12,7 @@
  */
 
 import { LocaleController, t } from '@shrubbery/nucleus'
-import { LitElement, css, html, unsafeCSS, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { iconStyles, type IconName } from './icons.js'
@@ -66,6 +64,8 @@ const COMMANDS: readonly CommandSpec[] = [
   { command: 'zoomOut', icon: 'arrow-left', get label() { return t('Zoom out') }, shortcut: 'Mod+Shift+Left' },
 ]
 
+const ALL_COMMANDS: readonly MnOutlineCommand[] = COMMANDS.map(({ command }) => command)
+
 @customElement('mn-document-outline')
 export class MnDocumentOutline extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -94,6 +94,10 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
       padding: var(--mn-space-2, 8px);
       border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       flex: 0 0 auto;
+    }
+
+    .commands[hidden] {
+      display: none;
     }
 
     .headings {
@@ -144,6 +148,14 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
   @property({ attribute: false }) headings: readonly MnDocumentOutlineHeading[] = []
   @property({ attribute: false }) activeHeadingId: string | null = null
   @property({ type: Boolean, attribute: 'document-open' }) documentOpen = false
+  /** The headings are still being read: an empty list says nothing yet. */
+  @property({ type: Boolean }) loading = false
+  /** Why they cannot be read, in a sentence. */
+  @property() problem = ''
+  /** The commands that are offered. None: there is no toolbar. */
+  @property({ attribute: false }) commands: readonly MnOutlineCommand[] = ALL_COMMANDS
+  /** The commands have no editor to act on now. */
+  @property({ type: Boolean, attribute: 'commands-disabled' }) commandsDisabled = false
 
   private _emit<T>(name: string, detail: T): void {
     this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }))
@@ -158,16 +170,17 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
   }
 
   protected override render(): TemplateResult {
+    const offered = COMMANDS.filter(({ command }) => this.commands.includes(command))
     return html`
-      <div class="commands" role="toolbar" aria-label=${t('Outliner commands')}>
-        ${COMMANDS.map((spec) => html`
+      <div class="commands" role="toolbar" aria-label=${t('Outliner commands')} ?hidden=${offered.length === 0}>
+        ${offered.map((spec) => html`
           <mn-icon-button
             data-outline-command=${spec.command}
             .icon=${spec.icon}
             .label=${spec.label}
             .shortcut=${spec.shortcut ?? null}
             .size=${'sm'}
-            .disabled=${!this.documentOpen}
+            .disabled=${!this.documentOpen || this.commandsDisabled}
             .keepFocus=${true}
             @click=${() => this._runCommand(spec.command)}
           ></mn-icon-button>
@@ -177,7 +190,7 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
     `
   }
 
-  private _renderBody(): TemplateResult {
+  private _renderBody(): TemplateResult | typeof nothing {
     if (!this.documentOpen) {
       return html`
         <div class="empty-state">
@@ -190,6 +203,14 @@ export class MnDocumentOutline extends SkinAware(LitElement) {
       `
     }
     if (this.headings.length === 0) {
+      if (this.problem) {
+        return html`
+          <div class="empty-state">
+            <mn-empty-state icon="file-text" title=${this.problem}></mn-empty-state>
+          </div>
+        `
+      }
+      if (this.loading) return nothing
       return html`
         <div class="empty-state">
           <mn-empty-state

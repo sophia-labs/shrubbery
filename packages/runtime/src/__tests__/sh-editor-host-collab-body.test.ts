@@ -321,6 +321,89 @@ describe('rung-3 — the live collaborative editor body lifts over a real Y.Doc'
     }
   })
 
+  it('restores the split caret on Undo and Redo without steering the other pane', () => {
+    const doc = new Y.Doc()
+    const elA = document.createElement('div')
+    const elB = document.createElement('div')
+    document.body.append(elA, elB)
+    const a = createLiveCollabEditor({ element: elA, doc })
+    const b = createLiveCollabEditor({ element: elB, doc })
+    try {
+      a.chain().setMeta('addToHistory', false).setContent(
+        '<p data-block-id="case">Case file</p><p data-block-id="old" data-indent="1">Dates</p><p data-block-id="other">Other</p>'
+      ).run()
+      b.commands.setTextSelection(b.state.doc.content.size - 1)
+      a.commands.setTextSelection(6)
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      a.view.dom.dispatchEvent(enter)
+      const splitId = a.state.doc.child(1).attrs['data-block-id']
+      expect(a.state.selection.$from.node(1).attrs['data-block-id']).toBe(splitId)
+      expect(a.state.doc.child(1).textContent).toBe('file')
+      expect(a.commands.undo()).toBe(true)
+      expect(a.state.doc.child(0).textContent).toBe('Case file')
+      expect(a.state.selection.from).toBe(6)
+      expect(b.state.selection.$from.node(1).attrs['data-block-id']).toBe('other')
+      expect(a.commands.redo()).toBe(true)
+      expect(a.state.selection.$from.node(1).attrs['data-block-id']).toBe(splitId)
+      expect(a.state.selection.$from.parentOffset).toBe(0)
+      expect(b.state.selection.$from.node(1).attrs['data-block-id']).toBe('other')
+      expect(a.commands.redo()).toBe(false)
+    } finally {
+      a.destroy()
+      b.destroy()
+      doc.destroy()
+    }
+  })
+
+  it('maps a history selection through a remote insertion in the same paragraph', () => {
+    const doc = new Y.Doc()
+    const el = document.createElement('div')
+    document.body.append(el)
+    const editor = createLiveCollabEditor({ element: el, doc })
+    try {
+      editor.chain().setMeta('addToHistory', false).setContent('<p data-block-id="case">Case file</p>').run()
+      editor.commands.setTextSelection({ from: 6, to: 10 })
+      editor.commands.insertContent('brief')
+      const paragraph = doc.getXmlFragment(COLLAB_FIELD).get(0) as Y.XmlElement
+      const text = paragraph.get(0) as Y.XmlText
+      doc.transact(() => text.insert(0, 'New '), 'network')
+      expect(editor.getText()).toBe('New Case brief')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getText()).toBe('New Case file')
+      expect(editor.state.selection.from).toBe(10)
+      expect(editor.state.selection.to).toBe(14)
+      expect(editor.commands.undo()).toBe(false)
+    } finally {
+      editor.destroy()
+      doc.destroy()
+    }
+  })
+
+  it('keeps the first caret in a typing group and ignores a target outside the current zoom', () => {
+    const doc = new Y.Doc()
+    const el = document.createElement('div')
+    document.body.append(el)
+    const e = createLiveCollabEditor({ element: el, doc })
+    try {
+      e.chain().setMeta('addToHistory', false).setContent(
+        '<p data-block-id="case">Case file</p><p data-block-id="other">Other</p>'
+      ).run()
+      e.commands.setTextSelection(6)
+      e.commands.insertContent('n')
+      e.commands.insertContent('ew ')
+      expect(e.commands.undo()).toBe(true)
+      expect(e.state.doc.firstChild!.textContent).toBe('Case file')
+      expect(e.state.selection.from).toBe(6)
+      expect(e.commands.zoomIntoBlock('other')).toBe(true)
+      expect(e.commands.redo()).toBe(true)
+      expect(e.state.doc.firstChild!.textContent).toBe('Case new file')
+      expect(e.state.selection.$from.node(1).attrs['data-block-id']).toBe('other')
+    } finally {
+      e.destroy()
+      doc.destroy()
+    }
+  })
+
   it('ROOM-OWNED HISTORY: different Y.Docs remain independent', () => {
     const docA = new Y.Doc()
     const docB = new Y.Doc()
@@ -628,6 +711,36 @@ describe('rung-3 — the live collaborative editor body lifts over a real Y.Doc'
     expect(json).toContain('zot-A1')
     expect(json).toContain('Knowledge is situated.')
     expect(json).toContain('Core claim')
+  })
+
+  it('anchors links in a task to the indexed list item instead of its inner text paragraph', async () => {
+    const provider = backend().open({ kind: 'doc', graphId: 'g', docId: 'checklist' })
+    const binding = makeBinding({
+      centerMode: 'document', graphId: 'g', documentId: 'checklist', status: 'ready', error: null, provider,
+    })
+    const container = connectedContainer()
+    render(mountEditorHost(binding), container)
+    const h = hostEl(container)!
+    await settle(h)
+    const real = h as unknown as { _editor: { commands: { setContent(doc: unknown): boolean } } }
+    expect(real._editor.commands.setContent({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { 'data-block-id': 'parent' }, content: [{ type: 'text', text: 'Review' }] },
+        {
+          type: 'listItem', attrs: { 'data-block-id': 'task', listType: 'task', indent: 1 },
+          content: [{
+            type: 'paragraph', attrs: { 'data-block-id': 'inner' },
+            content: [{ type: 'text', text: 'Verify the filing date in [[' }],
+          }],
+        },
+      ],
+    })).toBe(true)
+    await settle(h)
+    expect(h.liveEditor?.focusBlock('inner')).toBe(true)
+    expect(h.liveEditor?.getActiveBlockId()).toBe('task')
+    expect(h.liveEditor?.focusBlock('parent')).toBe(true)
+    expect(h.liveEditor?.getActiveBlockId()).toBe('parent')
   })
 
   it('L1 — the public liveEditor handle replaces typed [[query text with a real WikiLink node', async () => {
@@ -1128,6 +1241,15 @@ describe('rung-3 — the live collaborative editor body lifts over a real Y.Doc'
       value: () => ({ left: 100, top: 40, right: 500, bottom: 64, width: 400, height: 24 }),
     })
 
+    const splitRequests: OpenDocumentDetail[] = []
+    h.addEventListener(OPEN_DOCUMENT_EVENT, event => {
+      splitRequests.push((event as CustomEvent<OpenDocumentDetail>).detail)
+    })
+    expandedParent!.querySelector<HTMLButtonElement>('.outliner-node-button')!.click()
+    await settle(h)
+    h.shadowRoot!.querySelector<HTMLButtonElement>('[data-outliner-action="split"]')!.click()
+    await settle(h)
+    expect(splitRequests).toEqual([{ graphId: 'g', documentId: 'wire-source', blockId: 'block-a', placement: 'split' }])
     expandedParent!.querySelector<HTMLButtonElement>('.outliner-node-button')!.click()
     await settle(h)
     h.shadowRoot!.querySelector<HTMLButtonElement>('[data-outliner-action="zoom"]')!.click()
@@ -1250,6 +1372,47 @@ describe('rung-3 — the live collaborative editor body lifts over a real Y.Doc'
         blockId: 'block-o',
       }),
     ])
+  })
+
+  it('shows linked references outside the editable document and navigates back to the exact passage', async () => {
+    const provider = backend().open({ kind: 'doc', graphId: 'g', docId: 'schedule' })
+    const binding = makeBinding({
+      centerMode: 'document', graphId: 'g', documentId: 'schedule', status: 'ready', error: null, provider,
+    })
+    const container = connectedContainer()
+    render(mountEditorHost(binding, null, {
+      wireBundle: {
+        outgoingWires: [], wiredBlockIds: [],
+        incomingWires: [{
+          id: 'wire-in', predicate: 'related', predicateLabel: 'related', bidirectional: false,
+          otherGraphId: 'g', otherDocumentId: 'journal', otherBlockId: 'task', otherTitle: 'Daily journal',
+          otherSnippet: 'Compare the signed schedule with [[',
+          sourcePreview: { text: 'Compare the signed schedule with Exhibit A', checked: false },
+        }],
+      },
+    }), container)
+    const h = hostEl(container)!
+    await settle(h)
+    const ref = h.shadowRoot!.querySelector<HTMLButtonElement>('[data-reference="wire-in"]')!
+    expect(ref.textContent).toContain('Daily journal')
+    expect(ref.textContent).toContain('Compare the signed schedule with Exhibit A')
+    expect(ref.closest('.ProseMirror')).toBeNull()
+    expect(h.liveEditor?.getText()).not.toContain('Exhibit A')
+    const opened: OpenDocumentDetail[] = []
+    h.addEventListener(OPEN_DOCUMENT_EVENT, event => {
+      opened.push((event as CustomEvent<OpenDocumentDetail>).detail)
+    })
+    ref.click()
+    expect(opened).toEqual([{ graphId: 'g', documentId: 'journal', blockId: 'task' }])
+    ref.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }))
+    expect(opened[1]).toEqual({ graphId: 'g', documentId: 'journal', blockId: 'task', placement: 'split' })
+    h.shadowRoot!.querySelector<HTMLButtonElement>('.reference-split')!.click()
+    expect(opened[2]).toEqual(opened[1])
+    h.wireBundle = null
+    await settle(h)
+    expect(h.shadowRoot!.querySelector('.linked-references')).toBeNull()
+    expect(h.shadowRoot!.querySelector('.editor-mount .ProseMirror')).not.toBeNull()
+    expect(h.liveEditor).toBeTruthy()
   })
 
   it('marks wired blocks and opens the existing-wire menu branch from the gutter hotspot', async () => {

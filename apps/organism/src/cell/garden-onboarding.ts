@@ -30,7 +30,7 @@ export interface GardenOnboardingReport {
   readonly firstDocumentId: string
   /** Every authored body/title was read back in this run, not merely acknowledged. */
   readonly contentVerified: boolean
-  /** True only when every document write reported actual published durability. */
+  /** Every write confirmed an off-host journal commit or a published snapshot. */
   readonly durabilityConfirmed: boolean
 }
 
@@ -73,7 +73,7 @@ function documentCensus(value: unknown): readonly string[] {
   return ids
 }
 
-function verifyWrite(value: unknown, graphId: string, documentId: string): { revision: number; published: boolean } {
+function verifyWrite(value: unknown, graphId: string, documentId: string): { revision: number; durableOffHost: boolean } {
   const result = record(value, 'Document write')
   if (result.success !== true || !matchesIdentity(result, ['graphId'], graphId)
     || !matchesIdentity(result, ['documentId'], documentId)
@@ -82,11 +82,14 @@ function verifyWrite(value: unknown, graphId: string, documentId: string): { rev
   }
   const checked = result.durabilityChecked
   const durability = result.durability
-  if (typeof checked !== 'boolean' || !['published', 'local', 'pending', 'unchecked'].includes(String(durability))
-    || checked !== (durability === 'published' || durability === 'local')) {
+  // On hosted cells, the journal commit pays for a checked write before
+  // the next snapshot. A local disk check alone makes no off-host promise.
+  const durableOffHost = durability === 'journaled' || durability === 'published'
+  if ((!durableOffHost && durability !== 'local' && durability !== 'pending' && durability !== 'unchecked')
+    || checked !== (durableOffHost || durability === 'local')) {
     throw new Error(`Document ${documentId} has an unconfirmed or invalid durability acknowledgement`)
   }
-  return { revision: result.revision as number, published: checked && durability === 'published' }
+  return { revision: result.revision as number, durableOffHost }
 }
 
 function verifyRead(value: unknown, graphId: string, page: GardenOnboardingPage, revision: number): void {
@@ -165,7 +168,7 @@ export async function seedGardenOnboarding(input: GardenOnboardingInput): Promis
       ensureCurrent()
       const receipt = verifyWrite(written, graphId, page.documentId)
       acknowledged.push(page.documentId)
-      durabilityConfirmed = durabilityConfirmed && receipt.published
+      durabilityConfirmed = durabilityConfirmed && receipt.durableOffHost
       const readback = await mcp.callTool('read_document', {
         graphId, documentId: page.documentId, format: 'json', offset: 0, maxChars: 262144,
       })

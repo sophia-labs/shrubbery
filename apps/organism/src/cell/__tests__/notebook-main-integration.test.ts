@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
-import { GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
+import { createContextChannels, GARDEN_DEFAULT, type WorkspaceConfig } from '@shrubbery/nucleus'
+import { CENTRE_RIVALS } from '../centre-rivals.js'
 import { fragmentRegionsOf } from '../workspace-fragments.js'
 import { withNotebookWorkspaceShell } from '../notebook-workspace-shell.js'
 
@@ -20,6 +21,8 @@ function callsNamed(node: ts.Node, name: string): ts.CallExpression[] {
   visit(node)
   return result
 }
+const functionText = (name: string): string =>
+  source.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === name)!.getText(source)
 const shell = (): WorkspaceConfig => ({ id: 'AgentNotebookWorkspace', label: 'Agent Notebook', renderedByComponent: 'app-shell',
   regions: { 'region-center': { ...GARDEN_DEFAULT.regions['region-center'], childRegion: null, order: 0, docksPanel: [],
     renderedByComponent: 'sh-layout-dashboard', fragmentSurface: 'urn:sophia:ux:surface:agent-notebook:fixture' } },
@@ -37,7 +40,7 @@ describe('actual main notebook caller composition', () => {
     // `files`: the Files center route (CONTRACT-files rudiments, 2026-10-05) is an explicit route like the others.
     // `workflowPlan`: a workflow's plan in the main pane (2026-10-18) is one too, and so is `objectPage`, a typed
     // object's own page (2026-10-20).
-    const fields = ['openDocId', 'centerPanesVisible', 'tagLens', 'zoteroSource', 'artifactSurface', 'docHistorySurface', 'contested', 'parkedWork', 'files', 'workflowPlan', 'whiteboardPage', 'objectPage']
+    const fields = ['openDocId', 'centerPanesVisible', 'tagLens', 'zoteroSource', 'artifactSurface', 'contested', 'parkedWork', 'files', 'workflowPlan', 'whiteboardPage', 'objectPage']
     const route = (active?: string) => {
       const context: Record<string, unknown> = { config: original, withNotebookWorkspaceShell }
       for (const field of fields) context[field] = field === active ? 'present' : null
@@ -48,28 +51,30 @@ describe('actual main notebook caller composition', () => {
     expect(fragmentRegionsOf(original)).toHaveLength(1)
   })
 
-  it('executes the actual Home handler and clears history/contested/parked routes as well as normal document surfaces', () => {
-    const call = callsNamed(source, 'hostEl.addEventListener').find(call => ts.isStringLiteral(call.arguments[0]) && call.arguments[0].text === 'mn-navigate-home')!
-    const clearDocHistoryState = vi.fn(() => { context.currentDocHistorySurface = null })
+  it('executes the actual showHome and clears contested/parked routes as well as normal document surfaces', () => {
     const rerenderCurrentSource = vi.fn()
     let filesLeft = 0
     const context = {
       filesShell: { leave: () => { filesLeft += 1 } },
-      openDocId: 'doc', currentGraphId: 'graph', currentSidebarSelectedId: 'selected', currentInspectorSelection: null,
-      currentDocHistorySurface: { documentId: 'doc' } as object | null,
+      openDocId: 'doc', currentGraphId: 'graph', currentSidebarSelectedId: 'selected', currentInspectorSelection: null as unknown,
+      setInspectorSelection: (selection: unknown) => { context.currentInspectorSelection = selection },
       currentContestedSurface: { graphId: 'graph' } as object | null,
       currentParkedWorkRoute: { graphId: 'graph' } as object | null,
       closeOpenDocumentSurface: vi.fn(), clearTagLensState: vi.fn(), clearZoteroSourceState: vi.fn(), clearArtifactSurfaceState: vi.fn(),
-      clearDocHistoryState, rerenderCurrentSource, ok: vi.fn(),
+      leaveObjectPage: vi.fn(), closeWorkflowPlan: vi.fn(),
+      rerenderCurrentSource, ok: vi.fn(),
+      // main's own table and the functions that carry it out.
+      CENTRE_RIVALS, shellServices: { context: createContextChannels() },
     }
-    const script = ts.transpileModule(`const handler = ${call.arguments[1].getText(source)}; handler();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+    const script = ts.transpileModule(`${functionText('retire')}\n${functionText('retireRivals')}\n${functionText('showHome')}\nshowHome()`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     runInNewContext(script, context)
-    expect(clearDocHistoryState).toHaveBeenCalledTimes(1)
-    expect(context.currentDocHistorySurface).toBeNull()
     expect(context.currentContestedSurface).toBeNull()
     expect(context.currentParkedWorkRoute).toBeNull()
     expect(context.currentSidebarSelectedId).toBeNull()
+    expect(context.currentInspectorSelection).toEqual({ kind: 'graph', graphId: 'graph', label: 'graph' })
     expect(rerenderCurrentSource).toHaveBeenCalledTimes(1)
     expect(filesLeft).toBe(1)                       // Home closes the Files route too
+    expect(context.leaveObjectPage).toHaveBeenCalledTimes(1) // and leaves an object page or a workflow that was open
+    expect(context.closeWorkflowPlan).toHaveBeenCalledTimes(1)
   })
 })

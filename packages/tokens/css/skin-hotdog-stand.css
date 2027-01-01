@@ -201,6 +201,7 @@
   --mn-color-surface-subtle:   var(--mn-hds-light);
   --mn-color-surface-warm:     var(--mn-hds-workspace);
   --mn-color-surface-sunken:   var(--mn-hds-light);
+  --mn-color-surface-code:     var(--mn-color-surface-sunken);
   --mn-color-surface-hover:    color-mix(in srgb, var(--mn-hds-frame) 10%, transparent);
   --mn-color-surface-active:   color-mix(in srgb, var(--mn-hds-frame) 20%, transparent);
   --mn-color-surface-accent:   var(--mn-hds-workspace);
@@ -459,6 +460,7 @@
   --mn-color-surface-subtle:   var(--mn-hds-n-19);
   --mn-color-surface-warm:     color-mix(in srgb, var(--mn-hds-sys-yellow) 16%, var(--mn-hds-n-12));
   --mn-color-surface-sunken:   var(--mn-hds-desktop);
+  --mn-color-surface-code:     var(--mn-color-surface-sunken);
   --mn-color-surface-hover:    color-mix(in srgb, var(--mn-hds-sys-white) 12%, transparent);
   --mn-color-surface-active:   color-mix(in srgb, var(--mn-hds-sys-white) 20%, transparent);
   --mn-color-surface-accent:   var(--mn-hds-window);

@@ -21,7 +21,7 @@
 //
 // No mocks: every suite here drives the real binary. A missing gardend is an error with the way to get one, never a skip.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -45,6 +45,10 @@ const engines = (() => {
 // A suite is a package script that reads SHRUBBERY_BROWSER_ENGINE (or runs one engine only).
 const SUITES = [
   { name: 'editor-arrow-across-blocks', filter: '@shrubbery/organism', script: 'test:editor-arrow-across-blocks', engines: ['chromium', 'webkit'] },
+  { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
+  { name: 'night-plates', filter: '@shrubbery/organism', script: 'test:night-plates', engines: ['chromium', 'webkit'] },
+  { name: 'appearance', filter: '@shrubbery/organism', script: 'test:appearance', engines: ['chromium', 'webkit'] },
+  { name: 'painted-contrast', filter: '@shrubbery/organism', script: 'test:painted-contrast', engines: ['chromium'] },
   { name: 'editor-find', filter: '@shrubbery/organism', script: 'test:editor-find', engines: ['chromium', 'webkit'] },
   { name: 'whiteboard-drop-persist', filter: '@shrubbery/organism', script: 'test:whiteboard-drop-persist', engines: ['chromium', 'webkit'] },
   { name: 'value-gutter-zone', filter: '@shrubbery/organism', script: 'test:value-gutter-zone', engines: ['chromium', 'webkit'] },
@@ -56,8 +60,40 @@ const SUITES = [
   // The tree is the cell's workspace: writes made elsewhere show without a reload, on a graph past source_pull's
   // capacity too, and a reload never draws an older tree after a newer one (Sophia.app, `drama`, 2026-12-09).
   { name: 'sidebar-truth', filter: '@shrubbery/organism', script: 'test:sidebar-truth', engines: ['chromium', 'webkit'] },
+  // The row marked as open is what is open, however it was opened; rows selected on purpose stay selected.
+  { name: 'sidebar-marks', filter: '@shrubbery/organism', script: 'test:sidebar-marks-gardend', engines: ['chromium', 'webkit'] },
+  // What an id is, what it is called and where it sits, known with the sidebar closed and on a page that has none.
+  { name: 'graph-index', filter: '@shrubbery/organism', script: 'test:graph-index-gardend', engines: ['chromium', 'webkit'] },
   // cloud-4: a real browser's sockets sleep with a hidden tab and take the door's bearer subprotocol.
   { name: 'hosted-sleep', filter: '@shrubbery/organism', script: 'test:hosted-sleep', engines: ['chromium', 'webkit'] },
+  // Tags are read from what gardend stores (no browser engine of its own: vitest against a spawned cell).
+  { name: 'tags', filter: '@shrubbery/organism', script: 'test:tags-gardend', engines: ['chromium'] },
+  // An outbox a mixed push had stuck, images pasted, dropped and older than a day, and Sophia.app's right-click menu.
+  { name: 'page-menu-images', filter: '@shrubbery/organism', script: 'test:page-menu-images-gardend', engines: ['chromium', 'webkit'] },
+  // What Version history is built on, and then the leaf itself, alone at an address with no shell around it.
+  { name: 'document-history', filter: '@shrubbery/organism', script: 'test:history-gardend', engines: ['chromium'] },
+  { name: 'leaf', filter: '@shrubbery/organism', script: 'test:leaf-gardend', engines: ['chromium', 'webkit'] },
+  { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
+  // The same leaf as the app docks it beside a document, by each way a person can ask for Version history.
+  { name: 'history-docked', filter: '@shrubbery/organism', script: 'test:history-docked-gardend', engines: ['chromium', 'webkit'] },
+  // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.
+  { name: 'document-wires', filter: '@shrubbery/organism', script: 'test:wires-gardend', engines: ['chromium'] },
+  { name: 'wires-leaf', filter: '@shrubbery/organism', script: 'test:wires-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // The comments of a document as its room has them, and the panel that shows them: in the app, and alone.
+  { name: 'document-comments', filter: '@shrubbery/organism', script: 'test:comments-gardend', engines: ['chromium'] },
+  { name: 'comments-leaf', filter: '@shrubbery/organism', script: 'test:comments-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // The headings of a document as its room has them, and the panel that shows them: in the app, elsewhere in it, and alone.
+  { name: 'document-outline', filter: '@shrubbery/organism', script: 'test:outline-gardend', engines: ['chromium'] },
+  { name: 'outline-leaf', filter: '@shrubbery/organism', script: 'test:outline-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // What is selected, or the open document: in the app's right panel, where it takes turns with the chat, and alone.
+  { name: 'inspector-leaf', filter: '@shrubbery/organism', script: 'test:inspector-leaf-gardend', engines: ['chromium', 'webkit'] },
+  // Deleting the board on screen takes it off the screen.
+  { name: 'board-delete', filter: '@shrubbery/organism', script: 'test:board-delete-gardend', engines: ['chromium', 'webkit'] },
+  // And docked: beside the document and under the right panel, which must not disturb the editor or the chat.
+  { name: 'companions', filter: '@shrubbery/organism', script: 'test:companions-gardend', engines: ['chromium', 'webkit'] },
+  // Export graph and Import graph in Settings. The engine from before the archive is checked when
+  // GARDEN_BIN_BEFORE_ARCHIVE names one; the suite's last line says whether it was.
+  { name: 'settings-graph-archive', filter: '@shrubbery/organism', script: 'test:settings-graph-archive', engines: ['chromium'] },
   { name: 'app-csp-built', filter: '@shrubbery/organism', script: 'test:app-csp-built', engines: ['webkit', 'chromium'] },
 ]
 const ALL_SUITES = [
@@ -77,6 +113,19 @@ const plan = []
 // this repository (the VRM avatar fixtures) or a newer gardend. See plans/release-queue.md.
 if (flag('--integration') && (!option('--only') || INTEGRATION.name.includes(option('--only')))) plan.push({ ...INTEGRATION, engine: null })
 for (const suite of selected) for (const engine of engines) if (suite.engines.includes(engine)) plan.push({ ...suite, engine })
+
+// A recursive filtered pnpm command may exit successfully without running
+// anything when the package script is absent. Validate each requested suite.
+const packages = new Map()
+for (const item of readdirSync(join(ROOT, 'apps'))) {
+  const manifest = join(ROOT, 'apps', item, 'package.json')
+  if (!existsSync(manifest)) continue
+  const { name, scripts } = JSON.parse(readFileSync(manifest, 'utf8'))
+  packages.set(name, scripts)
+}
+for (const suite of selected) {
+  if (!packages.get(suite.filter)?.[suite.script]) throw Error(`Missing command ${suite.filter} ${suite.script}`)
+}
 
 if (flag('--list')) {
   for (const p of plan) console.log(`${p.name}${p.engine ? ` (${p.engine})` : ''}`)

@@ -20,6 +20,8 @@ describe('HomeActivityStore', () => {
     activity.markOpened('graph-a', 'one', 10)
     activity.markCreated('graph-a', 'two', 20)
     activity.setPinned('graph-a', 'one', true)
+    expect(activity.isPinned('graph-a', 'one')).toBe(true)
+    expect(activity.isPinned('graph-b', 'one')).toBe(false)
     activity.markOpened('graph-b', 'other', 30)
 
     const a = activity.project('graph-a', docs)

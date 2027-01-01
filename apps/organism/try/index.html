@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Compare passages and inspect sources in your browser. Try an example or open a bibliographic export. No account required." />
+    <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABr0lEQVR4nI1TO4oCQRCtacdvsmBioAZzAgMxMNHUwEg8wsAGKgh7C2PRWxgYi+AJPIGJMoa6Gg12T7+lGntQd2T3QcFMd733qqurCYAD4AtAACACoJEArTWklFpKGSmlgjvHIQBj/AGl1LutMbufieiDHYhIOI5DHBZaaxJC0PV6pdVqRZvNhsIw1PP53BFCXOidIwtGEZ8ImM1mqFQqbGCiWq3GucTHk1LicDggCAKEYfgkNplMYmI2m0Umk0Gv17NG2lRwPp9RKpVQKBTgeR4GgwEulwtOpxPy+Txc1zXEdDpthJbLpRFgY7Jltlqt2Imj3W5jvV4/rXH4vm/yLY9YhbFYLEwCO+VyOfPdbDYhhECxWESj0cB0Oo3J3CPbA1i10Wj0y5HJ+/3+aR4eQa8bfL7hcIhut2vc6/V6vG+rTRR4VT8ej6aCTqdj1t8Nk3sv1UwOD9DtdjODs9vtyHVdKpfLZp3NEgBhyRZMZuJ2uyWlFNVqtSSihcMC3/cqtK2C4Xke9ft9E4xUKvVINLlEdP3XY3qBbRRfnc8Cic+Zr5a7/nJt/MM5nPvJffkBuJWZX0gcU+wAAAAASUVORK5CYII=">
+    <title>Sophia · Source explorer</title>
+    <style>
+      *{box-sizing:border-box}
+      html{color-scheme:light;--ink:#213438;--paper:#f7f6f1;--edge:#c1c3be}
+      @media(prefers-color-scheme:dark){html{color-scheme:dark;--ink:#f7f6f1;--paper:#0c1011;--edge:#494c4b}}
+      body{background:var(--paper);color:var(--ink);margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:14px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+      header{display:flex;align-items:center;gap:16px;padding:10px clamp(15px,3vw,52px);border-bottom:1px solid var(--edge);flex:none}
+      a{color:inherit;text-decoration:none}
+      a:hover{text-decoration:underline;text-underline-offset:4px}
+      a:focus-visible{outline:2px solid;outline-offset:3px;border-radius:3px}
+      header a:first-child{font:600 22px Georgia,serif;letter-spacing:-.037em;display:flex;align-items:center;gap:9px;margin-right:auto}
+      header a:last-child{font-weight:550}
+      header span{font-size:13px}
+      #reader{flex:1;min-height:0;display:block}
+      #reader p{padding:25px}
+      #reader a{text-decoration:underline}
+      @media(max-width:660px){header span{display:none}header a:first-child{font-size:19px}}
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="https://sophia-labs.com/"><img src="data:image/webp;base64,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" alt="" width="30" height="30">Sophia</a>
+      <span>Guest session · Files stay in this tab</span>
+      <a href="/home" target="_blank" rel="noopener">Open Garden ↗</a>
+    </header>
+    <div id="reader"><p>Opening Explorer… <noscript>Enable JavaScript to work with files, or <a href="https://sophia-labs.com/">read about Sophia</a>.</noscript></p></div>
+    <script type="module" src="/src/explorer/guest.ts"></script>
+  </body>
+</html>

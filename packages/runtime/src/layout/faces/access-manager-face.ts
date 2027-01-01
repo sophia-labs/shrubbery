@@ -37,10 +37,8 @@
  * THIN, leaf-scoped mirror of that same orchestration shape (status/grants/
  * error/notice/busyUserId/busyAction, an owner-only mutation guard, a
  * refresh-after-mutate reload) — the same precedent `doc-history-face.ts`
- * sets: that face's own local `DocHistoryViewState` reload/refreshDiff loop
- * mirrors (never imports) `apps/organism/src/main.ts`'s app-local
- * `loadDocHistorySurface`/`refreshDocHistoryDiff` for the identical
- * cross-package reason.
+ * sets: that face keeps its own `DocHistoryViewState` and its own
+ * reload/refreshDiff loop, for the identical cross-package reason.
  *
  * CONFIRM-BEFORE-REMOVE: the real controller calls `scope.ui.confirm(...)`
  * before removing a member; `mn-access-manager` itself has no confirm

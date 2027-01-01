@@ -69,6 +69,72 @@ afterEach(() => document.body.replaceChildren())
 describe('mn-garden-home', () => {
   beforeAll(() => expect(customElements.get('mn-garden-home')).toBeDefined())
 
+  it('keeps local copies an explicit choice on active owner and editor cards', async () => {
+    const home = await mount()
+    const root = home.shadowRoot!
+    expect(root.querySelector('.device-copy')).toBeNull()
+    home.deviceCopies = true
+    home.workspaces = [
+      ...workspaces.map(row => ({ ...row, deviceCopyEligible: true })),
+      { ...workspaces[0]!, graphId: 'guest', role: 'viewer', deviceCopyEligible: true },
+      { ...workspaces[0]!, graphId: 'legacy', role: 'owner' },
+    ]
+    await home.updateComplete
+    expect(root.querySelectorAll('.device-copy')).toHaveLength(2)
+    const requests: string[] = []
+    home.addEventListener('mn-garden-home-device-copy', event => {
+      requests.push((event as CustomEvent<MnGardenHomeWorkspaceDetail>).detail.workspace.graphId)
+    })
+    root.querySelector<HTMLButtonElement>('[data-graph-id="shared-reading"] .device-copy')!.click()
+    expect(requests).toEqual(['shared-reading'])
+    expect(root.querySelector('[data-graph-id="guest"] .device-copy')).toBeNull()
+    expect(root.querySelector('[data-graph-id="legacy"] .device-copy')).toBeNull()
+    expect(root.querySelector('[data-graph-id="archived"] .device-copy')).toBeNull()
+  })
+
+  it('offers a guest entry and an owner-aware Explorer link only for accessible workspaces', async () => {
+    const home = await mount()
+    const root = home.shadowRoot!
+    expect(root.querySelector('a.explore')).toBeNull()
+    home.readerHref = '/try/'
+    home.exploreHref = item => '/explorer?graph=' + item.graphId + '&owner=workspace-owner'
+    await home.updateComplete
+    expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/?example=hamlet"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/?example=passages"]')).toBeTruthy()
+    expect([...root.querySelectorAll('.studies a')].map(a => a.getAttribute('href'))).toEqual([
+      '/try/?example=hamlet', '/try/?example=letters', '/try/?example=nietzsche', '/try/?example=claims',
+    ])
+    expect(root.querySelectorAll('.studies')).toHaveLength(1)
+    expect(root.querySelector('aside .studies')).toBeTruthy()
+    const recent = root.querySelectorAll('.recent-entry a.explore')
+    expect([...recent].map(a => a.getAttribute('href'))).toEqual([
+      '/explorer?graph=koch-practice&owner=workspace-owner',
+      '/explorer?graph=shared-reading&owner=workspace-owner',
+    ])
+    const link = root.querySelector('[data-graph-id="shared-reading"] a.explore')
+    expect(link?.getAttribute('href')).toBe('/explorer?graph=shared-reading&owner=workspace-owner')
+    expect(link?.getAttribute('aria-label')).toContain('Shared Reading')
+    expect(root.querySelector('[data-graph-id="archived"] a.explore')).toBeNull()
+  })
+
+  it('keeps local studies beside a short list and available through a directory error', async () => {
+    const home = await mount({ workspaces: [] })
+    home.readerHref = '/try/'
+    await home.updateComplete
+    const root = home.shadowRoot!
+    expect(root.querySelector('aside .studies')).toBeNull()
+    expect(root.querySelectorAll('.studies a')).toHaveLength(4)
+    expect(root.querySelector('.reader')?.textContent).toContain('No workspace slot needed')
+    home.status = 'error'
+    await home.updateComplete
+    expect(root.querySelector('[role="alert"]')).toBeTruthy()
+    expect(root.querySelector('a[href="/try/"]')).toBeTruthy()
+    expect(root.querySelectorAll('.studies a')).toHaveLength(4)
+    expect(root.querySelector('.graph-card')).toBeNull()
+    expect(root.querySelector('.create-toggle')).toBeNull()
+  })
+
   it('renders a quiet account doorway with recent and complete graph testimony', async () => {
     const element = await mount()
     const root = element.shadowRoot!

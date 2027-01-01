@@ -85,9 +85,9 @@ export class ShContinueChooser extends LitElement {
       box-sizing: border-box;
       padding: 1.1rem 1.25rem 1rem;
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 14px;
+      border-radius: var(--mn-flat-control-radius, 14px);
       background: var(--mn-color-surface-panel, var(--mn-color-surface-base, #fff));
-      box-shadow: var(--mn-shadow-modal, 0 18px 48px rgb(15 30 20 / 0.22));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 18px 48px rgb(15 30 20 / 0.22)));
     }
     .sheet:focus { outline: none; }
     h2 {
@@ -110,7 +110,7 @@ export class ShContinueChooser extends LitElement {
       margin-top: 0.4rem;
       padding: 0.55rem 0.65rem;
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 10px;
+      border-radius: var(--mn-flat-control-radius, 10px);
       background: var(--mn-color-surface-raised, #fff);
       cursor: pointer;
       font-size: 0.875rem;
@@ -130,8 +130,8 @@ export class ShContinueChooser extends LitElement {
       grid-column: 2;
       min-height: 36px;
       max-width: 100%;
-      border: 1px solid var(--mn-color-border-default, #d0d7de);
-      border-radius: 8px;
+      border: 1px solid var(--mn-control-edge, var(--mn-flat-quiet, var(--mn-color-border-default, #d0d7de)));
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-sunken, #fff);
       color: inherit;
       font: inherit;
@@ -140,7 +140,7 @@ export class ShContinueChooser extends LitElement {
     .notice {
       margin-top: 0.75rem;
       padding: 0.5rem 0.65rem;
-      border-radius: 8px;
+      border-radius: var(--mn-flat-control-radius, 8px);
       background: var(--mn-color-surface-sunken, #f3f6f4);
       color: var(--mn-color-text-secondary, #4b5563);
       font-size: 0.8125rem;
@@ -150,7 +150,7 @@ export class ShContinueChooser extends LitElement {
       min-height: 36px;
       padding: 0.45rem 0.9rem;
       border: 1px solid var(--mn-color-border-subtle, #d8ded9);
-      border-radius: 10px;
+      border-radius: var(--mn-flat-control-radius, 10px);
       background: var(--mn-color-surface-raised, #fff);
       color: inherit;
       cursor: pointer;
@@ -171,7 +171,7 @@ export class ShContinueChooser extends LitElement {
     }
     @media (max-width: 600px) {
       .backdrop { align-items: flex-end; padding: 0; }
-      .sheet { width: 100%; border-radius: 14px 14px 0 0; }
+      .sheet { width: 100%; border-radius: var(--mn-flat-control-radius, 14px 14px 0 0); }
       button { min-height: 44px; }
     }
   `

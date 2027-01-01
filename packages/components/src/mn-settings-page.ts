@@ -8,9 +8,9 @@
  * close.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t, type MessageKey } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
@@ -98,6 +98,16 @@ export interface MnSettingsJob {
   readonly progress?: number | null
   readonly actionLabel?: string | null
   readonly disabled?: boolean
+  /** What a finished job left behind for good. Its state then does not read as a plain "Complete". */
+  readonly losses?: readonly string[]
+  /** What else the reader must know of the outcome. */
+  readonly notes?: readonly string[]
+  /** The engine's warnings: how many is said, and what they are stands under a fold. */
+  readonly warnings?: readonly string[]
+  /** What the engine said word for word, under the same fold; `detail` says it for the reader. */
+  readonly engine?: string | null
+  /** Where to go from here. */
+  readonly link?: { readonly label: string; readonly href: string } | null
 }
 
 export interface MnSettingsAction {
@@ -107,6 +117,8 @@ export interface MnSettingsAction {
   readonly icon?: string | null
   readonly variant?: 'default' | 'danger'
   readonly disabled?: boolean
+  /** A quieter way to do the same thing, offered in the same row (Graph Ops). */
+  readonly secondary?: Omit<MnSettingsAction, 'secondary'>
 }
 
 export interface MnSettingsSection {
@@ -294,6 +306,7 @@ function jobStatusLabel(status: string): string {
     case 'cancelled':
     case 'canceled': return t('Cancelled')
     case 'interrupted': return t('Interrupted')
+    case 'unknown': return t('Unknown')
     case 'ready': return t('Ready')
     case 'idle': return t('Idle')
     default: return status || t('Unknown')
@@ -347,7 +360,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       padding: 0 var(--mn-space-5, 20px);
       border-bottom: 1px solid var(--mn-top-bar-border, #cbd8c3);
       background: var(--mn-top-bar-bg, #eef3e9);
-      box-shadow: var(--mn-shadow-chrome, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-chrome, none));
       box-sizing: border-box;
     }
 
@@ -373,7 +386,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-top-bar-text-muted, #587451);
       cursor: pointer;
@@ -421,9 +434,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .nav-item {
@@ -434,7 +447,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-3, 12px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -479,7 +492,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       margin-left: auto;
       padding: 1px 6px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
@@ -499,7 +512,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-accent, #587451);
       cursor: pointer;
@@ -553,14 +566,16 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     .section-kicker {
+      /* The navigation beside the page names the group. Only the strip it folds into hides those names. */
+      display: none;
       margin: 0 0 var(--mn-space-2, 8px);
       color: var(--mn-color-text-accent, #587451);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 700;
-      letter-spacing: 0.09em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.09em);
       line-height: 1.2;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .section-title {
@@ -591,10 +606,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .metric {
       min-width: 0;
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #e5e7eb));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       box-sizing: border-box;
     }
 
@@ -603,8 +618,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .metric-value {
@@ -632,11 +647,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .panel {
       margin-bottom: var(--mn-space-6, 24px);
-      border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle, #e5e7eb));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       overflow: hidden;
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .panel-heading {
@@ -743,8 +758,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-width: 180px;
       min-height: 34px;
       padding: 0 10px;
-      border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-md, 6px);
+      border: 1px solid var(--mn-control-edge, var(--mn-color-border-subtle, #d1d5db));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-utility, system-ui, sans-serif);
@@ -759,14 +774,14 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: 6px;
       padding: 0 11px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
-      box-shadow: var(--mn-shadow-xs, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-xs, none));
       transition:
         background var(--mn-transition-fast, 120ms ease),
         border-color var(--mn-transition-fast, 120ms ease),
@@ -797,7 +812,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-height: 22px;
       padding: 0 8px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-xs, 12px);
       white-space: nowrap;
@@ -845,11 +860,12 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       width: 150px;
       height: 6px;
       overflow: hidden;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-region-radius, 999px);
       background: var(--mn-color-surface-sunken, #f3f4f6);
     }
 
     .progress-bar {
+      display: block;  /* a span: inline, it takes no width and the bar never fills */
       height: 100%;
       border-radius: inherit;
       background: var(--mn-color-accent, #2563eb);
@@ -898,10 +914,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       min-height: 150px;
       flex-direction: column;
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       box-sizing: border-box;
     }
 
@@ -933,8 +949,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: 0.7rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .card-copy {
@@ -958,10 +974,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       max-width: 540px;
       margin-bottom: var(--mn-space-6, 24px);
       padding: var(--mn-space-6, 24px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .identity-heading {
@@ -1022,13 +1038,128 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
       margin-bottom: var(--mn-space-4, 16px);
       padding: var(--mn-space-4, 16px);
-      border: 1px solid var(--mn-color-border-accent, #cbd8c3);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #cbd8c3));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
     }
 
     .inline-job .row-description {
       margin-top: var(--mn-space-1, 4px);
+      /* A plain sentence, then the exact value on its own line. */
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+    .job-report {
+      grid-column: 1 / -1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    .job-report p {
+      margin: 0;
+    }
+
+    .job-report p + p {
+      margin-top: var(--mn-space-2, 8px);
+    }
+
+    /* Ink among the quiet notes: what is lost is not to be read past. */
+    .job-loss {
+      color: var(--mn-color-text-primary, #25231f);
+      font-weight: 600;
+    }
+
+    .job-warnings-title {
+      color: var(--mn-color-text-primary, #25231f);
+      font-weight: 600;
+    }
+
+    .job-link {
+      color: var(--mn-color-text-accent, #1d4ed8);
+      text-underline-offset: 0.2em;
+    }
+
+    .job-warnings {
+      display: grid;
+      gap: var(--mn-space-2, 8px);
+      margin: var(--mn-space-2, 8px) 0 0;
+      padding: 0 0 0 var(--mn-space-4, 16px);
+    }
+
+    .job-engine {
+      margin-top: var(--mn-space-2, 8px);
+    }
+
+    /* The engine's own line ends, in its words only: the markup around them has line ends too. */
+    .job-engine-text,
+    .job-warnings li {
+      white-space: pre-line;
+    }
+
+    .job-engine summary {
+      width: fit-content;
+      padding: var(--mn-space-1, 4px) 0;
+      cursor: pointer;
+    }
+
+    /* An operation's second way, and what it reports, under its own row. */
+    .card-secondary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
+      align-items: center;
+      justify-content: space-between;
+      margin-top: var(--mn-space-4, 16px);
+      padding-top: var(--mn-space-3, 12px);
+      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+    }
+
+    .card-secondary-copy {
+      margin: 0;
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    /* One card's report does not stretch its neighbours. */
+    .card-grid:has(.graph-operation-card .inline-job) {
+      align-items: start;
+    }
+
+    .graph-operation-card .inline-job {
+      grid-template-columns: minmax(0, 1fr);
+      margin: var(--mn-space-4, 16px) 0 0;
+    }
+
+    /* A question asked in the row it is about. */
+    .confirm {
+      display: grid;
+      grid-column: 1 / -1;
+      gap: var(--mn-space-2, 8px);
+      margin-top: var(--mn-space-3, 12px);
+      padding: var(--mn-space-3, 12px);
+      border: 1px solid var(--mn-color-danger, #b91c1c);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
+      color: var(--mn-color-text-primary, #25231f);
+      font-size: var(--mn-text-sm, 13px);
+      line-height: 1.5;
+    }
+
+    .confirm p {
+      margin: 0;
+    }
+
+    /* A name for what follows it. */
+    .group-title {
+      margin: 0 0 var(--mn-space-3, 12px);
+      color: var(--mn-color-text-primary, #25231f);
+      font-family: var(--mn-font-serif, Georgia, serif);
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
     }
 
     .endpoint-list {
@@ -1040,10 +1171,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
 
     .endpoint-card {
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-raised, #fffefa);
-      box-shadow: var(--mn-shadow-card, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
     }
 
     .endpoint-value {
@@ -1060,7 +1191,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       overflow-x: auto;
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, #f4f4f1);
       color: var(--mn-color-text-primary, #25231f);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
@@ -1160,6 +1291,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       line-height: 1.45;
       overflow-wrap: anywhere;
+      white-space: pre-line;
     }
 
     .local-ai-status-mark {
@@ -1298,8 +1430,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     .context-card {
       margin-bottom: var(--mn-space-5, 20px);
       padding: var(--mn-space-5, 20px);
-      border: 1px solid var(--mn-color-border-accent, #cbd8c3);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #cbd8c3));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
     }
 
@@ -1325,8 +1457,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       place-items: center;
       margin-bottom: var(--mn-space-6, 24px);
       padding: var(--mn-space-6, 24px);
-      border: 1px dashed var(--mn-color-border-default, #d7d7d2);
-      border-radius: var(--mn-radius-surface, 10px);
+      border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default, #d7d7d2));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: color-mix(in srgb, var(--mn-color-surface-raised, #fffefa) 68%, transparent);
       color: var(--mn-color-text-secondary, #4b5563);
       text-align: center;
@@ -1371,8 +1503,8 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       margin: 0 auto var(--mn-space-4, 16px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border: 1px solid var(--mn-color-border-accent, #b7c9ad);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-accent, #b7c9ad));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-accent-subtle, #f8faf6);
       color: var(--mn-color-text-secondary, #4b5563);
       box-sizing: border-box;
@@ -1396,13 +1528,15 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       to { transform: rotate(360deg); }
     }
 
+    /* An outline and not a shadow: a skin that gives a control its own shadow would take the ring away. */
     button:focus-visible,
+    a:focus-visible,
     select:focus-visible,
     summary:focus-visible,
     input:focus-visible,
     textarea:focus-visible {
-      outline: none;
-      box-shadow: var(--mn-focus-ring, 0 0 0 2px currentColor);
+      outline: 2px solid var(--mn-focus-ring-color, currentColor);
+      outline-offset: 2px;
     }
 
     /* 98 treats Settings as a real control-panel window: the chrome and
@@ -1509,6 +1643,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
     :host(${BEVELLED}) button:focus-visible,
     :host(${BEVELLED}) select:focus-visible,
+    :host(${BEVELLED}) summary:focus-visible,
     :host(${BEVELLED}) input:focus-visible,
     :host(${BEVELLED}) textarea:focus-visible {
       outline: 1px dotted currentColor;
@@ -1748,7 +1883,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       align-items: center;
     }
     :host(:is(:not([data-skin]), [data-skin='garden'])) .section-mark {
-      grid-row: 1 / span 2;
+      grid-row: 1;
     }
     :host(:is(:not([data-skin]), [data-skin='garden'])) .section-kicker {
       margin-bottom: 4px;
@@ -1828,6 +1963,501 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       background: var(--mn-color-accent, #326f4c);
     }
 
+    /* ── SOPHIA: ruled lists, not cards ─────────────────────────────────────
+       The flat tokens above take the frames, corners and shadows away. What is
+       left here is what a token cannot say: a card laid out as a row, and which
+       control leads. Everything starts at the page's left edge and ends at its
+       right one, and hairlines part the rows. */
+    :host([data-skin='emporium']) .content {
+      --sophia-hair: 1px solid var(--mn-color-border-subtle);
+    }
+
+    :host([data-skin='emporium']) .nav-item[data-active='true'] {
+      border-radius: 0 var(--mn-flat-control-radius) var(--mn-flat-control-radius) 0;
+    }
+    :host([data-skin='emporium']) .section-kicker {
+      color: var(--mn-color-text-tertiary);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) select {
+      text-overflow: ellipsis;
+    }
+
+    /* Panels: a heading, one rule under it, rows. */
+    :host([data-skin='emporium']) .panel {
+      margin-bottom: var(--mn-space-10, 40px);
+      overflow: visible;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .panel-heading {
+      padding: 0 0 var(--mn-space-2, 8px);
+      border-bottom-color: var(--mn-color-border-default);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .panel-title {
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .row {
+      padding-inline: 0;
+    }
+    :host([data-skin='emporium']) .row-title {
+      font-weight: 500;
+    }
+
+    /* A list that opens the page hangs from the rule under the page's title. */
+    :host([data-skin='emporium']) .section-header:has(+ :is(.metric-grid, .history-summary, .card-grid, .identity-card, .endpoint-list, .capability-state)),
+    :host([data-skin='emporium']) .section-header:has(+ .job-live:empty + .job-live:empty + .card-grid) {
+      margin-bottom: 0;
+    }
+
+    /* Figures: the label at the left, the value at the right. */
+    :host([data-skin='emporium']) .metric-grid {
+      display: block;
+    }
+    :host([data-skin='emporium']) .metric {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(70%);  /* a long figure wraps; its label keeps its place */
+      column-gap: var(--mn-space-6, 24px);
+      align-items: baseline;
+      padding: var(--mn-space-3, 12px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .metric:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .metric-label {
+      color: var(--mn-color-text-secondary);
+      font-size: var(--mn-text-sm, 13px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .metric-value {
+      margin-top: 0;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      font-size: var(--mn-text-base, 15px);
+      font-weight: 500;
+      text-align: right;
+      white-space: normal;
+    }
+    :host([data-skin='emporium']) .metric-detail {
+      grid-column: 1 / -1;
+    }
+    /* The frame carried the tone; now the value does. */
+    :host([data-skin='emporium']) .metric[data-tone='warning'] .metric-value {
+      color: var(--mn-color-text-warning);
+    }
+    :host([data-skin='emporium']) .metric[data-tone='danger'] .metric-value {
+      color: var(--mn-color-text-danger);
+    }
+
+    /* Cards become rows: the name, its kind beside it, what it does, and its control at the right. */
+    :host([data-skin='emporium']) .card-grid {
+      display: block;
+    }
+    :host([data-skin='emporium']) .feature-card {
+      position: relative;
+      display: grid;
+      min-height: 64px;
+      grid-template-columns: fit-content(60%) minmax(0, 1fr) auto;
+      column-gap: var(--mn-space-3, 12px);
+      align-items: baseline;
+      align-content: center;
+      padding: var(--mn-space-4, 16px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .feature-card:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .card-heading {
+      grid-area: 1 / 1;
+      margin: 0;
+      font-size: var(--mn-text-base, 15px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .card-icon {
+      display: none;
+    }
+    :host([data-skin='emporium']) .card-eyebrow {
+      grid-area: 1 / 2;
+      margin: 0;
+      font-size: var(--mn-text-xs, 12px);
+      font-weight: 400;
+    }
+    :host([data-skin='emporium']) .card-copy {
+      grid-area: 2 / 1 / auto / span 2;
+      margin: 3px 0 0;
+      font-size: var(--mn-text-xs, 12px);
+      line-height: 1.4;
+    }
+    :host([data-skin='emporium']) .card-footer {
+      grid-area: 1 / 3 / span 2;
+      align-self: center;
+      justify-content: flex-end;
+      margin: 0 0 0 var(--mn-space-3, 12px);
+    }
+    :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) {
+      align-items: center;
+    }
+    :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) .card-footer {
+      grid-row: 1;
+    }
+    :host([data-skin='emporium']) .card-copy:empty {
+      display: none;
+    }
+    :host([data-skin='emporium']) .card-secondary {
+      grid-column: 1 / -1;
+      margin-top: var(--mn-space-1, 4px);
+      padding: 0;
+      border: 0;
+    }
+    :host([data-skin='emporium']) .job-live:not(:empty) ~ .card-secondary {
+      margin-top: var(--mn-space-4, 16px);
+    }
+    :host([data-skin='emporium']) .card-secondary .button:disabled {
+      text-decoration-style: dashed;
+    }
+    :host([data-skin='emporium']) .card-secondary-copy {
+      font-size: var(--mn-text-xs, 12px);
+      line-height: 1.4;
+    }
+    :host([data-skin='emporium']) .card-secondary .button {
+      background: transparent;
+      color: var(--mn-flat-quiet);
+    }
+    :host([data-skin='emporium']) .card-secondary .button:is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) .graph-operation-card .job-live {
+      grid-column: 1 / -1;
+    }
+    :host([data-skin='emporium']) .graph-operation-card .inline-job {
+      grid-template-columns: minmax(0, 1fr) auto;
+      margin: var(--mn-space-4, 16px) 0 0;
+    }
+    /* The switch sits inside its heading; the row wants it at the far right. */
+    :host([data-skin='emporium']) .feature-toggle-card {
+      padding-right: 66px;
+    }
+    :host([data-skin='emporium']) .feature-toggle-card .toggle {
+      position: absolute;
+      top: calc(50% - 12px);
+      right: 0;
+    }
+    /* What cannot be used now is faint, and still readable. */
+    :host([data-skin='emporium']) :is(.feature-card, .local-ai-row)[data-muted='true'] {
+      opacity: 1;
+    }
+    :host([data-skin='emporium']) .feature-card[data-muted='true'] :is(.card-heading, .card-copy, .secret-state),
+    :host([data-skin='emporium']) .local-ai-row[data-muted='true'] :is(.local-ai-status-label, .local-ai-row-copy) {
+      color: var(--mn-flat-quiet);
+    }
+
+    /* A control that is off for now is a dashed frame with no ground; its words stay readable. */
+    :host([data-skin='emporium']) :is(.button, select, .toggle):disabled,
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button:disabled {
+      border: 1px dashed var(--mn-control-edge);
+      background-color: transparent;
+      color: var(--mn-flat-quiet);
+      opacity: 1;
+    }
+
+    /* What another part of the app puts on this page: a heading that follows needs its space. */
+    :host([data-skin='emporium']) .custom-content,
+    :host([data-skin='emporium']) ::slotted([slot='api-key-manager']) {
+      margin-bottom: var(--mn-space-10, 40px);
+    }
+
+    /* Account. */
+    :host([data-skin='emporium']) .identity-card {
+      max-width: none;
+      padding: 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .identity-heading {
+      margin-bottom: 0;
+      padding: var(--mn-space-4, 16px) 0;
+    }
+    :host([data-skin='emporium']) .identity-mark {
+      background: transparent;
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .identity-row {
+      align-items: baseline;
+    }
+    :host([data-skin='emporium']) .field-label {
+      font-size: var(--mn-text-xs, 12px);
+      font-weight: 500;
+    }
+    :host([data-skin='emporium']) .identity-row .field-label {
+      margin-bottom: 0;
+    }
+
+    /* What else is known of the account goes on as more rows of the same list. */
+    :host([data-skin='emporium']) .identity-card:has(+ .metric-grid) {
+      margin-bottom: 0;
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric {
+      grid-template-columns: 140px minmax(0, 1fr);
+      column-gap: var(--mn-space-4, 16px);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-label {
+      color: var(--mn-color-text-tertiary);
+      font-size: var(--mn-text-xs, 12px);
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-value {
+      font-weight: 400;
+      text-align: left;
+    }
+    :host([data-skin='emporium']) .identity-card + .metric-grid .metric-detail {
+      grid-column: 2;
+    }
+
+    /* The graph's own figures, under their name. */
+    :host([data-skin='emporium']) .context-card {
+      margin-bottom: var(--mn-space-6, 24px);
+      padding: 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .context-card + .card-grid {
+      border-top: 1px solid var(--mn-color-border-default);
+    }
+    :host([data-skin='emporium']) .context-card > .card-eyebrow {
+      padding-bottom: var(--mn-space-2, 8px);
+      border-bottom: 1px solid var(--mn-color-border-default);
+      color: var(--mn-color-text-primary);
+      font-size: var(--mn-text-lg, 17px);
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .context-card .metric {
+      padding: var(--mn-space-3, 12px) 0;
+    }
+
+    /* Endpoints. */
+    :host([data-skin='emporium']) .endpoint-list {
+      gap: 0;
+    }
+    :host([data-skin='emporium']) .endpoint-card {
+      padding: var(--mn-space-4, 16px) 0;
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .endpoint-card:not(:last-child) {
+      border-bottom: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .endpoint-value code {
+      padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
+      background: var(--mn-color-surface-code);
+    }
+
+    /* What the app reports: a rule at the left, no ground. */
+    :host([data-skin='emporium']) :is(.inline-job, .status-banner) {
+      padding: var(--mn-space-1, 4px) 0 var(--mn-space-1, 4px) var(--mn-space-4, 16px);
+      border-left: 2px solid var(--mn-color-border-accent);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .inline-job {
+      margin-block: var(--mn-space-5, 20px);
+    }
+    :host([data-skin='emporium']) .status-banner[data-tone='danger'] {
+      border-left-color: var(--mn-color-danger);
+    }
+    /* The rule is ink while the work goes on, and a hairline once it is over. */
+    :host([data-skin='emporium']) .inline-job:not([data-status='running'], [data-status='queued']) {
+      border-left: var(--sophia-hair);
+    }
+    :host([data-skin='emporium']) .inline-job .job-state {
+      align-self: start;
+    }
+    /* The word says how it ended. Red is for a failure; the rest is ink, and a full bar would say it again. */
+    :host([data-skin='emporium']) .job-state:where(:not([data-tone='danger'])) {
+      border-color: var(--mn-control-edge);
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) [data-status='succeeded'] .progress {
+      display: none;
+    }
+    :host([data-skin='emporium']) .job-link {
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) .note {
+      padding-block: var(--mn-space-1, 4px);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .progress {
+      height: 3px;
+      background: var(--mn-color-border-default);
+    }
+
+    /* History: the rules part the points; the rail beside them said it again. */
+    :host([data-skin='emporium']) .timeline {
+      padding-left: 0;
+      border-top: 1px solid var(--mn-color-border-default);
+    }
+    :host([data-skin='emporium']) .timeline::before,
+    :host([data-skin='emporium']) .timeline-row::before {
+      content: none;
+    }
+
+    /* Nothing here: a sentence on the page's own left edge, under one rule. */
+    :host([data-skin='emporium']) .capability-state {
+      min-height: 0;
+      place-items: start;
+      padding: var(--mn-space-5, 20px) 0;
+      border-top: 1px solid var(--mn-color-border-default);
+      background: transparent;
+      text-align: left;
+    }
+    :host([data-skin='emporium']) .section-header + .capability-state {
+      border-top: 0;
+    }
+    :host([data-skin='emporium']) .capability-state > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: var(--mn-space-3, 12px);
+      align-items: center;
+    }
+    :host([data-skin='emporium']) .capability-state-icon {
+      width: auto;
+      height: auto;
+      margin: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--mn-color-text-tertiary);
+    }
+    :host([data-skin='emporium']) .capability-state-title {
+      font-weight: 600;
+    }
+    :host([data-skin='emporium']) .capability-state-copy {
+      grid-column: 2;
+    }
+
+    /* Local AI: the rule under each heading is enough; the last row ends the list. */
+    :host([data-skin='emporium']) :is(.local-ai-ledger, .local-ai-list) {
+      border-bottom: 0;
+    }
+    :host([data-skin='emporium']) .local-ai-stack .panel {
+      margin-bottom: 0;
+    }
+    :host([data-skin='emporium']) .local-ai-group-header {
+      margin-bottom: var(--mn-space-2, 8px);
+    }
+    :host([data-skin='emporium']) :is(.local-ai-status-value, .local-ai-status-label) {
+      font-weight: 500;
+    }
+    /* Ready is a dot of ink, unknown a ring; only trouble has a colour. */
+    :host([data-skin='emporium']) .local-ai-status-mark {
+      box-sizing: border-box;
+      border: 1px solid var(--mn-color-text-muted);
+      background: transparent;
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark:is([data-tone='success'], [data-tone='accent']) {
+      border-color: var(--mn-color-text-primary);
+      background: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark[data-tone='warning'] {
+      border-color: var(--mn-color-warning);
+      background: var(--mn-color-warning);
+    }
+    :host([data-skin='emporium']) .local-ai-status-mark[data-tone='danger'] {
+      border-color: var(--mn-color-danger);
+      background: var(--mn-color-danger);
+    }
+
+    /* Commands. The page's own is quiet; the one the page is for is solid ink. */
+    :host([data-skin='emporium']) .section-header .button {
+      background: transparent;
+      color: var(--mn-flat-quiet);
+    }
+    /* With no box, a line under the words says it is a control. */
+    :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
+      text-decoration: underline 1px var(--mn-control-edge);
+      text-underline-offset: 4px;
+    }
+    :host([data-skin='emporium']) .section-header .button:is(:hover, :focus-visible):not(:disabled) {
+      background: var(--mn-color-surface-hover);
+      color: var(--mn-color-text-primary);
+    }
+    /* Red is for what destroys, and stays red under the pointer. Restore asks first: its dialog is red, its row is not. */
+    :host([data-skin='emporium']) .button[data-variant='danger']:hover:not(:disabled) {
+      color: var(--mn-color-danger);
+    }
+    :host([data-skin='emporium']) .timeline-row .button[data-variant='danger'] {
+      border-color: var(--mn-color-border-subtle);
+      color: var(--mn-color-text-secondary);
+    }
+    :host([data-skin='emporium']) .timeline-row .button[data-variant='danger']:hover:not(:disabled) {
+      color: var(--mn-color-text-primary);
+    }
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button {
+      border-color: var(--mn-color-accent);
+      background: var(--mn-color-accent);
+      color: var(--mn-color-text-on-accent);
+    }
+    :host([data-skin='emporium']) [data-action-id='create-restore-point'] .button:hover:not(:disabled) {
+      border-color: var(--mn-color-accent-hover);
+      background: var(--mn-color-accent-hover);
+      color: var(--mn-color-text-on-accent);
+    }
+
+    /* Edges the quiet page goes without. A reader who asks for more contrast keeps them. */
+    @media (prefers-contrast: more) {
+      /* On the content and not on the host, where the skin's own rule for the same element would win. */
+      :host([data-skin='emporium']) .content {
+        --mn-flat-quiet: var(--mn-color-text-secondary);
+      }
+    }
+    /* Forced colours take every ground and shadow away: what those alone said is drawn in system colours, in every
+       skin. Marked important because each skin paints these parts by a longer selector of its own. */
+    @media (forced-colors: active) {
+      .nav-item[data-active='true'],
+      .toggle[aria-pressed='true']:not(:disabled) {
+        forced-color-adjust: none;
+        border-color: Highlight !important;
+        background: Highlight !important;
+        color: HighlightText !important;
+      }
+      .nav-item[data-active='true'] :is(.mn-icon, .nav-badge) {
+        color: HighlightText !important;
+      }
+      .toggle::after {
+        forced-color-adjust: none;
+        background: ButtonText !important;
+      }
+      .toggle[aria-pressed='true']::after {
+        background: HighlightText !important;
+      }
+      .toggle:disabled::after {
+        background: GrayText !important;
+      }
+      .progress {
+        outline: 1px solid CanvasText;
+      }
+      .progress-bar {
+        forced-color-adjust: none;
+        background: Highlight !important;
+      }
+    }
+
+    @media not ((prefers-contrast: more) or (forced-colors: active)) {
+      :host([data-skin='emporium']) :is(.nav-badge, .endpoint-value code),
+      :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
+        border-color: transparent;
+      }
+      :host([data-skin='emporium']) :is(.section-header, .card-secondary) .button {
+        margin-inline: -12px;  /* its words, not its box, meet the page's edges */
+      }
+      /* A state is a word, not a button. */
+      :host([data-skin='emporium']) :is(.secret-state, .job-state) {
+        padding-inline: 0 var(--mn-space-2, 8px);
+        border-color: transparent;
+      }
+      :host([data-skin='emporium']) :is(.secret-state, .job-state):last-child {
+        padding-right: 0;
+      }
+    }
+
     @media (max-width: 760px) {
       .layout {
         flex-direction: column;
@@ -1881,6 +2511,15 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         flex: 0 0 auto;
         gap: var(--mn-space-1, 4px);
         margin: 0;
+      }
+
+      /* The strip above hides the groups' names, so the page says its own. */
+      .section-kicker {
+        display: block;
+      }
+
+      :host(:is(:not([data-skin]), [data-skin='garden'])) .section-mark {
+        grid-row: 1 / span 2;
       }
 
       .nav-group + .nav-group {
@@ -2015,6 +2654,60 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       }
     }
 
+    /* Sophia's rows again: the rules above outrank the shared ones at these widths. */
+    @media (max-width: 760px) {
+      :host([data-skin='emporium']) .panel-heading {
+        gap: 2px;
+      }
+
+      /* A switch is small enough to keep its place at the right; a button is as wide as its words. */
+      :host([data-skin='emporium']) .row:has(> .toggle) {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      :host([data-skin='emporium']) :is(.row, .timeline-row) > .button {
+        justify-self: start;
+      }
+
+      :host([data-skin='emporium']) :is(.row, .timeline-row, .inline-job) {
+        row-gap: var(--mn-space-3, 12px);
+      }
+      :host([data-skin='emporium']) :is(.local-ai-status-row, .local-ai-row) {
+        row-gap: var(--mn-space-2, 8px);
+      }
+      :host([data-skin='emporium']) .local-ai-row-control select {
+        width: 100%;
+      }
+      :host([data-skin='emporium']) .identity-card + .metric-grid .metric {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--mn-space-1, 4px);
+      }
+      :host([data-skin='emporium']) .identity-card + .metric-grid .metric-detail {
+        grid-column: 1;
+      }
+
+      :host([data-skin='emporium']) .feature-card {
+        grid-template-columns: fit-content(65%) minmax(0, 1fr);
+      }
+
+      :host([data-skin='emporium']) .feature-card .card-footer,
+      :host([data-skin='emporium']) .feature-card:has(.card-copy:empty) .card-footer {
+        grid-area: 3 / 1 / auto / span 2;
+        justify-content: flex-start;
+        margin: var(--mn-space-3, 12px) 0 0;
+      }
+      :host([data-skin='emporium']) .card-secondary {
+        flex-direction: column;
+        align-items: flex-start;
+        margin-top: var(--mn-space-4, 16px);
+      }
+      :host([data-skin='emporium']) .graph-operation-card .inline-job {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      :host([data-skin='emporium']) .button {
+        min-height: 40px;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .job-state[data-tone='accent'] .mn-icon,
       .status-banner[data-tone='loading'] .mn-icon {
@@ -2035,7 +2728,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   @property({ attribute: false }) navGroups: readonly MnSettingsNavGroup[] = DEFAULT_NAV
   @property({ attribute: false }) sections: readonly MnSettingsSection[] = []
   /**
-   * Additive, opt-in — mirrors `mn-doc-history-panel`'s own `showClose`
+   * Additive, opt-in — mirrors `mn-presence-inspector`'s own `showClose`
    * (wave1 review r1 WRONG fix: `layout/faces/settings-page-face.ts` used to
    * leave BOTH close controls (`.close` header button, `.back-button`
    * sidebar footer) visibly rendered while treating `mn-settings-close` as a
@@ -2048,6 +2741,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   @property({ type: Boolean, attribute: 'show-close' }) showClose = true
 
   private _retainedSection: MnSettingsSection | undefined
+  /** The command just given, while it is disabled by the work it started. */
+  private _pressed: HTMLButtonElement | null = null
+  private _pressedOff = false
+  /** The secret whose deletion is being asked about. */
+  @state() private _confirming: string | null = null
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('sections') || changed.has('navGroups') || changed.has('activeSection')) {
@@ -2056,12 +2754,35 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         this.activeSection = items[0]!.id
       }
     }
+    // The question belongs to the row it was asked in: it is not left open behind another section, nor for a later key.
+    if (this._confirming !== null) {
+      const asked = this._section()?.secrets?.find(secret => secret.id === this._confirming)
+      if (changed.has('activeSection') || !asked?.configured || asked.disabled) this._confirming = null
+    }
   }
 
   protected updated(): void {
+    this._returnFocus()
     if (this.status !== 'ready') return
     const section = this._section()
     if (section) this._retainedSection = section
+  }
+
+  /** A focused button that is disabled loses the focus; when the work is over, the reader gets their place back. */
+  private _returnFocus(): void {
+    const button = this._pressed
+    if (!button) return
+    if (button.isConnected && button.disabled) {
+      this._pressedOff = true
+      return
+    }
+    if (button.isConnected && !this._pressedOff) return
+    this._pressed = null
+    this._pressedOff = false
+    const focused = this.ownerDocument.activeElement
+    if (button.isConnected && (!focused || focused === this.ownerDocument.body || focused === this) && !this.shadowRoot?.activeElement) {
+      button.focus({ preventScroll: true })
+    }
   }
 
   private _emit<T>(type: string, detail: T): void {
@@ -2169,6 +2890,66 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       secretId: secret.id,
       action,
     })
+  }
+
+  private _askDelete(secret: MnSettingsSecret): void {
+    this._confirming = secret.id
+    void this.updateComplete.then(() => {
+      // Cancel first: opening the question must not land on its destructive answer.
+      this.shadowRoot?.querySelector<HTMLButtonElement>('[data-confirm-cancel]')?.focus()
+    })
+  }
+
+  private _closeDelete(): void {
+    const id = this._confirming
+    this._confirming = null
+    void this.updateComplete.then(() => {
+      const row = [...this.shadowRoot?.querySelectorAll<HTMLElement>('[data-secret-id]') ?? []].find(item => item.dataset.secretId === id)
+      ;(row?.querySelector<HTMLButtonElement>('[data-delete-secret]') ?? row?.querySelector<HTMLButtonElement>('.button'))?.focus()
+    })
+  }
+
+  private _confirmKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      this._closeDelete()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const controls = [...(event.currentTarget as HTMLElement).querySelectorAll('button')]
+    const at = controls.indexOf(this.shadowRoot?.activeElement as HTMLButtonElement)
+    event.preventDefault()
+    controls[(at + (event.shiftKey ? controls.length - 1 : 1)) % controls.length]?.focus()
+  }
+
+  private _renderSecretActions(secret: MnSettingsSecret): readonly (TemplateResult | typeof nothing)[] {
+    return [
+      html`<button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
+        ${secret.configured ? t('Replace') : 'Configure'}
+      </button>`,
+      // It keeps its place while its question is open, so that a second click cannot land on Replace.
+      secret.configured
+        ? html`<button type="button" class="button" data-delete-secret ?disabled=${secret.disabled || this._confirming === secret.id} @click=${() => this._askDelete(secret)}>${t('Delete…')}</button>`
+        : nothing,
+    ]
+  }
+
+  /** A stored key cannot be read back, so its deletion is asked about first. */
+  private _renderSecretConfirm(secret: MnSettingsSecret): TemplateResult | typeof nothing {
+    if (this._confirming !== secret.id || !secret.configured || secret.disabled) return nothing
+    const provider = localizeLabel(secret.label)
+    return html`<div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-copy" @keydown=${(event: KeyboardEvent) => this._confirmKeydown(event)}>
+      <strong id="confirm-title">${t('Delete the {provider} key?', { provider })}</strong>
+      <p id="confirm-copy">${t('This cannot be undone. A stored key cannot be read back.')}</p>
+      <div class="row-actions">
+        <button type="button" class="button" data-confirm-cancel @click=${() => this._closeDelete()}>${t('Cancel')}</button>
+        <button type="button" class="button" data-variant="danger" @click=${() => {
+          this._secret(secret, 'delete')
+          this._closeDelete()
+        }}>${t('Delete key')}</button>
+      </div>
+    </div>`
   }
 
   private _job(job: MnSettingsJob): void {
@@ -2327,13 +3108,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 ${icon(secret.configured ? 'check' : 'circle', { size: 12 })}
                 ${secret.configured ? 'Configured' : t('Not configured')}
               </span>
-              <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                ${secret.configured ? t('Replace') : 'Configure'}
-              </button>
-              ${secret.configured
-                ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                : nothing}
+              ${this._renderSecretActions(secret)}
             </div>
+            ${this._renderSecretConfirm(secret)}
           </div>
         `)}
       </section>
@@ -2474,9 +3251,11 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     `
   }
 
-  private _renderJobControls(job: MnSettingsJob): TemplateResult {
+  /** `announced`: the job stands in a live region, which says its state already. */
+  private _renderJobControls(job: MnSettingsJob, announced = false): TemplateResult {
     const progress = clampPercent(job.progress)
     const tone = jobTone(job.status)
+    const partial = tone === 'success' && Boolean(job.losses?.length)
     return html`
       <div class="row-actions">
         ${progress == null
@@ -2489,9 +3268,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               aria-valuemax="100"
               aria-valuenow=${progress}
             ><span class="progress-bar" style=${`width:${progress}%`}></span></span>`}
-        <span class="job-state" data-tone=${tone} aria-live="polite">
-          ${icon(tone === 'success' ? 'check' : tone === 'danger' ? 'alert-circle' : tone === 'accent' ? 'zap' : 'circle', { size: 12 })}
-          ${jobStatusLabel(job.status)}
+        <span class="job-state" data-tone=${tone} aria-live=${announced ? nothing : 'polite'}>
+          ${icon(partial ? 'info' : tone === 'success' ? 'check' : tone === 'danger' ? 'alert-circle' : tone === 'accent' ? 'zap' : 'circle', { size: 12 })}
+          ${partial ? t('Complete, with parts left out') : jobStatusLabel(job.status)}
         </span>
         ${trimmed(job.actionLabel)
           ? html`<button type="button" class="button" ?disabled=${job.disabled} @click=${() => this._job(job)}>${job.actionLabel}</button>`
@@ -2500,30 +3279,66 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     `
   }
 
-  private _renderInlineJobs(jobs: readonly MnSettingsJob[] = []): readonly TemplateResult[] | typeof nothing {
-    if (!jobs.length) return nothing
-    return jobs.map((job) => html`
-      <div class="inline-job" data-job-id=${job.id} data-status=${job.status}>
-        <div class="row-main">
-          <div class="row-title">${localizeLabel(job.label)}</div>
-          ${trimmed(job.detail) ? html`<div class="row-description">${job.detail}</div>` : nothing}
-        </div>
-        ${this._renderJobControls(job)}
-      </div>
-    `)
+  private _renderJobReport(job: MnSettingsJob): TemplateResult | typeof nothing {
+    const losses = job.losses ?? []
+    const notes = job.notes ?? []
+    const warnings = job.warnings ?? []
+    const engine = trimmed(job.engine)
+    if (!losses.length && !notes.length && !warnings.length && !engine && !job.link) return nothing
+    return html`<div class="job-report">
+      ${job.link ? html`<p><a class="job-link" href=${job.link.href}>${job.link.label}</a></p>` : nothing}
+      ${losses.map(loss => html`<p class="job-loss">${loss}</p>`)}
+      ${notes.map(note => html`<p class="job-note">${note}</p>`)}
+      ${warnings.length ? html`<p class="job-warnings-title">${t('{count} warnings', { count: warnings.length })}</p>` : nothing}
+      ${engine || warnings.length ? html`<details class="job-engine">
+        <summary>${t('Details from the engine')}</summary>
+        ${engine ? html`<p class="job-engine-text">${engine}</p>` : nothing}
+        ${warnings.length ? html`<ul class="job-warnings">${warnings.map(item => html`<li>${item}</li>`)}</ul>` : nothing}
+      </details>` : nothing}
+    </div>`
   }
 
-  private _renderActionButton(action: MnSettingsAction): TemplateResult {
+  /**
+   * The two regions are always there, so that what comes into them is announced: a failure at once, the rest in turn.
+   * `named`: whether the report says which operation it is of; in that operation's own row it need not.
+   */
+  private _renderInlineJobs(jobs: readonly MnSettingsJob[] = [], named = true): readonly TemplateResult[] {
+    const failed = (job: MnSettingsJob): boolean => jobTone(job.status) === 'danger'
+    const list = (items: readonly MnSettingsJob[]) => items.map((job) => html`
+      <div class="inline-job" data-job-id=${job.id} data-status=${job.status}>
+        <div class="row-main">
+          ${named ? html`<div class="row-title">${localizeLabel(job.label)}</div>` : nothing}
+          ${trimmed(job.detail) ? html`<div class="row-description">${job.detail}</div>` : nothing}
+        </div>
+        ${this._renderJobControls(job, true)}
+        ${this._renderJobReport(job)}
+      </div>
+    `)
+    return [
+      html`<div class="job-live" role="status" aria-atomic="false">${list(jobs.filter(job => !failed(job)))}</div>`,
+      html`<div class="job-live" role="alert" aria-atomic="false">${list(jobs.filter(failed))}</div>`,
+    ]
+  }
+
+  /**
+   * `verb`: what the button says in Sophia where its row already names the action. Its accessible name stays whole.
+   */
+  private _renderActionButton(action: MnSettingsAction, verb?: MessageKey): TemplateResult {
+    const short = verb && this.resolvedSkin === 'emporium' ? t(verb) : null
     return html`
       <button
         type="button"
         class="button"
         data-variant=${action.variant ?? 'default'}
+        aria-label=${short === null ? nothing : localizeLabel(action.label)}
         ?disabled=${action.disabled}
-        @click=${() => this._action(action)}
+        @click=${(event: Event) => {
+          this._pressed = event.currentTarget as HTMLButtonElement
+          this._action(action)
+        }}
       >
         ${trimmed(action.icon) ? icon(action.icon!, { size: 13 }) : nothing}
-        ${localizeLabel(action.label)}
+        ${short ?? localizeLabel(action.label)}
       </button>
     `
   }
@@ -2602,7 +3417,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
               <div class="card-eyebrow">${meta.eyebrow}</div>
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Choose an export and bring its documents into the active graph.')}</p>
-              <div class="card-footer">${this._renderActionButton(action)}</div>
+              <div class="card-footer">${this._renderActionButton(action, 'Import')}</div>
             </article>
           `
         })}
@@ -2620,31 +3435,40 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     ])
   }
 
-  private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string } {
-    if (actionId === 'duplicate-graph') return { eyebrow: 'Copy', icon: 'copy' }
-    if (actionId === 'export-graph') return { eyebrow: 'Portable archive', icon: 'download' }
-    if (actionId === 'import-graph') return { eyebrow: 'Restore elsewhere', icon: 'upload' }
+  private _graphActionMeta(actionId: string): { readonly eyebrow: string; readonly icon: string; readonly verb?: MessageKey } {
+    if (actionId === 'duplicate-graph') return { eyebrow: t('Copy'), icon: 'copy', verb: 'Duplicate' }
+    if (actionId === 'export-graph') return { eyebrow: t('To a graph archive'), icon: 'download', verb: 'Export' }
+    if (actionId === 'import-graph') return { eyebrow: t('From a graph archive'), icon: 'upload', verb: 'Import' }
     return { eyebrow: 'Graph operation', icon: 'database' }
   }
 
   private _renderGraphOps(section: MnSettingsSection): TemplateResult {
     const actions = section.actions ?? []
+    const jobs = section.jobs ?? []
+    // What an operation reports stands in that operation's row.
+    const jobsOf = (id?: string) => jobs.filter(job => job.id === id)
+    const placed = new Set(actions.flatMap(action => [...jobsOf(action.id), ...jobsOf(action.secondary?.id)]))
+    // Commands wait while one of them works. That is no reason to grey their rows, the report's among them.
+    const busy = jobs.some(job => jobTone(job.status) === 'accent')
     return this._renderSectionFrame(section, [
       html`<section class="context-card" aria-label=${t('Graph context')}>
-        <div class="card-eyebrow">${t('Current graph')}</div>
-        <h3 class="card-heading"><span class="card-icon">${icon('database', { size: 18 })}</span>${t('Graph context')}</h3>
-        ${trimmed(section.description) ? html`<p class="card-copy">${localizeLabel(section.description)}</p>` : nothing}
-        ${[this._renderMetrics(section.metrics), this._renderInlineJobs(section.jobs)]}
+        <div class="card-eyebrow" role="heading" aria-level="3">${t('Current graph')}</div>
+        ${[this._renderMetrics(section.metrics), this._renderInlineJobs(jobs.filter(job => !placed.has(job)))]}
       </section>`,
       actions.length ? html`<div class="card-grid" data-columns="3" aria-label=${t('Graph operations')}>
         ${actions.map((action) => {
           const meta = this._graphActionMeta(action.id)
           return html`
-            <article class="feature-card graph-operation-card" data-action-id=${action.id} data-muted=${action.disabled ? 'true' : 'false'}>
+            <article class="feature-card graph-operation-card" data-action-id=${action.id} data-muted=${action.disabled && !busy ? 'true' : 'false'}>
               <div class="card-eyebrow">${meta.eyebrow}</div>
               <h3 class="card-heading"><span class="card-icon">${icon(meta.icon, { size: 18 })}</span>${localizeLabel(action.label)}</h3>
               <p class="card-copy">${trimmed(action.description) || t('Run this operation against the active graph.')}</p>
-              <div class="card-footer">${this._renderActionButton(action)}</div>
+              <div class="card-footer">${this._renderActionButton(action, meta.verb)}</div>
+              ${this._renderInlineJobs(jobsOf(action.id), false)}
+              ${action.secondary ? [html`<div class="card-secondary" data-action-id=${action.secondary.id}>
+                <p class="card-secondary-copy">${action.secondary.description}</p>
+                ${this._renderActionButton(action.secondary)}
+              </div>`, this._renderInlineJobs(jobsOf(action.secondary.id), false)] : nothing}
             </article>
           `
         })}
@@ -2687,7 +3511,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 <div class="row-title">${action.label.replace(/^Restore\s+/, '')}</div>
                 ${trimmed(action.description) ? html`<div class="row-description">${localizeLabel(action.description)}</div>` : nothing}
               </div>
-              ${this._renderActionButton(action)}
+              ${this._renderActionButton(action, 'Restore')}
             </article>
           `)}
         </section>
@@ -2695,7 +3519,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         'history',
         'history',
         'No restore points yet',
-        'Create a restore point to mark a safe return point before a risky graph change.',
+        'Create a restore point before a risky change to this graph.',
       ),
       this._renderNotes(section.notes),
       this._renderToggles(section.toggles),
@@ -2719,14 +3543,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                 ${secret.configured ? 'Configured' : t('Not configured')}
               </span>
               <span class="row-actions">
-                <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                  ${secret.configured ? t('Replace') : 'Configure'}
-                </button>
-                ${secret.configured
-                  ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                  : nothing}
+                ${this._renderSecretActions(secret)}
               </span>
             </div>
+            ${this._renderSecretConfirm(secret)}
           </article>
         `)}
       </div>
@@ -2797,8 +3617,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     return html`
       <section class="local-ai-group" aria-labelledby="local-ai-overview-title">
         <div class="local-ai-group-header">
-          <h3 class="local-ai-group-title" id="local-ai-overview-title">${t('Runtime at a glance')}</h3>
-          <p class="local-ai-group-caption">${t('Live cell state')}</p>
+          <h3 class="local-ai-group-title" id="local-ai-overview-title">${t('localAi.overview')}</h3>
         </div>
         <div class="local-ai-ledger">
           ${metrics.map(metric => html`
@@ -2893,13 +3712,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
                   ${icon(secret.configured ? 'check' : 'circle', { size: 12 })}
                   ${secret.configured ? 'Configured' : t('Not configured')}
                 </span>
-                <button type="button" class="button" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'configure')}>
-                  ${secret.configured ? t('Replace') : 'Configure'}
-                </button>
-                ${secret.configured
-                  ? html`<button type="button" class="button" data-variant="danger" ?disabled=${secret.disabled} @click=${() => this._secret(secret, 'delete')}>${t('Delete')}</button>`
-                  : nothing}
+                ${this._renderSecretActions(secret)}
               </div>
+              ${this._renderSecretConfirm(secret)}
             </div>
           `)}
         </div>
@@ -2954,10 +3769,10 @@ export class MnSettingsPage extends SkinAware(LitElement) {
   private _renderFeatureCards(section: MnSettingsSection): TemplateResult {
     return this._renderSectionFrame(section, [
       this._renderMetrics(section.metrics),
+      section.toggles?.length ? html`<h3 class="group-title">${t('Features')}</h3>` : nothing,
       html`<div class="card-grid feature-grid" aria-label=${`${this._sectionTitle(section)} features`}>
         ${(section.toggles ?? []).map((setting) => html`
           <article class="feature-card feature-toggle-card" data-setting-id=${setting.id} data-muted=${setting.disabled ? 'true' : 'false'}>
-            <div class="card-eyebrow">${t('Feature')}</div>
             <h3 class="card-heading">
               <span>${localizeLabel(setting.label)}</span>
               <button
@@ -3011,8 +3826,7 @@ export class MnSettingsPage extends SkinAware(LitElement) {
       this._renderMetrics(section.metrics),
       this._renderToggles(
         section.toggles,
-        'Workspace chrome',
-        'Choose what the shell shows around your documents.',
+        'Panels',
       ),
       this._renderSelects(section.selects, 'Workspace options'),
       this._renderNotes(section.notes),
@@ -3123,7 +3937,9 @@ export class MnSettingsPage extends SkinAware(LitElement) {
         </div>
       `
     }
-    return this._renderSection(section)
+    // In the place it has while a status stands above it: elsewhere it would be made anew after every action, and the
+    // focus, an open fold and the regions that announce would be lost.
+    return [nothing, this._renderSection(section)]
   }
 
   render(): TemplateResult {

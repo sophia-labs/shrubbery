@@ -2,13 +2,16 @@
  * Sidebar document/tag projection for the Organism shell.
  *
  * Reads the same GRAPH-scoped workspace projection document list that wikilink
- * search uses, plus a small doc:hasTag aggregate for Garden's sidebar tag list,
+ * search uses, plus the tagged blocks (`doc:data-tags`) behind Garden's tag list,
  * then shapes both into the controlled `mn-sidebar-panel` data model. This
  * stays shell-side: components receive plain props, runtime stays a render host,
  * and no UI package reaches into a cell contract.
  */
 
-import { workspaceProjectionGraphIri, type SidebarNode, type SidebarSection } from '@shrubbery/runtime'
+import type { SidebarNode, SidebarSection } from '@shrubbery/runtime'
+import { workspaceProjectionGraphIri } from '@shrubbery/runtime/editor-services/sparql-terms'
+import { taggedBlockCounts, taggedBlocksSparql } from '@shrubbery/runtime/editor-services/tagged-blocks'
+import type { GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
 
 interface QueryResult {
   readonly rows?: ReadonlyArray<Record<string, string>>
@@ -109,14 +112,6 @@ function unquoteLiteral(term: string): string {
   return out
 }
 
-function parseCount(term: string | undefined): number | undefined {
-  if (!term) return undefined
-  const match = /^"?(\d+)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
-  if (!match) return undefined
-  const count = Number.parseInt(match[1], 10)
-  return Number.isFinite(count) ? count : undefined
-}
-
 function parseOrder(term: string | undefined): number {
   if (!term) return 0
   const match = /^"?(-?\d+(?:\.\d+)?)"?(?:\^\^<[^>]+>)?$/.exec(term.trim())
@@ -169,11 +164,6 @@ function sourceFileFromRow(row: Record<string, string>): SidebarDocumentSourceFi
     ...(fileType ? { fileType } : {}),
   }
   return Object.keys(sourceFile).length > 0 ? sourceFile : null
-}
-
-function normalizeTagName(term: string): string | null {
-  const name = unquoteLiteral(term).trim().replace(/^#/, '').toLowerCase()
-  return /^[a-z0-9_-]+$/.test(name) ? name : null
 }
 
 export function sidebarDocumentFromRow(row: Record<string, string>): SidebarDocument | null {
@@ -286,25 +276,12 @@ export function sidebarArtifactListSparql(graphId: string): string {
 }
 
 export function tagListSparql(graphId: string): string {
-  const ws = workspaceProjectionGraphIri(graphId)
-  return [
-    'PREFIX doc: <http://mnemosyne.dev/doc#>',
-    'SELECT ?tag (COUNT(DISTINCT ?subject) AS ?count)',
-    `WHERE { GRAPH <${ws}> {`,
-    '  ?subject doc:hasTag ?tag .',
-    '} }',
-    'GROUP BY ?tag',
-    'ORDER BY LCASE(STR(?tag))',
-  ].join('\n')
+  return taggedBlocksSparql(graphId)
 }
 
-export function sidebarTagFromRow(row: Record<string, string>): SidebarTag | null {
-  const name = row.tag ? normalizeTagName(row.tag) : null
-  if (!name) return null
-  return {
-    name,
-    count: parseCount(row.count),
-  }
+/** The used tags, each counted over the distinct blocks that carry it. */
+export function sidebarTagsFromRows(rows: ReadonlyArray<Record<string, string>>): SidebarTag[] {
+  return taggedBlockCounts(rows)
 }
 
 function sidebarSectionsFromTags(tags: readonly SidebarTag[]): SidebarSection {
@@ -486,7 +463,7 @@ export function sidebarDocumentTree(
   return finalize(roots)
 }
 
-function artifactBadge(artifact: SidebarArtifact): string | null {
+export function artifactBadge(artifact: Pick<SidebarArtifact, 'mimeType' | 'fileType' | 'status'>): string | null {
   if (artifact.status && artifact.status !== 'ready') return artifact.status
   if (artifact.fileType) return artifact.fileType
   const subtype = artifact.mimeType.split('/')[1]?.split(/[+;]/)[0]
@@ -591,72 +568,35 @@ export function sidebarArtifactTree(
   return finalize(roots)
 }
 
-function nodeSection(node: SidebarNode, fallback: 'documents' | 'artifacts'): 'documents' | 'artifacts' {
-  return node.section === 'artifacts' ? 'artifacts' : fallback
-}
-
-export function sidebarFolderOptionsFromSections(sections: readonly SidebarSection[]): SidebarFolderOption[] {
+/** Every folder, to choose one from. A folder inside a Files folder counts as one, whatever it says of itself. */
+export function sidebarFolderOptionsFromEntries(entries: readonly GraphIndexEntry[]): SidebarFolderOption[] {
+  const sectionOf = new Map<string, 'documents' | 'artifacts'>()
   const options: SidebarFolderOption[] = []
-
-  function visit(node: SidebarNode, parentId: string | null, section: 'documents' | 'artifacts'): void {
-    const currentSection = nodeSection(node, section)
-    if (node.kind === 'folder') {
-      options.push({
-        id: node.id,
-        name: node.label || node.id,
-        parentId: node.parentId ?? parentId,
-        section: currentSection,
-      })
-    }
-    for (const child of node.children ?? []) {
-      visit(child, node.kind === 'folder' ? node.id : parentId, currentSection)
-    }
+  for (const entry of entries) {
+    if (entry.kind !== 'folder') continue
+    const section = entry.section === 'artifacts' ? 'artifacts' : sectionOf.get(entry.parentId ?? '') ?? 'documents'
+    sectionOf.set(entry.id, section)
+    options.push({ id: entry.id, name: entry.title || entry.id, parentId: entry.parentId, section })
   }
-
-  for (const section of sections) {
-    const folderSection = section.id === 'artifacts' ? 'artifacts' : 'documents'
-    for (const node of section.nodes ?? []) {
-      visit(node, null, folderSection)
-    }
-  }
-
   return options.sort((a, b) => {
     if (a.section !== b.section) return a.section.localeCompare(b.section)
     return a.name.localeCompare(b.name)
   })
 }
 
-export function sidebarFolderMoveExcludeIds(sections: readonly SidebarSection[], folderId: string): string[] {
+/** Where a folder cannot be moved: itself and every folder under it. */
+export function sidebarFolderMoveExcludeIds(entries: readonly GraphIndexEntry[], folderId: string): string[] {
   const exclude = new Set<string>()
-
-  function collectFolderDescendants(node: SidebarNode): void {
-    for (const child of node.children ?? []) {
-      if (child.kind === 'folder') {
-        exclude.add(child.id)
-        collectFolderDescendants(child)
-      }
-    }
+  for (const entry of entries) {
+    if (entry.kind === 'folder' && (entry.id === folderId || (entry.parentId !== null && exclude.has(entry.parentId)))) exclude.add(entry.id)
   }
-
-  function find(node: SidebarNode): boolean {
-    if (node.id === folderId && node.kind === 'folder') {
-      exclude.add(node.id)
-      collectFolderDescendants(node)
-      return true
-    }
-    return (node.children ?? []).some(find)
-  }
-
-  for (const section of sections) {
-    if ((section.nodes ?? []).some(find)) break
-  }
-
   return [...exclude]
 }
 
 /**
  * One tree (docs/plans/2026-10-08-one-tree): a folder holds anything. Every folder, whatever `section` it was born in, is
  * placed once; documents and files sit in the folder their parent id names. No reader depends on a folder's section.
+ * The active ids open the folders that hold them. No row says it is the open one: the panel is told that at each render.
  */
 export function sidebarOneTree(
   docs: readonly SidebarDocument[],
@@ -691,14 +631,14 @@ export function sidebarOneTree(
       id: doc.id, label: doc.label || 'Untitled', kind: 'document', icon: documentIcon(doc), parentId: doc.parentId,
       section: 'documents', order: doc.order, documentKind: doc.documentKind ?? null,
       ...(doc.createdAt === undefined ? {} : { createdAt: doc.createdAt }),
-      active: activeId === doc.id, selected: activeId === doc.id, textReadOnly: doc.readOnly, sourceFile: doc.sourceFile, children: [],
+      textReadOnly: doc.readOnly, sourceFile: doc.sourceFile, children: [],
     })
   }
   for (const artifact of artifacts) {
     if (artifact.ingestedDocumentId) continue
     pushChild(artifact.parentId, {
       id: artifact.id, label: artifact.label || artifact.id, kind: 'artifact', icon: 'diamond', parentId: artifact.parentId,
-      section: 'artifacts', order: artifact.order, active: activeArtifactId === artifact.id, selected: activeArtifactId === artifact.id,
+      section: 'artifacts', order: artifact.order,
       badge: artifactBadge(artifact), mimeType: artifact.mimeType, fileType: artifact.fileType ?? null, status: artifact.status,
       ingestedDocumentId: artifact.ingestedDocumentId ?? null, children: [],
     })
@@ -708,12 +648,12 @@ export function sidebarOneTree(
     return sortTreeNodes(nodes).map((node): SidebarNode => {
       if (node.kind === 'document') {
         return { id: node.id, label: node.label, kind: 'document', icon: node.icon, parentId: node.parentId, section: node.section,
-          order: node.order, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }), active: node.active,
-          selected: node.selected, textReadOnly: node.textReadOnly, sourceFile: node.sourceFile, documentKind: node.documentKind ?? null }
+          order: node.order, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }),
+          textReadOnly: node.textReadOnly, sourceFile: node.sourceFile, documentKind: node.documentKind ?? null }
       }
       if (node.kind === 'artifact') {
         return { id: node.id, label: node.label, kind: 'artifact', icon: node.icon, parentId: node.parentId, section: node.section,
-          order: node.order, active: node.active, selected: node.selected, badge: node.badge, mimeType: node.mimeType,
+          order: node.order, badge: node.badge, mimeType: node.mimeType,
           fileType: node.fileType, status: node.status, ingestedDocumentId: node.ingestedDocumentId }
       }
       const children = finalize([...node.children])
@@ -782,26 +722,17 @@ export async function loadSidebarRows(rest: SidebarDocumentRest, graphId: string
     const artifact = sidebarArtifactFromRow(row)
     if (artifact) artifacts.push(artifact)
   }
-  const tags: SidebarTag[] = []
-  for (const row of tagResult.rows ?? []) {
-    const tag = sidebarTagFromRow(row)
-    if (tag) tags.push(tag)
-  }
+  const tags = sidebarTagsFromRows(tagResult.rows ?? [])
   return { docs, folders, artifacts, tags }
 }
 
 /** The tags and their counts alone: the one sidebar query left when the tree is read from the workspace itself. */
 export async function loadSidebarTags(rest: SidebarDocumentRest, graphId: string): Promise<SidebarTag[]> {
   const result = (await rest.query(graphId, tagListSparql(graphId))) as QueryResult
-  const tags: SidebarTag[] = []
-  for (const row of result.rows ?? []) {
-    const tag = sidebarTagFromRow(row)
-    if (tag) tags.push(tag)
-  }
-  return tags
+  return sidebarTagsFromRows(result.rows ?? [])
 }
 
-/** Build the sections from rows already read: moves the active highlight with no query. */
+/** Build the sections from rows already read, with no query: opens the folders the active document sits in. */
 export function sidebarSectionsFromRows(
   rows: SidebarRows,
   activeId: string | null,

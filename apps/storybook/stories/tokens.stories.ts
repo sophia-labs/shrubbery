@@ -50,7 +50,7 @@ export const SemanticRoles: Story = {
     <div style="font-family:var(--mn-font-chrome);">
       <h2 style="margin:0 0 4px;">Semantic accent / identity roles (live under the active skin)</h2>
       <p style="margin:0 0 16px;color:var(--mn-color-text-secondary);font-size:13px;">
-        Flip the <b>Skin</b> toolbar control: Garden = fern, Sophia = Sophia Blue ${EMPORIUM_ACCENT.accent},
+        Flip the <b>Skin</b> toolbar control: Garden = fern, Sophia = book ink ${EMPORIUM_ACCENT.accent},
         Research = SRS blue ${RESEARCH_ACCENT.accent}, Greenhouse = sans Garden green
         ${GREENHOUSE_ACCENT.accent}. Flip <b>Theme</b> for light/dark.
         These read the live <code>--mn-*</code> vars.
@@ -77,11 +77,8 @@ export const SophiaBlueRamp: Story = {
       <p style="margin:0 0 16px;color:var(--mn-color-text-secondary);font-size:13px;">
         Tune the hexes in
         <code>packages/tokens/css/reference.css</code> (<code>--mn-ref-sophia-blue-*</code>);
-        skin-emporium.css says which step plays which role.
-        light accent = blue-800 ${EMPORIUM_ACCENT.accent} (Sophia Blue) ·
-        accent-strong = blue-950 ${EMPORIUM_ACCENT.accentStrong} ·
-        border-strong = mist-400 ${EMPORIUM_ACCENT.ruleStrong} ·
-        dark accent = blue-300 ${EMPORIUM_ACCENT.accentDark}.
+        kept for earlier uses. The Sophia skin no longer reads it: its accent is book ink
+        ${EMPORIUM_ACCENT.accent} by day and paper ${EMPORIUM_ACCENT.accentDark} by night.
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:12px;">
         ${Object.entries(SOPHIA_BLUE_RAMP).map(([step, hex]) => rampSwatch('sophia-blue', step, hex))}

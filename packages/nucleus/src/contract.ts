@@ -128,6 +128,8 @@ export interface ConfirmOpts {
   readonly message: string
   readonly confirmLabel?: string
   readonly cancelLabel?: string
+  /** How serious saying yes is. Absent: 'default'. */
+  readonly variant?: 'default' | 'warning' | 'danger'
 }
 
 export interface PromptOpts {

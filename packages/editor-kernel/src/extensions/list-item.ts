@@ -14,11 +14,12 @@
  * Tab/Shift-Tab indentation is handled by the Outliner extension.
  */
 
-import { InputRule, Node, mergeAttributes } from '@tiptap/core'
+import { formatShortcutLabel, t } from '@shrubbery/nucleus'
+import { InputRule, Node, mergeAttributes, type Command } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Selection } from '@tiptap/pm/state'
+import { Plugin, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { NodeView as PMNodeView } from '@tiptap/pm/view'
-import { getOutlinerBlocks, getSubtreeRange, isCollapsed } from '../outliner-tree'
+import { getOutlinerBlocks, getSubtreeRange, isCollapsed, outlinerLabelText } from '../outliner-tree'
 
 export interface ListItemOptions {
   HTMLAttributes: Record<string, unknown>
@@ -49,6 +50,73 @@ declare module '@tiptap/core' {
       toggleChecked: () => ReturnType
     }
   }
+}
+
+type FlatListType = 'bullet' | 'ordered' | 'task'
+
+/** The top-level block owns its id, tags, source anchors and outline position.
+ * The nested paragraph keeps paragraph-only formatting such as alignment. */
+function wrapParagraph(paragraph: ProseMirrorNode, listType: FlatListType, checked = false): ProseMirrorNode {
+  const type = paragraph.type.schema.nodes.listItem
+  const inner = { ...paragraph.attrs }
+  for (const name of Object.keys(type.spec.attrs ?? {})) delete inner[name]
+  return type.create(
+    { ...paragraph.attrs, listType, checked },
+    paragraph.type.create(inner, paragraph.content, paragraph.marks),
+  )
+}
+
+function unwrapItem(item: ProseMirrorNode) {
+  // Preserve all children, including code and quotes after the leading block.
+  const first = item.firstChild!
+  const attrs = { ...first.attrs }
+  for (const [name, value] of Object.entries(item.attrs)) {
+    if (name in attrs && value != null) attrs[name] = value
+  }
+  return item.content.replaceChild(0, first.type.create(attrs, first.content, first.marks))
+}
+
+/** Wrap a selection, switch its kind, or unwrap it if every item already matches. */
+function toggleList(listType: FlatListType): Command {
+  return ({ state, tr }) => {
+    const selection = state.selection
+    const blocks: Array<{ pos: number; node: ProseMirrorNode }> = []
+    state.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+      if (node.type.name === 'paragraph' || node.type.name === 'listItem') blocks.push({ pos, node })
+      return false // Direct document children only.
+    })
+    if (blocks.length === 0) return false
+    const unwrap = blocks.every(({ node }) => node.type.name === 'listItem' && node.attrs.listType === listType)
+
+    // Work from the end, so earlier positions stay valid. Wrapping adds one
+    // position inside the item and two beyond it. Removing the wrapper reverses
+    // that shift, even in a backwards selection spanning unconverted headings.
+    let { anchor, head } = selection
+    for (const { node, pos } of blocks.reverse()) {
+      if (unwrap) {
+        tr.replaceWith(pos, pos + node.nodeSize, unwrapItem(node))
+      } else if (node.type.name === 'paragraph') {
+        tr.replaceWith(pos, pos + node.nodeSize, wrapParagraph(node, listType))
+      } else {
+        if (node.attrs.listType !== listType) {
+          tr.setNodeMarkup(pos, null, { ...node.attrs, listType, checked: false })
+        }
+        continue
+      }
+      const shift = unwrap ? -1 : 1
+      const move = (point: number): number =>
+        point <= pos ? point : point + (point < pos + node.nodeSize ? shift : 2 * shift)
+      anchor = move(anchor)
+      head = move(head)
+    }
+    if (selection instanceof TextSelection) tr.setSelection(TextSelection.create(tr.doc, anchor, head))
+    return true
+  }
+}
+
+function emptyItem(item: ProseMirrorNode): boolean {
+  // textContent omits links and other atoms. A link-only task has content.
+  return item.childCount === 1 && item.firstChild?.type.name === 'paragraph' && item.firstChild.content.size === 0
 }
 
 export const ListItem = Node.create<ListItemOptions>({
@@ -150,240 +218,9 @@ export const ListItem = Node.create<ListItemOptions>({
 
   addCommands() {
     return {
-      toggleBulletItem:
-        () =>
-        ({ commands, state, tr }) => {
-          const { $from, $to, empty } = state.selection
-
-          if (!empty) {
-            // Multi-block selection: collect all paragraphs and listItems in range.
-            // Headings are skipped — they don't become list items.
-            const blocks: Array<{ pos: number; node: ProseMirrorNode }> = []
-            state.doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
-              if (parent === state.doc && (
-                node.type.name === 'paragraph' || node.type.name === 'listItem'
-              )) {
-                blocks.push({ pos, node })
-                return false
-              }
-              return true
-            })
-            if (blocks.length === 0) return false
-
-            // If ALL selected blocks are already bullet items → unwrap all.
-            // Otherwise → convert all to bullet (switching type or wrapping paragraph).
-            const allBullet = blocks.every(
-              b => b.node.type.name === 'listItem' && b.node.attrs.listType === 'bullet'
-            )
-
-            // Process in reverse order so structural changes (replaceWith) don't
-            // shift positions of blocks earlier in the document.
-            for (let i = blocks.length - 1; i >= 0; i--) {
-              const { pos, node } = blocks[i]
-              if (allBullet) {
-                // Unwrap to ALL child blocks (paragraph + any code block /
-                // blockquote / heading), not just the first, so multi-block
-                // content is not lost.
-                if (node.content.size > 0) tr.replaceWith(pos, pos + node.nodeSize, node.content)
-              } else if (node.type.name === 'listItem') {
-                // Already a list item — just switch the type
-                tr.setNodeMarkup(pos, null, { ...node.attrs, listType: 'bullet' })
-              } else {
-                // Wrap paragraph in a bullet listItem
-                const listItemNode = state.schema.nodes.listItem.create(
-                  { listType: 'bullet', indent: 0 },
-                  node
-                )
-                tr.replaceWith(pos, pos + node.nodeSize, listItemNode)
-              }
-            }
-            return true
-          }
-
-          // Single cursor: existing single-block behavior
-          for (let depth = $from.depth; depth >= 1; depth--) {
-            const node = $from.node(depth)
-            const parentNode = depth > 1 ? $from.node(depth - 1) : state.doc
-
-            if (node.type.name === 'listItem') {
-              if (node.attrs.listType === 'bullet') {
-                const listItemPos = $from.before(depth)
-                const listItemNode = state.doc.nodeAt(listItemPos)
-                if (listItemNode && listItemNode.content.size > 0) {
-                  // Unwrap to ALL child blocks, preserving multi-block content.
-                  tr.replaceWith(listItemPos, listItemPos + listItemNode.nodeSize, listItemNode.content)
-                  tr.setSelection(Selection.near(tr.doc.resolve(listItemPos + 1)))
-                  return true
-                }
-                return false
-              }
-              return commands.updateAttributes('listItem', { listType: 'bullet' })
-            }
-
-            if (node.type.name === 'paragraph' && parentNode.type.name === 'doc') {
-              const paragraphPos = $from.before(depth)
-              const listItemNode = state.schema.nodes.listItem.create(
-                { listType: 'bullet', indent: 0 },
-                node
-              )
-              tr.replaceWith(paragraphPos, paragraphPos + node.nodeSize, listItemNode)
-              tr.setSelection(Selection.near(tr.doc.resolve(paragraphPos + 2)))
-              return true
-            }
-          }
-
-          return false
-        },
-
-      toggleOrderedItem:
-        () =>
-        ({ commands, state, tr }) => {
-          const { $from, $to, empty } = state.selection
-
-          if (!empty) {
-            const blocks: Array<{ pos: number; node: ProseMirrorNode }> = []
-            state.doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
-              if (parent === state.doc && (
-                node.type.name === 'paragraph' || node.type.name === 'listItem'
-              )) {
-                blocks.push({ pos, node })
-                return false
-              }
-              return true
-            })
-            if (blocks.length === 0) return false
-
-            const allOrdered = blocks.every(
-              b => b.node.type.name === 'listItem' && b.node.attrs.listType === 'ordered'
-            )
-
-            for (let i = blocks.length - 1; i >= 0; i--) {
-              const { pos, node } = blocks[i]
-              if (allOrdered) {
-                // Unwrap to ALL child blocks, preserving multi-block content.
-                if (node.content.size > 0) tr.replaceWith(pos, pos + node.nodeSize, node.content)
-              } else if (node.type.name === 'listItem') {
-                tr.setNodeMarkup(pos, null, { ...node.attrs, listType: 'ordered' })
-              } else {
-                const listItemNode = state.schema.nodes.listItem.create(
-                  { listType: 'ordered', indent: 0 },
-                  node
-                )
-                tr.replaceWith(pos, pos + node.nodeSize, listItemNode)
-              }
-            }
-            return true
-          }
-
-          // Single cursor: existing single-block behavior
-          for (let depth = $from.depth; depth >= 1; depth--) {
-            const node = $from.node(depth)
-            const parentNode = depth > 1 ? $from.node(depth - 1) : state.doc
-
-            if (node.type.name === 'listItem') {
-              if (node.attrs.listType === 'ordered') {
-                const listItemPos = $from.before(depth)
-                const listItemNode = state.doc.nodeAt(listItemPos)
-                if (listItemNode && listItemNode.content.size > 0) {
-                  // Unwrap to ALL child blocks, preserving multi-block content.
-                  tr.replaceWith(listItemPos, listItemPos + listItemNode.nodeSize, listItemNode.content)
-                  tr.setSelection(Selection.near(tr.doc.resolve(listItemPos + 1)))
-                  return true
-                }
-                return false
-              }
-              return commands.updateAttributes('listItem', { listType: 'ordered' })
-            }
-
-            if (node.type.name === 'paragraph' && parentNode.type.name === 'doc') {
-              const paragraphPos = $from.before(depth)
-              const listItemNode = state.schema.nodes.listItem.create(
-                { listType: 'ordered', indent: 0 },
-                node
-              )
-              tr.replaceWith(paragraphPos, paragraphPos + node.nodeSize, listItemNode)
-              tr.setSelection(Selection.near(tr.doc.resolve(paragraphPos + 2)))
-              return true
-            }
-          }
-
-          return false
-        },
-
-      toggleTaskItem:
-        () =>
-        ({ commands, state, tr }) => {
-          const { $from, $to, empty } = state.selection
-
-          if (!empty) {
-            const blocks: Array<{ pos: number; node: ProseMirrorNode }> = []
-            state.doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
-              if (parent === state.doc && (
-                node.type.name === 'paragraph' || node.type.name === 'listItem'
-              )) {
-                blocks.push({ pos, node })
-                return false
-              }
-              return true
-            })
-            if (blocks.length === 0) return false
-
-            const allTask = blocks.every(
-              b => b.node.type.name === 'listItem' && b.node.attrs.listType === 'task'
-            )
-
-            for (let i = blocks.length - 1; i >= 0; i--) {
-              const { pos, node } = blocks[i]
-              if (allTask) {
-                // Unwrap to ALL child blocks, preserving multi-block content.
-                if (node.content.size > 0) tr.replaceWith(pos, pos + node.nodeSize, node.content)
-              } else if (node.type.name === 'listItem') {
-                tr.setNodeMarkup(pos, null, { ...node.attrs, listType: 'task', checked: false })
-              } else {
-                const listItemNode = state.schema.nodes.listItem.create(
-                  { listType: 'task', indent: 0, checked: false },
-                  node
-                )
-                tr.replaceWith(pos, pos + node.nodeSize, listItemNode)
-              }
-            }
-            return true
-          }
-
-          // Single cursor: existing single-block behavior
-          for (let depth = $from.depth; depth >= 1; depth--) {
-            const node = $from.node(depth)
-            const parentNode = depth > 1 ? $from.node(depth - 1) : state.doc
-
-            if (node.type.name === 'listItem') {
-              if (node.attrs.listType === 'task') {
-                const listItemPos = $from.before(depth)
-                const listItemNode = state.doc.nodeAt(listItemPos)
-                if (listItemNode && listItemNode.content.size > 0) {
-                  // Unwrap to ALL child blocks, preserving multi-block content.
-                  tr.replaceWith(listItemPos, listItemPos + listItemNode.nodeSize, listItemNode.content)
-                  tr.setSelection(Selection.near(tr.doc.resolve(listItemPos + 1)))
-                  return true
-                }
-                return false
-              }
-              return commands.updateAttributes('listItem', { listType: 'task', checked: false })
-            }
-
-            if (node.type.name === 'paragraph' && parentNode.type.name === 'doc') {
-              const paragraphPos = $from.before(depth)
-              const listItemNode = state.schema.nodes.listItem.create(
-                { listType: 'task', indent: 0, checked: false },
-                node
-              )
-              tr.replaceWith(paragraphPos, paragraphPos + node.nodeSize, listItemNode)
-              tr.setSelection(Selection.near(tr.doc.resolve(paragraphPos + 2)))
-              return true
-            }
-          }
-
-          return false
-        },
+      toggleBulletItem: () => toggleList('bullet'),
+      toggleOrderedItem: () => toggleList('ordered'),
+      toggleTaskItem: () => toggleList('task'),
 
       setListType:
         (listType) =>
@@ -393,21 +230,28 @@ export const ListItem = Node.create<ListItemOptions>({
 
       toggleChecked:
         () =>
-        ({ commands, state }) => {
-          const { $from } = state.selection
-          const node = $from.node($from.depth)
-
-          if (node.type.name === 'listItem' && node.attrs.listType === 'task') {
-            return commands.updateAttributes('listItem', { checked: !node.attrs.checked })
-          }
-
-          return false
+        ({ editor, state, tr }) => {
+          const { $from, empty } = state.selection
+          if (!editor.isEditable || !empty || !$from.depth) return false
+          const item = $from.node(1)
+          if (item.type.name !== 'listItem' || item.attrs.listType !== 'task') return false
+          tr.setNodeMarkup($from.before(1), null, { ...item.attrs, checked: !item.attrs.checked })
+          return true
         },
     }
   },
 
   addKeyboardShortcuts() {
     return {
+      // Shift+Enter remains the line break. Other contexts retain their
+      // native shortcuts, including tables, code blocks and nested quotes.
+      'Mod-Enter': ({ editor }) => {
+        const { $from, empty } = editor.state.selection
+        if (!editor.isEditable || !empty || $from.parent.type.name !== 'paragraph' || editor.isActive('code')) return false
+        if ($from.depth === 1) return editor.commands.toggleTaskItem()
+        return $from.depth === 2 && editor.commands.toggleChecked()
+      },
+
       // Enter: Create new list item with same type and indent
       Enter: ({ editor }) => {
         if (!editor.isActive('listItem')) {
@@ -431,7 +275,7 @@ export const ListItem = Node.create<ListItemOptions>({
         const { listType, indent } = listItem.attrs
 
         // If list item is empty, convert to paragraph
-        if (listItem.textContent.trim() === '') {
+        if (emptyItem(listItem)) {
           // Use the appropriate toggle based on current type
           if (listType === 'bullet') return editor.commands.toggleBulletItem()
           if (listType === 'ordered') return editor.commands.toggleOrderedItem()
@@ -595,7 +439,7 @@ export const ListItem = Node.create<ListItemOptions>({
         // the previous block instead of converting it to an empty paragraph.
         // Without this, Enter → Backspace on an empty listItem produces a phantom
         // blank paragraph (<p></p>) that looks like whitespace but has no content.
-        if (listItem.textContent === '') {
+        if (emptyItem(listItem)) {
           const $listItemStart = state.doc.resolve(listItemStart)
           if ($listItemStart.nodeBefore) {
             const tr = state.tr
@@ -607,47 +451,27 @@ export const ListItem = Node.create<ListItemOptions>({
         }
 
         // At indent 0, convert to paragraph - use toggle command to unwrap
-        return editor.commands.toggleBulletItem() ||
-               editor.commands.toggleOrderedItem() ||
-               editor.commands.toggleTaskItem()
+        if (listItem.attrs.listType === 'task') return editor.commands.toggleTaskItem()
+        if (listItem.attrs.listType === 'ordered') return editor.commands.toggleOrderedItem()
+        return editor.commands.toggleBulletItem()
       },
     }
   },
 
   addInputRules() {
-    /**
-     * Shared handler: wraps a paragraph in a listItem with the given attrs.
-     * setNodeMarkup doesn't work here because listItem expects block children
-     * (paragraph/heading/etc.), not inline text. We must wrap the paragraph
-     * inside a new listItem — same approach as the toggle commands.
-     */
     const wrapInListItem = (
-      state: { doc: any; schema: any; selection: any },
+      state: EditorState,
       range: { from: number; to: number },
-      attrs: Record<string, unknown>,
-      listItemType: typeof this.type,
+      listType: FlatListType,
+      checked = false,
     ) => {
-      const { tr } = state as any
       const $from = state.doc.resolve(range.from)
-
-      if ($from.parent.type.name !== 'paragraph') return null
-      if ($from.parentOffset !== 0) return null
-
+      if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parentOffset !== 0) return null
       const paragraph = $from.parent
-      const triggerLength = range.to - range.from
-      const remainingContent = paragraph.content.cut(triggerLength)
-
-      // Build: listItem > paragraph(remaining content)
-      const newParagraph = state.schema.nodes.paragraph.create(null, remainingContent.size > 0 ? remainingContent : undefined)
-      const listItemNode = listItemType.create(attrs, newParagraph)
-
-      const paragraphPos = $from.before()
-      tr.replaceWith(paragraphPos, paragraphPos + paragraph.nodeSize, listItemNode)
-
-      // Place cursor inside the inner paragraph (pos + 2 = past listItem open + paragraph open)
-      tr.setSelection(Selection.near(tr.doc.resolve(paragraphPos + 2)))
-
-      return tr
+      const remaining = paragraph.copy(paragraph.content.cut(range.to - range.from))
+      const pos = $from.before()
+      const tr = state.tr.replaceWith(pos, pos + paragraph.nodeSize, wrapParagraph(remaining, listType, checked))
+      tr.setSelection(Selection.near(tr.doc.resolve(pos + 2)))
     }
 
     return [
@@ -655,7 +479,7 @@ export const ListItem = Node.create<ListItemOptions>({
       new InputRule({
         find: /^[-*]\s$/,
         handler: ({ state, range }) => {
-          return wrapInListItem(state, range, { listType: 'bullet', indent: 0 }, this.type)
+          return wrapInListItem(state, range, 'bullet')
         },
       }),
 
@@ -663,7 +487,7 @@ export const ListItem = Node.create<ListItemOptions>({
       new InputRule({
         find: /^(\d+)\.\s$/,
         handler: ({ state, range }) => {
-          return wrapInListItem(state, range, { listType: 'ordered', indent: 0 }, this.type)
+          return wrapInListItem(state, range, 'ordered')
         },
       }),
 
@@ -671,7 +495,7 @@ export const ListItem = Node.create<ListItemOptions>({
       new InputRule({
         find: /^\[\s?\]\s$/,
         handler: ({ state, range }) => {
-          return wrapInListItem(state, range, { listType: 'task', indent: 0, checked: false }, this.type)
+          return wrapInListItem(state, range, 'task')
         },
       }),
 
@@ -679,10 +503,28 @@ export const ListItem = Node.create<ListItemOptions>({
       new InputRule({
         find: /^\[[xX]\]\s$/,
         handler: ({ state, range }) => {
-          return wrapInListItem(state, range, { listType: 'task', indent: 0, checked: true }, this.type)
+          return wrapInListItem(state, range, 'task', true)
         },
       }),
     ]
+  },
+
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      // Toggling read-only mode does not rebuild existing node views.
+      view(view) {
+        let editable = view.editable
+        return {
+          update(next) {
+            if (editable === next.editable) return
+            editable = next.editable
+            for (const box of next.dom.querySelectorAll<HTMLInputElement>('li[data-list-type="task"] > label > input')) {
+              box.disabled = !editable
+            }
+          },
+        }
+      },
+    })]
   },
 
   // Handle checkbox clicks for task items
@@ -753,20 +595,24 @@ export const ListItem = Node.create<ListItemOptions>({
       const checkbox = document.createElement('input')
       checkbox.type = 'checkbox'
       checkbox.checked = node.attrs.checked
+      checkbox.disabled = !editor.options.editable
+      checkbox.title = formatShortcutLabel('Mod+Enter')
+      const describe = (item: ProseMirrorNode) =>
+        checkbox.setAttribute('aria-label', outlinerLabelText(item, 120) || t('Task list'))
+      describe(node)
       checkbox.addEventListener('change', () => {
         const pos = getPos()
-        if (typeof pos === 'number') {
-          editor.chain()
-            .focus()
-            .command(({ tr }) => {
-              tr.setNodeMarkup(pos, undefined, {
-                ...node.attrs,
-                checked: checkbox.checked,
-              })
-              return true
-            })
-            .run()
-        }
+        if (!editor.isEditable || typeof pos !== 'number') return
+        editor.chain()
+          .focus()
+          .command(({ tr }) => {
+            // A reused node view may have moved, been indented or gained tags.
+            const current = tr.doc.nodeAt(pos)
+            if (current?.type.name !== 'listItem' || current.attrs.listType !== 'task') return false
+            tr.setNodeMarkup(pos, undefined, { ...current.attrs, checked: checkbox.checked })
+            return true
+          })
+          .run()
       })
 
       label.appendChild(checkbox)
@@ -783,6 +629,8 @@ export const ListItem = Node.create<ListItemOptions>({
           if (updatedNode.type.name !== 'listItem') return false
           if (updatedNode.attrs.listType !== 'task') return false
 
+          describe(updatedNode)
+          if (updatedNode.attrs['data-block-id']) dom.setAttribute('data-block-id', updatedNode.attrs['data-block-id'])
           checkbox.checked = updatedNode.attrs.checked
           if (updatedNode.attrs.checked) {
             dom.setAttribute('data-checked', 'true')

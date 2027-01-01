@@ -7,13 +7,14 @@
  * hover / edit / resolve / delete leave as composed intents.
  */
 
-import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
+import { LocaleController, claimedWriterName, localeSource, t, formatShortcutLabel, writerByline } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { inkFocus, inkRows } from './ink-rules.js'
 
 export interface MnComment {
   readonly id: string
@@ -25,6 +26,12 @@ export interface MnComment {
   readonly resolved?: boolean
   readonly documentPosition?: number | null
   readonly blockId?: string | null
+  /** Who the engine says wrote it (see `writerByline`): names the writer gave itself, the connected app, and so on. */
+  readonly claimedAuthor?: string | null
+  readonly agentLabel?: string | null
+  readonly agentApp?: string | null
+  readonly authorVia?: string | null
+  readonly forViewer?: boolean
   /** A highlight (made over an original in the Reader) has a quote and a colour but no words of its own. */
   readonly kind?: 'comment' | 'highlight' | null
   /** The highlighter's colour name: yellow, green, blue or pink. */
@@ -54,6 +61,12 @@ export interface MnCommentEditDetail extends MnCommentDetail {
   readonly text: string
 }
 
+/** Words typed on a comment and not yet saved. */
+export interface MnCommentDraft {
+  readonly commentId: string
+  readonly text: string
+}
+
 export interface MnCommentResolveDetail extends MnCommentDetail {
   readonly resolved: boolean
 }
@@ -77,14 +90,6 @@ function formatDate(value: number | Date): string {
   return date.toLocaleDateString(localeSource.get())
 }
 
-function osShortcutLabel(): string {
-  const platform =
-    globalThis.navigator?.platform ??
-    globalThis.navigator?.userAgent ??
-    ''
-  return /mac|iphone|ipad|ipod/i.test(platform) ? 'Cmd' : 'Ctrl'
-}
-
 @customElement('mn-comments-panel')
 export class MnCommentsPanel extends SkinAware(LitElement) {
   protected readonly _locale = new LocaleController(this)
@@ -105,8 +110,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
     }
 
+    /* Under a pane tab, which names the panel and carries the count, this head says nothing new. */
     .header {
-      display: flex;
+      display: var(--sh-pane-title-display, flex);
       align-items: center;
       justify-content: space-between;
       gap: var(--mn-space-3, 12px);
@@ -129,8 +135,8 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, system-ui, sans-serif);
       font-size: var(--mn-text-xs, 12px);
       font-weight: var(--mn-font-weight-semibold, 650);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .header-count {
@@ -140,7 +146,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-width: 22px;
       height: 20px;
       padding: 0 7px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       background: var(--mn-color-warning-surface, #fff7ed);
       color: var(--mn-color-warning-strong, #9a3412);
       font-size: var(--mn-text-xs, 12px);
@@ -171,7 +177,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       width: 100%;
       padding: var(--mn-space-3, 12px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-warm, var(--mn-color-surface-base, #fff));
       color: inherit;
       text-align: left;
@@ -184,7 +190,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     .comment-card.hovered {
       border-color: var(--mn-color-warning-border, #f59e0b);
       background: var(--mn-color-warning-surface, #fff7ed);
-      box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08)));
     }
 
     .comment-card.resolved {
@@ -210,7 +216,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin: calc(-1 * var(--mn-space-1, 4px)) 0 var(--mn-space-1-5, 6px);
       color: var(--mn-color-text-tertiary, #8a9099);
       font-size: var(--mn-text-xs, 12px);
-      letter-spacing: 0.02em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.02em);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -227,7 +233,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px);
       border-left: 2px solid var(--mn-color-warning-border, #f59e0b);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-warning-surface, #fff7ed);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-serif, Georgia, serif);
@@ -243,13 +249,18 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       margin-bottom: var(--mn-space-2, 8px);
     }
 
+    /* Wraps, never clips: "(claimed)" and whom it was for are the part that must be read. */
     .comment-author {
       min-width: 0;
-      overflow: hidden;
+      overflow-wrap: anywhere;
       color: var(--mn-color-text-primary, #111827);
       font-weight: 650;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    }
+
+    .comment-no-quote {
+      margin-bottom: var(--mn-space-2, 8px);
+      color: var(--mn-color-text-muted, #6b7280);
+      font-size: var(--mn-text-xs, 12px);
     }
 
     .comment-date {
@@ -262,7 +273,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     .comment-text {
       margin: calc(-1 * var(--mn-space-2, 8px));
       padding: var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-serif, Georgia, serif);
       font-size: var(--mn-text-sm, 13px);
@@ -270,7 +281,11 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       cursor: text;
     }
 
-    .comment-text:hover {
+    .comment-text.fixed {
+      cursor: inherit;
+    }
+
+    .comment-text:not(.fixed):hover {
       background: var(--mn-color-surface-hover, #f3f4f6);
     }
 
@@ -284,7 +299,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-height: 64px;
       padding: var(--mn-space-2, 8px);
       border: 2px solid var(--mn-color-warning-border, #f59e0b);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -321,7 +336,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       min-height: 26px;
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -379,6 +394,22 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-xs, 12px);
       line-height: 1.5;
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkRows('.comment-card')}
+    /* The rows of this pane and of Wires, its neighbour, are ruled alike: a hairline between two, none after the last. */
+    :host([data-skin='emporium']) .comment-card { padding-inline: 6px; border-color: var(--mn-color-border-subtle); }
+    @media not (prefers-contrast: more) { :host([data-skin='emporium']) .comments-list > li:last-child .comment-card { border-bottom-color: transparent; } }
+    :host([data-skin='emporium']) .comment-actions { margin-top: var(--mn-space-1, 4px); margin-inline: calc(-1 * var(--mn-space-2, 8px)); border-top-width: 0; }
+    :host([data-skin='emporium']) .comment-action-btn.delete:hover { background: var(--mn-color-surface-hover); color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .comment-card.resolved { opacity: 1; color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .comment-card.resolved :is(.comment-author, .comment-text, .comment-quoted-text) { color: inherit; }
+    :host([data-skin='emporium']) .comment-card:is(:hover, .hovered) { border-color: var(--mn-color-border-subtle); background: var(--mn-color-surface-hover); }
+    :host([data-skin='emporium']) .header-count { padding: 0; background: transparent; color: var(--mn-color-text-muted); }
+    :host([data-skin='emporium']) .comment-quoted-text { border-left-width: 1px; border-left-color: var(--mn-color-border-strong); background: transparent; }
+    :host([data-skin='emporium']) .comment-card[data-color] .comment-quoted-text { border-left: 2px solid var(--mn-comment-stripe); }
+    :host([data-skin='emporium']) .comment-edit-textarea { border-color: var(--mn-color-text-primary); }
   `
 
   @property({ attribute: false }) comments: readonly MnComment[] = []
@@ -390,8 +421,30 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
    */
   @property({ type: String, attribute: 'cross-view' }) crossView: 'original' | 'text' | null = null
 
+  /** For someone who may not write here: nothing that writes is offered, and a click on the words chooses the comment. */
+  @property({ type: Boolean, attribute: 'read-only' }) readOnly = false
+
+  /** The comments are on their way: an empty list does not yet mean that there are none. */
+  @property({ type: Boolean }) loading = false
+
+  /** Why there are no comments to list, in words. It is shown in place of an empty list. */
+  @property() problem = ''
+
+  /** Set where the document's text is not on the page: an empty list then does not say how to comment on it. */
+  @property({ type: Boolean }) alone = false
+
   @state() private inlineEditingId: string | null = null
   @state() private inlineEditContent = ''
+
+  /** The words being typed, to put away with the panel and give to the next one. */
+  get draft(): MnCommentDraft | null {
+    return this.inlineEditingId === null ? null : { commentId: this.inlineEditingId, text: this.inlineEditContent }
+  }
+
+  set draft(draft: MnCommentDraft | null) {
+    this.inlineEditingId = draft?.commentId ?? null
+    this.inlineEditContent = draft?.text ?? ''
+  }
 
   private orderedComments(): MnComment[] {
     return [...this.comments].sort((a, b) => {
@@ -412,7 +465,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
 
   private selectComment(comment: MnComment, event: Event): void {
     const target = event.target as HTMLElement | null
-    if (target?.closest?.('textarea,button,.comment-text')) return
+    if (target?.closest?.('textarea,button,.comment-text:not(.fixed)')) return
     this.emit<MnCommentDetail>('mn-comment-select', { id: comment.id, comment })
   }
 
@@ -424,6 +477,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private startInlineEdit(comment: MnComment, event?: Event): void {
+    if (this.readOnly) return
     event?.stopPropagation()
     this.inlineEditingId = comment.id
     this.inlineEditContent = comment.text
@@ -476,14 +530,14 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private renderEmpty(): TemplateResult {
-    const shortcut = this.emptyShortcut ?? `${osShortcutLabel()}+Shift+.`
+    const shortcut = this.emptyShortcut ?? formatShortcutLabel('Mod+Shift+.')
     return html`
       <div class="empty-state">
         <div class="empty-state-icon">${icon('message-square', { size: 48 })}</div>
         <div class="empty-state-title">${t('No comments yet')}</div>
-        <div class="empty-state-description">
+        ${this.readOnly || this.alone ? nothing : html`<div class="empty-state-description">
           Select text or a block, then press ${shortcut} to comment.
-        </div>
+        </div>`}
       </div>
     `
   }
@@ -495,9 +549,15 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
   }
 
   private renderComment(comment: MnComment): TemplateResult {
-    const editing = this.inlineEditingId === comment.id
+    const editing = !this.readOnly && this.inlineEditingId === comment.id
     const resolved = comment.resolved === true
     const highlight = comment.kind === 'highlight'
+    const byline = writerByline(comment)
+    // A highlight is named by its writer only when something was recorded beyond the signature.
+    const signHighlight = Boolean(claimedWriterName(comment) || comment.agentApp)
+    const name = highlight
+      ? [t('Highlight'), signHighlight ? byline : null].filter(Boolean).join(', ')
+      : t('Comment by {name}', { name: byline })
     const classes = {
       'comment-card': true,
       hovered: this.hoveredCommentId === comment.id,
@@ -508,6 +568,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
         <article
           class=${classMap(classes)}
           data-comment-id=${comment.id}
+          aria-label=${name}
           data-kind=${highlight ? 'highlight' : 'comment'}
           data-color=${comment.color || nothing}
           data-private="true"
@@ -515,10 +576,13 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
           @mouseenter=${() => this.hoverComment(comment)}
           @mouseleave=${() => this.hoverComment(null)}
         >
-          <div class="comment-quoted-text">${comment.quotedText || t('Selected text...')}</div>
+          ${comment.quotedText
+            ? html`<div class="comment-quoted-text">${comment.quotedText}</div>`
+            : html`<div class="comment-no-quote">${t('No passage quoted')}</div>`}
           ${comment.location ? html`<div class="comment-location" title=${comment.location}>${comment.location}</div>` : nothing}
           <div class="comment-card-header">
-            ${highlight ? html`<span class="comment-kind">${t('Highlight')}</span>` : html`<span class="comment-author">${comment.author}</span>`}
+            ${highlight ? html`<span class="comment-kind">${t('Highlight')}</span>` : nothing}
+            ${!highlight || signHighlight ? html`<span class="comment-author">${byline}</span>` : nothing}
             <span class="comment-date">${formatDate(comment.createdAt)}</span>
           </div>
           ${editing
@@ -531,13 +595,18 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     this.inlineEditContent = (event.target as HTMLTextAreaElement).value
                   }}
                   @keydown=${(event: KeyboardEvent) => this.handleInlineEditKeydown(event)}
-                  @blur=${() => this.saveInlineEdit()}
+                  @blur=${() => {
+                    // A field that goes off the page can be left after another document's words have taken its place.
+                    if (this.inlineEditingId === comment.id) this.saveInlineEdit()
+                  }}
                   @click=${(event: Event) => event.stopPropagation()}
                   placeholder=${t('Add your comment...')}
                 ></textarea>
-                <div class="comment-edit-hint">${osShortcutLabel()}+Enter to save, Escape to cancel</div>
+                <div class="comment-edit-hint">${formatShortcutLabel('Mod+Enter')} to save, Escape to cancel</div>
               `
-            : html`
+            : this.readOnly
+              ? comment.text ? html`<div class="comment-text fixed">${comment.text}</div>` : nothing
+              : html`
                 <div
                   class="comment-text ${comment.text ? '' : 'placeholder'}"
                   @click=${(event: Event) => this.startInlineEdit(comment, event)}
@@ -545,7 +614,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                   ${comment.text || (highlight ? t('Add a note…') : '(Click to add comment...)')}
                 </div>
               `}
-          ${editing
+          ${editing || (this.readOnly && !this.crossView)
             ? nothing
             : html`
                 <div class="comment-actions">
@@ -555,7 +624,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     title=${this.crossView === 'original' ? t('Show it in the original') : t('Show it in the text')}
                     @click=${(event: Event) => this.crossComment(comment, event)}
                   >${this.crossView === 'original' ? t('Show in original') : t('Show in text')}</button>` : nothing}
-                  <button
+                  ${this.readOnly ? nothing : html`<button
                     type="button"
                     class="comment-action-btn resolve"
                     title=${resolved ? 'Reopen' : 'Resolve'}
@@ -572,7 +641,7 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
                     @click=${(event: Event) => this.deleteComment(comment, event)}
                   >
                     ${icon('trash', { size: 12 })}
-                  </button>
+                  </button>`}
                 </div>
               `}
         </article>
@@ -585,7 +654,9 @@ export class MnCommentsPanel extends SkinAware(LitElement) {
     const unresolvedCount = ordered.filter((comment) => !comment.resolved).length
     const body =
       ordered.length === 0
-        ? this.renderEmpty()
+        ? this.problem || this.loading
+          ? html`<div class="empty-state" role="status">${this.problem || t('Loading…')}</div>`
+          : this.renderEmpty()
         : html`<ol class="comments-list">
             ${repeat(ordered, (comment) => comment.id, (comment) => this.renderComment(comment))}
           </ol>`

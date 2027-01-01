@@ -16,6 +16,14 @@
     "./audio": "./src/audio.ts",
     "./ovillo-mark": "./src/ovillo-mark.ts",
     "./mus-verdict": "./src/mn-mus-verdict.ts",
+    "./confirmation-dialog": "./src/mn-confirmation-dialog.ts",
+    "./dropdown-button": "./src/mn-dropdown-button.ts",
+    "./input-dialog": "./src/mn-input-dialog.ts",
+    "./comments-panel": "./src/mn-comments-panel.ts",
+    "./inspector": "./src/mn-inspector.ts",
+
+    "./doc-history-panel": "./src/mn-doc-history-panel.ts",
+    "./document-outline": "./src/mn-document-outline.ts",
     "./code-block": "./src/mn-code-block.ts",
     "./skin-aware": "./src/skin-aware.ts",
     "./icons": "./src/icons.ts",
@@ -39,7 +47,6 @@
     "@xterm/xterm": "5.5.0",
     "fabric": "^7.4.0",
     "lit": "^3.1.4",
-    "lucide": "^0.554.0",
     "three": "^0.170.0"
   },
   "devDependencies": {

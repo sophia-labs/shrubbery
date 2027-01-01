@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 /**
  * `<sh-workflow-scene .plan=${plan}>`: a workflow (graph-plan-v1) drawn as the whole main pane (Vera, 2026-10-19: "the
  * workflow page [is] just a canvas ... and then information in the right sidebar that is contextual").
@@ -19,6 +20,7 @@
  * it leaves the layout again. Drag the canvas to pan; pinch or Ctrl-scroll to zoom.
  */
 
+import { FLAT_MARKS } from './flat-marks.js'
 import { LocaleController, t } from '@shrubbery/nucleus'
 import {
   type Camera, type CanvasEngine, type ConnectorPath, houseEngine, loadDefaultEngine, moveCards, type Pt, rectUnion,
@@ -322,14 +324,13 @@ function sourceWhere(source: WorkflowSourceView): string {
   return source.fromBlock || source.toBlock ? t('workflow.section', { name: doc }) : doc
 }
 
-// Small line glyphs (Lucide's shapes, drawn here so the scene needs no icon package), each a whole <svg>.
-const GLYPH: Readonly<Record<'source' | 'step' | 'check' | 'stack' | 'destination' | 'refused', TemplateResult>> = {
-  source: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>`,
-  step: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
-  check: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`,
-  stack: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>`,
-  destination: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg>`,
-  refused: html`<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
+const GLYPH = {
+  source: sign('book-open', 'glyph'),
+  step: sign('user', 'glyph'),
+  check: sign('shield-check', 'glyph'),
+  stack: sign('layers', 'glyph'),
+  destination: sign('message-square', 'glyph'),
+  refused: sign('circle-x', 'glyph'),
 }
 
 /** A node kind's small line glyph, for the scene, the inspector and the full views. */
@@ -395,6 +396,7 @@ export class ShWorkflowScene extends LitElement {
   }
 
   static override styles = css`
+    ${FLAT_MARKS}
     :host {
       display: block;
       position: relative;
@@ -420,8 +422,8 @@ export class ShWorkflowScene extends LitElement {
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-card, none);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       cursor: pointer;
       touch-action: none;
       user-select: none;
@@ -429,9 +431,11 @@ export class ShWorkflowScene extends LitElement {
     }
     .node:focus-visible { box-shadow: var(--mn-focus-ring); outline: none; }
     .node[data-selected] { border-color: var(--mn-color-border-accent); box-shadow: 0 0 0 2px var(--mn-color-border-accent); }
-    .node[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none)); }
+    /* Selected and focused are both 2px of ink where the skin has one ink: the focused one gets its own outline too. */
+    .node[data-selected]:focus-visible { outline: 2px solid var(--mn-flat-quiet, transparent); outline-offset: 4px; }
+    .node[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none))); }
     .node[data-changed]:not([data-selected]) { border-color: var(--mn-color-border-accent); box-shadow: 0 0 0 1px var(--mn-color-border-accent); }
-    .node[data-problem] { border-color: var(--mn-color-danger-border); }
+    .node[data-problem] { border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .head { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .glyph { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--mn-color-text-secondary); }
     .label {
@@ -447,14 +451,14 @@ export class ShWorkflowScene extends LitElement {
     .tally { font-size: var(--mn-text-xs, 11px); line-height: 1.3; font-variant-numeric: tabular-nums; }
     .flag {
       position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
-      border-radius: 9px; background: var(--mn-color-danger-surface); border: 1px solid var(--mn-color-danger-border);
+      border-radius: var(--mn-flat-control-radius, 9px); background: var(--mn-color-danger-surface); border: 1px solid var(--sh-danger-edge, var(--mn-color-danger-border));
       color: var(--mn-color-text-danger); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;
     }
 
     /* a person at work, done, or failed */
     .node[data-run='running'] { background: var(--mn-color-warning-surface); border-color: var(--mn-color-warning-border); animation: working 1.6s ease-in-out infinite; }
     .node[data-run='done'] { background: var(--mn-color-success-surface); border-color: var(--mn-color-success-border); }
-    .node[data-run='failed'] { background: var(--mn-color-danger-surface); border-color: var(--mn-color-danger-border); }
+    .node[data-run='failed'] { background: var(--mn-color-danger-surface); border-color: var(--sh-danger-edge, var(--mn-color-danger-border)); }
     .node[data-run='running'] .tally { color: var(--mn-color-warning-strong, var(--mn-color-text-warning)); }
     .node[data-run='done'] .tally { color: var(--mn-color-success-strong, var(--mn-color-text-success)); }
     .node[data-run='failed'] .tally { color: var(--mn-color-text-danger); }
@@ -484,7 +488,7 @@ export class ShWorkflowScene extends LitElement {
 
     /* what a check refused */
     .node[data-kind='refused'] {
-      align-items: center; text-align: center; padding: 4px 8px; border-style: dashed; border-color: var(--mn-color-danger-border);
+      align-items: center; text-align: center; padding: 4px 8px; border-style: dashed; border-color: var(--sh-danger-edge, var(--mn-color-danger-border));
       background: var(--mn-color-surface-canvas); color: var(--mn-color-text-danger); box-shadow: none;
     }
     .node[data-kind='refused'] .glyph { color: var(--mn-color-text-danger); }

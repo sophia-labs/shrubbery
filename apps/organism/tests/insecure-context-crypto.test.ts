@@ -31,7 +31,7 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(entry => {
     const full = join(dir, entry)
     if (statSync(full).isDirectory()) return entry === '__tests__' || entry === 'node_modules' ? [] : sources(full)
-    return /\.tsx?$/.test(entry) && !/\.(test|spec)\.tsx?$/.test(entry) && !entry.endsWith('.d.ts') ? [full] : []
+    return /\.[jt]sx?$/.test(entry) && !/\.(test|spec)\.[jt]sx?$/.test(entry) && !entry.endsWith('.d.ts') ? [full] : []
   })
 }
 

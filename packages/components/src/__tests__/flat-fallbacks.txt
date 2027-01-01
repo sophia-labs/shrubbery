@@ -1,0 +1,665 @@
+choreo-agent-profile | .eyebrow | letter-spacing:.1em
+choreo-agent-profile | .eyebrow | text-transform:uppercase
+choreo-agent-profile | .identity > div | border-radius:11px
+choreo-agent-profile | .identity dt | letter-spacing:.06em
+choreo-agent-profile | .identity dt | text-transform:uppercase
+choreo-agent-profile | .stat | border-radius:11px
+choreo-agent-profile | .tool-list li, .object-list li | border-radius:10px
+choreo-agent-profile | .tag | border-radius:6px
+choreo-agent-profile | .tag | text-transform:uppercase
+choreo-agent-profile | .mode-list li | border-radius:999px
+choreo-modes-surface | .studio-nav-item | border-radius: 11px
+choreo-modes-surface | .studio-nav-item[aria-current='page'] | box-shadow: var(--mn-garden-card-shadow, none)
+choreo-modes-surface | .studio-sidebar-footer | text-transform: uppercase
+choreo-modes-surface | .studio-sidebar-footer | letter-spacing: 0.1em
+choreo-modes-surface | .overview-banner | border-radius: 18px
+choreo-modes-surface | .overview-eyebrow | letter-spacing: 0.13em
+choreo-modes-surface | .overview-eyebrow | text-transform: uppercase
+choreo-modes-surface | .overview-metrics span | text-transform: uppercase
+choreo-modes-surface | .overview-metrics span | letter-spacing: 0.06em
+choreo-modes-surface | .source-tag | border-radius: 6px
+choreo-modes-surface | .agent-card | border-radius: 16px
+choreo-modes-surface | .agent-card | box-shadow: var(--mn-garden-card-shadow, none)
+choreo-modes-surface | .kicker | text-transform: uppercase
+choreo-modes-surface | .kicker | letter-spacing: 0.08em
+choreo-modes-surface | .graph-pill | border-radius: var(--mn-radius-full, 999px)
+choreo-modes-surface | .card | border-radius: 18px
+choreo-modes-surface | .card | box-shadow: var(--mn-garden-card-shadow, var(--mn-shadow-card, none))
+choreo-modes-surface | .notice, .warning | border-radius: 12px
+choreo-modes-surface | .button | border-radius: var(--mn-radius-full, 999px)
+choreo-modes-surface | .button | box-shadow: var(--mn-garden-control-shadow, none)
+choreo-modes-surface | .button:active:not(:disabled) | box-shadow: var(--mn-garden-control-shadow-active, none)
+choreo-modes-surface | .mode-item | border-radius: 14px
+choreo-modes-surface | .workbench-eyebrow | letter-spacing: .1em
+choreo-modes-surface | .workbench-eyebrow | text-transform: uppercase
+choreo-modes-surface | .mode-landing | background: linear-gradient(140deg, var(--mn-color-surface-raised, #fffefa), var(--mn-color-surface-accent, #edf6ef))
+choreo-modes-surface | .badge | border-radius: var(--mn-radius-full, 999px)
+choreo-modes-surface | .analysis-strip | border-radius: 10px
+choreo-modes-surface | .tool-workspace | border-radius: 10px
+choreo-modes-surface | .catalogue-column-head | letter-spacing: .06em
+choreo-modes-surface | .catalogue-column-head span + span | text-transform: uppercase
+choreo-modes-surface | .inspector-section h5 | letter-spacing: .05em
+choreo-modes-surface | .inspector-section h5 | text-transform: uppercase
+choreo-modes-surface | .inspector-measures span | border-radius: 6px
+choreo-modes-surface | .scope-list code | border-radius: 5px
+choreo-modes-surface | .input | border-radius: 12px
+choreo-modes-surface | .segmented | border-radius: var(--mn-radius-full, 999px)
+choreo-modes-surface | .segment[data-active='true'] | box-shadow: var(--mn-garden-control-shadow, none)
+choreo-modes-surface | .group | border-radius: 12px
+choreo-modes-surface | .group legend | text-transform: uppercase
+choreo-modes-surface | .group legend | letter-spacing: 0.06em
+choreo-modes-surface | .chip | border-radius: var(--mn-radius-full, 999px)
+choreo-modes-surface | @media (max-width: 700px) | .overview-banner | border-radius: 18px
+mn-access-manager | .trigger | border-radius: var(--mn-radius-control, 6px)
+mn-access-manager | .panel | border-radius: var(--mn-radius-surface, 8px)
+mn-access-manager | .panel | box-shadow: var(--mn-shadow-lg, 0 12px 28px rgb(0 0 0 / 0.16))
+mn-access-manager | .close, .refresh, .remove | border-radius: var(--mn-radius-control, 4px)
+mn-access-manager | .state, .error, .notice, .permission-note, .capability-note, .validation | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .retry | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .member-list | border-radius: var(--mn-radius-surface, 7px)
+mn-access-manager | .role, .role-select | border-radius: 999px
+mn-access-manager | .field input, .field select | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .add-button | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .link-create | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .created-link input | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .copy, .dismiss | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .invite-button | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .invite-result | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .public-link input | border-radius: var(--mn-radius-control, 5px)
+mn-access-manager | .leave | border-radius: var(--mn-radius-control, 5px)
+mn-advanced-wire-menu | .dialog | border-radius: var(--mn-radius-lg, 8px)
+mn-advanced-wire-menu | .dialog | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.24))
+mn-advanced-wire-menu | .close | border-radius: var(--mn-radius-control, 6px)
+mn-advanced-wire-menu | .group | border-radius: var(--mn-radius-md, 6px)
+mn-advanced-wire-menu | .group-title | letter-spacing: 0.05em
+mn-advanced-wire-menu | .group-title | text-transform: uppercase
+mn-advanced-wire-menu | .predicate | border-radius: var(--mn-radius-md, 6px)
+mn-advanced-wire-menu | .direction, .action | border-radius: var(--mn-radius-md, 6px)
+mn-advanced-wire-menu | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-api-key-manager | .panel | border-radius:10px
+mn-api-key-manager | input[type=text], input[type=datetime-local], input[readonly] | border-radius:6px
+mn-api-key-manager | button | border-radius:6px
+mn-api-key-manager | .status | border-radius:6px
+mn-api-key-manager | .key | border-radius:7px
+mn-api-key-manager | .tag | border-radius:999px
+mn-api-key-manager | .secret | border-radius:7px
+mn-api-key-manager | .confirm | border-radius:7px
+mn-app-bar | .masthead-badge | letter-spacing: 0.08em
+mn-app-bar | .masthead-badge | text-transform: uppercase
+mn-artifact-editor | button, select | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-editor | input[type='color'] | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-editor | .prompt | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-history | .icon-button, .restore | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-history | .card | border-radius: var(--mn-radius-md, 8px)
+mn-artifact-history | .thumb | border-radius: var(--mn-radius-sm, 4px)
+mn-artifact-history | .badge | border-radius: var(--mn-radius-sm, 4px)
+mn-artifact-history | .badge | text-transform: uppercase
+mn-artifact-view | .glyph | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-view | .icon-button | border-radius: var(--mn-radius-control, 6px)
+mn-artifact-view | .surface | background: linear-gradient(180deg, rgba(17, 24, 39, 0.035), transparent 160px), var(--mn-color-surface-sunken, #f8fafc)
+mn-artifact-view | .preview-frame img | box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16)
+mn-audio-player | .deck, .list-card | border-radius: var(--mn-radius-surface, 10px)
+mn-audio-player | .deck, .list-card | box-shadow: var(--mn-shadow-card, 0 1px 3px rgb(0 0 0 / 0.05))
+mn-audio-player | .eyebrow | letter-spacing: 0.08em
+mn-audio-player | .eyebrow | text-transform: uppercase
+mn-audio-player | .clock | border-radius: var(--mn-radius-control, 6px)
+mn-audio-player | .tag | border-radius: var(--mn-radius-full, 999px)
+mn-audio-player | .error | border-radius: var(--mn-radius-control, 6px)
+mn-audio-player | .screen | border-radius: var(--mn-radius-md, 8px)
+mn-audio-player | .modes | border-radius: var(--mn-radius-full, 999px)
+mn-audio-player | .modes button | letter-spacing: 0.04em
+mn-audio-player | .modes button | border-radius: var(--mn-radius-full, 999px)
+mn-audio-player | .scrub | border-radius: var(--mn-radius-sm, 4px)
+mn-audio-player | .scrub .hover-label | border-radius: 3px
+mn-audio-player | .row | border-radius: var(--mn-radius-control, 6px)
+mn-auth-page | .banner | border-radius: var(--mn-radius-lg, 8px)
+mn-auth-page | input | border-radius: var(--mn-radius-control, 6px)
+mn-auth-page | .submit, .secondary-action | border-radius: var(--mn-radius-control, 6px)
+mn-auth-page | .brand-mark | border-radius: var(--mn-radius-control, 6px)
+mn-auth-page | .brand-mark | box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08))
+mn-auth-page | .body | background: linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px), var(--mn-color-surface-base, #fff)
+mn-auth-page | .card | border-radius: var(--mn-radius-lg, 8px)
+mn-auth-page | .card | box-shadow: var(--mn-shadow-lg, 0 18px 42px rgba(15, 23, 42, 0.12))
+mn-avatar | .presence | box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12))
+mn-bottom-bar | :host | box-shadow: 0 -1px 5px rgba(30, 45, 36, 0.045)
+mn-bottom-bar | .source-indicator | border-radius: var(--mn-radius-control, 5px)
+mn-bottom-bar | .source-details | border-radius: var(--mn-radius-surface, 8px)
+mn-bottom-bar | .source-details | box-shadow: var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18))
+mn-bottom-bar | .export-btn | color: var(--mn-bottom-bar-text, #374151)
+mn-bottom-bar | .runtime-pill | letter-spacing: 0.04em
+mn-bottom-bar | .runtime-pill | text-transform: uppercase
+mn-bottom-bar | .presence-overflow-menu | border-radius: var(--mn-radius-surface, 8px)
+mn-bottom-bar | .presence-overflow-menu | box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2))
+mn-bottom-bar | .presence-overflow-person | border-radius: var(--mn-radius-control, 4px)
+mn-button | .control | border-radius: var(--mn-radius-control, 6px)
+mn-button | .variant-primary:hover:not(:disabled) | box-shadow: var(--mn-shadow-primary, 0 2px 8px rgba(37, 99, 235, 0.24))
+mn-button | .variant-toolbar | border-radius: var(--mn-radius-sm, 4px)
+mn-button | .variant-danger:hover:not(:disabled) | box-shadow: var(--mn-shadow-status-danger, 0 2px 8px rgba(185, 28, 28, 0.24))
+mn-calendar-event-specimen | .time | border-radius: var(--mn-radius-sm, 3px)
+mn-calendar-event-specimen | .title[contenteditable]:not([contenteditable='false']):focus, .subline span[contenteditable]:not([contenteditable='false']):focus | border-radius: var(--mn-radius-sm, 3px)
+mn-calendar-event-specimen | .time-editor input[type='datetime-local'] | border-radius: var(--mn-radius-sm, 4px)
+mn-calendar-event-specimen | .time-editor-done | border-radius: var(--mn-radius-sm, 4px)
+mn-card | .card | border-radius: var(--mn-radius-surface, 6px)
+mn-card | .card | box-shadow: var(--mn-shadow-card, none)
+mn-card | .card.interactive:hover | box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06)
+mn-card | .header | letter-spacing: var(--mn-tracking-label, 0)
+mn-chip | .chip | border-radius: var(--mn-radius-full, 9999px)
+mn-chip | .chip | letter-spacing: var(--mn-tracking-label, 0)
+mn-citation-picker | .panel | border-radius: var(--mn-radius-xl, 12px)
+mn-citation-picker | .panel | box-shadow: var(--mn-shadow-modal, 0 12px 40px rgba(0, 0, 0, 0.18))
+mn-citation-picker | .hint | letter-spacing: 0.04em
+mn-citation-picker | .hint | text-transform: uppercase
+mn-citation-picker | .close | border-radius: var(--mn-radius-control, 6px)
+mn-citation-picker | .item | border-radius: var(--mn-radius-lg, 8px)
+mn-cloud-mode-panel | .card | border-radius: var(--mn-radius-surface, 12px)
+mn-cloud-mode-panel | .card | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2))
+mn-cloud-mode-panel | .title | letter-spacing: var(--mn-type-label-tracking, 0.05em)
+mn-cloud-mode-panel | .title | text-transform: uppercase
+mn-cloud-mode-panel | .close | border-radius: var(--mn-radius-control, 6px)
+mn-cloud-mode-panel | .section-label | letter-spacing: var(--mn-type-label-tracking, 0.05em)
+mn-cloud-mode-panel | .section-label | text-transform: uppercase
+mn-cloud-mode-panel | .action | border-radius: var(--mn-radius-control, 6px)
+mn-cloud-mode-panel | .action | letter-spacing: var(--mn-type-label-tracking, 0.05em)
+mn-cloud-mode-panel | .action | text-transform: uppercase
+mn-cloud-mode-panel | @media (max-width: 560px) | .card | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-cloud-mode-pill | button | border-radius: var(--mn-radius-full, 999px)
+mn-cloud-mode-pill | button | letter-spacing: var(--mn-type-label-tracking, 0.05em)
+mn-cloud-mode-pill | button | text-transform: uppercase
+mn-code-block | .block | border-radius: var(--mn-radius-surface, 8px)
+mn-code-block | .language | letter-spacing: var(--mn-tracking-label, 0.06em)
+mn-code-block | .language | text-transform: uppercase
+mn-code-block | .copy | border-radius: var(--mn-radius-control, 6px)
+mn-comment-popover | .popover | border-radius: var(--mn-radius-lg, 8px)
+mn-comment-popover | .popover | box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18))
+mn-comment-popover | .popover.pinned | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)), 0 0 0 2px var(--mn-color-border-accent, #93c5fd)
+mn-comment-popover | :host([mobile]) .popover | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-comment-popover | .close | border-radius: var(--mn-radius-control, 6px)
+mn-comment-popover | .comment-text.editable | border-radius: var(--mn-radius-sm, 4px)
+mn-comment-popover | .textarea | border-radius: var(--mn-radius-control, 6px)
+mn-comment-popover | .action | border-radius: var(--mn-radius-control, 6px)
+mn-comments-panel | .header-title | letter-spacing: 0.05em
+mn-comments-panel | .header-title | text-transform: uppercase
+mn-comments-panel | .header-count | border-radius: var(--mn-radius-full, 999px)
+mn-comments-panel | .comment-card | border-radius: var(--mn-radius-lg, 8px)
+mn-comments-panel | .comment-card:hover, .comment-card.hovered | box-shadow: var(--mn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08))
+mn-comments-panel | .comment-location | letter-spacing: 0.02em
+mn-comments-panel | .comment-quoted-text | border-radius: var(--mn-radius-sm, 4px)
+mn-comments-panel | .comment-text | border-radius: var(--mn-radius-sm, 4px)
+mn-comments-panel | .comment-edit-textarea | border-radius: var(--mn-radius-sm, 4px)
+mn-comments-panel | .comment-action-btn | border-radius: var(--mn-radius-md, 6px)
+mn-confirmation-dialog | .dialog | border-radius: var(--mn-radius-surface, 8px)
+mn-confirmation-dialog | .dialog | box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22))
+mn-confirmation-dialog | .icon-container | border-radius: var(--mn-radius-md, 6px)
+mn-confirmation-dialog | button | border-radius: var(--mn-radius-control, 6px)
+mn-confirmation-dialog | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0
+mn-consent-banner | .banner | border-radius: var(--mn-radius-md, 10px)
+mn-consent-banner | .banner | box-shadow: var(--mn-shadow-popover, 0 12px 32px rgba(15, 23, 42, 0.18))
+mn-consent-banner | button | border-radius: var(--mn-radius-sm, 6px)
+mn-context-menu | .menu | border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px))
+mn-context-menu | .menu | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-context-menu | .menu-item | border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px))
+mn-context-menu | .menu-header | letter-spacing: 0.05em
+mn-context-menu | .menu-header | text-transform: uppercase
+mn-continuity-status | .status[data-variant='inline'] | border-radius: var(--mn-radius-control, 8px)
+mn-continuity-status | button | border-radius: var(--mn-radius-control, 8px)
+mn-daily-note-row | .row | border-radius: var(--mn-radius-md, 6px)
+mn-daily-note-row | .today-link | border-radius: var(--mn-radius-sm, 4px)
+mn-dialog | .dialog-inner | border-radius: var(--mn-radius-surface, var(--mn-radius-xl, 12px))
+mn-dialog | .dialog-inner | box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.2))
+mn-dialog | .close-btn | border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px))
+mn-dialog | @media (max-width: 640px) | .dialog-inner | border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0
+mn-doc-history-panel | .rail-title | letter-spacing: 0.06em
+mn-doc-history-panel | .rail-title | text-transform: uppercase
+mn-doc-history-panel | .tier | border-radius: var(--mn-radius-sm, 4px)
+mn-doc-history-panel | .tier | text-transform: uppercase
+mn-doc-history-panel | .icon-button, .ghost-button, .restore-button, .toggle-button | border-radius: var(--mn-radius-control, 6px)
+mn-doc-history-panel | .side-pill | border-radius: var(--mn-radius-full, 999px)
+mn-document-switcher | .container | border-radius: var(--mn-radius-lg, 8px)
+mn-document-switcher | .container | box-shadow: var(--mn-shadow-xl, 0 24px 80px rgba(15, 23, 42, 0.24))
+mn-document-switcher | .close-button | border-radius: var(--mn-radius-control, 6px)
+mn-document-switcher | .semantic-button, .scope-button, .sort-button | border-radius: var(--mn-radius-control, 6px)
+mn-document-switcher | .badge | border-radius: 999px
+mn-document-switcher | .badge | text-transform: uppercase
+mn-document-switcher | kbd | border-radius: var(--mn-radius-sm, 4px)
+mn-document-switcher | @media (max-width: 760px) | .container | border-radius: 0 0 var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px)
+mn-dropdown-button | .trigger | border-radius: var(--mn-radius-md, 6px)
+mn-dropdown-button | .variant-toolbar | border-radius: var(--mn-radius-sm, 4px)
+mn-dropdown-button | .menu-panel | border-radius: var(--mn-radius-lg, 8px)
+mn-dropdown-button | .menu-panel | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-dropdown-button | .menu-item | border-radius: var(--mn-radius-md, 6px)
+mn-dropdown-button | .menu-header | letter-spacing: 0.05em
+mn-dropdown-button | .menu-header | text-transform: uppercase
+mn-editor-toolbar | [data-read-only-badge], [data-document-sync-badge] | border-radius: 999px
+mn-editor-toolbar | .find-bar | border-radius: var(--mn-radius-md, 8px)
+mn-editor-toolbar | .find-bar | box-shadow: var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16))
+mn-editor-toolbar | input | border-radius: var(--mn-radius-control, 6px)
+mn-editor-toolbar | @media (max-width: 719px) | .toolbar-disclosure[data-compact-capable='true'][data-compact-open='true'] | border-radius: var(--mn-radius-lg, 14px)
+mn-editor-toolbar | @media (max-width: 719px) | .toolbar-disclosure[data-compact-capable='true'][data-compact-open='true'] | box-shadow: var(--mn-shadow-modal, 0 20px 50px rgba(15, 23, 42, 0.28))
+mn-editor-toolbar | @media (max-width: 719px) | .compact-sheet-done | border-radius: var(--mn-radius-control, 8px)
+mn-empty-state | .icon-container | border-radius: var(--mn-radius-full, 9999px)
+mn-energy-ledger | .counts li | border-radius: var(--mn-radius-full, 999px)
+mn-error-boundary | .icon-container | border-radius: var(--mn-radius-full)
+mn-error-boundary | .details-toggle | border-radius: var(--mn-radius-md)
+mn-error-boundary | .details-content | border-radius: var(--mn-radius-lg)
+mn-error-boundary | button | border-radius: var(--mn-radius-md)
+mn-error-boundary | .primary-action:hover | box-shadow: var(--mn-shadow-primary)
+mn-excalidraw-canvas | .status | border-radius: var(--mn-radius-control, 6px)
+mn-excalidraw-canvas | .action | border-radius: var(--mn-radius-control, 6px)
+mn-excalidraw-canvas | .preview img | border-radius: var(--mn-radius-lg, 8px)
+mn-excalidraw-canvas | .preview img | box-shadow: var(--mn-shadow-md, 0 10px 28px rgba(15, 23, 42, 0.14))
+mn-excalidraw-canvas | .placeholder | border-radius: var(--mn-radius-lg, 8px)
+mn-excalidraw-canvas | .placeholder-icon | border-radius: var(--mn-radius-control, 6px)
+mn-excalidraw-canvas | .metric | border-radius: var(--mn-radius-control, 6px)
+mn-excalidraw-canvas | .predicate | border-radius: var(--mn-radius-control, 6px)
+mn-excalidraw-canvas | .diagnostic | border-radius: var(--mn-radius-control, 6px)
+mn-export-dialog | .dialog | border-radius: var(--mn-radius-xl, 12px)
+mn-export-dialog | .dialog | box-shadow: var(--mn-shadow-xl, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)))
+mn-export-dialog | .close-button | border-radius: var(--mn-radius-md, 6px)
+mn-export-dialog | .theme-bar-label | letter-spacing: 0.05em
+mn-export-dialog | .theme-bar-label | text-transform: uppercase
+mn-export-dialog | .theme-option | border-radius: var(--mn-radius-md, 6px)
+mn-export-dialog | .theme-option:hover .theme-preview | box-shadow: var(--mn-shadow-raised, 0 2px 8px rgba(15, 23, 42, 0.12))
+mn-export-dialog | .theme-preview | border-radius: var(--mn-radius-sm, 4px)
+mn-export-dialog | .action-button | border-radius: var(--mn-radius-md, 6px)
+mn-feedback-form | .type-chip | border-radius: var(--mn-radius-full, 999px)
+mn-feedback-form | .textarea | border-radius: var(--mn-radius-md, 6px)
+mn-feedback-form | .star | border-radius: var(--mn-radius-sm, 4px)
+mn-file-info | .header-title | letter-spacing: 0.05em
+mn-file-info | .header-title | text-transform: uppercase
+mn-file-info | .close-btn | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .identity | border: 1px solid var(--mn-color-border-default, #d1d5db)
+mn-file-info | .identity | border-radius: var(--mn-radius-lg, 8px)
+mn-file-info | .identity | padding-inline: var(--mn-space-3, 12px)
+mn-file-info | .identity-icon | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .identity-icon | background: var(--mn-color-surface-accent, #eff6ff)
+mn-file-info | .rename | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .rename:focus | border-color: var(--mn-control-edge, var(--mn-color-border-default, #d1d5db))
+mn-file-info | .section-title | letter-spacing: 0.05em
+mn-file-info | .section-title | text-transform: uppercase
+mn-file-info | .row-action | border-radius: var(--mn-radius-md, 6px)
+mn-file-info | .row-action.verb | border: 1px solid var(--mn-control-edge, var(--mn-color-border-default, #d1d5db))
+mn-file-info | .copy | border-radius: var(--mn-radius-md, 6px)
+mn-folder-picker-dialog | .dialog | border-radius: var(--mn-radius-lg, 8px)
+mn-folder-picker-dialog | .dialog | box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22))
+mn-folder-picker-dialog | .close-button | border-radius: var(--mn-radius-control, 6px)
+mn-folder-picker-dialog | .folder-item | border-radius: var(--mn-radius-control, 6px)
+mn-folder-picker-dialog | .footer button | border-radius: var(--mn-radius-control, 6px)
+mn-folder-picker-dialog | @media (max-width: 600px) | .dialog | border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0
+mn-garden-home | .account | border-radius: var(--mn-radius-control, 8px)
+mn-garden-home | .recent-card | border-radius: var(--mn-radius-surface, 10px)
+mn-garden-home | .graph-card | border-radius: var(--mn-radius-surface, 10px)
+mn-garden-home | .access | border-radius: var(--mn-radius-control, 6px)
+mn-garden-home | .explore | border-radius: var(--mn-radius-control, 7px)
+mn-garden-home | .side-card.reader | box-shadow: inset 0 1px 0 #fff4, 0 8px 24px #18344008
+mn-garden-home | .side-card.reader | background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--mn-color-text-accent-strong, #2d6a4f) 9%, transparent), transparent 75%), color-mix(in srgb, var(--mn-color-surface-raised, #fffef9) 88%, transparent)
+mn-garden-home | .retry-create, .discard-create | border-radius: var(--mn-radius-control, 6px)
+mn-garden-home | .disabled-reason | border-radius: var(--mn-radius-control, 6px)
+mn-garden-home | .side-card | border-radius: var(--mn-radius-surface, 10px)
+mn-garden-home | .create-toggle | border-radius: var(--mn-radius-control, 7px)
+mn-garden-home | .state | border-radius: var(--mn-radius-surface, 10px)
+mn-graph-panel | .title | text-transform: uppercase
+mn-graph-panel | .title | letter-spacing: 0.04em
+mn-graph-panel | .count | border-radius: 999px
+mn-graph-panel | .icon-button | border-radius: var(--mn-radius-control, 6px)
+mn-graph-panel | .text-button | border-radius: var(--mn-radius-control, 6px)
+mn-graph-three | .shell | border-radius: var(--mn-radius-surface, 8px)
+mn-graph-three | :host([data-fullscreen]) .shell | box-shadow: var(--mn-shadow-modal, 0 24px 72px rgba(15, 23, 42, 0.36))
+mn-graph-three | .node-label-overlay | border-radius: var(--mn-radius-control, 6px)
+mn-graph-three | .node-label-overlay | box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08)
+mn-graph-three | .graph-tool | border-radius: var(--mn-radius-control, 6px)
+mn-graph-three | .graph-tool | box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12)
+mn-graph-three | .context-lost button | border-radius: var(--mn-radius-control, 6px)
+mn-graph-three | .node-tooltip | border-radius: 7px
+mn-graph-three | .node-tooltip | box-shadow: 0 9px 24px rgba(0, 0, 0, 0.16)
+mn-graph-three | .tooltip-kind | letter-spacing: 0.08em
+mn-graph-three | .tooltip-kind | text-transform: uppercase
+mn-graph-three | .node-card | border-radius: 10px
+mn-graph-three | .node-card | box-shadow: 0 16px 38px rgba(0, 0, 0, 0.2)
+mn-graph-three | .node-card .badge | letter-spacing: 0.08em
+mn-graph-three | .node-card .badge | text-transform: uppercase
+mn-graph-three | .card-open | border-radius: 6px
+mn-icon-button | button | border-radius: var(--mn-radius-sm, 4px)
+mn-icon-button | .tooltip | border-radius: var(--mn-radius-sm, 4px)
+mn-icon-button | .tooltip | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
+mn-icon-button | .tooltip-shortcut | border-radius: var(--mn-radius-sm, 4px)
+mn-inline-edit | .label | border-radius: var(--mn-radius-sm, 4px)
+mn-inline-edit | .input | border-radius: var(--mn-radius-sm, 4px)
+mn-inline-edit | .error-message | border-radius: var(--mn-radius-sm, 4px)
+mn-input | .input-wrap | border-radius: var(--mn-radius-control, 6px)
+mn-input | .ctrl-btn | border-radius: var(--mn-radius-sm, 4px)
+mn-input-dialog | .dialog | border-radius: var(--mn-radius-surface, 8px)
+mn-input-dialog | .dialog | box-shadow: var(--mn-shadow-xl, 0 24px 60px rgba(15, 23, 42, 0.22))
+mn-input-dialog | .icon-container | border-radius: var(--mn-radius-md, 6px)
+mn-input-dialog | .input | border-radius: var(--mn-radius-control, 6px)
+mn-input-dialog | button | border-radius: var(--mn-radius-control, 6px)
+mn-input-dialog | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0
+mn-inspector | .header-title | letter-spacing: 0.05em
+mn-inspector | .header-title | text-transform: uppercase
+mn-inspector | .close-btn | border-radius: var(--mn-radius-md, 6px)
+mn-inspector | .section-title | letter-spacing: 0.05em
+mn-inspector | .section-title | text-transform: uppercase
+mn-inspector | .identity-card | border-radius: var(--mn-radius-lg, 8px)
+mn-inspector | .identity-icon | border-radius: var(--mn-radius-md, 6px)
+mn-inspector | .chip-label | letter-spacing: 0.04em
+mn-inspector | .chip-label | text-transform: uppercase
+mn-inspector | .relation-group-label | letter-spacing: 0.04em
+mn-inspector | .relation-group-label | text-transform: uppercase
+mn-inspector | .relation-item | border-radius: var(--mn-radius-md, 6px)
+mn-inspector | .action-header | letter-spacing: 0.04em
+mn-inspector | .action-header | text-transform: uppercase
+mn-inspector | .action-btn | border-radius: var(--mn-radius-md, 6px)
+mn-lifetime-banner | .banner | border-radius: var(--mn-radius-md, 8px)
+mn-lifetime-banner | .primary-btn | border-radius: var(--mn-radius-full, 999px)
+mn-lifetime-banner | .secondary-btn | border-radius: var(--mn-radius-full, 999px)
+mn-loading | .skeleton | border-radius: var(--mn-radius-control, 4px)
+mn-mobile-file-list | .rename-input | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .rename-action | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .row-more | border-radius: var(--mn-radius-control, 8px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | border-top-left-radius: var(--mn-radius-xl, 16px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | border-top-right-radius: var(--mn-radius-xl, 16px)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | box-shadow: var(--mn-shadow-modal)
+mn-mobile-file-list | .ws-sheet, .ctx-sheet | outline: 1px solid transparent
+mn-mobile-file-list | @media (min-width: 600px) | .ws-sheet, .ctx-sheet | border-radius: var(--mn-radius-xl, 16px)
+mn-mobile-tabs | .destination | border-radius: 14px
+mn-mobile-tabs | .destination:focus-visible | border-radius: 8px
+mn-mobile-tabs | .tab-label | letter-spacing: 0.02em
+mn-modal | .dialog | border-radius: var(--mn-radius-surface, var(--mn-radius-xl, 12px))
+mn-modal | .dialog | box-shadow: var(--mn-shadow-xl, var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.2)))
+mn-modal | .close-button | border-radius: var(--mn-radius-md, 6px)
+mn-modal | @media (max-width: 768px) | .container:not(.size-full) .dialog | border-radius: var(--mn-radius-xl, 12px) var(--mn-radius-xl, 12px) 0 0
+mn-month-popover | .popover | border-radius: var(--mn-radius-lg, 8px)
+mn-month-popover | .popover | box-shadow: var(--mn-shadow-raised, 0 8px 24px rgba(15, 23, 42, 0.16))
+mn-month-popover | .weekday | letter-spacing: 0.08em
+mn-month-popover | .weekday | text-transform: uppercase
+mn-month-popover | .cell | border-radius: var(--mn-radius-md, 6px)
+mn-month-popover | .footer-link | border-radius: var(--mn-radius-sm, 4px)
+mn-mus-take-player | button | border-radius: 999px
+mn-mus-verdict | section | border-radius: var(--mn-radius-md, 10px)
+mn-mus-verdict | h3 | letter-spacing: 0.04em
+mn-mus-verdict | h3 | text-transform: uppercase
+mn-mus-verdict | li button | border-radius: 6px
+mn-mus-verdict | .sev | text-transform: uppercase
+mn-mus-verdict | .go | letter-spacing: 0.06em
+mn-mus-verdict | .go | border-radius: 8px
+mn-mus-verdict | .ghost | border-radius: 8px
+mn-node-link-picker | .panel | border-radius: var(--mn-radius-xl, 12px)
+mn-node-link-picker | .panel | box-shadow: var(--mn-shadow-modal, 0 12px 40px rgba(0, 0, 0, 0.25))
+mn-node-link-picker | .close | border-radius: var(--mn-radius-control, 6px)
+mn-node-link-picker | .row | border-radius: var(--mn-radius-lg, 8px)
+mn-node-link-picker | .badge | letter-spacing: 0.04em
+mn-node-link-picker | .badge | text-transform: uppercase
+mn-ops-health-page | .btn | border-radius: var(--mn-radius-md)
+mn-ops-health-page | .meta-card, .card | border-radius: var(--mn-radius-md)
+mn-ops-health-page | .status | border-radius: 999px
+mn-ops-health-page | .status | text-transform: uppercase
+mn-ops-health-page | .error | border-radius: var(--mn-radius-md)
+mn-ops-health-page | .alert | border-radius: var(--mn-radius-md)
+mn-ops-health-page | .queue > div | border-radius: var(--mn-radius-sm)
+mn-ops-health-page | th | text-transform: uppercase
+mn-ops-health-page | th | letter-spacing: 0.04em
+mn-original-viewer | button, .file-action | border-radius: var(--mn-radius-control, 6px)
+mn-original-viewer | .pdf-navigation input, .source-mapping select | border-radius: var(--mn-radius-control, 6px)
+mn-original-viewer | .pdf-image, .pdf-placeholder | box-shadow: var(--mn-shadow-md, 0 12px 30px rgba(31, 41, 51, 0.16))
+mn-original-viewer | .file-panel | border-radius: var(--mn-radius-md, 8px)
+mn-panel-header | .title | letter-spacing: 0.05em
+mn-panel-header | .title | text-transform: uppercase
+mn-panel-header | .badge | border-radius: var(--mn-radius-full, 999px)
+mn-panel-header | .collapse-btn | border-radius: var(--mn-radius-control, var(--mn-radius-md, 6px))
+mn-presence-inspector | :host | border-radius: var(--mn-radius-surface, 8px)
+mn-presence-inspector | :host | box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2))
+mn-presence-inspector | .presence-badge | letter-spacing: 0.03em
+mn-presence-inspector | .presence-badge | text-transform: uppercase
+mn-presence-inspector | .presence-inspector-close | border-radius: var(--mn-radius-control, 4px)
+mn-presence-inspector | .presence-session | border-radius: var(--mn-radius-control, 5px)
+mn-presence-inspector | .presence-follow | border-radius: var(--mn-radius-control, 4px)
+mn-presence-inspector | .presence-profile label | text-transform: uppercase
+mn-presence-inspector | .presence-profile label | letter-spacing: 0.03em
+mn-presence-inspector | .presence-profile input | border-radius: var(--mn-radius-control, 4px)
+mn-quick-clip | .trigger | border-radius: var(--mn-radius-control, 6px)
+mn-quick-clip | .panel | border-radius: var(--mn-radius-surface, 8px)
+mn-quick-clip | .panel | box-shadow: var(--mn-shadow-lg, 0 12px 28px rgb(0 0 0 / 0.16))
+mn-quick-clip | .close | border-radius: var(--mn-radius-control, 4px)
+mn-quick-clip | input | border-radius: var(--mn-radius-control, 5px)
+mn-quick-clip | .submit, .another | border-radius: var(--mn-radius-control, 5px)
+mn-relations | .edge | border-radius: var(--mn-radius-control, 4px)
+mn-relations | .socket | border-radius: var(--mn-radius-full, 9999px)
+mn-relations | .kind | text-transform: uppercase
+mn-relations | .kind | letter-spacing: 0.06em
+mn-research-run-trace | h3 | letter-spacing: 0.05em
+mn-research-run-trace | h3 | text-transform: uppercase
+mn-research-run-trace | button | border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px))
+mn-research-run-trace | button | box-shadow: var(--mn-shadow-sm, none)
+mn-research-source-card | article | border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px))
+mn-research-source-card | article | box-shadow: var(--mn-shadow-card, none)
+mn-research-source-card | button | border-radius: var(--mn-radius-control, 6px)
+mn-research-source-chip | .chip | border-radius: var(--mn-radius-full, 999px)
+mn-research-source-chip | .status-searching .dot | box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-color-warning, #d97706) 16%, transparent)
+mn-research-workspace | .mode-switcher | border-radius: var(--mn-radius-control, 6px)
+mn-restore-overlay | .progress-label | text-transform: uppercase
+mn-restore-overlay | .progress-label | letter-spacing: 0.06em
+mn-restore-overlay | .dismiss-button | border-radius: var(--mn-radius-control, 6px)
+mn-ribbon | .labels span | letter-spacing: var(--mn-tracking-label, 0)
+mn-search-input | .wrap | border-radius: var(--mn-radius-control, 6px)
+mn-search-input | .shortcut-chip | border-radius: var(--mn-radius-sm, 4px)
+mn-search-input | .clear-btn | border-radius: var(--mn-radius-sm, 4px)
+mn-settings-page | .header | box-shadow: var(--mn-shadow-chrome, none)
+mn-settings-page | .close | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .nav-label | letter-spacing: 0.05em
+mn-settings-page | .nav-label | text-transform: uppercase
+mn-settings-page | .nav-item | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .nav-badge | border-radius: 999px
+mn-settings-page | .back-button | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .section-kicker | letter-spacing: 0.09em
+mn-settings-page | .section-kicker | text-transform: uppercase
+mn-settings-page | .metric | border: 1px solid var(--mn-color-border-subtle, #e5e7eb)
+mn-settings-page | .metric | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .metric | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .metric-label | letter-spacing: 0.05em
+mn-settings-page | .metric-label | text-transform: uppercase
+mn-settings-page | .panel | border: 1px solid var(--mn-color-border-subtle, #e5e7eb)
+mn-settings-page | .panel | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .panel | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | select | border-radius: var(--mn-radius-md, 6px)
+mn-settings-page | .button | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .button | box-shadow: var(--mn-shadow-xs, none)
+mn-settings-page | .secret-state, .job-state | border-radius: 999px
+mn-settings-page | .progress | border-radius: 999px
+mn-settings-page | .feature-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .feature-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .feature-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .card-eyebrow, .field-label | letter-spacing: 0.05em
+mn-settings-page | .card-eyebrow, .field-label | text-transform: uppercase
+mn-settings-page | .identity-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .identity-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .identity-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .inline-job | border: 1px solid var(--mn-color-border-accent, #cbd8c3)
+mn-settings-page | .inline-job | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .confirm | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .endpoint-card | border: 1px solid var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .endpoint-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .endpoint-card | box-shadow: var(--mn-shadow-card, none)
+mn-settings-page | .endpoint-value code | border-radius: var(--mn-radius-control, 6px)
+mn-settings-page | .context-card | border: 1px solid var(--mn-color-border-accent, #cbd8c3)
+mn-settings-page | .context-card | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .capability-state | border: 1px dashed var(--mn-color-border-default, #d7d7d2)
+mn-settings-page | .capability-state | border-radius: var(--mn-radius-surface, 10px)
+mn-settings-page | .status-banner | border: 1px solid var(--mn-color-border-accent, #b7c9ad)
+mn-settings-page | .status-banner | border-radius: var(--mn-radius-control, 6px)
+mn-shortcuts-dialog | .dialog | border-radius: var(--mn-radius-lg, 8px)
+mn-shortcuts-dialog | .dialog | box-shadow: var(--mn-shadow-modal, 0 24px 60px rgba(15, 23, 42, 0.22))
+mn-shortcuts-dialog | .close-btn | border-radius: var(--mn-radius-control, 6px)
+mn-shortcuts-dialog | .category | letter-spacing: 0.04em
+mn-shortcuts-dialog | .category | text-transform: uppercase
+mn-shortcuts-dialog | .row | border-radius: var(--mn-radius-md, 6px)
+mn-shortcuts-dialog | kbd | border-radius: var(--mn-radius-sm, 4px)
+mn-shortcuts-dialog | kbd | box-shadow: 0 1px 0 var(--mn-color-border-subtle, rgba(15, 23, 42, 0.12))
+mn-shortcuts-dialog | @media (max-width: 640px) | .dialog | border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0
+mn-sidebar-panel | .graph-search | border-radius: var(--mn-radius-control, 6px)
+mn-sidebar-panel | .file-drop-overlay | border-radius: var(--mn-radius-md, 6px)
+mn-sidebar-panel | .columns-section-heading | letter-spacing: 0.055em
+mn-sidebar-panel | .columns-section-heading | text-transform: uppercase
+mn-sidebar-panel | .column-header | letter-spacing: 0.04em
+mn-sidebar-panel | .column-header | text-transform: uppercase
+mn-sidebar-panel | .node-menu | color: var(--mn-color-text-secondary, #4b5563)
+mn-sign-in-form | .banner | border-radius: var(--mn-radius-lg, 8px)
+mn-sign-in-form | input | border-radius: var(--mn-radius-control, 6px)
+mn-sign-in-form | .submit, .secondary-action | border-radius: var(--mn-radius-control, 6px)
+mn-sign-up-form | .banner | border-radius: var(--mn-radius-lg, 8px)
+mn-sign-up-form | input | border-radius: var(--mn-radius-control, 6px)
+mn-sign-up-form | .submit, .secondary-action | border-radius: var(--mn-radius-control, 6px)
+mn-skin-picker | mn-dropdown-button::part(trigger) | border-radius: var(--mn-radius-control, 6px)
+mn-snapshot-diff | .shell | border-radius: var(--mn-radius-md, 6px)
+mn-snapshot-diff | .annotation | border-radius: 0 var(--mn-radius-sm, 4px) var(--mn-radius-sm, 4px) 0
+mn-storage-banner | .banner | border-radius: var(--mn-radius-md, 6px)
+mn-storage-banner | .upgrade-btn | border-radius: var(--mn-radius-full, 999px)
+mn-storage-banner | .dismiss-btn | border-radius: var(--mn-radius-default, 4px)
+mn-tag-autocomplete-popover | :host | border-radius: var(--mn-radius-lg, 8px)
+mn-tag-autocomplete-popover | :host | box-shadow: var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08))
+mn-tag-autocomplete-popover | .hint kbd | border-radius: var(--mn-radius-sm, 3px)
+mn-tag-chip-specimen | .chip | border-radius: var(--mn-radius-full, 999px)
+mn-tag-view | :host | background: linear-gradient(180deg, rgba(37, 99, 235, 0.05), transparent 220px), var(--mn-color-surface-base, #fff)
+mn-tag-view | .scope | border-radius: var(--mn-radius-sm, 4px)
+mn-tag-view | .scope | text-transform: uppercase
+mn-tag-view | .icon-button | border-radius: var(--mn-radius-control, 6px)
+mn-tag-view | .group | border-radius: var(--mn-radius-lg, 8px)
+mn-textarea | .wrap | border-radius: var(--mn-radius-control, 6px)
+mn-timeline-rail | .rail-title | letter-spacing: 0.06em
+mn-timeline-rail | .rail-title | text-transform: uppercase
+mn-timeline-rail | .action-button | border-radius: var(--mn-radius-control, 6px)
+mn-timeline-rail | .icon-button | border-radius: var(--mn-radius-sm, 4px)
+mn-timeline-rail | .tier-badge, .count-chip | border-radius: var(--mn-radius-sm, 4px)
+mn-timeline-rail | .tier-badge, .count-chip | text-transform: uppercase
+mn-toast | .toast | border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px))
+mn-toast | .toast | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-modal, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-toast | .action-button, .close-button | border-radius: var(--mn-radius-sm, 4px)
+mn-toolbar-overflow | .overflow-button | border-radius: var(--mn-radius-sm, 4px)
+mn-toolbar-overflow | .menu | border-radius: var(--mn-radius-lg, 8px)
+mn-toolbar-overflow | .menu | box-shadow: var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))
+mn-toolbar-overflow | .menu-item | border-radius: var(--mn-radius-md, 6px)
+mn-tooltip | [popover] | border-radius: var(--mn-radius-sm, 4px)
+mn-tooltip | [popover] | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
+mn-tooltip | .tip-shortcut | border-radius: var(--mn-radius-sm, 4px)
+mn-top-bar | .app-picker | border-radius: var(--mn-radius-lg, 8px)
+mn-top-bar | .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
+mn-top-bar | .masthead-badge | letter-spacing: 0.07em
+mn-top-bar | .masthead-badge | text-transform: uppercase
+mn-top-bar | .app-tile | border-radius: 6px
+mn-top-bar | .app-switcher | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-top-bar | .panel-caption | letter-spacing: var(--mn-tracking-label, 0.05em)
+mn-top-bar | .panel-caption | text-transform: uppercase
+mn-top-bar | .app-stage | border-radius: var(--mn-radius-full, 9999px)
+mn-top-bar | .app-stage | letter-spacing: 0.07em
+mn-top-bar | .app-stage | text-transform: uppercase
+mn-top-bar | .view-only-chip | border: 1px solid var(--mn-color-border-default, #d1d5db)
+mn-top-bar | .view-only-chip | border-radius: 999px
+mn-tts-player | .tts-btn | border-radius: var(--mn-radius-sm, 4px)
+mn-tts-player | select | border-radius: var(--mn-radius-sm, 4px)
+mn-upgrade-banner | .banner | border-radius: var(--mn-radius-md, 8px)
+mn-upgrade-banner | .upgrade-btn | border-radius: var(--mn-radius-full, 999px)
+mn-upgrade-banner | .dismiss-btn | border-radius: var(--mn-radius-default, 4px)
+mn-verify-email-form | .banner | border-radius: var(--mn-radius-lg, 8px)
+mn-verify-email-form | input | border-radius: var(--mn-radius-control, 6px)
+mn-verify-email-form | .submit, .secondary-action | border-radius: var(--mn-radius-control, 6px)
+mn-wikilink-picker | .container | border-radius: var(--mn-radius-lg, 8px)
+mn-wikilink-picker | .container | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.18))
+mn-wikilink-picker | .phase-badge | border-radius: var(--mn-radius-sm, 4px)
+mn-wikilink-picker | .phase-badge | letter-spacing: 0.04em
+mn-wikilink-picker | .phase-badge | text-transform: uppercase
+mn-wikilink-picker | .context-back | border-radius: var(--mn-radius-control, 6px)
+mn-wikilink-picker | .section-label, .predicate-group-label | letter-spacing: 0.04em
+mn-wikilink-picker | .section-label, .predicate-group-label | text-transform: uppercase
+mn-wikilink-picker | .badge | border-radius: var(--mn-radius-sm, 4px)
+mn-wikilink-picker | kbd | border-radius: 3px
+mn-wikilink-picker | .direction | border-radius: var(--mn-radius-sm, 4px)
+mn-wikilink-picker | .drum-category | letter-spacing: 0.04em
+mn-wikilink-picker | .drum-category | text-transform: uppercase
+mn-wire-menu-dropdown | .menu | border-radius: var(--mn-radius-lg, 8px)
+mn-wire-menu-dropdown | .menu | box-shadow: var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))
+mn-wire-menu-dropdown | .icon-button | border-radius: var(--mn-radius-control, 6px)
+mn-wire-menu-dropdown | .item | border-radius: var(--mn-radius-md, 6px)
+mn-wire-menu-dropdown | .navigate | border-radius: var(--mn-radius-control, 6px)
+mn-wire-picker | .container | border-radius: var(--mn-radius-lg, 8px)
+mn-wire-picker | .container | box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2))
+mn-wire-picker | .source-label | text-transform: uppercase
+mn-wire-picker | .phase-badge | border-radius: var(--mn-radius-sm, 4px)
+mn-wire-picker | .phase-badge | text-transform: uppercase
+mn-wire-picker | .option-row | border-radius: var(--mn-radius-lg, 8px)
+mn-wire-picker | .option-label | text-transform: uppercase
+mn-wire-picker | .back | border-radius: var(--mn-radius-control, 6px)
+mn-wire-picker | .group-label | text-transform: uppercase
+mn-wire-picker | .badge | border-radius: var(--mn-radius-sm, 4px)
+mn-wire-picker | kbd | border-radius: 3px
+mn-wire-radial-overlay | .node | border-radius: var(--mn-radius-md, 6px)
+mn-wire-radial-overlay | .node | box-shadow: 0 2px 16px rgba(0, 0, 0, 0.13)
+mn-wire-radial-overlay | .node:hover | box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18)
+mn-wire-radial-overlay | .predicate | letter-spacing: 0.02em
+mn-wire-radial-overlay | .pin | border-top-right-radius: var(--mn-radius-md, 6px)
+mn-wire-radial-overlay | .expand | border-bottom-right-radius: var(--mn-radius-md, 6px)
+mn-wire-radial-overlay | .expanded-mode | letter-spacing: 0.05em
+mn-wire-radial-overlay | .expanded-mode | text-transform: uppercase
+mn-workspace-selector | .trigger | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .menu | border-radius: var(--mn-radius-surface, 10px)
+mn-workspace-selector | .menu | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-raised, 0 14px 34px rgba(25, 40, 31, 0.16)))
+mn-workspace-selector | .group-heading | letter-spacing: 0.075em
+mn-workspace-selector | .group-heading | text-transform: uppercase
+mn-workspace-selector | .retry | border-radius: var(--mn-radius-control, 6px)
+mn-workspace-selector | .progress | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .row | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .more | border-radius: var(--mn-radius-control, 6px)
+mn-workspace-selector | .action-menu | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | .action-menu | box-shadow: var(--mn-shadow-raised, 0 10px 24px rgba(25, 40, 31, 0.17))
+mn-workspace-selector | .action-item | border-radius: calc(var(--mn-radius-control, 6px) - 1px)
+mn-workspace-selector | .create | border-radius: var(--mn-radius-control, 7px)
+mn-workspace-selector | @media (max-width: 640px) | .close | border-radius: var(--mn-radius-control, 7px)
+mn-zotero-library-panel | input | border-radius: var(--mn-radius-lg, 8px)
+mn-zotero-library-panel | .group-label | letter-spacing: 0.06em
+mn-zotero-library-panel | .group-label | text-transform: uppercase
+mn-zotero-library-panel | .row, .collection | border-radius: var(--mn-radius-control, 6px)
+mn-zotero-source-workbench | .kicker, section h2, .rail .label | letter-spacing: 0.06em
+mn-zotero-source-workbench | .kicker, section h2, .rail .label | text-transform: uppercase
+mn-zotero-source-workbench | button, .btn | border-radius: var(--mn-radius-lg, 8px)
+mn-zotero-source-workbench | .incoming, .annotation | border-radius: var(--mn-radius-xl, 10px)
+mn-zotero-source-workbench | .annotation-meta .kind | letter-spacing: 0.05em
+mn-zotero-source-workbench | .annotation-meta .kind | text-transform: uppercase
+mn-zotero-source-workbench | .tag | border-radius: 999px
+wf-agent-status-view | button, select | border-radius:var(--mn-radius-control,6px)
+wf-agent-status-view | .report | border-radius:var(--mn-radius-md,8px)
+wf-choreograph-view | button, .run-input | border-radius: var(--mn-radius-control, 6px)
+wf-choreograph-view | .status-pill | border-radius: 999px
+wf-choreograph-view | th | text-transform: uppercase
+wf-choreograph-view | .section | border-radius: var(--mn-radius-md, 8px)
+wf-choreograph-view | .section-head | text-transform: uppercase
+wf-choreograph-view | .meta-label | text-transform: uppercase
+wf-choreograph-view | .phase-card | border-radius: var(--mn-radius-md, 8px)
+wf-choreograph-view | .pre | border-radius: var(--mn-radius-sm, 4px)
+wf-development-ide | button, select | border-radius:4px
+wf-development-ide | input, textarea | border-radius:4px
+wf-development-ide | .explorer-head strong | letter-spacing:.06em
+wf-development-ide | .explorer-head strong | text-transform:uppercase
+wf-development-ide | .key | border-radius:3px
+wf-development-ide | .dialog | box-shadow:0 12px 40px #0003
+wf-development-ide | .dialog | border-radius:7px
+wf-development-ide | .quick input | border-radius:7px 7px 0 0
+wf-development-workspace | .eyebrow | text-transform:uppercase
+wf-development-workspace | .eyebrow | letter-spacing:.1em
+wf-development-workspace | button, select | border-radius:5px
+wf-development-workspace | .tree h3, .side h3 | text-transform:uppercase
+wf-development-workspace | .tree h3, .side h3 | letter-spacing:.07em
+wf-development-workspace | .badge | border-radius:3px
+wf-mission-control | button, .run-input | border-radius: var(--mn-radius-control, 6px)
+wf-mission-control | .status-pill | border-radius: 999px
+wf-mission-control | th | text-transform: uppercase
+wf-mission-control | .section | border-radius: var(--mn-radius-md, 8px)
+wf-mission-control | .section-head | text-transform: uppercase
+wf-mission-control | .meta-label | text-transform: uppercase
+wf-mission-control | .phase-card | border-radius: var(--mn-radius-md, 8px)
+wf-mission-control | .pre | border-radius: var(--mn-radius-sm, 4px)
+wf-studio-shell | .brand | border-radius: var(--mn-radius-control, 6px)
+wf-studio-shell | .nav-button | border-radius: var(--mn-radius-control, 6px)
+wf-studio-shell | .state-centered | background: linear-gradient(180deg, rgba(37, 99, 235, 0.04), transparent 180px), var(--mn-color-surface-sunken, #f8fafc)
+wf-studio-shell | .panel | border-radius: var(--mn-radius-md, 8px)
+wf-studio-shell | select, input, textarea, button | border-radius: var(--mn-radius-control, 6px)
+wf-studio-shell | .validation, .notice | border-radius: var(--mn-radius-control, 6px)
+wf-studio-shell | .phase-card | border-radius: var(--mn-radius-md, 8px)
+wf-studio-shell | th | text-transform: uppercase
+wf-studio-shell | .pill | border-radius: 999px

@@ -97,6 +97,27 @@ function recoveryRecord(
 }
 
 describe('DocumentActivationManager', () => {
+  it('lists only offline hints for this account, workspace and cache schema, with no body', async () => {
+    const storage = new MemoryDocumentActivationStorage()
+    const manager = new DocumentActivationManager({ storage })
+    const change = updateWithText('a private annotation')
+    const id = { ...KEY, graphId: 'a,"]', documentId: 'note/1' }
+    await storage.put(record(id, change, 'offline'))
+    await storage.put(record({ ...id, userId: 'other' }, change, 'offline'))
+    await storage.put(record({ ...id, graphId: id.graphId + '2' }, change, 'offline'))
+    await storage.put(record({ ...id, documentId: 'clean' }, change, 'live'))
+    await storage.put(record({ ...id, documentId: 'historic' }, change, 'snapshot'))
+    await storage.put(record({ ...id, documentId: 'invalid' }, change, 'offline', 99))
+    await storage.put({ ...record({ ...id, documentId: 'no-fence' }, change, 'offline'), incarnation: null })
+    await storage.put({ ...record({ ...id, documentId: 'miss' }, change, 'offline'), key: 'wrong' })
+    const read = () => manager.offlineDocuments(id.userId, id.graphId)
+    expect(await read()).toEqual([{ documentId: 'note/1', savedAt: 10, incarnation: 'incarnation-a' }])
+    // A different page saved a live copy while this one still has a resident record.
+    await manager.cache.get(id)
+    await storage.put(record(id, change, 'live'))
+    expect(await read()).toEqual([])
+  })
+
   it('bounds the resident cache by both document count and encoded bytes', async () => {
     const storage = new MemoryDocumentActivationStorage()
     const firstKey = { ...KEY, documentId: 'doc-first' }

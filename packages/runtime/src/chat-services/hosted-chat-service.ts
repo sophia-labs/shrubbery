@@ -39,6 +39,7 @@ import {
   type ChatService,
   ChatServiceFailure,
   type ChatTurnHandle,
+  type ChatTurnOptions,
   type ChatTurnOutcome,
   type ContinueIntent,
   type ConversationLineage,
@@ -47,7 +48,9 @@ import {
   type HydratedSession,
   NO_CAPABILITIES,
   type ChatWorkspaceRole,
+  withoutOmittedRefs,
 } from './chat-service.js'
+import { titleFromText } from './conversation-home.js'
 import {
   ContinuationError,
   DEFAULT_WINDOW_LIMITS,
@@ -119,7 +122,6 @@ const READ_TIMEOUT_MS = 15_000
 /** How many of the host's chat sessions one list asks for. */
 const SESSION_LIST_LIMIT = 100
 /** A conversation is titled by what was said in it, cut to about this many characters. */
-const TITLE_CHARS = 60
 const DEFINITION_DOCUMENT_ID = 'domain-agent-definition'
 const DESCRIPTOR_SCHEMA = 'shrubbery.cloud2-chat-descriptor.v1'
 const DEFAULT_STORAGE_PREFIX = 'shrubbery:c2chat:v1'
@@ -502,9 +504,32 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     return advertised?.graphId === value.graphId && advertised.empowered
   }
 
+  /** Graphs whose registry lists a Domain Agent: there, whether a first message carries context is only known once it goes. */
+  const domainListed = new Map<string, boolean>()
+
+  /** What the next message would carry: nothing where this service cannot say it will be sent. */
+  function nextContextRefs(sessionId: string): string[] {
+    const value = descriptors.get(sessionId)
+    if (!value) return []
+    if (value.agentSessionId || value.runId) return takesTurnContext(value) ? currentContextRefs() : []
+    if (value.workflowName === WORKFLOW_NAME) return []
+    const workspaceFirst = value.continuation !== undefined
+      || value.workflowName === SEED_WORKFLOW_NAME
+      || unprovisionedGraphs.has(value.graphId)
+      || domainAgentRefused.has(value.graphId)
+      || rememberedNoDomainAgent(value.graphId)
+    const listed = domainListed.get(value.graphId)
+    return listed !== undefined && (workspaceFirst || !listed) ? currentContextRefs() : []
+  }
+
+  function noteDomainListed(graphId: string, workflows: readonly WorkflowSummary[]): void {
+    domainListed.set(graphId, !pinned && validatedWorkflow(workflows, WORKFLOW_NAME, WORKFLOW_URI,
+      ['definitionDocumentId', 'trigger', 'contextRefs']) !== undefined)
+  }
+
   /** A follow-up command: the words, and what is open where the host takes it. */
-  function followUpCommand(value: Cloud2ChatDescriptor, text: string): PendingCommand {
-    const refs = takesTurnContext(value) ? currentContextRefs() : []
+  function followUpCommand(value: Cloud2ChatDescriptor, text: string, omit?: readonly string[]): PendingCommand {
+    const refs = takesTurnContext(value) ? withoutOmittedRefs(currentContextRefs(), omit) : []
     return {
       commandId: `c2cmd:${uuid()}`,
       name: 'follow_up',
@@ -643,6 +668,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
         try {
           const body = await json<{ workflows?: WorkflowSummary[] }>('/workflows', { signal: readSignal() }, graphId)
           entry = validatedWorkflow(body.workflows ?? [], SEED_WORKFLOW_NAME, SEED_WORKFLOW_URI, ['trigger'])
+          noteDomainListed(graphId, body.workflows ?? [])
         } catch {
           return NO_CAPABILITIES
         }
@@ -1029,6 +1055,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     const domain = pinned ? undefined : validatedWorkflow(workflows, WORKFLOW_NAME, WORKFLOW_URI,
       ['definitionDocumentId', 'trigger', 'contextRefs'])
     const workspace = validatedWorkflow(workflows, SEED_WORKFLOW_NAME, SEED_WORKFLOW_URI, ['trigger'])
+    noteDomainListed(value.graphId, workflows)
     // The registry is read at every launch; what it says now is what the host can do now.
     if (value.graphId === boundGraph() && absorbRegistry(value.graphId, workspace)) notifyListeners()
     return { domain, workspace }
@@ -1111,7 +1138,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     save(value)
   }
 
-  async function launch(value: Cloud2ChatDescriptor, text: string): Promise<void> {
+  async function launch(value: Cloud2ChatDescriptor, text: string, omit?: readonly string[]): Promise<void> {
     if (value.invocationPending && !value.runId) {
       await reconcileUnresolvedLaunch(value)
       if (value.runId) return
@@ -1147,7 +1174,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       }
       seed = await postSeed(value)
     }
-    let outcome = await postInvocation(value, workflow, text, seed)
+    let outcome = await postInvocation(value, workflow, text, seed, omit)
     if (outcome.state === 'rejected'
       && (outcome.error?.code === NOT_PROVISIONED || outcome.status === 403)
       && workflow.name === WORKFLOW_NAME
@@ -1162,7 +1189,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
         rememberNoDomainAgent(value.graphId)
       }
       workflow = available.workspace
-      outcome = await postInvocation(value, workflow, text, seed)
+      outcome = await postInvocation(value, workflow, text, seed, omit)
     }
     if (outcome.state === 'rejected') throw outcome.failure
     if (workflow.name === WORKFLOW_NAME) forgetNoDomainAgent(value.graphId)
@@ -1203,6 +1230,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
     workflow: ChatWorkflow,
     text: string,
     seed: SeedReceipt | null = null,
+    omit?: readonly string[],
   ): Promise<{ readonly state: 'accepted' } | {
     readonly state: 'rejected'
     readonly failure: ChatServiceFailure
@@ -1264,7 +1292,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
             ? {
               trigger,
               // What the person has open ("this document" is the first): the turn-part contract.
-              contextRefs: currentContextRefs(),
+              contextRefs: withoutOmittedRefs(currentContextRefs(), omit),
               interactionMode: 'headed',
               ...(voice ? { inference: voice } : {}),
               ...(seed && value.continuation ? continuationInput(value, value.continuation, seed) : {}),
@@ -1739,7 +1767,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
    * Get one message to the host: launch the conversation with it, or send it as a follow-up.
    * Everything that can be refused is refused here, before a stream exists.
    */
-  async function submitTurn(value: Cloud2ChatDescriptor, text: string): Promise<void> {
+  async function submitTurn(value: Cloud2ChatDescriptor, text: string, omit?: readonly string[]): Promise<void> {
     if (!value.agentSessionId) {
       if (value.runId) {
         await bindAgentSession(value)
@@ -1749,7 +1777,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
           // The lost launch did start: bind its session, then send this text as a follow-up.
           await bindAgentSession(value)
           if (value.initialUserText !== text) {
-            await submitCommand(value, followUpCommand(value, text))
+            await submitCommand(value, followUpCommand(value, text, omit))
           }
         } else {
           if (value.invocationPending && value.initialUserText && value.initialUserText !== text) {
@@ -1758,7 +1786,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
               { phase: 'submit', recovery: 'reconcile' },
             )
           }
-          await launch(value, text)
+          await launch(value, text, omit)
         }
       }
     } else if (value.pendingCommand) {
@@ -1767,7 +1795,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       if (reconciliation.state === 'completed') {
         value.pendingCommand = undefined
         save(value)
-        await submitCommand(value, followUpCommand(value, text))
+        await submitCommand(value, followUpCommand(value, text, omit))
       } else if (value.pendingCommand.name !== 'follow_up'
         || value.pendingCommand.text?.trim() !== text) {
         throw new ChatServiceFailure(
@@ -1778,7 +1806,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
         await resumePendingCommand(value)
       }
     } else {
-      await submitCommand(value, followUpCommand(value, text))
+      await submitCommand(value, followUpCommand(value, text, omit))
     }
   }
 
@@ -1948,7 +1976,9 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
       persistSlots(opts, activeSlot, slots)
     },
 
-    async startTurn(id: string, userText: string): Promise<ChatTurnHandle> {
+    contextRefs: nextContextRefs,
+
+    async startTurn(id: string, userText: string, options?: ChatTurnOptions): Promise<ChatTurnHandle> {
       const value = descriptor(id)
       if (!userText.trim()) throw new ChatServiceFailure('Message text is required.', {
         phase: 'submit', recovery: 'none',
@@ -1961,7 +1991,7 @@ export function makeHostedChatService(opts: HostedChatServiceOptions): ChatServi
         !value.agentSessionId && !value.runId && !value.invocationPending ? { kind: 'initial' } : { kind: 'submitting' },
       )
       try {
-        await submitTurn(value, userText.trim())
+        await submitTurn(value, userText.trim(), options?.omitContextRefs)
       } catch (error) {
         inFlightTurns.delete(id)
         throw error
@@ -2309,15 +2339,6 @@ function isGenericTitle(title: string | null | undefined): boolean {
 }
 
 /** What was said, as a title: whitespace collapsed, and cut at a word with an ellipsis when it is long. */
-function titleFromText(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  if (flat.length <= TITLE_CHARS) return flat
-  const cut = flat.slice(0, TITLE_CHARS)
-  const at = cut.lastIndexOf(' ')
-  const head = (at >= TITLE_CHARS / 2 ? cut.slice(0, at) : cut).replace(/[\s.,;:!?-]+$/, '')
-  return `${head}…`
-}
-
 /** Has anything been said in this conversation (or picked up into it)? A blank one is not a conversation yet. */
 function hasSaidSomething(value: Cloud2ChatDescriptor): boolean {
   return Boolean(value.initialUserText || value.agentSessionId || value.runId || value.continuation)

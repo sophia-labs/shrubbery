@@ -34,7 +34,7 @@ export interface WikiLinkOptions {
    */
   emitLegacyPickerEvents: boolean
   /** Called when a wikilink is clicked */
-  onWikiLinkClick?: (attrs: WikiLinkAttrs) => void
+  onWikiLinkClick?: (attrs: WikiLinkAttrs, placement?: 'split') => void
   /** Called when a wikilink is deleted */
   onWikiLinkDelete?: (attrs: WikiLinkAttrs) => void
 }
@@ -268,7 +268,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
                   wireId: target.getAttribute('data-wire-id'),
                 }
 
-                extension.options.onWikiLinkClick?.(attrs)
+                extension.options.onWikiLinkClick?.(attrs, event.shiftKey ? 'split' : undefined)
                 return true
               }
               return false
@@ -305,9 +305,13 @@ export const wikilinkStyles = `
     text-decoration-color: var(--mn-color-text-accent);
     cursor: pointer;
     border-radius: 2px;
+    /* Give hover and focus a little room without moving the punctuation
+       beside a link or changing its line width. */
     padding: 0 2px;
+    margin-inline: -2px;
     transition: all 0.15s ease;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .wikilink:hover {

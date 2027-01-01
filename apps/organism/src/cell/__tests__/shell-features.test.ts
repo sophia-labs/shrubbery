@@ -3,11 +3,22 @@ import '@shrubbery/components'
 import { synchronizedCrdtProviderLifecycle } from '@shrubbery/nucleus'
 import type { ProviderHandle } from '@shrubbery/nucleus'
 import type { MnBottomBar } from '@shrubbery/components'
+import { createCenterPanesState, projectCenterPanes } from '@shrubbery/runtime'
 import {
   createOrganismShellFeatureHost,
   ORGANISM_APPEARANCE_CHANGE_EVENT,
 } from '../shell-features.js'
 import { createShellContext } from '../shell-context.js'
+import { createGraphIndexes, type GraphIndex, type GraphIndexEntry } from '@shrubbery/runtime/editor-services/graph-index'
+
+function indexOf(graphId: string, entries: readonly GraphIndexEntry[]): GraphIndex {
+  const indexes = createGraphIndexes()
+  indexes.publish(graphId, entries)
+  return indexes.index(graphId)
+}
+const document_ = (id: string, title: string): GraphIndexEntry & { kind: 'document' } => (
+  { id, title, kind: 'document', documentKind: null, parentId: null, order: 1, textReadOnly: false, sourceFile: null }
+)
 
 function context(
   host: HTMLElement,
@@ -16,6 +27,7 @@ function context(
     graphId?: string
     documentId?: string | null
     toolsCall?: (name: string, args: Record<string, unknown>) => Promise<unknown>
+    graphIndex?: GraphIndex
   } = {},
 ) {
   return createShellContext({
@@ -35,6 +47,7 @@ function context(
       ...(options.toolsCall ? { mcp: { toolsCall: options.toolsCall } } : {}),
     },
     location: new URL('http://localhost/'),
+    ...(options.graphIndex ? { graphIndex: options.graphIndex } : {}),
     rerender,
   })
 }
@@ -174,6 +187,36 @@ describe('createOrganismShellFeatureHost', () => {
     host.destroy()
   })
 
+  it('keeps one operations controller for a graph while Settings is left and opened again', async () => {
+    const made = (graphId: string, deploymentMode: 'playground' | 'hosted' = 'playground', documentId: string | null = null) => createShellContext({
+      host: document.createElement('div'), graphId, documentId, app: 'garden', source: 'CELL_LIVE', deploymentMode,
+      contract: {
+        auth: { token: () => 'local-token', userId: () => 'visits-user', isAuthenticated: () => true, whenReady: () => Promise.resolve(), onChange: () => () => undefined },
+        runtime: { mode: () => 'local' as const, isGateway: () => false, graphBaseUrl: () => 'http://127.0.0.1:9' },
+        ui: { confirm: async () => true, icon: () => ({}) as never, presenceColors: [] },
+      },
+      location: new URL('http://localhost/settings'), rerender: vi.fn(),
+    })
+    const host = createOrganismShellFeatureHost()
+    const visit = async (...args: Parameters<typeof made>) => {
+      const service = host.routeOptions(made(...args), {}).settingsService!
+      let told = 0
+      const leave = service.subscribe!(() => { told += 1 })
+      return { service, leave, told: () => told }
+    }
+    const first = await visit('graph-visits')
+    first.leave()
+    const second = await visit('graph-visits', 'playground', 'doc-b')
+    const other = await visit('graph-other')
+    const hosted = await visit('graph-visits', 'hosted')
+    // An action begun in the first visit, whose view is gone, is seen by the second and by no other graph.
+    await first.service.action({ sectionId: 'history', actionId: 'refresh-history' })
+    expect(first.told()).toBe(0)
+    expect(second.told()).toBeGreaterThan(0)
+    expect([other.told(), hosted.told()]).toEqual([0, 0])
+    host.destroy()
+  })
+
   it('activates authenticated gardend Settings operations through the production feature seam', async () => {
     const requests: Array<{ url: string; authorization: string | null }> = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -242,6 +285,35 @@ describe('createOrganismShellFeatureHost', () => {
     }
   })
 
+  it('counts the selected pane before the DOM active flag changes and leaves an empty split blank', () => {
+    const root = document.createElement('div')
+    for (const [id, value] of [['primary', 'old'], ['secondary', 'selected document']]) {
+      const el = document.createElement('sh-editor-host')
+      if (id === 'primary') el.id = 'mn-editor-host'
+      el.dataset.centerPaneHost = id
+      Object.defineProperty(el, 'liveEditor', { value: { getText: () => value } })
+      root.appendChild(el)
+    }
+    const shell = createOrganismShellFeatureHost()
+    const stats = (empty: boolean) => shell.workspaceSnapshot(context(root), {
+      centerPanes: {
+        projection: projectCenterPanes(createCenterPanesState({
+          primaryPaneId: 'primary', secondaryPaneId: 'secondary', activePaneId: 'secondary',
+          primaryLocation: { kind: 'document', documentId: 'doc-b', graphId: 'graph-a', title: 'Other' },
+          secondaryLocation: empty ? { kind: 'home', graphId: 'graph-a' }
+            : { kind: 'document', documentId: 'doc-a', graphId: 'graph-a', title: 'Selected' },
+        })),
+        editorHosts: new Map(),
+      },
+    }).chrome?.documentStats
+    try {
+      expect(stats(false)?.words).toBe(2)
+      expect(stats(true)).toBeNull()
+    } finally {
+      shell.destroy()
+    }
+  })
+
   it('projects live editor/sidebar/provider state and subscribes through the provider hook', async () => {
     const root = document.createElement('div')
     const editor = document.createElement('div') as unknown as HTMLElement & {
@@ -251,7 +323,7 @@ describe('createOrganismShellFeatureHost', () => {
     editor.liveEditor = { getText: () => 'One two three' }
     root.appendChild(editor)
     const rerender = vi.fn()
-    const shellContext = context(root, rerender)
+    const shellContext = context(root, rerender, { graphIndex: indexOf('graph-a', [document_('doc-a', 'Living Map')]) })
     const awareness = new Awareness()
     const provider: ProviderHandle = {
       doc: {},
@@ -291,6 +363,14 @@ describe('createOrganismShellFeatureHost', () => {
     expect(rerender).toHaveBeenCalled()
     unbind()
     expect(awareness.listeners.size).toBe(0)
+    host.destroy()
+  })
+
+  it('names a note beside a file in the breadcrumb, though the sidebar leaves that note out', () => {
+    const shellContext = context(document.createElement('div'), vi.fn(), { graphIndex: indexOf('graph-a', [document_('doc-a', 'Notes on the survey')]) })
+    const host = createOrganismShellFeatureHost()
+    const snapshot = host.workspaceSnapshot(shellContext, { chrome: { activeApp: 'garden' }, sidebar: { sections: [{ id: 'docs', label: 'Docs', nodes: [] }] } })
+    expect(snapshot.chrome?.breadcrumbs?.[1]).toMatchObject({ id: 'doc-a', label: 'Notes on the survey' })
     host.destroy()
   })
 
@@ -390,25 +470,22 @@ describe('createOrganismShellFeatureHost', () => {
     root.appendChild(editor)
     const rerender = vi.fn()
     const toolsCall = vi.fn(async () => ({ success: true, readOnly: false }))
-    const shellContext = context(root, rerender, { toolsCall })
+    const shellContext = context(root, rerender, {
+      toolsCall,
+      graphIndex: indexOf('graph-a', [{
+        ...document_('doc-a', 'Imported Paper'),
+        // An import's TEXT is read-only; its row moves like any other.
+        textReadOnly: true,
+        sourceFile: {
+          storageKey: 'local://artifacts/paper/original/paper.pdf',
+          originalFilename: 'paper.pdf',
+          mimeType: 'application/pdf',
+          fileType: 'pdf',
+        },
+      }]),
+    })
     const host = createOrganismShellFeatureHost()
-    const base = {
-      sidebar: {
-        sections: [{ id: 'documents', label: 'Documents', nodes: [{
-          id: 'doc-a',
-          label: 'Imported Paper',
-          kind: 'document' as const,
-          // An import's TEXT is read-only; its row moves like any other.
-          textReadOnly: true,
-          sourceFile: {
-            storageKey: 'local://artifacts/paper/original/paper.pdf',
-            originalFilename: 'paper.pdf',
-            mimeType: 'application/pdf',
-            fileType: 'pdf',
-          },
-        }] }],
-      },
-    }
+    const base = {}
 
     const first = host.workspaceSnapshot(shellContext, base)
     host.afterWorkspaceRender(shellContext, first)
@@ -425,12 +502,12 @@ describe('createOrganismShellFeatureHost', () => {
     const after = host.workspaceSnapshot(shellContext, base)
     expect(after.editorDocumentAccess).toMatchObject({ readOnly: false, makeEditableStatus: 'idle' })
 
-    const otherGraph = context(root, rerender, { graphId: 'graph-b', toolsCall })
-    const isolated = host.workspaceSnapshot(otherGraph, {
-      sidebar: { sections: [{ id: 'documents', label: 'Documents', nodes: [{
-        id: 'doc-a', label: 'Same ID, no source', kind: 'document', textReadOnly: true,
-      }] }] },
+    const otherGraph = context(root, rerender, {
+      graphId: 'graph-b',
+      toolsCall,
+      graphIndex: indexOf('graph-b', [{ ...document_('doc-a', 'Same ID, no source'), textReadOnly: true }]),
     })
+    const isolated = host.workspaceSnapshot(otherGraph, {})
     host.afterWorkspaceRender(otherGraph, isolated)
     expect(isolated.editorDocumentAccess).toMatchObject({ readOnly: true })
     expect(editor.originalFileView).toMatchObject({ available: false })

@@ -117,6 +117,18 @@ const server = await createServer({
 await server.listen()
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+// The toolbar keeps what fits in the row and lists the rest under More, so a command is in one of the two.
+async function runToolbarCommand(id: string, inRow: string): Promise<void> {
+  const button = page.locator(`mn-editor-toolbar ${inRow}`)
+  if (await button.count() > 0) { await button.click(); return }
+  await page.locator('mn-editor-toolbar [data-toolbar-more] button.trigger').click()
+  await page.locator(`mn-editor-toolbar [data-toolbar-more] [data-menu-item-id="${id}"]`).click()
+}
+async function offersToolbarCommand(id: string, inRow: string): Promise<boolean> {
+  if (await page.locator(`mn-editor-toolbar ${inRow}`).count() > 0) return true
+  return page.locator('mn-editor-toolbar [data-toolbar-more]')
+    .evaluate((menu, wanted) => (menu as unknown as { entries: { id?: string }[] }).entries.some(entry => entry.id === wanted), id)
+}
 const pageErrors: string[] = []
 const consoleErrors: string[] = []
 page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
@@ -432,7 +444,7 @@ try {
     'imported Architecture document was not read-only on entry')
   assert(await page.locator('mn-editor-toolbar [data-read-only-badge]').count() === 1,
     'imported Architecture document did not expose its read-only authority state')
-  await page.locator('mn-editor-toolbar [data-original-view-toggle] button').click()
+  await runToolbarCommand('original', '[data-original-view-toggle] button')
   const originalViewer = page.locator('sh-editor-host mn-original-viewer')
   await originalViewer.locator('.source-pre').waitFor({ state: 'visible' })
   assert(
@@ -443,7 +455,7 @@ try {
     'live editor was not made inert during original view')
   assert(await page.locator('mn-editor-toolbar [data-original-annotation-unavailable]').count() === 1,
     'original-view annotation limitation was not surfaced')
-  await page.locator('mn-editor-toolbar [data-original-view-toggle] button').click()
+  await runToolbarCommand('original', '[data-original-view-toggle] button')
   await page.waitForFunction(() => {
     const scope = window as unknown as {
       __originalNodeIdentity?: { host: Element | null; editor: unknown; proseMirror: Element | null }
@@ -474,7 +486,7 @@ try {
   })
   assert(await page.locator('mn-editor-toolbar [data-read-only-badge]').count() === 0,
     'read-only authority badge survived Make Editable')
-  assert(await page.locator('mn-editor-toolbar [data-original-view-toggle]').count() === 1,
+  assert(await offersToolbarCommand('original', '[data-original-view-toggle]'),
     'Make Editable discarded persisted original-source metadata')
 
   // Real rich-editor behavior: type through Chromium, retain a keyboard selection
@@ -551,13 +563,13 @@ try {
   // ensuring this step does not consume the just-formatted text range.
   await clickFinalTextGlyph(page, transformedHeading)
   await page.waitForTimeout(650)
-  await page.locator('mn-editor-toolbar [data-table-command] button').click()
+  await runToolbarCommand('table', '[data-table-command] button')
   const insertedTable = page.locator('#mn-editor-host .ProseMirror table')
   await insertedTable.waitFor({ state: 'visible' })
 
   // Leave the alternate reader active while switching documents. Provider
   // cleanup must revoke the old view before the new room becomes interactive.
-  await page.locator('mn-editor-toolbar [data-original-view-toggle] button').click()
+  await runToolbarCommand('original', '[data-original-view-toggle] button')
   await originalViewer.locator('.source-pre').waitFor({ state: 'visible' })
 
   // Real sidebar behavior: component-local search, clear, then a click-driven CRDT room swap.
@@ -578,7 +590,7 @@ try {
   assert((await breadcrumb.textContent())?.includes('Research Notes'), 'breadcrumb did not follow document switch')
   assert(await page.locator('sh-editor-host mn-original-viewer').count() === 0,
     'original viewer survived a document/provider swap')
-  assert(await page.locator('mn-editor-toolbar [data-original-view-toggle]').count() === 0,
+  assert(!await offersToolbarCommand('original', '[data-original-view-toggle]'),
     'ordinary Research document exposed an unavailable original-file action')
   state = await bridgeState(page)
   assert(state.originalFetchCount === 2 && state.authenticatedOriginalFetchCount === 2,
@@ -590,7 +602,7 @@ try {
     hasText: 'Exercise behavior in Chromium',
   })
   await spokenParagraph.click()
-  await page.locator('mn-editor-toolbar [data-tts-command]').click()
+  await runToolbarCommand('tts', '[data-tts-command]')
   await page.locator('mn-tts-player .tts-bar').waitFor({ state: 'visible' })
   await page.waitForFunction(() => {
     const state = (window as unknown as { __organism?: { state: { ttsStatus?: string } } }).__organism?.state
@@ -680,7 +692,7 @@ try {
   await assistant.waitFor({ state: 'visible' })
 
   // A surrounding shell rerender must not erase the mounted chat conversation.
-  await page.locator('mn-bottom-bar button[aria-label="Toggle wires panel"]').click()
+  await page.locator('sh-pane-tabs[data-pane="right"] [data-tab="wires"]').click()
   await page.waitForFunction(() => {
     const bridge = (window as unknown as { __organism?: { state: { rightPanel?: string } } }).__organism
     return bridge?.state.rightPanel === 'wires'
@@ -688,7 +700,7 @@ try {
   await page.locator('[data-panel="wires"] sh-wires-panel').waitFor({ state: 'visible' })
   // The scalar grammar intentionally hides Chat while Wires is selected. A
   // return to Sophia proves the live chat host survived that replacement.
-  await page.locator('mn-bottom-bar button[aria-label="Toggle Sophia panel"]').click()
+  await page.locator('sh-pane-tabs[data-pane="right"] [data-tab="chat"]').click()
   await page.waitForFunction(() => {
     const bridge = (window as unknown as { __organism?: { state: { rightPanel?: string } } }).__organism
     return bridge?.state.rightPanel === 'chat'

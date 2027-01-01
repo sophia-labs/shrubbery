@@ -38,6 +38,9 @@
  * how often that happened.
  */
 import * as Oxigraph from 'oxigraph'
+import { prepareOxigraph } from './prepare-oxigraph.js'
+import { readRoomSet, type RoomGraphSet } from './room-graph-set.js'
+import { graphAsleep } from './gateway-http-error.js'
 import type { Quad, Term } from 'oxigraph'
 import type { RestClient } from '@shrubbery/nucleus'
 import { inferQueryBlockQueryKind, makeQueryBlockService, pollAllowed, type QueryBlockService } from '@shrubbery/runtime'
@@ -77,6 +80,9 @@ export function roomGraphIris(graphId: string): readonly string[] {
 
 /** The `rdf_dump` seam: the organism's UNWRAPPED MCP caller satisfies it (`callTool('rdf_dump', …)` → the envelope). */
 export interface RoomMirrorDumper {
+  /** Optional on older transports. A set is accepted only as a unit. */
+  dumpSet?(graphId: string, graphIris: readonly string[], previous: string | undefined,
+    options?: { readonly background?: boolean }): Promise<RoomGraphSet>
   /** `background`: the periodic re-read, which no person waits on; the hosted cell never wakes a sleeping graph for it. */
   dump(graphId: string, sourceGraphIri: string, options?: { readonly background?: boolean }): Promise<{ readonly data?: string } | undefined>
 }
@@ -84,6 +90,9 @@ export interface RoomMirrorDumper {
 /** Build a dumper over an MCP caller of the `rawMcp` shape (both cell contracts expose one). */
 export function mcpRoomMirrorDumper(caller: { callTool(name: string, args: Readonly<Record<string, unknown>>, options?: { readonly background?: boolean }): Promise<unknown> }): RoomMirrorDumper {
   return {
+    dumpSet(graphId, names, previous, options) {
+      return readRoomSet((args, flags) => caller.callTool('rdf_dump', args, flags), graphId, names, previous, options)
+    },
     async dump(graphId, sourceGraphIri, options) {
       const result = await caller.callTool('rdf_dump', { graphId, format: 'application/n-triples', sourceGraphIri }, options?.background ? { background: true } : undefined)
       if (result && typeof result === 'object') return result as { readonly data?: string }
@@ -227,6 +236,8 @@ interface RoomEntry {
   restored: boolean
   store: InstanceType<typeof Oxigraph.Store> | null
   records: Map<string, RoomMirrorGraphRecord>
+  // A live validator never comes from independently restored disk rows.
+  validator?: { tag: string; account: string; key: string; selection: string }
   syncedAt: number | null
   lastSyncMs: number | null
   error: string | null
@@ -236,6 +247,7 @@ interface RoomEntry {
   opening: Promise<void> | null
   syncing: Promise<void> | null
   timer: ReturnType<typeof setInterval> | null
+  missedPoll: boolean
   service: { readonly identity: string; readonly service: QueryBlockService } | null
 }
 
@@ -311,19 +323,20 @@ function countTriples(nt: string): number {
   return count
 }
 
-let wasmReady: Promise<void> | null = null
-/** Oxigraph's browser entry exposes an async initializer; the Node entry initializes synchronously (same distinction `source-mirror-runtime.ts` keeps). */
-function prepareOxigraph(): Promise<void> {
-  if (!wasmReady) {
-    const init = (Oxigraph as unknown as { readonly default?: unknown }).default
-    wasmReady = typeof init === 'function'
-      ? Promise.resolve((init as () => Promise<unknown>)()).then(() => {})
-      : Promise.resolve()
-  }
-  return wasmReady
-}
+// A room repeatedly reads one property of a known resource. For exactly
+// one fixed GRAPH/S/P and the same projected object variable, RDF/JS
+// match has the same multiset as the BGP. Everything else (including
+// escaped IRIs, aliases, any modifier and different variables) uses SPARQL.
+const ROOM_PROPERTY = /^[ \t\r\n]*SELECT[ \t\r\n]+\?([A-Za-z_][A-Za-z0-9_]*)[ \t\r\n]+WHERE[ \t\r\n]*\{[ \t\r\n]*GRAPH[ \t\r\n]+<(urn:[\w:.-]+)>[ \t\r\n]*\{[ \t\r\n]*<(urn:[\w:.-]+)>[ \t\r\n]+<((?:https?:\/\/|urn:)[\w./:#-]+)>[ \t\r\n]+\?\1[ \t\r\n]*(?:\.[ \t\r\n]*)?\}[ \t\r\n]*\}[ \t\r\n]*$/
 
 function envelopeFromLocalQuery(store: InstanceType<typeof Oxigraph.Store>, sparql: string): unknown {
+  const property = sparql.length <= 4096 && ROOM_PROPERTY.exec(sparql)
+  if (property) {
+    const [, variable, graph, subject, predicate] = property
+    const rows = store.match(Oxigraph.namedNode(subject!), Oxigraph.namedNode(predicate!), null, Oxigraph.namedNode(graph!))
+      .map(quad => ({ [variable!]: quad.object.toString() }))
+    return { resultType: 'solutions', variables: rows.length ? [variable] : [], rows, boolean: null, graph: null, quadCount: store.size }
+  }
   const kind = inferQueryBlockQueryKind(sparql)
   const result = store.query(sparql)
   if (kind === 'ask') {
@@ -408,7 +421,7 @@ export class RoomMirror {
     if (!entry) {
       entry = {
         graphId, status: 'absent', restored: false, store: null, records: new Map(), syncedAt: null, lastSyncMs: null, error: null,
-        local: { count: 0, totalMs: 0, maxMs: 0 }, remote: { count: 0, totalMs: 0, maxMs: 0 }, epoch: '', opening: null, syncing: null, timer: null, service: null,
+        local: { count: 0, totalMs: 0, maxMs: 0 }, remote: { count: 0, totalMs: 0, maxMs: 0 }, epoch: '', opening: null, syncing: null, timer: null, missedPoll: false, service: null,
       }
       this.entries.set(graphId, entry)
     }
@@ -419,8 +432,16 @@ export class RoomMirror {
     return this.options.graphKey?.(graphId) ?? graphId
   }
 
+  private scope(entry: RoomEntry) {
+    const userId = this.options.userId()
+    const key = this.graphKey(entry.graphId)
+    const current = () => this.entries.get(entry.graphId) === entry &&
+      this.options.userId() === userId && this.graphKey(entry.graphId) === key
+    return { userId, key, current }
+  }
+
   private publish(entry: RoomEntry): void {
-    this.options.onChange?.(entry.graphId, this.snapshot(entry))
+    if (this.entries.get(entry.graphId) === entry) this.options.onChange?.(entry.graphId, this.snapshot(entry))
   }
 
   /**
@@ -433,21 +454,25 @@ export class RoomMirror {
     if (entry.opening) return entry.opening
     entry.status = 'restoring'
     this.publish(entry)
+    const { userId, key, current } = this.scope(entry)
     entry.opening = (async () => {
       try {
-        const userId = this.options.userId()
         const restored = new Map<string, RoomMirrorGraphRecord>()
         for (const graphIri of this.graphIrisFor(graphId)) {
-          const record = await this.storage.read(userId, this.graphKey(graphId), graphIri).catch(() => null)
+          const record = await this.storage.read(userId, key, graphIri).catch(() => null)
           if (record) restored.set(graphIri, record)
         }
+        if (!current()) return
         if (restored.size === this.graphIrisFor(graphId).length) {
-          await this.install(entry, restored, { restored: true, syncMs: null })
+          await this.install(entry, restored, { restored: true, syncMs: null }, current)
         }
       } catch (error) {
+        if (!current()) return
         entry.error = error instanceof Error ? error.message : String(error)
       }
+      if (!current()) return
       await this.sync(graphId)
+      if (!current()) return
       if (!entry.timer) {
         const pollMs = this.options.pollMs ?? ROOM_MIRROR_POLL_MS
         // The 60 s resync is the SAFETY NET, not the freshness path: own writes go through
@@ -459,7 +484,8 @@ export class RoomMirror {
           // also skipped while the page's poll gate says no one is looking (hosted: hidden, or no input for a few
           // minutes), and marked background, so it never wakes a graph that went to sleep (runaway-hazards.md C4)
           entry.timer = setInterval(() => {
-            if (!pageHidden() && pollAllowed()) void this.sync(graphId, undefined, { quiet: true, background: true })
+            if (pageHidden()) { entry.missedPoll = true; return }
+            if (pollAllowed()) void this.sync(graphId, undefined, { quiet: true, background: true })
           }, pollMs)
           this.watchVisibility(pollMs)
         }
@@ -481,45 +507,88 @@ export class RoomMirror {
       this.publish(entry)
     }
     const started = this.now()
+    const { userId, key, current } = this.scope(entry)
     entry.syncing = (async () => {
       try {
         await prepareOxigraph()
-        const userId = this.options.userId()
+        if (!current()) return
         const targets = graphIris ?? this.graphIrisFor(graphId)
+        const selection = JSON.stringify(targets)
+        const previousSet = entry.validator
+        const previousTag = previousSet && previousSet.account === userId && previousSet.key === key &&
+          previousSet.selection === selection && entry.store && !entry.restored && targets.every(name => entry.records.has(name))
+          ? previousSet.tag : undefined
+        const flags = options.background ? { background: true } : undefined
+        const set = !graphIris && targets.length > 1 && targets.length <= 16
+          ? await this.options.dumper.dumpSet?.(graphId, targets, previousTag, flags)
+          : undefined
+        if (!current()) return
+        if (set?.kind === 'same' && set.tag !== previousTag) throw new Error('Unexpected graph set validator.')
+        const validator = set && set.kind !== 'individual' ? { tag: set.tag, account: userId, key, selection } : undefined
         let changed = false
-        const dumped = await Promise.all(targets.map(async (graphIri) => {
-          const envelope = await this.options.dumper.dump(graphId, graphIri, options.background ? { background: true } : undefined)
-          const nt = typeof envelope?.data === 'string' ? envelope.data : ''
+        const replies = await Promise.all(targets.map(async (graphIri, index) => {
           const previous = entry.records.get(graphIri)
+          let nt = set?.kind === 'same' ? previous?.nt
+            : set?.kind === 'fresh' ? set.values[index]
+            : index === 0 ? set?.first : undefined
+          if (nt === undefined) {
+            if (set && set.kind !== 'individual') throw new Error('Incomplete graph set.')
+            try {
+              const envelope = await this.options.dumper.dump(graphId, graphIri, flags)
+              if (typeof envelope?.data !== 'string') throw new Error('Incomplete room projection.')
+              nt = envelope.data
+            } catch (error) {
+              if (quiet && options.background && graphAsleep(error)) return null
+              throw error
+            }
+          }
           // Same text as the record we hold: reuse its count and digest (no split, no hash).
           if (previous && previous.nt === nt) return { ...previous, syncedAt: this.now() }
           changed = true
           const record: RoomMirrorGraphRecord = { graphIri, nt, quadCount: countTriples(nt), syncedAt: this.now(), digest: contentDigest(nt) }
           return record
         }))
+        if (!current()) return
+        // The graph can go to sleep between the four reads. Keep all
+        // previous projections together until a complete poll succeeds.
+        const dumped = replies.filter(reply => reply !== null)
+        if (dumped.length !== replies.length) {
+          entry.missedPoll = true
+          return
+        }
+        if (!graphIris) entry.missedPoll = false
         const next = new Map(entry.records)
         for (const record of dumped) next.set(record.graphIri, record)
         if (!changed && entry.store && next.size === entry.records.size) {
           // Nothing moved: keep the store and the stored copies. Only the bookkeeping changes.
           const wasRestored = entry.restored
           const wasStatus = entry.status
+          const recovered = entry.error !== null
           entry.records = next
+          entry.validator = validator
           entry.status = 'ready'
           entry.error = null
           entry.restored = false
           entry.syncedAt = Math.max(...[...next.values()].map((record) => record.syncedAt), 0) || null
           entry.lastSyncMs = this.now() - started
-          // Say so only if the observable state moved (restored copy confirmed live, or a `syncing` flip to undo).
-          if (wasRestored || wasStatus !== 'ready') this.publish(entry)
+          // A successful read also clears a prior failure even when the statements did not change.
+          if (wasRestored || recovered || wasStatus !== 'ready') this.publish(entry)
           if (wasRestored) {
             // The restored copy is now confirmed; the stored records only need their fresh timestamps once.
-            for (const record of dumped) await this.storage.write(userId, graphId, record).catch(() => {})
+            for (const record of dumped) await this.storage.write(userId, key, record).catch(() => {})
           }
           return
         }
-        await this.install(entry, next, { restored: false, syncMs: this.now() - started })
-        for (const record of dumped) await this.storage.write(userId, this.graphKey(graphId), record).catch(() => {})
+        await this.install(entry, next, { restored: false, syncMs: this.now() - started }, current)
+        if (!current()) return
+        entry.validator = validator
+        for (const record of dumped) await this.storage.write(userId, key, record).catch(() => {})
       } catch (error) {
+        if (!current()) return
+        if (quiet && options.background && graphAsleep(error)) {
+          entry.missedPoll = true
+          return
+        }
         entry.status = entry.store ? 'ready' : 'error'
         entry.error = error instanceof Error ? error.message : String(error)
         this.publish(entry)
@@ -539,16 +608,20 @@ export class RoomMirror {
       if (pageHidden()) return
       for (const entry of this.entries.values()) {
         if (!entry.timer) continue
-        if (entry.syncedAt !== null && this.now() - entry.syncedAt < pollMs) continue
-        void this.sync(entry.graphId, undefined, { quiet: true })
+        if (!entry.missedPoll && entry.syncedAt !== null && this.now() - entry.syncedAt < pollMs) continue
+        void this.sync(entry.graphId, undefined, { quiet: true, background: true })
       }
     }
     document.addEventListener('visibilitychange', onVisible)
     this.visibilityOff = () => document.removeEventListener('visibilitychange', onVisible)
   }
 
-  private async install(entry: RoomEntry, records: Map<string, RoomMirrorGraphRecord>, meta: { readonly restored: boolean; readonly syncMs: number | null }): Promise<void> {
+  private async install(
+    entry: RoomEntry, records: Map<string, RoomMirrorGraphRecord>,
+    meta: { readonly restored: boolean; readonly syncMs: number | null }, current: () => boolean,
+  ): Promise<void> {
     await prepareOxigraph()
+    if (!current()) return
     const store = new Oxigraph.Store()
     for (const record of records.values()) {
       if (!record.nt.trim()) continue
@@ -558,6 +631,7 @@ export class RoomMirror {
     entry.store = store
     entry.records = records
     entry.status = 'ready'
+    if (!meta.restored) entry.error = null
     entry.restored = meta.restored
     entry.syncedAt = Math.max(...[...records.values()].map((record) => record.syncedAt), 0) || null
     if (meta.syncMs !== null) entry.lastSyncMs = meta.syncMs
@@ -568,6 +642,14 @@ export class RoomMirror {
   /** After a write the room knows about: re-dump the graph it targeted (if mirrored), awaiting the swap so the caller's next read is fresh. */
   async touched(graphId: string, sourceGraphIri: string): Promise<boolean> {
     if (!this.graphIrisFor(graphId).includes(sourceGraphIri)) return false
+    const entry = this.entry(graphId)
+    const { current } = this.scope(entry)
+    // A poll started before this write may return an unchanged validator.
+    // Finish it, then require a new observation of the affected graph.
+    while (entry.syncing) {
+      await entry.syncing
+      if (!current()) return false
+    }
     await this.sync(graphId, [sourceGraphIri])
     return true
   }
@@ -706,7 +788,7 @@ export function roomMirrorStampText(state: RoomMirrorState, now: number = Date.n
 const STAMP_STYLE_ID = 'room-mirror-stamp-style'
 const STAMP_STYLE = `
 .room-mirror-stamp{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.3rem .8rem;font:12px/1.4 var(--mn-font-mono, ui-monospace, monospace);color:var(--mn-color-text-muted,#5b5f66);background:var(--mn-color-surface-sunken,rgba(0,0,0,.035));border-bottom:1px solid var(--mn-color-border-subtle,rgba(0,0,0,.08))}
-.room-mirror-stamp[data-status="ready"] .room-mirror-dot{color:var(--mn-color-status-good,#3a7d5c)}
+.room-mirror-stamp[data-status="ready"] .room-mirror-dot{color:var(--mn-flat-quiet,#3a7d5c)}
 .room-mirror-stamp[data-status="syncing"] .room-mirror-dot,.room-mirror-stamp[data-status="restoring"] .room-mirror-dot{color:var(--mn-color-status-warning,#b8860b)}
 .room-mirror-stamp[data-status="error"] .room-mirror-dot,.room-mirror-stamp[data-status="absent"] .room-mirror-dot{color:var(--mn-color-status-critical,#a33)}
 .room-mirror-stamp button{font:inherit;padding:.1rem .5rem;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}

@@ -165,6 +165,14 @@ export class LoopbackCrdtBackend implements CrdtBackend {
     const { serverUrl, roomName } = this.endpointFor(room)
     const provider = new WebsocketProvider(serverUrl, roomName, yDoc, {
       connect: false,
+      // A lone reader gets no awareness echo. After 30 s of silence
+      // y-websocket would reconnect, making the mirrored workspace pull
+      // a new copy. Send the state vector at the hosted cadence instead.
+      // Its timer reads WebSocket.OPEN from the global, absent in some
+      // Node hosts even when a polyfill has been passed to the provider.
+      ...(room.kind === 'workspace' && typeof globalThis.WebSocket === 'function'
+        ? { resyncInterval: 20_000 }
+        : {}),
       ...(this.WS ? { WebSocketPolyfill: this.WS as unknown as typeof WebSocket } : {}),
     })
     let shouldConnect = true

@@ -132,6 +132,46 @@ describe('# heading entry with current kernel tag recognition active', () => {
     expect(firstBlock(editor).textContent).toBe('#todo')
   })
 
+  it('publishes the committed caret with each query so a fast tag popup follows the final letter', () => {
+    const editor = mount()
+    const seen: Array<[string, number, number]> = []
+    const capture = (event: Event) => {
+      const { query, range } = (event as CustomEvent<OpenTagPickerDetail>).detail
+      seen.push([query, editor.state.selection.from, range.to])
+    }
+    document.addEventListener(OPEN_TAG_PICKER_EVENT, capture)
+    try {
+      editor.commands.setContent('<p></p>')
+      typeText(editor, '#to')
+      expect(seen).toEqual([['t', 3, 3], ['to', 4, 4]])
+    } finally {
+      document.removeEventListener(OPEN_TAG_PICKER_EVENT, capture)
+    }
+  })
+
+  it('updates the suggested tag after paste and closes on deleting the name', () => {
+    const editor = mount()
+    const opens: OpenTagPickerDetail[] = []
+    let closes = 0
+    const onOpen = (event: Event): void => { opens.push((event as CustomEvent<OpenTagPickerDetail>).detail) }
+    const onClose = (): void => { closes += 1 }
+    document.addEventListener(OPEN_TAG_PICKER_EVENT, onOpen)
+    document.addEventListener(CLOSE_TAG_PICKER_EVENT, onClose)
+    try {
+      editor.commands.setContent('<p></p>')
+      typeText(editor, '#t')
+      editor.view.pasteText('odo')
+      expect(opens.at(-1)).toEqual({ query: 'todo', matchedText: '#todo', range: { from: 1, to: 6 } })
+      const beforeDelete = closes
+      editor.view.dispatch(editor.state.tr.delete(2, 6))
+      expect(closes).toBe(beforeDelete + 1)
+      expect(editor.getText()).toBe('#')
+    } finally {
+      document.removeEventListener(OPEN_TAG_PICKER_EVENT, onOpen)
+      document.removeEventListener(CLOSE_TAG_PICKER_EVENT, onClose)
+    }
+  })
+
   it('dispatches host-owned tag picker events only after the tag name starts', () => {
     const editor = mount()
     const opens: OpenTagPickerDetail[] = []

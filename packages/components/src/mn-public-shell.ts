@@ -16,6 +16,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
+import { sophiaMark } from './sophia-mark.js'
 import type { MnGraphEdge } from './mn-graph.js'
 import type { MnGraphPanelNode, MnGraphPanelNodeOpenDetail } from './mn-graph-panel.js'
 import './mn-empty-state.js'
@@ -1286,7 +1287,7 @@ export class MnPublicShell extends SkinAware(LitElement) {
     return html`<div class="shell" data-wires=${this._wiresOpen ? 'open' : 'closed'}>
       <nav class="sidebar" aria-label=${t('Public documents')}>
         <header class="sidebar-head">
-          <span class="brand-mark">${icon('sprout', { size: 16 })}</span>
+          <span class="brand-mark">${sophiaMark(28)}</span>
           <span class="workspace-title">${this._graphTitle()}</span>
           <span class="readonly">${t('read-only')}</span>
         </header>

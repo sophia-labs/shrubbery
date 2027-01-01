@@ -20,7 +20,7 @@ import { runWithRetry } from './query-retry.js'
 import { type VegaThemeMode, valueToneColor } from './vega-theme.js'
 
 export const VALUE_FACE_STYLE = `
-.value-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 7px 1px 6px;border-radius:999px;background:color-mix(in srgb,var(--value-tone,currentColor) 11%,transparent);color:var(--mn-color-text-secondary,#475467);font:600 var(--mn-text-marginalia,11px)/1.35 var(--mn-font-chrome,system-ui,sans-serif);letter-spacing:var(--sophia-tracking-label,.04em);text-transform:lowercase;font-variant:small-caps;white-space:nowrap;overflow-wrap:normal;word-break:normal;vertical-align:baseline}
+.value-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 7px 1px 6px;border-radius:var(--mn-flat-control-radius,999px);background:color-mix(in srgb,var(--value-tone,currentColor) 11%,transparent);color:var(--mn-color-text-secondary,#475467);font:600 var(--mn-text-marginalia,11px)/1.35 var(--mn-font-chrome,system-ui,sans-serif);letter-spacing:var(--sophia-tracking-label,.04em);text-transform:lowercase;font-variant:small-caps;white-space:nowrap;overflow-wrap:normal;word-break:normal;vertical-align:baseline}
 .value-chip::before{content:'';flex:none;width:7px;height:7px;border-radius:2px;background:var(--value-tone,currentColor)}
 .value-chip[data-tone=none]::before{background:transparent;box-shadow:inset 0 0 0 1px currentColor}
 `

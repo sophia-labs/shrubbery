@@ -12,7 +12,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatArtifactPreviewView } from '@shrubbery/runtime'
 import { type ArtifactTextSnapshot, ArtifactTextReadError } from '../artifact-live-preview.js'
-import { chatContextRefs, makeChatArtifactPreviewPort, snapshotBefore, workspaceRoleOf } from '../chat-workspace.js'
+import { historyStandpoint, snapshotBefore } from '@shrubbery/runtime/editor-services/document-history-service'
+import { chatContextRefs, makeChatArtifactPreviewPort, workspaceRoleOf } from '../chat-workspace.js'
 
 describe('chatContextRefs', () => {
   it('names the active document first, then its focused block, then the other open documents', () => {
@@ -65,6 +66,30 @@ describe('snapshotBefore', () => {
   it('has nothing to stand at when every version came after, or no time was given', () => {
     expect(snapshotBefore(snapshots, Date.parse('2026-10-05T00:00:00.000Z'))).toBeNull()
     expect(snapshotBefore(snapshots, undefined)).toBeNull()
+  })
+})
+
+describe('historyStandpoint, on the times gardend writes (strings of epoch milliseconds)', () => {
+  const at = (iso: string): string => String(Date.parse(iso))
+  const snapshots = [
+    { id: 'after', createdAt: at('2026-10-06T12:00:30.000Z') },
+    { id: 'before', createdAt: at('2026-10-06T11:59:00.000Z') },
+  ]
+
+  it('stands at the version before the turn, not at the newest', () => {
+    expect(historyStandpoint(snapshots, Date.parse('2026-10-06T12:00:00.000Z'))).toEqual({ olderId: 'before', beforeMissing: false })
+  })
+
+  it('picks nothing when no version is that old, or the time asked for is unknown', () => {
+    const nothing = { olderId: '', beforeMissing: true }
+    expect(historyStandpoint(snapshots, Date.parse('2026-10-05T00:00:00.000Z'))).toEqual(nothing)
+    expect(historyStandpoint(snapshots, Number.NaN)).toEqual(nothing)
+    // What the shell asks for when a turn's start is unknown: a number a layout can carry.
+    expect(historyStandpoint(snapshots, 0)).toEqual(nothing)
+  })
+
+  it('opens at the newest when no particular time was asked for', () => {
+    expect(historyStandpoint(snapshots, undefined)).toEqual({ olderId: 'after', beforeMissing: false })
   })
 })
 

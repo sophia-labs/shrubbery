@@ -36,6 +36,7 @@
  */
 
 import type { RestClient } from '@shrubbery/nucleus'
+import type { GraphIndex, GraphIndexEntry } from './graph-index.js'
 import { workspaceProjectionGraphIri } from './sparql-terms.js'
 
 /**
@@ -85,9 +86,9 @@ export function docListSparql(graphId: string): string {
 }
 
 /**
- * Simple fuzzy filter for document names. LIFTED VERBATIM from garden's
+ * Simple fuzzy filter for document names, adapted from garden's
  * lib/tiptap-wikilink-suggestion.ts::fuzzyFilterDocuments — the 5-rung scorer:
- *   exact 100 / startsWith 80 / includes 60 / subsequence +10·char / slice(0,20).
+ *   exact 100 / startsWith 80 / includes 60 / subsequence up to 50 / slice(0,20).
  * One host source of truth — do NOT re-derive a variant.
  */
 export function fuzzyFilterDocuments(
@@ -126,6 +127,7 @@ export function fuzzyFilterDocuments(
             score += 10
           }
         }
+        score = Math.min(50, score)
         if (queryIndex < lowerQuery.length) {
           score = 0 // Didn't match all characters
         }
@@ -207,7 +209,10 @@ function unquoteLiteral(term: string): string {
 export function makeWikiLinkSearchService(
   rest: RestClient,
   getScope: () => WikiLinkSearchScope,
+  getIndex?: () => GraphIndex,
 ): WikiLinkSearchService {
+  let indexedEntries: readonly GraphIndexEntry[] | undefined
+  let indexedItems: WikiLinkSuggestionItem[] = []
   let cachedGraphId: string | null = null
   let cachedItems: Promise<WikiLinkSuggestionItem[]> | null = null
 
@@ -237,6 +242,20 @@ export function makeWikiLinkSearchService(
       const scope = getScope()
       const graphId = scope.graphId
       if (!graphId) return [] // home / nothing open — no graph to scope to
+      // The live workspace index includes local writes immediately, including a
+      // document just created from this same picker. Reuse its immutable rows.
+      const index = getIndex?.()
+      if (index?.ready && index.graphId === graphId) {
+        const entries = index.entries()
+        if (entries !== indexedEntries) {
+          indexedEntries = entries
+          indexedItems = entries.flatMap<WikiLinkSuggestionItem>(entry =>
+            entry.kind === 'document'
+              ? [{ type: 'document', id: entry.id, label: entry.title || 'Untitled', parentId: entry.parentId }]
+              : [])
+        }
+        return fuzzyFilterDocuments(indexedItems, query)
+      }
       const items = await loadItems(graphId)
       return fuzzyFilterDocuments(items, query)
     },

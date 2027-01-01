@@ -17,6 +17,7 @@ import {
   routeLocally,
   type RoomMirrorState,
 } from '../room-mirror.js'
+import { GatewayHttpError } from '../gateway-transport.js'
 import { installPollGate } from '@shrubbery/runtime'
 
 const GRAPH = 'room-fixture'
@@ -52,10 +53,12 @@ interface Fixture {
   readonly remoteQueries: string[]
   readonly states: RoomMirrorState[]
   setStatus(status: string): void
+  setFailure(fail: (iri: string) => void): void
 }
 
-function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryRoomMirrorStorage } = {}): Fixture {
+function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryRoomMirrorStorage; readonly graphKey?: (id: string) => string } = {}): Fixture {
   let status = 'open'
+  let fail: ((iri: string) => void) | undefined
   const dumps: string[] = []
   const marks: boolean[] = []
   const remoteQueries: string[] = []
@@ -71,6 +74,7 @@ function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryR
   const mirror = new RoomMirror({
     liveRest,
     userId: () => 'fixture-user',
+    ...(options.graphKey ? { graphKey: options.graphKey } : {}),
     storage: options.storage ?? new MemoryRoomMirrorStorage(),
     pollMs: options.pollMs ?? 0,
     onChange: (_graphId, state) => { states.push(state) },
@@ -78,13 +82,14 @@ function fixture(options: { readonly pollMs?: number; readonly storage?: MemoryR
       async dump(_graphId, sourceGraphIri, options) {
         dumps.push(sourceGraphIri)
         marks.push(options?.background === true)
+        fail?.(sourceGraphIri)
         if (sourceGraphIri === CUENTAS) return { data: cuentasNt(status) }
         if (sourceGraphIri === CHAMBER) return { data: chamberNt() }
         return { data: '' }
       },
     },
   })
-  return { mirror, dumps, marks, remoteQueries, states, setStatus: (next) => { status = next } }
+  return { mirror, dumps, marks, remoteQueries, states, setFailure: f => { fail = f }, setStatus: (next) => { status = next } }
 }
 
 describe('room mirror: the declared room', () => {
@@ -224,7 +229,7 @@ describe('room mirror: sync, local reads, honest fall-through', () => {
 
     it('shows a write made by someone else on the next tick, skips ticks while hidden, and catches up the moment the page is visible', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-      const { mirror, dumps, setStatus } = fixture({ pollMs: 1000 })
+      const { mirror, dumps, marks, setStatus } = fixture({ pollMs: 1000 })
       await mirror.ensureOpen(GRAPH)
       expect(await statusOf(mirror)).toBe('open')
 
@@ -244,6 +249,7 @@ describe('room mirror: sync, local reads, honest fall-through', () => {
       vi.setSystemTime(Date.now() + 5000)
       setVisibility('visible')
       await vi.waitFor(async () => expect(await statusOf(mirror)).toBe('blocked'))
+      expect(marks.slice(seen)).toEqual(roomGraphIris(GRAPH).map(() => true))
       mirror.closeAll()
     })
 
@@ -270,6 +276,36 @@ describe('room mirror: sync, local reads, honest fall-through', () => {
         mirror.closeAll()
       } finally { restore() }
     })
+  })
+
+  it('discards a partial poll across sleep, while still surfacing simultaneous access errors', async () => {
+    const { mirror, states, setStatus, setFailure } = fixture()
+    await mirror.ensureOpen(GRAPH)
+    const service = mirror.queryService(GRAPH)
+    const before = states.length
+    const asleep = new GatewayHttpError('POST', '/mcp', 503, '{"code":"graph_asleep"}')
+    setStatus('done')
+    setFailure(iri => { if (iri === CHAMBER) throw asleep })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states).toHaveLength(before)
+    expect(mirror.state(GRAPH).error).toBeNull()
+    expect(mirror.queryService(GRAPH)).toBe(service)
+    setFailure(iri => {
+      if (iri === CUENTAS) throw asleep
+      if (iri === CHAMBER) throw new GatewayHttpError('POST', '/mcp', 403, '')
+    })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(mirror.state(GRAPH).error).toContain('403')
+    setFailure(() => {})
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(mirror.state(GRAPH).error).toBeNull()
+    expect(states.at(-1)!.error).toBeNull()
+    setFailure(() => { throw new Error('temporary') })
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states.at(-1)!.error).toContain('temporary')
+    setFailure(() => {})
+    await mirror.sync(GRAPH, undefined, { quiet: true, background: true })
+    expect(states.at(-1)!.error).toBeNull()
   })
 
   it('an explicit (non-quiet) sync still announces syncing then ready', async () => {
@@ -357,5 +393,48 @@ describe('room mirror: the stamp says what is true', () => {
     expect(resyncs).toBe(1)
     expect(roomMirrorStampText({ ...ready, status: 'error', error: 'dump refused' })).toContain('dump refused')
     host.remove()
+  })
+})
+
+describe('room lifecycle and fixed property lookups', () => {
+  it('agrees with full SPARQL for empty, typed, IRI and string answers, respecting modifiers and projection', async () => {
+    const { mirror } = fixture()
+    await mirror.ensureOpen(GRAPH)
+    const run = (query: string) => mirror.queryService(GRAPH)!.run(GRAPH, query)
+    for (const iri of [CTA + 'absent', CTA + 'priority', CTA + 'status', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type']) {
+      const query = 'SELECT ?term WHERE { GRAPH <' + CUENTAS + '> { <' + BEAD + '> <' + iri + '> ?term . } }'
+      const a = await run(query)
+      const b = await run(query + ' ORDER BY ?term')
+      if (a.resultKind !== 'bindings' || b.resultKind !== 'bindings') throw new Error('Expected bindings')
+      expect(a.rows).toEqual(b.rows)
+      expect(a.columns).toEqual(b.columns)
+      expect((await run(query + ' LIMIT 0')).raw).toMatchObject({ rows: [] })
+    }
+    const unbound = await run('SELECT ?another WHERE { GRAPH <' + CUENTAS + '> { <' + BEAD + '> <' + CTA + 'status> ?term } }')
+    expect(unbound.raw).toMatchObject({ rows: [{}] })
+    mirror.closeAll()
+  })
+
+  it('keeps the shared storage key when unchanged server graphs confirm a restored copy', async () => {
+    const storage = new MemoryRoomMirrorStorage()
+    const graphKey = (id: string) => 'other/' + id
+    for (let n = 0; n < 2; n++) {
+      const { mirror } = fixture({ storage, graphKey })
+      await mirror.ensureOpen(GRAPH)
+      mirror.closeAll()
+    }
+    for (const iri of roomGraphIris(GRAPH)) {
+      expect(await storage.read('fixture-user', GRAPH, iri)).toBeNull()
+      expect(await storage.read('fixture-user', graphKey(GRAPH), iri)).toBeTruthy()
+    }
+  })
+
+  it('does not restart polling when the room closes during restoration', async () => {
+    const { mirror, dumps } = fixture({ pollMs: 1000 })
+    const opening = mirror.ensureOpen(GRAPH)
+    mirror.closeAll()
+    await opening
+    expect(dumps).toEqual([])
+    expect(mirror.queryService(GRAPH)).toBeNull()
   })
 })

@@ -215,7 +215,7 @@ describe('branches in the panel and the drawer', () => {
     // The drawer lists both, the branch saying what it came from.
     await host.panel!.onSessionAction?.({ type: 'open-history' })
     await until(() => rows(host).includes(branchId) && rows(host).includes(id), 'the drawer to list both')
-    expect(squash(byAttr(root(host), 'data-chat-history-lineage', id)?.textContent)).toBe('↳ branched from Which part regulates the 3.3 V rail?')
+    expect(squash(byAttr(root(host), 'data-chat-history-lineage', id)?.textContent)).toBe('branched from Which part regulates the 3.3 V rail?')
     expect(byAttr(root(host), 'data-chat-history-row', id)?.querySelector('[data-chat-history-lineage]')).toBeNull()
 
     // Duplicate the original from the drawer: the copy opens here, and says what it copies.
@@ -227,7 +227,7 @@ describe('branches in the panel and the drawer', () => {
     expect(squash(byAttr(root(host), 'data-chat-history-row', copyId)?.textContent)).toContain('Copy of Which part regulates the 3.3 V rail?')
     expect(squash(byAttr(root(host), 'data-chat-history-lineage', id)?.textContent)).toBeTruthy()
     const lineages = Array.from(root(host).querySelectorAll('[data-chat-history-lineage]')).map(node => squash(node.textContent))
-    expect(lineages.sort()).toEqual(['↳ branched from Which part regulates the 3.3 V rail?', '↳ duplicated from Which part regulates the 3.3 V rail?'])
+    expect(lineages.sort()).toEqual(['branched from Which part regulates the 3.3 V rail?', 'duplicated from Which part regulates the 3.3 V rail?'])
   })
 
   it('draws neither Branch nor Duplicate for a chat that cannot branch', async () => {

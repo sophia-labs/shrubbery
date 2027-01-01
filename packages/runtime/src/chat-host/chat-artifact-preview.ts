@@ -68,7 +68,7 @@ export class ShChatArtifactPreview extends LitElement {
       max-width: 100%;
       overflow: hidden;
       border: 1px solid var(--mn-color-border, #e5e5e5);
-      border-radius: var(--mn-radius-surface, 10px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 10px));
       background: var(--mn-color-surface-base, #fff);
     }
     :host([hidden]) {

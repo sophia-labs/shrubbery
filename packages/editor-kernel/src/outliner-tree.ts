@@ -87,17 +87,29 @@ export function blockIdOf(node: ProseMirrorNode): string | null {
 export function getOutlinerBlocks(doc: ProseMirrorNode): OutlinerBlock[] {
   const blocks: OutlinerBlock[] = []
 
-  doc.descendants((node, pos, parent) => {
-    if (parent === doc && OUTLINER_NODE_TYPES.includes(node.type.name)) {
+  doc.forEach((node, pos) => {
+    if (OUTLINER_NODE_TYPES.includes(node.type.name)) {
       blocks.push({ pos, end: pos + node.nodeSize, indent: getIndent(node), node })
     }
-    if (node.type.name === 'listItem') {
-      return false
-    }
-    return true
   })
 
   return blocks
+}
+
+/** The accessible name comes from authored content. Inline links, tags
+ * and citations contribute visible text. Decorations and fold counts do not. */
+export function outlinerLabelText(node: ProseMirrorNode, limit?: number): string {
+  const text = node.textBetween(0, node.content.size, ' ', leaf => {
+    const attrs = leaf.attrs
+    switch (leaf.type.name) {
+      case 'wikilink': return attrs.blockPreview || attrs.label || ''
+      case 'tagChip': return attrs.name ? '#' + attrs.name + (attrs.date ? ':' + attrs.date : '') : ''
+      case 'citation': return attrs.citation || ''
+      case 'mathInline': return attrs.src || ''
+      default: return ' '
+    }
+  })
+  return text.trim().replace(/\s+/g, ' ').slice(0, limit)
 }
 
 export interface HeadingOutlineEntry {
@@ -118,16 +130,16 @@ export interface HeadingOutlineEntry {
  * so the outline never offers a heading whose click would silently land on
  * a `display: none` target.
  */
-export function getHeadingOutline(doc: ProseMirrorNode, zoomRootIndex?: number): HeadingOutlineEntry[] {
+export function getHeadingOutline(doc: ProseMirrorNode, zoomRootIndex?: number, includeFolded = false): HeadingOutlineEntry[] {
   const blocks = getOutlinerBlocks(doc)
-  const hidden = getHiddenIndexSet(blocks, zoomRootIndex)
+  const hidden = getHiddenIndexSet(blocks, zoomRootIndex, includeFolded)
   const entries: HeadingOutlineEntry[] = []
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]
     if (block.node.type.name !== 'heading' || hidden.has(i)) continue
     const id = blockIdOf(block.node)
     if (!id) continue
-    entries.push({ id, level: Number(block.node.attrs.level) || 1, text: block.node.textContent })
+    entries.push({ id, level: Number(block.node.attrs.level) || 1, text: outlinerLabelText(block.node) })
   }
   return entries
 }
@@ -138,6 +150,16 @@ export function getHeadingOutline(doc: ProseMirrorNode, zoomRootIndex?: number):
  */
 export function blockHasChildren(blocks: OutlinerBlock[], index: number): boolean {
   return index >= 0 && index < blocks.length - 1 && blocks[index + 1].indent > blocks[index].indent
+}
+
+/** Indenting only part of a branch would detach its deepest children. */
+export function canIndentSubtree(blocks: OutlinerBlock[], index: number): boolean {
+  if (!blocks[index]) return false
+  const { endIndex } = getSubtreeRange(blocks, index)
+  for (let i = index; i <= endIndex; i++) {
+    if (blocks[i].indent >= MAX_INDENT) return false
+  }
+  return true
 }
 
 /**
@@ -197,6 +219,13 @@ export function findPreviousSiblingIndex(blocks: OutlinerBlock[], index: number)
   return -1
 }
 
+/** Indenting under a folded sibling must reveal the new child in the same edit. */
+export function foldedIndentTarget(blocks: OutlinerBlock[], index: number): OutlinerBlock | null {
+  if (!blocks[index]) return null
+  const previous = blocks[findPreviousSiblingIndex(blocks, index)]
+  return previous && isCollapsed(previous.node) ? previous : null
+}
+
 /**
  * Index of the next sibling of the block at `index`: the first block after this
  * block's subtree that sits at the same indent.
@@ -233,7 +262,7 @@ export function findParentIndex(blocks: OutlinerBlock[], index: number): number 
  * a stale `collapsed` attribute on a childless block can never swallow the
  * blocks that follow it.
  */
-export function computeOutlinerDecorations(blocks: OutlinerBlock[]): OutlinerDecoration[] {
+export function computeOutlinerDecorations(blocks: OutlinerBlock[], zoomRootIndex?: number): OutlinerDecoration[] {
   const decorations: OutlinerDecoration[] = []
   let hiddenUntilIndent: number | null = null
 
@@ -242,7 +271,8 @@ export function computeOutlinerDecorations(blocks: OutlinerBlock[]): OutlinerDec
     const hasChildren = blockHasChildren(blocks, i)
     const collapsed = isCollapsed(block.node) && hasChildren
 
-    if (hiddenUntilIndent !== null && block.indent <= hiddenUntilIndent) {
+    // Zooming through a folded ancestor exposes its targeted subtree only.
+    if (i === zoomRootIndex || (hiddenUntilIndent !== null && block.indent <= hiddenUntilIndent)) {
       hiddenUntilIndent = null
     }
 
@@ -273,15 +303,16 @@ export function computeOutlinerDecorations(blocks: OutlinerBlock[]): OutlinerDec
  * also hidden, so rendering and keyboard/navigation consumers share one
  * visibility boundary.
  */
-export function getHiddenIndexSet(blocks: OutlinerBlock[], zoomRootIndex?: number): Set<number> {
+export function getHiddenIndexSet(blocks: OutlinerBlock[], zoomRootIndex?: number, includeFolded = false): Set<number> {
   const hidden = new Set<number>()
   let hiddenUntilIndent: number | null = null
 
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]
-    const collapsed = isCollapsed(block.node) && blockHasChildren(blocks, i)
+    const collapsed = !includeFolded && isCollapsed(block.node) && blockHasChildren(blocks, i)
 
-    if (hiddenUntilIndent !== null && block.indent <= hiddenUntilIndent) {
+    // Zooming through a folded ancestor exposes its targeted subtree only.
+    if (i === zoomRootIndex || (hiddenUntilIndent !== null && block.indent <= hiddenUntilIndent)) {
       hiddenUntilIndent = null
     }
     if (hiddenUntilIndent !== null) hidden.add(i)

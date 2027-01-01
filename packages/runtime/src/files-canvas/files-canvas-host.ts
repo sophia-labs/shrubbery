@@ -1,3 +1,4 @@
+import { sign as uiSign } from '../sign.js'
 /**
  * `<mn-files-canvas>`: the card plane of the Files folder view (design §2.3), the DOM binding of the wave-1
  * interaction reducer (`@shrubbery/nucleus/files-canvas`).
@@ -130,6 +131,10 @@ export class MnFilesCanvas extends LitElement {
     this.input = null
   }
 
+  /*
+   * Flat skins (the `--mn-flat-*` roles; Sophia) draw no frame at rest. The frame keeps its 1px of room, transparent, so nothing moves when a
+   * state colours it: selected, cut, contested, draft and refused all speak through that edge. Every other skin reads the fallback.
+   */
   static override styles = css`
     :host {
       display: block;
@@ -155,33 +160,45 @@ export class MnFilesCanvas extends LitElement {
       gap: var(--mn-space-1, 4px);
       padding: var(--mn-space-2, 8px) var(--mn-space-1, 4px) var(--mn-space-1, 4px);
       background: var(--mn-files-card-surface, var(--mn-color-surface-raised));
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-card, none);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card, none));
       cursor: default;
       user-select: none;
       outline: none;
     }
     .card:hover { background-color: var(--mn-color-interactive-hover); }
     .card:focus-visible { box-shadow: var(--mn-focus-ring); }
+    /* A line needs an edge to end at. */
+    .card[data-connected] { border-color: var(--mn-color-border-subtle); }
     .card[aria-selected='true'] {
       background-color: var(--mn-color-interactive-selected);
       border-color: var(--mn-color-border-accent);
     }
     .card[aria-selected='true'] .label {
-      background: var(--mn-files-label-selected-wash, var(--mn-color-interactive-selected));
+      /* Flat: the card's own wash is enough; a second one makes a box inside the box. */
+      background: var(--mn-flat-region-image, var(--mn-files-label-selected-wash, var(--mn-color-interactive-selected)));
       color: var(--mn-files-label-selected-ink, var(--mn-color-text-primary));
     }
-    .card[data-dragging] { opacity: 0.92; box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none)); z-index: 2; }
+    .card[data-dragging] { opacity: 0.92; box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none))); z-index: 2; }
     .card[data-drop-target] { box-shadow: inset 0 0 0 2px var(--mn-color-border-accent); }
-    .card[data-cut] { opacity: 0.55; border-style: dashed; border-color: var(--mn-color-border-default); }
-    .card[data-stance='contested'] { opacity: 0.55; border-style: dashed; }
+    .card[data-cut] { opacity: 0.55; border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-default)); }
+    .card[data-stance='contested'] { opacity: 0.55; border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .card[data-state='rejected'] { border-color: var(--mn-color-text-danger); }
-    .card[data-role='draft'] { border-style: dashed; }
+    .card[data-role='draft'] { border-style: dashed; border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
+    /* Forced colours drop shadows and washes: an outline each, in every skin. Selected has its own layer, so a focused selected card shows both. */
+    @media (forced-colors: active) {
+      .card[aria-selected='true']::after { content: ''; position: absolute; inset: 0; outline: 3px solid Highlight; outline-offset: -3px; pointer-events: none; }
+      .card:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
+      .card[data-drop-target] { outline: 3px dashed Highlight; outline-offset: 2px; }
+    }
     .label {
       max-width: 100%;
       padding: 0 var(--mn-space-1, 4px);
       border-radius: var(--mn-radius-sm, 3px);
+      font-family: var(--mn-name-font, inherit);
       font-size: var(--mn-text-sm, 12px);
       line-height: var(--mn-leading-ui, 1.3);
       text-align: center;
@@ -200,7 +217,7 @@ export class MnFilesCanvas extends LitElement {
       color: var(--mn-color-text-primary);
       background: var(--mn-color-surface-sunken);
       border: 1px solid var(--mn-color-border-accent);
-      border-radius: var(--mn-radius-sm, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       padding: 1px var(--mn-space-1, 4px);
       box-shadow: var(--mn-focus-ring);
       outline: none;
@@ -210,10 +227,14 @@ export class MnFilesCanvas extends LitElement {
     .annunciator {
       font-size: var(--mn-text-xs, 11px);
       color: var(--mn-color-text-secondary);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-sm, 3px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       padding: 0 var(--mn-space-1, 4px);
     }
+    /* A dispute or a refusal of the placement keeps the frame on its word. */
+    .annunciator[data-state] { border-color: var(--mn-flat-quiet, var(--mn-color-border-subtle)); }
     .annunciator[data-tone='attention'] { font-weight: 600; border-color: currentColor; }
     .annunciator[data-tone='danger'] { font-weight: 600; border-style: dashed; border-color: currentColor; }
     /*
@@ -222,8 +243,11 @@ export class MnFilesCanvas extends LitElement {
      * card surface of every skin and on the bare desktop of the ones that draw no card (98).
      */
     .card[data-evidence] { overflow: hidden; gap: 2px; }
-    .card[data-evidence] .annunciator { color: var(--mn-files-label-ink, var(--mn-color-text-primary)); border-color: currentColor; opacity: 0.85;
+    .card[data-evidence] .annunciator { color: var(--mn-files-label-ink, var(--mn-color-text-primary)); opacity: 0.85;
       max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* What the reading says plainly is a word; a dispute or a failure keeps its frame. */
+    .card[data-evidence] .annunciator:not([data-tone], [data-state]) { border: var(--mn-flat-region-border, 1px solid currentColor); border-width: 1px; border-style: solid; }
+    .card[data-evidence] .annunciator[data-state]:not([data-tone]) { border-color: currentColor; }
     .card[data-evidence] .sheet { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 1px; color: var(--mn-files-label-ink, var(--mn-color-text-primary)); }
     .sheet .part {
       font-size: var(--mn-text-md, 14px); font-weight: 600; line-height: 1.2; text-align: center;
@@ -296,8 +320,8 @@ export class MnFilesCanvas extends LitElement {
       line-height: var(--mn-leading-ui, 1.3);
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-sm, 3px);
+      border: 1px solid var(--mn-color-border-subtle); /* kept in every skin: between two unframed cards a bare word belongs to neither */
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       pointer-events: auto;
       cursor: pointer;
       user-select: none;
@@ -316,8 +340,8 @@ export class MnFilesCanvas extends LitElement {
       padding: var(--mn-space-1, 4px);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
-      box-shadow: var(--mn-shadow-raised, var(--mn-shadow-card, none));
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, var(--mn-shadow-card, none)));
       z-index: 5;
     }
     .picker-title { font-size: var(--mn-text-xs, 11px); color: var(--mn-color-text-secondary); padding: 2px var(--mn-space-2, 8px); }
@@ -334,7 +358,7 @@ export class MnFilesCanvas extends LitElement {
     }
     .picker input.other {
       font: inherit; font-size: var(--mn-text-sm, 12px); color: var(--mn-color-text-primary); background: var(--mn-color-surface-sunken);
-      border: 1px solid var(--mn-color-border-accent); border-radius: var(--mn-radius-sm, 3px); padding: 2px var(--mn-space-2, 8px); margin: 2px;
+      border: 1px solid var(--mn-color-border-accent); border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px)); padding: 2px var(--mn-space-2, 8px); margin: 2px;
     }
     .picker button:hover { background: var(--mn-color-interactive-hover); }
     .picker button:focus-visible { box-shadow: var(--mn-focus-ring); outline: none; }
@@ -353,7 +377,7 @@ export class MnFilesCanvas extends LitElement {
       transform: translateX(-50%);
       background: var(--mn-color-surface-raised);
       border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       padding: var(--mn-space-1, 4px) var(--mn-space-2, 8px);
       font-size: var(--mn-text-sm, 12px);
     }
@@ -371,8 +395,10 @@ export class MnFilesCanvas extends LitElement {
       font-size: var(--mn-text-sm, 12px);
       color: var(--mn-color-text-primary);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-control, 6px);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-default));
+      border-width: 1px;
+      border-style: solid;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
     }
     .controls button[aria-pressed='true'] { background: var(--mn-color-interactive-selected); border-color: var(--mn-color-border-accent); }
@@ -803,6 +829,7 @@ export class MnFilesCanvas extends LitElement {
       const base = this.routes(scene, engine)
       routes = dragging && delta ? engine.reroute(moveCards(routingScene(scene), [...dragging], delta), dragging, base, { pad: ROUTE_PAD }) : base
     }
+    const connected = new Set(wires ? scene.connectors.filter(c => routes.has(c.id)).flatMap(c => [c.from, c.to]) : [])
     const connectionsById = new Map((input.connections ?? []).map(c => [c.id, c]))
     const gesture = mode.kind === 'dragging' || mode.kind === 'panning' || mode.kind === 'pinching'
     const cardsInOrder = [...scene.cards].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
@@ -832,6 +859,7 @@ export class MnFilesCanvas extends LitElement {
         data-role=${card.role}
         data-stance=${card.role === 'ghost' ? 'contested' : nothing}
         data-state=${state && state !== 'applied' ? state : nothing}
+        ?data-connected=${connected.has(card.key)}
         ?data-dragging=${dragging?.has(card.key) ?? false}
         ?data-drop-target=${dropTarget === card.key}
         ?data-cut=${card.ref !== null && cut.has(card.key)}
@@ -852,7 +880,7 @@ export class MnFilesCanvas extends LitElement {
             @pointerdown=${(e: Event) => e.stopPropagation()} />
           ${naming!.error ? html`<span class="name-error" role="alert">${naming!.error}</span>` : nothing}`
           : html`<span class="label">${displayLabel(card.label, iconSize)}</span>`}
-        ${annunciator ? html`<span class="annunciator" data-tone=${badgeTone} title=${annunciator}>${annunciator}</span>` : nothing}
+        ${annunciator ? html`<span class="annunciator" data-tone=${badgeTone} data-state=${card.role === 'real' && (state === 'contested' || state === 'rejected') ? state : nothing} title=${annunciator}>${annunciator}</span>` : nothing}
         ${caps.connect && card.role === 'real' && !isNaming ? html`<span class="handle" data-handle=${card.key} ?data-active=${connecting} aria-hidden="true"></span>` : nothing}
       </div>`
     }
@@ -884,7 +912,7 @@ export class MnFilesCanvas extends LitElement {
         title=${meta?.attribution ? `${c.label} · ${meta.state} by ${meta.attribution}` : c.label}
         style="left:${route.labelAnchor.x}px;top:${route.labelAnchor.y}px">${c.label}${selected && caps.connect
           ? html`<button type="button" aria-label=${t('files.disconnect', { name: c.label })} @click=${(e: Event) => { e.stopPropagation(); this.disconnect(c.id) }}
-            @pointerdown=${(e: Event) => e.stopPropagation()}>×</button>` : nothing}</span>`
+            @pointerdown=${(e: Event) => e.stopPropagation()}>${uiSign('x', 'mn-sign', 14)}</button>` : nothing}</span>`
     })}</div>` : nothing
     const rubber = mode.kind === 'connecting' && mode.via === 'pointer' && mode.current ? (() => {
       const from = scene.byKey.get(mode.source)
@@ -960,9 +988,9 @@ export class MnFilesCanvas extends LitElement {
         ${(input.connections?.length ?? 0) > 0 || caps.connect ? html`<button type="button" class="word" aria-label=${t('Connections')} aria-pressed=${this.connectionsHidden ? 'false' : 'true'}
           title=${this.connectionsHidden ? t('Show connections') : t('Hide connections')}
           @click=${() => { this.connectionsHidden = !this.connectionsHidden; this.selectedConnector = null; this.requestUpdate() }}>${t('Links')}</button>` : nothing}
-        <button type="button" aria-label=${t('Zoom out')} title=${t('Zoom out')} @click=${() => this.command('zoom-out')}>−</button>
+        <button type="button" aria-label=${t('Zoom out')} title=${t('Zoom out')} @click=${() => this.command('zoom-out')}>${uiSign('minus', 'mn-sign', 14)}</button>
         <button type="button" aria-label=${t('Reset view')} title=${t('Reset view (fit the folder)')} @click=${() => this.command('reset-view')}>${Math.round(camera.zoom * 100)}%</button>
-        <button type="button" aria-label=${t('Zoom in')} title=${t('Zoom in')} @click=${() => this.command('zoom-in')}>+</button>
+        <button type="button" aria-label=${t('Zoom in')} title=${t('Zoom in')} @click=${() => this.command('zoom-in')}>${uiSign('plus', 'mn-sign', 14)}</button>
       </div>
     </div>`
   }

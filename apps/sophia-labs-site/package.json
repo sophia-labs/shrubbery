@@ -1,28 +1,35 @@
 {
   "name": "@shrubbery/sophia-labs-site",
   "version": "0.0.0",
-  "description": "The Sophia Labs homepage: a static page in the Sophia skin with the install command for the sophia CLI. Builds from @shrubbery/tokens and @shrubbery/components alone.",
+  "description": "Sophia Labs static homepage with research examples and the pinned Sophia CLI installer.",
   "type": "module",
   "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build && tsx scripts/postbuild.ts",
+    "build:reader": "node scripts/reader/build.mjs",
+    "build": "vite build && node scripts/build-readers.mjs && tsx scripts/postbuild.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:run": "vitest run",
     "sync:install": "tsx scripts/sync-install.ts",
     "check:links": "tsx scripts/check-links.ts",
+    "check:reader": "node scripts/reader/verify.mjs",
     "check:browser": "node scripts/browser-check.mjs"
   },
   "dependencies": {
     "@shrubbery/components": "workspace:*",
+    "@shrubbery/nucleus": "workspace:*",
     "@shrubbery/tokens": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.7.4",
+    "cytoscape": "3.34.0",
+    "fflate": "^0.8.2",
+    "oxigraph": "0.5.11",
     "happy-dom": "^15.0.0",
+    "playwright": "^1.48.0",
     "tsx": "^4.19.0",
     "typescript": "^5.4.5",
     "vite": "^5.4.8",

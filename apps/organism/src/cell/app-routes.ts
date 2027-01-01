@@ -7,6 +7,7 @@
  * Choreograph (modes).
  */
 
+import { rdfEndpoint } from './rdf-endpoint.js'
 import { pageActivity } from './page-activity.js'
 import { pollAllowed } from '@shrubbery/runtime'
 import { t, type ShrubberyContract } from '@shrubbery/nucleus'
@@ -215,6 +216,7 @@ export interface MountOrganismAppRouteOptions {
   readonly extensionContract?: ShrubberyContract | null
   /** Graph an extension route works in when the URL names none (`?graph=`). */
   readonly extensionGraphId?: string
+  readonly notebookWorkspace?: import('./notebook-links.js').NotebookWorkspace
   /** The top bar's cross-app links for extension route `id`, for the route's graph. */
   readonly extensionAppLinks?: (graphId: string, id: string) => readonly ChromeAppLink[]
   /** Shell-owned settings state/effects. Components receive only controlled rows. */
@@ -759,7 +761,7 @@ async function renderSettingsRoute(
         @mn-settings-refresh=${() => { void refresh() }}
         @mn-settings-close=${() => routeBack(route, options)}
       >
-        ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs}></mn-api-key-manager>` : nothing}
+        ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs} .sparqlUrl=${rdfEndpoint}></mn-api-key-manager>` : nothing}
         ${activeSection === 'usage' && service?.usageExplorer ? html`<mn-usage-explorer slot="usage-explorer" .reader=${service.usageExplorer} .feePercent=${credits?.feePercent() ?? null}></mn-usage-explorer>` : nothing}
         ${activeSection === 'billing' && credits ? html`
           <div slot="billing-credits" style="display:grid;gap:var(--mn-space-4,16px)">
@@ -775,6 +777,7 @@ async function renderSettingsRoute(
         ` : nothing}
       </mn-settings-page>
     `, options), host)
+    if (status === 'ready') service?.shown?.(snapshot.sections.find(section => section.id === activeSection))
   }
 
   const refresh = async (showLoading = true): Promise<void> => {
@@ -937,6 +940,7 @@ async function renderExtensionRoute(
     url,
     graphId: route.graphId || options.extensionGraphId?.trim() || '',
     contract: options.extensionContract ?? null,
+    ...(options.notebookWorkspace ? { notebookWorkspace: options.notebookWorkspace } : {}),
   })
 }
 

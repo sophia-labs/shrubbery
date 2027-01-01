@@ -18,6 +18,9 @@ import {
 } from '../cell/settings-service.js'
 import { GardendSettingsOperations } from '../cell/settings-operations.js'
 import { GardendLocalAiSettings } from '../cell/local-ai-settings.js'
+// An archive gardend made, of the graph `orchard` that scripts/settings-graph-archive-gardend-browser.mts plants. Not named
+// .tar.gz: Vite serves such a file as a compressed answer, and the browser would unpack it.
+import orchardArchive from './orchard-archive.tgz?url'
 import type { AiProvider, ProviderSecretStore } from '../cell/provider-secret-store.js'
 
 const GRAPH_ID = 'settings-browser'
@@ -291,9 +294,13 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
   }
   if (method === 'POST' && url.pathname.endsWith(`/graphs/${GRAPH_ID}/export`)) {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>
-    if (body.include_artifacts !== false || Object.keys(body).length !== 1) {
+    const { format, ...rest } = body
+    if (rest.include_artifacts !== false || Object.keys(rest).length !== 1 || (format !== undefined && format !== 'archive')) {
       backendContractViolations.push(`Unexpected export body: ${JSON.stringify(body)}`)
       return json({ error: 'Unexpected export body' }, 400)
+    }
+    if (format === 'archive') {
+      return new Response(await (await fetch(orchardArchive)).blob(), { headers: { 'content-type': 'application/gzip' } })
     }
     jobResults.set('job-export', {
       format: 'trig',
@@ -303,6 +310,11 @@ const backendFetch: typeof fetch = async (input, init = {}) => {
     })
     return json({ job_id: 'job-export', status: 'queued' }, 202)
   }
+  if (method === 'POST' && url.pathname.endsWith('/api/sparql/query')) {
+    // What gardend answered for `orchard`: the text of its archived memory is one that no memory has.
+    return json({ rows: [{ count: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>' }] })
+  }
+  if (method === 'GET' && url.pathname.endsWith('/graphs/catalog')) return json({ graphs: [{ graph_id: GRAPH_ID }] })
   if (method === 'POST' && url.pathname.endsWith('/graphs/import')) {
     const form = init.body as FormData
     const archive = form.get('file')

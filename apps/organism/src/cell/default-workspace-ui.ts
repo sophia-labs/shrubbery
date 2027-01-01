@@ -44,6 +44,12 @@ export function renderCellErrorPanel(
   title.textContent = 'Couldn’t load this workspace'
   panel.appendChild(title)
 
+  const meaning = doc.createElement('p')
+  meaning.textContent = options.onRetry
+    ? 'Try again to reconnect to this workspace.'
+    : 'Reload the window to try again.'
+  panel.appendChild(meaning)
+
   const detail = doc.createElement('pre')
   detail.className = `${CELL_ERROR_PANEL_CLASS}__message`
   detail.textContent = message

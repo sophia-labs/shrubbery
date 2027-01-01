@@ -28,7 +28,7 @@
  *     consumers of the wf: pack, not Emporium).
  *
  * Dependencies: @shrubbery/nucleus (contract TYPES only), lit, and pure visual
- * deps (lucide icons / three hero canvas / fabric artifact editor). NEVER
+ * deps (Goo signs / three hero canvas / fabric artifact editor). NEVER
  * stores, auth, tauri, yjs, wf-model, or @shrubbery/runtime. (grep-verified by
  * the island test.)
  *
@@ -1027,7 +1027,7 @@ export {
 } from './garden-landing.js'
 export { SophiaLabsLanding } from './sophia-labs-landing.js'
 
-// The ported lucide icon system — inline-SVG icons for shells that compose their
+// The Goo sign system — inline-SVG icons for shells that compose their
 // OWN designed surfaces (e.g. the rhizome left rail). `icon(name, opts)` returns a
 // Lit child value (an inline-<svg> unsafeHTML directive, or a placeholder template);
 // `iconStyles` is the CSS rule each consuming component must add to its `static

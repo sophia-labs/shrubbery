@@ -596,7 +596,7 @@ async function pickerFlows(browser: Browser, base: string, out: string): Promise
   try {
     await boot()
     let s = await state()
-    note('boots in Garden (no skin attribute, nothing stored)', s.skin === null && s.stored === null, s)
+    note('boots in Sophia (nothing stored)', s.skin === 'emporium' && s.stored === null, s)
 
     // 1. keyboard only
     await trigger.focus()

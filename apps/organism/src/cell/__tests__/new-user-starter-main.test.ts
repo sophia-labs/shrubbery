@@ -104,6 +104,7 @@ describe('actual guarded directory publication and completion consumers', () => 
     let token = 'captured'
     let epoch = 'session-1'
     const gateway = { adoptGraphDirectory: vi.fn(), bindGraphOwner: vi.fn() }
+    const scoped = { gateway: { adoptGraphDirectory: vi.fn() } }
     const auth = { userId: () => 'native', token: () => token, isAuthenticated: () => true,
       ...(options.session ? { epoch: () => epoch } : {}) }
     const contract = { auth, gateway,
@@ -112,12 +113,16 @@ describe('actual guarded directory publication and completion consumers', () => 
       // main's own module-scope helper, imported by main.ts from the starter module.
       signInKey,
       hostedGatewayContract: contract, deploymentConfig: { mode: 'hosted', gatewayBaseUrl: 'https://gateway.test' },
+      hostedOwnerContracts: new Map([['user:peer', scoped]]),
+      hostedGraphKey: (graph: GatewayGraphInfo) => localGraphKey({
+        owner: graphRefOwner(graph.owner, auth.userId()), graphId: graph.graphId,
+      }, auth.userId()),
       hostedGraphs: [oldRow], hostedGraphsStatus: 'ready', hostedGraphsError: '', store: null,
       hostedDirectoryReadId: 0,
       readCapturedHostedDirectory: vi.fn(async () => [row]), mergeHostedWorkspaceCreations: (rows: unknown) => rows,
       rerenderCurrentSource: vi.fn(),
     }
-    return { context, contract, invoke: actualFunction('refreshHostedGraphs', context),
+    return { context, contract, scoped, invoke: actualFunction('refreshHostedGraphs', context),
       switchToken: () => { token = 'new-token' }, newSession: () => { epoch = 'session-2'; token = 'session-2-token' } }
   }
 
@@ -150,6 +155,7 @@ describe('actual guarded directory publication and completion consumers', () => 
     const test = directoryCaller()
     await test.invoke(false)
     expect(test.contract.gateway.adoptGraphDirectory).toHaveBeenCalledExactlyOnceWith([row])
+    expect(test.scoped.gateway.adoptGraphDirectory).toHaveBeenCalledExactlyOnceWith([row])
     expect(test.contract.gateway.bindGraphOwner).not.toHaveBeenCalled()
     expect(test.context.hostedGraphs).toEqual([row])
   })
@@ -184,6 +190,7 @@ describe('actual guarded directory publication and completion consumers', () => 
     await refused
     expect(test.context.hostedGraphs).toEqual([row])
     expect(test.context.hostedGraphsStatus).toBe('ready')
+    expect(test.scoped.gateway.adoptGraphDirectory).toHaveBeenCalledExactlyOnceWith([row])
     expect(test.contract.gateway.adoptGraphDirectory).toHaveBeenCalledExactlyOnceWith([row])
     expect(test.contract.sourceMirror.rest.graphs).not.toHaveBeenCalled()
   })

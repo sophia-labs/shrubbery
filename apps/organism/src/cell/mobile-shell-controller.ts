@@ -1,3 +1,4 @@
+import { signSvg, type SignName } from '@shrubbery/nucleus/signs'
 /**
  * Adaptive compact/medium projection for an Organism surface.
  *
@@ -64,7 +65,8 @@ const MIRRORED_CHROME_EVENTS: readonly string[] = [...new Set([
 /** Phones get the controls that fit and make sense without a live document desk. */
 const MOBILE_CHROME_CONTROLS = Object.freeze(['theme', 'skin', 'settings'])
 
-const ADAPTIVE_BREAKPOINT = '(max-width: 1024px)'
+/** Up to here the shell shows one pane at a time. */
+export const ADAPTIVE_BREAKPOINT = '(max-width: 1024px)'
 const COMPACT_BREAKPOINT = PHONE_BREAKPOINT_QUERY
 const KEYBOARD_THRESHOLD_PX = 150
 const STYLE_ID = 'organism-mobile-shell-styles'
@@ -365,12 +367,21 @@ function documentTitle(
     ?? context.documentId
 }
 
-function createButton(doc: Document, className: string, label: string, text: string): HTMLButtonElement {
+/**
+ * The document whose Version history the shell has docked beside the centre. With one pane there is no "beside": the
+ * leaf stands in that document's place, under its own head, until it is closed.
+ */
+function historyDocument(snapshot: Readonly<RenderWorkspaceOptions>): string | null {
+  const resource = snapshot.companions?.centre?.resource
+  return resource?.kind === 'document' ? resource.documentId : null
+}
+
+function createButton(doc: Document, className: string, label: string, glyph: SignName): HTMLButtonElement {
   const button = doc.createElement('button')
   button.type = 'button'
   button.className = className
   button.setAttribute('aria-label', label)
-  button.textContent = text
+  button.innerHTML = signSvg(glyph, 20)
   return button
 }
 
@@ -483,6 +494,10 @@ const MOBILE_CSS = `
   [data-organism-mobile-shell='true'] .main sh-workspace-surface [data-layout-node-kind='leaf'] {
     display: none !important;
   }
+  /* A leaf inside what another one draws is shown or not with it. */
+  [data-organism-mobile-shell='true'] .main sh-workspace-surface sh-surface-leaf [data-layout-node-kind='leaf'] {
+    display: block !important;
+  }
   [data-organism-mobile-shell='true'] .main sh-workspace-surface {
     position: absolute !important;
     inset: 0 !important;
@@ -515,6 +530,28 @@ const MOBILE_CSS = `
     height: 100% !important;
     border: 0 !important;
     overflow: hidden !important;
+  }
+  /* Version history of the open document stands in its place: the leaf's head on top, with Close, and the leaf
+     beneath it. The document stays mounted under them. A leaf docked under the right panel has no place here and
+     stays hidden with the other leaves. */
+  [data-organism-mobile-shell='true'][data-mobile-view='document'][data-mobile-history='true']
+    .main sh-workspace-surface [data-layout-node-id='companion:centre:head'] {
+    position: absolute !important;
+    inset: 0 0 auto 0 !important;
+    z-index: 2 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 38px !important;
+  }
+  [data-organism-mobile-shell='true'][data-mobile-view='document'][data-mobile-history='true']
+    .main sh-workspace-surface [data-layout-node-id='companion:centre'] {
+    position: absolute !important;
+    inset: 38px 0 0 0 !important;
+    z-index: 2 !important;
+    display: block !important;
+    width: 100% !important;
+    height: calc(100% - 38px) !important;
+    background: var(--mn-color-surface-base, #fff);
   }
   [data-organism-mobile-shell='true'][data-mobile-root='sophia']
     .main sh-workspace-surface [data-surface-part='right-panel'] {
@@ -810,6 +847,11 @@ export class OrganismMobileShellController<TContract = unknown> {
   private lastDocumentTitle = ''
   private lastGraphId: string | null = null
   private observedDocumentId: string | null = null
+  /**
+   * What stood beside the centre at the last update. The shell makes a new descriptor each time Version history is
+   * asked for, so another object here is another asking, also for the same document.
+   */
+  private observedHistory: object | null = null
   private expandedFolders = new Set<string>()
   private readonly activeModalOverlays = new Set<string>()
   private viewportUpdateScheduled = false
@@ -954,10 +996,10 @@ export class OrganismMobileShellController<TContract = unknown> {
 
     const top = doc.createElement('header')
     top.className = 'organism-mobile-top-bar'
-    const back = createButton(doc, 'organism-mobile-back', 'Back', '‹')
+    const back = createButton(doc, 'organism-mobile-back', 'Back', 'chevron-left')
     const title = doc.createElement('span')
     title.className = 'organism-mobile-title'
-    const search = createButton(doc, 'organism-mobile-search', 'Search documents', '⌕')
+    const search = createButton(doc, 'organism-mobile-search', 'Search documents', 'search')
     const chrome = doc.createElement('mn-top-bar')
     chrome.className = 'organism-mobile-chrome'
     back.slot = 'breadcrumbs'
@@ -1170,8 +1212,18 @@ export class OrganismMobileShellController<TContract = unknown> {
     if (node) this.snapshot.sidebar?.onNodeOpen?.({ id: node.id, node })
   }
 
+  /** Version history of the open document is docked: in the document's view it is what is shown. */
+  private historyStands(): boolean {
+    return Boolean(this.context?.documentId) && historyDocument(this.snapshot) === this.context?.documentId
+  }
+
   private navigateBack(): void {
     if (this.activeRoot === 'sophia' || !this.rootDocuments[this.activeRoot]) return
+    // Version history stands over its document: Back leaves it for the document, as its own Close does.
+    if (this.historyStands() && this.snapshot.companions?.onClose) {
+      this.snapshot.companions.onClose('centre')
+      return
+    }
     this.rootDocuments[this.activeRoot] = null
     this.applyProjection()
   }
@@ -1205,6 +1257,7 @@ export class OrganismMobileShellController<TContract = unknown> {
       if (!active) {
         delete this.host.dataset.mobileRoot
         delete this.host.dataset.mobileView
+        delete this.host.dataset.mobileHistory
         delete this.host.dataset.mobilePosture
         delete this.host.dataset.mobileKeyboard
         delete this.host.dataset.mobileContinuity
@@ -1302,6 +1355,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     this.host.dataset.mobileApp = this.context.app
     this.host.dataset.mobileRoot = this.activeRoot
     this.host.dataset.mobileView = view
+    this.host.dataset.mobileHistory = String(view === 'document' && this.historyStands())
     this.host.dataset.mobilePosture = posture
     this.host.dataset.mobileKeyboard = String(this.keyboardOpen)
     this.host.dataset.mobileContinuity = String(continuity.visible)
@@ -1438,11 +1492,17 @@ export class OrganismMobileShellController<TContract = unknown> {
       this.lastDocumentId = null
       this.lastDocumentTitle = ''
       this.observedDocumentId = null
+      this.observedHistory = null
       this.rootDocuments = { home: null, browse: null }
       this.expandedFolders = new Set()
     }
     const documentChanged = context.documentId !== this.observedDocumentId
     this.observedDocumentId = context.documentId
+    // Version history of the open document was asked for, perhaps from Sophia or from a list: it is shown where its
+    // document is, so the document's view comes forward as it does when a document is opened.
+    const beside = snapshot.companions?.centre ?? null
+    const historyAsked = beside !== this.observedHistory && Boolean(context.documentId) && historyDocument(snapshot) === context.documentId
+    this.observedHistory = beside
     this.context = context
     this.snapshot = snapshot
     if (snapshot.fragments?.regions?.[NOTEBOOK_REGION]?.surfaceIri.startsWith(NOTEBOOK_SURFACE_PREFIX)) {
@@ -1456,7 +1516,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     const projectedRoute = this.rootDocuments[routeRoot]
     if (
       context.documentId
-      && documentChanged
+      && (documentChanged || historyAsked)
     ) {
       this.lastDocumentId = context.documentId
       this.lastDocumentTitle = documentTitle(
@@ -1528,6 +1588,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     this.host?.removeAttribute('data-organism-mobile-shell')
     this.host?.removeAttribute('data-mobile-root')
     this.host?.removeAttribute('data-mobile-view')
+    this.host?.removeAttribute('data-mobile-history')
     this.host?.removeAttribute('data-mobile-posture')
     this.host?.removeAttribute('data-mobile-keyboard')
     this.host?.removeAttribute('data-mobile-continuity')

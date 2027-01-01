@@ -320,7 +320,9 @@ describe('the premium question, for the people who cannot see it and for a list 
 describe('the new controls on a phone', () => {
   it('are touch-sized: the balance line’s button and the premium question’s answers sit in the compact block', () => {
     const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
-    const phone = css.slice(css.lastIndexOf('@media (max-width: 600px)'))
+    // One of the phone blocks holds both (Sophia's own phone rules are a later block).
+    const phones = css.split('@media (max-width: 600px)').slice(1)
+    const phone = phones.find(block => /\.account-note-action\s*\{[^}]*min-height/.test(block)) ?? ''
     expect(phone).toMatch(/\.account-note-action\s*\{[^}]*min-height:\s*var\(--sh-chat-compact-target\)/)
     expect(phone).toMatch(/\.model-picker-confirm-actions button\s*\{[^}]*min-height:\s*var\(--sh-chat-compact-target\)/)
   })

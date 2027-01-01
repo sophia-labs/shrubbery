@@ -6,6 +6,7 @@
  * selection leaves as a composed `mn-select` event.
  */
 
+import { formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -21,6 +22,7 @@ import type {
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import { PopoverController } from './popover.js'
+import { inkChosen, inkText } from './ink-rules.js'
 
 export type MnDropdownEntry = MenuEntry
 export type MnDropdownItem = MenuItemEntry
@@ -77,7 +79,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       box-sizing: border-box;
       border: 1px solid transparent;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       cursor: pointer;
@@ -129,7 +131,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
     .variant-toolbar {
       min-height: 28px;
       padding: var(--mn-space-1, 4px) var(--mn-space-2, 8px);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       color: var(--mn-color-text-secondary, #4b5563);
     }
 
@@ -198,10 +200,10 @@ export class MnDropdownButton extends SkinAware(LitElement) {
       overflow: hidden;
       padding: var(--mn-space-1, 4px);
       border: 1px solid var(--mn-material-popover-edge, var(--mn-color-border-default, #d1d5db));
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-material-popover-bg, var(--mn-color-surface-raised, #fff));
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16))));
       backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       -webkit-backdrop-filter: var(--mn-material-popover-filter, var(--mn-window-backdrop-filter, none));
       transform-origin: top left;
@@ -216,7 +218,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: 0 var(--mn-space-2, 8px);
       border: 0;
-      border-radius: var(--mn-radius-md, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-md, 6px));
       background: transparent;
       color: inherit;
       cursor: pointer;
@@ -307,14 +309,19 @@ export class MnDropdownButton extends SkinAware(LitElement) {
       cursor: default;
       font-size: var(--mn-text-2xs, 11px);
       font-weight: 650;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
+      text-transform: var(--mn-flat-label-case, uppercase);
       user-select: none;
     }
 
     .menu-custom {
       padding: var(--mn-space-2, 8px);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkText('.variant-default')}
+    ${inkChosen('.menu-item.selected')}
+    :host([data-skin='emporium']) .menu-item.danger:is(:hover, .focused) { background: var(--mn-color-surface-hover); }
   `
 
   @property({ type: String }) label = ''
@@ -548,7 +555,7 @@ export class MnDropdownButton extends SkinAware(LitElement) {
           ? html`<span class="item-icon" aria-hidden="true">${icon(item.icon, { size: 14 })}</span>`
           : nothing}
         <span class="item-label">${item.label}</span>
-        ${item.shortcut ? html`<span class="item-shortcut">${item.shortcut}</span>` : nothing}
+        ${item.shortcut ? html`<span class="item-shortcut">${formatShortcutLabel(item.shortcut)}</span>` : nothing}
         ${item.submenu?.length
           ? html`<span class="submenu-icon" aria-hidden="true">${icon('chevron-right', { size: 14 })}</span>`
           : nothing}

@@ -58,3 +58,66 @@ describe('the background mark', () => {
     await page.happyDOM.close()
   })
 })
+
+describe('the directory lifetime of a device copy', () => {
+  it('checks each owner’s generation on the wire, including a shared graph with the same id', async () => {
+    const auth = new Auth()
+    const page = new Window({ url: base + '/' })
+    const gateway = new GatewayTransport({
+      gatewayBaseUrl: base, auth, ownerlessRoutesGone: true, fetch: page.fetch.bind(page) as unknown as typeof fetch,
+    })
+    const shared = gateway.forOwner('user:other')
+    const graphId = 'letters'
+    const first = { graphId, owner: 'user:person', generation: 8, role: 'owner', cellState: 'stopped', title: 'Notes' } as const
+    const second = { ...first, owner: 'user:other', generation: 1, role: 'editor' } as const
+    for (const transport of [gateway, shared]) {
+      transport.adoptGraphDirectory([second, first])
+      const authority = transport.sourceAuthority(graphId)!
+      await new HostedGatewayMcpClient(transport).callTool('source_pull', { graphId }, { authority })
+      transport.adoptGraphDirectory([{ ...second, role: 'viewer' }, { ...first, generation: 9 }])
+      await expect(transport.toolsCall(graphId, 'source_pull', { graphId }, { authority })).rejects.toThrow(/workspace changed/)
+      transport.adoptGraphDirectory([])
+      expect(transport.sourceAuthority(graphId)).toBeUndefined()
+    }
+    expect(seen.map(({ path, headers }) => [decodeURIComponent(path), headers['x-sophia-graph-generation']])).toEqual([
+      ['/o/user:person/g/letters/mcp', '8'],
+      ['/o/user:other/g/letters/mcp', '1'],
+    ])
+    await page.happyDOM.close()
+  })
+})
+
+it('keeps a historical copy through a network error but closes it on explicit refusal', async () => {
+  const auth = new Auth()
+  let status = 503
+  const gateway = new GatewayTransport({
+    gatewayBaseUrl: base, auth, ownerlessRoutesGone: true,
+    fetch: async () => new Response('temporarily unavailable', { status }),
+  })
+  const graphId = 'notes'
+  gateway.adoptGraphDirectory([{ graphId, title: 'Notes', owner: 'user:person', role: 'owner', generation: 1, cellState: 'stopped' }])
+  const authority = gateway.sourceAuthority(graphId)!
+  const pull = () => gateway.toolsCall(graphId, 'source_pull', { graphId }, { authority })
+  await expect(pull()).rejects.toMatchObject({ status: 503 })
+  expect(gateway.sourceAuthority(graphId)).toEqual(authority)
+  status = 409
+  await expect(pull()).rejects.toMatchObject({ status: 409 })
+  expect(gateway.sourceAuthority(graphId)).toBeUndefined()
+})
+
+it('never sends a waiting copy request with a different account’s token', async () => {
+  let user = 'person'
+  class SwitchingAuth extends Auth {
+    userId() { return user }
+    async whenReady() { user = 'other' }
+  }
+  const gateway = new GatewayTransport({
+    gatewayBaseUrl: base, auth: new SwitchingAuth(), ownerlessRoutesGone: true,
+    fetch: async () => { throw new Error('unexpected network') },
+  })
+  const graphId = 'notes'
+  gateway.adoptGraphDirectory([{ graphId, title: 'Notes', owner: 'user:person', role: 'owner', generation: 1, cellState: 'stopped' }])
+  const authority = gateway.sourceAuthority(graphId)!
+  await expect(gateway.toolsCall(graphId, 'source_pull', { graphId }, { authority })).rejects.toThrow(/account changed/)
+  expect(gateway.sourceAuthority(graphId)).toBeUndefined()
+})

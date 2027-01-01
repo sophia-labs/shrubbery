@@ -54,6 +54,7 @@ import {
   documentSubject,
   documentRefUri,
   workspaceProjectionGraphIri,
+  documentProjectionGraphIri,
   RDF_TYPE,
   wirePredicateUri,
   wireRefUri,
@@ -75,7 +76,6 @@ export interface DocSeed {
   readonly id: string
   readonly title?: string
   readonly docTitle?: string
-  readonly tags?: readonly string[]
   readonly blocks?: readonly BlockSeed[]
 }
 
@@ -85,6 +85,8 @@ export interface BlockSeed {
   readonly text: string
   readonly level?: number
   readonly order?: number
+  /** Stored as gardend stores them: one `doc:data-tags` JSON-array literal on the block. */
+  readonly tags?: readonly string[]
 }
 
 export interface WireSeed {
@@ -111,12 +113,13 @@ export interface WireSeed {
 
 /**
  * Build a REAL Oxigraph Store and seed the given documents INTO the named projection
- * graph for `graphId`. Each doc gets the canonical materializer triples a real cell
+ * graphs for `graphId`: documents in the workspace graph, each document's blocks in
+ * its own `…:projection:document:{id}` graph. Each doc gets the canonical materializer triples a real cell
  * would emit (rdf_workspace_entity_triples.rs::push_document_snapshot_triples):
  *   <urn:mnemosyne:local:document:{id}> a doc:TipTapDocument
  *   <…> dcterms:title "<title>"   (only when title is present)
  *
- * EVERYTHING lands in GRAPH <…:projection:workspace> — nothing in the default graph.
+ * EVERYTHING lands in a named graph — nothing in the default graph.
  * That is exactly what makes the no-GRAPH-returns-ZERO regression intrinsic.
  */
 export function seedWorkspaceStore(
@@ -135,17 +138,18 @@ export function seedWorkspaceStore(
     if (doc.docTitle !== undefined) {
       store.add(quad(subj, namedNode(`${MDOC_NS}title`), literal(doc.docTitle), g))
     }
-    for (const tag of doc.tags ?? []) {
-      store.add(quad(subj, namedNode(`${MDOC_NS}hasTag`), literal(tag), g))
-    }
+    const documentGraph = namedNode(documentProjectionGraphIri(graphId, doc.id))
     for (const [index, block] of (doc.blocks ?? []).entries()) {
       const blockSubj = namedNode(blockRefUri(doc.id, block.id))
-      store.add(quad(blockSubj, namedNode(RDF_TYPE), namedNode(blockTypeUri(block.type ?? 'paragraph')), g))
-      store.add(quad(blockSubj, namedNode(`${MDOC_NS}nodeId`), literal(block.id), g))
-      store.add(quad(blockSubj, namedNode(`${MDOC_NS}textContent`), literal(block.text), g))
-      store.add(quad(blockSubj, namedNode(`${MDOC_NS}siblingOrder`), literal(String(block.order ?? index)), g))
+      store.add(quad(blockSubj, namedNode(RDF_TYPE), namedNode(blockTypeUri(block.type ?? 'paragraph')), documentGraph))
+      store.add(quad(blockSubj, namedNode(`${MDOC_NS}nodeId`), literal(block.id), documentGraph))
+      store.add(quad(blockSubj, namedNode(`${MDOC_NS}textContent`), literal(block.text), documentGraph))
+      store.add(quad(blockSubj, namedNode(`${MDOC_NS}siblingOrder`), literal(String(block.order ?? index)), documentGraph))
+      if (block.tags !== undefined) {
+        store.add(quad(blockSubj, namedNode(`${MDOC_NS}data-tags`), literal(JSON.stringify(block.tags)), documentGraph))
+      }
       if (block.level !== undefined) {
-        store.add(quad(blockSubj, namedNode(`${MDOC_NS}level`), literal(String(block.level)), g))
+        store.add(quad(blockSubj, namedNode(`${MDOC_NS}level`), literal(String(block.level)), documentGraph))
       }
     }
   }

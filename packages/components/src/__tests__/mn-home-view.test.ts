@@ -11,6 +11,48 @@ async function mount(setup: (element: MnHomeView) => void): Promise<MnHomeView> 
 }
 
 describe('mn-home-view', () => {
+  it('offers the graph shortcut only in shells that handle search', async () => {
+    const home = await mount(el => { el.graphId = 'garden' })
+    const root = home.shadowRoot!
+    expect(root.querySelector('.search-graph')).toBeNull()
+    let requests = 0
+    home.addEventListener('mn-home-search', () => { requests += 1 })
+    home.searchEnabled = true
+    await home.updateComplete
+    const button = root.querySelector<HTMLButtonElement>('.search-graph')!
+    expect(button.getAttribute('aria-keyshortcuts')).toContain('Control+O')
+    expect(button.querySelector('kbd')?.textContent).toContain('O')
+    button.click()
+    expect(requests).toBe(1)
+    home.remove()
+  })
+
+  it('presents today once without losing the pin action or other history', async () => {
+    const today = { graphId: 'garden', documentId: 'daily-30', title: 'December 30' }
+    const element = await mount(home => {
+      home.graphId = 'garden'
+      home.todayKey = '2026-12-30'
+      home.todayDoc = { id: today.documentId }
+      home.resume = today
+      home.newlyCreated = [today]
+      home.recent = [today, { ...today, documentId: 'exhibit', title: 'Exhibit' }]
+    })
+    const root = element.shadowRoot!
+    expect(root.querySelector('.workspace')).toBeNull()
+    expect(root.querySelector('.resume')).toBeNull()
+    expect(root.querySelector('.daily mn-daily-note-row')).not.toBeNull()
+    expect(root.querySelector('[data-document-id="daily-30"]')).toBeNull()
+    expect(root.querySelector('[data-document-id="exhibit"]')).not.toBeNull()
+    let pinned = false
+    element.addEventListener('mn-home-pin-document', event => { pinned = (event as CustomEvent).detail.pinned })
+    ;(root.querySelector('.daily [aria-label="Pin December 30"]') as HTMLButtonElement).click()
+    expect(pinned).toBe(true)
+    element.pinned = [today]
+    await element.updateComplete
+    expect(root.querySelector('.daily .pin')).toBeNull()
+    expect(root.querySelector('[aria-label="Unpin December 30"]')).not.toBeNull()
+  })
+
   it('renders only honest controlled projections and forwards user intents', async () => {
     const opened: string[] = []
     const pins: Array<[string, boolean]> = []

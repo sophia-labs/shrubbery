@@ -10,14 +10,15 @@ import {
   sidebarDocumentListSparql,
   sidebarDocumentTree,
   sidebarFolderMoveExcludeIds,
-  sidebarFolderOptionsFromSections,
+  sidebarFolderOptionsFromEntries,
   sidebarFolderFromRow,
   sidebarFolderListSparql,
   sidebarSectionsFromDocuments,
-  sidebarTagFromRow,
+  sidebarTagsFromRows,
   tagListSparql,
   type SidebarDocumentRest,
 } from '../sidebar-documents.js'
+import { graphIndexEntries } from '../graph-index-rows.js'
 
 describe('sidebar document projection', () => {
   it('parses workspace projection rows into document labels and placement', () => {
@@ -156,15 +157,16 @@ describe('sidebar document projection', () => {
     })
   })
 
-  it('parses workspace projection tag aggregate rows', () => {
+  it('counts the distinct blocks carrying each stored tag name', () => {
+    const block = (id: string) => `<urn:mnemosyne:local:document:doc-a#block-${id}>`
     expect(
-      sidebarTagFromRow({
-        tag: '"Pragma"',
-        count: '"3"^^<http://www.w3.org/2001/XMLSchema#integer>',
-      }),
-    ).toEqual({ name: 'pragma', count: 3 })
-
-    expect(sidebarTagFromRow({ tag: '"bad tag"', count: '"1"' })).toBeNull()
+      sidebarTagsFromRows([
+        { block: block('1'), tags: '"[\\"Pragma\\",\\"tides\\"]"' },
+        { block: block('1'), tags: '"[\\"pragma\\"]"' },
+        { block: block('2'), tags: '"[\\"pragma\\",\\"bad tag\\"]"' },
+        { block: block('3'), tags: '"pragma"' },
+      ]),
+    ).toEqual([{ name: 'pragma', count: 2 }, { name: 'tides', count: 1 }])
   })
 
   it('projects folders, documents, and tags to controlled sidebar sections', () => {
@@ -219,8 +221,6 @@ describe('sidebar document projection', () => {
     expect(root?.children?.[0]).toMatchObject({ id: 'folder-child', kind: 'folder', expanded: true })
     expect(root?.children?.[0].children?.[0]).toMatchObject({
       id: 'doc-a',
-      active: true,
-      selected: true,
       textReadOnly: true,
       icon: 'book-open',
       sourceFile: { originalFilename: 'a.pdf' },
@@ -314,35 +314,24 @@ describe('sidebar document projection', () => {
     })
   })
 
-  it('derives move dialog folder options and descendant exclusions from sidebar sections', () => {
-    const sections = sidebarSectionsFromDocuments(
-      [{ id: 'doc-a', label: 'A', parentId: 'folder-child', order: 1, readOnly: false, sourceFile: null }],
-      null,
-      [],
-      [
-        { id: 'folder-root', label: 'Root', parentId: null, order: 1, section: 'documents' },
+  it('derives move dialog folder options and descendant exclusions from the graph index', () => {
+    const entries = graphIndexEntries({
+      docs: [{ id: 'doc-a', label: 'A', parentId: 'folder-child', order: 1, readOnly: false, sourceFile: null }],
+      folders: [
         { id: 'folder-child', label: 'Child', parentId: 'folder-root', order: 2, section: 'documents' },
+        { id: 'folder-root', label: 'Root', parentId: null, order: 1, section: 'documents' },
         { id: 'folder-artifacts', label: 'Media', parentId: null, order: 1, section: 'artifacts' },
       ],
-      new Set(['folder-root', 'folder-artifacts']),
-      [
-        {
-          id: 'artifact-a',
-          label: 'Image',
-          parentId: 'folder-artifacts',
-          order: 1,
-          mimeType: 'image/png',
-          status: 'ready',
-        },
-      ],
-    )
+      artifacts: [{ id: 'artifact-a', label: 'Image', parentId: 'folder-artifacts', order: 1, mimeType: 'image/png', status: 'ready' }],
+    })
 
-    expect(sidebarFolderOptionsFromSections(sections)).toEqual([
+    expect(sidebarFolderOptionsFromEntries(entries)).toEqual([
       { id: 'folder-artifacts', name: 'Media', parentId: null, section: 'artifacts' },
       { id: 'folder-child', name: 'Child', parentId: 'folder-root', section: 'documents' },
       { id: 'folder-root', name: 'Root', parentId: null, section: 'documents' },
     ])
-    expect(sidebarFolderMoveExcludeIds(sections, 'folder-root')).toEqual(['folder-root', 'folder-child'])
+    expect(sidebarFolderMoveExcludeIds(entries, 'folder-root')).toEqual(['folder-root', 'folder-child'])
+    expect(sidebarFolderMoveExcludeIds(entries, 'doc-a')).toEqual([])
   })
 
   it('loads folders, documents, and tags using GRAPH-scoped projection helpers', async () => {
@@ -352,12 +341,10 @@ describe('sidebar document projection', () => {
         calls.push({ graphId, sparql })
         if (sparql === tagListSparql('graph-a')) {
           return {
-            rows: [
-              {
-                tag: '"pragma"',
-                count: '"2"^^<http://www.w3.org/2001/XMLSchema#integer>',
-              },
-            ],
+            rows: ['1', '2'].map((id) => ({
+              block: `<urn:mnemosyne:local:document:doc-a#block-${id}>`,
+              tags: '"[\\"pragma\\"]"',
+            })),
           }
         }
         if (sparql === sidebarArtifactListSparql('graph-a')) {
@@ -415,8 +402,6 @@ describe('sidebar document projection', () => {
     expect(sections[0].nodes?.[0].children?.[0]).toMatchObject({
       id: 'doc-a',
       label: 'A',
-      active: true,
-      selected: true,
     })
     expect(sections[0].nodes?.find((node) => node.id === 'artifact-a')).toMatchObject({
       id: 'artifact-a',
@@ -455,16 +440,22 @@ describe('sidebar document projection', () => {
     const second = sidebarSectionsFromRows(rows, 'doc-b')
     expect(queries, 'building a tree is not a read').toBe(4)
     const flat = (sections: ReturnType<typeof sidebarSectionsFromRows>) => {
-      const out: Array<{ id: string; active?: boolean }> = []
-      const visit = (nodes: ReadonlyArray<{ id: string; active?: boolean; children?: readonly any[] }>): void => {
-        for (const node of nodes) { out.push({ id: node.id, active: node.active }); visit(node.children ?? []) }
+      const out: Array<{ id: string; expanded?: boolean }> = []
+      const visit = (nodes: ReadonlyArray<{ id: string; expanded?: boolean; children?: readonly any[] }>): void => {
+        for (const node of nodes) {
+          // A row that said so would go on saying it after another document was opened.
+          expect(node).not.toHaveProperty('active')
+          expect(node).not.toHaveProperty('selected')
+          out.push({ id: node.id, expanded: node.expanded })
+          visit(node.children ?? [])
+        }
       }
       visit(sections[0]!.nodes ?? [])
       return out
     }
-    expect(flat(first).filter(n => n.active).map(n => n.id)).toEqual(['doc-a'])
-    expect(flat(second).filter(n => n.active).map(n => n.id)).toEqual(['doc-b'])
-    // Same tree either way: only the highlight (and the expanded path to it) differs.
+    expect(flat(first).find(n => n.id === 'folder-a')?.expanded).toBe(true)
+    expect(flat(second).find(n => n.id === 'folder-a')?.expanded).toBe(false)
+    // Same tree either way: only the opened path to the active document differs.
     expect(flat(first).map(n => n.id).sort()).toEqual(flat(second).map(n => n.id).sort())
   })
 })

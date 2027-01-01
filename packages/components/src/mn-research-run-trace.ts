@@ -12,6 +12,7 @@ import { repeat } from 'lit/directives/repeat.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles, type IconName } from './icons.js'
+import { inkChosen, inkFocus, inkRows } from './ink-rules.js'
 
 export type MnResearchRunStepStatus = 'idle' | 'running' | 'completed' | 'warning' | 'error' | 'blocked'
 
@@ -83,9 +84,9 @@ export class MnResearchRunTrace extends SkinAware(LitElement) {
       font-family: var(--mn-font-utility, var(--mn-font-chrome, system-ui, sans-serif));
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: var(--mn-flat-label-tracking, 0.05em);
       text-overflow: ellipsis;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       white-space: nowrap;
     }
 
@@ -118,9 +119,9 @@ export class MnResearchRunTrace extends SkinAware(LitElement) {
       box-sizing: border-box;
       padding: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-surface, var(--mn-radius-lg, 8px));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, var(--mn-radius-lg, 8px)));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-sm, none);
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-sm, none));
       color: inherit;
       cursor: pointer;
       font: inherit;
@@ -200,12 +201,19 @@ export class MnResearchRunTrace extends SkinAware(LitElement) {
     }
 
     :host([data-skin='emporium']) button {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 4px));
     }
 
     :host([data-skin='emporium']) .marker {
       border-radius: var(--mn-radius-surface, 4px);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkRows('button')}
+    ${inkChosen('button.active')}
+    ${inkFocus('button', -2)}
+    :host([data-skin='emporium']) .marker { background: transparent; }
+    :host([data-skin='emporium']) .status-running .marker { color: var(--mn-color-text-primary); }
   `
 
   @property({ type: String }) title = 'Run trace'

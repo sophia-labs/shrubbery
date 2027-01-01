@@ -1,3 +1,4 @@
+import { sign } from './sign.js'
 /**
  * render-workspace.ts — the REAL render host.
  *
@@ -36,7 +37,7 @@
  * render-workspace-island.test.ts.)
  */
 
-import { t } from '@shrubbery/nucleus'
+import { t, formatShortcutLabel } from '@shrubbery/nucleus'
 import {
   type AppId,
   DEFAULT_FILE_PANE_GROUPING,
@@ -70,10 +71,14 @@ import {
   resolvePanelTag,
   resolveSurfaceTag,
   rightPanelModeFromPanels,
+  type CommandContext,
+  type CommandRegistry,
   type SplitNode,
   type SurfaceRegionRole,
   selectVtuberControlChannel,
+  type ShellServices,
   stampPanelBody,
+  type UiServices,
   type VtuberControlChannel,
   type VtuberControlOverlay,
   type WorkspaceConfig,
@@ -81,6 +86,7 @@ import {
 } from '@shrubbery/nucleus'
 import {
   applyOperation,
+  DEFAULT_DIVIDER_THICKNESS,
   type LayoutDocument,
   type LayoutLeafNode,
   type LayoutNode,
@@ -130,6 +136,8 @@ import './workflow-inspector.js'
 import './workflow-focus.js'
 import { renderFilesPane, type WorkspaceFilesOptions } from './files-pane.js'
 import { mountGraphHost } from './graph-host.js'
+import type { PaneTab, PaneTabSelectDetail } from './pane-tabs.js'
+import './pane-tabs.js'
 import { isPersistentCenter, mountEditorHost, renderCenterSlotAnchor } from './mount.js'
 import './center-panes-host.js'
 import type { CuentaVerbPort } from './despacho/cuenta-verbs.js'
@@ -138,6 +146,36 @@ import { setVegaThemeScopeOverrides } from './editor-services/query-block-vega.j
 import type { FaceRegistry } from './layout/face-registry.js'
 import type { CuentaVerbSeam } from './layout/faces/card-cuenta-face.js'
 import { CARD_OBJECT_FACE_ID } from './layout/faces/card-object-face.js'
+import {
+  createInspectorFace,
+  createInspectorResourceAdapter,
+  INSPECTOR_FACE_ID,
+  type InspectorResourceOptions,
+} from './layout/faces/inspector-face.js'
+import {
+  createDocCommentsFace,
+  createDocCommentsResourceAdapter,
+  DOC_COMMENTS_FACE_ID,
+  type DocCommentsResourceOptions,
+} from './layout/faces/doc-comments-face.js'
+import {
+  createDocHistoryFace,
+  createDocHistoryResourceAdapter,
+  type DocHistoryResourceOptions,
+} from './layout/faces/doc-history-face.js'
+import {
+  createDocOutlineFace,
+  createDocOutlineResourceAdapter,
+  DOC_OUTLINE_FACE_ID,
+  type DocOutlineResourceOptions,
+} from './layout/faces/doc-outline-face.js'
+import {
+  createDocWiresFace,
+  createDocWiresResourceAdapter,
+  DOC_WIRES_FACE_ID,
+  type DocWiresResourceOptions,
+} from './layout/faces/doc-wires-face.js'
+import type { SurfaceLeaf } from './layout/surface-leaf-element.js'
 import type { FilmstripEvidenceService } from './layout/faces/filmstrip-face.js'
 import { SPARQL_BINDINGS_TABLE_FACE_ID } from './layout/faces/sparql-bindings-table-face.js'
 import type { SubjectRowActivateDetail } from './layout/faces/sparql-table-view-element.js'
@@ -149,6 +187,7 @@ import {
 } from './layout/fragment-face-set.js'
 import { fragmentNodeId, spliceFragmentDocument } from './layout/fragment-splice.js'
 import { LAYOUT_DASHBOARD_COMPONENT } from './layout/layout-dashboard-host.js'
+import './layout/leaf-head.js'
 import { createQueryTextResolver, NamedQueryRegistry } from './layout/named-query-registry.js'
 import { contestedCardParams, objectLocator, type SourceObjectService } from './layout/source-object-service.js'
 import type { TypedObjectService } from './object-view/typed-object-service.js'
@@ -160,6 +199,7 @@ import type {
   SurfaceDividerPolicy,
   SurfaceRatioChange,
 } from './layout/surface-host.js'
+import type { ResourceAdapter } from './layout/types.js'
 import {
   defineWorkspaceSurfaceElement,
   type WorkspaceBoundFaceDefinition,
@@ -177,6 +217,7 @@ import {
 } from './wire-pinned-layer/wire-pinned-layer.js'
 import {
   mountWiresPanel,
+  ShWiresPanel,
   type WireContextMap,
   type WiresPanelMountOptions,
 } from './wires-panel/wires-panel.js'
@@ -246,6 +287,7 @@ export type TagLensStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface TagLensBlock {
   readonly id: string
+  readonly checked?: boolean
   readonly documentId: string
   readonly documentTitle?: string | null
   readonly blockId?: string | null
@@ -259,6 +301,12 @@ export interface TagLensRefreshDetail {
 }
 
 export interface TagLensOpenBlockDetail {
+  readonly taskView?: {
+    readonly filter: 'open' | 'done' | 'all'
+    readonly query: string
+    readonly limit: number
+    readonly scrollTop: number
+  }
   readonly tagName: string
   readonly documentId: string
   readonly blockId?: string | null
@@ -266,6 +314,9 @@ export interface TagLensOpenBlockDetail {
 }
 
 export interface TagLensOptions {
+  readonly taskRestore?: TagLensOpenBlockDetail['taskView']
+  readonly onBack?: () => void
+  readonly tasks?: boolean
   readonly tagName: string
   readonly status: TagLensStatus
   readonly blocks?: readonly TagLensBlock[]
@@ -802,37 +853,8 @@ export interface DocHistorySnapshotDetail {
   readonly snapshotId: string
 }
 
-export interface DocHistoryRestoreDetail {
-  readonly snapshotId: string
-}
-
 export interface DocHistoryDiffStyleDetail {
   readonly diffStyle: DocHistoryDiffStyle
-}
-
-export interface DocHistoryOptions {
-  readonly title?: string | null
-  readonly subtitle?: string | null
-  readonly status: DocHistoryStatus
-  readonly error?: string | null
-  readonly snapshots?: readonly DocHistorySnapshot[]
-  readonly olderId?: DocHistoryCursorId | null
-  readonly newerId?: DocHistoryCursorId | null
-  readonly focusedSide?: DocHistoryFocusedSide | null
-  readonly olderText?: string | null
-  readonly newerText?: string | null
-  readonly diffStatus?: DocHistoryStatus | null
-  readonly diffError?: string | null
-  readonly diffStyle?: DocHistoryDiffStyle | null
-  readonly restoreDisabled?: boolean
-  readonly onCursorChange?: (detail: DocHistoryCursorDetail) => void
-  readonly onSaveCurrent?: () => void
-  readonly onBookmark?: (detail: DocHistorySnapshotDetail) => void
-  readonly onDelete?: (detail: DocHistorySnapshotDetail) => void
-  readonly onRestore?: (detail: DocHistoryRestoreDetail) => void
-  readonly onRefresh?: () => void
-  readonly onClose?: () => void
-  readonly onDiffStyleChange?: (detail: DocHistoryDiffStyleDetail) => void
 }
 
 export interface WorkspaceComment {
@@ -848,6 +870,12 @@ export interface WorkspaceComment {
   readonly authorId?: string | null
   /** The name an agent or workflow gave when it wrote this; `author` is who gardend signed it as. */
   readonly claimedAuthor?: string | null
+  /** The label an agent gave itself (claimed), the connected app (proven) and the delegated service that wrote. */
+  readonly agentLabel?: string | null
+  readonly agentApp?: string | null
+  readonly authorVia?: string | null
+  /** Written with the credential the viewer is signed in with. */
+  readonly forViewer?: boolean
   /** A highlight is a comment without words, made over an original in the Reader. Absent: a comment. */
   readonly kind?: 'comment' | 'highlight' | null
   /** The highlighter's colour name (yellow, green, blue, pink). */
@@ -1012,6 +1040,10 @@ export interface WorkspaceFileInfoRenameDetail { readonly name: string }
 export interface WorkspaceFileInfoActionDetail { readonly action: string }
 
 export interface WorkspaceInspectorOptions {
+  /**
+   * What the page itself has to say in the Inspector's place, such as the file chosen in Files. While it is null and
+   * the page gives an `inspectorService`, the Inspector is its leaf, which follows what is selected by itself.
+   */
   readonly model?: WorkspaceInspectorModel | null
   readonly actions?: readonly WorkspaceInspectorAction[]
   readonly showClose?: boolean
@@ -1325,6 +1357,7 @@ export interface WorkspaceHomeOptions {
   readonly newlyCreated?: readonly WorkspaceHomeDocument[]
   readonly recent?: readonly WorkspaceHomeDocument[]
   readonly onNewDocument?: () => void
+  readonly onSearchGraph?: () => void
   readonly onOpenDocument?: (document: WorkspaceHomeDocument) => void
   readonly onPinDocument?: (document: WorkspaceHomeDocument, pinned: boolean) => void
 }
@@ -1375,6 +1408,14 @@ export interface WorkspaceCenterPanesOptions {
   readonly paneHeadings?: ReadonlyMap<CenterPaneId, readonly LiveHeadingOutlineEntry[]>
   /** Which pane's TOC popup is open, if any. Controlled by the host. */
   readonly tocOpenPaneId?: CenterPaneId | null
+  /**
+   * The folders each pane's document is filed under, outermost first, printed
+   * before its title. Supplied by the host (it owns the tree). Absent or empty =
+   * the document is at the top, or its place is not known.
+   */
+  readonly paneFolders?: ReadonlyMap<CenterPaneId, readonly { readonly id: string; readonly label: string }[]>
+  /** Show a folder of that path. Absent = the path is plain text. */
+  readonly onFolderOpen?: (detail: { readonly paneId: CenterPaneId; readonly folderId: string }) => void
   readonly onTocToggle?: (detail: { readonly paneId: CenterPaneId }) => void
   readonly onTocNavigate?: (detail: { readonly paneId: CenterPaneId; readonly blockId: string }) => void
   readonly onOpen?: (detail: CenterPaneOpenIntentDetail) => void
@@ -1383,6 +1424,28 @@ export interface WorkspaceCenterPanesOptions {
   readonly onNavigate?: (detail: CenterPaneNavigateIntentDetail) => void
   readonly onResize?: (detail: CenterPaneResizeIntentDetail) => void
 }
+
+/** `centre` stands beside the centre pane, `right` beneath the right panel. */
+export type CompanionSlot = 'centre' | 'right'
+
+/**
+ * One engine leaf in each of two fixed places, beside what the workspace shows
+ * anyway. Session state: nothing here is saved with a layout. A companion needs
+ * `RenderWorkspaceOptions.shell`, which carries its header and its commands.
+ */
+export interface WorkspaceCompanionsOptions {
+  readonly centre?: ViewDescriptor
+  readonly right?: ViewDescriptor
+  /** The companion's part of the space it shares, in basis points. Default: half. */
+  readonly shares?: Partial<Readonly<Record<CompanionSlot, number>>>
+  /** The shell's command context now, for the buttons in a companion's head. */
+  readonly commandContext?: () => CommandContext
+  readonly onClose?: (slot: CompanionSlot) => void
+  readonly onResize?: (slot: CompanionSlot, share: number) => void
+}
+
+/** The leaf a companion's face is mounted in, for as long as it is docked. */
+export const companionLeafId = (slot: CompanionSlot): string => `companion:${slot}`
 
 /**
  * Transient, NOT-in-config render options. These map the per-tab UI state that
@@ -1396,6 +1459,29 @@ export interface RenderWorkspaceOptions {
    * available for embedders during migration; Organism enables Surface.
    */
   readonly surface?: boolean
+  /**
+   * The page's services and dialogs, for the leaves of the Surface. One object
+   * each for the life of the page. Absent: every leaf has a detached host.
+   */
+  readonly shell?: ShellServices
+  readonly leafUi?: Pick<UiServices, 'confirm' | 'prompt'>
+  readonly companions?: WorkspaceCompanionsOptions
+  /**
+   * What the Version history leaf reads through. One object for each session: a
+   * new one is a new session to the Surface, and remounts every leaf.
+   */
+  readonly historyService?: DocHistoryResourceOptions
+  /**
+   * What the Wires leaf reads through, with the same rule. Present, with `shell`: the Wires view of the right panel
+   * is that leaf, and follows the open document by itself. Absent: it is drawn from `editorWireBundle` and `wirePanel`.
+   */
+  readonly wiresService?: DocWiresResourceOptions
+  /** The same for the Comments leaf and the Comments view. Absent: it is drawn from `comments`, which counts for the tab either way. */
+  readonly commentsService?: DocCommentsResourceOptions
+  /** The same for the Outline leaf and the Outline view of the left panel. Absent: it is drawn from `outlinePanel`. */
+  readonly outlineService?: DocOutlineResourceOptions
+  /** The same for the Inspector leaf and the Inspector view. Absent: it is drawn from `inspector.model`. */
+  readonly inspectorService?: InspectorResourceOptions
   /** The 4th `app` dimension — selects the per-app region-set via planFor. */
   readonly app?: AppId
   /** Collapse the sidebar region (drops it from the present spine). */
@@ -1447,8 +1533,6 @@ export interface RenderWorkspaceOptions {
   readonly editorCommentPaint?: ReadonlyMap<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }> | null
   /** Browser/local TTS state and intents, owned by the surrounding shell. */
   readonly tts?: WorkspaceTtsOptions | null
-  /** Optional shell-owned Garden document history overlay state. */
-  readonly docHistory?: DocHistoryOptions | null
   /**
    * Controlled Garden Wires-panel projection and capabilities. Reads, writes,
    * confirmation policy, and panel persistence remain owned by the shell.
@@ -1481,6 +1565,11 @@ export interface RenderWorkspaceOptions {
   readonly chatHost?: {
     readonly service: ChatService | null
     readonly sessionId: string | null
+    /**
+     * The graph the chat is of. The chat's leaf is named by the graph the centre shows, and by this one where the
+     * centre shows nothing of a graph, as with a workflow: the chat is then the same leaf, and is not built again.
+     */
+    readonly graphId?: string | null
     readonly presentation?: ChatPresentation
     readonly composerReferenceResolver?: HojaWikiLinkResolver
     readonly onSurfaceAction?: (action: ChatSurfaceActionIntent) => void
@@ -1523,6 +1612,8 @@ export interface RenderWorkspaceOptions {
     readonly leftPanelMode?: 'files' | 'graph' | 'outline'
     /** Scalar Garden right-rail selection. `'none'` means closed. */
     readonly rightPanel?: RightPanelMode
+    /** Show tools individually while the desktop panel is collapsed. */
+    readonly panelShortcuts?: boolean
     /** @deprecated Compatibility input; only the last entry is selected. */
     readonly rightPanels?: readonly PanelId[]
     readonly isDark?: boolean
@@ -1568,6 +1659,10 @@ export interface RenderWorkspaceOptions {
    */
   readonly sidebar?: {
     readonly sections?: readonly SidebarSection[]
+    readonly pinnedDocuments?: readonly WorkspaceHomeDocument[]
+    readonly onOpenTasks?: () => void
+    readonly onOpenPin?: (detail: WorkspaceHomeDocument & { split: boolean }) => void
+    readonly onUnpin?: (detail: WorkspaceHomeDocument) => void
     readonly searchQuery?: string
     readonly selectedId?: string | null
     readonly selectedIds?: readonly string[] | null
@@ -1586,6 +1681,7 @@ export interface RenderWorkspaceOptions {
     readonly operation?: FilePaneOperationFeedback | null
     readonly capabilities?: FilePaneCapabilities | null
     readonly onSearchChange?: (detail: { readonly query: string }) => void
+    readonly onGraphSearch?: (detail: { readonly query: string }) => void
     readonly onAction?: (detail: SidebarActionDetail) => void
     readonly onSelectionChange?: (detail: FilePaneSelectionDetail) => void
     readonly onSortChange?: (detail: FilePaneSortChangeDetail) => void
@@ -1626,6 +1722,8 @@ export interface RenderWorkspaceOptions {
     readonly todayDoc?: DailyNoteDoc | null
     readonly showHomeRow?: boolean
     readonly activeDateKey?: string | null
+    /** A split can keep a journal visible while another document has focus. */
+    readonly dateForDocument?: (documentId: string) => string | null
     readonly activeAdjacency?: DailyNoteAdjacency | null
     readonly datesWithNotes?: ReadonlySet<string> | null
     readonly popover?: DailyNotePopoverState | null
@@ -1941,6 +2039,16 @@ export interface SurfaceEngineServices {
   readonly witness: string | null
   /** `object.card`'s typed-object reader (typed objects D6); null = this session cannot read typed objects. */
   readonly typedObjects: TypedObjectService | null
+  /** The Version history leaf's; null = no engine to keep versions. */
+  readonly history: DocHistoryResourceOptions | null
+  /** The Wires leaf's. */
+  readonly wires: DocWiresResourceOptions | null
+  /** The Comments leaf's. */
+  readonly comments: DocCommentsResourceOptions | null
+  /** The Outline leaf's. */
+  readonly outline: DocOutlineResourceOptions | null
+  /** The Inspector leaf's. */
+  readonly inspector: InspectorResourceOptions | null
 }
 
 let engineServicesMemo: {
@@ -1950,6 +2058,11 @@ let engineServicesMemo: {
   readonly v: unknown
   readonly w: unknown
   readonly t: unknown
+  readonly h: unknown
+  readonly wi: unknown
+  readonly c: unknown
+  readonly ol: unknown
+  readonly i: unknown
   readonly value: SurfaceEngineServices
 } | null = null
 
@@ -1960,6 +2073,11 @@ function engineServicesFor(
   verbs: CuentaVerbPort | null = null,
   witness: string | null = null,
   typedObjects: TypedObjectService | null = null,
+  history: DocHistoryResourceOptions | null = null,
+  wires: DocWiresResourceOptions | null = null,
+  comments: DocCommentsResourceOptions | null = null,
+  outline: DocOutlineResourceOptions | null = null,
+  inspector: InspectorResourceOptions | null = null,
 ): SurfaceEngineServices {
   if (
     engineServicesMemo
@@ -1969,11 +2087,16 @@ function engineServicesFor(
     && engineServicesMemo.v === verbs
     && engineServicesMemo.w === witness
     && engineServicesMemo.t === typedObjects
+    && engineServicesMemo.h === history
+    && engineServicesMemo.wi === wires
+    && engineServicesMemo.c === comments
+    && engineServicesMemo.ol === outline
+    && engineServicesMemo.i === inspector
   ) {
     return engineServicesMemo.value
   }
-  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects })
-  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, value }
+  const value: SurfaceEngineServices = Object.freeze({ query, objects, evidence, verbs, witness, typedObjects, history, wires, comments, outline, inspector })
+  engineServicesMemo = { q: query, o: objects, e: evidence, v: verbs, w: witness, t: typedObjects, h: history, wi: wires, c: comments, ol: outline, i: inspector, value }
   return value
 }
 
@@ -2060,12 +2183,19 @@ function customDetail<T>(event: Event): T {
 function renderSidebarPanel(sidebar: RenderWorkspaceOptions['sidebar']): TemplateResult {
   return html`<mn-sidebar-panel
     .sections=${sidebar?.sections ?? []}
+    .pinnedDocuments=${sidebar?.pinnedDocuments ?? []}
+    .onOpenTasks=${sidebar?.onOpenTasks}
+    @mn-sidebar-open-pin=${(event: Event) =>
+      sidebar?.onOpenPin?.(customDetail<WorkspaceHomeDocument & { split: boolean }>(event))}
+    @mn-sidebar-unpin=${(event: Event) =>
+      sidebar?.onUnpin?.(customDetail<WorkspaceHomeDocument>(event))}
     .searchQuery=${sidebar?.searchQuery ?? ''}
     .selectedId=${sidebar?.selectedId ?? null}
     .selectedIds=${sidebar?.selectedIds ?? null}
     .activeId=${sidebar?.activeId ?? null}
     .showHeaderActions=${sidebar?.showHeaderActions ?? true}
     .searchPlaceholder=${sidebar?.searchPlaceholder ?? t('Search')}
+    .canSearchGraph=${Boolean(sidebar?.onGraphSearch)}
     .presentation=${sidebar?.presentation ?? 'tree'}
     .sort=${sidebar?.sort ?? DEFAULT_FILE_PANE_SORT}
     .grouping=${sidebar?.grouping ?? DEFAULT_FILE_PANE_GROUPING}
@@ -2076,6 +2206,8 @@ function renderSidebarPanel(sidebar: RenderWorkspaceOptions['sidebar']): Templat
     .capabilities=${sidebar?.capabilities ?? null}
     @mn-sidebar-search-change=${(event: Event) =>
       sidebar?.onSearchChange?.(customDetail<{ readonly query: string }>(event))}
+    @mn-sidebar-graph-search=${(event: Event) =>
+      sidebar?.onGraphSearch?.(customDetail<{ readonly query: string }>(event))}
     @mn-sidebar-action=${(event: Event) =>
       sidebar?.onAction?.(customDetail<SidebarActionDetail>(event))}
     @mn-sidebar-selection-change=${(event: Event) =>
@@ -2158,8 +2290,34 @@ function renderDailyNoteHome(dailyNotes: NonNullable<RenderWorkspaceOptions['dai
   </div>`
 }
 
+type HomePresentation = WorkspaceHomeOptions & { readonly picker?: TemplateResult }
+
+// Give Home the same catalog and permissions as the top bar. A host without
+// workspace navigation keeps the component's plain workspace identification.
+function homePresentation(home: WorkspaceHomeOptions, chrome: RenderWorkspaceOptions['chrome']): HomePresentation {
+  if (!chrome?.workspaces || !chrome.onWorkspaceSelect) return home
+  return {
+    ...home,
+    picker: html`<mn-workspace-selector
+      slot="workspace"
+      .workspaces=${chrome.workspaces}
+      .status=${chrome.workspaceStatus ?? 'idle'}
+      .error=${chrome.workspaceError ?? ''}
+      .activeGraphId=${chrome.activeWorkspaceId ?? home.graphId}
+      .busyGraphId=${chrome.workspaceBusyId ?? ''}
+      .createCapability=${{ available: Boolean(chrome.onWorkspaceCreate) && chrome.workspaceCreateAvailable !== false }}
+      @mn-workspace-refresh=${() => chrome.onWorkspaceRefresh?.()}
+      @mn-workspace-select=${(event: Event) =>
+        chrome.onWorkspaceSelect?.(customDetail<{ workspace: WorkspaceSummary }>(event).workspace)}
+      @mn-workspace-create=${() => chrome.onWorkspaceCreate?.()}
+      @mn-workspace-delete=${(event: Event) =>
+        chrome.onWorkspaceDelete?.(customDetail<{ workspace: WorkspaceSummary }>(event).workspace)}
+    ></mn-workspace-selector>`,
+  }
+}
+
 function renderHome(
-  home: WorkspaceHomeOptions,
+  home: HomePresentation,
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
 ): TemplateResult {
   return html`<mn-home-view
@@ -2174,6 +2332,8 @@ function renderHome(
     .pinned=${home.pinned ?? []}
     .newlyCreated=${home.newlyCreated ?? []}
     .recent=${home.recent ?? []}
+    .searchEnabled=${Boolean(home.onSearchGraph)}
+    @mn-home-search=${() => home.onSearchGraph?.()}
     @mn-home-new-document=${() => home.onNewDocument?.()}
     @mn-home-open-document=${(event: Event) =>
       home.onOpenDocument?.(customDetail<{ document: WorkspaceHomeDocument }>(event).document)}
@@ -2185,7 +2345,7 @@ function renderHome(
       dailyNotes?.onOpenDate?.(customDetail<DailyNoteOpenDetail>(event))}
     @daily-note-calendar-anchor-request=${(event: Event) =>
       dailyNotes?.onCalendarAnchor?.(customDetail<DailyNoteCalendarAnchorDetail>(event))}
-  ></mn-home-view>`
+  >${home.picker ?? nothing}</mn-home-view>`
 }
 
 function renderDailyNotePopover(dailyNotes: RenderWorkspaceOptions['dailyNotes']): TemplateResult | typeof nothing {
@@ -2205,6 +2365,9 @@ function renderDailyNotePopover(dailyNotes: RenderWorkspaceOptions['dailyNotes']
 function renderTagLens(tagLens: TagLensOptions): TemplateResult {
   return html`<mn-tag-view
     .tag=${tagLens.tagName}
+    .tasks=${tagLens.tasks ?? false}
+    .taskRestore=${tagLens.taskRestore}
+    .onBack=${tagLens.onBack}
     .status=${tagLens.status}
     .blocks=${tagLens.blocks ?? []}
     .error=${tagLens.error ?? ''}
@@ -2222,15 +2385,15 @@ const WORKFLOW_PLAN_STYLE = `
 .wfp-pill {
   position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 3;
   display: inline-flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); box-sizing: border-box;
-  padding: 6px 6px 6px 14px; border-radius: 999px; white-space: nowrap;
+  padding: 6px 6px 6px 14px; border-radius: var(--mn-flat-control-radius, 999px); white-space: nowrap;
   background: var(--mn-color-surface-raised); border: 1px solid var(--mn-color-border-default);
-  box-shadow: var(--mn-shadow-raised, 0 4px 18px rgb(0 0 0 / .12));
+  box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-raised, 0 4px 18px rgb(0 0 0 / .12)));
   font: 13px/1.2 var(--mn-font-chrome); color: var(--mn-color-text-primary);
 }
 .wfp-pill .words { overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
 .wfp-pill .words[data-tone='invalid'] { color: var(--mn-color-text-danger); }
 .wfp-pill button {
-  font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: 999px; cursor: pointer;
+  font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
   border: 1px solid var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent, #fff);
 }
 .wfp-pill button:hover:not([disabled]) { background: var(--mn-color-accent-hover, var(--mn-color-accent)); }
@@ -2299,18 +2462,18 @@ const OBJECT_PAGE_STYLE = `
   background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); font: var(--mn-text-sm, 13px)/1.5 var(--mn-font-chrome); }
 .objp-bar { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 10px 16px;
   border-bottom: 1px solid var(--mn-color-border-subtle); background: var(--mn-color-surface-raised); }
-.objp-bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; flex: none;
+.objp-bar .up { font: inherit; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--mn-flat-control-radius, 999px); flex: none;
   border: 1px solid var(--mn-color-border-default); background: transparent; color: inherit; cursor: pointer; }
 .objp-bar .up:hover { border-color: var(--mn-color-border-accent); }
 .objp-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
-.objp-crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--mn-color-text-secondary); cursor: pointer; }
+.objp-crumbs button { font: inherit; border: 0; background: none; padding: 2px 4px; border-radius: var(--mn-flat-control-radius, 4px); color: var(--mn-color-text-secondary); cursor: pointer; }
 .objp-crumbs button:hover { color: var(--mn-color-text-primary); background: var(--mn-color-surface-hover); }
 .objp-crumbs .sep { color: var(--mn-color-text-secondary); }
 .objp-crumbs .cls { font: 500 11.5px var(--mn-font-mono, ui-monospace, monospace); color: var(--mn-color-text-secondary); padding: 2px 4px; }
 .objp-crumbs .here { font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px; }
 .objp-scroll { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 96px; }
 .objp-page { max-width: 880px; margin: 0 auto; }
-.objp-state { padding: 18px; border: 1px dashed var(--mn-color-border-default); border-radius: 8px; color: var(--mn-color-text-secondary); }
+.objp-state { padding: 18px; border: var(--mn-flat-region-border, 1px dashed var(--mn-color-border-default)); border-radius: var(--mn-flat-region-radius, 8px); color: var(--mn-color-text-secondary); }
 .objp-state code { font: 11.5px var(--mn-font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 `
 
@@ -2326,7 +2489,7 @@ function renderObjectPage(page: ObjectPageOptions): TemplateResult {
   return html`<section class="objp" data-surface="object-page" aria-label=${model ? `${model.classLabel}: ${model.title}` : t('Object')}>
     <style>${OBJECT_PAGE_STYLE}</style>
     <div class="objp-bar" role="navigation" aria-label=${t('Where this object is')}>
-      ${back ? html`<button class="up" title=${`Back to ${back.label}`} aria-label=${`Back to ${back.label}`} @click=${() => back.onBack()}>←</button>` : nothing}
+      ${back ? html`<button class="up" title=${`Back to ${back.label}`} aria-label=${`Back to ${back.label}`} @click=${() => back.onBack()}>${sign('arrow-left', 'mn-sign', 14)}</button>` : nothing}
       <div class="objp-crumbs">
         ${back ? html`<button @click=${() => back.onBack()}>${back.label}</button><span class="sep">/</span>` : nothing}
         ${model ? html`<span class="cls">${model.classLabel}</span><span class="sep">/</span><span class="here">${model.title}</span>` : html`<span class="here">${page.iri}</span>`}
@@ -2482,7 +2645,7 @@ function parkedReasonChip(reason: string): TemplateResult {
   const tone = PARKED_REASON_TONE[reason] ?? PARKED_REASON_TONE.orphaned!
   const style =
     `display:inline-flex;align-items:center;gap:var(--mn-space-1);`
-    + `padding:0 var(--mn-space-2);border-radius:var(--mn-radius-pill);`
+    + `padding:0 var(--mn-space-2);border-radius:var(--mn-flat-control-radius, var(--mn-radius-pill));`
     + `font-size:var(--mn-text-xs);font-weight:var(--mn-font-weight-medium);`
     + `color:${tone.ink};border:1px ${tone.dashed ? 'dashed' : 'solid'} ${tone.edge};`
   return html`<span data-parked-reason-chip=${reason} style=${style} title=${PARKED_REASON_HELP[reason] ?? ''}>
@@ -2521,7 +2684,7 @@ function renderParkedDocumentRow(
 ): TemplateResult {
   const style =
     `padding:var(--mn-space-3);border:1px solid var(--mn-color-border-default);`
-    + `border-radius:var(--mn-radius-default);margin-bottom:var(--mn-space-2);`
+    + `border-radius:var(--mn-flat-region-radius, var(--mn-radius-default));margin-bottom:var(--mn-space-2);`
     + (focused ? `outline:2px solid var(--mn-color-accent);outline-offset:1px;` : '')
   return html`<li
     data-parked-document
@@ -2603,7 +2766,7 @@ function renderParkedWork(options: ParkedWorkOptions): TemplateResult {
     ${empty
       ? html`<div data-parked-work-empty style="margin-top:var(--mn-space-6);text-align:center;color:var(--mn-color-text-muted);">
           <p style="font-size:var(--mn-text-md);margin:0;">${t('Nothing is parked')}</p>
-          <p style="font-size:var(--mn-text-sm);margin:var(--mn-space-1) 0 0 0;">${t('Every change you made has reached this graph.')}</p>
+          <p style="font-size:var(--mn-text-sm);margin:var(--mn-space-1) 0 0 0;">${t('parked.emptyMeaning')}</p>
         </div>`
       : html`
         <ul data-parked-document-list style="list-style:none;margin:var(--mn-space-4) 0 0 0;padding:0;">
@@ -2656,48 +2819,6 @@ function renderVtuber(control: VtuberControlChannel | null | undefined): Templat
     .scale=${control?.scale ?? 1}
     .appearance=${control?.appearance}
   ></mn-vtuber>`
-}
-
-function renderDocHistoryOverlay(docHistory: DocHistoryOptions | null | undefined): TemplateResult | typeof nothing {
-  if (!docHistory) return nothing
-  return html`
-    <div
-      class="doc-history-overlay-host"
-      data-doc-history-overlay
-      style="position:fixed;inset:0;z-index:var(--mn-z-modal, 1400);display:flex;background:rgba(20,18,16,0.55);"
-    >
-      <mn-doc-history-panel
-        .title=${docHistory.title ?? t('Version History')}
-        .subtitle=${docHistory.subtitle ?? ''}
-        .status=${docHistory.status}
-        .error=${docHistory.error ?? ''}
-        .snapshots=${docHistory.snapshots ?? []}
-        .olderId=${docHistory.olderId ?? ''}
-        .newerId=${docHistory.newerId ?? 'live'}
-        .focusedSide=${docHistory.focusedSide ?? 'older'}
-        .olderText=${docHistory.olderText ?? ''}
-        .newerText=${docHistory.newerText ?? ''}
-        .diffStatus=${docHistory.diffStatus ?? 'idle'}
-        .diffError=${docHistory.diffError ?? ''}
-        .diffStyle=${docHistory.diffStyle ?? 'split'}
-        .restoreDisabled=${docHistory.restoreDisabled ?? false}
-        .showClose=${true}
-        @mn-doc-history-cursor-change=${(event: Event) =>
-          docHistory.onCursorChange?.(customDetail<DocHistoryCursorDetail>(event))}
-        @mn-doc-history-save-current=${() => docHistory.onSaveCurrent?.()}
-        @mn-doc-history-bookmark=${(event: Event) =>
-          docHistory.onBookmark?.(customDetail<DocHistorySnapshotDetail>(event))}
-        @mn-doc-history-delete=${(event: Event) =>
-          docHistory.onDelete?.(customDetail<DocHistorySnapshotDetail>(event))}
-        @mn-doc-history-restore=${(event: Event) =>
-          docHistory.onRestore?.(customDetail<DocHistoryRestoreDetail>(event))}
-        @mn-doc-history-refresh=${() => docHistory.onRefresh?.()}
-        @mn-doc-history-close=${() => docHistory.onClose?.()}
-        @mn-doc-history-diff-style-change=${(event: Event) =>
-          docHistory.onDiffStyleChange?.(customDetail<DocHistoryDiffStyleDetail>(event))}
-      ></mn-doc-history-panel>
-    </div>
-  `
 }
 
 function renderCommentsPanel(comments: WorkspaceCommentsOptions | null | undefined): TemplateResult {
@@ -2799,7 +2920,7 @@ function bodyFor(
   sidebar: RenderWorkspaceOptions['sidebar'],
   leftPanelMode: 'files' | 'graph' | 'outline',
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
-  home: WorkspaceHomeOptions | null,
+  home: HomePresentation | null,
   wireBundle: WireBundle | null | undefined,
   wirePanel: WiresPanelMountOptions,
   rightPanel: RightPanelMode | null,
@@ -2816,6 +2937,7 @@ function bodyFor(
   workflowPlan: WorkflowPlanOptions | null = null,
   objectPage: ObjectPageOptions | null = null,
   whiteboardPage: WhiteboardPageOptions | null = null,
+  heads: PaneHeads | null = null,
 ): unknown {
   const configuredSurface = configuredSurfaceOwnsRegion(config, regionId)
   // master §3 Slice 8, WS3 §5.2 — the legacy (non-Surface) render path's own
@@ -2882,6 +3004,7 @@ function bodyFor(
       comments,
       inspector,
       leftPanelMode === 'graph',
+      heads,
     )
   }
   const tag = resolveSurfaceTag(config, regionId)
@@ -2889,9 +3012,10 @@ function bodyFor(
     return mountLiveChatHost(chatHost)
   }
   if (tag === 'mn-sidebar-panel') {
-    if (leftPanelMode === 'graph') return renderGraphPanelAnchor('left')
-    if (leftPanelMode === 'outline') return renderOutlinePanel(outlinePanel)
-    return renderSidebarPanel(sidebar)
+    const body = leftPanelMode === 'graph'
+      ? renderGraphPanelAnchor('left')
+      : leftPanelMode === 'outline' ? renderOutlinePanel(outlinePanel) : renderSidebarPanel(sidebar)
+    return heads ? renderLeftPaneTabs(leftPanelMode, body) : body
   }
   if (tag === 'mn-wires-panel') {
     return mountWiresPanel(wireBundle, wirePanel)
@@ -2936,6 +3060,113 @@ function renderPanelBody(
   return stampPanelBody(tag)
 }
 
+/** What the pane heads need from the shell. Absent (no chrome), panes render bare. */
+interface PaneHeads {
+  readonly chatAvailable: boolean
+  readonly closable: boolean
+}
+
+function paneHeadsFor(
+  chrome: RenderWorkspaceOptions['chrome'] | null,
+  panelLayout: WorkspacePanelLayoutOptions | null,
+): PaneHeads | null {
+  return chrome
+    ? { chatAvailable: chrome.chatAvailable ?? true, closable: !!panelLayout?.onRightCollapsedChange }
+    : null
+}
+
+/** The left pane's head: Files and Outline. The graph has one home, the right pane. */
+function renderLeftPaneTabs(mode: 'files' | 'graph' | 'outline', body: unknown): TemplateResult {
+  const tabs: PaneTab[] = [{ id: 'files', label: t('Files') }, { id: 'outline', label: t('Outline') }]
+  return html`<sh-pane-tabs
+    data-pane="left"
+    .tabs=${tabs}
+    .selected=${mode}
+    .label=${t('Left panel mode')}
+    @sh-pane-tab-select=${(event: CustomEvent<PaneTabSelectDetail>) => {
+      event.currentTarget!.dispatchEvent(new CustomEvent('mn-left-mode-change', {
+        detail: { mode: event.detail.id }, bubbles: true, composed: true,
+      }))
+    }}
+  >${body}</sh-pane-tabs>`
+}
+
+function rightPanelTabs(
+  chatAvailable: boolean,
+  comments: WorkspaceCommentsOptions | null | undefined,
+  wireBundle: WireBundle | null | undefined,
+): PaneTab[] {
+  return [
+    ...(chatAvailable ? [{ id: 'chat', label: t('Sophia') }] : []),
+    { id: 'comments', label: t('Comments'), count: comments?.comments?.filter(comment => !comment.resolved).length ?? 0 },
+    { id: 'wires', label: t('Wires'), count: wireBundle ? wireBundle.outgoingWires.length + wireBundle.incomingWires.length : 0 },
+    { id: 'graph', label: t('Graph') },
+  ]
+}
+
+function renderRightRail(opts: RenderWorkspaceOptions): TemplateResult | typeof nothing {
+  const restore = opts.panelLayout?.onRightCollapsedChange
+  if (!opts.rightCollapsed || !restore) return nothing
+  const open = html`<button
+    type="button"
+    class=${opts.chrome?.panelShortcuts ? 'panel-restore' : 'collapse-rail right-rail'}
+    data-panel-restore="right"
+    title=${t('Open right panel')}
+    aria-label=${t('Open right panel')}
+    aria-expanded="false"
+    @click=${() => restore(false)}
+  ><span aria-hidden="true">${sign('double-left', 'mn-sign', 11)}</span></button>`
+  if (!opts.chrome?.panelShortcuts) return open
+
+  const icons: Record<string, string> = { chat: 'bot', comments: 'message-square', wires: 'wire', graph: 'graph' }
+  const tabs = rightPanelTabs(opts.chrome.chatAvailable !== false, opts.comments, opts.editorWireBundle)
+  return html`<nav class="collapse-rail right-rail panel-shortcuts" aria-label=${t('Right panels')}>
+    ${open}
+    ${tabs.map(tab => html`<span class="panel-shortcut">
+      <mn-icon-button
+        data-panel-shortcut=${tab.id}
+        icon=${icons[tab.id]}
+        label=${tab.count ? `${tab.label} (${tab.count})` : tab.label}
+        @click=${(event: MouseEvent) => event.currentTarget?.dispatchEvent(new CustomEvent('mn-panel-toggle', {
+          detail: { panel: tab.id }, bubbles: true, composed: true,
+        }))}
+      ></mn-icon-button>
+      ${tab.count ? html`<span aria-hidden="true" class="panel-count">${tab.count > 99 ? '99+' : tab.count}</span>` : nothing}
+    </span>`)}
+  </nav>`
+}
+
+/** The right pane's head. A tab emits the same `mn-panel-toggle` the shell already answers. */
+function renderRightPaneTabs(
+  panel: RightPanelMode,
+  heads: PaneHeads,
+  comments: WorkspaceCommentsOptions | null | undefined,
+  wireBundle: WireBundle | null | undefined,
+  body: unknown,
+): TemplateResult {
+  const toggle = (from: EventTarget, id: string): void => {
+    from.dispatchEvent(new CustomEvent('mn-panel-toggle', { detail: { panel: id }, bubbles: true, composed: true }))
+  }
+  const tabs = rightPanelTabs(heads.chatAvailable, comments, wireBundle)
+  // Panels reached by command (Inspector) take a tab while they show, so the view always has a name.
+  if (panel === 'inspector') tabs.push({ id: 'inspector', label: t('Inspector') })
+  return html`<sh-pane-tabs
+    data-pane="right"
+    .tabs=${tabs}
+    .selected=${panel}
+    .label=${t('Right panels')}
+    .closable=${heads.closable}
+    @sh-pane-tab-select=${(event: CustomEvent<PaneTabSelectDetail>) => toggle(event.currentTarget!, event.detail.id)}
+    @sh-pane-close=${(event: Event) => {
+      const from = event.currentTarget as HTMLElement
+      const root = from.getRootNode() as Document | ShadowRoot
+      // Toggling the selected panel closes the pane; focus moves to the strip that reopens it.
+      toggle(from, panel)
+      setTimeout(() => root.querySelector<HTMLElement>('[data-panel-restore="right"]')?.focus(), 0)
+    }}
+  >${body}</sh-pane-tabs>`
+}
+
 function renderRightPanel(
   config: WorkspaceConfig,
   panel: RightPanelMode,
@@ -2947,6 +3178,7 @@ function renderRightPanel(
   comments: WorkspaceCommentsOptions | null | undefined,
   inspector: WorkspaceInspectorOptions | null | undefined,
   graphInLeft: boolean,
+  heads: PaneHeads | null = null,
 ): TemplateResult | typeof nothing {
   if (panel === 'none') return nothing
   const tag = resolvePanelTag(config, panel)
@@ -2964,10 +3196,12 @@ function renderRightPanel(
     ? mountLiveChatHost(chatHost)
     : nothing
 
-  return html`<section class="right-panel" data-panel=${panel}>
+  const bodies = html`
     <div class="right-panel-body" ?hidden=${panel === 'chat' && hasLiveChat}>${panelBody}</div>
-    <div class="right-panel-chat-slot" ?hidden=${panel !== 'chat'} aria-hidden=${panel !== 'chat'}>${chatSlot}</div>
-  </section>`
+    <div class="right-panel-chat-slot" ?hidden=${panel !== 'chat'} aria-hidden=${panel !== 'chat'}>${chatSlot}</div>`
+  return html`<section class="right-panel" data-panel=${panel}>${heads
+    ? renderRightPaneTabs(panel, heads, comments, wireBundle, bodies)
+    : bodies}</section>`
 }
 
 /**
@@ -2994,6 +3228,21 @@ function rightPanelModeForChrome(
   return null
 }
 
+/** Whether the left pane of this frame is the files' sidebar, which shows the item count itself. */
+function sidebarCountsItems(
+  config: WorkspaceConfig,
+  plan: WorkspaceSpinePlan,
+  chrome: NonNullable<RenderWorkspaceOptions['chrome']>,
+): boolean {
+  if ((chrome.leftPanelMode ?? 'files') !== 'files') return false
+  let at: WorkspaceSpinePlan['spine'] | null = plan.spine
+  while (at) {
+    if (resolveSurfaceTag(config, at.regionId) === 'mn-sidebar-panel') return true
+    at = at.kind === 'split' ? at.child : null
+  }
+  return false
+}
+
 function renderChromeSurface(
   tag: string,
   opts: {
@@ -3003,6 +3252,8 @@ function renderChromeSurface(
     leftCollapsed: boolean
     rightCollapsed: boolean
     chrome: NonNullable<RenderWorkspaceOptions['chrome']>
+    /** The open sidebar is the files', whose section heads count the items. */
+    sidebarCounts?: boolean
   },
 ): TemplateResult {
   if (tag === 'mn-top-bar') {
@@ -3012,7 +3263,7 @@ function renderChromeSurface(
       .hojaHref=${opts.chrome.hojaHref ?? ''}
       .appLinks=${opts.chrome.appLinks ?? []}
       .isDark=${opts.chrome.isDark ?? false}
-      .activeSkin=${opts.chrome.activeSkin ?? 'garden'}
+      .activeSkin=${opts.chrome.activeSkin ?? 'emporium'}
       .breadcrumbs=${opts.chrome.breadcrumbs ?? []}
       .quickClipAvailable=${opts.chrome.quickClip?.available ?? false}
       .quickClipStatus=${opts.chrome.quickClip?.status ?? 'idle'}
@@ -3067,16 +3318,14 @@ function renderChromeSurface(
     return html`<mn-bottom-bar
       .leftCollapsed=${opts.leftCollapsed}
       .rightCollapsed=${opts.rightCollapsed}
-      .leftPanelMode=${opts.chrome.leftPanelMode ?? 'files'}
-      .panel=${rightPanelModeForChrome(opts.chrome) ?? 'chat'}
       .itemCount=${opts.chrome.itemCount ?? null}
+      .itemCountInSidebar=${opts.sidebarCounts ?? false}
       .documentStats=${opts.chrome.documentStats ?? null}
       .documentExportAvailable=${opts.chrome.documentExportAvailable ?? false}
       .presence=${opts.chrome.presence ?? []}
       .syncState=${opts.chrome.syncState ?? 'idle'}
       .runtimeMode=${opts.chrome.runtimeMode ?? null}
       .sourceStatus=${opts.chrome.sourceStatus ?? null}
-      .chatAvailable=${opts.chrome.chatAvailable ?? true}
     ></mn-bottom-bar>`
   }
   return stampPanelBody(tag)
@@ -3159,7 +3408,7 @@ function renderPanelEdgeControls(
         aria-expanded=${expanded ? 'true' : 'false'}
         title=${expanded ? t('Return to normal width') : t('Expand sidebar')}
         @click=${() => panelLayout.onLeftExpandedChange?.(!expanded)}
-      ><span aria-hidden="true">${expanded ? '‹' : '›'}</span></button>` : nothing}
+      ><span aria-hidden="true">${sign(expanded ? 'chevron-left' : 'chevron-right', 'mn-sign', 11)}</span></button>` : nothing}
       ${panelLayout.onLeftCollapsedChange ? html`<button
         type="button"
         data-panel-mode="collapsed"
@@ -3167,7 +3416,7 @@ function renderPanelEdgeControls(
         aria-expanded="true"
         title=${t('Collapse sidebar')}
         @click=${() => panelLayout.onLeftCollapsedChange?.(true)}
-      ><span aria-hidden="true">«</span></button>` : nothing}
+      ><span aria-hidden="true">${sign('double-left', 'mn-sign', 11)}</span></button>` : nothing}
     </div>`
   }
   if (role === 'right' && panelLayout.onRightCollapsedChange) {
@@ -3180,7 +3429,7 @@ function renderPanelEdgeControls(
       aria-expanded="true"
       title=${t('Close panel')}
       @click=${() => panelLayout.onRightCollapsedChange?.(true)}
-    ><span aria-hidden="true">»</span></button>`
+    ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
   }
   return nothing
 }
@@ -3215,7 +3464,7 @@ function renderSpine(
   sidebar: RenderWorkspaceOptions['sidebar'],
   leftPanelMode: 'files' | 'graph' | 'outline',
   dailyNotes: RenderWorkspaceOptions['dailyNotes'],
-  home: WorkspaceHomeOptions | null,
+  home: HomePresentation | null,
   wireBundle: WireBundle | null | undefined,
   wirePanel: WiresPanelMountOptions,
   rightPanel: RightPanelMode | null,
@@ -3233,6 +3482,7 @@ function renderSpine(
   workflowPlan: WorkflowPlanOptions | null = null,
   objectPage: ObjectPageOptions | null = null,
   whiteboardPage: WhiteboardPageOptions | null = null,
+  heads: PaneHeads | null = null,
 ): TemplateResult | typeof nothing {
   // ── Plan-derived positions (same 20/75 for GARDEN_DEFAULT, divergent for variants) ──
   const outerSplit = plan.spine.kind === 'split' ? (plan.spine as SplitNode) : null
@@ -3298,6 +3548,7 @@ function renderSpine(
         workflowPlan,
         objectPage,
         whiteboardPage,
+        heads,
       )
       const controls = renderPanelEdgeControls(head.role, panelLayout)
       const landmarkRole = landmarkRoleFor(head.role)
@@ -3348,6 +3599,7 @@ function renderSpine(
       workflowPlan,
       objectPage,
       whiteboardPage,
+      heads,
     )
     const startControls = renderPanelEdgeControls(head.role, panelLayout)
     const landmarkRole = landmarkRoleFor(head.role)
@@ -3401,6 +3653,7 @@ const SURFACE_FACE = Object.freeze({
    *  graph — client-local by construction, never authorable from a graph
    *  document, which is why it is a route face and not a fragment. */
   parkedWork: 'garden.parked-work',
+  companionHead: 'garden.companion-head',
 })
 
 type WorkspaceSurfaceFaceState =
@@ -3414,7 +3667,7 @@ type WorkspaceSurfaceFaceState =
       readonly opts: RenderWorkspaceOptions
       readonly wirePanel: WiresPanelMountOptions
     }
-  | { readonly kind: 'home'; readonly home: WorkspaceHomeOptions; readonly dailyNotes: RenderWorkspaceOptions['dailyNotes'] }
+  | { readonly kind: 'home'; readonly home: HomePresentation; readonly dailyNotes: RenderWorkspaceOptions['dailyNotes'] }
   | { readonly kind: 'files'; readonly value: WorkspaceFilesOptions }
   | { readonly kind: 'tag-lens'; readonly value: TagLensOptions }
   | { readonly kind: 'workflow-plan'; readonly value: WorkflowPlanOptions }
@@ -3442,6 +3695,12 @@ type WorkspaceSurfaceFaceState =
       readonly value: WorkspaceFragmentStatusValue
     }
   | { readonly kind: 'parked-work'; readonly value: ParkedWorkOptions }
+  | {
+      readonly kind: 'companion-head'
+      readonly slot: CompanionSlot
+      readonly companions: WorkspaceCompanionsOptions
+      readonly commands: CommandRegistry | null
+    }
 
 /** The honest non-content states a fragment region can render (never a blank pane). */
 interface WorkspaceFragmentStatusValue {
@@ -3455,6 +3714,7 @@ type WorkspaceSurfaceSplitMetadata =
   | { readonly kind: 'right-panel' }
   | { readonly kind: 'center-panes'; readonly group: WorkspaceCenterPanesOptions }
   | { readonly kind: 'fixed-chrome' }
+  | { readonly kind: 'companion'; readonly slot: CompanionSlot; readonly companions: WorkspaceCompanionsOptions }
   | { readonly kind: 'config' }
   | {
       /** A split INSIDE a spliced graph-authored fragment (Stage B/C unification). */
@@ -3558,6 +3818,48 @@ function surfaceEventTitle(disabledReason: string | undefined, fallback: string)
   return disabledReason ? `${fallback} — ${disabledReason}` : fallback
 }
 
+const rightPanelLeaf = (panelId: PanelId, faceId: string): SurfaceLeaf => ({
+  id: `workspace-panel:right:${panelId}`,
+  descriptor: { schemaVersion: 1, faceId, resource: { kind: 'channel', channel: 'active-document' } },
+})
+const WIRES_LEAF = rightPanelLeaf('wires', DOC_WIRES_FACE_ID)
+const COMMENTS_LEAF = rightPanelLeaf('comments', DOC_COMMENTS_FACE_ID)
+/** The Inspector follows what is selected. Its face says where it looks when nothing is. */
+const INSPECTOR_LEAF: SurfaceLeaf = {
+  id: 'workspace-panel:right:inspector',
+  descriptor: { schemaVersion: 1, faceId: INSPECTOR_FACE_ID, resource: { kind: 'channel', channel: 'selection' } },
+}
+
+/** The leaf that a view of the right panel is, wherever the page can feed it. Null: the page draws the view itself. */
+function leafOfRightPanel(tag: string, panelId: PanelId | undefined, opts: RenderWorkspaceOptions): SurfaceLeaf | null {
+  if (!opts.shell) return null
+  if (panelId === 'wires' && tag === 'mn-wires-panel' && opts.wiresService) return WIRES_LEAF
+  if (panelId === 'comments' && tag === 'mn-comments-panel' && opts.commentsService) return COMMENTS_LEAF
+  if (panelId === 'inspector' && tag === 'mn-inspector' && opts.inspectorService && !pageInspects(opts.inspector)) return INSPECTOR_LEAF
+  return null
+}
+
+/** The page has something of its own to show where the Inspector is: a file's details, a workflow, or what Files has chosen. */
+function pageInspects(inspector: WorkspaceInspectorOptions | null | undefined): boolean {
+  return Boolean(inspector?.info || inspector?.workflow || inspector?.model)
+}
+
+/** Home has no document to connect or refresh. A loaded, empty document is different. */
+function emptyWiresPanel(): HTMLElement {
+  const panel = new ShWiresPanel()
+  panel.status = 'idle'
+  panel.capabilities = { createDocumentWire: false, refresh: false }
+  return panel
+}
+
+const emptyCommentsPanel = (): HTMLElement => document.createElement('mn-comments-panel')
+const emptyInspectorPanel = (): HTMLElement => document.createElement('mn-inspector')
+
+const OUTLINE_LEAF: SurfaceLeaf = {
+  id: 'workspace-panel:left:outline',
+  descriptor: { schemaVersion: 1, faceId: DOC_OUTLINE_FACE_ID, resource: { kind: 'channel', channel: 'active-document' } },
+}
+
 function renderSurfaceComponent(
   target: HTMLElement,
   state: Extract<WorkspaceSurfaceFaceState, { readonly kind: 'component' }>,
@@ -3572,7 +3874,11 @@ function renderSurfaceComponent(
   const opts = state.opts
   const leftMode = opts.chrome?.leftPanelMode ?? 'files'
   let body: unknown
-  if (state.panelId) {
+  const leaf = leafOfRightPanel(state.tag, state.panelId, opts)
+  if (leaf) {
+    // The Inspector's close button is the page's to answer: the page put the panel there.
+    body = html`<sh-surface-leaf .leaf=${leaf} @mn-inspector-close=${() => opts.inspector?.onClose?.()}></sh-surface-leaf>`
+  } else if (state.panelId) {
     body = renderPanelBody(
       state.tag,
       state.panelId,
@@ -3591,8 +3897,11 @@ function renderSurfaceComponent(
     body = leftMode === 'graph'
       ? renderGraphPanelAnchor('left')
       : leftMode === 'outline'
-        ? renderOutlinePanel(opts.outlinePanel)
+        ? opts.shell && opts.outlineService
+          ? html`<sh-surface-leaf .leaf=${OUTLINE_LEAF}></sh-surface-leaf>`
+          : renderOutlinePanel(opts.outlinePanel)
         : renderSidebarPanel(opts.sidebar)
+    if (opts.chrome) body = renderLeftPaneTabs(leftMode, body)
   } else if (state.tag === 'mn-chat-panel' && opts.chatHost?.service) {
     body = mountLiveChatHost(opts.chatHost)
   } else if (state.tag === 'mn-wires-panel') {
@@ -3625,11 +3934,15 @@ function renderSurfaceComponent(
           aria-hidden=${state.panelId !== 'chat'}
         >${chatBody}</div>`
     : body
+  const heads = paneHeadsFor(opts.chrome, opts.panelLayout ?? null)
+  const headedRightBody = state.role === 'right' && state.panelId && heads
+    ? renderRightPaneTabs(state.panelId, heads, opts.comments, opts.editorWireBundle, rightBody)
+    : rightBody
   const controls = state.role === 'sidebar' || (state.role === 'right' && (state.panelIndex ?? 0) === 0)
     ? renderPanelEdgeControls(state.role, opts.panelLayout ?? null)
     : nothing
   return state.panelId
-    ? html`<section class="right-panel" data-panel=${state.panelId}>${rightBody}${controls}</section>`
+    ? html`<section class="right-panel" data-panel=${state.panelId}>${headedRightBody}${controls}</section>`
     : [body, controls]
 }
 
@@ -3690,7 +4003,6 @@ function renderSurfaceToc(
   const headings = group.paneHeadings?.get(pane.id) ?? []
   if (headings.length === 0) return nothing
   const open = group.tocOpenPaneId === pane.id
-  const label = headings.find(entry => entry.level === 1)?.text ?? headings[0]!.text
   return html`<div class="toc-wrap" data-toc-wrap=${pane.id}>
     <button
       class="toc-btn"
@@ -3699,7 +4011,7 @@ function renderSurfaceToc(
       aria-expanded=${open ? 'true' : 'false'}
       title=${t('Table of contents')}
       @click=${() => group.onTocToggle?.({ paneId: pane.id })}
-    >${surfaceTocIcon()}<span class="toc-btn-label">${label || 'Untitled'}</span><span aria-hidden="true">▾</span></button>
+    >${surfaceTocIcon()}<span aria-hidden="true">${sign('chevron-down', 'mn-sign', 11)}</span></button>
     ${open ? html`<div class="toc-dropdown" popover="manual" role="menu">
       ${headings.map(entry => html`<button
         type="button"
@@ -3713,19 +4025,29 @@ function renderSurfaceToc(
   </div>`
 }
 
-/** One flat template — the nested-sub-template form silently drops under happy-dom. */
-function surfaceTocIcon(): unknown {
-  return html`<svg
-    class="toc-icon"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  ><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>`
+/** Where the pane's document is filed. When the title follows (`named`), a slash leads to it. */
+function renderSurfaceFolderPath(
+  pane: CenterPaneProjection,
+  group: WorkspaceCenterPanesOptions,
+  named: boolean,
+): unknown {
+  const folders = group.paneFolders?.get(pane.id) ?? []
+  if (folders.length === 0) return nothing
+  // Flat templates per folder: the nested-sub-template form silently drops under happy-dom.
+  const open = group.onFolderOpen
+  return html`<span class="pane-folders" role="group" aria-label=${t('Folder path')} ?data-lead-end=${!named}>${folders.map((folder, index) => open
+    ? html`<button
+        type="button"
+        class="pane-folder"
+        data-pane-folder=${folder.id}
+        title=${folder.label}
+        @click=${() => open({ paneId: pane.id, folderId: folder.id })}
+      >${folder.label}</button><span class="pane-folder-separator" aria-hidden="true" ?hidden=${!named && index === folders.length - 1}>/</span>`
+    : html`<span class="pane-folder" title=${folder.label}>${folder.label}</span><span class="pane-folder-separator" aria-hidden="true" ?hidden=${!named && index === folders.length - 1}>/</span>`)}</span>`
+}
+
+function surfaceTocIcon() {
+  return sign('list', 'toc-icon')
 }
 
 function renderSurfacePaneHeader(
@@ -3739,6 +4061,12 @@ function renderSurfacePaneHeader(
     active: pane.active,
     surfacePart: 'pane-header',
   })
+  // With one pane open, a document whose first heading is its name is not named again here, and pressing the name
+  // did nothing: it focuses its pane, which is then the active one. A document with no heading, or another one, has
+  // its whole name only here (the breadcrumb and the sidebar cut a long one). In a split it says which pane is which.
+  const named = group.projection.split || pane.current.kind !== 'document'
+    || group.paneHeadings?.get(pane.id)?.[0]?.text.trim() !== pane.title.trim()
+  const filed = (group.paneFolders?.get(pane.id) ?? []).length > 0
   const splitCommand = group.projection.splitCommand
   const requestSplit = (): void => {
     if (splitCommand.disabled) return
@@ -3764,7 +4092,7 @@ function renderSurfacePaneHeader(
     @focusin=${(event: FocusEvent) =>
       requestSurfacePaneFocusFromEvent(event, pane, group, 'focus')}
   >
-    <span class="pane-position" aria-hidden="true"></span>
+    <span class="pane-position" aria-hidden="true" ?data-only-pane=${!group.projection.split}></span>
     <button
       class="pane-command"
       data-pane-back=${pane.id}
@@ -3772,22 +4100,24 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.navigateDisabledReason, t('Go back'))}
       ?disabled=${!pane.canGoBack}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'back' })}
-    >←</button>
+    >${sign('arrow-left', 'mn-sign', 14)}</button>
     <button
       class="pane-command"
       data-pane-forward=${pane.id}
+      ?data-lead-end=${!named && !filed}
       aria-label=${`Go forward in ${pane.title}`}
       title=${surfaceEventTitle(pane.capabilities.navigateDisabledReason, t('Go forward'))}
       ?disabled=${!pane.canGoForward}
       @click=${() => group.onNavigate?.({ paneId: pane.id, direction: 'forward' })}
-    >→</button>
-    ${renderSurfaceToc(pane, group)}
-    <button
+    >${sign('arrow-right', 'mn-sign', 14)}</button>
+    ${renderSurfaceFolderPath(pane, group, named)}
+    ${named ? html`<button
       class="pane-title"
       type="button"
       title=${pane.title}
       @click=${() => requestSurfacePaneFocus(pane, group, 'pointer')}
-    >${pane.title}</button>
+    >${pane.title}</button>` : nothing}
+    ${renderSurfaceToc(pane, group)}
     <button
       class="pane-command"
       data-pane-open=${pane.id}
@@ -3795,8 +4125,11 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.openDisabledReason, t('Open a document in this pane'))}
       ?disabled=${!pane.capabilities.openDocument}
       @click=${() => group.onOpen?.({ paneId: pane.id, placement: 'active', reason: 'choose-document', activate: true })}
-    >⌘O</button>
-    ${pane.active ? html`<button
+    >
+      <span class="open-key">${formatShortcutLabel('Mod+O')}</span>
+      ${sign('search', 'open-glyph', 15)}
+    </button>
+    ${pane.active && !group.projection.split ? html`<button
       class="split-command"
       data-split-command
       aria-pressed=${splitCommand.pressed ? 'true' : 'false'}
@@ -3812,7 +4145,7 @@ function renderSurfacePaneHeader(
       title=${surfaceEventTitle(pane.capabilities.closeDisabledReason, t('Close secondary pane'))}
       ?disabled=${!pane.capabilities.close}
       @click=${() => group.onClose?.({ paneId: pane.id, reason: 'pane-command' })}
-    >×</button>` : nothing}
+    >${sign('x', 'mn-sign', 14)}</button>` : nothing}
   </div>`
 }
 
@@ -3842,14 +4175,17 @@ function renderSurfacePaneEditor(
       data-center-pane-host=${token}
       layout-mode="contained"
       .paneActive=${pane.active}
+      .outlineTitle=${editor?.outlineTitle ?? ''}
       .binding=${editor?.binding ?? null}
       .kernelOptions=${editor?.kernelOptions ?? null}
       .initialZoomBlockId=${editor?.initialZoomBlockId ?? null}
       .focusRequest=${editor?.focusRequest ?? null}
       .wireBundle=${editor?.wireBundle ?? null}
+      .mentionSource=${editor?.mentionSource ?? null}
       .wireRadialContexts=${editor?.wireRadialContexts ?? null}
       .salienceBundle=${editor?.salienceBundle ?? null}
       .imageInserter=${editor?.imageInserter ?? null}
+      .imageResolver=${editor?.imageResolver ?? null}
       .footnoteInserter=${editor?.footnoteInserter ?? null}
       .commentInserter=${editor?.commentInserter ?? null}
       .originalFileView=${editor?.originalFileView ?? null}
@@ -3867,6 +4203,21 @@ function renderSurfacePaneEditor(
       >${t('Open a document')}</button>
     </div>` : nothing}
   </div>`
+}
+
+function renderCompanionHead(
+  target: HTMLElement,
+  { slot, companions, commands }: Extract<WorkspaceSurfaceFaceState, { readonly kind: 'companion-head' }>,
+): unknown {
+  target.className = 'split-pane surface-leaf'
+  target.dataset.surfacePart = 'companion-head'
+  return html`<sh-leaf-head
+    .leafId=${companionLeafId(slot)}
+    .hosts=${target.closest<WorkspaceSurfaceElement>(WORKSPACE_SURFACE_TAG)?.leafHosts() ?? null}
+    .commands=${commands}
+    .commandContext=${companions.commandContext ?? null}
+    @sh-leaf-close=${() => companions.onClose?.(slot)}
+  ></sh-leaf-head>`
 }
 
 function renderWorkspaceSurfaceFace(target: HTMLElement, raw: unknown): unknown {
@@ -3914,6 +4265,8 @@ function renderWorkspaceSurfaceFace(target: HTMLElement, raw: unknown): unknown 
     case 'parked-work':
       decorateSurfaceTarget(target, { role: 'center', surfacePart: 'center-route' })
       return renderParkedWork(state.value)
+    case 'companion-head':
+      return renderCompanionHead(target, state)
   }
 }
 
@@ -3940,12 +4293,12 @@ const FRAGMENT_STATUS_TONE: Record<WorkspaceFragmentStatusValue['kind'], Fragmen
   invalid: 'warning',
 }
 
-const FRAGMENT_STATUS_GLYPH: Record<WorkspaceFragmentStatusValue['kind'], string> = {
-  missing: '◇',
-  loading: '○',
-  error: '✕',
-  invalid: '△',
-}
+const FRAGMENT_STATUS_GLYPH = {
+  missing: 'diamond',
+  loading: 'loader-circle',
+  error: 'circle-x',
+  invalid: 'alert-triangle',
+} as const
 
 /** Every color here is a --mn-* semantic token — zero raw hex in this module. */
 const FRAGMENT_STATUS_TONE_VARS: Record<FragmentStatusTone, { readonly ink: string; readonly edge: string; readonly wash: string }> = {
@@ -3966,7 +4319,7 @@ function renderFragmentStatus(
   const containerStyle =
     `margin:var(--mn-space-4);padding:var(--mn-space-3) var(--mn-space-4);` +
     `font-family:var(--mn-font-sans);font-size:var(--mn-text-sm);color:var(--mn-color-text-secondary);` +
-    `background:${vars.wash};border-left:3px solid ${vars.edge};border-radius:var(--mn-radius-default);`
+    `background:${vars.wash};border-left:3px solid ${vars.edge};border-radius:var(--mn-flat-region-radius, var(--mn-radius-default));`
   const headlineStyle =
     `margin:0 0 var(--mn-space-1) 0;color:${vars.ink};font-weight:var(--mn-font-weight-medium);`
   return html`<div
@@ -3976,7 +4329,7 @@ function renderFragmentStatus(
     style=${containerStyle}
   >
     <p style=${headlineStyle}>
-      <span aria-hidden="true">${FRAGMENT_STATUS_GLYPH[value.kind]}</span> ${FRAGMENT_STATUS_HEADLINE[value.kind]}
+      <span aria-hidden="true">${sign(FRAGMENT_STATUS_GLYPH[value.kind])}</span> ${FRAGMENT_STATUS_HEADLINE[value.kind]}
     </p>
     ${value.surfaceIri
       ? html`<p style="margin:0 0 var(--mn-space-1) 0;color:var(--mn-color-text-muted);">
@@ -4081,7 +4434,7 @@ function ensureWorkspaceSurfaceDefined(): void {
     },
     {
       faceId: SURFACE_FACE.tagLens, persistence: 'stamp', minWidth: 280, minHeight: 180,
-      accepts: locator => acceptsSurfaceIri(locator, 'tag:'),
+      accepts: locator => acceptsSurfaceIri(locator, 'tag:', 'tasks:'),
     },
     {
       faceId: SURFACE_FACE.workflowPlan, persistence: 'stamp', minWidth: 320, minHeight: 200,
@@ -4136,6 +4489,10 @@ function ensureWorkspaceSurfaceDefined(): void {
       faceId: SURFACE_FACE.parkedWork, persistence: 'stamp', minWidth: 320, minHeight: 200,
       accepts: locator => acceptsSurfaceIri(locator, 'parked-work:'),
     },
+    {
+      faceId: SURFACE_FACE.companionHead, persistence: 'stamp', minWidth: 180, minHeight: 32,
+      accepts: locator => acceptsSurfaceIri(locator, 'companion:'),
+    },
   ]
   for (const definition of routeDefinitions) {
     catalogue.push({
@@ -4157,7 +4514,16 @@ function ensureWorkspaceSurfaceDefined(): void {
     // `SurfaceEngineServices` composite — §6.10 — supplied from
     // `opts.fragments.queryService`/`.objectService`); these two delegators
     // are the one seam between the closed catalogue and the changing session.
-    faces: createFragmentFaceRegistrations(),
+    // Version history is registered here and not in that set, which also decides what a graph-authored dashboard may
+    // place: a dashboard must not offer Restore. The shell has already loaded the panel's element.
+    faces: [
+      ...createFragmentFaceRegistrations(),
+      createDocHistoryFace({ loadPanel: async () => {} }),
+      createDocWiresFace({ emptyElement: emptyWiresPanel }),
+      createDocCommentsFace({ loadPanel: async () => {}, emptyElement: emptyCommentsPanel }),
+      createDocOutlineFace({ loadPanel: async () => {}, emptyElement: () => document.createElement('mn-document-outline') }),
+      createInspectorFace({ loadPanel: async () => {}, emptyElement: emptyInspectorPanel }),
+    ],
     createAdapters: (resolveService) => {
       const delegating: QueryBlockService = {
         run(graphId, sparql, maxRows) {
@@ -4211,14 +4577,56 @@ function ensureWorkspaceSurfaceDefined(): void {
           return typed.read(graphId, iri)
         },
       }
-      return createFragmentResourceAdapters(
-        delegating,
-        fragmentQueryResolver,
-        delegatingObjects,
-        delegatingEvidence,
-        delegatingVerbs,
-        delegatingTypedObjects,
-      )
+      const history = createDocHistoryResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.history ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.history needs a history service, but the shell supplied no historyService for this session')
+        }
+        return service
+      })
+      const wires = createDocWiresResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.wires ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.wires needs a wires service, but the shell supplied no wiresService for this session')
+        }
+        return service
+      })
+      const comments = createDocCommentsResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.comments ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.comments needs a comments service, but the shell supplied no commentsService for this session')
+        }
+        return service
+      })
+      const outline = createDocOutlineResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.outline ?? null
+        if (!service) {
+          throw new Error('workspace surface: doc.outline needs an outline service, but the shell supplied no outlineService for this session')
+        }
+        return service
+      })
+      const inspector = createInspectorResourceAdapter(() => {
+        const service = (resolveService() as SurfaceEngineServices | null)?.inspector ?? null
+        if (!service) {
+          throw new Error('workspace surface: inspector needs an inspector service, but the shell supplied no inspectorService for this session')
+        }
+        return service
+      })
+      return [
+        ...createFragmentResourceAdapters(
+          delegating,
+          fragmentQueryResolver,
+          delegatingObjects,
+          delegatingEvidence,
+          delegatingVerbs,
+          delegatingTypedObjects,
+        ),
+        history as ResourceAdapter,
+        wires as ResourceAdapter,
+        comments as ResourceAdapter,
+        outline as ResourceAdapter,
+        inspector as ResourceAdapter,
+      ]
     },
     gridCollectionResourceAdapterId: FRAGMENT_GRID_COLLECTION_ADAPTER_ID,
   })
@@ -4259,8 +4667,9 @@ function componentResourceForSurface(
   opts: RenderWorkspaceOptions,
   graphId: string | null,
 ): ResourceLocator {
-  if (tag === 'mn-chat-panel' && graphId && opts.chatHost?.sessionId) {
-    return { kind: 'chat', graphId, sessionId: opts.chatHost.sessionId }
+  const chatGraphId = graphId ?? opts.chatHost?.graphId ?? null
+  if (tag === 'mn-chat-panel' && chatGraphId && opts.chatHost?.sessionId) {
+    return { kind: 'chat', graphId: chatGraphId, sessionId: opts.chatHost.sessionId }
   }
   if (tag === 'mn-graph-panel' && graphId) return { kind: 'graph', graphId }
   return surfaceResource(`${tag}:${id}`)
@@ -4347,19 +4756,19 @@ function assembleWorkspaceSurface(
     { kind: 'component', tag, role, regionId, panelId, panelIndex, opts, wirePanel },
   )
 
-  const wrapDailyHeader = (contentId: string): string => {
-    if (!opts.dailyNotes?.activeDateKey) return contentId
-    const headerId = 'workspace-daily-note-header'
-    addLeaf(headerId, SURFACE_FACE.dailyHeader, surfaceResource('daily-note-header'), {
+  const wrapDailyHeader = (contentId: string, daily = opts.dailyNotes, suffix = ''): string => {
+    if (!daily?.activeDateKey) return contentId
+    const headerId = 'workspace-daily-note-header' + suffix
+    addLeaf(headerId, SURFACE_FACE.dailyHeader, surfaceResource('daily-note-header' + suffix), {
       kind: 'daily-header',
-      value: opts.dailyNotes,
+      value: daily,
     })
     return addSplit(
-      'workspace-daily-note-frame',
+      'workspace-daily-note-frame' + suffix,
       'vertical',
       headerId,
       contentId,
-      basisPoints(42 / Math.max(1, height)),
+      basisPoints((daily.activeAdjacency ? 68 : 46) / Math.max(1, height)),
       { kind: 'fixed-chrome' },
     )
   }
@@ -4378,7 +4787,7 @@ function assembleWorkspaceSurface(
       group,
       editor: group.editorHosts.get(pane.id) ?? null,
     })
-    return addSplit(
+    const frame = addSplit(
       `${pane.id}:frame`,
       'vertical',
       headerId,
@@ -4386,6 +4795,25 @@ function assembleWorkspaceSurface(
       basisPoints(38 / Math.max(1, height)),
       { kind: 'fixed-chrome' },
     )
+    // Keep a daily banner with its own editor. One global banner would move
+    // both sets of click targets when the selection moves between panes.
+    const daily = opts.dailyNotes
+    if (!group.projection.split || pane.current.kind !== 'document' || !daily) return frame
+    const date = daily.dateForDocument?.(pane.current.documentId) ?? (pane.active ? daily.activeDateKey : null)
+    if (!date) return frame
+    return wrapDailyHeader(frame, {
+      ...daily,
+      activeDateKey: date,
+      activeAdjacency: null,
+      onOpenDate: detail => {
+        requestSurfacePaneFocus(pane, group, 'pointer')
+        daily.onOpenDate?.(detail)
+      },
+      onCalendarAnchor: detail => {
+        requestSurfacePaneFocus(pane, group, 'pointer')
+        daily.onCalendarAnchor?.(detail)
+      },
+    }, ':' + pane.id)
   }
 
   const fragmentStatusLeaf = (regionId: string, value: WorkspaceFragmentStatusValue): string =>
@@ -4535,12 +4963,12 @@ function assembleWorkspaceSurface(
     if (opts.home) {
       return addLeaf('workspace-center-home', SURFACE_FACE.home, surfaceResource(`home:${opts.home.graphId}`), {
         kind: 'home',
-        home: opts.home,
+        home: homePresentation(opts.home, opts.chrome),
         dailyNotes: opts.dailyNotes,
       })
     }
     if (opts.tagLens) {
-      return addLeaf('workspace-center-tag-lens', SURFACE_FACE.tagLens, surfaceResource(`tag:${opts.tagLens.tagName}`), {
+      return addLeaf('workspace-center-tag-lens', SURFACE_FACE.tagLens, surfaceResource(opts.tagLens.tasks ? 'tasks:checklist' : `tag:${opts.tagLens.tagName}`), {
         kind: 'tag-lens', value: opts.tagLens,
       })
     }
@@ -4586,7 +5014,7 @@ function assembleWorkspaceSurface(
             { kind: 'center-panes', group: opts.centerPanes },
           )
         : primaryFrame
-      return wrapDailyHeader(content)
+      return secondary ? content : wrapDailyHeader(content)
     }
     if (opts.editorHost) {
       const content = addLeaf('workspace-center-editor', SURFACE_FACE.editorAnchor, surfaceResource(`editor-anchor:${regionId}`), {
@@ -4622,12 +5050,50 @@ function assembleWorkspaceSurface(
     }
     // Keep one stable surface leaf across panel selection so the live chat host
     // can remain mounted in a hidden sibling while another panel is shown.
+    // The Inspector has it whether its leaf or the page draws it: a file's details or a workflow can take its place.
+    if ((leafOfRightPanel(tag, requested, opts) || (requested === 'inspector' && tag === 'mn-inspector')) && opts.chatHost?.service) {
+      // The chat's own face and resource: going from one to the other is then no change of leaf, and the chat stays.
+      return addLeaf(
+        'workspace-panel:right',
+        componentFaceId('mn-chat-panel'),
+        componentResourceForSurface('mn-chat-panel', 'workspace-panel:right', opts, graphId),
+        { kind: 'component', tag, role: 'right', regionId, panelId: requested, panelIndex: 0, opts, wirePanel },
+      )
+    }
     return componentLeaf('workspace-panel:right', tag, 'right', regionId, requested, 0)
   }
 
+  /**
+   * A pane with its companion, when there is one. What the pane holds keeps its
+   * leaf ids, so the interpreter keeps every view in it (LAY-007): the editor
+   * and the live chat are moved, never remounted.
+   */
+  const docked = new Set<CompanionSlot>()
+  const withCompanion = (slot: CompanionSlot, paneId: string): string => {
+    const companions = opts.companions
+    const descriptor = companions?.[slot]
+    // A layout may have several regions of one role. The first has the companion: there is one of it.
+    if (!companions || !descriptor || docked.has(slot)) return paneId
+    docked.add(slot)
+    const leafId = companionLeafId(slot)
+    const share = Math.min(9000, Math.max(1000, companions.shares?.[slot] ?? 5000))
+    const headId = addLeaf(`${leafId}:head`, SURFACE_FACE.companionHead, surfaceResource(leafId), {
+      kind: 'companion-head', slot, companions, commands: opts.shell?.commands ?? null,
+    })
+    nodes[leafId] = { kind: 'leaf', id: leafId, descriptor, descriptorRevision: 0 }
+    const frameHeight = slot === 'right' ? height * share / 10000 : height
+    const frameId = addSplit(
+      `${leafId}:frame`, 'vertical', headId, leafId, basisPoints(38 / Math.max(1, frameHeight)), { kind: 'fixed-chrome' },
+    )
+    return addSplit(
+      `${leafId}:split`, slot === 'right' ? 'vertical' : 'horizontal', paneId, frameId, 10000 - share,
+      { kind: 'companion', slot, companions },
+    )
+  }
+
   const regionNode = (regionId: string, role: RegionRole): string => {
-    if (role === 'center') return centerNode(regionId)
-    if (role === 'right') return rightNode(regionId)
+    if (role === 'center') return withCompanion('centre', centerNode(regionId))
+    if (role === 'right') return withCompanion('right', rightNode(regionId))
     const tag = resolveSurfaceTag(config, regionId)
     return tag
       ? componentLeaf(`workspace-region:${regionId}`, tag, role, regionId)
@@ -4657,6 +5123,9 @@ function assembleWorkspaceSurface(
     const headNode = regionNode(head.regionId, head.role)
     if (remaining.length === 1) return headNode
     const panelLayout = opts.panelLayout
+    // The solver reserves a divider before rounding the start allocation.
+    // A fraction of the whole box lost a pixel on each nested rail.
+    const usable = Math.max(1, availableWidth - DEFAULT_DIVIDER_THICKNESS)
     let fraction = head.position / 100
     let metadata: WorkspaceSurfaceSplitMetadata = { kind: 'config' }
     if (head.role === 'sidebar' && panelLayout?.leftExpanded) {
@@ -4666,7 +5135,7 @@ function assembleWorkspaceSurface(
       const rightWidth = !opts.rightCollapsed && remaining.some(entry => entry.role === 'right')
         ? Math.min(500, Math.max(240, Number(panelLayout?.rightWidth) || 420)) : 0
       const maxLeft = Math.max(180, Math.min(500, availableWidth - rightWidth - 402))
-      fraction = Math.min(maxLeft, Math.max(180, Number(panelLayout?.leftWidth))) / availableWidth
+      fraction = Math.min(maxLeft, Math.max(180, Number(panelLayout?.leftWidth))) / usable
       metadata = { kind: 'left-panel' }
     } else if (
       head.role === 'center' &&
@@ -4675,17 +5144,18 @@ function assembleWorkspaceSurface(
       Number.isFinite(panelLayout?.rightWidth) &&
       availableWidth > 0
     ) {
-      fraction = 1 - Math.min(Number(panelLayout?.rightWidth), Math.max(240, availableWidth - 401)) / availableWidth
+      fraction = 1 - Math.min(Number(panelLayout?.rightWidth), Math.max(240, availableWidth - 401)) / usable
       metadata = { kind: 'right-panel' }
     }
     const clampedFraction = Math.min(0.99, Math.max(0.01, fraction))
-    const endWidth = Math.max(1, availableWidth * (1 - clampedFraction))
+    const fractionBps = basisPoints(clampedFraction)
+    const endWidth = Math.max(1, usable - Math.round(usable * fractionBps / 10000))
     return addSplit(
       `workspace-spine:${head.regionId}`,
       'horizontal',
       headNode,
       composeSpine(remaining.slice(1), endWidth),
-      basisPoints(clampedFraction),
+      fractionBps,
       metadata,
     )
   }
@@ -4733,6 +5203,14 @@ function surfaceDividerPolicy(
     // fragment's ux:layoutJson (see the model's fragment ratio handler).
     return { enabled: true, get label() { return t('Resize layout fragment') }, minBasisPoints: 100, maxBasisPoints: 9900 }
   }
+  if (kind.kind === 'companion') {
+    return {
+      enabled: kind.companions.onResize !== undefined,
+      get label() { return t('Resize the docked pane') },
+      minBasisPoints: 1000,
+      maxBasisPoints: 9000,
+    }
+  }
   if (kind.kind === 'center-panes') {
     return {
       enabled: kind.group.projection.capabilities.resize,
@@ -4779,6 +5257,10 @@ function handleSurfaceRatioChange(
       dividerPercent: change.operation.startBasisPoints / 100,
       source: change.source,
     })
+    return null
+  }
+  if (kind.kind === 'companion') {
+    kind.companions.onResize?.(kind.slot, 10000 - change.operation.startBasisPoints)
     return null
   }
   const panelLayout = metadata.opts.panelLayout
@@ -4940,8 +5422,13 @@ function workspaceSurfaceModel(
         currentOptions.fragments?.verbPort ?? null,
         currentOptions.fragments?.witness ?? null,
         currentOptions.fragments?.typedObjectService ?? null,
+        currentOptions.historyService ?? null,
+        currentOptions.wiresService ?? null,
+        currentOptions.commentsService ?? null,
+        currentOptions.outlineService ?? null,
+        currentOptions.inspectorService ?? null,
       )
-      const built = { ...raw, engineService }
+      const built = { ...raw, engineService, shell: currentOptions.shell, ui: currentOptions.leafUi }
       if (bindingOptions === currentOptions && stableBindings) {
         return { ...built, bindings: stableBindings }
       }
@@ -5074,18 +5561,9 @@ function renderWorkspaceSurfaceFrame(
         aria-label=${t('Expand sidebar')}
         aria-expanded="false"
         @click=${() => opts.panelLayout?.onLeftCollapsedChange?.(false)}
-      ><span aria-hidden="true">»</span></button>`
+      ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
     : nothing
-  const rightCollapseRail = rightCollapsed && opts.panelLayout?.onRightCollapsedChange
-    ? html`<button
-        type="button"
-        class="collapse-rail right-rail"
-        data-panel-restore="right"
-        aria-label=${t('Open right panel')}
-        aria-expanded="false"
-        @click=${() => opts.panelLayout?.onRightCollapsedChange?.(false)}
-      ><span aria-hidden="true">«</span></button>`
-    : nothing
+  const rightCollapseRail = renderRightRail(opts)
 
   return html`
     <div
@@ -5118,6 +5596,7 @@ function renderWorkspaceSurfaceFrame(
       ${hasBottomBar
         ? html`<footer role="contentinfo" data-region="region-bottom-bar">${renderChromeSurface(bottomBarTag!, {
             activeApp: app ?? 'garden',
+            sidebarCounts: sidebarCountsItems(config, plan, chrome),
             apps: appTabs,
             leftCollapsed,
             rightCollapsed,
@@ -5126,7 +5605,6 @@ function renderWorkspaceSurfaceFrame(
         : nothing}
       ${pinnedLayer}
       ${renderDailyNotePopover(opts.dailyNotes)}
-      ${renderDocHistoryOverlay(opts.docHistory)}
       ${ttsPlayer}
     </div>
   `
@@ -5222,7 +5700,6 @@ export function renderWorkspaceTemplate(
     editorDocumentAccess,
     editorCommentPaint,
     tts = null,
-    docHistory,
     wirePanel,
     wirePanelContexts,
     wirePanelLocalContext,
@@ -5322,7 +5799,7 @@ export function renderWorkspaceTemplate(
     sidebar,
     chrome.leftPanelMode ?? 'files',
     dailyNotes,
-    home,
+    home ? homePresentation(home, chrome) : null,
     editorWireBundle,
     resolvedWirePanel,
     rightPanel,
@@ -5340,6 +5817,7 @@ export function renderWorkspaceTemplate(
     workflowPlan,
     objectPage,
     whiteboardPage,
+    paneHeadsFor(chrome, panelLayout),
   )
 
   // `.main` body: with NO rails it is the bare spine (GardenDefault path —
@@ -5399,7 +5877,6 @@ export function renderWorkspaceTemplate(
       })
     : nothing
   const dailyNotePopover = renderDailyNotePopover(dailyNotes)
-  const docHistoryOverlay = renderDocHistoryOverlay(docHistory)
   const ttsPlayer = tts
     ? html`<mn-tts-player
         .status=${tts.status}
@@ -5421,18 +5898,9 @@ export function renderWorkspaceTemplate(
         aria-label=${t('Expand sidebar')}
         aria-expanded="false"
         @click=${() => panelLayout.onLeftCollapsedChange?.(false)}
-      ><span aria-hidden="true">»</span></button>`
+      ><span aria-hidden="true">${sign('double-right', 'mn-sign', 11)}</span></button>`
     : nothing
-  const rightCollapseRail = rightCollapsed && panelLayout?.onRightCollapsedChange
-    ? html`<button
-        type="button"
-        class="collapse-rail right-rail"
-        data-panel-restore="right"
-        aria-label=${t('Open right panel')}
-        aria-expanded="false"
-        @click=${() => panelLayout.onRightCollapsedChange?.(false)}
-      ><span aria-hidden="true">«</span></button>`
-    : nothing
+  const rightCollapseRail = renderRightRail(opts)
 
   return html`
     <div
@@ -5453,6 +5921,7 @@ export function renderWorkspaceTemplate(
       ${hasBottomBar
         ? html`<footer role="contentinfo" data-region="region-bottom-bar">${renderChromeSurface(bottomBarTag!, {
             activeApp: app ?? 'garden',
+            sidebarCounts: sidebarCountsItems(config, plan, chrome),
             apps: appTabs,
             leftCollapsed,
             rightCollapsed,
@@ -5461,7 +5930,6 @@ export function renderWorkspaceTemplate(
         : nothing}
       ${pinnedLayer}
       ${dailyNotePopover}
-      ${docHistoryOverlay}
       ${ttsPlayer}
     </div>
   `

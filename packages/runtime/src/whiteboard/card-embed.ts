@@ -1,3 +1,4 @@
+import { signSvg } from '@shrubbery/nucleus/signs'
 /**
  * Cards on the board (SPRINT D7): a typed object or a document as a live `embeddable` element. Excalidraw calls
  * `renderEmbeddable(element, appState)` on every render, so the host memoises on `element.id` + `element.version` +
@@ -81,7 +82,7 @@ function labelCard(card: HTMLElement, text: string, note: string): void {
   const box = document.createElement('div')
   box.style.cssText =
     'padding:10px 12px;display:grid;gap:4px;height:100%;box-sizing:border-box;border:1px dashed var(--mn-color-border-default);' +
-    'border-radius:var(--mn-radius-surface, 8px);background:var(--mn-color-surface-raised);'
+    'border-radius:var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));background:var(--mn-color-surface-raised);'
   const what = document.createElement('span')
   what.textContent = text
   what.style.fontWeight = '600'
@@ -161,10 +162,10 @@ function buildRenderer(source: WbTypedObjectsSource, defaultGraph: string): Card
     box.className = 'wb-card-document'
     box.style.cssText =
       'display:flex;align-items:center;gap:10px;padding:10px 12px;height:100%;box-sizing:border-box;' +
-      'border:1px solid var(--mn-color-border-default);border-radius:var(--mn-radius-surface, 8px);' +
+      'border:1px solid var(--mn-color-border-default);border-radius:var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));' +
       'background:var(--mn-color-surface-raised);'
     const glyph = document.createElement('span')
-    glyph.textContent = '▤'
+    glyph.innerHTML = signSvg('layers', 22)
     glyph.setAttribute('aria-hidden', 'true')
     glyph.style.cssText = 'font-size:22px;color:var(--mn-color-text-secondary);flex:none;'
     const name = document.createElement('span')
@@ -176,7 +177,7 @@ function buildRenderer(source: WbTypedObjectsSource, defaultGraph: string): Card
     open.textContent = t('Open')
     open.title = t('Open it full size')
     open.style.cssText =
-      'flex:none;font:inherit;font-size:12px;padding:1px 10px;border-radius:999px;cursor:pointer;' +
+      'flex:none;font:inherit;font-size:12px;padding:1px 10px;border-radius:var(--mn-flat-control-radius, 999px);cursor:pointer;' +
       'border:1px solid var(--mn-color-border-default);background:var(--mn-color-surface-raised);color:inherit;'
     // Excalidraw hands the card pointer events only once it is active; Open is the one control that works before.
     open.style.pointerEvents = 'auto'

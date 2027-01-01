@@ -92,6 +92,7 @@ export function applyDrop(
   if (plan.mode === 'before') {
     insertPos = target.pos
   } else if (plan.mode === 'child') {
+    if (target.node.attrs.collapsed) tr.setNodeMarkup(target.pos, null, { ...target.node.attrs, collapsed: false })
     insertPos = target.end
   } else {
     const targetIndent = target.indent

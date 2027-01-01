@@ -33,6 +33,7 @@ import { localeSource, t as msg } from '@shrubbery/nucleus'
 import '@shrubbery/tokens/tokens.css'
 // The build's shell extensions register before any route is detected (cell/shell-extensions.ts).
 import './cell/shell-extensions-boot.js'
+import { notebookLink, type NotebookWorkspace } from './cell/notebook-links.js'
 import {
   applySkinTheme,
   effectiveTheme,
@@ -88,11 +89,12 @@ import type {
 // The PURE config.edges → MnRelation[] projection the dev edge overlay renders.
 // Same source the interpreter installs behavior from — imported here, mounted below.
 import { configEdgesToRelations } from './edge-overlay.js'
-import { ensureActiveChatSession } from './cell/active-chat-session.js'
+import { ensureActiveChatSession, startLocalChatSession } from './cell/active-chat-session.js'
 import { perfCount, perfSpan } from './cell/perf-marks.js'
+import { CENTRE_RIVALS, type Arrival, type Retirement } from './cell/centre-rivals.js'
 import { projectDocumentStats } from './cell/chrome-controller.js'
 import { createStructureRefresher } from './cell/structure-refresh.js'
-import { chatContextRefs, makeChatArtifactPreviewPort, snapshotBefore, workspaceRoleOf } from './cell/chat-workspace.js'
+import { chatContextRefs, makeChatArtifactPreviewPort, workspaceRoleOf } from './cell/chat-workspace.js'
 import {
   callToolFromToolsCall,
   saveConversationToGarden,
@@ -128,9 +130,7 @@ import {
   type SalienceRateRequestDetail,
   type SalienceRenewRequestDetail,
   OPEN_DOCUMENT_EVENT,
-  makeScopedWireBundleLoader,
   rdfLoadArgs,
-  WIRE_CONTEXT_REQUEST_EVENT,
   WIRE_HIGHLIGHT_BLOCK_EVENT,
   WIRE_PIN_BLOCK_REQUEST_EVENT,
   WIRE_PIN_DOCUMENT_REQUEST_EVENT,
@@ -149,8 +149,6 @@ import {
   WIRE_PINNED_WIRE_MOVE_EVENT,
   WIRE_PINNED_WIRE_OPEN_EVENT,
   WIRE_PINNED_WIRE_UPDATE_REQUEST_EVENT,
-  WIRE_REFRESH_ALL_REQUEST_EVENT,
-  WIRE_REFRESH_REQUEST_EVENT,
   type ShEditorHost,
   type CenterPaneCloseIntentDetail,
   type CenterPaneEditorHostOptions,
@@ -185,13 +183,6 @@ import {
   type DailyNoteDoc,
   type DailyNoteOpenDetail,
   type DailyNotePopoverState,
-  type DocHistoryCursorDetail,
-  type DocHistoryDiffStyle,
-  type DocHistoryDiffStyleDetail,
-  type DocHistoryRestoreDetail,
-  type DocHistorySnapshot,
-  type DocHistorySnapshotDetail,
-  type DocHistoryStatus,
   type EditorBlockFocusRequest,
   type EditorCommentInsertedDetail,
   type EditorDocumentAccess,
@@ -205,8 +196,6 @@ import {
   type GraphPanelEdgeSelectDetail,
   type GraphPanelViewMode,
   type GraphPanelViewModeChangeDetail,
-  type OutlinePanelCommandDetail,
-  type OutlinePanelNavigateDetail,
   type OpenDocumentDetail,
   type ArtifactEditorGenerateDetail,
   type ArtifactEditorSaveDetail,
@@ -220,6 +209,8 @@ import {
   type PinnedWireDocument,
   type PinnedWireNode,
   type RenderWorkspaceOptions,
+  type CompanionSlot,
+  type WorkspaceCompanionsOptions,
   type ExcalidrawRuntimeHandle,
   type SidebarActionDetail,
   type SidebarNode,
@@ -240,9 +231,6 @@ import {
   type ZoteroSourcePromoteAnnotationDetail,
   type WireContextBlock,
   type WireContextData,
-  type WireContextRequestDetail,
-  type WireContextState,
-  type WireDeleteRequestDetail,
   type WirePinBlockRequestDetail,
   type WirePinDocumentRequestDetail,
   type WirePinWireRequestDetail,
@@ -262,7 +250,6 @@ import {
   type WirePinnedWireMoveDetail,
   type WirePinnedWireOpenDetail,
   type WirePinnedWireUpdateRequestDetail,
-  type WireRefreshRequestDetail,
   type WireBundle,
   type SalienceBundle,
   makeScopedSalienceBundleLoader,
@@ -270,12 +257,6 @@ import {
   withSalienceScore,
   rollbackSalienceScore,
   type WorkspaceComment,
-  type WorkspaceCommentDetail,
-  type WorkspaceCommentEditDetail,
-  type WorkspaceCommentHoverDetail,
-  type WorkspaceCommentResolveDetail,
-  type WorkspaceInspectorActionDetail,
-  type WorkspaceInspectorRelationOpenDetail,
   type WorkspaceHomeDocument,
   type WorkspacePanelRepositionDetail,
   type WorkspaceFragmentsOptions,
@@ -301,7 +282,6 @@ import {
   type ObjectUsage,
   objectModelOfRead,
   type WorkflowStackClassView,
-  type WireSummary,
   type WbBacklink,
   type WbDemoteRequest,
   type WbPickLinkRequest,
@@ -310,8 +290,11 @@ import {
   type WbPromoteResult,
   type WbSidebarNode,
   type WbTarget,
+  createGraphIndexes,
+  type GraphIndex,
+  type GraphIndexEntry,
 } from '@shrubbery/runtime'
-import { EDITOR_SHORTCUTS, MNEMO_NS, normalizeWirePredicateUri, PREDICATE_GROUPS } from '@shrubbery/nucleus'
+import { MNEMO_NS, normalizeWirePredicateUri, PREDICATE_GROUPS } from '@shrubbery/nucleus'
 import {
   CommandRegistryImpl,
   DEFAULT_RIGHT_PANEL as SHELL_DEFAULT_RIGHT_PANEL,
@@ -332,6 +315,12 @@ import {
   type RightPanelMode,
   type ProviderHandle,
   createSelectionBus,
+  createContextChannels,
+  createShellNavigation,
+  type NavigationOutcome,
+  type NavigationRequest,
+  type NavigationTarget,
+  type ShellServices,
   type SelectionBus,
   type SelectedObject,
   type NavResource,
@@ -377,11 +366,13 @@ import {
   addGraphPanelEdge,
   addGraphPanelWireEndNode,
   projectDocumentGraph,
+  projectGraphIndexToGraphPanel,
   projectSidebarNodeToGraphPanel,
   pushNodeHistory,
   upsertGraphPanelNode,
 } from './cell/graph-panel-projection.js'
-import { bootstrapTauriLocalCell } from './cell/tauri-local-bootstrap.js'
+import { bootstrapTauriLocalCell, isTauriHost } from './cell/tauri-local-bootstrap.js'
+import { installNativeHistory } from './cell/native-history.js'
 import {
   acceptPastedSelfHostKey,
   activeSelfHostSession,
@@ -410,9 +401,12 @@ import {
   renderCellErrorPanel,
 } from './cell/default-workspace-ui.js'
 import { WorkspaceFragmentsController } from './cell/workspace-fragments.js'
+import { folderPathOf, type PaneFolder } from './cell/pane-folder-path.js'
+import { installZenExit } from './cell/zen-exit.js'
 import { createSourceObjectService } from './cell/source-object-runtime.js'
 import {
   decorateSidebarSectionsWithSourceState,
+  documentSourceStates,
   sourceMirrorRefreshDecision,
   sourceStatusModel,
 } from './cell/source-status.js'
@@ -438,7 +432,17 @@ import {
   parkedSidebarSection,
   type ParkedWorkModel,
 } from './cell/parked-work.js'
-import { restoreSnapshotExactly, toolRecord } from './cell/doc-history-restore.js'
+import { createDocumentHistoryService, type DocumentHistoryService } from '@shrubbery/runtime/editor-services/document-history-service'
+import { DOC_HISTORY_FACE_ID, type DocHistoryResourceOptions } from '@shrubbery/runtime/layout/faces/doc-history-face'
+import type { DocCommentsResourceOptions } from '@shrubbery/runtime/layout/faces/doc-comments-face'
+import type { DocOutlineResourceOptions } from '@shrubbery/runtime/layout/faces/doc-outline-face'
+import type { DocWiresResourceOptions } from '@shrubbery/runtime/layout/faces/doc-wires-face'
+import { createDocumentOutlines } from '@shrubbery/runtime/editor-services/document-outline'
+import { createDocumentWires, type DocumentWires } from '@shrubbery/runtime/editor-services/document-wires'
+import { documentIsReadOnly } from './cell/document-access.js'
+import type { WorkspaceSurfaceElement } from '@shrubbery/runtime/layout/surface'
+import type { ViewDescriptor } from '@shrubbery/nucleus/layout'
+import { createDocumentSnapshotService } from '@shrubbery/runtime/editor-services/document-snapshot-service'
 import {
   resolutionMenuModel,
   pickResolution,
@@ -465,35 +469,48 @@ import {
 } from './cell/panel-layout-state.js'
 import { FilePaneController } from './cell/file-pane-controller.js'
 import { FilesClient } from './cell/files-contract.js'
-import { FilesShell, INFO_SHORTCUT } from './cell/files-shell.js'
+import { FilesShell } from './cell/files-shell.js'
 import { mountPlaceNotice, type PlaceNotice } from './cell/place-notice.js'
+import { mountFailureNotice, NOTHING_CHANGED, type FailureNotice, type FailureReport } from './cell/failure-report.js'
 import { filesMenuPresenter } from './cell/files-menu.js'
+import { installPageMenu } from './cell/page-menu.js'
 import { PHONE_BREAKPOINT_QUERY } from './cell/phone-breakpoint.js'
 import { FILES_SECTION_ACTION, FilesDiscovery, filesSidebarSections, parseEvidenceLink } from './cell/files-route.js'
 import {
+  focusLandmark,
   handleLandmarkCycleShortcut,
   handleRegistryDocumentShortcut,
 } from './cell/keyboard-shortcuts.js'
+import { objectMenuEntries } from './cell/object-menu.js'
+import {
+  COMMAND_SHORTCUTS,
+  OPEN_ROW_SHORTCUT,
+  shortcutHelpRows,
+  shouldOpenDocumentSwitcher,
+  shouldOpenShortcutsDialog,
+} from './cell/shell-shortcuts.js'
 import {
   loadSidebarRows,
   loadSidebarTags,
   sidebarFolderMoveExcludeIds,
-  sidebarFolderOptionsFromSections,
-  sidebarSectionsFromRows,
+  sidebarFolderOptionsFromEntries,
+  TREE_SECTION_ID,
   type SidebarRows,
+  type SidebarTag,
 } from './cell/sidebar-documents.js'
-import { createSidebarNodeIndex } from './cell/sidebar-node-index.js'
+import { graphIndexEntries, sidebarNodeOfEntry, sidebarSectionsFromEntries } from './cell/graph-index-rows.js'
 import { createCoalescedRunner } from './cell/coalesced-runner.js'
 import { createRenderScheduler, type RenderScheduler } from './cell/render-scheduler.js'
 import { resolveSidebarDrop } from './cell/sidebar-drop.js'
 import {
   ownedDocumentIds,
-  sidebarNodeIn,
   visitorDocumentAccess,
   visitorDropRefusal,
   visitorSidebarRefusal,
   type VisitorState,
 } from './cell/visitor-mode.js'
+import { commentAuthorFor } from './cell/comment-author.js'
+import { replaceWire } from './cell/replace-wire.js'
 import {
   probeViewerRooms,
   viewerDocumentAccess,
@@ -502,10 +519,16 @@ import {
   viewerSidebarRefusal,
 } from './cell/viewer-mode.js'
 import {
+  DOCUMENT_SWITCHER_BLOCK_LIMIT,
+  DocumentSearchRecall,
+  compareDocumentSwitcherBlocksByName,
   documentSwitcherActionRows,
-  documentSwitcherDocumentsFromSidebar,
+  documentSwitcherDocumentsFromEntries,
   documentSwitcherOfflineSemanticItems,
   documentSwitcherItems,
+  documentSwitcherMethod,
+  findUnlinkedReferences,
+  groupDocumentSwitcherResults,
   documentSwitcherSalienceNudgesFromRows,
   documentSwitcherSalienceSparql,
   loadDocumentSwitcherBlocks,
@@ -529,7 +552,7 @@ import {
   MobileFileMutationFlow,
   type MobileFileMutationIntent,
 } from './cell/mobile-file-mutation-flow.js'
-import { loadTagLensBlocks } from './cell/tag-lens.js'
+import { loadTagLensBlocks, loadTaskBlocks } from './cell/tag-lens.js'
 import {
   findingCommentId,
   type GraphPlanAgentRun,
@@ -559,7 +582,6 @@ import { readBeingRef } from './cell/being-reader.js'
 import { makeTypedObjectReader, type ClassLookup, type TypedObjectReader } from './cell/typed-object-reader.js'
 import { makeBacklinksReader, type BacklinksReader } from './cell/backlinks-reader.js'
 import {
-  openingOfBacklink,
   predicateSeedFromLabel,
   readAppliedWires,
   routeWhiteboardLink,
@@ -594,20 +616,15 @@ import {
   zoteroKeyFromArtifactId,
 } from './cell/zotero-source.js'
 import {
-  createDocumentCommentsSource,
+  createDocumentComments,
   type DocumentCommentData,
-  type DocumentCommentsSource,
-} from './cell/document-comments.js'
+  type DocumentComments,
+} from '@shrubbery/runtime/editor-services/document-comments'
 import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from './cell/reader/reader-model.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
 import { readerAskText } from './cell/reader/ask-text.js'
-import {
-  activeDocumentSelection,
-  backlinkRowId,
-  projectInspectorActions,
-  projectInspectorModel,
-  type InspectorProjectionInput,
-} from './cell/inspector-projection.js'
+import type { InspectorResourceOptions } from '@shrubbery/runtime/layout/faces/inspector-face'
+import { activeDocumentSelection } from '@shrubbery/runtime/layout/faces/inspector-projection'
 import {
   detectOrganismAppRoute,
   lifetimeBannerTemplate,
@@ -673,19 +690,14 @@ import {
   fetchArtifactText,
   fetchArtifactRevisionBlob,
   fetchArtifactRevisionList,
-  fetchDocumentSnapshotJson,
-  fetchDocumentSnapshotText,
-  fetchDocumentSnapshotVoid,
   graphCellUrl,
   normalizeArtifactRevision,
-  normalizeDocumentSnapshot,
   pickImageFile,
   postArtifactRevision,
   restoreArtifactRevision,
   restoreArtifactTextRevision,
+  makeStoredImageResolver,
   uploadImageForEditor,
-  type HostedDocumentSnapshotEntry,
-  type HostedDocumentSnapshotListResponse,
 } from './cell/rest-helpers.js'
 import {
   createCognitoAuthSession,
@@ -721,6 +733,7 @@ import { createDevServiceProxyAuthStorage } from './cell/dev-service-proxy-auth.
 import { createSessionAuth, SessionAuth } from './cell/session-auth.js'
 import { rideBaseFromGraphBase } from './cell/hosted-ride.js'
 import { pageActivity } from './cell/page-activity.js'
+import { deferDepartingReads } from './cell/page-departure.js'
 import { hostedPollGate } from './cell/hosted-poll-gate.js'
 import { installPollGate } from '@shrubbery/runtime'
 import { wakeLine } from './cell/wake-line.js'
@@ -752,12 +765,13 @@ import {
   type OrganismAppearanceChangeDetail,
 } from './cell/shell-features.js'
 import {
+  DEFAULT_SKIN,
   persistAppearancePreferences,
   readAppearancePreferences,
   resolveThemePreference,
   readRightPanelOnLaunchPreference,
 } from './cell/settings-service.js'
-import { createOrganismMobileShellFeature } from './cell/mobile-shell-controller.js'
+import { ADAPTIVE_BREAKPOINT, createOrganismMobileShellFeature } from './cell/mobile-shell-controller.js'
 import {
   ORGANISM_ROUTE_VIEWPORT_FRAME_ATTRIBUTE,
   OrganismVisualViewportFrameController,
@@ -939,6 +953,7 @@ function hostedContractForOwner(owner: string | null): HostedGatewayContract | n
       routeOwner: scoped,
       ...hostedSessionContractOptions(),
     })
+    contract.gateway.adoptGraphDirectory(hostedGraphs)
     hostedOwnerContracts.set(scoped, contract)
   }
   return contract
@@ -1010,10 +1025,13 @@ const settingsOverlayTransition = createSettingsOverlayTransition({
   host: workspaceSurfaceEl,
   history: window.history,
   mount(routeHost, location, onClose): OrganismAppRouteMount | null {
-    return mountOrganismAppRoute(
+    const mounted = mountOrganismAppRoute(
       routeHost,
       organismAppRouteOptions(location, () => onClose()),
     )
+    // Settings brings a top bar of its own; it starts from the component's defaults, not from the live skin and theme.
+    if (mounted) for (const when of [Promise.resolve(), mounted.ready]) void when.then(reflectChromeState, reflectChromeState)
+    return mounted
   },
   onBeforeOpen: clearWorkspaceLifetimeAndReapply,
   onAfterClose: reflectWorkspaceLifetimeAndReapply,
@@ -1030,6 +1048,13 @@ const filesDiscovery = new FilesDiscovery(() => rerenderCurrentSource())
 const filesMenuEl = document.createElement('mn-context-menu') as MnContextMenu
 document.body.appendChild(filesMenuEl)
 const showFilesMenu = filesMenuPresenter(filesMenuEl)
+installPageMenu(error => report({
+  what: "Couldn't paste from the clipboard.",
+  work: 'not-known',
+  next: 'Use Ctrl+V in the field you want to paste into.',
+  error,
+  log: 'clipboard paste error',
+}))
 // Files is hidden on phones in this release (Vera, 2026-10-06): the shell's own phone breakpoint decides.
 const filesPhoneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_BREAKPOINT_QUERY) : null
 filesPhoneMedia?.addEventListener('change', () => rerenderCurrentSource())
@@ -1074,21 +1099,33 @@ function ok(msg: string): void {
   statusEl.className = 'ok'
   statusEl.textContent = msg
 }
-function err(msg: string): void {
+/** The `#status` log line only. For a failure that another visible surface already states; otherwise use `report`. */
+function logFailure(line: string): void {
   statusEl.className = 'err'
-  statusEl.textContent = msg
+  statusEl.textContent = line
+}
+let failureNotice: FailureNotice | null = null
+/** A failure the person must see: what happened, whether their work is safe, what to do, and the exact error. */
+function report(failure: FailureReport): void {
+  failureNotice ??= mountFailureNotice(document.body, logFailure)
+  failureNotice.report(failure)
+}
+const LIVE_READ_FAILED = "Couldn't refresh from your workspace."
+/** 'delete folder error' → "Couldn't delete the folder." */
+function fileMutationFailure(errorLabel: string): string {
+  return `Couldn't ${errorLabel.replace(/ error$/, '').replace(' ', ' the ')}.`
 }
 
 function makeEditorImageInserter(contract: OrganismCellContract, graphId: string): EditorImageInserter {
-  return async () => {
-    const file = await pickImageFile()
+  return async (given) => {
+    const file = given ?? await pickImageFile()
     if (!file) return null
     try {
       const attrs = await uploadImageForEditor(contract, graphId, file)
       ok(`uploaded image "${file.name}"`)
       return attrs
     } catch (e) {
-      err(`image upload error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: `Couldn't add the image "${file.name}".`, work: { safe: "Your page was not changed." }, next: "Try adding it again.", error: e, log: 'image upload error' })
       return null
     }
   }
@@ -1256,7 +1293,7 @@ function pickSidebarFolder(opts: FolderPickOptions): Promise<string | null | und
   // One tree: a folder holds anything, so every folder is a destination.
   folderPickerDialogEl.section = 'tree'
   folderPickerDialogEl.excludeIds = [...(opts.excludeIds ?? [])]
-  folderPickerDialogEl.folders = sidebarFolderOptionsFromSections(currentSidebarSections) as MnFolderPickerOption[]
+  folderPickerDialogEl.folders = sidebarFolderOptionsFromEntries(graphIndex().entries()) as MnFolderPickerOption[]
 
   return new Promise((resolve) => {
     function cleanup(): void {
@@ -1301,8 +1338,87 @@ function labelInertPlaceholders(): void {
 // views. The host keys teardown SOLELY on ProviderHandle identity, so layout/focus renders
 // re-emit stable objects and preserve each mounted view's undo history.
 
+/** What this page offers whatever is drawn on it (nucleus/shell-services.ts). Made before boot, for the page's whole life. */
+const shellServices: ShellServices = {
+  context: createContextChannels(),
+  navigation: createShellNavigation({
+    document: navigateToDocument,
+    iri: navigateToDefinition,
+    graph: navigateToObject,
+    artifact: navigateToArtifact,
+    tag: navigateToTag,
+    place: navigateToPlace,
+  }),
+  commands: new CommandRegistryImpl(),
+}
+
+// Four of the variables below are what the context channels publish. Each is written only by its setter
+// (cell/__tests__/shell-context-writes.test.ts holds this), so a channel cannot fall behind the shell.
 let openDocId: string | null = null
 let currentGraphId = 'organism-dev'
+
+/** `active-document` is what the side panels speak of: the open text document, or else the open board. */
+function publishActiveDocument(): void {
+  const documentId = activeSurfaceDocumentId()
+  shellServices.context.transact(() => {
+    shellServices.context.set('active-document', documentId === null ? null : { kind: 'document', graphId: currentGraphId, documentId })
+    const block = shellServices.context.get('active-block')
+    if (block && (block.graphId !== currentGraphId || block.documentId !== documentId)) shellServices.context.set('active-block', null)
+  })
+}
+
+/** `active-block` is the heading that the active editor has scrolled to: what the outline has always marked. */
+function publishActiveBlock(): void {
+  const documentId = shellServices.context.get('active-document')?.documentId ?? null
+  const blockId = documentId === null ? null : liveEditorOfDocument(currentGraphId, documentId)?.getCurrentHeadingId() ?? null
+  shellServices.context.set('active-block', documentId === null || blockId === null ? null : { kind: 'block', graphId: currentGraphId, documentId, blockId })
+}
+
+let activeBlockPause: ReturnType<typeof setTimeout> | undefined
+/** On a pause: scrolling through a document passes many headings. */
+function publishActiveBlockSoon(): void {
+  clearTimeout(activeBlockPause)
+  activeBlockPause = setTimeout(publishActiveBlock, 100)
+}
+
+function setOpenDocument(documentId: string | null): void {
+  openDocId = documentId
+  publishActiveDocument()
+}
+
+function setWhiteboard(board: CurrentWhiteboard | null): void {
+  currentWhiteboard = board
+  publishActiveDocument()
+}
+
+/** A tag lens over a board hides it from the side panels, so this too decides the active document. */
+function setTagLens(lens: CurrentTagLens | null): void {
+  currentTagLens = lens
+  publishActiveDocument()
+}
+
+/**
+ * What is explicitly selected. Null leaves the active document as the inspector's subject. The channel is the only
+ * place it is kept: a leaf says there what is chosen in it, and the page reads it back from there.
+ */
+function setInspectorSelection(selection: SelectedObject | null): void {
+  shellServices.context.set('selection', selection)
+}
+
+/** What is selected now, whoever said so: this page or a leaf. */
+function selectedNow(): SelectedObject | null {
+  return shellServices.context.get('selection')
+}
+
+if (import.meta.env.DEV) {
+  // For the browser checks: what the channels and the graph index hold, to read and never to write, and the way to open something.
+  const { context: { get, subscribe }, navigation } = shellServices
+  Object.defineProperty(window, '__shrubberyShell', {
+    configurable: true,
+    value: Object.freeze({ context: Object.freeze({ get, subscribe }), navigation, graphIndex: () => graphIndex() }),
+  })
+}
+
 const homeActivityStore = new HomeActivityStore(browserLocalStorage())
 let currentZoomBlockId: string | null = null
 let currentBlockFocusRequest: EditorBlockFocusRequest | null = null
@@ -1327,6 +1443,7 @@ centerPanesController.subscribe((state) => {
 })
 let documentSwitcherTargetPaneId: CenterPaneId | null = null
 let documentSwitcherPlacement: 'active' | 'split' = 'active'
+const documentSearchRecall = new DocumentSearchRecall()
 const GRAPH_PANEL_VIEW_MODE_KEY = 'shrubbery:graph-panel-view-mode'
 let currentGraphPanelViewMode: GraphPanelViewMode =
   panelLayoutStorage?.getItem(GRAPH_PANEL_VIEW_MODE_KEY) === 'document' ? 'document' : 'workspace'
@@ -1342,6 +1459,7 @@ let graphNodeHistoryIndex = -1
  * editor-host). It lasts for this window only.
  */
 let zenMode = false
+let removeZenExit: (() => void) | null = null
 let currentPanelLayout: OrganismPanelLayoutState = readPanelLayoutState(
   panelLayoutStorage,
   panelLayoutStorageKey(currentApp),
@@ -1369,10 +1487,26 @@ let currentRightPanel: RightPanelMode = currentPanelLayout.rightCollapsed || cur
     ? 'none'
     : initialRightPanel
 let currentLeftPanelMode: LeftPanelMode = 'files'
+/**
+ * What the open graph holds, by id (runtime's graph-index.ts). `publishSidebarRows` is the only writer, so that the
+ * index and the sidebar change together: with each read, each change another client makes, and this page's own changes
+ * as soon as they are in its outbox.
+ */
+const graphIndexes = createGraphIndexes()
+const graphIndex = (): GraphIndex => graphIndexes.index(currentGraphId)
+const graphEntry = (id: string): GraphIndexEntry | null => graphIndex().entry(id)
+/** `whiteboard`, `workflow`, …; undefined for an ordinary document, and for one the index does not have. */
+const documentKindOf = (id: string): string | undefined => {
+  const entry = graphEntry(id)
+  return entry?.kind === 'document' ? entry.documentKind ?? undefined : undefined
+}
+/** The read the index and the sidebar's tree come from: whose it was, and the tags counted with it. */
+let sidebarRead: { readonly store: OrganismSessionStore; readonly graphId: string; readonly tags: readonly SidebarTag[] } | null = null
 let currentSidebarSections: readonly SidebarSection[] = []
 let currentSidebarStatus: 'idle' | 'loading' | 'ready' | 'error' = 'idle'
 let currentSidebarError = ''
 let currentSidebarSearchQuery = ''
+/** The one row picked out in the sidebar (its menu, a folder, a place in Files). Whatever arrives in the centre ends it. */
 let currentSidebarSelectedId: string | null = null
 let currentSidebarExpandedFolders = new Set<string>()
 let latestSidebarRequest = 0
@@ -1455,9 +1589,9 @@ async function runMobileFileMutation(
     }
     const result = await mobileFileMutationFlow.run(intent)
     if (result.state === 'success') ok(successLog)
-    else err(`${errorLabel}:\n${mobileFileMutationMessage(result, 'Garden could not complete the operation.')}`)
+    else report({ what: fileMutationFailure(errorLabel), work: 'not-known', next: 'Check the sidebar before you try again.', error: mobileFileMutationMessage(result, 'Garden could not complete the operation.'), log: errorLabel })
   } catch (error) {
-    err(`${errorLabel}:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: fileMutationFailure(errorLabel), work: 'not-known', next: 'Check the sidebar before you try again.', error, log: errorLabel })
   }
 }
 
@@ -1472,29 +1606,27 @@ async function recoverMobileFileOperation(detail: {
   if (result.state === 'success') {
     ok(mobileFileMutationMessage(result, 'The current files now confirm the operation.'))
   } else if (result.state !== 'pending') {
-    err(`file operation ${detail.action}:\n${mobileFileMutationMessage(
-      result,
-      'Garden still could not confirm the operation.',
-    )}`)
+    report({
+      what: "Couldn't confirm that file change.",
+      work: 'not-known',
+      next: 'Check the sidebar before you try again.',
+      error: mobileFileMutationMessage(result, 'Garden still could not confirm the operation.'),
+      log: `file operation ${detail.action}`,
+    })
   }
 }
 
 let currentDailyNotes: DailyNoteDocument[] = []
 let currentDailyNotePopover: DailyNotePopoverState | null = null
 let latestDailyNotesRequest = 0
-let currentHoveredCommentId: string | null = null
-let currentCommentsSource: DocumentCommentsSource | null = null
-let stopCommentsSubscription: (() => void) | null = null
-let currentInspectorSelection: SelectedObject | null = null
 
 // ── Semantic edge overlay, slice 1 — selection bus + per-face select emitters ──
-// The three Tier-A couplings (comments→inspector drivesSelection, graph→editor
-// reveals, comments→editor reveals) are lifted out of the imperative handlers
-// below and installed by the edge-interpreter from `config.edges`. The bus is
-// the single reactive selection hub; `inspector.reflect` is ONE ADDITIONAL
-// writer of `currentInspectorSelection` (the ~16 other writers stay). Seeded
-// with the current inspector selection so the `currentInspectorSelection ??
-// activeDocumentSelection(…)` null-fallback parity holds until the first publish.
+// The Tier-A coupling graph→editor (reveals) is lifted out of the imperative
+// handlers below and installed by the edge-interpreter from `config.edges`. The
+// Comments leaf publishes and navigates for itself. The bus is
+// the single reactive selection hub; `inspector.reflect` is one more writer of
+// the `selection` channel, beside the page's own (all through
+// `setInspectorSelection`) and the leaves'. Nothing is selected when it starts.
 //
 // A per-face emitter is a REAL Set-of-subscribers + emit (not a mock): the
 // Tier-A handlers push their raw select detail into it, and the interpreter
@@ -1521,7 +1653,6 @@ function createFaceSelectEmitter<T>(): FaceSelectEmitter<T> {
     },
   }
 }
-const commentSelectEmitter = createFaceSelectEmitter<WorkspaceCommentDetail>()
 const graphSelectEmitter = createFaceSelectEmitter<GraphPanelNodeSelectDetail>()
 // Slice-2 OPEN emitters — distinct from the SELECT emitters above. A face's open
 // event (graph node-OPEN, sidebar doc-open) is a separate gesture from its select
@@ -1530,18 +1661,35 @@ const graphSelectEmitter = createFaceSelectEmitter<GraphPanelNodeSelectDetail>()
 // face:sidebar's `onOpen` replay it and `toResource` normalizes it to a NavResource.
 const graphOpenEmitter = createFaceSelectEmitter<GraphPanelNodeOpenDetail>()
 const sidebarOpenEmitter = createFaceSelectEmitter<{ documentId: string }>()
-const selectionBus: SelectionBus = createSelectionBus(currentInspectorSelection)
+const selectionBus: SelectionBus = createSelectionBus(null)
 // The interpreter's disposer from the last install. Run before re-installing on
 // config reload (idempotence) so bus/emitter subscriptions never leak.
 let disposeEdgeInterpreter: (() => void) | null = null
 type CurrentTagLens = {
+  readonly taskRestore?: TagLensOpenBlockDetail['taskView']
   readonly tagName: string
+  readonly tasks?: boolean
   readonly status: 'idle' | 'loading' | 'ready' | 'error'
   readonly blocks: readonly TagLensBlock[]
   readonly error?: string
 }
 let currentTagLens: CurrentTagLens | null = null
+let tagOrigin: ReturnType<typeof currentPlaceBack> = null
 let latestTagLensRequest = 0
+// A checklist is a temporary place in the active graph. Return to its filter
+// only from the specific source opened by the reader, never another session.
+let taskReturn: {
+  graphKey: string
+  paneId: CenterPaneId
+  documentId: string
+  origin: ReturnType<typeof currentPlaceBack>
+  view: NonNullable<TagLensOpenBlockDetail['taskView']>
+} | null = null
+
+function returnToTasks(paneId: CenterPaneId): boolean {
+  return !!taskReturn && taskReturn.graphKey === currentGraphKey() && taskReturn.paneId === paneId
+    && taskReturn.documentId === openDocId && paneId === centerPanesController.state.activePaneId
+}
 
 // ── The workflow (graph-plan-v1, Vera 2026-10-18; the canvas, 2026-10-19) ─────────────────────────────────────────
 // A workflow whose definition is a named RDF graph, drawn as the whole main pane and redrawn as an agent edits the graph;
@@ -1664,7 +1812,7 @@ function writeWhiteboardToUrl(documentId: string | null): void {
 function closeWhiteboard(): void {
   const open = currentWhiteboard
   if (!open) return
-  currentWhiteboard = null
+  setWhiteboard(null)
   // The last release destroys the room's provider; what the board still holds must reach the room first.
   flushOpenWhiteboards()
   try { open.lease?.release() } catch { /* the lease is already gone */ }
@@ -1673,14 +1821,7 @@ function closeWhiteboard(): void {
 
 function openWhiteboardDocument(documentId: string): void {
   const graphId = currentGraphId
-  closeWorkflowPlan()
-  leaveObjectPage()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  closeWhiteboard()
-  openDocId = null
-  teardownEditorClaim()
+  retireRivals('board')
   let lease: CurrentWhiteboard['lease'] = null
   let error: string | null = null
   if (!store) {
@@ -1695,9 +1836,8 @@ function openWhiteboardDocument(documentId: string): void {
       error = cause instanceof Error ? cause.message : String(cause)
     }
   }
-  currentWhiteboard = { graphId, documentId, key: `${graphId}/${documentId}`, lease, error }
-  currentSidebarSelectedId = documentId
-  currentInspectorSelection = null
+  setWhiteboard({ graphId, documentId, key: `${graphId}/${documentId}`, lease, error })
+  setInspectorSelection(null)
   writeWhiteboardToUrl(documentId)
   rerenderCurrentSource()
   // The board's wires panel, inspector and graph read the same bundle a document's do.
@@ -1712,6 +1852,37 @@ function activeSurfaceDocumentId(): string | null {
   return openDocId ?? openBoardForPanels()?.documentId ?? null
 }
 
+/**
+ * The sidebar row of what is open: the document or board the channel names, or else what the centre shows in its place.
+ * An object page, Contested and Parked work have no row, and what waits beneath one is marked again when it is back.
+ */
+function openRowId(): string | null {
+  const documentId = activeSurfaceDocumentId()
+  if (documentId !== null) return documentId
+  if (currentContestedSurface?.graphId === currentGraphId || currentParkedWorkRoute?.graphId === currentGraphId) return null
+  if (currentTagLens) return currentTagLens.tasks ? 'tasks' : `tag:${currentTagLens.tagName}`
+  if (currentObjectPage) return null
+  return currentZoteroSourceSurface?.artifactId ?? currentArtifactSurface?.artifactId ?? currentWorkflowPlan?.documentId ?? null
+}
+
+/**
+ * The rows the sidebar draws as selected: several, when someone has selected several, and otherwise the one picked out or
+ * the open one. The sidebar is always told, so it never falls back on what was clicked in it. The same rows are the same
+ * array, or every render of the shell would be a change to the sidebar.
+ */
+let drawnSidebarSelection: readonly string[] = []
+function sidebarSelectedIds(chosen: readonly string[]): readonly string[] {
+  const one = currentSidebarSelectedId ?? openRowId()
+  const ids = chosen.length > 1 ? chosen : one === null ? [] : [one]
+  if (ids.length !== drawnSidebarSelection.length || ids.some((id, index) => id !== drawnSidebarSelection[index])) drawnSidebarSelection = ids
+  return drawnSidebarSelection
+}
+
+/** The open text document, by the channel. `active-document` also names an open board, which no editor command can act on. */
+function activeTextDocumentId(): string | null {
+  return openBoardForPanels() ? null : shellServices.context.get('active-document')?.documentId ?? null
+}
+
 /** The board the panels speak of: open, of this graph, and not under a text document or a tag lens. */
 function openBoardForPanels(): CurrentWhiteboard | null {
   if (openDocId || currentTagLens) return null
@@ -1720,7 +1891,7 @@ function openBoardForPanels(): CurrentWhiteboard | null {
 }
 
 function whiteboardPageView(open: CurrentWhiteboard): WhiteboardPageOptions {
-  const readOnly = hostedViewerGraph(open.graphId) || sidebarNodeById(open.documentId)?.readOnly === true
+  const readOnly = hostedViewerGraph(open.graphId)
   // A read-only board is passed no editing options: it can be looked at, followed and read, never drawn on or wired.
   const editing: Partial<WhiteboardPageOptions> = readOnly
     ? {}
@@ -1733,7 +1904,7 @@ function whiteboardPageView(open: CurrentWhiteboard): WhiteboardPageOptions {
   return {
     graphId: open.graphId,
     documentId: open.documentId,
-    title: sidebarNodeById(open.documentId)?.label ?? 'Whiteboard',
+    title: graphEntry(open.documentId)?.title ?? 'Whiteboard',
     status: open.error ? 'error' : 'ready',
     error: open.error,
     provider: open.lease?.provider ?? null,
@@ -1754,17 +1925,17 @@ function openWhiteboardLink(graphId: string, link: string): boolean {
   const route = routeWhiteboardLink(graphId, link)
   switch (route.kind) {
     case 'document':
-      void openDocumentFromShell({ graphId: route.graphId, documentId: route.documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: route.graphId, documentId: route.documentId } })
       return true
     case 'object':
-      openObjectPage(route.graphId, route.iri, currentPlaceBack())
+      void shellServices.navigation.open({ target: { kind: 'graph', graphId: route.graphId, subjectIri: route.iri }, back: currentPlaceBack() })
       return true
     case 'artifact':
       if (route.graphId !== currentGraphId) {
-        err('that file is in another graph: open that graph first')
+        report({ what: "Couldn't open that file from here.", work: NOTHING_CHANGED, next: "Open the graph that holds it, then open the file.", error: 'that file is in another graph: open that graph first' })
         return true
       }
-      openArtifactFromSidebar(route.artifactId, sidebarNodeById(route.artifactId))
+      void shellServices.navigation.open({ target: { kind: 'artifact', graphId: route.graphId, artifactId: route.artifactId } })
       return true
     default:
       return false
@@ -1774,8 +1945,7 @@ function openWhiteboardLink(graphId: string, link: string): boolean {
 /** A dragged sidebar node as a card target: a document (a board among them), never a folder, file or tag. */
 function whiteboardTargetOfSidebarNode(graphId: string, node: WbSidebarNode): WbTarget | null {
   if (node.kind !== 'document' || node.section === 'parked') return null
-  const found = sidebarNodeById(node.id)
-  return { kind: 'document', graphId, documentId: node.id, title: found?.label ?? node.id, documentKind: found?.documentKind ?? null }
+  return { kind: 'document', graphId, documentId: node.id, title: graphEntry(node.id)?.title ?? node.id, documentKind: documentKindOf(node.id) ?? null }
 }
 
 /** `Link to…` and `Add a card…`: choose a document of this graph (never the board itself) or a typed object. */
@@ -1788,7 +1958,7 @@ async function pickWhiteboardLink(request: WbPickLinkRequest): Promise<WbTarget 
         .map(choice => ({
           ...choice,
           id: `document:${choice.id}`,
-          tag: sidebarNodeById(choice.id)?.documentKind === 'whiteboard' ? 'board' : 'document',
+          tag: documentKindOf(choice.id) === 'whiteboard' ? 'board' : 'document',
         }))
   const hits = request.accept === 'document' || !reader
     ? Promise.resolve([] as Awaited<ReturnType<TypedObjectReader['search']>>)
@@ -1805,8 +1975,7 @@ async function pickWhiteboardLink(request: WbPickLinkRequest): Promise<WbTarget 
   if (!picked) return null
   if (picked.startsWith('document:')) {
     const documentId = picked.slice('document:'.length)
-    const node = sidebarNodeById(documentId)
-    return { kind: 'document', graphId: request.graphId, documentId, title: node?.label ?? documentId, documentKind: node?.documentKind ?? null }
+    return { kind: 'document', graphId: request.graphId, documentId, title: graphEntry(documentId)?.title ?? documentId, documentKind: documentKindOf(documentId) ?? null }
   }
   const iri = picked.slice('object:'.length)
   const hit = (await hits).find(candidate => candidate.iri === iri)
@@ -1921,18 +2090,12 @@ function workflowDraftGraph(documentId: string): string {
 
 function openWorkflowDocument(documentId: string, inputs: Record<string, unknown> = {}, focus: WorkflowFocus | null = null): void {
   openWorkflowPlan(currentGraphId, workflowDraftGraph(documentId), inputs, documentId, focus)
-  currentSidebarSelectedId = documentId
   rerenderCurrentSource()
 }
 
 function openWorkflowPlan(graphId: string, definition: string, inputs: Record<string, unknown>, documentId: string | null = null, focus: WorkflowFocus | null = null): void {
-  closeWorkflowPlan()
-  leaveObjectPage()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  openDocId = null
-  teardownEditorClaim()
+  retireRivals('workflow')
+  setInspectorSelection(null)
   currentWorkflowPlan = {
     definition,
     documentId,
@@ -2277,7 +2440,7 @@ async function publishWorkflowFindings(state: CurrentWorkflowPlan, destination: 
   }
   setPublish({ status: 'publishing', message: null })
   const documents = [...new Set(state.findings.map((finding) => finding.documentId))]
-  const where = documents.length === 1 ? (sidebarNodeById(documents[0]!)?.label ?? documents[0]) : `${documents.length} documents`
+  const where = documents.length === 1 ? (graphEntry(documents[0]!)?.title ?? documents[0]) : `${documents.length} documents`
   if (state.documentId) {
     // A workflow document publishes through gardend in one go: all of a document's comments in one transaction, and
     // a wf:Publication in the workflow's authoring graph.
@@ -2373,8 +2536,8 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     for (const problem of mine) unclaimed.splice(unclaimed.indexOf(problem), 1)
     return mine
   }
-  const documentTitle = state.documentId ? (sidebarNodeById(state.documentId)?.label ?? null) : null
-  const titleOf = (documentId: string | null): string | null => (documentId ? (sidebarNodeById(documentId)?.label ?? null) : null)
+  const documentTitle = state.documentId ? (graphEntry(state.documentId)?.title ?? null) : null
+  const titleOf = (documentId: string | null): string | null => (documentId ? (graphEntry(documentId)?.title ?? null) : null)
   const phases = (sketch?.phases ?? []).map((phase, index) => ({ iri: phase.iri, title: phase.title, order: index + 1 }))
   const live = (iri: string) => state.runView?.steps.find((s) => s.iri === iri) ?? null
   const steps = (sketch?.steps ?? []).map((step) => {
@@ -2491,13 +2654,19 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     onStop: () => void stopWorkflowRun(state),
     onPublish: (destination) => void publishWorkflowFindings(state, destination),
     onOpenDocument: (target) => {
-      void openDocumentFromShell({ graphId: state.graphId, documentId: target.documentId, ...(target.blockId ? { blockId: target.blockId } : {}) })
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: state.graphId, documentId: target.documentId },
+        ...(target.blockId ? { at: { blockId: target.blockId } } : {}),
+      })
     },
     graphId: state.graphId,
     unfitSittings: (state.typing?.unfitSittings ?? []).map((u) => ({ step: stepIdOf(u.step), sitting: u.sitting, violations: u.violations })),
     beings,
     cast,
-    onOpenObject: (target) => openObjectPage(target.graphId ?? state.graphId, target.iri, workflowBack(state)),
+    onOpenObject: (target) => void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: target.graphId ?? state.graphId, subjectIri: target.iri },
+      back: workflowBack(state),
+    }),
     onEmbedObject: (target) => void embedObjectInDocument({ ...target, graphId: target.graphId ?? state.graphId }),
   }
 }
@@ -2528,7 +2697,7 @@ function workflowDocumentTitles(
   }
   const titles: Record<string, string> = {}
   for (const id of ids) {
-    const label = sidebarNodeById(id)?.label
+    const label = graphEntry(id)?.title
     if (label) titles[id] = label
   }
   return titles
@@ -2685,17 +2854,6 @@ async function refreshBacklinks(graphId: string, documentId: string): Promise<vo
   }
 }
 
-/** Open the source of a "Linked from" row: a board opens as a board, a document at the block. */
-function openBacklinkRow(row: WbBacklink): void {
-  const opening = openingOfBacklink(row, id => sidebarNodeById(id)?.documentKind)
-  leaveObjectPage()
-  if (opening.surface === 'board') {
-    openWhiteboardDocument(opening.documentId)
-    return
-  }
-  void openDocumentFromShell({ graphId: currentGraphId, documentId: opening.documentId, ...(opening.blockId ? { blockId: opening.blockId } : {}) })
-}
-
 // ── The cast (world-UX slice A, 2026-10-21): who a being is, and the door to its page in its workflow ──────────────────────────
 const beingLookups = new Map<string, Promise<BeingRef | null>>()
 
@@ -2726,7 +2884,7 @@ function learnBeing(graphId: string, agentIri: string): Promise<BeingRef | null>
 async function openBeingPage(graphId: string, agentIri: string): Promise<void> {
   const ref = await learnBeing(graphId, agentIri)
   if (!ref?.documentId || !ref.stepId) {
-    err('this being has no post in a workflow this workspace knows')
+    report({ what: "Couldn't open that page.", work: NOTHING_CHANGED, next: "Open the workflow it belongs to from the sidebar.", error: 'this being has no post in a workflow this workspace knows' })
     return
   }
   leaveObjectPage()
@@ -2772,22 +2930,28 @@ function workflowBack(state: CurrentWorkflowPlan): { label: string; onBack: () =
 function currentPlaceBack(): { label: string; onBack: () => void } | null {
   if (currentObjectPage) {
     const from = currentObjectPage
-    return { label: from.model?.title ?? 'the object', onBack: () => openObjectPage(from.graphId, from.iri, from.back) }
+    return {
+      label: from.model?.title ?? 'the object',
+      onBack: () => void shellServices.navigation.open({ target: { kind: 'graph', graphId: from.graphId, subjectIri: from.iri }, back: from.back }),
+    }
   }
   if (openDocId) {
     const documentId = openDocId
     const graphId = currentGraphId
-    return { label: sidebarNodeById(documentId)?.label ?? 'the document', onBack: () => void openDocumentFromShell({ graphId, documentId }) }
+    return {
+      label: graphEntry(documentId)?.title ?? 'the document',
+      onBack: () => void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } }),
+    }
   }
   const board = openBoardForPanels()
   if (board) {
     // The board waits beneath the object page (its room stays leased): back is just leaving the page.
     const { graphId, documentId } = board
     return {
-      label: sidebarNodeById(documentId)?.label ?? 'the board',
+      label: graphEntry(documentId)?.title ?? 'the board',
       onBack: () => {
         if (currentWhiteboard?.documentId === documentId && currentWhiteboard.graphId === graphId) closeObjectPage()
-        else void openDocumentFromShell({ graphId, documentId })
+        else void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } })
       },
     }
   }
@@ -2797,11 +2961,8 @@ function currentPlaceBack(): { label: string; onBack: () => void } | null {
 
 /** Open one typed object full size in the main pane. */
 function openObjectPage(graphId: string, iri: string, back: CurrentObjectPage['back']): void {
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  clearTagLensState()
-  clearZoteroSourceState()
   // An open board stays open beneath the object page: the page takes the center, and back returns to the board.
-  clearArtifactSurfaceState({ keepBoard: true })
+  retireRivals('object')
   const page: CurrentObjectPage = { graphId, iri, status: 'loading', model: null, usedIn: null, error: null, back }
   currentObjectPage = page
   writeObjectPageToUrl(iri)
@@ -2844,8 +3005,8 @@ async function loadObjectPage(page: CurrentObjectPage): Promise<void> {
     const documents = await reader.usedIn(page.graphId, page.iri)
     // Boards that link to the object, hold it as a card or draw an arrow to it; unread, they are simply absent.
     const boards = await backlinksReader()?.read({ graphId: page.graphId, iri: page.iri }).catch((): readonly WbBacklink[] => []) ?? []
-    page.usedIn = usedInWithBoards(documents, boards, id => sidebarNodeById(id)?.label)
-      .map((usage) => ({ ...usage, title: usage.title ?? sidebarNodeById(usage.documentId)?.label ?? null }))
+    page.usedIn = usedInWithBoards(documents, boards, id => graphEntry(id)?.title)
+      .map((usage) => ({ ...usage, title: usage.title ?? graphEntry(usage.documentId)?.title ?? null }))
   } catch (error) {
     console.warn('[object] where it is used is unread', error)
     page.usedIn = []
@@ -2856,7 +3017,7 @@ async function loadObjectPage(page: CurrentObjectPage): Promise<void> {
 function objectPageView(page: CurrentObjectPage): ObjectPageOptions {
   const titles: Record<string, string> = {}
   for (const documentId of [page.model?.roles.document?.documentId, ...(page.usedIn ?? []).map((u) => u.documentId)]) {
-    const label = documentId ? sidebarNodeById(documentId)?.label : null
+    const label = documentId ? graphEntry(documentId)?.title : null
     if (documentId && label) titles[documentId] = label
   }
   return {
@@ -2873,22 +3034,21 @@ function objectPageView(page: CurrentObjectPage): ObjectPageOptions {
 
 /** The documents of this workspace, with the folders they sit in, to choose one to embed an object in. */
 function documentChoices(): ChoiceItem[] {
-  const out: ChoiceItem[] = []
-  const walk = (nodes: readonly SidebarNode[], path: readonly string[]): void => {
-    for (const node of nodes) {
-      if (node.kind === 'document') out.push({ id: node.id, label: node.label, ...(path.length ? { sub: path.join(' / ') } : {}) })
-      if (node.children?.length) walk(node.children, node.kind === 'folder' ? [...path, node.label] : path)
-    }
-  }
-  for (const section of currentSidebarSections) walk(section.nodes ?? [], [])
-  return out
+  const documents = documentSwitcherDocumentsFromEntries(graphIndex().entries(), currentGraphId)
+    .map(({ id, label, path }): ChoiceItem => ({ id, label, ...(path ? { sub: path } : {}) }))
+  return [...documents, ...parkedRows().map(node => ({ id: node.id, label: node.label }))]
+}
+
+/** The sidebar's parked copies of documents. They are not in the graph, so not in its index. */
+function parkedRows(): readonly SidebarNode[] {
+  return currentSidebarSections.find(section => section.id === 'parked')?.nodes ?? []
 }
 
 /** "Embed in a document…": choose a document, and append an objectEmbed block holding a reference to the object. */
 async function embedObjectInDocument(target: { readonly iri: string; readonly graphId?: string | null; readonly label: string; readonly classLabel: string }): Promise<void> {
   const caller = store?.contract.rawMcp
   if (!caller) {
-    err('embedding needs a live cell')
+    report({ what: "Couldn't embed that.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'embedding needs a live cell' })
     return
   }
   const graphId = target.graphId ?? currentGraphId
@@ -2899,7 +3059,7 @@ async function embedObjectInDocument(target: { readonly iri: string; readonly gr
     items: documentChoices(),
   })
   if (!documentId) return
-  const title = sidebarNodeById(documentId)?.label ?? documentId
+  const title = graphEntry(documentId)?.title ?? documentId
   try {
     await caller.callTool('insert_blocks', {
       graphId,
@@ -2910,7 +3070,7 @@ async function embedObjectInDocument(target: { readonly iri: string; readonly gr
     ok(`embedded ${target.classLabel.toLowerCase()} "${target.label}" in ${title}`)
     if (currentObjectPage?.iri === target.iri) void loadObjectPage(currentObjectPage)
   } catch (error) {
-    err(`could not embed it in ${title}: ${error instanceof Error ? error.message : String(error)}`)
+    report({ what: `Couldn't confirm that it was embedded in ${title}.`, work: 'not-known', next: "Open the document and look before you try again.", error: error, log: `could not embed it in ${title}` })
   }
 }
 
@@ -2939,10 +3099,16 @@ function onObjectViewIntent(event: Event): void {
   const intent = (event as CustomEvent<{ intent?: ObjectViewIntent }>).detail?.intent
   if (!intent) return
   if (intent.kind === 'open-object') {
-    openObjectPage(intent.graphId ?? currentGraphId, intent.iri, currentPlaceBack())
+    void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: intent.graphId ?? currentGraphId, subjectIri: intent.iri },
+      back: currentPlaceBack(),
+    })
   } else if (intent.kind === 'open-document') {
     leaveObjectPage()
-    void openDocumentFromShell({ graphId: intent.graphId ?? currentGraphId, documentId: intent.documentId, ...(intent.blockId ? { blockId: intent.blockId } : {}) })
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: intent.graphId ?? currentGraphId, documentId: intent.documentId },
+      ...(intent.blockId ? { at: { blockId: intent.blockId } } : {}),
+    })
   } else if (intent.kind === 'open-being') {
     void openBeingPage(intent.graphId ?? currentGraphId, intent.iri)
   } else if (intent.kind === 'embed') {
@@ -3033,37 +3199,25 @@ function teardownExcalidrawRuntime(): void {
 }
 
 function excalidrawWorkspaceNodes(): readonly ExcalidrawWorkspaceNode[] {
-  const nodes: ExcalidrawWorkspaceNode[] = []
-  const visit = (entries: readonly SidebarNode[]): void => {
-    for (const node of entries) {
-      if (node.kind === 'document' || node.kind === 'artifact') {
-        nodes.push({
-          kind: node.kind,
-          id: node.id,
-          title: node.label,
-          graphId: currentGraphId,
-          mimeType: node.mimeType,
-          wireDocumentId: node.kind === 'artifact' ? node.ingestedDocumentId : node.id,
-        })
-      }
-      if (node.children?.length) visit(node.children)
-    }
-  }
-  for (const section of currentSidebarSections) visit(section.nodes ?? [])
-  return nodes
-}
-
-const sidebarNodeIndex = createSidebarNodeIndex<SidebarNode>()
-
-function sidebarNodeById(id: string): SidebarNode | null {
-  return sidebarNodeIndex.find(currentSidebarSections, id)
+  const graphId = currentGraphId
+  const nodes = graphIndex().entries().flatMap((entry): ExcalidrawWorkspaceNode[] => entry.kind === 'folder' ? [] : [{
+    kind: entry.kind,
+    id: entry.id,
+    title: entry.title,
+    graphId,
+    mimeType: entry.kind === 'artifact' ? entry.mimeType : undefined,
+    wireDocumentId: entry.kind === 'artifact' ? null : entry.id,
+  }])
+  return [...nodes, ...parkedRows().map((node): ExcalidrawWorkspaceNode => (
+    { kind: 'document', id: node.id, title: node.label, graphId, mimeType: undefined, wireDocumentId: node.id }
+  ))]
 }
 
 if (import.meta.env.DEV) {
   Object.defineProperty(window, '__shrubberySurfaceTestimony', {
     configurable: true,
     value: (nodeId: string) => ({
-      label: sidebarNodeById(nodeId)?.label ?? '',
+      label: graphEntry(nodeId)?.title ?? '',
       status: currentSidebarStatus,
       error: currentSidebarError,
     }),
@@ -3087,7 +3241,10 @@ function openGraphOfAnotherOwner(graphId: string): boolean {
 
 async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> {
   if (target.kind === 'document') {
-    await openDocumentFromShell({ graphId: target.graphId, documentId: target.id })
+    const outcome = await shellServices.navigation.open({ target: { kind: 'document', graphId: target.graphId, documentId: target.id } })
+    // navigation.open never rejects, and the board says "Linked node opened" unless this does: an opener that threw
+    // must still fail here. (A refusal the opener reported itself resolves, as it did before.)
+    if (outcome.status === 'refused' && outcome.reason === 'invalid') throw new Error('The linked document did not open.')
     return
   }
   if (target.graphId !== currentGraphId) {
@@ -3100,12 +3257,16 @@ async function openExcalidrawLinkedNode(target: SceneLinkTarget): Promise<void> 
     if (!store) cellControls.hidden = false
     startCellMode()
   }
-  const node = sidebarNodeById(target.id)
-  openArtifactFromSidebar(target.id, node ?? {
+  const entry = graphEntry(target.id)
+  const node: SidebarNode = entry ? sidebarNodeOfEntry(entry) : {
     id: target.id,
     label: target.id,
     kind: 'artifact',
     section: 'artifacts',
+  }
+  void shellServices.navigation.open({
+    target: { kind: 'artifact', graphId: target.graphId, artifactId: target.id },
+    view: { faceId: NAVIGATION_FACE.artifact, params: { node } },
   })
 }
 
@@ -3157,31 +3318,10 @@ async function syncCurrentExcalidrawRuntime(): Promise<void> {
   }))
   void currentExcalidrawRuntime.ready.catch((error) => {
     if (currentExcalidrawHost === canvas) {
-      err(`Excalidraw scene failed:\n${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "The whiteboard didn't load.", work: 'not-known', next: "Close the whiteboard and open it again before you draw.", error: error, log: 'Excalidraw scene failed' })
     }
   })
 }
-
-type CurrentDocHistorySurface = {
-  readonly graphId: string
-  readonly documentId: string
-  readonly status: DocHistoryStatus
-  readonly error?: string | null
-  readonly snapshots: readonly DocHistorySnapshot[]
-  readonly totalCount: number | null
-  readonly olderId: string
-  readonly newerId: 'live' | string
-  readonly focusedSide: 'older' | 'newer'
-  readonly olderText: string
-  readonly newerText: string
-  readonly diffStatus: DocHistoryStatus
-  readonly diffError?: string | null
-  readonly diffStyle: DocHistoryDiffStyle
-  readonly restoreBusy: boolean
-}
-let currentDocHistorySurface: CurrentDocHistorySurface | null = null
-let latestDocHistoryRequest = 0
-let latestDocHistoryDiffRequest = 0
 
 function isPanelId(value: unknown): value is PanelId {
   return typeof value === 'string' && VALID_RIGHT_PANEL_IDS.has(value as PanelId) && !(value === 'chat' && chatHidden())
@@ -3355,9 +3495,17 @@ function setRightPanel(panel: RightPanelMode, origin: string): void {
   ok(`${origin} → rightPanel=${describeRightPanel()}`)
 }
 
+/** What is held of the open document's comments: the count, the marks, the inspector and the Reader. */
+let openComments: { readonly comments: DocumentComments; release(): void } | null = null
+
 function currentDocumentComments(): readonly WorkspaceComment[] {
-  const comments = currentCommentsSource?.get() ?? []
-  const places = openDocId ? readerPlaces.get(`${currentGraphId}:${openDocId}`) : undefined
+  if (!openComments) return []
+  const { graphId, documentId, list } = openComments.comments
+  return placeComments(graphId, documentId, list)
+}
+
+function placeComments(graphId: string, documentId: string, comments: readonly WorkspaceComment[]): readonly WorkspaceComment[] {
+  const places = readerPlaces.get(`${graphId}:${documentId}`)
   if (!places && !comments.some(comment => comment.anchor?.page)) return comments
   // Where each sits in the original (as the Reader placed it, else as it was made), in the original's reading order.
   return comments.map(comment => {
@@ -3383,10 +3531,14 @@ let revealInOriginal: string | null = null
 function showCommentInText(id: string): void {
   const host = activeEditorHostElement()
   if (host?.originalFileView?.active) hostEl.dispatchEvent(new CustomEvent('mn-editor-original-view-toggle', { bubbles: true, composed: true, detail: {} }))
-  // The text view mounts on a later render (a long book takes a while): the mark is scrolled to and lit once it is there.
+  goToCommentMark(id)
+}
+
+/** The text can mount on a later render (a long book takes a while): the mark is scrolled to and lit once it is there. */
+function goToCommentMark(id: string): void {
   let tries = 0
   const attempt = (): void => {
-    if (currentLiveEditor()?.setActiveComment(id, { scroll: true }) || ++tries > 50) return
+    if ((openDocId && liveEditorOfDocument(currentGraphId, openDocId)?.setActiveComment(id, { scroll: true })) || ++tries > 50) return
     window.setTimeout(attempt, 150)
   }
   window.setTimeout(attempt, 150)
@@ -3405,33 +3557,11 @@ function showCommentInOriginal(id: string): void {
 /** How the document's Reader-made highlights and notes look in its text: their colours. */
 function currentCommentPaint(): ReadonlyMap<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }> | null {
   const paint = new Map<string, { readonly kind: 'comment' | 'highlight'; readonly color: string }>()
-  for (const comment of currentCommentsSource?.get() ?? []) {
+  for (const comment of openComments?.comments.list ?? []) {
     if (comment.resolved || !comment.color || (comment.kind !== 'highlight' && !comment.madeInReader)) continue
     paint.set(comment.id, { kind: comment.kind === 'highlight' ? 'highlight' : 'comment', color: comment.color })
   }
   return paint.size ? paint : null
-}
-
-function currentInspectorInput(): InspectorProjectionInput {
-  const surfaceId = activeSurfaceDocumentId()
-  const selection = currentInspectorSelection ?? activeDocumentSelection(currentGraphId, surfaceId)
-  const surfaceNode = surfaceId ? sidebarNodeById(surfaceId) : null
-  const linkedFrom = currentBacklinks && surfaceId && currentBacklinks.graphId === currentGraphId && currentBacklinks.documentId === surfaceId
-    ? currentBacklinks.rows
-    : undefined
-  return {
-    selection,
-    graphId: currentGraphId,
-    graphTitle: currentGraphId,
-    activeDocumentId: surfaceId,
-    // A board has no id worth reading: it is named by its sidebar title.
-    activeDocumentTitle: openDocId ?? surfaceNode?.label ?? surfaceId,
-    activeDocumentKind: surfaceNode?.documentKind ?? null,
-    titleOf: id => sidebarNodeById(id)?.label,
-    wireBundle: currentWireBundle,
-    comments: currentDocumentComments(),
-    ...(linkedFrom ? { backlinks: linkedFrom } : {}),
-  }
 }
 
 function currentDocumentGraphProjection(): {
@@ -3477,22 +3607,26 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
 
   upsertGraphPanelNode(nodes, {
     id: rootNodeId,
-    label: currentGraphId,
+    label: currentGraphTitle(),
     note: 'Active graph',
     kind: 'graph',
     graphId: currentGraphId,
   })
 
+  projectGraphIndexToGraphPanel(graphIndex(), rootNodeId, nodes, edges, seenEdges, documentSourceStates(currentSourceOutboxRecords()))
+  // The tags and the parked copies are no part of the graph's index.
   for (const section of currentSidebarSections) {
+    if (section.id === TREE_SECTION_ID) continue
     for (const node of section.nodes ?? []) {
       projectSidebarNodeToGraphPanel(section, node, rootNodeId, nodes, edges, seenEdges, currentGraphId)
     }
   }
 
   const surfaceDocId = activeSurfaceDocumentId()
+  const pageTitle = surfaceDocId ? graphEntry(surfaceDocId)?.title?.trim() : ''
+  let localDocumentNodeId: string | null = null
   if (surfaceDocId) {
-    const surfaceNode = sidebarNodeById(surfaceDocId)
-    const localDocumentNodeId = addGraphPanelDocumentNode(
+    localDocumentNodeId = addGraphPanelDocumentNode(
       nodes,
       edges,
       seenEdges,
@@ -3500,8 +3634,8 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
       currentGraphId,
       surfaceDocId,
       currentGraphId,
-      surfaceDocId,
-      surfaceNode?.documentKind === 'whiteboard' ? 'Open board' : 'Open document',
+      pageTitle || null,
+      documentKindOf(surfaceDocId) === 'whiteboard' ? 'Open board' : 'Open document',
     )
     for (const wire of currentWireBundle?.outgoingWires ?? []) {
       const otherNodeId = addGraphPanelWireEndNode(nodes, edges, seenEdges, rootNodeId, wire, currentGraphId)
@@ -3549,7 +3683,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
   const documentProjection = currentDocumentGraphProjection()
   return {
     get title() { return msg('Knowledge Space') },
-    subtitle: surfaceDocId ? `${currentGraphId} / ${surfaceDocId}` : currentGraphId,
+    subtitle: pageTitle ? `${currentGraphTitle()} / ${pageTitle}` : currentGraphTitle(),
     status: 'ready',
     nodes: [...nodes.values()],
     edges,
@@ -3558,7 +3692,7 @@ function currentGraphPanelOptions(): RenderWorkspaceOptions['graphPanel'] {
     viewMode: currentGraphPanelViewMode,
     selectedNodeId: currentGraphPanelViewMode === 'document'
       ? currentLiveEditor()?.getActiveBlockId() ?? null
-      : null,
+      : localDocumentNodeId,
     canNavigateBack: graphNodeHistoryIndex > 0,
     canNavigateForward: graphNodeHistoryIndex < graphNodeHistory.length - 1,
     onRefresh: handleGraphPanelRefresh,
@@ -3652,19 +3786,21 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
     return
   }
   if (node.kind === 'object' && node.id.startsWith('object:')) {
-    openObjectPage(node.graphId || currentGraphId, node.id.slice('object:'.length), currentPlaceBack())
+    void shellServices.navigation.open({
+      target: { kind: 'graph', graphId: node.graphId || currentGraphId, subjectIri: node.id.slice('object:'.length) },
+      back: currentPlaceBack(),
+    })
     return
   }
   if ((node.kind === 'document' || node.kind === 'read-only-document' || node.kind === 'whiteboard' || node.kind === 'portal') && node.documentId) {
     // graph →navigatesTo→ editor is now installed by the edge-interpreter: the
     // open detail flows through graphOpenEmitter → face:graph.toResource → the
-    // identical `openDocumentFromShell({graphId: node.graphId ?? currentGraphId,
-    // documentId: node.documentId})` (byte-identical to the old direct call).
+    // same `navigation.open` a direct call would make.
     graphOpenEmitter.emit(detail)
     return
   }
   if (node.kind === 'artifact' && node.artifactId) {
-    openArtifactFromSidebar(node.artifactId, {
+    const file: SidebarNode = {
       id: node.artifactId,
       label: node.label ?? node.artifactId,
       kind: 'artifact',
@@ -3674,46 +3810,62 @@ function handleGraphPanelNodeOpen(detail: GraphPanelNodeOpenDetail): void {
       fileType: node.fileType ?? null,
       status: node.status ?? null,
       ingestedDocumentId: node.ingestedDocumentId ?? null,
+    }
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: node.artifactId },
+      view: { faceId: NAVIGATION_FACE.artifact, params: { node: file } },
     })
     return
   }
   if (node.kind === 'tag' && node.tagName) {
-    handleTagIntent(node.tagName, 'graph panel')
+    void shellServices.navigation.open({ target: { kind: 'tag', graphId: currentGraphId, tagName: node.tagName }, origin: 'graph panel' })
     return
   }
   if (node.kind === 'folder' && node.folderId) {
     setSidebarFolderExpanded(node.folderId, !currentSidebarExpandedFolders.has(node.folderId))
     currentSidebarSelectedId = node.folderId
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'folder',
       graphId: node.graphId ?? currentGraphId,
       folderId: node.folderId,
       label: node.label ?? node.folderId,
       parentId: node.parentId ?? null,
       section: node.section === 'artifacts' ? 'artifacts' : 'documents',
-    }
+    })
     rerenderCurrentSource()
     return
   }
   if (node.kind === 'graph') {
     currentSidebarSelectedId = null
-    currentInspectorSelection = {
+    setInspectorSelection({
       kind: 'graph',
       graphId: node.graphId ?? currentGraphId,
       label: node.label ?? node.graphId ?? currentGraphId,
-    }
+    })
     rerenderCurrentSource()
   }
 }
 
 function localCommentAuthor(): Pick<DocumentCommentData, 'author' | 'authorId'> {
-  // A public Sophia's signed-in visitor signs as its account (gardend refuses any other signature in its room).
-  const fence = activeVisitor()?.fence
-  if (fence) return { author: fence.name, authorId: fence.account }
-  return {
-    author: 'You',
-    authorId: 'local',
-  }
+  const userId = hostedSelf()
+  const identity = hostedAuthSession?.snapshot().identity.trim() ?? ''
+  return commentAuthorFor({
+    visitor: activeVisitor(),
+    // The account's name as the app shows it elsewhere, not the email address: every collaborator reads it.
+    hosted: userId ? { userId, name: identity ? gardenHomeDisplayName(identity, userId) : null } : null,
+    selfHostEmail: activeSelfHostSession()?.email ?? null,
+  })
+}
+
+/** The principals that are this browser's own credential, as gardend records them in a comment's `authorId`. */
+function viewerPrincipals(): readonly string[] {
+  const visitor = activeVisitor()
+  if (visitor) return visitor.fence ? [visitor.fence.account] : []
+  const hosted = hostedSelf()
+  if (hosted) return [hosted, `user:${hosted}`]
+  // A self-host behind Access signs as the email; otherwise the browser holds the owner's key.
+  const email = activeSelfHostSession()?.email
+  return [email || 'owner']
 }
 
 function ensureCommentsPanelVisible(): void {
@@ -3721,35 +3873,62 @@ function ensureCommentsPanelVisible(): void {
   transitionRightPanel('comments')
 }
 
-function installCommentsSource(provider: ProviderHandle): void {
-  teardownCommentsSource()
-  currentCommentsSource = createDocumentCommentsSource(provider.doc)
-  stopCommentsSubscription = currentCommentsSource.subscribe((comments) => {
-    if (currentHoveredCommentId && !comments.some((comment) => comment.id === currentHoveredCommentId)) {
-      currentHoveredCommentId = null
-      currentLiveEditor()?.setActiveComment(null)
-    }
-    rerenderCurrentSource()
-  })
+function dropComments(): void {
+  openComments?.release()
+  openComments = null
 }
 
-function teardownCommentsSource(): void {
-  stopCommentsSubscription?.()
-  stopCommentsSubscription = null
-  currentCommentsSource?.destroy()
-  currentCommentsSource = null
-  currentHoveredCommentId = null
+function takeComments(contract: CellContractOfStore, graphId: string, documentId: string): void {
+  dropComments()
+  const { comments, release } = docCommentsLeafServices(contract).comments.acquire(graphId, documentId)
+  let { list, pointed } = comments
+  const stop = comments.subscribe(() => {
+    if (comments.list === list && comments.pointed === pointed) return
+    if (comments.pointed !== pointed) liveEditorOfDocument(graphId, documentId)?.setActiveComment(comments.pointed, { scroll: false })
+    // Whoever deleted it: what is gone is not selected.
+    const selected = selectedNow()
+    const isIt = ({ id }: WorkspaceComment): boolean => selected?.kind === 'comment' && id === selected.commentId
+    if (list.some(isIt) && !comments.list.some(isIt)) setInspectorSelection(activeDocumentSelection(currentGraphId, openDocId))
+    ;({ list, pointed } = comments)
+    rerenderCurrentSource()
+  })
+  openComments = { comments, release() { stop(); release() } }
+}
+
+/** A comment of the open document, chosen: the inspector shows it, and its passage is lit and brought into view. */
+function chooseComment(commentId: string, at?: string): void {
+  if (!openDocId) return
+  // Just after the document was opened, its comments are still on their way, or are still those of the last one.
+  const comments = openComments?.comments.documentId === openDocId ? openComments.comments : null
+  const blockId = at ?? comments?.list.find(({ id }) => id === commentId)?.blockId
+  comments?.point(commentId)
+  setInspectorSelection({ kind: 'comment', graphId: currentGraphId, documentId: openDocId, commentId, ...(blockId ? { blockId } : {}) })
+  liveEditorOfDocument(currentGraphId, openDocId)?.setActiveComment(commentId, { scroll: true })
+  rerenderCurrentSource()
+}
+
+/** Go to a comment of the open document, in the view of it that is showing. */
+function goToComment(commentId: string, at?: string): void {
+  if (!activeEditorHostElement()?.originalFileView?.active) {
+    chooseComment(commentId, at)
+    return
+  }
+  document.dispatchEvent(new CustomEvent('reader-reveal', { detail: { id: commentId } }))
+  openComments?.comments.point(commentId)
+}
+
+/** A person has deleted a comment, in the panel or in the inspector. */
+function commentDeleted(graphId: string, documentId: string, _commentId: string, marked: boolean): void {
+  if (marked && graphId === currentGraphId && documentId === openDocId) activeEditorHostElement()?.focusEditor()
 }
 
 function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undefined): void {
   const commentId = detail?.commentId?.trim()
-  if (!detail || !commentId) return
-  const source = currentCommentsSource
-  if (!source) return
+  const comments = openComments?.comments
+  if (!detail || !commentId || !comments) return
   const now = Date.now()
-  const existing = source.commentsMap().get(commentId)
-  const author = localCommentAuthor()
-  const next: DocumentCommentData = existing
+  const existing = comments.entry(commentId)
+  comments.set(commentId, existing
     ? {
         ...existing,
         quotedText: detail.selectedText || existing.quotedText,
@@ -3757,26 +3936,18 @@ function handleEditorCommentInserted(detail: EditorCommentInsertedDetail | undef
         updatedAt: now,
       }
     : {
-        ...author,
+        ...localCommentAuthor(),
         text: '',
         quotedText: detail.selectedText,
         createdAt: now,
         updatedAt: now,
         resolved: false,
         documentPosition: detail.from,
-      }
-  currentHoveredCommentId = commentId
-  currentInspectorSelection = openDocId
-    ? {
-        kind: 'comment',
-        graphId: currentGraphId,
-        documentId: openDocId,
-        commentId,
-      }
-    : currentInspectorSelection
-  currentLiveEditor()?.setActiveComment(commentId, { scroll: false })
+      })
+  comments.point(commentId)
+  setInspectorSelection({ kind: 'comment', graphId: comments.graphId, documentId: comments.documentId, commentId })
   ensureCommentsPanelVisible()
-  source.set(commentId, next)
+  rerenderCurrentSource()
   ok(`comment added → rightPanel=${describeRightPanel()}`)
 }
 
@@ -3801,7 +3972,7 @@ function askSophiaAboutReader(detail: ReaderAskDetail | undefined): void {
 }
 
 function handleReaderAnnotate(detail: ReaderAnnotateDetail | undefined): void {
-  const source = currentCommentsSource
+  const source = openComments?.comments
   const documentId = openDocId
   if (!detail || !source || !documentId) return
   const commentId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -3848,7 +4019,7 @@ function placeReaderCommentsInText(documentId: string, entries: readonly {
       })),
     },
   }).catch((error: unknown) => {
-    err(`reader comments kept as made (not marked in the text): ${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't mark your reader comments in the text.", work: { safe: "Your comments are kept as you made them." }, next: "Nothing more is needed to keep them.", error: error, log: 'reader comments kept as made (not marked in the text)' })
   })
 }
 
@@ -3857,7 +4028,7 @@ const readerCommentsPlaced = new Set<string>()
 function placeUnmarkedReaderComments(): void {
   const documentId = openDocId
   if (!documentId || !store) return
-  const unmarked = (currentCommentsSource?.get() ?? []).filter(comment =>
+  const unmarked = (openComments?.comments.list ?? []).filter(comment =>
     comment.madeInReader && !comment.blockId && !comment.resolved && comment.quotedText && !readerCommentsPlaced.has(comment.id))
   if (!unmarked.length) return
   for (const comment of unmarked) readerCommentsPlaced.add(comment.id)
@@ -3872,119 +4043,11 @@ function placeUnmarkedReaderComments(): void {
 }
 
 function handleReaderAnnotationChange(detail: ReaderAnnotationChangeDetail | undefined): void {
-  const source = currentCommentsSource
-  if (!detail || !source) return
-  if (detail.action === 'recolor' && detail.color) source.update(detail.id, { color: detail.color, updatedAt: Date.now() })
-  else if (detail.action === 'edit' && typeof detail.text === 'string') source.update(detail.id, { text: detail.text, updatedAt: Date.now() })
-  else if (detail.action === 'delete') {
-    currentLiveEditor()?.removeComment(detail.id)
-    source.delete(detail.id)
-  }
-}
-
-function handleCommentSelect(detail: WorkspaceCommentDetail): void {
-  // The original is showing: the Reader shows the comment where it sits there.
-  if (activeEditorHostElement()?.originalFileView?.active) {
-    document.dispatchEvent(new CustomEvent('reader-reveal', { detail: { id: detail.id } }))
-    currentHoveredCommentId = detail.id
-    rerenderCurrentSource()
-    return
-  }
-  currentHoveredCommentId = detail.id
-  // The inspector stamp (comments→inspector drivesSelection) AND the editor
-  // scroll (comments→editor reveals) are now installed by the edge-interpreter:
-  // pushing the detail fires commentToSelected → bus publish → inspector.reflect
-  // (writes currentInspectorSelection + rerenders) and → editor.reveal
-  // (setActiveComment(id,{scroll:true})). Net effect is identical for every
-  // REACHABLE state — a comment can only be picked with an open document, and
-  // in that state the old inline stamp and this bus round-trip produce the same
-  // inspector selection + editor scroll. (The one divergent branch — no open
-  // document, where the old code left currentInspectorSelection untouched and the
-  // bus would publish null — is unreachable: there is no comment to select.)
-  commentSelectEmitter.emit(detail)
-}
-
-function handleCommentHover(detail: WorkspaceCommentHoverDetail): void {
-  const nextId = detail.id
-  if (currentHoveredCommentId === nextId) return
-  currentHoveredCommentId = nextId
-  currentLiveEditor()?.setActiveComment(nextId, { scroll: false })
-  rerenderCurrentSource()
-}
-
-function handleCommentEdit(detail: WorkspaceCommentEditDetail): void {
-  // A highlight given words becomes a note on its passage (keeping its colour), as on Kindle.
-  const becomesNote = detail.comment.kind === 'highlight' && detail.text.trim().length > 0
-  currentCommentsSource?.update(detail.id, { text: detail.text, updatedAt: Date.now(), ...(becomesNote ? { kind: 'comment' as const } : {}) })
-}
-
-function handleCommentResolve(detail: WorkspaceCommentResolveDetail): void {
-  currentCommentsSource?.update(detail.id, { resolved: detail.resolved, updatedAt: Date.now() })
-}
-
-function handleCommentDelete(detail: WorkspaceCommentDetail): void {
-  currentLiveEditor()?.removeComment(detail.id)
-  if (currentHoveredCommentId === detail.id) currentHoveredCommentId = null
-  if (currentInspectorSelection?.kind === 'comment' && currentInspectorSelection.commentId === detail.id) {
-    currentInspectorSelection = activeDocumentSelection(currentGraphId, openDocId)
-  }
-  currentCommentsSource?.delete(detail.id)
-}
-
-function handleInspectorRelationOpen(detail: WorkspaceInspectorRelationOpenDetail): void {
-  if (detail.groupKey === 'comments') {
-    const comment = currentDocumentComments().find((item) => item.id === detail.id)
-    if (!comment || !openDocId) return
-    currentHoveredCommentId = detail.id
-    currentInspectorSelection = {
-      kind: 'comment',
-      graphId: currentGraphId,
-      documentId: openDocId,
-      commentId: detail.id,
-      ...(comment.blockId ? { blockId: comment.blockId } : {}),
-    }
-    currentLiveEditor()?.setActiveComment(detail.id, { scroll: true })
-    rerenderCurrentSource()
-    return
-  }
-  if (detail.groupKey === 'linked-from') {
-    const row = currentBacklinks?.rows.find(candidate => backlinkRowId(candidate) === detail.id)
-    if (row) openBacklinkRow(row)
-    return
-  }
-  if (detail.groupKey === 'drawn-on') {
-    const boardId = detail.id.startsWith('board:') ? detail.id.slice('board:'.length) : ''
-    if (boardId) void openDocumentFromShell({ graphId: currentGraphId, documentId: boardId })
-    return
-  }
-  if (detail.groupKey === 'wires' || detail.groupKey === 'backlinks') {
-    const wire = [...(currentWireBundle?.outgoingWires ?? []), ...(currentWireBundle?.incomingWires ?? [])].find(item => item.id === detail.id) as
-      | (WireSummary & { readonly otherIri?: string | null })
-      | undefined
-    // A wire that reaches an object opens the object's page.
-    if (wire?.otherIri && !wire.otherDocumentId) {
-      openObjectPage(wire.otherGraphId || currentGraphId, wire.otherIri, currentPlaceBack())
-      return
-    }
-    currentInspectorSelection = {
-      kind: 'wire',
-      graphId: currentGraphId,
-      wireId: detail.id,
-    }
-    rerenderCurrentSource()
-  }
-}
-
-function handleInspectorAction(detail: WorkspaceInspectorActionDetail): void {
-  const selection = currentInspectorSelection
-  if (!selection || selection.kind !== 'comment') return
-  const comment = currentDocumentComments().find((item) => item.id === selection.commentId)
-  if (!comment) return
-  if (detail.id === 'comment.resolve') {
-    handleCommentResolve({ id: comment.id, comment, resolved: !comment.resolved })
-  } else if (detail.id === 'comment.delete') {
-    handleCommentDelete({ id: comment.id, comment })
-  }
+  const comments = openComments?.comments
+  if (!detail || !comments) return
+  if (detail.action === 'recolor' && detail.color) comments.update(detail.id, { color: detail.color })
+  else if (detail.action === 'edit' && typeof detail.text === 'string') comments.update(detail.id, { text: detail.text })
+  else if (detail.action === 'delete') comments.remove(detail.id)
 }
 
 function normalizeTagName(value: string): string | null {
@@ -4019,12 +4082,6 @@ function clearArtifactSurfaceState(options?: { readonly keepBoard?: boolean }): 
   releaseArtifactHistoryObjectUrls()
 }
 
-function clearDocHistoryState(): void {
-  currentDocHistorySurface = null
-  latestDocHistoryRequest++
-  latestDocHistoryDiffRequest++
-}
-
 function clearGraphNodeHistory(): void {
   // Entries are bare block IDs with no owning document/graph recorded, so a
   // stale entry from a different document silently no-ops on navigate —
@@ -4034,7 +4091,8 @@ function clearGraphNodeHistory(): void {
 }
 
 function clearTagLensState(): void {
-  currentTagLens = null
+  tagOrigin = null
+  setTagLens(null)
   latestTagLensRequest++
 }
 
@@ -4043,33 +4101,59 @@ function clearZoteroSourceState(): void {
   latestZoteroSourceRequest++
 }
 
-function switchToTagLens(name: string): void {
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  openDocId = null
+/** Leave the open document and what its panels hold. The caller says what is selected next. */
+function resetOpenDocument(): void {
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentInspectorSelection = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
+  dropWires()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   currentDailyNotePopover = null
-  clearDocHistoryState()
   writeZoomBlockIdToUrl(null)
   teardownEditorClaim()
-  currentSidebarSelectedId = `tag:${name}`
-  currentTagLens = {
+}
+
+function retire(what: Retirement): void {
+  switch (what) {
+    case 'close-document': if (openDocId) closeOpenDocumentSurface(openDocId); return
+    case 'reset-document': resetOpenDocument(); return
+    case 'drop-document': setOpenDocument(null); teardownEditorClaim(); return
+    case 'workflow': closeWorkflowPlan(); return
+    case 'object': leaveObjectPage(); return
+    case 'tag': clearTagLensState(); return
+    case 'zotero': clearZoteroSourceState(); return
+    case 'artifact': clearArtifactSurfaceState({ keepBoard: true }); return
+    case 'artifact-and-board': clearArtifactSurfaceState(); return
+    case 'contested': currentContestedSurface = null; return
+    case 'parked': currentParkedWorkRoute = null; return
+    case 'files': filesShell?.leave(); return
+  }
+}
+
+/** Everything that gives way to an arrival in the centre, in the table's order, as one change to whoever follows. */
+function retireRivals(arrival: Arrival): void {
+  taskReturn = null
+  shellServices.context.transact(() => {
+    for (const what of CENTRE_RIVALS[arrival]) retire(what)
+  })
+  currentSidebarSelectedId = null
+}
+
+function switchToTagLens(name: string, tasks = false): void {
+  const origin = currentTagLens ? tagOrigin : currentPlaceBack()
+  retireRivals('tag')
+  tagOrigin = origin
+  setInspectorSelection(null)
+  setTagLens({
     tagName: name,
+    tasks,
     status: 'loading',
     blocks: [],
-  }
+  })
 }
 
 function artifactSurfaceKind(surface: CurrentArtifactSurface): ReturnType<typeof artifactKindFromMime> {
@@ -4189,7 +4273,7 @@ function handleArtifactDownload(detail: ArtifactViewIntentDetail): void {
   const surface = currentArtifactSurface
   if (!surface || detail.graphId !== surface.graphId || detail.artifactId !== surface.artifactId) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
   const activeStore = store
@@ -4207,13 +4291,13 @@ function handleArtifactDownload(detail: ArtifactViewIntentDetail): void {
       ok(`downloaded artifact "${surface.title || surface.artifactId}"`)
     })
     .catch((e) => {
-      err(`artifact download error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'artifact download error' })
     })
 }
 
 function handleArtifactOpenDocument(detail: ArtifactViewOpenDocumentDetail): void {
   if (!detail.documentId) return
-  void openCellDocument(detail.documentId)
+  void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId: detail.documentId } })
 }
 
 function currentArtifactSurfaceForIntent(detail: ArtifactViewIntentDetail): CurrentArtifactSurface | null {
@@ -4226,7 +4310,7 @@ function handleArtifactEditOpen(detail: ArtifactViewIntentDetail): void {
   const surface = currentArtifactSurfaceForIntent(detail)
   if (!surface) return
   if (artifactSurfaceKind(surface) !== 'image' || surface.status !== 'ready' || !surface.previewUrl) {
-    err(`artifact "${surface.title || surface.artifactId}" is not ready for image editing.`)
+    report({ what: "That image isn't ready to edit.", work: NOTHING_CHANGED, next: "Wait for the preview to load, then open the editor again.", error: `artifact "${surface.title || surface.artifactId}" is not ready for image editing.` })
     return
   }
   currentArtifactSurface = {
@@ -4303,7 +4387,7 @@ async function handleArtifactEditorSave(detail: ArtifactEditorSaveDetail): Promi
       }
       rerenderCurrentSource()
     }
-    err(`artifact revision save error:\n${message}`)
+    report({ what: "Couldn't confirm that your image edit was saved.", work: 'not-known', next: "Keep the editor open and look at the version list before you save again.", error: message, log: 'artifact revision save error' })
   }
 }
 
@@ -4315,10 +4399,8 @@ async function handleArtifactEditorGenerate(detail: ArtifactEditorGenerateDetail
   artifactImageGenerationAbort?.abort()
   const abort = new AbortController()
   artifactImageGenerationAbort = abort
-  const generatedParentId = currentInspectorSelection?.kind === 'artifact'
-    && typeof currentInspectorSelection.parentId === 'string'
-    ? currentInspectorSelection.parentId
-    : null
+  const selected = selectedNow()
+  const generatedParentId = selected?.kind === 'artifact' && typeof selected.parentId === 'string' ? selected.parentId : null
   currentArtifactSurface = {
     ...surface,
     editorPrompt: detail.prompt,
@@ -4387,7 +4469,7 @@ async function handleArtifactEditorGenerate(detail: ArtifactEditorGenerateDetail
       }
       rerenderCurrentSource()
     }
-    err(`artifact image generation error:\n${errorMessage}`)
+    report({ what: "Couldn't generate the image.", work: { safe: "Your original image was not changed." }, next: "Try again, or change the prompt.", error: errorMessage, log: 'artifact image generation error' })
   } finally {
     if (artifactImageGenerationAbort === abort) artifactImageGenerationAbort = null
   }
@@ -4623,371 +4705,344 @@ async function handleArtifactHistoryRestore(detail: ArtifactHistoryRevisionDetai
       }
       rerenderCurrentSource()
     }
-    err(`artifact restore error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't restore that file version.", work: 'not-known', next: "Open the file and check which version you have before you try again.", error: e, log: 'artifact restore error' })
   }
 }
 
-function liveDocumentTextForHistory(graphId: string, documentId: string): string {
-  if (graphId !== currentGraphId || documentId !== openDocId) return ''
-  return currentLiveEditor()?.getText() ?? ''
-}
+type CellContractOfStore = NonNullable<typeof store>['contract']
 
-async function readDocHistoryText(surface: CurrentDocHistorySurface, id: 'live' | string): Promise<string> {
-  if (id === 'live') return liveDocumentTextForHistory(surface.graphId, surface.documentId)
-  if (!store || sourceSelect.value !== 'CELL_LIVE') throw new Error('Open a live cell source to read snapshots.')
-  return fetchDocumentSnapshotText(store.contract, surface.graphId, surface.documentId, id, 'text')
+// Local document rooms can change without a workspace event. Query recent text
+// on demand, keeping the existing hosted, pending-write and offline policies.
+function passageReader(contract: CellContractOfStore) {
+  return deploymentConfig.mode === 'hosted' ? contract.rest : contract.sourceMirror.passages
 }
+let docHistoryServiceOf: { readonly contract: CellContractOfStore; readonly service: DocumentHistoryService } | null = null
 
-function refreshDocHistoryDiff(): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  if (!surface.olderId) {
-    currentDocHistorySurface = {
-      ...surface,
-      olderText: '',
-      newerText: liveDocumentTextForHistory(surface.graphId, surface.documentId),
-      diffStatus: 'idle',
-      diffError: null,
+/** The engine's history of documents: both sides of a comparison are read through it, so they are flattened alike. */
+function docHistoryService(contract: CellContractOfStore): DocumentHistoryService {
+  if (docHistoryServiceOf?.contract !== contract) {
+    docHistoryServiceOf = {
+      contract,
+      service: createDocumentHistoryService({
+        snapshots: createDocumentSnapshotService({
+          resolveBaseUrl: (graphId) => contract.runtime.graphBaseUrl(graphId),
+          headers: () => cellRequestHeaders(contract),
+        }),
+        tools: contract.rawMcp,
+      }),
     }
-    rerenderCurrentSource()
-    return
   }
-
-  const requestId = ++latestDocHistoryDiffRequest
-  currentDocHistorySurface = { ...surface, diffStatus: 'loading', diffError: null }
-  rerenderCurrentSource()
-
-  void Promise.all([
-    readDocHistoryText(surface, surface.olderId),
-    readDocHistoryText(surface, surface.newerId),
-  ])
-    .then(([olderText, newerText]) => {
-      const latest = currentDocHistorySurface
-      if (
-        requestId !== latestDocHistoryDiffRequest ||
-        !latest ||
-        latest.graphId !== surface.graphId ||
-        latest.documentId !== surface.documentId ||
-        latest.olderId !== surface.olderId ||
-        latest.newerId !== surface.newerId
-      ) return
-      currentDocHistorySurface = {
-        ...latest,
-        olderText,
-        newerText,
-        diffStatus: 'ready',
-        diffError: null,
-      }
-      rerenderCurrentSource()
-    })
-    .catch((e) => {
-      const latest = currentDocHistorySurface
-      if (
-        requestId !== latestDocHistoryDiffRequest ||
-        !latest ||
-        latest.graphId !== surface.graphId ||
-        latest.documentId !== surface.documentId
-      ) return
-      currentDocHistorySurface = {
-        ...latest,
-        diffStatus: 'error',
-        diffError: e instanceof Error ? e.message : String(e),
-      }
-      rerenderCurrentSource()
-    })
+  return docHistoryServiceOf.service
 }
 
-/** Load a document's History; with `standBefore` (ms), the older side stands at the version before then. */
-function loadDocHistorySurface(graphId: string, documentId: string, standBefore?: number): void {
-  if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    currentDocHistorySurface = {
-      graphId,
-      documentId,
-      status: 'error',
-      error: 'Open a live cell source to load document history.',
-      snapshots: [],
-      totalCount: null,
-      olderId: '',
-      newerId: 'live',
-      focusedSide: 'older',
-      olderText: '',
-      newerText: liveDocumentTextForHistory(graphId, documentId),
-      diffStatus: 'idle',
-      diffError: null,
-      diffStyle: 'split',
-      restoreBusy: false,
-    }
-    rerenderCurrentSource()
-    return
-  }
-
-  const activeStore = store
-  const requestId = ++latestDocHistoryRequest
-  // The note's revision as the history opens: a restore refuses to overwrite a note changed since.
-  docHistoryRevision = null
-  void activeStore.contract.rawMcp.callTool('read_document', { graphId, documentId, format: 'markdown', maxChars: 1 })
-    .then((raw) => {
-      const revision = toolRecord(raw).revision
-      if (requestId === latestDocHistoryRequest && typeof revision === 'number') docHistoryRevision = { graphId, documentId, revision }
-    })
-    .catch(() => {})
-  currentDocHistorySurface = {
-    graphId,
-    documentId,
-    status: 'loading',
-    error: null,
-    snapshots: [],
-    totalCount: null,
-    olderId: '',
-    newerId: 'live',
-    focusedSide: 'older',
-    olderText: '',
-    newerText: liveDocumentTextForHistory(graphId, documentId),
-    diffStatus: 'idle',
-    diffError: null,
-    diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-    restoreBusy: false,
-  }
-  rerenderCurrentSource()
-
-  void Promise.all([
-    fetchDocumentSnapshotJson<HostedDocumentSnapshotListResponse>(activeStore.contract, graphId, documentId, '?limit=200'),
-    fetchDocumentSnapshotJson<{ count?: number }>(activeStore.contract, graphId, documentId, '/count')
-      .catch(() => ({ count: undefined })),
-  ])
-    .then(([list, count]) => {
-      if (
-        requestId !== latestDocHistoryRequest ||
-        store !== activeStore ||
-        sourceSelect.value !== 'CELL_LIVE'
-      ) return
-      const snapshots = (list.snapshots ?? [])
-        .map((entry) => normalizeDocumentSnapshot(entry, graphId, documentId))
-        .filter((snapshot): snapshot is DocHistorySnapshot => snapshot !== null)
-      // A chat change link stands at the version before its turn (no undo button: History is the way back).
-      const olderId = snapshotBefore(snapshots, standBefore) ?? snapshots[0]?.id ?? ''
-      currentDocHistorySurface = {
-        graphId,
-        documentId,
-        status: 'ready',
-        error: null,
-        snapshots,
-        totalCount: typeof count.count === 'number' ? count.count : snapshots.length,
-        olderId,
-        newerId: 'live',
-        focusedSide: 'older',
-        olderText: '',
-        newerText: liveDocumentTextForHistory(graphId, documentId),
-        diffStatus: olderId ? 'loading' : 'idle',
-        diffError: null,
-        diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-        restoreBusy: false,
-      }
-      rerenderCurrentSource()
-      if (olderId) refreshDocHistoryDiff()
-    })
-    .catch((e) => {
-      if (
-        requestId !== latestDocHistoryRequest ||
-        store !== activeStore ||
-        sourceSelect.value !== 'CELL_LIVE'
-      ) return
-      currentDocHistorySurface = {
-        graphId,
-        documentId,
-        status: 'error',
-        error: e instanceof Error ? e.message : String(e),
-        snapshots: [],
-        totalCount: null,
-        olderId: '',
-        newerId: 'live',
-        focusedSide: 'older',
-        olderText: '',
-        newerText: liveDocumentTextForHistory(graphId, documentId),
-        diffStatus: 'idle',
-        diffError: null,
-        diffStyle: currentDocHistorySurface?.diffStyle ?? 'split',
-        restoreBusy: false,
-      }
-      rerenderCurrentSource()
-    })
-}
-
-function openDocHistory(documentId = openDocId, origin = 'document history', standBefore?: number): void {
-  if (!documentId) {
-    err('open a document before opening version history.')
-    return
-  }
-  if (documentId !== openDocId) {
-    void openCellDocument(documentId).then(() => loadDocHistorySurface(currentGraphId, documentId, standBefore))
-    return
-  }
-  loadDocHistorySurface(currentGraphId, documentId, standBefore)
-  ok(`${origin} -> opened version history for ${documentId}`)
-}
-
-function handleDocHistoryCursorChange(detail: DocHistoryCursorDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  currentDocHistorySurface = {
-    ...surface,
-    olderId: detail.olderId === 'live' ? '' : detail.olderId,
-    newerId: detail.newerId,
-    focusedSide: detail.focusedSide,
-  }
-  refreshDocHistoryDiff()
-}
-
-function handleDocHistoryDiffStyleChange(detail: DocHistoryDiffStyleDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  currentDocHistorySurface = { ...surface, diffStyle: detail.diffStyle }
-  rerenderCurrentSource()
-}
-
-function handleDocHistoryRefresh(): void {
-  const surface = currentDocHistorySurface
-  if (!surface) return
-  loadDocHistorySurface(surface.graphId, surface.documentId)
-}
-
-function handleDocHistorySaveCurrent(): void {
-  const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const activeStore = store
-  void fetchDocumentSnapshotJson<HostedDocumentSnapshotEntry>(activeStore.contract, surface.graphId, surface.documentId, '', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  })
-    .then(() => {
-      ok(`saved snapshot for ${surface.documentId}`)
-      loadDocHistorySurface(surface.graphId, surface.documentId)
-    })
-    .catch((e) => err(`save snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
-}
-
-function handleDocHistoryBookmark(detail: DocHistorySnapshotDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
-  const label = snapshot?.label || 'Saved version'
-  const activeStore = store
-  void fetchDocumentSnapshotJson<HostedDocumentSnapshotEntry>(
-    activeStore.contract,
-    surface.graphId,
-    surface.documentId,
-    `/${encodeURIComponent(detail.snapshotId)}/copy`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label }),
+/** The rooms of a leaf that reads through this contract. */
+function leafRooms(contract: CellContractOfStore): Pick<EditorRoomPool, 'acquire'> {
+  return {
+    // A follower can ask between a change of contract and the render that brings the new one. The page's one
+    // room pool belongs to the new one by then, and asking it for the old one would close every open room.
+    acquire(room, attachmentId) {
+      if (store?.contract !== contract) throw new Error('This graph has been closed.')
+      return roomPoolFor(contract.crdt).acquire(room, attachmentId)
     },
-  )
-    .then(() => {
-      ok(`bookmarked snapshot ${detail.snapshotId}`)
-      loadDocHistorySurface(surface.graphId, surface.documentId)
-    })
-    .catch((e) => err(`bookmark snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
+  }
 }
 
-function handleDocHistoryDelete(detail: DocHistorySnapshotDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
-  void confirmAction({
-    get title() { return msg('Delete Saved Version') },
-    get message() { return msg('Delete this saved version? This cannot be undone.') },
-    get confirmText() { return msg('Delete') },
-    variant: 'danger',
-  }).then((confirmed) => {
-    if (!confirmed || !store) return
-    const activeStore = store
-    void fetchDocumentSnapshotVoid(
-      activeStore.contract,
-      surface.graphId,
-      surface.documentId,
-      `/${encodeURIComponent(detail.snapshotId)}`,
-      { method: 'DELETE' },
-    )
-      .then(() => {
-        ok(`deleted snapshot ${detail.snapshotId}`)
-        loadDocHistorySurface(surface.graphId, surface.documentId)
-      })
-      .catch((e) => err(`delete snapshot error:\n${e instanceof Error ? e.message : String(e)}`))
-  })
+/** This person may not change it, whatever the document itself allows. */
+function documentIsClosedToPerson(graphId: string, documentId: string): boolean {
+  if (hostedViewerGraph(graphId)) return true
+  const visitor = activeVisitor()
+  return visitor !== null
+    && visitorDocumentAccess(graphEntry, graphId, documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(graphId)).readOnly
 }
 
-let docHistoryRevision: { readonly graphId: string; readonly documentId: string; readonly revision: number } | null = null
+let docHistoryLeafOf: { readonly contract: CellContractOfStore; readonly services: DocHistoryResourceOptions } | null = null
 
-function handleDocHistoryRestore(detail: DocHistoryRestoreDetail): void {
-  const surface = currentDocHistorySurface
-  if (!surface || !store || sourceSelect.value !== 'CELL_LIVE') return
-  const snapshot = surface.snapshots.find((item) => item.id === detail.snapshotId)
-  const label = snapshot?.label || detail.snapshotId
-  void confirmAction({
-    get title() { return msg('Restore Version') },
-    get message() { return msg('confirm.restoreDocument', { name: surface.documentId, version: label }) },
-    get confirmText() { return msg('Restore') },
-    variant: 'warning',
-  }).then((confirmed) => {
-    if (!confirmed || !store) return
-    const latest = currentDocHistorySurface
-    if (!latest) return
-    currentDocHistorySurface = { ...latest, restoreBusy: true }
-    rerenderCurrentSource()
-    const activeStore = store
-    const seen = docHistoryRevision?.graphId === surface.graphId && docHistoryRevision.documentId === surface.documentId
-      ? docHistoryRevision.revision
-      : null
-    // The exact route first (the engine's stored document, block ids and all); the snapshot's HTML into the open
-    // editor when this engine keeps no stored document for it.
-    void restoreSnapshotExactly(activeStore.contract.rawMcp, {
-      graphId: surface.graphId,
-      documentId: surface.documentId,
-      snapshotId: detail.snapshotId,
-      expectedRevision: seen,
-    })
-      .then(async (route) => {
-        if (route === 'unavailable') {
-          const html = await fetchDocumentSnapshotText(activeStore.contract, surface.graphId, surface.documentId, detail.snapshotId, 'html')
-          const live = currentLiveEditor()
-          if (!live || surface.documentId !== openDocId) {
-            throw new Error('The document editor is not open.')
-          }
-          if (!live.restoreHtml(html)) {
-            throw new Error('The editor rejected the snapshot content.')
-          }
-        }
-        clearDocHistoryState()
-        ok(`restored ${surface.documentId} to ${label}${route === 'xml' ? ' (exact)' : ''}`)
-        rerenderCurrentSource()
-      })
-      .catch((e) => {
-        const after = currentDocHistorySurface
-        if (after) currentDocHistorySurface = { ...after, restoreBusy: false }
-        err(`restore snapshot error:\n${e instanceof Error ? e.message : String(e)}`)
-        rerenderCurrentSource()
-      })
-  })
+/** What the Version history leaf reads through. One object for each contract: a new one remounts every leaf. */
+function docHistoryLeafServices(contract: CellContractOfStore): DocHistoryResourceOptions {
+  if (docHistoryLeafOf?.contract !== contract) {
+    docHistoryLeafOf = {
+      contract,
+      services: {
+        history: docHistoryService(contract),
+        pool: leafRooms(contract),
+        async canChange(graphId, documentId) {
+          return !documentIsClosedToPerson(graphId, documentId) && !await documentIsReadOnly(contract.rest, graphId, documentId)
+        },
+      },
+    }
+  }
+  return docHistoryLeafOf.services
+}
+
+let docWiresLeafOf: { readonly contract: CellContractOfStore; readonly services: DocWiresResourceOptions } | null = null
+
+const WIRE_FAILURES = {
+  delete: { what: "Couldn't delete that wire.", next: "Check the wires list before you try again.", log: 'wire delete error' },
+  refresh: { what: "Couldn't refresh that wire.", next: "Try again.", log: 'wire refresh error' },
+  'refresh-all': { what: "Couldn't refresh all the wires.", next: "Try again.", log: 'wire refresh-all error' },
+} as const
+
+/** What the Wires leaf reads through, and this page with it. One object for each contract, like the one above. */
+function docWiresLeafServices(contract: CellContractOfStore): DocWiresResourceOptions {
+  if (docWiresLeafOf?.contract !== contract) {
+    docWiresLeafOf = {
+      contract,
+      services: {
+        wires: createDocumentWires({
+          rest: contract.rest,
+          wire: contract.wire,
+          pool: leafRooms(contract),
+          baseUrl: (graphId) => contract.runtime.graphBaseUrl(graphId),
+          headers: () => cellRequestHeaders(contract),
+          // The local copy is told nothing: that would pull the whole graph again for each wire. While a change of this
+          // page is on its way to the cell, only the copy shows it.
+          live: {
+            query: (graphId, sparql) =>
+              (contract.sourceMirror.manager(graphId).get().pending > 0 ? contract.rest : contract.restConcrete).query(graphId, sparql),
+          },
+        }),
+        graphIndexes,
+        // An imported document is kept from changes in its text only: it is wired like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
+        page: {
+          failed: (what, error) => report({ ...WIRE_FAILURES[what], work: 'not-known', error }),
+          // An open board has never been named by its pane.
+          title: (graphId, documentId) => {
+            const { primary, secondary } = centerPanesController.state
+            const pane = [primary, secondary].find((candidate) => candidate?.current.kind === 'document'
+              && candidate.current.graphId === graphId && candidate.current.documentId === documentId)
+            return pane?.current.title ?? (openBoardForPanels()?.documentId === documentId ? 'Whiteboard' : null)
+          },
+          refreshedAll() {
+            currentWireRadialContexts = new Map()
+            wireRadialContextRequestIds.clear()
+            rerenderCurrentSource()
+          },
+        },
+      },
+    }
+  }
+  return docWiresLeafOf.services
+}
+
+let docCommentsLeafOf: { readonly contract: CellContractOfStore; readonly services: DocCommentsResourceOptions } | null = null
+const commentsPageListeners = new Set<() => void>()
+
+/** What the Comments leaf reads through, and this page with it. One object for each contract, like the ones above. */
+function docCommentsLeafServices(contract: CellContractOfStore): DocCommentsResourceOptions {
+  if (docCommentsLeafOf?.contract !== contract) {
+    docCommentsLeafOf = {
+      contract,
+      services: {
+        comments: createDocumentComments({
+          pool: leafRooms(contract),
+          viewerIds: viewerPrincipals,
+          // A tool can leave a comment on a board, and the page has never shown one.
+          hasText: (_graphId, documentId) => openBoardForPanels()?.documentId !== documentId,
+        }),
+        graphIndexes,
+        // An imported document is kept from changes in its text only: it is commented on like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
+        page: {
+          place: placeComments,
+          otherView: (graphId, documentId) => graphId === currentGraphId && documentId === openDocId ? commentsCrossView() : null,
+          showInOtherView: ({ id, to }) => {
+            if (to === 'text') showCommentInText(id)
+            else showCommentInOriginal(id)
+          },
+          deleted: commentDeleted,
+          subscribe(listener) {
+            commentsPageListeners.add(listener)
+            return () => { commentsPageListeners.delete(listener) }
+          },
+        },
+      },
+    }
+  }
+  return docCommentsLeafOf.services
+}
+
+let inspectorLeafOf: { readonly contract: CellContractOfStore; readonly services: InspectorResourceOptions } | null = null
+
+/**
+ * What the Inspector leaf reads through: the wires and comments the two leaves above read, the graph index, and who
+ * links to a document. One object for each contract, like the ones above.
+ */
+function inspectorLeafServices(contract: CellContractOfStore): InspectorResourceOptions {
+  if (inspectorLeafOf?.contract !== contract) {
+    inspectorLeafOf = {
+      contract,
+      services: {
+        graphIndexes,
+        wires: docWiresLeafServices(contract).wires,
+        comments: docCommentsLeafServices(contract).comments,
+        get backlinks() {
+          return backlinksReader()
+        },
+        // As for the Comments leaf: an imported document is commented on like any other.
+        canChange: (graphId, documentId) => !documentIsClosedToPerson(graphId, documentId),
+        page: {
+          back: currentPlaceBack,
+          leaving: leaveObjectPage,
+          deleted: commentDeleted,
+          // A wire or a comment chosen in the Inspector is selected as anything else is: this page keeps it.
+          select: setInspectorSelection,
+        },
+      },
+    }
+  }
+  return inspectorLeafOf.services
+}
+
+let docOutlineLeafOf: { readonly contract: CellContractOfStore; readonly services: DocOutlineResourceOptions } | null = null
+const outlinePageListeners = new Set<() => void>()
+
+/** Which editor is active, what it is zoomed into, or whether its document may be changed can be another now. */
+function tellOutlinePage(): void {
+  for (const listener of [...outlinePageListeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[outline] a listener of the page threw', error)
+    }
+  }
+}
+
+/** What the Outline leaf reads through. One object for each contract, like the ones above. */
+function docOutlineLeafServices(contract: CellContractOfStore): DocOutlineResourceOptions {
+  if (docOutlineLeafOf?.contract !== contract) {
+    docOutlineLeafOf = {
+      contract,
+      services: {
+        outlines: createDocumentOutlines({
+          pool: leafRooms(contract),
+          graphIndexes,
+          hasText: (_graphId, documentId) => openBoardForPanels()?.documentId !== documentId,
+        }),
+        page: {
+          canChange(graphId, documentId) {
+            const entry = graphId === currentGraphId ? graphEntry(documentId) : undefined
+            return entry?.kind === 'document' && !entry.textReadOnly && !documentIsClosedToPerson(graphId, documentId)
+          },
+          editor(graphId, documentId) {
+            const live = liveEditorOfDocument(graphId, documentId)
+            return live && { zoomedInto: live.getZoomSnapshot().blockId }
+          },
+          run: (command) => currentLiveEditor()?.runOutlinerCommand(command),
+          subscribe(listener) {
+            outlinePageListeners.add(listener)
+            return () => { outlinePageListeners.delete(listener) }
+          },
+        },
+      },
+    }
+  }
+  return docOutlineLeafOf.services
+}
+
+/** The leaves docked beside the document and under the right panel. They last as long as the page, and are not saved. */
+let companions: Pick<WorkspaceCompanionsOptions, CompanionSlot | 'shares'> = {}
+
+const onePaneMedia = typeof window.matchMedia === 'function' ? window.matchMedia(ADAPTIVE_BREAKPOINT) : null
+
+/** The phone and tablet shell: one pane at a time, and nothing stands beside another. */
+function onePaneWindow(): boolean {
+  return onePaneMedia?.matches === true
+}
+
+/** Only the Garden app, on a live graph, has a document whose versions can be shown. */
+function canShowHistory(): boolean {
+  return store !== null && sourceSelect.value === 'CELL_LIVE' && (currentApp === undefined || currentApp === 'garden')
+}
+
+/** There is a place beside the document and one under the right panel. */
+function canDockCompanion(): boolean {
+  return canShowHistory() && !onePaneWindow()
+}
+
+function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params']): void {
+  exitZenMode()
+  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource, ...(params ? { params } : {}) } }
+  if (slot === 'right' && currentRightPanel === 'none') setRightPanel(defaultRightPanel(), 'companion under the panel')
+  else rerenderCurrentSource()
+}
+
+function closeCompanion(slot: CompanionSlot): void {
+  companions = { ...companions, [slot]: undefined }
+  rerenderCurrentSource()
+  // On a phone or tablet nothing takes the keys: a caret in the document raises the keyboard over it, unasked.
+  if (onePaneWindow() && window.matchMedia?.('(pointer: coarse)').matches) return
+  // The button that was pressed goes with its leaf: the keys go to what is in the centre, the document if there is one.
+  if (activeEditorHostElement()?.focusEditor()) return
+  const centre = hostEl.querySelector<HTMLElement>('[role="main"]')
+  if (centre) focusLandmark(centre)
+}
+
+function resizeCompanion(slot: CompanionSlot, share: number): void {
+  companions = { ...companions, shares: { ...companions.shares, [slot]: share } }
+  rerenderCurrentSource()
+}
+
+/** The document the leaf beside the centre is fixed on, if it is on one. */
+function centreCompanionDocument(): { readonly graphId: string; readonly documentId: string } | null {
+  const resource = companions.centre?.resource
+  return resource?.kind === 'document' ? resource : null
+}
+
+/**
+ * In a window with one pane the leaf beside the document stands in the document's place (mobile-shell-controller.ts
+ * draws it there). It goes when anything else is open: it would come back over that document days later.
+ */
+function companionsToDraw(): typeof companions {
+  if (!companions.centre || !onePaneWindow()) return companions
+  const of = centreCompanionDocument()
+  if (of?.graphId === currentGraphId && of.documentId === activeSurfaceDocumentId()) return companions
+  companions = { ...companions, centre: undefined }
+  return companions
+}
+
+/**
+ * Version history of a document, however it was asked for: the menu of the editor, the palette, the keys, a row's
+ * menu, Settings, or a change the chat lists. It is the leaf beside the document, fixed on that document. There is one
+ * such place: asked for again it is the same leaf, and asked for another document the leaf turns to that one.
+ * `before` (ms): the older side stands at the version from before then, and at no other if none is kept.
+ */
+function openDocHistory(documentId = openDocId, origin = 'document history', before?: number): void {
+  if (!documentId) {
+    report({ what: "Couldn't open version history.", work: NOTHING_CHANGED, next: "Open a document first.", error: 'open a document before opening version history.' })
+    return
+  }
+  if (!canShowHistory()) {
+    report({ what: "Couldn't open version history.", work: NOTHING_CHANGED, next: "Open a document in the Garden app first.", error: 'version history needs a live graph in the Garden app.' })
+    return
+  }
+  const graphId = currentGraphId
+  const dock = (): void => {
+    if (currentGraphId !== graphId || !canShowHistory()) return
+    // Settings stands over the whole page, and what it asked for would open unseen beneath it.
+    if (settingsOverlayTransition.isOpen) settingsOverlayTransition.close()
+    dockCompanion('centre', { kind: 'document', graphId, documentId }, before === undefined ? undefined : { before })
+    ok(`${origin} -> opened version history for ${documentId}`)
+  }
+  if (documentId !== activeSurfaceDocumentId()) {
+    void openCellDocument(documentId).then(dock)
+    return
+  }
+  dock()
 }
 
 function closeOpenDocumentSurface(documentId: string): void {
   if (openDocId !== documentId) return
-  openDocId = null
+  setOpenDocument(null)
   if (cellDocId.value.trim() === documentId) cellDocId.value = ''
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentInspectorSelection = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
-  clearDocHistoryState()
+  setInspectorSelection(null)
+  dropWires()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   currentDailyNotePopover = null
   clearTagLensState()
@@ -4995,31 +5050,46 @@ function closeOpenDocumentSurface(documentId: string): void {
   teardownEditorClaim()
 }
 
-async function refreshTagLens(rawName: string): Promise<void> {
-  const name = normalizeTagName(rawName)
-  if (!name) return
+function openTasks(): void {
+  if (!store || sourceSelect.value !== 'CELL_LIVE') return
+  const saved = returnToTasks(centerPanesController.state.activePaneId) ? taskReturn : null
+  switchToTagLens('', true)
+  if (saved) tagOrigin = saved.origin
+  void refreshTagLens('', true, saved?.view)
+}
+
+async function refreshTagLens(
+  rawName: string, tasks = false, taskRestore?: TagLensOpenBlockDetail['taskView'],
+): Promise<void> {
+  const name = tasks ? '' : normalizeTagName(rawName)
+  if (name == null) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    currentTagLens = {
+    setTagLens({
       tagName: name,
+      tasks,
       status: 'error',
       blocks: [],
       error: 'Open a live cell source to read tagged blocks.',
-    }
+    })
     rerenderCurrentSource()
     return
   }
 
   const requestId = ++latestTagLensRequest
   const graphId = currentGraphId
-  currentSidebarSelectedId = `tag:${name}`
-  currentTagLens = {
+  setTagLens({
     tagName: name,
+    tasks,
+    taskRestore,
     status: 'loading',
     blocks: currentTagLens?.tagName === name ? currentTagLens.blocks : [],
-  }
+  })
   rerenderCurrentSource()
   try {
-    const blocks = await loadTagLensBlocks(store.contract.rest, graphId, name)
+    const index = graphIndex()
+    const blocks = tasks
+      ? await loadTaskBlocks(passageReader(store.contract), graphId, id => index.entry(id))
+      : await loadTagLensBlocks(passageReader(store.contract), graphId, name)
     if (
       requestId !== latestTagLensRequest ||
       graphId !== currentGraphId ||
@@ -5028,14 +5098,15 @@ async function refreshTagLens(rawName: string): Promise<void> {
     ) {
       return
     }
-    currentSidebarSelectedId = `tag:${name}`
-    currentTagLens = {
+    setTagLens({
       tagName: name,
+      tasks,
+      taskRestore,
       status: 'ready',
       blocks,
-    }
+    })
     rerenderCurrentSource()
-    ok(`#${name}: ${blocks.length} tagged block${blocks.length === 1 ? '' : 's'}`)
+    ok(tasks ? `${blocks.length} tasks` : `#${name}: ${blocks.length} tagged block${blocks.length === 1 ? '' : 's'}`)
   } catch (e) {
     if (
       requestId !== latestTagLensRequest ||
@@ -5045,14 +5116,16 @@ async function refreshTagLens(rawName: string): Promise<void> {
     ) {
       return
     }
-    currentTagLens = {
+    setTagLens({
       tagName: name,
+      tasks,
       status: 'error',
       blocks: [],
       error: e instanceof Error ? e.message : String(e),
-    }
+    })
     rerenderCurrentSource()
-    err(`tag lens read error for #${name}:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: tasks ? msg('Could not load tasks') : `Couldn't read the blocks tagged #${name}.`,
+      work: NOTHING_CHANGED, next: tasks ? msg('Refresh tasks') : "Select the tag again.", error: e, log: `lens read error for ${tasks ? 'tasks' : name}` })
   }
 }
 
@@ -5060,7 +5133,7 @@ function handleTagIntent(rawName: string, origin: string): void {
   const name = normalizeTagName(rawName)
   if (!name) return
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err(`${origin}: open a CELL_LIVE source before selecting #${name}`)
+    report({ what: `Couldn't open the tag #${name}.`, work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then select the tag again.", error: `${origin}: open a CELL_LIVE source before selecting #${name}` })
     return
   }
   switchToTagLens(name)
@@ -5077,36 +5150,17 @@ function openZoteroSourceFromArtifact(
   const key = zoteroKey.trim()
   const sourceArtifactId = artifactId.trim() || artifactIdFromZoteroKey(key)
   if (!sourceArtifactId || !key) {
-    err(`${origin}: Zotero source requires an artifact id or key.`)
+    report({ what: "Couldn't open that Zotero source.", work: NOTHING_CHANGED, next: "Open it from the sidebar.", error: `${origin}: Zotero source requires an artifact id or key.` })
     return
   }
-  clearTagLensState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  openDocId = null
-  currentZoomBlockId = null
-  currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
-  currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
-  currentSalienceBundle = null
-  latestSalienceBundleRequest++
-  salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
-  wireRadialContextRequestIds.clear()
-  currentDailyNotePopover = null
-  writeZoomBlockIdToUrl(null)
-  teardownEditorClaim()
-  currentSidebarSelectedId = sourceArtifactId
-  currentInspectorSelection = {
+  retireRivals('zotero')
+  setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
     artifactId: sourceArtifactId,
     label: sourceArtifactId,
     section: 'artifacts',
-  }
+  })
   currentZoteroSourceSurface = {
     graphId: currentGraphId,
     artifactId: sourceArtifactId,
@@ -5175,7 +5229,7 @@ async function refreshZoteroSource(detail?: ZoteroSourceBaseDetail): Promise<voi
       error: e instanceof Error ? e.message : String(e),
     }
     rerenderCurrentSource()
-    err(`Zotero source read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read that Zotero source.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'Zotero source read error' })
   }
 }
 
@@ -5189,16 +5243,18 @@ async function handleZoteroSourceOpenTag(detail: ZoteroSourceOpenTagDetail): Pro
   try {
     await materializeZoteroSource(activeStore.contract, currentGraphId, detail.zoteroKey)
   } catch (e) {
-    err(`Zotero source materialize error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't finish adding the Zotero source.", work: 'not-known', next: "Check the sidebar before you try again.", error: e, log: 'Zotero source materialize error' })
   }
-  handleTagIntent(detail.normalizedTag || detail.tag, 'Zotero source tag')
+  void shellServices.navigation.open({
+    target: { kind: 'tag', graphId: currentGraphId, tagName: detail.normalizedTag || detail.tag },
+    origin: 'Zotero source tag',
+  })
 }
 
 function handleZoteroSourceOpenDocument(detail: ZoteroSourceOpenDocumentDetail): void {
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-    ...(detail.wire.otherBlockId ? { blockId: detail.wire.otherBlockId } : {}),
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    ...(detail.wire.otherBlockId ? { at: { blockId: detail.wire.otherBlockId } } : {}),
   })
 }
 
@@ -5231,7 +5287,7 @@ async function handleZoteroSourcePromote(detail: ZoteroSourcePromoteAnnotationDe
     schedulePendingZoteroPromotionDrain()
     ok(`queued Zotero annotation ${detail.annotationKey} for ${targetDocumentId}`)
   } catch (e) {
-    err(`Zotero annotation promotion error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't finish copying the annotation to your daily note.", work: 'not-known', next: "Open today's note and look before you try again.", error: e, log: 'Zotero annotation promotion error' })
   }
 }
 
@@ -5309,7 +5365,7 @@ async function drainPendingZoteroPromotionsForOpenDoc(attempt: number): Promise<
           predicate: QUOTES_FROM_PREDICATE,
         })
       } catch (e) {
-        err(`Zotero grounding wire error:\n${e instanceof Error ? e.message : String(e)}`)
+        report({ what: "Couldn't link the annotation to its source.", work: { safe: "The annotation text is in your note." }, next: "Add the link by hand if you need it.", error: e, log: 'Zotero grounding wire error' })
       }
     }
     ok(`promoted Zotero annotation ${promotion.annotationKey} into ${documentId}`)
@@ -5329,13 +5385,13 @@ function dailyNoteForDate(dateKey: string): DailyNoteDocument | null {
   return currentDailyNotes.find(note => note.dateKey === dateKey) ?? null
 }
 
-function activeDailyNote(): DailyNoteDocument | null {
-  if (!openDocId) return null
-  const explicit = currentDailyNotes.find(note => note.id === openDocId)
+function activeDailyNote(documentId = openDocId): DailyNoteDocument | null {
+  if (!documentId) return null
+  const explicit = currentDailyNotes.find(note => note.id === documentId)
   if (explicit) return explicit
-  const dateKey = dailyNoteDateFromId(openDocId)
+  const dateKey = dailyNoteDateFromId(documentId)
   return dateKey
-    ? { id: openDocId, title: openDocId, dateKey, timeZone: currentTimeZone() }
+    ? { id: documentId, title: documentId, dateKey, timeZone: currentTimeZone() }
     : null
 }
 
@@ -5366,6 +5422,7 @@ function dailyNoteRenderState(): NonNullable<RenderWorkspaceOptions['dailyNotes'
     showHomeRow: openDocId == null && currentTagLens == null && currentWorkflowPlan == null && currentZoteroSourceSurface == null && currentArtifactSurface == null,
     activeDateKey: active?.dateKey ?? null,
     activeAdjacency: dailyNoteAdjacency(active),
+    dateForDocument: id => activeDailyNote(id)?.dateKey ?? null,
     datesWithNotes,
     popover: currentDailyNotePopover,
     onOpenDate: (detail: DailyNoteOpenDetail) => {
@@ -5399,7 +5456,7 @@ async function refreshDailyNotes(): Promise<void> {
   } catch (e) {
     if (requestId !== latestDailyNotesRequest || graphId !== currentGraphId || sourceSelect.value !== 'CELL_LIVE') return
     currentDailyNotes = []
-    err(`daily-note projection read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read your daily notes.", work: NOTHING_CHANGED, next: "Reload to try again.", error: e, log: 'daily-note projection read error' })
   }
 }
 
@@ -5418,10 +5475,33 @@ function openDailyNotePopover(anchor: HTMLElement): void {
   rerenderCurrentSource()
 }
 
+/** Wait for the collaborative editor to mount. A user who has already moved
+ * to the search field, another pane or another workspace keeps that focus. */
+function focusOnEditorMount(graphId: string, documentId: string, onlyWhenEmpty = false): void {
+  if (!isTauriHost()) return
+  const parent = store
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 5000)
+  const cancel = () => controller.abort()
+  const { signal } = controller
+  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+  document.addEventListener('keydown', cancel, { signal, capture: true })
+  document.addEventListener('pointerdown', cancel, { signal, capture: true })
+  document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<EditorStructureChangeDetail>) => {
+    if (event.detail.reason !== 'mounted' || parent !== store || graphId !== currentGraphId || documentId !== openDocId) return
+    const editor = activeEditorHostElement()
+    if (!editor || !event.composedPath().includes(editor)) return
+    cancel()
+    if (editor.documentAccess?.readOnly || editor.originalFileView?.active) return
+    if (onlyWhenEmpty && editor.liveEditor?.getText() !== '') return
+    if (!settingsOverlayTransition.isOpen && !documentSwitcherEl.open) editor.focusEditor()
+  }) as EventListener, { signal })
+}
+
 async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
   const dateKey = rawDateKey.trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-    err(`daily note date must be YYYY-MM-DD: ${rawDateKey}`)
+    report({ what: "Couldn't open a daily note for that date.", work: NOTHING_CHANGED, next: "Choose the date from the calendar.", error: `daily note date must be YYYY-MM-DD: ${rawDateKey}` })
     return
   }
   const activeStore = liveSidebarMutationStore('open daily note')
@@ -5445,11 +5525,12 @@ async function openDailyNoteByDate(rawDateKey: string): Promise<void> {
       const stillCurrent = await refreshAfterSidebarMutation(activeStore, graphId)
       if (!stillCurrent) return
     }
+    if (result.created) focusOnEditorMount(graphId, result.documentId)
     await openCellDocument(result.documentId)
     if (result.created) homeActivityStore.markCreated(graphKeyFor(graphId), result.documentId)
     ok(`${result.created ? 'created and opened' : 'opened'} daily note ${dateKey}`)
   } catch (e) {
-    err(`daily-note open error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't open the daily note.", work: 'not-known', next: "Look in the sidebar for the note before you try again.", error: e, log: 'daily-note open error' })
   }
 }
 
@@ -5467,32 +5548,62 @@ function sidebarSectionsWithParkedWork(sections: readonly SidebarSection[], grap
   return parked ? [...sections, parked] : sections
 }
 
-/**
- * The rows the last sidebar read returned, with the store and graph they belong to. Opening a document
- * only moves the highlight, which needs no query: the tree is rebuilt from these rows.
- */
-let sidebarRowsCache: { readonly store: OrganismSessionStore; readonly graphId: string; readonly rows: SidebarRows } | null = null
-
-function commitSidebarSections(sections: readonly SidebarSection[], graphId: string): void {
+// A notebook document link is a one-shot navigation after catalog confirmation.
+let requestedNotebook: ReturnType<typeof notebookLink> | undefined
+/** Draw the sidebar's tree from the index, with the tags last counted. */
+function commitSidebarSections(graphId: string): void {
   // Document-plane pending/parked decoration (master §3 Slice 4). A pure
   // overlay — folders/artifacts/tags pass through unchanged. Every commit site
   // decorates, or every sidebar mutation would silently erase every badge.
   currentSidebarSections = sidebarSectionsWithParkedWork(
-    decorateSidebarSectionsWithSourceState(sections, currentSourceOutboxRecords()),
+    decorateSidebarSectionsWithSourceState(
+      sidebarSectionsFromEntries(graphIndexes.index(graphId).entries(), sidebarRead?.tags ?? [], openDocId, currentSidebarExpandedFolders),
+      currentSourceOutboxRecords(),
+    ),
     graphId,
   )
+  if (requestedNotebook && store && sidebarRead?.store === store && sidebarRead.graphId === graphId) {
+    const id = requestedNotebook(graphId, graphIndexes.index(graphId).entries().filter(entry => entry.kind === 'document'))
+    if (id) {
+      requestedNotebook = null
+      const current = store
+      queueMicrotask(() => {
+        if (store === current && currentGraphId === graphId && openDocId !== id) {
+          void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId: id } })
+        }
+      })
+    }
+  }
+}
+
+/** What the graph was just read as: the index has it, and the sidebar is drawn from the index, before anything else runs. */
+function publishSidebarRows(activeStore: OrganismSessionStore, graphId: string, { tags, ...rows }: SidebarRows): void {
+  sidebarRead = { store: activeStore, graphId, tags }
+  graphIndexes.publish(graphId, graphIndexEntries(rows))
+  commitSidebarSections(graphId)
+}
+
+/** The tags last counted for this graph; null when it has not been read with this store. */
+function sidebarTagsRead(activeStore: OrganismSessionStore, graphId: string): readonly SidebarTag[] | null {
+  return sidebarRead?.store === activeStore && sidebarRead.graphId === graphId ? sidebarRead.tags : null
+}
+
+/** The graph is left: neither the sidebar nor the index says anything of it. */
+function clearSidebarTree(): void {
+  currentSidebarSections = []
+  if (sidebarRead) graphIndexes.clear(sidebarRead.graphId)
+  sidebarRead = null
 }
 
 /**
- * Move the active highlight (and the expanded path to it) by rebuilding the tree from the rows already read.
+ * Open the folders the open document sits in, by rebuilding the tree from the rows already read.
  * False when there is nothing trustworthy to rebuild from (no rows for this store and graph, or the open
  * document is not among them, as for one an agent has just created): the caller then asks the cell.
  */
 function rebuildSidebarSectionsFromCache(): boolean {
-  const cache = sidebarRowsCache
-  if (!cache || cache.store !== store || cache.graphId !== currentGraphId || sourceSelect.value !== 'CELL_LIVE') return false
-  if (openDocId && !cache.rows.docs.some(doc => doc.id === openDocId)) return false
-  commitSidebarSections(sidebarSectionsFromRows(cache.rows, openDocId, currentSidebarExpandedFolders), cache.graphId)
+  if (!store || !sidebarTagsRead(store, currentGraphId) || sourceSelect.value !== 'CELL_LIVE') return false
+  if (openDocId && graphEntry(openDocId)?.kind !== 'document') return false
+  commitSidebarSections(currentGraphId)
   currentSidebarStatus = 'ready'
   currentSidebarError = ''
   return true
@@ -5500,10 +5611,9 @@ function rebuildSidebarSectionsFromCache(): boolean {
 
 async function refreshSidebarSectionsNow(): Promise<boolean> {
   if (!store) {
-    currentSidebarSections = []
+    clearSidebarTree()
     currentSidebarStatus = 'idle'
     currentSidebarError = ''
-    sidebarRowsCache = null
     latestSidebarRequest++
     if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
     if (sourceSelect.value === 'CELL_LIVE') rerenderCurrentSource()
@@ -5531,7 +5641,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     const tree = await readyWorkspaceTree(activeStore, graphId)
     if (stale()) return false
     let rows: SidebarRows
-    const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
+    const tagsDrawn = sidebarTagsRead(activeStore, graphId) ?? []
     const treeRows = tree?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
     if (tree && treeRows) {
       readFrom = 'workspace'
@@ -5540,7 +5650,7 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       const openAtDraw = openDocId
       const expandedAtDraw = currentSidebarExpandedFolders
       drawWorkspaceTree(activeStore, graphId)
-      const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+      const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => tagsDrawn)
       if (stale()) return false
       // The rows as they are now: the workspace may have moved while the tags were counted.
       const now = tree.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? treeRows
@@ -5548,11 +5658,10 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       if (
         openDocId === openAtDraw
         && currentSidebarExpandedFolders === expandedAtDraw
-        && JSON.stringify(tags) === JSON.stringify(drawn?.tags ?? [])
+        && JSON.stringify(tags) === JSON.stringify(tagsDrawn)
         && treeRowsSignature(now) === treeRowsSignature(treeRows)
       ) {
         // Already on screen as drawn above: nothing to draw twice.
-        sidebarRowsCache = { store: activeStore, graphId, rows }
         void refreshVisitorOwnership(activeStore, graphId)
         return true
       }
@@ -5568,9 +5677,8 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
       }
     }
     if (stale()) return false
-    sidebarRowsCache = { store: activeStore, graphId, rows }
-    // Built AFTER the answer with the document open NOW, not the one open when the queries began.
-    commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+    // Drawn AFTER the answer with the document open NOW, not the one open when the queries began.
+    publishSidebarRows(activeStore, graphId, rows)
     currentSidebarStatus = 'ready'
     currentSidebarError = ''
     void refreshVisitorOwnership(activeStore, graphId)
@@ -5595,11 +5703,51 @@ async function refreshSidebarSectionsNow(): Promise<boolean> {
     currentSidebarStatus = 'error'
     currentSidebarError = e instanceof Error ? e.message : String(e)
     if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
-    err(`sidebar document-list read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't refresh the list of documents.", work: NOTHING_CHANGED, next: "The sidebar may be out of date. Reload to try again.", error: e, log: 'sidebar document-list read error' })
     return false
   } finally {
-    endSpan({ rows: sidebarRowsCache?.rows.docs.length ?? 0, source: readFrom })
+    endSpan({ rows: graphIndexes.index(graphId).entries().filter(entry => entry.kind === 'document').length, source: readFrom })
   }
+}
+
+/**
+ * A block's tags changed in an editor. The counts are the engine's projection of the edit, and nothing
+ * acknowledges an edit sent over the document room, so read them again after it has had time to arrive
+ * (measured 0.2 s on a local cell) and once more for a slow one. Changes close together share the reads.
+ * A body edit moves no workspace row, so the local copy still counts itself current and would answer with
+ * the old tags: it is told the cell changed, as the workspace tree tells it for its own changes.
+ */
+const TAG_REREAD_DELAYS_MS = [1000, 4000]
+let tagRereadTimers: number[] = []
+const tagRereadNames = new Set<string>()
+
+function scheduleTagReread(names: readonly string[]): void {
+  for (const name of names) tagRereadNames.add(name)
+  for (const timer of tagRereadTimers) window.clearTimeout(timer)
+  const activeStore = store
+  const graphId = currentGraphId
+  tagRereadTimers = TAG_REREAD_DELAYS_MS.map((delay, index) => window.setTimeout(() => {
+    if (!activeStore || store !== activeStore || currentGraphId !== graphId) return
+    activeStore.contract.sourceMirror.authorityChanged(graphId)
+    const open = currentTagLens?.tagName
+    if (open && tagRereadNames.has(open)) void refreshTagLens(open)
+    if (index === TAG_REREAD_DELAYS_MS.length - 1) tagRereadNames.clear()
+    void rereadSidebarTags()
+  }, delay))
+}
+
+/** The sidebar's tags alone, read again and drawn if they changed. */
+async function rereadSidebarTags(): Promise<void> {
+  const activeStore = store
+  const graphId = currentGraphId
+  if (!activeStore || sourceSelect.value !== 'CELL_LIVE') return
+  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => null)
+  const drawn = sidebarTagsRead(activeStore, graphId)
+  if (!tags || !drawn || store !== activeStore || currentGraphId !== graphId) return
+  if (JSON.stringify(tags) === JSON.stringify(drawn)) return
+  sidebarRead = { store: activeStore, graphId, tags }
+  commitSidebarSections(graphId)
+  rerenderCurrentSource()
 }
 
 /**
@@ -5611,10 +5759,7 @@ function drawWorkspaceTree(activeStore: OrganismSessionStore, graphId: string): 
   if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return false
   const treeRows = workspaceTreeOf(activeStore, graphId)?.rows(sourceOutboxRecordsOf(activeStore, graphId)) ?? null
   if (!treeRows) return false
-  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
-  const rows: SidebarRows = { ...treeRows, tags: drawn?.tags ?? [] }
-  sidebarRowsCache = { store: activeStore, graphId, rows }
-  commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+  publishSidebarRows(activeStore, graphId, { ...treeRows, tags: sidebarTagsRead(activeStore, graphId) ?? [] })
   currentSidebarStatus = 'ready'
   currentSidebarError = ''
   if (documentSwitcherEl.open) refreshDocumentSwitcherRows()
@@ -5639,7 +5784,7 @@ function refreshSidebarSections(): Promise<boolean> {
 
 function liveSidebarMutationStore(action: string): OrganismSessionStore | null {
   if (!store || sourceSelect.value !== 'CELL_LIVE') {
-    err(`${action}: open a CELL_LIVE source first.`)
+    report({ what: "The workspace isn't connected, so that didn't start.", work: NOTHING_CHANGED, next: "Wait for it to connect, then try again.", error: `${action}: open a CELL_LIVE source first.` })
     return null
   }
   return store
@@ -5699,8 +5844,8 @@ async function sidebarRowsAfterOwnWrite(activeStore: OrganismSessionStore, graph
       new Promise<void>(resolve => setTimeout(resolve, WORKSPACE_TREE_CATCH_UP_MS)),
     ])
   }
-  const drawn = sidebarRowsCache?.store === activeStore && sidebarRowsCache.graphId === graphId ? sidebarRowsCache.rows : null
-  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn?.tags ?? [])
+  const drawn = sidebarTagsRead(activeStore, graphId) ?? []
+  const tags = await loadSidebarTags(activeStore.contract.rest, graphId).catch(() => drawn)
   const treeRows: WorkspaceTreeRows | null = tree.rows(sourceOutboxRecordsOf(activeStore, graphId))
   return treeRows ? { ...treeRows, tags } : loadSidebarRows(activeStore.contract.rest, graphId)
 }
@@ -5717,8 +5862,7 @@ async function refreshAfterSidebarMutation(activeStore: OrganismSessionStore, gr
     // reads already queued by source-mirror phase notifications, then publish
     // the source+outbox view exactly once.
     latestSidebarRequest += 1
-    sidebarRowsCache = { store: activeStore, graphId, rows }
-    commitSidebarSections(sidebarSectionsFromRows(rows, openDocId, currentSidebarExpandedFolders), graphId)
+    publishSidebarRows(activeStore, graphId, rows)
     currentSidebarStatus = 'ready'
     currentSidebarError = ''
     await refreshVisitorOwnership(activeStore, graphId)
@@ -5811,7 +5955,7 @@ async function handleQuickClipRequest(detail: WorkspaceQuickClipRequestDetail): 
     } else {
       quickClipStatus = 'error'
       quickClipError = error instanceof Error ? error.message : String(error)
-      err(`quick clip error:\n${quickClipError}`)
+      report({ what: "Couldn't finish the clip.", work: 'not-known', next: "Check the sidebar before you clip it again.", error: quickClipError, log: 'quick clip error' })
     }
     if (store === activeStore && currentGraphId === graphId && sourceSelect.value === 'CELL_LIVE') {
       rerenderCurrentSource()
@@ -5943,7 +6087,7 @@ async function runDocumentImport(
       return
     }
     if (result.failed.length > 0) {
-      err(documentUploadSummary(result))
+      report({ what: "Some files weren't imported.", work: { safe: "Your existing documents were not changed." }, next: "Check the sidebar, then import the missing files again.", error: documentUploadSummary(result) })
       return
     }
     if (result.succeeded.length === 1) {
@@ -5954,7 +6098,7 @@ async function runDocumentImport(
     if (e instanceof Error && e.name === 'AbortError') {
       ok('document import cancelled')
     } else {
-      err(`document import error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "The import didn't finish.", work: 'not-known', next: "Some files may have arrived. Check the sidebar before you import again.", error: e, log: 'document import error' })
     }
   } finally {
     window.removeEventListener('keydown', cancelOnEscape)
@@ -6012,7 +6156,7 @@ async function importArtifactAsDocument(
     ok(`imported artifact "${title}" as editable document (${result.documentId})`)
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') ok('artifact import cancelled')
-    else err(`artifact import error:\n${e instanceof Error ? e.message : String(e)}`)
+    else report({ what: "Couldn't turn that file into a document.", work: { safe: "The original file was not changed." }, next: "Check the sidebar before you try again.", error: e, log: 'artifact import error' })
   } finally {
     if (activeDocumentTransferAbort === controller) activeDocumentTransferAbort = null
   }
@@ -6039,7 +6183,7 @@ async function createDocumentFromSidebar(
   if (!activeStore) return
   const graphId = currentGraphId
   let createdDocumentId: string | null = null
-  ok(`creating document "${title}"...`)
+  ok('creating document...')
   await runMobileFileMutation({
     action: 'create-document',
     graphId,
@@ -6060,16 +6204,17 @@ async function createDocumentFromSidebar(
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the new document could be checked.')
       }
+      focusOnEditorMount(graphId, created.documentId)
       await openCellDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
     isReflected: () => Boolean(
       createdDocumentId
-      && sidebarNodeById(createdDocumentId)?.label === title,
+      && graphEntry(createdDocumentId)?.title === title,
     ),
-    reflectedMessage: `${title} is present in the current files.`,
-    notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
-  }, `created document "${title}"`, 'create document error')
+    reflectedMessage: 'The new document is present in the current files.',
+    notReflectedMessage: 'Garden did not return the new document in the refreshed file list.',
+  }, 'created document', 'create document error')
 }
 
 async function createWorkflowFromSidebar(title: string, parentId: string | null = null): Promise<void> {
@@ -6092,7 +6237,7 @@ async function createWorkflowFromSidebar(title: string, parentId: string | null 
       openWorkflowDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
-    isReflected: () => Boolean(createdDocumentId && sidebarNodeById(createdDocumentId)?.label === title),
+    isReflected: () => Boolean(createdDocumentId && graphEntry(createdDocumentId)?.title === title),
     reflectedMessage: `${title} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
   }, `created workflow "${title}"`, 'create workflow error')
@@ -6118,7 +6263,7 @@ async function createWhiteboardFromSidebar(title: string, parentId: string | nul
       openWhiteboardDocument(created.documentId)
       homeActivityStore.markCreated(graphKeyFor(graphId), created.documentId)
     },
-    isReflected: () => Boolean(createdDocumentId && sidebarNodeById(createdDocumentId)?.label === title),
+    isReflected: () => Boolean(createdDocumentId && graphEntry(createdDocumentId)?.title === title),
     reflectedMessage: `${title} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${title} in the refreshed file list.`,
   }, `created whiteboard "${title}"`, 'create whiteboard error')
@@ -6151,7 +6296,7 @@ async function createFolderFromSidebar(
     },
     isReflected: () => Boolean(
       createdFolderId
-      && sidebarNodeById(createdFolderId)?.label === name,
+      && graphEntry(createdFolderId)?.title === name,
     ),
     reflectedMessage: `${name} is present in the current files.`,
     notReflectedMessage: `Garden did not return ${name} in the refreshed file list.`,
@@ -6184,7 +6329,7 @@ async function moveDocumentFromSidebar(
         throw new SidebarMutationRejectedError('The workspace changed before the document move could be checked.')
       }
     },
-    isReflected: () => (sidebarNodeById(documentId)?.parentId ?? null) === parentId,
+    isReflected: () => (graphEntry(documentId)?.parentId ?? null) === parentId,
     reflectedMessage: `${title} is in the selected location.`,
     notReflectedMessage: `Garden did not return ${title} in the selected location.`,
   }, `moved document "${title}" (${documentId})`, 'move document error')
@@ -6211,14 +6356,13 @@ async function moveFolderFromSidebar(
       currentSidebarExpandedFolders = new Set(currentSidebarExpandedFolders)
       currentSidebarExpandedFolders.add(folderId)
       if (parentId) currentSidebarExpandedFolders.add(parentId)
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = { ...currentInspectorSelection, parentId }
-      }
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) setInspectorSelection({ ...selected, parentId })
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder move could be checked.')
       }
     },
-    isReflected: () => (sidebarNodeById(folderId)?.parentId ?? null) === parentId,
+    isReflected: () => (graphEntry(folderId)?.parentId ?? null) === parentId,
     reflectedMessage: `${label} is in the selected location.`,
     notReflectedMessage: `Garden did not return ${label} in the selected location.`,
   }, `moved folder "${label}" (${folderId})`, 'move folder error')
@@ -6240,12 +6384,13 @@ async function renameDocumentFromSidebar(documentId: string, title: string): Pro
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the document rename could be checked.')
       }
-      if (currentInspectorSelection?.kind === 'document' && currentInspectorSelection.documentId === documentId) {
-        currentInspectorSelection = { ...currentInspectorSelection, title }
+      const selected = selectedNow()
+      if (selected?.kind === 'document' && selected.documentId === documentId) {
+        setInspectorSelection({ ...selected, title })
         rerenderCurrentSource()
       }
     },
-    isReflected: () => sidebarNodeById(documentId)?.label === title,
+    isReflected: () => graphEntry(documentId)?.title === title,
     reflectedMessage: `${title} is the current document name.`,
     notReflectedMessage: `Garden did not return ${title} as the current document name.`,
   }, `renamed document "${documentId}" -> "${title}"`, 'rename document error')
@@ -6274,11 +6419,19 @@ async function deleteDocumentFromSidebar(documentId: string, title: string): Pro
         throw new SidebarMutationRejectedError('The workspace changed before the document deletion could be checked.')
       }
       if (wasOpen) closeOpenDocumentSurface(documentId)
+      // Closing a document leaves the companion that is fixed on it. Deleting it leaves nothing to restore or save.
+      const fixedOn = companions.centre?.resource
+      if (fixedOn?.kind === 'document' && fixedOn.graphId === graphId && fixedOn.documentId === documentId) {
+        companions = { ...companions, centre: undefined }
+        rerenderCurrentSource()
+      }
+      // A board never sets openDocId: it is open if it is the board on screen.
+      if (currentWhiteboard?.graphId === graphId && currentWhiteboard.documentId === documentId) closeWhiteboard()
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the document deletion could be checked.')
       }
     },
-    isReflected: () => sidebarNodeById(documentId) === null,
+    isReflected: () => graphEntry(documentId) === null,
     reflectedMessage: `${title} is no longer in the current files.`,
     notReflectedMessage: `${title} is still present in the refreshed file list.`,
   }, `deleted document "${title}" (${documentId})`, 'delete document error')
@@ -6300,12 +6453,13 @@ async function renameFolderFromSidebar(folderId: string, name: string): Promise<
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder rename could be checked.')
       }
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = { ...currentInspectorSelection, label: name }
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) {
+        setInspectorSelection({ ...selected, label: name })
         rerenderCurrentSource()
       }
     },
-    isReflected: () => sidebarNodeById(folderId)?.label === name,
+    isReflected: () => graphEntry(folderId)?.title === name,
     reflectedMessage: `${name} is the current folder name.`,
     notReflectedMessage: `Garden did not return ${name} as the current folder name.`,
   }, `renamed folder "${folderId}" -> "${name}"`, 'rename folder error')
@@ -6330,14 +6484,13 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
       currentSidebarExpandedFolders = new Set(currentSidebarExpandedFolders)
       currentSidebarExpandedFolders.delete(folderId)
       if (currentSidebarSelectedId === folderId) currentSidebarSelectedId = null
-      if (currentInspectorSelection?.kind === 'folder' && currentInspectorSelection.folderId === folderId) {
-        currentInspectorSelection = null
-      }
+      const selected = selectedNow()
+      if (selected?.kind === 'folder' && selected.folderId === folderId) setInspectorSelection(null)
       if (!(await refreshAfterSidebarMutation(activeStore, graphId))) {
         throw new SidebarMutationRejectedError('The workspace changed before the folder deletion could be checked.')
       }
     },
-    isReflected: () => sidebarNodeById(folderId) === null,
+    isReflected: () => graphEntry(folderId) === null,
     reflectedMessage: `${label} is no longer in the current files.`,
     notReflectedMessage: `${label} is still present in the refreshed file list.`,
   }, `deleted folder "${label}" (${folderId})`, 'delete folder error')
@@ -6346,13 +6499,13 @@ async function deleteFolderFromSidebar(folderId: string, label: string): Promise
 function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'tag') {
     const name = detail.id.startsWith('tag:') ? detail.id.slice('tag:'.length) : detail.node.label
-    handleTagIntent(name, 'sidebar tag')
+    void shellServices.navigation.open({ target: { kind: 'tag', graphId: currentGraphId, tagName: name }, origin: 'sidebar tag' })
     return
   }
   if (detail.node.kind === 'folder' && filesVisible()) {
     // Opening a folder opens the place, whatever was born in it (one tree); the tree shows where you are (expanded, not toggled shut).
     setSidebarFolderExpanded(detail.id, true)
-    openFilesRoute({ folderId: detail.id })
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: detail.id } })
     return
   }
   if (detail.node.kind === 'folder') {
@@ -6365,7 +6518,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
     // sidebar →drivesSelection→ inspector is now installed by the edge-interpreter:
     // publishing the SelectedFolder (same shape as the old stamp, matching
     // selectionForSidebarNode) makes face:inspector.reflect write
-    // currentInspectorSelection + rerender — net one rerender, preserved.
+    // the selection + rerender — net one rerender, preserved.
     // NOTE (deferred-handler pattern): the publish is inline here (shell-owned)
     // while the reflect is edge-driven — so this coupling depends on the
     // sidebar→inspector edge existing in config; GARDEN_DEFAULT ships it, and I8
@@ -6384,8 +6537,14 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   if (detail.node.kind === 'artifact') {
     // A file opens in the Files pane by its type (PDF original viewer, image preview, else download) when the cell
     // serves Files; Zotero items and cells older than the contract keep the artifact view.
-    if (!detail.id.startsWith('zot-') && filesVisible() && openFilesRoute({ artifactId: detail.id })) return
-    openArtifactFromSidebar(detail.id, detail.node)
+    if (!detail.id.startsWith('zot-') && filesVisible()) {
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, itemId: detail.id } })
+      return
+    }
+    void shellServices.navigation.open({
+      target: { kind: 'artifact', graphId: currentGraphId, artifactId: detail.id },
+      view: { faceId: NAVIGATION_FACE.artifact, params: { node: detail.node } },
+    })
     return
   }
   // master §3 Slice 8 (WS3 §5.3 REPAIR, C-D26). A parked row is
@@ -6397,7 +6556,9 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   // would call `prepareDocumentIntent` with `parked:{recoveryKey}` as
   // though it were a real document id (R22).
   if (detail.node.section === 'parked') {
-    openParkedWorkRoute(currentGraphId, parkedRecoveryKeyOf(detail.id))
+    void shellServices.navigation.open({
+      target: { kind: 'place', place: 'parked-work', graphId: currentGraphId, itemId: parkedRecoveryKeyOf(detail.id) },
+    })
     return
   }
   if (detail.node.kind !== 'document') {
@@ -6406,12 +6567,18 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   }
   if (detail.node.documentKind === 'workflow') {
     placeReturn = null
-    openWorkflowDocument(detail.id)
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: currentGraphId, documentId: detail.id },
+      view: { faceId: NAVIGATION_FACE.workflowPlan },
+    })
     return
   }
   if (detail.node.documentKind === 'whiteboard') {
     placeReturn = null
-    openWhiteboardDocument(detail.id)
+    void shellServices.navigation.open({
+      target: { kind: 'document', graphId: currentGraphId, documentId: detail.id },
+      view: { faceId: NAVIGATION_FACE.whiteboard },
+    })
     return
   }
   currentSidebarSelectedId = null
@@ -6421,7 +6588,7 @@ function handleSidebarNodeOpen(detail: SidebarNodeDetail): void {
   prepareDocumentIntent(currentGraphId, detail.id, 'intent')
   // sidebar →navigatesTo→ editor is now installed by the edge-interpreter: the
   // open intent flows through sidebarOpenEmitter → face:sidebar.toResource →
-  // face:editor.navigate → openDocumentFromShell({graphId: currentGraphId,
+  // face:editor.navigate → navigation.open → openDocumentFromShell({graphId: currentGraphId,
   // documentId}). For a same-graph cell-mode sidebar click that is observationally
   // equal to the old openCellDocument(detail.id): openDocumentFromShell's extra
   // sourceSelect.value/cellGraphId.value writes are same-value (DOM setters, no
@@ -6459,27 +6626,8 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
     return
   }
   const label = node?.label ?? artifactId
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearDocHistoryState()
-  openDocId = null
-  currentZoomBlockId = null
-  currentBlockFocusRequest = null
-  currentHoveredCommentId = null
-  currentWireBundle = null
-  currentWireContexts = new Map()
-  currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
-  currentSalienceBundle = null
-  latestSalienceBundleRequest++
-  salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
-  wireRadialContextRequestIds.clear()
-  currentDailyNotePopover = null
-  writeZoomBlockIdToUrl(null)
-  teardownEditorClaim()
-  currentSidebarSelectedId = artifactId
-  currentInspectorSelection = {
+  retireRivals('artifact')
+  setInspectorSelection({
     kind: 'artifact',
     graphId: currentGraphId,
     artifactId,
@@ -6490,8 +6638,7 @@ function openArtifactFromSidebar(artifactId: string, node?: SidebarNode | null):
     fileType: node?.fileType ?? null,
     status: node?.status ?? null,
     ingestedDocumentId: node?.ingestedDocumentId ?? null,
-  }
-  clearArtifactSurfaceState()
+  })
   const surface: CurrentArtifactSurface = {
     graphId: currentGraphId,
     artifactId,
@@ -6533,7 +6680,7 @@ function handleSidebarNodeDrop(detail: SidebarNodeDropDetail): void {
   const { source, parentId, order } = mutation
   const visitor = activeVisitor()
   if (visitor) {
-    const refusal = visitorDropRefusal(detail, currentSidebarSections, currentGraphId, visitor, parentId, visitorOwnedIds())
+    const refusal = visitorDropRefusal(detail, graphEntry, currentGraphId, visitor, parentId, visitorOwnedIds())
     if (refusal) { placeNoticeLazy().say(refusal, 'info'); ok(`visitor: ${refusal}`); return }
   }
   if (hostedViewerGraph()) {
@@ -6548,7 +6695,7 @@ function handleSidebarNodeDrop(detail: SidebarNodeDropDetail): void {
   const shell = filesShell?.visible() ? filesShell : null
   if (shell && kind !== 'folder') {
     const refusal = shell.explainMove(kind, source.id, parentId)
-    if (refusal) { placeNoticeLazy().say(refusal, 'error'); err(refusal); return }
+    if (refusal) { placeNoticeLazy().say(refusal, 'error'); logFailure(refusal); return }
   }
   if (source.kind === 'artifact') {
     if (!shell) return
@@ -6686,7 +6833,7 @@ async function refreshVisitorOwnership(activeStore: OrganismSessionStore, graphI
     visitorOwned = { graphId, ids }
     if (!before || before.size !== ids.size || [...ids].some(id => !before.has(id))) rerenderCurrentSource()
   } catch (error) {
-    err(`visitor: could not read which notes are yours:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't tell which notes are yours.", work: NOTHING_CHANGED, next: "Reload to try again.", error: error, log: 'visitor: could not read which notes are yours' })
   }
 }
 
@@ -6694,20 +6841,23 @@ async function refreshVisitorOwnership(activeStore: OrganismSessionStore, graphI
 function visitorFolderLabel(visitor: VisitorState): string {
   const folderId = visitor.fence?.folderId
     ?? activeSelfHostSession()?.descriptor.public?.visitorFolders.find(folder => folder.graphId === currentGraphId)?.folderId
-  const label = folderId ? sidebarNodeIn(currentSidebarSections, folderId)?.label : null
+  const label = folderId ? graphEntry(folderId)?.title : null
   return label ? `“${label}”` : 'the visitors\' folder'
 }
 
-function handleSidebarAction(detail: SidebarActionDetail): void {
+function handleSidebarAction(detail: SidebarActionDetail, proposedDocumentTitle = ''): void {
   const viewerRefusal = hostedViewerGraph() ? viewerSidebarRefusal(detail) : null
   if (viewerRefusal) {
     placeNoticeLazy().say(viewerRefusal, 'info')
     ok(`viewer: ${viewerRefusal}`)
     return
   }
+  const actionStore = store
+  const actionGraph = currentGraphKey()
   const visitor = activeVisitor()
+  const canFinishCreation = () => store === actionStore && currentGraphKey() === actionGraph && !hostedViewerGraph()
   if (visitor) {
-    const refusal = visitorSidebarRefusal(detail, currentSidebarSections, currentGraphId, visitor, visitorFolderLabel(visitor), visitorOwnedIds())
+    const refusal = visitorSidebarRefusal(detail, graphEntry, currentGraphId, visitor, visitorFolderLabel(visitor), visitorOwnedIds())
     if (refusal) {
       placeNoticeLazy().say(refusal, 'info')
       ok(`visitor: ${refusal}`)
@@ -6718,10 +6868,11 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
       void promptForText({
         get title() { return msg('New note') },
         get message() { return msg('dialog.visitorNote', { name: visitorFolderLabel(visitor) }) },
+        value: proposedDocumentTitle,
         get placeholder() { return msg('Untitled note') },
         get confirmText() { return msg('Create') },
       }).then((name) => {
-        if (!name) return
+        if (!name || !canFinishCreation()) return
         void createDocumentFromSidebar(name, folderId, { serverNamed: true })
       })
       return
@@ -6797,10 +6948,11 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
       void promptForText({
         get title() { return msg('New Document') },
         get message() { return msg('Name the document to create in this graph.') },
+        value: proposedDocumentTitle,
         get placeholder() { return msg('Untitled document') },
         get confirmText() { return msg('Create') },
       }).then((name) => {
-        if (!name) return
+        if (!name || !canFinishCreation()) return
         void createDocumentFromSidebar(name)
       })
       return
@@ -6845,11 +6997,12 @@ function handleSidebarAction(detail: SidebarActionDetail): void {
 
 function buildCommandContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    selection: currentInspectorSelection,
+    selection: shellServices.context.get('selection'),
     graphId: currentGraphId,
-    documentId: openDocId,
+    documentId: activeTextDocumentId(),
     rightPanelMode: currentRightPanel,
     posture: 'application',
+    leafId: hostEl.querySelector<WorkspaceSurfaceElement>('sh-workspace-surface')?.leafHosts()?.activeLeafId() ?? null,
     ...overrides,
   }
 }
@@ -6857,14 +7010,14 @@ function buildCommandContext(overrides: Partial<CommandContext> = {}): CommandCo
 /** F2 always targets Garden's active document, never a transient inspector object. */
 function buildDocumentShortcutContext(): CommandContext {
   const documentId = openDocId
-  const node = documentId ? sidebarNodeById(documentId) : null
+  const node = documentId ? graphEntry(documentId) : null
   return buildCommandContext({
     selection: documentId
       ? {
           kind: 'document',
           graphId: currentGraphId,
           documentId,
-          title: node?.label ?? documentId,
+          title: node?.title ?? documentId,
           parentId: node?.parentId ?? null,
           section: 'documents',
         }
@@ -6936,7 +7089,7 @@ function showSidebarNodeMenu(detail: SidebarActionDetail): void {
     selection,
     origin: detail.nodeId ? `sidebar node menu: ${detail.nodeId}` : 'sidebar node menu',
   })
-  const entries = shellCommandRegistry.toMenuEntries(ctx, 'context')
+  const entries = objectMenuEntries(shellCommandRegistry, ctx)
   if (!menuHasEnabledItem(entries)) {
     ok(`sidebar action: node-menu${detail.nodeId ? ` for ${detail.nodeId}` : ''} (no available commands)`)
     return
@@ -6955,17 +7108,17 @@ function showSidebarNodeMenu(detail: SidebarActionDetail): void {
 
 function showBreadcrumbDocumentMenu(x: number, y: number): void {
   if (!openDocId) return
-  const node = sidebarNodeById(openDocId)
+  const node = graphEntry(openDocId)
   const selection: SelectedObject = {
     kind: 'document',
     graphId: currentGraphId,
     documentId: openDocId,
-    title: node?.label ?? openDocId,
+    title: node?.title ?? openDocId,
     parentId: node?.parentId ?? null,
     section: 'documents',
   }
   const ctx = buildCommandContext({ selection, origin: 'top-bar breadcrumb menu' })
-  const entries = shellCommandRegistry.toMenuEntries(ctx, 'context')
+  const entries = objectMenuEntries(shellCommandRegistry, ctx)
   if (!menuHasEnabledItem(entries)) {
     ok('breadcrumb action: document-menu (no available commands)')
     return
@@ -6975,60 +7128,59 @@ function showBreadcrumbDocumentMenu(x: number, y: number): void {
   commandMenuEl.show({ x, y }, 'top-left')
 }
 
-const shellCommandRegistry = new CommandRegistryImpl()
+const shellCommandRegistry = shellServices.commands
 const RIGHT_PANEL_COMMAND_SPECS = [
   {
     panel: 'chat',
     get label() { return msg('Toggle Chat Panel') },
     icon: 'message-circle',
-    shortcut: 'Mod+Shift+C',
     keywords: ['chat', 'assistant', 'ai', 'panel', 'sidebar'],
   },
   {
     panel: 'wires',
     get label() { return msg('Toggle Wires Panel') },
     icon: 'git-branch',
-    shortcut: 'Mod+Shift+W',
     keywords: ['wires', 'connections', 'graph', 'links', 'panel'],
   },
   {
     panel: 'graph',
     get label() { return msg('Toggle Graph Panel') },
     icon: 'network',
-    shortcut: 'Mod+Shift+G',
+    shortcut: COMMAND_SHORTCUTS['panel.toggle.graph'],
     keywords: ['graph', 'map', 'workspace', 'connections', 'panel'],
   },
   {
     panel: 'comments',
     get label() { return msg('Toggle Comments Panel') },
     icon: 'message-square',
-    shortcut: 'Mod+Shift+.',
     keywords: ['comments', 'annotations', 'notes', 'panel'],
   },
   {
     panel: 'inspector',
     get label() { return msg('Toggle Inspector Panel') },
     icon: 'panel-right',
-    shortcut: 'Mod+Shift+I',
+    shortcut: COMMAND_SHORTCUTS['panel.toggle.inspector'],
     keywords: ['inspector', 'properties', 'details', 'panel'],
   },
 ] as const satisfies ReadonlyArray<{
   readonly panel: PanelId
   readonly label: string
   readonly icon: string
-  readonly shortcut: string
+  readonly shortcut?: string
   readonly keywords: readonly string[]
 }>
 
 shellCommandRegistry.register(
-  RIGHT_PANEL_COMMAND_SPECS.map(({ panel, label, icon, shortcut, keywords }) => ({
+  RIGHT_PANEL_COMMAND_SPECS.map((spec) => {
+    const { panel, label, icon, keywords } = spec
+    return {
     id: `panel.toggle.${panel}`,
     label,
     category: 'View',
     icon,
-    shortcut,
+    ...('shortcut' in spec ? { shortcut: spec.shortcut } : {}),
     keywords,
-    surfaces: ['palette', 'toolbar', 'context', 'shortcut'] as const,
+    surfaces: ['palette', 'toolbar', 'shortcut'] as const,
     // A self-host offers the chat toggle only once its gardend has said it runs a Choreograph.
     ...(SELF_HOST && panel === 'chat' ? { when: () => !chatHidden() } : {}),
     run: (ctx: CommandContext) => {
@@ -7037,7 +7189,8 @@ shellCommandRegistry.register(
         commandOrigin(ctx, `command: panel.toggle.${panel}`),
       )
     },
-  })),
+  }
+  }),
 )
 
 shellCommandRegistry.register([
@@ -7049,7 +7202,7 @@ shellCommandRegistry.register([
     keywords: ['files', 'upload', 'pdf', 'images', 'folder', 'attachments'],
     surfaces: ['palette'] as const,
     when: () => filesVisible(),
-    run: () => { openFilesRoute({ folderId: null }) },
+    run: () => { void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } }) },
   },
   {
     id: 'files.open-folder',
@@ -7062,7 +7215,7 @@ shellCommandRegistry.register([
     when: () => filesVisible(),
     run: (ctx: CommandContext) => {
       const folderId = selectedFolderId(ctx.selection)
-      if (folderId) openFilesRoute({ folderId })
+      if (folderId) void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId } })
     },
   },
   {
@@ -7074,7 +7227,8 @@ shellCommandRegistry.register([
     surfaces: ['palette'] as const,
     when: () => filesVisible(),
     run: () => {
-      if (!openFilesRoute({ folderId: null })) return
+      if (!filesVisible()) return
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } })
       void filesShell?.openTrash()
     },
   },
@@ -7086,7 +7240,7 @@ shellCommandRegistry.register([
     get label() { return msg('Zen Mode') },
     category: 'View',
     icon: 'maximize-2',
-    shortcut: 'Mod+\\',
+    shortcut: COMMAND_SHORTCUTS['view.zen'],
     keywords: ['zen', 'focus', 'distraction', 'writing', 'fullscreen'],
     surfaces: ['palette', 'shortcut'] as const,
     run: () => toggleZenMode(),
@@ -7096,7 +7250,7 @@ shellCommandRegistry.register([
     get label() { return msg('Show Keyboard Shortcuts') },
     category: 'View',
     icon: 'help-circle',
-    shortcut: 'Mod+/',
+    shortcut: COMMAND_SHORTCUTS['view.shortcuts'],
     keywords: ['keyboard', 'shortcuts', 'help', 'commands'],
     surfaces: ['palette', 'shortcut'] as const,
     run: () => {
@@ -7108,7 +7262,7 @@ shellCommandRegistry.register([
     get label() { return msg('New Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'Mod+Alt+N',
+    shortcut: COMMAND_SHORTCUTS['document.new'],
     keywords: ['new', 'create', 'document', 'page'],
     surfaces: ['palette', 'shortcut'] as const,
     when: () => sourceSelect.value === 'CELL_LIVE' && store !== null,
@@ -7129,16 +7283,53 @@ shellCommandRegistry.register([
     get label() { return msg('Open Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'Enter',
+    shortcut: OPEN_ROW_SHORTCUT,
     keywords: ['open', 'document'],
     surfaces: ['palette', 'context'] as const,
     appliesTo: (selection) => selection?.kind === 'document',
     run: (ctx: CommandContext) => {
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId) return
-      void openCellDocument(documentId)
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId } })
     },
   },
+  {
+    id: 'document.open-split',
+    get label() { return msg('Open in split view') },
+    category: 'Document',
+    icon: 'panel-left',
+    keywords: ['open', 'split', 'beside', 'document'],
+    surfaces: ['context'] as const,
+    appliesTo: (selection) => selection?.kind === 'document',
+    run: (ctx: CommandContext) => {
+      const documentId = selectedDocumentId(ctx.selection)
+      if (!documentId) return
+      prepareDocumentIntent(currentGraphId, documentId, 'intent')
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: currentGraphId, documentId },
+        placement: { in: 'split' },
+      })
+    },
+  },
+  ...[true, false].map(pin => ({
+    id: pin ? 'document.pin' : 'document.unpin',
+    get label() { return pin ? msg('Pin Document') : msg('Unpin Document') },
+    category: 'Document',
+    icon: pin ? 'pin' as const : 'x' as const,
+    keywords: ['pin', 'favorite', 'favorites', 'document'],
+    surfaces: ['context', 'palette'] as const,
+    appliesTo: (selection: SelectedObject | null) => {
+      const id = selectedDocumentId(selection)
+      return !!id && graphEntry(id)?.kind === 'document'
+        && homeActivityStore.isPinned(currentGraphKey(), id) !== pin
+    },
+    run: (ctx: CommandContext) => {
+      const id = selectedDocumentId(ctx.selection)
+      if (!id || ctx.selection?.kind !== 'document' || ctx.selection.graphId !== currentGraphId) return
+      homeActivityStore.setPinned(currentGraphKey(), id, pin)
+      rerenderCurrentSource()
+    },
+  })),
   {
     id: 'document.inspect',
     get label() { return msg('Inspect Document') },
@@ -7151,7 +7342,7 @@ shellCommandRegistry.register([
       const documentId = selectedDocumentId(ctx.selection)
       if (!documentId || ctx.selection?.kind !== 'document') return
       const selection = { ...ctx.selection, documentId }
-      currentInspectorSelection = selection
+      setInspectorSelection(selection)
       if (currentRightPanel !== 'inspector') {
         setRightPanel('inspector', commandOrigin(ctx, 'command: document.inspect'))
       } else {
@@ -7165,11 +7356,10 @@ shellCommandRegistry.register([
     get label() { return msg('Open Version History') },
     category: 'Document',
     icon: 'clock',
-    shortcut: 'Mod+Shift+H',
+    shortcut: COMMAND_SHORTCUTS['document.history'],
     keywords: ['history', 'versions', 'snapshots', 'restore', 'document'],
     surfaces: ['palette', 'context', 'shortcut'] as const,
-    when: (ctx: CommandContext) =>
-      sourceSelect.value === 'CELL_LIVE' && Boolean(selectedDocumentId(ctx.selection) ?? ctx.documentId),
+    when: (ctx: CommandContext) => canShowHistory() && Boolean(selectedDocumentId(ctx.selection) ?? ctx.documentId),
     run: (ctx: CommandContext) => {
       const documentId = selectedDocumentId(ctx.selection) ?? ctx.documentId
       if (!documentId) return
@@ -7177,11 +7367,33 @@ shellCommandRegistry.register([
     },
   },
   {
+    id: 'companion.history.centre',
+    get label() { return msg('Version history beside the document') },
+    category: 'View',
+    icon: 'history',
+    keywords: ['history', 'versions', 'snapshots', 'beside', 'split', 'dock'],
+    surfaces: ['palette'] as const,
+    when: (ctx: CommandContext) => canDockCompanion() && Boolean(ctx.documentId),
+    run: ({ documentId }: CommandContext) => {
+      if (documentId) dockCompanion('centre', { kind: 'document', graphId: currentGraphId, documentId })
+    },
+  },
+  {
+    id: 'companion.history.right',
+    get label() { return msg('Version history under the panel') },
+    category: 'View',
+    icon: 'history',
+    keywords: ['history', 'versions', 'snapshots', 'follow', 'panel', 'dock'],
+    surfaces: ['palette'] as const,
+    when: canDockCompanion,
+    run: () => dockCompanion('right', { kind: 'channel', channel: 'active-document' }),
+  },
+  {
     id: 'document.rename',
     get label() { return msg('Rename Document') },
     category: 'Document',
     icon: 'file-text',
-    shortcut: 'F2',
+    shortcut: COMMAND_SHORTCUTS['document.rename'],
     keywords: ['rename', 'title', 'document'],
     surfaces: ['context', 'shortcut'] as const,
     appliesTo: (selection) => selection?.kind === 'document',
@@ -7278,13 +7490,13 @@ shellCommandRegistry.register([
       // Open Folder opens the place, wherever the folder was born. A cell without Files has only the tree, so there it expands.
       if (filesVisible()) {
         setSidebarFolderExpanded(folderId, true)
-        openFilesRoute({ folderId })
+        void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId } })
         ok(`${commandOrigin(ctx, 'command: folder.open')} -> opened place ${folderId}`)
         return
       }
       setSidebarFolderExpanded(folderId, true)
       currentSidebarSelectedId = folderId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       rerenderCurrentSource()
       ok(`${commandOrigin(ctx, 'command: folder.open')} -> opened ${folderId}`)
     },
@@ -7302,7 +7514,7 @@ shellCommandRegistry.register([
       if (!folderId) return
       setSidebarFolderExpanded(folderId, true)
       currentSidebarSelectedId = folderId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       rerenderCurrentSource()
       ok(`${commandOrigin(ctx, 'command: folder.expand')} -> expanded ${folderId}`)
     },
@@ -7396,7 +7608,7 @@ shellCommandRegistry.register([
         title: `Move "${title}"`,
         currentParentId,
         section,
-        excludeIds: sidebarFolderMoveExcludeIds(currentSidebarSections, folderId),
+        excludeIds: sidebarFolderMoveExcludeIds(graphIndex().entries(), folderId),
       }).then((parentId) => {
         if (parentId === undefined || parentId === currentParentId) return
         void moveFolderFromSidebar(folderId, title, parentId)
@@ -7432,20 +7644,24 @@ shellCommandRegistry.register([
     get label() { return msg('Open Artifact') },
     category: 'Artifact',
     icon: 'diamond',
-    shortcut: 'Enter',
+    shortcut: OPEN_ROW_SHORTCUT,
     keywords: ['open', 'artifact', 'file'],
     surfaces: ['context'] as const,
     appliesTo: (selection) => selection?.kind === 'artifact',
     run: (ctx: CommandContext) => {
       const artifactId = selectedArtifactId(ctx.selection)
       if (!artifactId) return
-      openArtifactFromSidebar(artifactId, {
+      const node: SidebarNode = {
         id: artifactId,
         label: selectedArtifactTitle(ctx.selection, artifactId),
         kind: 'artifact',
         mimeType: typeof ctx.selection?.mimeType === 'string' ? ctx.selection.mimeType : null,
         status: typeof ctx.selection?.status === 'string' ? ctx.selection.status : null,
         ingestedDocumentId: typeof ctx.selection?.ingestedDocumentId === 'string' ? ctx.selection.ingestedDocumentId : null,
+      }
+      void shellServices.navigation.open({
+        target: { kind: 'artifact', graphId: currentGraphId, artifactId },
+        view: { faceId: NAVIGATION_FACE.artifact, params: { node } },
       })
     },
   },
@@ -7472,7 +7688,6 @@ shellCommandRegistry.register([
     get label() { return msg('Show info') },
     category: 'Files',
     icon: 'info',
-    shortcut: INFO_SHORTCUT,
     keywords: ['info', 'get info', 'metadata', 'details', 'properties'],
     surfaces: ['context'] as const,
     appliesTo: (selection) => selection?.kind === 'document' || selection?.kind === 'folder' || selection?.kind === 'artifact',
@@ -7497,7 +7712,7 @@ shellCommandRegistry.register([
       const artifactId = selectedArtifactId(ctx.selection)
       if (!artifactId) return
       currentSidebarSelectedId = artifactId
-      currentInspectorSelection = ctx.selection
+      setInspectorSelection(ctx.selection)
       if (currentRightPanel !== 'inspector') {
         setRightPanel('inspector', commandOrigin(ctx, 'command: artifact.inspect'))
       } else {
@@ -7561,7 +7776,13 @@ function refreshDocumentSwitcherRows(): void {
   const query = documentSwitcherEl.query
   const ctx = buildCommandContext({ origin: documentSwitcherOrigin() })
   documentSwitcherEl.graphId = currentGraphId
+  documentSwitcherEl.activeDocumentId = activeSurfaceDocumentId()
+  const visitor = activeVisitor()
+  documentSwitcherEl.canCreateDocument = sourceSelect.value === 'CELL_LIVE' && store !== null
+    && !hostedViewerGraph() && (!visitor || visitor.fence?.graphId === currentGraphId)
+    && !documentSwitcherTargetPaneId && documentSwitcherPlacement === 'active' && !documentSwitcherEl.wireMode
   documentSwitcherEl.status = 'idle'
+  documentSwitcherEl.blockLimitReached = false
   documentSwitcherEl.statusText = documentSwitcherStatusText(scope)
 
   if (scope === 'actions') {
@@ -7571,8 +7792,10 @@ function refreshDocumentSwitcherRows(): void {
   }
 
   documentSwitcherEl.actions = []
-  const documents = documentSwitcherDocumentsFromSidebar(currentSidebarSections, currentGraphId)
+  const documents = documentSwitcherDocumentsFromEntries(graphIndex().entries(), currentGraphId)
   documentSwitcherEl.items = documentSwitcherItems(documents, query, scope, sort)
+  // Until passages arrive only names have been matched.
+  documentSwitcherEl.method = query.trim() ? documentSwitcherMethod('documents', false) : ''
   if (scope !== 'all' && scope !== 'blocks') return
   if (query.trim().length < 2) return
   if (sourceSelect.value !== 'CELL_LIVE' || !store) return
@@ -7590,24 +7813,23 @@ function refreshDocumentSwitcherRows(): void {
       documentSwitcherEl.scope !== scope ||
       documentSwitcherEl.sort !== sort
     ) return
-    const titleByDocumentId = new Map(
-      documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId)
-        .map((doc) => [doc.documentId, doc.label] as const),
+    const documentsById = new Map(
+      documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId)
+        .map((doc) => [doc.documentId ?? doc.id, doc] as const),
     )
-    const semanticItems = documentSwitcherEl.semanticEnabled
-      ? documentSwitcherOfflineSemanticItems(
-          activeStore.contract.sourceMirror.semanticSearch(graphId, query, 40) ?? [],
-          graphId,
-        )
-      : []
+    // Null when this device holds no verified copy: then nothing but the exact text is searched.
+    const semanticHits = documentSwitcherEl.semanticEnabled && sort !== 'exact'
+      ? activeStore.contract.sourceMirror.semanticSearch(graphId, query, DOCUMENT_SWITCHER_BLOCK_LIMIT)
+      : null
+    const semanticItems = documentSwitcherOfflineSemanticItems(semanticHits ?? [], graphId)
     void loadDocumentSwitcherBlocks(
-      activeStore.contract.rest,
+      passageReader(activeStore.contract),
       graphId,
       query,
       sort,
-      (documentId) => titleByDocumentId.get(documentId) ?? null,
+      (documentId) => documentsById.get(documentId)?.label ?? null,
     )
-      .then(async (lexicalBlocks) => {
+      .then(async ({ items: lexicalBlocks, scanLimitReached }) => {
         const isStale = () =>
           requestId !== latestDocumentSwitcherBlockRequest ||
           store !== activeStore ||
@@ -7616,17 +7838,19 @@ function refreshDocumentSwitcherRows(): void {
           documentSwitcherEl.scope !== scope ||
           documentSwitcherEl.sort !== sort
         if (isStale()) return
-        const freshDocuments = documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId)
+        const freshDocuments = documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId)
         const documentRows = scope === 'all'
           ? documentSwitcherItems(freshDocuments, query, 'documents', sort)
           : []
         const fused = reciprocalRankFuseDocumentSwitcherBlocks(lexicalBlocks, semanticItems)
+          .map(block => ({ ...block, folderPath: documentsById.get(block.documentId)?.path }))
         const blocks = sort === 'alphabetical'
-          ? [...fused].sort((left, right) =>
-              left.label.localeCompare(right.label, undefined, { sensitivity: 'base' }) ||
-              (left.snippet ?? '').localeCompare(right.snippet ?? '', undefined, { sensitivity: 'base' }))
+          ? [...fused].sort(compareDocumentSwitcherBlocksByName)
           : fused
-        documentSwitcherEl.items = [...documentRows, ...blocks]
+        documentSwitcherEl.items = groupDocumentSwitcherResults(documentRows, blocks)
+        documentSwitcherEl.blockLimitReached = scanLimitReached
+          || semanticItems.length >= DOCUMENT_SWITCHER_BLOCK_LIMIT || fused.length >= DOCUMENT_SWITCHER_BLOCK_LIMIT
+        documentSwitcherEl.method = documentSwitcherMethod(scope, semanticHits != null)
         documentSwitcherEl.status = 'idle'
         documentSwitcherEl.statusText = documentSwitcherStatusText(scope)
 
@@ -7647,16 +7871,16 @@ function refreshDocumentSwitcherRows(): void {
           if (nudges.size === 0) return
           const nudgedDocuments = scope === 'all'
             ? documentSwitcherItems(
-                documentSwitcherDocumentsFromSidebar(currentSidebarSections, graphId),
+                documentSwitcherDocumentsFromEntries(graphIndex().entries(), graphId),
                 query,
                 'documents',
                 sort,
               )
             : []
-          documentSwitcherEl.items = [
-            ...nudgedDocuments,
-            ...withDocumentSwitcherSalienceNudge(blocks, nudges, sort),
-          ]
+          documentSwitcherEl.items = groupDocumentSwitcherResults(
+            nudgedDocuments,
+            withDocumentSwitcherSalienceNudge(blocks, nudges, sort),
+          )
         } catch {
           // Salience is a nudge, never a blocker: RRF order stays on failure.
         }
@@ -7678,7 +7902,7 @@ function refreshDocumentSwitcherRows(): void {
 
 function openDocumentSwitcher(
   scope: MnDocumentSwitcherScope,
-  query = '',
+  query?: string,
   target: CenterPaneOpenTarget | null = null,
 ): void {
   // While visual wire mode is active, the switcher is a target picker. Hand
@@ -7688,22 +7912,17 @@ function openDocumentSwitcher(
   documentSwitcherTargetPaneId = target?.paneId ?? null
   documentSwitcherPlacement = target?.placement ?? 'active'
   documentSwitcherEl.scope = wireTargeting ? 'documents' : scope
-  documentSwitcherEl.query = query
+  const recalled = documentSearchRecall.begin(store, currentGraphKey(),
+    scope === 'all' && query === undefined && !target && !wireTargeting && sourceSelect.value === 'CELL_LIVE',
+  )
+  documentSwitcherEl.query = query ?? recalled
+  documentSwitcherEl.selectQueryOnOpen = Boolean(recalled)
   documentSwitcherEl.sort = 'smart'
-  documentSwitcherEl.semanticEnabled = true
+  documentSwitcherEl.semanticEnabled = false
   documentSwitcherEl.wireMode = wireTargeting
   documentSwitcherEl.selectedIndex = 0
   refreshDocumentSwitcherRows()
   documentSwitcherEl.open = true
-}
-
-function shouldOpenDocumentSwitcher(event: KeyboardEvent): MnDocumentSwitcherScope | null {
-  if (event.defaultPrevented || event.repeat) return null
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return null
-  const key = event.key.toLowerCase()
-  if (key === 'o') return 'all'
-  if (key === 'k') return 'actions'
-  return null
 }
 
 documentSwitcherEl.addEventListener('mn-document-switcher-query-change', ((event: CustomEvent<MnDocumentSwitcherQueryDetail>) => {
@@ -7723,13 +7942,38 @@ documentSwitcherEl.addEventListener('mn-document-switcher-sort-change', ((event:
   refreshDocumentSwitcherRows()
 }) as EventListener)
 
-documentSwitcherEl.addEventListener('mn-document-switcher-close', (() => {
+documentSwitcherEl.addEventListener('mn-document-switcher-semantic-toggle', refreshDocumentSwitcherRows)
+
+function finishDocumentSwitcherSearch(escaped = false): void {
+  documentSearchRecall.finish(store, currentGraphKey(),
+    escaped && documentSwitcherEl.scope !== 'actions' ? documentSwitcherEl.query : '',
+  )
+  ++latestDocumentSwitcherBlockRequest
   // A timer that outlives the switcher still fires one backend query against
   // the closed element's last query — waste on the serialized channel.
   if (documentSwitcherBlocksTimer) {
     clearTimeout(documentSwitcherBlocksTimer)
     documentSwitcherBlocksTimer = null
   }
+}
+
+function resetDocumentSwitcherForGraphChange(): void {
+  finishDocumentSwitcherSearch()
+  documentSwitcherEl.resetForGraphChange()
+  documentSwitcherTargetPaneId = null
+  documentSwitcherPlacement = 'active'
+}
+
+documentSwitcherEl.addEventListener('mn-document-switcher-close', ((event: CustomEvent<{ escaped: boolean }>) => {
+  finishDocumentSwitcherSearch(event.detail?.escaped)
+}) as EventListener)
+
+documentSwitcherEl.addEventListener('mn-document-switcher-new-document', ((event: CustomEvent<{
+  graphId: string | null
+  title: string
+}>) => {
+  if (!documentSwitcherEl.canCreateDocument || event.detail.graphId !== currentGraphId) return
+  handleSidebarAction({ action: 'new-document' }, event.detail.title)
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-document-intent', ((
@@ -7752,6 +7996,12 @@ documentSwitcherEl.addEventListener('mn-document-switcher-document-intent-end', 
   )
 }) as EventListener)
 
+/** Where the switcher was asked to open: the pane that asked, a new split, or the active pane. */
+function documentSwitcherOpenPlacement(split = false): NonNullable<NavigationRequest['placement']> {
+  if (split || documentSwitcherPlacement === 'split') return { in: 'split' }
+  return documentSwitcherTargetPaneId ? { in: 'leaf', leafId: documentSwitcherTargetPaneId } : { in: 'active' }
+}
+
 documentSwitcherEl.addEventListener('mn-document-switcher-open-document', ((event: CustomEvent<MnDocumentSwitcherOpenDocumentDetail>) => {
   const detail = event.detail
   prepareDocumentIntent(
@@ -7759,16 +8009,13 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-document', ((even
     detail.documentId,
     'intent',
   )
-  const target = {
-    ...(documentSwitcherTargetPaneId ? { paneId: documentSwitcherTargetPaneId } : {}),
-    placement: documentSwitcherPlacement,
-  } satisfies CenterPaneOpenTarget
+  const placement = documentSwitcherOpenPlacement()
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-  }, target)
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    placement,
+  })
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-open-document-split', ((event: CustomEvent<MnDocumentSwitcherOpenDocumentDetail>) => {
@@ -7780,12 +8027,9 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-document-split', 
   )
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-  }, {
-    paneId: centerPanesController.state.activePaneId,
-    placement: 'split',
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    placement: { in: 'split' },
   })
 }) as EventListener)
 
@@ -7796,17 +8040,14 @@ documentSwitcherEl.addEventListener('mn-document-switcher-open-block', ((event: 
     detail.documentId,
     'intent',
   )
-  const target = {
-    ...(documentSwitcherTargetPaneId ? { paneId: documentSwitcherTargetPaneId } : {}),
-    placement: documentSwitcherPlacement,
-  } satisfies CenterPaneOpenTarget
+  const placement = documentSwitcherOpenPlacement(detail.split)
   documentSwitcherTargetPaneId = null
   documentSwitcherPlacement = 'active'
-  void openDocumentFromShell({
-    graphId: detail.graphId ?? currentGraphId,
-    documentId: detail.documentId,
-    blockId: detail.blockId,
-  }, target)
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId ?? currentGraphId, documentId: detail.documentId },
+    at: { blockId: detail.blockId },
+    placement,
+  })
 }) as EventListener)
 
 documentSwitcherEl.addEventListener('mn-document-switcher-run-action', ((event: CustomEvent<MnDocumentSwitcherActionDetail>) => {
@@ -7821,7 +8062,11 @@ document.addEventListener('keydown', (event) => {
   if (!scope) return
   event.preventDefault()
   event.stopPropagation()
-  openDocumentSwitcher(scope)
+  // Ctrl+O in the file filter continues that search across the graph.
+  const fromSidebar = scope === 'all' && event.composedPath().some(node =>
+    node instanceof Element && node.localName === 'mn-sidebar-panel',
+  )
+  openDocumentSwitcher(scope, fromSidebar ? currentSidebarSearchQuery : undefined)
 }, true)
 
 document.addEventListener('keydown', (event) => {
@@ -7830,21 +8075,9 @@ document.addEventListener('keydown', (event) => {
     event,
     shellCommandRegistry,
     buildDocumentShortcutContext(),
-    error => err(`keyboard command error:\n${error instanceof Error ? error.message : String(error)}`),
+    error => report({ what: "That keyboard command didn't finish.", work: 'not-known', next: "Check the page, then try it from the menu.", error: error, log: 'keyboard command error' }),
   )
 }, true)
-
-/**
- * App keys that no registry command carries: listeners in this file and in
- * cell/ (the palette's scope key, landmark focus, read-aloud).
- */
-const APP_KEY_SHORTCUTS: readonly MnShortcutCommand[] = [
-  { id: 'keys.palette', get label() { return msg('Command palette') }, category: 'Go', shortcut: 'Mod+K' },
-  { id: 'keys.landmarks', get label() { return msg('Move focus between areas') }, category: 'Go', shortcut: 'F6' },
-  { id: 'keys.tts-toggle', get label() { return msg('Read aloud: play or pause') }, category: 'Read aloud', shortcut: 'Mod+L' },
-  { id: 'keys.tts-start', get label() { return msg('Read aloud from the beginning') }, category: 'Read aloud', shortcut: 'Mod+Shift+L' },
-  { id: 'keys.tts-stop', get label() { return msg('Stop reading aloud') }, category: 'Read aloud', shortcut: 'Mod+Alt+L' },
-]
 
 /**
  * Every shortcut the app has, for the Keyboard Shortcuts page: each registry
@@ -7870,11 +8103,7 @@ function shortcutCommandsFromRegistry(): MnShortcutCommand[] {
       ...(command.keywords ? { keywords: command.keywords } : {}),
       ...(command.disabled || !available.has(command.id) ? { disabled: true } : {}),
     }))
-  const shown = new Set(fromRegistry.map(command => command.shortcut.toLowerCase()))
-  const extra = [...EDITOR_SHORTCUTS, ...APP_KEY_SHORTCUTS]
-    .filter(entry => !shown.has(entry.shortcut.toLowerCase()))
-    .map(entry => ({ id: entry.id, label: entry.label, category: entry.category, shortcut: entry.shortcut }))
-  return [...fromRegistry, ...extra]
+  return shortcutHelpRows(fromRegistry)
 }
 
 function showShortcutsDialog(): void {
@@ -7901,11 +8130,6 @@ function showShortcutsDialog(): void {
  * text editor, and the accelerator that works from anywhere already exists. So
  * this deletes the binding rather than patching its guard.
  */
-function shouldOpenShortcutsDialog(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented) return false
-  return (event.metaKey || event.ctrlKey) && event.key === '/'
-}
-
 document.addEventListener('keydown', (event) => {
   if (!shouldOpenShortcutsDialog(event)) return
   event.preventDefault()
@@ -7967,29 +8191,50 @@ function currentLiveEditor(): ShEditorHost['liveEditor'] {
   return activeEditorHostElement()?.liveEditor ?? null
 }
 
-function currentOutlinePanelOptions(): RenderWorkspaceOptions['outlinePanel'] {
-  const live = currentLiveEditor()
-  return {
-    documentOpen: live != null,
-    headings: live?.getHeadings() ?? [],
-    activeHeadingId: live?.getCurrentHeadingId() ?? null,
-    onNavigate: handleOutlineNavigate,
-    onCommand: handleOutlineCommand,
-  }
-}
-
-function handleOutlineNavigate(detail: OutlinePanelNavigateDetail): void {
-  currentLiveEditor()?.focusBlock(detail.blockId)
-}
-
-function handleOutlineCommand(detail: OutlinePanelCommandDetail): void {
-  currentLiveEditor()?.runOutlinerCommand(detail.command)
+/** The active editor, when it shows this document. For a moment after a switch it still shows the last one. */
+function liveEditorOfDocument(graphId: string, documentId: string): ShEditorHost['liveEditor'] {
+  return editorClaim?.graphId === graphId && editorClaim.documentId === documentId
+    ? activeEditorHostElement()?.liveEditorOf(editorClaim.provider) ?? null
+    : null
 }
 
 // ── Pane-header mini table of contents ───────────────────────────────────────
 // The face renders; the host owns which popup is open and where the headings
-// come from, exactly like outlinePanel above.
+// come from.
 let currentTocOpenPaneId: CenterPaneId | null = null
+
+/** The panes, each named as its document is named now: a location keeps the title it was opened with, and a rename came after. */
+function currentCenterPanes(): typeof centerPanesController.projection {
+  const projection = centerPanesController.projection
+  return { ...projection, panes: projection.panes.map(pane => {
+    if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) return pane
+    return { ...pane, title: graphEntry(pane.current.documentId)?.title || pane.title,
+      canGoBack: pane.canGoBack || returnToTasks(pane.id) }
+  }) }
+}
+
+/** The folders each pane's document is filed under, for the line before its title. */
+function centerPaneFolders(): ReadonlyMap<CenterPaneId, readonly PaneFolder[]> {
+  const byPane = new Map<CenterPaneId, readonly PaneFolder[]>()
+  for (const pane of centerPanesController.projection.panes) {
+    // The tree in hand is the current graph's; say nothing about another graph's folders.
+    if (pane.current.kind !== 'document' || pane.current.graphId !== currentGraphId) continue
+    byPane.set(pane.id, folderPathOf(pane.current.documentId, graphEntry))
+  }
+  return byPane
+}
+
+/** A folder of that path: shown in Files where Files is offered, otherwise opened in the tree. */
+function handlePaneFolderOpen(detail: { readonly folderId: string }): void {
+  if (filesVisible()) {
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: detail.folderId } })
+    return
+  }
+  for (const folder of folderPathOf(detail.folderId, graphEntry)) setSidebarFolderExpanded(folder.id, true)
+  setSidebarFolderExpanded(detail.folderId, true)
+  currentSidebarSelectedId = detail.folderId
+  rerenderCurrentSource()
+}
 
 function centerPaneHeadings(): ReadonlyMap<CenterPaneId, readonly LiveHeadingOutlineEntry[]> {
   const byPane = new Map<CenterPaneId, readonly LiveHeadingOutlineEntry[]>()
@@ -8048,21 +8293,18 @@ document.addEventListener('pointerdown', (event: PointerEvent) => {
 })
 
 // A structure change is typing, a caret move or a mount. The shell only follows
-// typing through the heading list (TOC trigger, outline panel), the graph panel
+// typing through the heading list (TOC trigger), the graph panel
 // and the bottom-bar word count, so a full render runs only when the headings
 // changed (or the graph panel is open); otherwise just the count is refreshed.
 const editorHeadingsChanged = createHeadingsChangeGate()
 const structureRefresher = createStructureRefresher({
   graphWantsRefresh: () => currentGraphPanelViewMode === 'document' && currentRightPanel === 'graph',
-  outlineWantsRefresh: () => currentLeftPanelMode === 'outline',
   fullRender: () => rerenderCurrentSource(),
   refreshStats: () => {
     const bar = hostEl.querySelector('mn-bottom-bar') as { documentStats?: unknown } | null
     if (!bar) return
-    const editorHost = hostEl.querySelector('#mn-editor-host') as {
-      liveEditor?: { getText(): string } | null
-    } | null
-    bar.documentStats = projectDocumentStats(editorHost?.liveEditor?.getText() ?? null)
+    const editor = openDocId ? liveEditorOfDocument(currentGraphId, openDocId) : null
+    bar.documentStats = projectDocumentStats(editor?.getText() ?? null)
   },
 })
 document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<EditorStructureChangeDetail>) => {
@@ -8070,15 +8312,11 @@ document.addEventListener(EDITOR_STRUCTURE_CHANGE_EVENT, ((event: CustomEvent<Ed
   // even those that end up not rendering.
   const headingsChanged = editorHeadingsChanged(event)
   structureRefresher.handle(event.detail?.reason ?? 'transaction', headingsChanged)
+  if (event.detail?.reason === 'mounted') tellOutlinePage()
 }) as EventListener)
 
-// Scroll-position heading highlight — decoupled from EDITOR_STRUCTURE_CHANGE_EVENT
-// (which only fires on edits/selection) so the outline panel's active entry
-// tracks pure scrolling too. Only worth a rerender while the panel is visible.
-document.addEventListener(EDITOR_HEADING_IN_VIEW_EVENT, (() => {
-  if (currentLeftPanelMode !== 'outline') return
-  rerenderCurrentSource()
-}) as EventListener)
+// Scroll position, which EDITOR_STRUCTURE_CHANGE_EVENT (edits and selection) says nothing of.
+document.addEventListener(EDITOR_HEADING_IN_VIEW_EVENT, publishActiveBlockSoon)
 
 /** Reads state AT CALL TIME so the assembled bundle tracks the open doc. */
 const getScope = (): EditorScope => {
@@ -8096,12 +8334,14 @@ const getScope = (): EditorScope => {
 /** One memoized pane-to-document attachment claim. */
 interface EditorClaim {
   key: string
+  zoomBlockId: string | null
   paneId: CenterPaneId
   graphId: string
   documentId: string
   services: EditorServices
   kernelOptions: EditorKernelOptions
   imageInserter: EditorImageInserter
+  imageResolver: (src: string) => Promise<string | null>
   citationPicker: CitationPickerService
   roomLease: EditorRoomLease
   provider: ProviderHandle
@@ -8125,18 +8365,14 @@ let currentWireBundle: WireBundle | null = null
 let currentBacklinks: { readonly graphId: string; readonly documentId: string; readonly rows: readonly WbBacklink[] } | null = null
 let latestBacklinksRequest = 0
 let currentSalienceBundle: SalienceBundle | null = null
-let currentWireContexts = new Map<string, WireContextState>()
 let currentWireRadialContexts = new Map<string, WireRadialContextState>()
 let currentPinnedWireBlockContexts = new Map<string, PinnedWireBlockContextState>()
 let currentPinnedWireNodeContexts = new Map<string, PinnedWireBlockContextState>()
-let latestWireBundleRequest = 0
 let latestSalienceBundleRequest = 0
 let latestSalienceRatingRequest = 0
-let latestWireContextRequest = 0
 let latestWireRadialContextRequest = 0
 let latestPinnedWireBlockContextRequest = 0
 let latestPinnedWireNodeContextRequest = 0
-const wireContextRequestIds = new Map<string, number>()
 const wireRadialContextRequestIds = new Map<string, number>()
 const pinnedWireBlockContextRequestIds = new Map<string, number>()
 const pinnedWireNodeContextRequestIds = new Map<string, number>()
@@ -8219,7 +8455,7 @@ function buildPaneEditorClaim(
   const claimGraphId = location.graphId
   const claimDocumentId = location.documentId
   const claimScope = () => fixedEditorScope(claimGraphId, claimDocumentId)
-  const services = assembleEditorServices(contract.rest, contract.wire, claimScope)
+  const services = assembleEditorServices(contract.rest, contract.wire, claimScope, undefined, graphIndex)
   let pickerOverlayOpen = false
   const kernelOptions: EditorKernelOptions = {
     ...buildKernelOptions(services, claimScope()),
@@ -8227,9 +8463,14 @@ function buildPaneEditorClaim(
     renderObjectEmbed: makeObjectEmbedRenderer(() => typedObjectReader()),
     pickObjectEmbed: () => pickTypedObject(claimGraphId),
     isOverlayOpen: () => pickerOverlayOpen,
-    onTagClick: ({ name }) => handleTagIntent(name, 'editor tag chip'),
+    onTagClick: ({ name }) => void shellServices.navigation.open({
+      target: { kind: 'tag', graphId: currentGraphId, tagName: name },
+      origin: 'editor tag chip',
+    }),
+    onBlockTagsChanged: scheduleTagReread,
   }
   const imageInserter = makeEditorImageInserter(contract, claimGraphId)
+  const imageResolver = makeStoredImageResolver(contract, claimGraphId)
   const citationPicker = makeCitationPickerService(contract, claimGraphId)
   const roomLease = roomPool.acquire(
     { kind: 'doc', graphId: claimGraphId, docId: claimDocumentId },
@@ -8246,12 +8487,14 @@ function buildPaneEditorClaim(
   })
   const claim: EditorClaim = {
     key,
+    zoomBlockId: null,
     paneId,
     graphId: claimGraphId,
     documentId: claimDocumentId,
     services,
     kernelOptions,
     imageInserter,
+    imageResolver,
     citationPicker,
     roomLease,
     provider,
@@ -8267,12 +8510,37 @@ function teardownActiveEditorIntegration(): void {
     editorClaim = null
     return
   }
-  teardownCommentsSource()
+  dropComments()
   activeEditorIntegration.wireModeLifecycle.uninstall()
   activeEditorIntegration.uninstallGlue()
   activeEditorIntegration.unbindShellFeatures()
   activeEditorIntegration = null
   editorClaim = null
+}
+
+function canCreateLinkedDocument(claim: EditorClaim): boolean {
+  const source = graphEntry(claim.documentId)
+  return store !== null && sourceSelect.value === 'CELL_LIVE' && currentGraphId === claim.graphId &&
+    !hostedViewerGraph(claim.graphId) && !activeVisitor() &&
+    !(source?.kind === 'document' && source.textReadOnly)
+}
+
+/** Stay in the source note. A sidebar create normally opens the target. */
+async function createLinkedDocument(claim: EditorClaim, title: string) {
+  const activeStore = store
+  if (!activeStore || editorClaim !== claim || !canCreateLinkedDocument(claim)) {
+    throw new Error('The active note changed before this link could be made.')
+  }
+  const graphId = claim.graphId
+  // The index may have advanced while the user was deciding what to link.
+  const existing = graphIndex().entries().find(entry =>
+    entry.kind === 'document' && entry.title.trim().toLowerCase() === title.toLowerCase())
+  if (existing) return { type: 'document' as const, id: existing.id, label: existing.title }
+
+  const { documentId } = await createSidebarDocument(activeStore.contract.mcp, { graphId, title, parentId: null })
+  homeActivityStore.markCreated(graphKeyFor(graphId), documentId)
+  await refreshAfterSidebarMutation(activeStore, graphId)
+  return { type: 'document' as const, id: documentId, label: title }
 }
 
 function installActiveEditorIntegration(claim: EditorClaim | null): void {
@@ -8287,15 +8555,20 @@ function installActiveEditorIntegration(claim: EditorClaim | null): void {
   teardownActiveEditorIntegration()
   editorClaim = claim
   const unbindShellFeatures = shellFeatureHost.bindProvider(claim.provider, currentShellContext())
-  installCommentsSource(claim.provider)
+  takeComments(store!.contract, claim.graphId, claim.documentId)
   const uninstallGlue = installWikiLinkPickerGlue({
     getEditor: (): PickerEditorHandle | null => editorHostElementForPane(claim.paneId)?.liveEditor ?? null,
+    isCurrentEditor: editor => editorClaim === claim && editorHostElementForPane(claim.paneId)?.liveEditor === editor,
     getAnchorRect: () =>
       editorHostElementForPane(claim.paneId)?.liveEditor?.getOverlayAnchorRect() ?? null,
     services: claim.services,
     citation: claim.citationPicker,
     getScope: () => fixedEditorScope(claim.graphId, claim.documentId),
     onOverlayOpenChange: claim.setPickerOverlayOpen,
+    restoreEditorFocus: () => editorHostElementForPane(claim.paneId)?.focusEditor(),
+    ...(canCreateLinkedDocument(claim)
+      ? { createLinkedDocument: (title: string) => createLinkedDocument(claim, title) }
+      : {}),
   })
   const wireModeLifecycle = installOrganismWireMode({
     contract: store!.contract,
@@ -8354,34 +8627,63 @@ function teardownEditorClaim(): void {
   editorClaims.clear()
 }
 
+/** What is held of the open document's wires, or the open board's: the gutter, the inspector, the graph and the count. */
+let openWires: { readonly contract: CellContractOfStore; readonly wires: DocumentWires; release(): void } | null = null
+
+function dropWires(): void {
+  openWires?.release()
+  openWires = null
+  currentWireBundle = null
+}
+
+function takeWires(wires: DocumentWires): void {
+  // They have changed since they were first read, whoever did it, and what links here may have changed with them.
+  if (currentWireBundle && currentWireBundle !== wires.bundle) rereadBacklinks(wires.graphId, wires.documentId)
+  currentWireBundle = wires.bundle
+  if (wires.error) {
+    report({ what: "Couldn't read this document's wires.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: wires.error, log: 'wire bundle read error' })
+  } else {
+    rerenderCurrentSource()
+  }
+}
+
+function rereadBacklinks(graphId: string, documentId: string): void {
+  // A wire or a link just changed: ask the cell again rather than reuse what the reader kept.
+  backlinksReader()?.forget(graphId)
+  void refreshBacklinks(graphId, documentId)
+}
+
 async function refreshWireBundle(): Promise<void> {
   const graphId = currentGraphId
   // The open document, or the open board: a board's wires and backlinks are read like a document's.
   const documentId = activeSurfaceDocumentId()
   if (!store || !documentId) {
-    currentWireBundle = null
+    dropWires()
     currentBacklinks = null
-    currentWireContexts = new Map()
     currentWireRadialContexts = new Map()
-    wireContextRequestIds.clear()
     wireRadialContextRequestIds.clear()
     return
   }
-  const requestId = ++latestWireBundleRequest
-  // A wire or a link just changed: ask the cell again rather than reuse what the reader kept.
-  backlinksReader()?.forget(graphId)
-  void refreshBacklinks(graphId, documentId)
-  try {
-    const loader = makeScopedWireBundleLoader(store.contract.rest, getScope)
-    const bundle = await loader()
-    if (requestId !== latestWireBundleRequest || graphId !== currentGraphId || documentId !== activeSurfaceDocumentId()) return
-    currentWireBundle = bundle
-    rerenderCurrentSource()
-  } catch (e) {
-    if (requestId !== latestWireBundleRequest || graphId !== currentGraphId || documentId !== activeSurfaceDocumentId()) return
-    currentWireBundle = null
-    err(`wire bundle read error:\n${e instanceof Error ? e.message : String(e)}`)
+  const { contract } = store
+  const held = openWires
+  if (held?.contract === contract && held.wires.graphId === graphId && held.wires.documentId === documentId) {
+    const before = held.wires.bundle
+    await held.wires.refresh()
+    // Where the wires did change, `takeWires` has read the backlinks again, unless this was their first reading.
+    if (openWires === held && (before === null || held.wires.bundle === before)) rereadBacklinks(graphId, documentId)
+    return
   }
+  rereadBacklinks(graphId, documentId)
+  dropWires()
+  const { wires, release } = docWiresLeafServices(contract).wires.acquire(graphId, documentId)
+  const stop = wires.subscribe(() => takeWires(wires))
+  openWires = { contract, wires, release() { stop(); release() } }
+  if (!wires.bundle && !wires.error) return wires.ready
+  // The Wires panel has read them already. Not taken at once, because taking them draws the page.
+  await wires.ready
+  if (openWires?.wires !== wires) return
+  takeWires(wires)
+  return wires.refresh()
 }
 
 async function refreshSalienceBundle(): Promise<void> {
@@ -8401,21 +8703,8 @@ async function refreshSalienceBundle(): Promise<void> {
   } catch (e) {
     if (requestId !== latestSalienceBundleRequest || graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = null
-    err(`salience bundle read error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read the importance ratings.", work: NOTHING_CHANGED, next: "Open the document again to retry.", error: e, log: 'salience bundle read error' })
   }
-}
-
-function setWireContextState(wireId: string, state: WireContextState): void {
-  currentWireContexts = new Map(currentWireContexts)
-  currentWireContexts.set(wireId, state)
-  rerenderCurrentSource()
-}
-
-function clearWireContextState(wireId: string): void {
-  if (!currentWireContexts.has(wireId)) return
-  currentWireContexts = new Map(currentWireContexts)
-  currentWireContexts.delete(wireId)
-  rerenderCurrentSource()
 }
 
 function setWireRadialContextState(nodeId: string, state: WireRadialContextState): void {
@@ -8572,7 +8861,7 @@ function pinQuickWire(detail: BlockWireCreatedDetail | undefined): void {
   if (!detail || !pin || !currentGraphId) return
   closeTransientPinnedWire()
   const titleOf = (end: { documentId: string; title: string }): string =>
-    end.title.trim() || sidebarNodeById(end.documentId)?.label || end.documentId
+    end.title.trim() || graphEntry(end.documentId)?.title || end.documentId
   pinWireNode({
     wireId: detail.wireId,
     graphId: currentGraphId,
@@ -8632,27 +8921,22 @@ function pinWireBlock(detail: WirePinBlockRequestDetail | undefined): void {
 
 function openPinnedWireDocument(detail: WirePinnedDocOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-  })
+  void shellServices.navigation.open({ target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId } })
 }
 
 function openPinnedWireBlock(detail: WirePinnedBlockOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-    blockId: detail.blockId,
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId },
+    at: { blockId: detail.blockId },
   })
 }
 
 function openPinnedWireNode(detail: WirePinnedWireOpenDetail | undefined): void {
   if (!detail) return
-  void openDocumentFromShell({
-    graphId: detail.graphId,
-    documentId: detail.documentId,
-    ...(detail.blockId ? { blockId: detail.blockId } : {}),
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: detail.graphId, documentId: detail.documentId },
+    ...(detail.blockId ? { at: { blockId: detail.blockId } } : {}),
   })
 }
 
@@ -8698,7 +8982,7 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
   if (!node) return
   if (detail.wireId !== node.wireId) return
   if (!editorClaim) {
-    err(`pinned wire update ignored: no open editor claim for ${detail.wireId}`)
+    report({ what: "Couldn't change that wire.", work: NOTHING_CHANGED, next: "Open the wire's document, then try again.", error: `pinned wire update ignored: no open editor claim for ${detail.wireId}` })
     return
   }
   const source = detail.swap
@@ -8723,8 +9007,7 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
       }
 
   try {
-    await editorClaim.services.wire.delete(node.wireId)
-    const created = await editorClaim.services.wire.create({
+    const created = await replaceWire(editorClaim.services.wire, node.wireId, {
       sourceDocumentId: source.documentId,
       ...(source.blockId ? { sourceBlockId: source.blockId } : {}),
       targetDocumentId: target.documentId,
@@ -8766,12 +9049,16 @@ async function updatePinnedWireNode(detail: WirePinnedWireUpdateRequestDetail | 
       return updated
     })
     movePinnedWireNodeContexts(node.id, nextId, detail.swap)
-    document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId: node.wireId } }))
+    if (created.oldRemains) {
+      report({ what: 'Made the changed wire, but the old one is still there.', work: { safe: 'The new wire is saved.' }, next: 'Remove the old one from Wires.', error: created.oldRemains, log: 'pinned wire update kept the old wire' })
+    } else {
+      document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId: node.wireId } }))
+    }
     document.dispatchEvent(new CustomEvent('mn-wire-created', { detail: { wireId: created.wireId } }))
     rerenderCurrentSource()
     void refreshWireBundle()
   } catch (e) {
-    err(`pinned wire update error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't change that wire.", work: 'not-known', next: "The wire you had was not removed. Check Wires, then try again.", error: e, log: 'pinned wire update error' })
   }
 }
 
@@ -8910,7 +9197,7 @@ async function loadPinnedWireNodeContext(detail: WirePinnedWireContextRequestDet
 async function refreshPinnedWireBlock(detail: WirePinnedBlockRefreshDetail | undefined): Promise<void> {
   if (!detail) return
   if (!store) {
-    err(`pinned block refresh ignored: no open cell store for ${detail.blockId}`)
+    report({ what: "Couldn't refresh that pinned block.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: `pinned block refresh ignored: no open cell store for ${detail.blockId}` })
     return
   }
   const graphId = encodeURIComponent(detail.graphId)
@@ -8935,44 +9222,7 @@ async function refreshPinnedWireBlock(detail: WirePinnedBlockRefreshDetail | und
     }
     rerenderCurrentSource()
   } catch (e) {
-    err(`pinned block refresh error:\n${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
-async function loadWireContextFromPanel(detail: WireContextRequestDetail | undefined): Promise<void> {
-  if (!detail) return
-  const wireId = detail.wireId.trim()
-  if (!wireId) return
-  if (!store) {
-    setWireContextState(wireId, { status: 'error', get message() { return msg('Open a cell document to load context') } })
-    return
-  }
-
-  const requestId = ++latestWireContextRequest
-  wireContextRequestIds.set(wireId, requestId)
-  setWireContextState(wireId, { status: 'loading' })
-
-  const graphId = encodeURIComponent(detail.graphId)
-  const documentId = encodeURIComponent(detail.documentId)
-  const blockParam = detail.blockId ? `?block_id=${encodeURIComponent(detail.blockId)}` : ''
-  try {
-    const response = await fetch(
-      graphCellUrl(store.contract, detail.graphId, `/documents/${graphId}/${documentId}/block-context${blockParam}`),
-      { headers: cellRequestHeaders(store.contract) },
-    )
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const json = await response.json()
-    if (wireContextRequestIds.get(wireId) !== requestId) return
-    setWireContextState(wireId, {
-      status: 'ready',
-      data: normalizeWireContextEnvelope(json, detail.title),
-    })
-  } catch (e) {
-    if (wireContextRequestIds.get(wireId) !== requestId) return
-    setWireContextState(wireId, {
-      status: 'error',
-      message: e instanceof Error ? e.message : String(e),
-    })
+    report({ what: "Couldn't refresh that pinned block.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'pinned block refresh error' })
   }
 }
 
@@ -9017,88 +9267,6 @@ async function loadWireRadialContext(detail: WireRadialContextRequestDetail | un
   }
 }
 
-async function refreshWireSnapshot(wireId: string): Promise<void> {
-  if (!store) throw new Error('No open cell store')
-  const graphId = currentGraphId
-  const response = await fetch(
-    graphCellUrl(
-      store.contract,
-      graphId,
-      `/wires/${encodeURIComponent(graphId)}/${encodeURIComponent(wireId)}/refresh`,
-    ),
-    { method: 'POST', headers: cellRequestHeaders(store.contract) },
-  )
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-}
-
-async function refreshWireFromPanel(detail: WireRefreshRequestDetail | undefined): Promise<void> {
-  const wireId = detail?.wireId?.trim()
-  if (!wireId) return
-  if (!store) {
-    err(`wire refresh ignored: no open cell store for ${wireId}`)
-    return
-  }
-  try {
-    await refreshWireSnapshot(wireId)
-    clearWireContextState(wireId)
-    await refreshWireBundle()
-  } catch (e) {
-    err(`wire refresh error:\n${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
-async function refreshAllWiresFromPanel(): Promise<void> {
-  if (!store) {
-    err('wire refresh ignored: no open cell store')
-    return
-  }
-  const wires = [
-    ...(currentWireBundle?.outgoingWires ?? []),
-    ...(currentWireBundle?.incomingWires ?? []),
-  ]
-  const wireIds = Array.from(new Set(wires.map((wire) => wire.id).filter(Boolean)))
-  try {
-    for (const wireId of wireIds) {
-      await refreshWireSnapshot(wireId)
-    }
-    currentWireContexts = new Map()
-    currentWireRadialContexts = new Map()
-    wireContextRequestIds.clear()
-    wireRadialContextRequestIds.clear()
-    await refreshWireBundle()
-  } catch (e) {
-    err(`wire refresh-all error:\n${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
-async function deleteWireFromPanel(detail: WireDeleteRequestDetail | undefined): Promise<void> {
-  const wireId = detail?.wireId
-  if (!wireId) return
-  if (!editorClaim) {
-    // A board has no editor claim; its wires are deleted through the cell's wire contract all the same.
-    const board = openBoardForPanels()
-    if (board && store) {
-      try {
-        await store.contract.wire.delete(board.graphId, wireId)
-        clearWireContextState(wireId)
-        document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
-      } catch (e) {
-        err(`wire delete error:\n${e instanceof Error ? e.message : String(e)}`)
-      }
-      return
-    }
-    err(`wire delete ignored: no open editor claim for ${wireId}`)
-    return
-  }
-  try {
-    await editorClaim.services.wire.delete(wireId)
-    clearWireContextState(wireId)
-    document.dispatchEvent(new CustomEvent('mn-wire-deleted', { detail: { wireId } }))
-  } catch (e) {
-    err(`wire delete error:\n${e instanceof Error ? e.message : String(e)}`)
-  }
-}
-
 /**
  * Rate a block's shared human importance/valence from the gutter. The local
  * bundle updates immediately, then converges to the cell's authoritative
@@ -9110,7 +9278,7 @@ async function rateSalienceBlock(detail: SalienceRateRequestDetail | undefined):
   if (!blockId || !store || !openDocId) return
   const access = currentSalienceWriteAccess()
   if (!access.writable) {
-    err(`salience rate ignored: ${access.reason}`)
+    report({ what: "Your rating wasn't saved.", work: NOTHING_CHANGED, next: "You can rate blocks where you have write access.", error: `salience rate ignored: ${access.reason}` })
     return
   }
   const graphId = currentGraphId
@@ -9164,7 +9332,7 @@ async function rateSalienceBlock(detail: SalienceRateRequestDetail | undefined):
     if (graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = rollbackSalienceScore(currentSalienceBundle, blockId, checkpoint)
     rerenderCurrentSource()
-    err(`salience rate error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't save your rating.", work: { safe: "Your text was not changed. The rating shown was put back." }, next: "Check the rating, then try again.", error: e, log: 'salience rate error' })
     // A rapid earlier write on this same block may still have reached the
     // cell. Re-read after the immediate block-local rollback so that, when a
     // read path remains available (notably a hosted Viewer-style 403 on PUT),
@@ -9184,7 +9352,7 @@ async function renewSalienceBlock(detail: SalienceRenewRequestDetail | undefined
   if (!blockId || !store || !openDocId) return
   const access = currentSalienceWriteAccess()
   if (!access.writable) {
-    err(`salience renew ignored: ${access.reason}`)
+    report({ what: "The block wasn't marked as still mattering.", work: NOTHING_CHANGED, next: "You can do this where you have write access.", error: `salience renew ignored: ${access.reason}` })
     return
   }
   const graphId = currentGraphId
@@ -9212,29 +9380,21 @@ async function renewSalienceBlock(detail: SalienceRenewRequestDetail | undefined
     if (graphId !== currentGraphId || documentId !== openDocId) return
     currentSalienceBundle = rollbackSalienceScore(currentSalienceBundle, blockId, checkpoint)
     rerenderCurrentSource()
-    err(`salience renew error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't mark the block as still mattering.", work: { safe: "Your text was not changed." }, next: "Check the block, then try again.", error: e, log: 'salience renew error' })
     await refreshSalienceBundle()
   }
 }
 
-function homeDocumentsFromSidebar(): HomeDocumentSource[] {
-  const documents: HomeDocumentSource[] = []
-  const visit = (nodes: readonly SidebarNode[]): void => {
-    for (const node of nodes) {
-      if (node.kind === 'document') documents.push({
-        id: node.id,
-        title: node.label,
-        readOnly: node.textReadOnly,
-        createdAt: node.createdAt,
-      })
-      if (node.children?.length) visit(node.children)
-    }
-  }
-  for (const section of currentSidebarSections) visit(section.nodes ?? [])
-  return documents
+function homeDocuments(): HomeDocumentSource[] {
+  return [
+    ...graphIndex().entries().filter(entry => entry.kind === 'document')
+      .map(entry => ({ id: entry.id, title: entry.title, readOnly: entry.textReadOnly, createdAt: entry.createdAt })),
+    ...parkedRows().map(node => ({ id: node.id, title: node.label })),
+  ]
 }
 
 function currentGraphTitle(): string {
+  if (SELF_HOST) return selfHostWorkspaces.find(workspace => workspace.graphId === currentGraphId)?.title || currentGraphId
   return currentHostedGraph()?.title || currentGraphId
 }
 
@@ -9272,7 +9432,7 @@ function visitorPaneDocumentAccess(claim: EditorClaim): EditorDocumentAccess | n
   const visitor = activeVisitor()
   if (!visitor) return null
   return {
-    ...visitorDocumentAccess(currentSidebarSections, claim.graphId, claim.documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(claim.graphId)),
+    ...visitorDocumentAccess(graphEntry, claim.graphId, claim.documentId, visitor, visitorFolderLabel(visitor), visitorOwnedIds(claim.graphId)),
     salienceWritable: false,
     salienceWriteReason: 'Visitors read the ratings.',
   }
@@ -9298,7 +9458,7 @@ function salienceEditorDocumentAccess(): EditorDocumentAccess {
 }
 
 function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
-  const projection = homeActivityStore.project(currentGraphId, homeDocumentsFromSidebar(), { storageKey: currentGraphKey() })
+  const projection = homeActivityStore.project(currentGraphId, homeDocuments(), { storageKey: currentGraphKey() })
   return {
     status: currentSidebarStatus === 'error'
       ? 'error'
@@ -9310,8 +9470,9 @@ function currentHomeOptions(): NonNullable<RenderWorkspaceOptions['home']> {
     graphTitle: currentGraphTitle(),
     ...projection,
     onNewDocument: () => handleSidebarAction({ action: 'new-document' }),
+    ...(sourceSelect.value === 'CELL_LIVE' ? { onSearchGraph: () => openDocumentSwitcher('all') } : {}),
     onOpenDocument: (document: WorkspaceHomeDocument) => {
-      void openDocumentFromShell({ graphId: document.graphId, documentId: document.documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: document.graphId, documentId: document.documentId } })
     },
     onPinDocument: (document: WorkspaceHomeDocument, pinned: boolean) => {
       homeActivityStore.setPinned(graphKeyFor(document.graphId), document.documentId, pinned)
@@ -9356,6 +9517,37 @@ function applyOpenDocumentAccess(
   }
 }
 
+type MentionSource = NonNullable<CenterPaneEditorHostOptions['mentionSource']>
+const mentionSources = new WeakMap<EditorClaim, { bundle: WireBundle; value: MentionSource }>()
+
+function mentionSourceFor(claim: EditorClaim): MentionSource | null {
+  const { graphId, documentId } = claim
+  const session = store
+  const bundle = currentWireBundle
+  if (!session || !bundle || currentGraphId !== graphId || openDocId !== documentId) return null
+  const title = graphEntry(documentId)?.title?.trim()
+  if (!title || title.length < 2 || title === msg('Untitled document') || title === 'Untitled') return null
+  const cached = mentionSources.get(claim)
+  if (cached?.bundle === bundle && cached.value.title === title) return cached.value
+  const current = () => session === store && graphId === currentGraphId && documentId === openDocId
+    && claim === editorClaims.get(centerPanesController.state.activePaneId) && currentWireBundle === bundle
+  const value: MentionSource = {
+    graphId, documentId, title,
+    async find() {
+      if (!current()) throw Error('Expired document view')
+      const index = graphIndex()
+      const result = await findUnlinkedReferences(passageReader(session.contract), graphId, documentId, title, id => {
+        const entry = index.entry(id)
+        return entry?.kind === 'document' ? entry.title : null
+      }, bundle.incomingWires)
+      if (!current()) throw Error('Expired document view')
+      return result
+    },
+  }
+  mentionSources.set(claim, { bundle, value })
+  return value
+}
+
 function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEditorHostOptions> {
   const hosts = new Map<CenterPaneId, CenterPaneEditorHostOptions>()
   for (const [paneId, claim] of editorClaims) {
@@ -9363,12 +9555,17 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
     hosts.set(paneId, {
       binding: claim.binding,
       kernelOptions: claim.kernelOptions,
-      initialZoomBlockId: active ? currentZoomBlockId : null,
+      initialZoomBlockId: active ? currentZoomBlockId : claim.zoomBlockId,
       focusRequest: active ? currentBlockFocusRequest : null,
       wireBundle: active ? currentWireBundle : null,
+      mentionSource: active ? mentionSourceFor(claim) : null,
+      // Journals already have a date banner. Resolve each split's own name.
+      outlineTitle: claim.graphId === currentGraphId && !activeDailyNote(claim.documentId)
+        ? graphEntry(claim.documentId)?.title : undefined,
       wireRadialContexts: active ? currentWireRadialContexts : null,
       salienceBundle: active ? currentSalienceBundle : null,
       imageInserter: claim.imageInserter,
+      imageResolver: claim.imageResolver,
       documentAccess: visitorPaneDocumentAccess(claim) ?? viewerPaneDocumentAccess(claim) ?? salienceEditorDocumentAccess(),
       commentPaint: claim.graphId === currentGraphId && claim.documentId === openDocId ? currentCommentPaint() : null,
     })
@@ -9381,25 +9578,6 @@ function centerPaneEditorHostOptions(): ReadonlyMap<CenterPaneId, CenterPaneEdit
 // directly. `normalize` is shared by a face's drivesSelection AND reveals edges
 // (the interpreter reads `from.normalize` once per face), so it must produce a
 // SelectedObject that BOTH the inspector reflect and the editor reveal can read.
-
-/**
- * comments face normalizer. Mirrors the exact stamp handleCommentSelect used to
- * write: a `SelectedComment` only when a document is open (the `if (openDocId)`
- * guard), else null. carries `blockId` when the comment is block-anchored so the
- * reveal can disambiguate. When null, the drivesSelection publish is null (the
- * inspector reflects a cleared selection) — matching the guarded stamp for every
- * reachable state (a comment can only be picked while its document is open).
- */
-function commentToSelected(raw: WorkspaceCommentDetail): SelectedObject | null {
-  if (!openDocId) return null
-  return {
-    kind: 'comment',
-    graphId: currentGraphId,
-    documentId: openDocId,
-    commentId: raw.id,
-    ...(raw.comment.blockId ? { blockId: raw.comment.blockId } : {}),
-  }
-}
 
 /**
  * graph face normalizer. Reads `node.blockId`/`node.kind` (NEVER `node.id`, a
@@ -9425,22 +9603,16 @@ function graphNodeToSelected(raw: GraphPanelNodeSelectDetail): SelectedObject | 
 // authoritative face registry; nucleus's KNOWN_FACE_IDS is its commit-gate MIRROR
 // (I8) and MUST stay in lockstep — adding a face here means adding it there too.
 const EDGE_FACES: Record<string, FacePort> = {
-  // Reflect sink — one ADDITIONAL writer of currentInspectorSelection. Writes the
-  // published selection and triggers the SAME rerender the handlers used to run,
-  // so the inspector updates identically. Never deletes the variable or its
-  // other writers (behavior-preserving two-write-path).
+  // Reflect sink: one more writer of the selection. Writes what an edge
+  // published and triggers the same rerender the handlers used to run.
   'face:inspector': {
     reflect: (sel) => {
-      currentInspectorSelection = sel
+      setInspectorSelection(sel)
       rerenderCurrentSource()
     },
   },
-  // Tier-A push source: the comments panel's select event, replayed through a
-  // real emitter, normalized to a SelectedComment.
-  'face:comments': {
-    onSelect: (cb) => commentSelectEmitter.subscribe(cb),
-    normalize: (raw) => commentToSelected(raw as WorkspaceCommentDetail),
-  },
+  // A leaf: it publishes what is chosen in it, and asks the page to go there. Its edges name no port of the page's.
+  'face:comments': {},
   // Tier-A push source with TWO predicates off two events: node-SELECT →
   // SelectedBlock (reveals), and node-OPEN → NavResource (navigatesTo). The two
   // emitters are distinct at the panel, so a select never navigates and an open
@@ -9479,10 +9651,13 @@ const EDGE_FACES: Record<string, FacePort> = {
       }
     },
     // navigatesTo SINK (distinct from reveal): opens a resource as the active
-    // surface via the shell's real open-document entry point. The graph node-open
+    // surface through the shell's navigation service. The graph node-open
     // and sidebar doc-open edges both route here; a NavResource is exactly an
     // OpenDocumentDetail (graphId/documentId + optional blockId).
-    navigate: (resource: NavResource) => void openDocumentFromShell(resource),
+    navigate: ({ graphId, documentId, blockId }: NavResource) => void shellServices.navigation.open({
+      target: { kind: 'document', graphId, documentId },
+      ...(blockId ? { at: { blockId } } : {}),
+    }),
   },
 }
 
@@ -9517,12 +9692,12 @@ function ensureEdgeOverlayHost(): MnRelations {
   host.setAttribute('data-edge-overlay', '')
   host.style.cssText =
     'position:fixed;right:12px;bottom:12px;z-index:var(--mn-z-toast, 1600);max-width:320px;'
-    + 'padding:10px 12px;border-radius:8px;background:var(--mn-color-surface-raised,#fff);'
-    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:0 4px 16px rgba(0,0,0,0.18);'
+    + 'padding:10px 12px;border-radius:var(--mn-flat-control-radius, 8px);background:var(--mn-color-surface-raised,#fff);'
+    + 'border:1px solid var(--mn-color-border-default,#e5e7eb);box-shadow:var(--mn-flat-float-shadow, 0 4px 16px rgba(0,0,0,0.18));'
     + 'font:11px/1.4 system-ui,sans-serif'
   const title = document.createElement('div')
   title.textContent = 'config.edges'
-  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:uppercase;letter-spacing:0.06em'
+  title.style.cssText = 'font-weight:600;margin-bottom:6px;opacity:0.7;text-transform:var(--mn-flat-label-case, uppercase);letter-spacing:var(--mn-flat-label-tracking, 0.06em)'
   const relationsEl = document.createElement('mn-relations') as MnRelations
   host.append(title, relationsEl)
   document.body.appendChild(host)
@@ -9884,7 +10059,7 @@ function handleObjectKeepCandidateIntent(intent: Extract<ObjectCardIntent, { kin
   }).then(() => {
     ok(`resolution: kept ${shortOperationId(intent.chosenOperationId)} · ${objectLabelFromKey(intent.objectKey)}`)
   }).catch((error: unknown) => {
-    err(`resolution error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't finish resolving that conflict.", work: 'not-known', next: "Look at the contested item again before you choose.", error: error, log: 'resolution error' })
   })
 }
 
@@ -9927,7 +10102,7 @@ function beginResolution(
   }).then((choice) => {
     if (choice) ok(`resolution: ${choice} · ${objectLabelFromKey(objectKey)}`)
   }).catch((error: unknown) => {
-    err(`resolution error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't finish resolving that conflict.", work: 'not-known', next: "Look at the contested item again before you choose.", error: error, log: 'resolution error' })
   })
 }
 
@@ -9935,12 +10110,12 @@ function handleResolutionMenuSelect(menu: ActiveResolutionMenu, id: string): voi
   if (id === 'copy-key') {
     // navigator.clipboard exists only in secure contexts (HTTPS, localhost); a plain-HTTP LAN page has none.
     if (!navigator.clipboard?.writeText) {
-      err('SourceMirror: copying needs the clipboard, which this browser offers only over HTTPS or on localhost')
+      report({ what: "Couldn't copy the key.", work: NOTHING_CHANGED, next: "Select the key and copy it by hand.", error: 'SourceMirror: copying needs the clipboard, which this browser offers only over HTTPS or on localhost' })
       return
     }
     void navigator.clipboard.writeText(menu.objectKey).then(
       () => ok('copied the object key'),
-      () => err('SourceMirror: could not copy the object key to the clipboard'),
+      () => report({ what: "Couldn't copy the key.", work: NOTHING_CHANGED, next: "Select the key and copy it by hand.", error: 'SourceMirror: could not copy the object key to the clipboard' }),
     )
     return
   }
@@ -10094,6 +10269,7 @@ function bindFilesShell(): FilesShell | null {
     writable: hosted ? graph?.role === 'owner' || graph?.role === 'editor' : true,
     advert: ready?.advert ?? null,
     sections: currentSidebarSections,
+    entries: graphIndex().entries(),
     phone: filesPhoneMedia?.matches === true,
   })
   // A deep link to an assertion (`#evidence=<claim id>`) opens the file in the reader at that assertion, once.
@@ -10123,17 +10299,10 @@ function filesVisible(): boolean {
 function openFilesRoute(target: { readonly folderId?: string | null; readonly artifactId?: string }): boolean {
   const shell = bindFilesShell()
   if (!shell?.visible()) return false
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  leaveObjectPage()
   // A workflow plan outlives its document (it is hidden, never closed, while a document is open), and renderConfig yields the
-  // Files route to it: without this the pane opens, is told to leave in the same render, and the click appears to do nothing.
-  closeWorkflowPlan()
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  currentContestedSurface = null
-  currentParkedWorkRoute = null
+  // Files route to it: were it left standing, the pane would open, be told to leave in the same render, and the click would
+  // appear to do nothing.
+  retireRivals('files')
   placeReturn = null
   if (target.artifactId) shell.openFile(target.artifactId)
   else shell.openFolder(target.folderId ?? null)
@@ -10155,6 +10324,8 @@ function renderConfig(config: WorkspaceConfig, app: string | undefined): string 
 }
 
 function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): string {
+  // Boot assigns the graph without a setter: whatever a render shows, the channel names in the same graph.
+  publishActiveDocument()
   const claim = ensureEditorClaim()
   const centerPanesVisible = editorClaims.size > 0 || centerPanesController.state.secondary !== null
   const paneEditorHosts = centerPaneEditorHostOptions()
@@ -10174,8 +10345,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   }
   const zoteroSource = currentZoteroSourceSurface
   const artifactSurface = currentArtifactSurface
-  const docHistorySurface = currentDocHistorySurface
-  const inspectorInput = currentInspectorInput()
   const dailyNotes = sourceSelect.value === 'CELL_LIVE' ? dailyNoteRenderState() : null
   const mobileHome = sourceSelect.value === 'CELL_LIVE' ? currentHomeOptions() : null
   const home = dailyNotes?.showHomeRow ? mobileHome : null
@@ -10184,19 +10353,25 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   // The Files route yields to every other explicit center route, and stays closed once another took over.
   const filesShellNow = bindFilesShell()
   const filesBlocked = Boolean(openDocId || centerPanesVisible || tagLens || workflowPlan || whiteboardPage || objectPage || zoteroSource
-    || artifactSurface || docHistorySurface || contested || parkedWork)
+    || artifactSurface || contested || parkedWork)
   if (filesBlocked) filesShellNow?.leave()
   const files = !filesBlocked && (app === undefined || app === 'garden') ? filesShellNow?.options() ?? null : null
   const filesInspector = files ? filesShellNow?.inspector() ?? null : null
   // A document opened out of the place offers the way back, to the same folder with its face, camera and selection kept.
   placeNoticeLazy().back(openDocId && placeReturn && !files && filesShellNow?.visible()
-    ? { label: placeReturn.label, onBack: () => { const target = placeReturn; if (target) openFilesRoute({ folderId: target.folderId }) } }
+    ? {
+        label: placeReturn.label,
+        onBack: () => {
+          const target = placeReturn
+          if (target) void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId, folderId: target.folderId } })
+        },
+      }
     : null)
   // Preserve the saved notebook fragment on arrival; an explicit shell route
   // uses the ordinary editor center for this view, without writing UX state.
   config = withNotebookWorkspaceShell(config, {
     preferHostRoute: Boolean(openDocId || centerPanesVisible || tagLens || workflowPlan || whiteboardPage || objectPage || zoteroSource
-      || artifactSurface || docHistorySurface || contested || parkedWork || files),
+      || artifactSurface || contested || parkedWork || files),
   })
   // Grapevine (Sophia Chat) needs the hosted gateway: it does not join a self-host's picker.
   if (!SELF_HOST) {
@@ -10211,12 +10386,18 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   const filePaneLive = sourceSelect.value === 'CELL_LIVE' && store !== null
   // A Viewer's tree offers nothing that writes (the shell refuses it too, see viewer-mode).
   const filePaneWritable = filePaneLive && !hostedViewerGraph()
+  const docked = companionsToDraw()
   const featureWorkspaceSnapshot = shellFeatureHost.workspaceSnapshot(shellContext, {
     app,
     ...(fragments ? { fragments } : {}),
     ...(contested ? { contested } : {}),
     ...(parkedWork ? { parkedWork } : {}),
     ...(files ? { files } : {}),
+    shell: shellServices,
+    ...(store ? { leafUi: store.contract.ui, historyService: docHistoryLeafServices(store.contract), wiresService: docWiresLeafServices(store.contract), commentsService: docCommentsLeafServices(store.contract), outlineService: docOutlineLeafServices(store.contract), inspectorService: inspectorLeafServices(store.contract) } : {}),
+    ...(store && (app === undefined || app === 'garden') && (docked.centre || docked.right)
+      ? { companions: { ...docked, commandContext: buildCommandContext, onClose: closeCompanion, onResize: resizeCompanion } }
+      : {}),
     leftCollapsed: zenMode || currentPanelLayout.leftCollapsed,
     rightCollapsed: zenMode || currentPanelLayout.rightCollapsed || currentRightPanel === 'none',
     panelLayout: {
@@ -10239,6 +10420,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       // only) and pointed at this workspace; none for everyone else, whose
       // picker then lists the config's own apps (Garden alone by default).
       appLinks: suiteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
@@ -10248,6 +10430,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       }),
       leftPanelMode: currentLeftPanelMode,
       rightPanel: currentRightPanel,
+      panelShortcuts: isTauriHost() && (app === undefined || app === 'garden'),
       isDark: effectiveTheme(appliedSkin(), currentTheme) === 'dark',
       activeSkin: currentSkin,
       // The honest mirror state's bottom-bar projection (master §3 Slice 4).
@@ -10281,9 +10464,25 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       // The tree without companions (a reader's text beside its PDF, a person's notes on a file): the file's page reaches them.
       sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : currentSidebarSections, filesShellNow?.visible() === true),
       searchQuery: currentSidebarSearchQuery,
-      activeId: openDocId,
-      selectedId: currentSidebarSelectedId ?? openDocId,
-      selectedIds: filePaneState.selectedIds.length > 0 ? filePaneState.selectedIds : null,
+      searchPlaceholder: msg('Filter files'),
+      pinnedDocuments: mobileHome?.pinned,
+      onOpenTasks: sourceSelect.value === 'CELL_LIVE' && currentSidebarStatus === 'ready' ? openTasks : undefined,
+      onOpenPin: ({ graphId, documentId, split }) => {
+        if (graphId !== currentGraphId || !homeActivityStore.isPinned(currentGraphKey(), documentId)) return
+        void shellServices.navigation.open({
+          target: { kind: 'document', graphId, documentId },
+          ...(split ? { placement: { in: 'split' as const } } : {}),
+        })
+      },
+      onUnpin: ({ graphId, documentId }) => {
+        if (graphId !== currentGraphId) return
+        homeActivityStore.setPinned(currentGraphKey(), documentId, false)
+        rerenderCurrentSource()
+      },
+      onGraphSearch: ({ query }) => openDocumentSwitcher('all', query),
+      activeId: activeSurfaceDocumentId(),
+      selectedId: currentSidebarSelectedId ?? openRowId(),
+      selectedIds: sidebarSelectedIds(filePaneState.selectedIds),
       presentation: currentPanelLayout.leftExpanded ? 'columns' : 'tree',
       sort: filePaneState.sort,
       grouping: filePaneState.grouping,
@@ -10341,23 +10540,16 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       onOperationRecovery: detail => { void recoverMobileFileOperation(detail) },
       onSectionAction: ({ sectionId, actionId }) => {
         // The one tree's section is `tree` (filesSidebarSections puts the action there); `artifacts` was the two-tree layout's.
-        if ((sectionId === 'tree' || sectionId === 'artifacts') && actionId === FILES_SECTION_ACTION) openFilesRoute({ folderId: null })
+        if ((sectionId === 'tree' || sectionId === 'artifacts') && actionId === FILES_SECTION_ACTION) {
+          void shellServices.navigation.open({ target: { kind: 'place', place: 'files', graphId: currentGraphId } })
+        }
       },
     },
     ...(dailyNotes ? { dailyNotes } : {}),
     ...(home ? { home } : {}),
     ...(mobileHome ? { mobileHome } : {}),
-    comments: {
-      comments: currentDocumentComments(),
-      hoveredCommentId: currentHoveredCommentId,
-      onSelect: handleCommentSelect,
-      onHover: handleCommentHover,
-      onEdit: handleCommentEdit,
-      onResolve: handleCommentResolve,
-      onDelete: handleCommentDelete,
-      crossView: commentsCrossView(),
-      onCross: detail => { if (detail.to === 'text') showCommentInText(detail.id); else showCommentInOriginal(detail.id) },
-    },
+    // For the count on the tab. The view itself is the Comments leaf.
+    comments: { comments: currentDocumentComments() },
     inspector: {
       info: filesShellNow?.infoOpen ? {
         model: filesShellNow.infoModel(),
@@ -10365,45 +10557,12 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         onRename: detail => { void filesShellNow.infoRename(detail.name) },
         onAction: detail => { void filesShellNow.infoAction(detail.action) },
       } : null,
-      model: filesInspector ?? projectInspectorModel(inspectorInput),
-      actions: filesInspector ? [] : projectInspectorActions(inspectorInput),
+      // What Files has chosen is the page's to show. Anything else is the Inspector leaf's, which follows the selection.
+      model: filesInspector,
       onClose: () => setRightPanel('none', 'inspector close'),
-      onAction: handleInspectorAction,
-      onRelationOpen: handleInspectorRelationOpen,
       workflow: objectPage ? null : workflowPlan,
     },
     graphPanel: currentGraphPanelOptions(),
-    outlinePanel: currentOutlinePanelOptions(),
-    ...(docHistorySurface
-      ? {
-          docHistory: {
-            get title() { return msg('Version History') },
-            subtitle: docHistorySurface.totalCount === null
-              ? `${docHistorySurface.graphId} / ${docHistorySurface.documentId}`
-              : `${docHistorySurface.totalCount} captured snapshots for ${docHistorySurface.documentId}`,
-            status: docHistorySurface.status,
-            error: docHistorySurface.error ?? null,
-            snapshots: docHistorySurface.snapshots,
-            olderId: docHistorySurface.olderId,
-            newerId: docHistorySurface.newerId,
-            focusedSide: docHistorySurface.focusedSide,
-            olderText: docHistorySurface.olderText,
-            newerText: docHistorySurface.newerText,
-            diffStatus: docHistorySurface.diffStatus,
-            diffError: docHistorySurface.diffError ?? null,
-            diffStyle: docHistorySurface.diffStyle,
-            restoreDisabled: docHistorySurface.restoreBusy,
-            onCursorChange: handleDocHistoryCursorChange,
-            onSaveCurrent: handleDocHistorySaveCurrent,
-            onBookmark: handleDocHistoryBookmark,
-            onDelete: handleDocHistoryDelete,
-            onRestore: handleDocHistoryRestore,
-            onRefresh: handleDocHistoryRefresh,
-            onClose: clearDocHistoryState,
-            onDiffStyleChange: handleDocHistoryDiffStyleChange,
-          },
-        }
-      : {}),
     wirePinnedDocs: currentPinnedWireDocs,
     wirePinnedNodes: currentPinnedWireNodes,
     wirePinnedBlocks: currentPinnedWireBlocks,
@@ -10413,13 +10572,16 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       ? {
           tagLens: {
             tagName: tagLens.tagName,
+            tasks: tagLens.tasks,
+            taskRestore: tagLens.taskRestore,
             status: tagLens.status,
             blocks: tagLens.blocks,
             error: tagLens.error ?? null,
             onRefresh: ({ tagName }) => {
-              void refreshTagLens(tagName)
+              void refreshTagLens(tagName, tagLens.tasks)
             },
             onOpenBlock: handleTagLensOpenBlock,
+            onBack: tagOrigin?.onBack ?? (tagLens.tasks ? showHome : undefined),
           },
         }
       : {}),
@@ -10512,9 +10674,11 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     ...(centerPanesVisible
       ? {
           centerPanes: {
-            projection: centerPanesController.projection,
+            projection: currentCenterPanes(),
             editorHosts: paneEditorHosts,
             paneHeadings: centerPaneHeadings(),
+            paneFolders: centerPaneFolders(),
+            onFolderOpen: handlePaneFolderOpen,
             tocOpenPaneId: currentTocOpenPaneId,
             onTocToggle: handleTocToggle,
             onTocNavigate: handleTocNavigate,
@@ -10526,27 +10690,18 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
           },
         }
       : {}),
+    ...(!openDocId && !panelBoard
+      ? { wirePanel: { status: 'idle' as const, capabilities: { createDocumentWire: false, refresh: false } } }
+      : {}),
     ...(!claim && panelBoard
       ? {
           editorWireBundle: currentWireBundle,
-          wirePanelContexts: currentWireContexts,
-          wirePanelLocalContext: {
-            graphId: panelBoard.graphId,
-            documentId: panelBoard.documentId,
-            title: sidebarNodeById(panelBoard.documentId)?.label ?? 'Whiteboard',
-          },
         }
       : {}),
     ...(claim
       ? {
           editorWireBundle: currentWireBundle,
           editorSalienceBundle: currentSalienceBundle,
-          wirePanelContexts: currentWireContexts,
-          wirePanelLocalContext: {
-            graphId: claim.graphId,
-            documentId: claim.documentId,
-            title: centerPaneById(claim.paneId)?.current.title ?? claim.documentId,
-          },
         }
       : {}),
     ...(chat
@@ -10554,6 +10709,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
           chatHost: {
             service: chat.service,
             sessionId: chat.sessionId,
+            graphId: currentGraphId,
             presentation: chatPresentation,
             composerReferenceResolver: resolveChatWikiLinks,
             onSurfaceAction: handleChatSurfaceAction,
@@ -10590,7 +10746,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         ...featuredSnapshot,
         editorDocumentAccess: {
           ...(featuredSnapshot.editorDocumentAccess ?? { readOnly: false }),
-          ...visitorDocumentAccess(currentSidebarSections, currentGraphId, openDocId, visitor, visitorFolderLabel(visitor), visitorOwnedIds()),
+          ...visitorDocumentAccess(graphEntry, currentGraphId, openDocId, visitor, visitorFolderLabel(visitor), visitorOwnedIds()),
           salienceWritable: false,
           salienceWriteReason: 'Visitors read the ratings.',
         },
@@ -10615,6 +10771,9 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
   clearCellErrorPanel(hostEl)
   applyOpenDocumentAccess(paneEditorHosts, workspaceSnapshot.editorDocumentAccess ?? null)
   renderWorkspace(config, { container: hostEl, ...workspaceSnapshot, editorCommentPaint: currentCommentPaint(), surface: true })
+  for (const listener of [...commentsPageListeners]) listener()
+  publishActiveBlock()
+  tellOutlinePage()
   // Install the config's selection edges over the real faces + bus, right after
   // the render host builds the panes. Idempotent on reload (disposer runs first).
   installSelectionEdges(config)
@@ -10662,14 +10821,14 @@ function renderFromEditor(): void {
     const triples = parseNT(nt)
     config = parseTriplesToConfig(triples)
   } catch (e) {
-    err(`parse error (shell left as-is, no faked data):\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't read that layout.", work: { safe: "The page is as it was." }, next: "Fix the triples and apply again.", error: e, log: 'parse error (shell left as-is, no faked data)' })
     return
   }
   try {
     const summary = renderConfig(config, app)
     ok(`parsed ${parseNT(nt).length} triples →\n${summary}`)
   } catch (e) {
-    err(`render error:\n${e instanceof Error ? e.message : String(e)}`)
+    report({ what: "Couldn't draw that layout.", work: 'not-known', next: "Reload the page.", error: e, log: 'render error' })
   }
 }
 
@@ -11027,8 +11186,8 @@ async function refreshParkedWork(graphId: string): Promise<void> {
     recoveries: userId => activeStore.contract.documentActivation.userRecoveries(userId),
     operations: () => activeStore.contract.sourceMirror.parkedOperations(graphId),
     mirror: activeStore.contract.sourceMirror.manager(graphId).get(),
-    titleFor: documentId => sidebarNodeById(documentId)?.label ?? null,
-    documentExists: documentId => sidebarNodeById(documentId) !== null,
+    titleFor: documentId => graphEntry(documentId)?.title ?? null,
+    documentExists: documentId => graphEntry(documentId) !== null,
   })
   if (store !== activeStore || currentGraphId !== graphId || sourceSelect.value !== 'CELL_LIVE') return
   currentParkedWork = model
@@ -11058,7 +11217,7 @@ function currentParkedWorkOptions(): ParkedWorkOptions | undefined {
     onReapply: (recoveryKeys) => {
       const controller = reapplyControllerFor(currentGraphId)
       if (!controller) {
-        err('SourceMirror: open a CELL_LIVE source first.')
+        report({ what: "Couldn't reapply the parked work.", work: { safe: "Your parked work was not changed." }, next: "Wait for the workspace to connect, then try again.", error: 'SourceMirror: open a CELL_LIVE source first.' })
         return
       }
       void controller.run(recoveryKeys).then((outcome) => {
@@ -11076,7 +11235,7 @@ function currentParkedWorkOptions(): ParkedWorkOptions | undefined {
 /** Opens the parked-work centre route for `graphId`, closing the contested
  *  route if it happened to be open (master §2.9 — mutually exclusive). */
 function openParkedWorkRoute(graphId: string, focusRecoveryKey: string | null): void {
-  currentContestedSurface = null
+  retireRivals('parked')
   currentParkedWorkRoute = { graphId, focusRecoveryKey }
   rerenderCurrentSource()
 }
@@ -11089,7 +11248,7 @@ function openParkedWorkRoute(graphId: string, focusRecoveryKey: string | null): 
  *  is inert until a live source is reopened, the same fail-quiet shape
  *  `openParkedWorkRoute`'s own `currentParkedWorkOptions()` already has. */
 function openContestedRoute(graphId: string): void {
-  currentParkedWorkRoute = null
+  retireRivals('contested')
   currentContestedSurface = { graphId, selection: null }
   rerenderCurrentSource()
 }
@@ -11100,7 +11259,7 @@ function openContestedRoute(graphId: string): void {
 async function handleParkedWorkExport(recoveryKey: string | null): Promise<void> {
   const activeStore = store
   if (!activeStore || sourceSelect.value !== 'CELL_LIVE') {
-    err('SourceMirror: open a CELL_LIVE source first.')
+    report({ what: "Couldn't export the parked work.", work: { safe: "Your parked work was not changed." }, next: "Wait for the workspace to connect, then try again.", error: 'SourceMirror: open a CELL_LIVE source first.' })
     return
   }
   const graphId = currentGraphId
@@ -11123,7 +11282,7 @@ async function handleParkedWorkExport(recoveryKey: string | null): Promise<void>
       documents,
       operations,
       recoveryKey,
-      documentId => sidebarNodeById(documentId)?.label ?? null,
+      documentId => graphEntry(documentId)?.title ?? null,
     )
     const previousLife8 = (mirror.graphIncarnation ?? '').slice(0, 8)
     const documentId = recoveryKey === null
@@ -11134,7 +11293,7 @@ async function handleParkedWorkExport(recoveryKey: string | null): Promise<void>
     saveBlob(blob, filename)
     ok(`parked work exported: ${filename}`)
   } catch (error) {
-    err(`parked work export error:\n${error instanceof Error ? error.message : String(error)}`)
+    report({ what: "Couldn't export the parked work.", work: { safe: "Your parked work was not changed." }, next: "Try again.", error: error, log: 'parked work export error' })
   }
 }
 
@@ -11200,7 +11359,7 @@ function handleLifetimeAdopt(): void {
   lifetimeAdoptionBusy = true
   void runtime.adoptNewLife(graphId)
     .catch((error) => {
-      err(`SourceMirror: could not adopt ${graphId}'s current life:\n${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "Couldn't reload this graph.", work: 'not-known', next: "Reload the page before you keep writing.", error: error, log: `SourceMirror: could not adopt ${graphId}'s current life` })
     })
     .finally(() => {
       lifetimeAdoptionBusy = false
@@ -11213,7 +11372,7 @@ function handleLifetimeAdopt(): void {
  * §3 Slice 8), so this opens it for real.
  */
 function handleLifetimeViewParked(): void {
-  openParkedWorkRoute(currentGraphId, null)
+  void shellServices.navigation.open({ target: { kind: 'place', place: 'parked-work', graphId: currentGraphId } })
 }
 
 function prepareDocumentIntent(
@@ -11324,6 +11483,7 @@ function currentShellContext(
     deploymentMode: deploymentConfig.mode,
     contract: store?.contract ?? deploymentContract,
     location,
+    graphIndex: graphIndex(),
     rerender: rerenderCurrentSource,
   })
 }
@@ -11535,6 +11695,7 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       role: () => workspaceRoleOf(hostedGraphs.filter(graph => hostedGraphKey(graph) === currentGraphKey()), currentGraphId),
       contextRefs: () => currentChatContextRefs(),
       storage: browserLocalStorage(),
+      followActivity: pageActivity,
       account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
     })
   }
@@ -11577,11 +11738,18 @@ function ensureChatClaim(): ChatClaim | null {
   if (chatClaim?.key === key) return chatClaim
 
   teardownChatClaim()
+  // Keep a conversation alive after its first use. Opening a local note by
+  // itself should never start a session or surface a chat service warning.
+  if (SELF_HOST && currentRightPanel !== 'chat') return null
   const contract = store.contract
   const service = buildShellChatService(contract)
   const claim: ChatClaim = { key, service, sessionId: null }
   chatClaim = claim
-  void ensureActiveChatSession(service, { title: 'organism-chat', graphId: currentGraphId }).then(
+  const options = { title: 'organism-chat', graphId: currentGraphId }
+  const start = SELF_HOST && selfHostRide
+    ? startLocalChatSession(service, options, () => chatClaim === claim && currentRightPanel === 'chat')
+    : ensureActiveChatSession(service, options)
+  void start.then(
     (sessionId) => {
       if (chatClaim !== claim) return
       claim.sessionId = sessionId
@@ -11590,7 +11758,8 @@ function ensureChatClaim(): ChatClaim | null {
     (e) => {
       if (chatClaim !== claim) return
       chatClaim = null
-      err(`chat session create error:\n${e instanceof Error ? e.message : String(e)}`)
+      if (SELF_HOST && currentRightPanel !== 'chat') return
+      report({ what: "Couldn't start a chat.", work: { safe: "Your documents were not changed." }, next: "Close the chat panel and open it again.", error: e, log: 'chat session create error' })
     },
   )
   return claim
@@ -11610,7 +11779,7 @@ function renderCellState(
   // Reuse only this session's last real config; never invent one on cold failure.
   if (state.status !== 'ready' && state.read && configState.read) {
     try { renderConfig(configState.read, currentApp) } catch (error) {
-      err(`retained workspace render error: ${error instanceof Error ? error.message : String(error)}`)
+      report({ what: "Couldn't redraw the workspace.", work: 'not-known', next: "Reload the page.", error: error, log: 'retained workspace render error' })
     }
   }
   if (state.status === 'loading') {
@@ -11619,10 +11788,10 @@ function renderCellState(
   }
   if (state.status === 'error') {
     // Surface the REAL error verbatim — no faked fallback config.
-    err(
-      `live-read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
-        `Is a cell running? Start one with:  pnpm gardend:dev`,
-    )
+    const liveReadError = `live-read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
+      `Is a cell running? Start one with:  pnpm gardend:dev`
+    if (state.read) report({ what: LIVE_READ_FAILED, work: 'not-known', next: 'Wait for the connection to return before you rely on what you see.', error: liveReadError })
+    else logFailure(liveReadError)
     // Outside ?debug=1 the #status strip is display:none, so with no prior
     // read this used to paint NOTHING (boot placeholder over a blank page).
     // Paint the honest error panel instead — but never clobber a LIVE
@@ -11636,8 +11805,9 @@ function renderCellState(
     return
   }
   if (state.status === 'ready' && state.read) {
+    failureNotice?.resolve(LIVE_READ_FAILED)
     if (configState.status !== 'ready' || !configState.read) {
-      err(`live config store not ready (NO fallback):\nstatus=${configState.status}${configState.error ? `\n${configState.error}` : ''}`)
+      report({ what: "Couldn't load the workspace layout.", work: NOTHING_CHANGED, next: "Reload the page.", error: `live config store not ready (NO fallback):\nstatus=${configState.status}${configState.error ? `\n${configState.error}` : ''}` })
       return
     }
     const { read } = state
@@ -11655,7 +11825,7 @@ function renderCellState(
         : ''
       ok(`${authority}\nfrom ${read.graphIri}\n${summary}${provenance}`)
     } catch (e) {
-      err(`render error (live config):\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't draw the workspace.", work: 'not-known', next: "Reload the page.", error: e, log: 'render error (live config)' })
     }
   }
 }
@@ -11679,6 +11849,7 @@ function startCellMode(): void {
   const graphId = cellGraphId.value.trim() || 'organism-dev'
   // A graph is its owner and id: the page's owner is fixed (see currentGraphOwner), so the key decides.
   const restoreMuxSession = store === null || centerPanesSessionKey !== graphKeyFor(graphId)
+  if (!store || graphKeyFor(graphId) !== currentGraphKey()) resetDocumentSwitcherForGraphChange()
   // Every call replaces the store, including manual refresh of the same
   // graph. Retire the old timer before constructing its successor.
   if (stopPoll) {
@@ -11694,7 +11865,7 @@ function startCellMode(): void {
   if (graphKeyFor(graphId) !== currentGraphKey()) {
     store?.contract.documentActivation.cancelPreparation()
     resetQuickClip(true, false)
-    openDocId = null
+    setOpenDocument(null)
     currentZoomBlockId = null
     currentBlockFocusRequest = null
     currentPinnedWireDocs = []
@@ -11702,19 +11873,17 @@ function startCellMode(): void {
     currentPinnedWireBlocks = []
     currentPinnedWireBlockContexts = new Map()
     currentPinnedWireNodeContexts = new Map()
-    teardownCommentsSource()
-    currentInspectorSelection = null
-    currentWireBundle = null
-    currentWireContexts = new Map()
+    dropComments()
+    setInspectorSelection(null)
+    dropWires()
     currentWireRadialContexts = new Map()
-    latestWireBundleRequest++
     currentSourceMirror = null
     currentLocalCopyAnswers = false
     currentDocumentOutboxSignature = ''
     currentSalienceBundle = null
     latestSalienceBundleRequest++
     salienceRatingRequestIds.clear()
-    currentSidebarSections = []
+    clearSidebarTree()
     currentSidebarStatus = 'idle'
     currentSidebarError = ''
     currentSidebarSearchQuery = ''
@@ -11727,19 +11896,20 @@ function startCellMode(): void {
     clearTagLensState()
     clearZoteroSourceState()
     clearArtifactSurfaceState()
-    clearDocHistoryState()
+    // Both are of the graph being left. What the address names is opened below, in the graph arrived at.
+    closeWorkflowPlan()
+    leaveObjectPage()
+    companions = { ...companions, centre: undefined }
     clearGraphNodeHistory()
-    wireContextRequestIds.clear()
     wireRadialContextRequestIds.clear()
     pinnedWireBlockContextRequestIds.clear()
     pinnedWireNodeContextRequestIds.clear()
     writeZoomBlockIdToUrl(null)
     teardownEditorClaim()
-    documentSwitcherTargetPaneId = null
-    documentSwitcherPlacement = 'active'
     teardownChatClaim()
   }
   currentGraphId = graphId
+  publishActiveDocument()
   if (restoreMuxSession) {
     activateCenterPanesSession(graphId)
     const muxState = centerPanesController.state
@@ -11747,10 +11917,10 @@ function startCellMode(): void {
       ? muxState.primary
       : muxState.secondary
     if (activePane?.current.kind === 'document') {
-      openDocId = activePane.current.documentId
+      setOpenDocument(activePane.current.documentId)
       cellDocId.value = activePane.current.documentId
     } else {
-      openDocId = null
+      setOpenDocument(null)
     }
   }
   stopStoreSubscription?.()
@@ -11761,6 +11931,7 @@ function startCellMode(): void {
   // storage stays for the next visit. The next session builds its own.
   roomMirrorFor?.mirror.closeAll()
   roomMirrorFor = null
+  if (requestedNotebook === undefined) requestedNotebook = notebookLink(new URL(window.location.href), graphId)
   const nextStore = buildCellStore(graphId)
   const nextConfigStore = workspaceConfigStore(nextStore)
   store = nextStore
@@ -11800,7 +11971,7 @@ function startCellMode(): void {
       },
       // Back in step after a dropped connection: the copy's other readers may have missed changes.
       onResync: () => nextStore.contract.sourceMirror.authorityChanged(graphId),
-      unavailable: error => err(`the tree cannot follow this workspace's changes: ${error instanceof Error ? error.message : String(error)}`),
+      unavailable: error => report({ what: "The sidebar stopped following changes.", work: NOTHING_CHANGED, next: "Reload to see the latest list.", error: error, log: `the tree cannot follow this workspace's changes` }),
     })
     workspaceTree = { tree, store: nextStore, graphId, waitedInVain: false }
     stopWorkspaceFollow = () => {
@@ -11895,7 +12066,7 @@ function centerPaneLocationForDocument(graphId: string, documentId: string): Cen
     kind: 'document',
     graphId,
     documentId,
-    title: sidebarNodeById(documentId)?.label ?? documentId,
+    title: graphEntry(documentId)?.title ?? documentId,
   }
 }
 
@@ -11919,19 +12090,15 @@ function activateDocumentSurface(
   docId: string,
   focusRequest: EditorBlockFocusRequest | null,
   origin: string,
+  zoomToBlock = false,
 ): void {
   if (!store) return
   const previousDocId = openDocId
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  if (previousDocId && previousDocId !== docId) {
-    clearDocHistoryState()
-    clearGraphNodeHistory()
-  }
+  retireRivals('document-surface')
+  if (previousDocId && previousDocId !== docId) clearGraphNodeHistory()
   currentDailyNotePopover = null
   cellDocId.value = docId
-  openDocId = docId
+  setOpenDocument(docId)
   homeActivityStore.markOpened(currentGraphKey(), docId)
   store.contract.documentActivation.rememberNavigation({
     userId: store.contract.auth.userId(),
@@ -11939,26 +12106,25 @@ function activateDocumentSurface(
     documentId: docId,
   })
   currentSidebarSelectedId = null
-  currentHoveredCommentId = null
-  currentInspectorSelection = activeDocumentSelection(currentGraphId, docId)
+  setInspectorSelection(activeDocumentSelection(currentGraphId, docId))
   currentBlockFocusRequest = focusRequest
-  currentWireBundle = null
-  currentWireContexts = new Map()
+  dropWires()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
-  if (previousDocId && previousDocId !== docId) {
-    currentZoomBlockId = null
-    writeZoomBlockIdToUrl(null)
-  } else {
-    currentZoomBlockId = readZoomBlockIdFromUrl()
-  }
-  // Opening a document only moves the sidebar highlight: rebuild the tree from the rows already read,
-  // before the render below shows it, and ask the cell only when the document is not among them.
+  // The URL mirrors the active view. Two views can share one document and
+  // its undo history while looking at different branches of the outline.
+  const claim = editorClaims.get(centerPanesController.state.activePaneId)
+  const paneZoom = claim?.documentId === docId && claim.graphId === currentGraphId ? claim.zoomBlockId : null
+  const urlZoom = readZoomBlockIdFromUrl()
+  currentZoomBlockId = focusRequest
+    ? (zoomToBlock ? focusRequest.blockId : null)
+    : previousDocId ? paneZoom : urlZoom
+  if (currentZoomBlockId !== urlZoom) writeZoomBlockIdToUrl(currentZoomBlockId)
+  // Opening a document reads nothing new for the sidebar, it only opens the folders the document is in: rebuild the
+  // tree from the rows already read, before the render below shows it, and ask the cell only when the document is not among them.
   const sidebarRebuilt = rebuildSidebarSectionsFromCache()
   renderCellState(store.getState(), configStore?.get())
   if (!sidebarRebuilt) void refreshSidebarSections()
@@ -11980,11 +12146,11 @@ async function openCellDocument(
   target: CenterPaneOpenTarget = {},
 ): Promise<void> {
   if (!store) {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't open that document.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
   // A document takes the center: an object page open over it gives way (its back door is the document's own).
-  leaveObjectPage()
+  retireRivals('document')
   const override = (targetDocId ?? cellDocId.value).trim()
   let docId = override
   if (!docId) {
@@ -11992,18 +12158,18 @@ async function openCellDocument(
     try {
       const first = await firstDocumentId(store, currentGraphId)
       if (!first) {
-        err('no documents in this graph yet — create one in the cell, or type a doc_id.')
+        report({ what: "There is no document to open yet.", work: NOTHING_CHANGED, next: "Create a document from the sidebar.", error: 'no documents in this graph yet — create one in the cell, or type a doc_id.' })
         return
       }
       docId = first
       cellDocId.value = first // reflect the picked doc into the input
     } catch (e) {
-      err(`doc-list read error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't read the list of documents.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'doc-list read error' })
       return
     }
   }
   // A board never loads into the text editor, whichever caller reached here.
-  if (docId && surfaceForDocumentKind(sidebarNodeById(docId)?.documentKind) === 'board') {
+  if (docId && surfaceForDocumentKind(documentKindOf(docId)) === 'board') {
     openWhiteboardDocument(docId)
     return
   }
@@ -12017,7 +12183,7 @@ async function openCellDocument(
       activate: true,
     },
   })
-  activateDocumentSurface(docId, focusRequest, 'document navigation')
+  activateDocumentSurface(docId, focusRequest, 'document navigation', target.placement === 'split' && docId === openDocId)
 }
 
 async function openDocumentFromShell(
@@ -12063,7 +12229,7 @@ async function openDocumentFromShell(
   }
   // A board is never opened in the text editor: whichever door it came through (a link, a wire end, a graph node,
   // a backlink row), the document's kind decides.
-  if (surfaceForDocumentKind(sidebarNodeById(documentId)?.documentKind) === 'board') {
+  if (surfaceForDocumentKind(documentKindOf(documentId)) === 'board') {
     openWhiteboardDocument(documentId)
     return
   }
@@ -12073,9 +12239,149 @@ async function openDocumentFromShell(
   }
 }
 
+// ── Navigation: how this shell shows each kind of thing (nucleus/shell-navigation.ts) ─────────────────────────────
+// The handlers behind `shellServices.navigation`. Each calls an opener synchronously, so a caller reads the new state
+// on its next line, and says afterwards whether the thing is there. Messages to the person stay with the openers.
+type Navigation<K extends NavigationTarget['kind']> = NavigationRequest & { readonly target: Extract<NavigationTarget, { kind: K }> }
+
+/** The faces a caller may ask for by name; ids as in runtime's render-workspace.ts. */
+const NAVIGATION_FACE = {
+  workflowPlan: 'garden.workflow-plan',
+  whiteboard: 'garden.whiteboard',
+  /** `params.node`: the file as the caller knows it. Without it, the sidebar's row describes the file. */
+  artifact: 'garden.artifact',
+  /** `params.zoteroKey`: for a source whose id does not spell its key. */
+  zoteroSource: 'garden.zotero-source',
+} as const
+
+const navigationOpened = (leafId: string | null = null): NavigationOutcome => ({ status: 'opened', leafId })
+const navigationRefused = (reason: Extract<NavigationOutcome, { status: 'refused' }>['reason']): NavigationOutcome => ({ status: 'refused', reason })
+
+/** Run an opener so that whoever follows the channels hears of one change, not of the gap between two documents. */
+function arrive<T>(open: () => T): T {
+  let result!: T
+  shellServices.context.transact(() => { result = open() })
+  return result
+}
+
+/** Leaves are named by their centre pane until the panes are leaves of a layout. */
+function centerPaneTargetOf(placement: NavigationRequest['placement']): CenterPaneOpenTarget {
+  if (placement?.in === 'split') return { paneId: centerPanesController.state.activePaneId, placement: 'split' }
+  if (placement?.in === 'leaf') return { paneId: placement.leafId as CenterPaneId, placement: 'active' }
+  return {}
+}
+
+/**
+ * The document is already in the active editor: go to the block there, and open nothing again. False when it is not, when
+ * Contested or Parked work is drawn over it, which opening it closes, or when the editor has nothing to show for it.
+ */
+function revealInOpenDocument(graphId: string, documentId: string, blockId: string, caret: boolean): boolean {
+  if (graphId !== currentGraphId || documentId !== openDocId || currentContestedSurface || currentParkedWorkRoute) return false
+  if (!liveEditorOfDocument(graphId, documentId)?.revealBlock(blockId, { caret })) return false
+  // As opening it does: the document is the inspector's subject again.
+  setInspectorSelection(activeDocumentSelection(graphId, documentId))
+  rerenderCurrentSource()
+  return true
+}
+
+async function navigateToDocument({ target, at, placement, view }: Navigation<'document'>): Promise<NavigationOutcome> {
+  const documentId = target.documentId.trim()
+  if (!documentId) return navigationRefused('invalid')
+  if (view) {
+    // The caller knows what kind of document it is; the sidebar may not have read it yet.
+    if (target.graphId !== currentGraphId) return navigationRefused('not-connected')
+    if (view.faceId === NAVIGATION_FACE.workflowPlan) {
+      const { inputs = {}, focus = null } = (view.params ?? {}) as { inputs?: Record<string, unknown>; focus?: WorkflowFocus | null }
+      arrive(() => openWorkflowDocument(documentId, inputs, focus))
+    } else if (view.faceId === NAVIGATION_FACE.whiteboard) arrive(() => openWhiteboardDocument(documentId))
+    else return navigationRefused('unsupported')
+    return navigationOpened()
+  }
+  // Contested or Parked work drawn over the document is closed by opening it.
+  if (at?.commentId && !placement && target.graphId === currentGraphId && openDocId === documentId
+    && !currentContestedSurface && !currentParkedWorkRoute) {
+    goToComment(at.commentId, at.blockId)
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
+  if (at?.blockId && !placement && revealInOpenDocument(target.graphId, documentId, at.blockId, at.caret === true)) {
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
+  await arrive(() => openDocumentFromShell(
+    { graphId: target.graphId, documentId, ...(at?.blockId ? { blockId: at.blockId } : {}) },
+    centerPaneTargetOf(placement),
+  ))
+  if (openDocId === documentId) {
+    if (at?.commentId) {
+      goToComment(at.commentId, at.blockId)
+      if (!activeEditorHostElement()?.originalFileView?.active) goToCommentMark(at.commentId)
+    }
+    return navigationOpened(centerPanesController.state.activePaneId)
+  }
+  const shown = activeSurfaceDocumentId() === documentId || currentZoteroSourceSurface?.artifactId === documentId
+  return shown ? navigationOpened() : navigationRefused('not-connected')
+}
+
+/** A workflow named by its definition graph rather than by a document. */
+function navigateToDefinition({ target, view }: Navigation<'iri'>): NavigationOutcome {
+  if (view?.faceId !== NAVIGATION_FACE.workflowPlan) return navigationRefused('unsupported')
+  const { inputs = {} } = (view.params ?? {}) as { inputs?: Record<string, unknown> }
+  arrive(() => openWorkflowPlan(currentGraphId, target.iri, inputs))
+  return navigationOpened()
+}
+
+function navigateToObject({ target, back }: Navigation<'graph'>): NavigationOutcome {
+  const { graphId, subjectIri } = target
+  if (!subjectIri) return navigationRefused('unsupported')
+  arrive(() => openObjectPage(graphId, subjectIri, back ?? null))
+  return navigationOpened()
+}
+
+function navigateToArtifact({ target, view, origin = 'navigation' }: Navigation<'artifact'>): NavigationOutcome {
+  const { graphId, artifactId } = target
+  if (graphId !== currentGraphId) return navigationRefused('not-connected')
+  const { node, zoteroKey } = (view?.params ?? {}) as { node?: SidebarNode; zoteroKey?: string }
+  arrive(() => {
+    if (view?.faceId === NAVIGATION_FACE.zoteroSource) openZoteroSourceFromArtifact(artifactId, zoteroKey, origin)
+    else {
+      const entry = graphEntry(artifactId)
+      openArtifactFromSidebar(artifactId, node ?? (entry && sidebarNodeOfEntry(entry)))
+    }
+  })
+  const shown = currentArtifactSurface?.artifactId === artifactId || currentZoteroSourceSurface?.artifactId === artifactId
+  return shown ? navigationOpened() : navigationRefused('invalid')
+}
+
+function navigateToTag({ target, origin = 'navigation' }: Navigation<'tag'>): NavigationOutcome {
+  if (target.graphId !== currentGraphId) return navigationRefused('not-connected')
+  const name = normalizeTagName(target.tagName)
+  if (!name) return navigationRefused('invalid')
+  arrive(() => handleTagIntent(name, origin))
+  return currentTagLens?.tagName === name ? navigationOpened() : navigationRefused('not-connected')
+}
+
+function navigateToPlace({ target }: Navigation<'place'>): NavigationOutcome {
+  const { graphId, place, folderId = null, itemId } = target
+  if (graphId !== currentGraphId) return navigationRefused('not-connected')
+  switch (place) {
+    case 'files':
+      // Refused by a cell that serves no Files.
+      return arrive(() => openFilesRoute(itemId ? { artifactId: itemId } : { folderId })) ? navigationOpened() : navigationRefused('unsupported')
+    case 'contested': arrive(() => openContestedRoute(graphId)); return navigationOpened()
+    case 'parked-work': arrive(() => openParkedWorkRoute(graphId, itemId ?? null)); return navigationOpened()
+    case 'home': arrive(showHome); return navigationOpened()
+  }
+}
+
 function toggleZenMode(): void {
   zenMode = !zenMode
   document.documentElement.toggleAttribute('data-zen', zenMode)
+  removeZenExit?.()
+  removeZenExit = zenMode
+    ? installZenExit(document, () => {
+        exitZenMode()
+        activeEditorHostElement()?.focusEditor() // the button that held focus is gone
+      })
+    : null
   rerenderCurrentSource()
 }
 
@@ -12092,6 +12398,11 @@ function activateCenterPaneLocation(paneId: CenterPaneId, origin: string): void 
   const pane = centerPaneById(paneId)
   if (!pane) return
   if (pane.current.kind === 'home') {
+    // One pane at Home is Home: nothing is open. Beside another pane it is an empty place, and the other's document stays open.
+    if (!centerPanesController.state.secondary) {
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } })
+      return
+    }
     installActiveEditorIntegration(null)
     rerenderCurrentSource()
     return
@@ -12140,9 +12451,43 @@ function handleCenterPaneClose(detail: CenterPaneCloseIntentDetail): void {
 }
 
 function handleCenterPaneNavigate(detail: CenterPaneNavigateIntentDetail): void {
+  if (detail.direction === 'back' && returnToTasks(detail.paneId)) {
+    openTasks()
+    return
+  }
   const changed = dispatchCenterPaneIntentChange(centerPanesController, { type: 'navigate', detail })
   if (!changed) return
   activateCenterPaneLocation(detail.paneId, `center pane ${detail.direction}`)
+}
+
+function navigateNativeWorkspace(direction: 'back' | 'forward'): void {
+  if (settingsOverlayTransition.isOpen) {
+    if (direction === 'back') settingsOverlayTransition.close()
+    return
+  }
+  if (documentSwitcherEl.open || !store || sourceSelect.value !== 'CELL_LIVE') return
+  if (currentTagLens) {
+    if (direction === 'back') {
+      if (tagOrigin) tagOrigin.onBack()
+      else showHome()
+    }
+    return
+  }
+  if (currentObjectPage) {
+    if (direction === 'back') {
+      if (currentObjectPage.back) currentObjectPage.back.onBack()
+      else closeObjectPage()
+    }
+    return
+  }
+  const paneId = centerPanesController.state.activePaneId
+  const pane = centerPaneById(paneId)
+  if (!openDocId && pane?.current.kind === 'document') {
+    // A Home or non-document view can cover the pane without pushing a new location.
+    if (direction === 'back') activateCenterPaneLocation(paneId, 'Back to document')
+    return
+  }
+  handleCenterPaneNavigate({ paneId, direction })
 }
 
 function handleCenterPaneResize(detail: CenterPaneResizeIntentDetail): void {
@@ -12152,10 +12497,9 @@ function handleCenterPaneResize(detail: CenterPaneResizeIntentDetail): void {
 }
 
 function handleChatSurfaceAction(action: ChatSurfaceActionIntent): void {
-  void openDocumentFromShell({
-    graphId: currentGraphId,
-    documentId: action.documentId,
-    blockId: action.blockId ?? undefined,
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: currentGraphId, documentId: action.documentId },
+    ...(action.blockId ? { at: { blockId: action.blockId } } : {}),
   })
 }
 
@@ -12176,7 +12520,7 @@ const chatConversationHome: ConversationHomePorts = {
     targets: () => chatSaveTargets(),
     save: request => saveChatConversation(request),
     open: ({ workspaceId, documentId }) => {
-      void openDocumentFromShell({ graphId: workspaceId, documentId })
+      void shellServices.navigation.open({ target: { kind: 'document', graphId: workspaceId, documentId } })
     },
   },
 }
@@ -12203,7 +12547,7 @@ const chatCredits: ChatHostCredits = {
  */
 const chatWorkspace: ChatHostWorkspace = {
   onChangeAction: intent => handleChatChangeAction(intent),
-  changeTitle: (_subject, id) => sidebarNodeById(id)?.label ?? null,
+  changeTitle: (_subject, id) => graphEntry(id)?.title ?? null,
   artifactPreview: makeChatArtifactPreviewPort({
     graphId: () => currentGraphId,
     read: (artifactId, signal) => {
@@ -12223,7 +12567,10 @@ const chatWorkspace: ChatHostWorkspace = {
         activeStore.contract, roomPoolFor(activeStore.contract.crdt), currentGraphId, artifactId, invalidate, unavailable,
       )
     },
-    knownMimeType: artifactId => sidebarNodeById(artifactId)?.mimeType ?? null,
+    knownMimeType: artifactId => {
+      const entry = graphEntry(artifactId)
+      return entry?.kind === 'artifact' ? entry.mimeType : null
+    },
     download: artifactId => downloadArtifactFromChat(artifactId),
   }),
 }
@@ -12232,17 +12579,17 @@ const chatWorkspace: ChatHostWorkspace = {
 function handleChatChangeAction(intent: ChatChangeIntent): void {
   switch (intent.type) {
     case 'open-document':
-      void openDocumentFromShell({
-        graphId: currentGraphId,
-        documentId: intent.documentId,
-        ...(intent.blockId ? { blockId: intent.blockId } : {}),
+      void shellServices.navigation.open({
+        target: { kind: 'document', graphId: currentGraphId, documentId: intent.documentId },
+        ...(intent.blockId ? { at: { blockId: intent.blockId } } : {}),
       })
       return
     case 'open-history':
-      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before)
+      // A turn whose start is unknown still asked for "before": no version is from before 0, so none is picked for it.
+      openDocHistory(intent.documentId, 'chat: changed in this turn', intent.before ?? 0)
       return
     case 'open-artifact':
-      openArtifactFromSidebar(intent.artifactId, sidebarNodeById(intent.artifactId))
+      void shellServices.navigation.open({ target: { kind: 'artifact', graphId: currentGraphId, artifactId: intent.artifactId } })
       if (intent.revisions) handleArtifactHistoryOpen({ graphId: currentGraphId, artifactId: intent.artifactId })
       return
   }
@@ -12275,10 +12622,10 @@ function currentChatContextRefs(): string[] {
 function downloadArtifactFromChat(artifactId: string): void {
   const activeStore = store
   if (!activeStore || sourceSelect.value !== 'CELL_LIVE') {
-    err('open a CELL_LIVE source first (no cell store).')
+    report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Wait for the workspace to connect, then try again.", error: 'open a CELL_LIVE source first (no cell store).' })
     return
   }
-  const name = sidebarNodeById(artifactId)?.label || artifactId
+  const name = graphEntry(artifactId)?.title || artifactId
   void fetchArtifactBlob(activeStore.contract, currentGraphId, artifactId)
     .then((blob) => {
       const url = URL.createObjectURL(blob)
@@ -12293,7 +12640,7 @@ function downloadArtifactFromChat(artifactId: string): void {
       ok(`downloaded artifact "${name}"`)
     })
     .catch((e) => {
-      err(`artifact download error:\n${e instanceof Error ? e.message : String(e)}`)
+      report({ what: "Couldn't download that file.", work: NOTHING_CHANGED, next: "Try again.", error: e, log: 'artifact download error' })
     })
 }
 
@@ -12349,11 +12696,19 @@ function handleChatHeaderAction(detail: ChatHeaderActionDetail): void {
 function handleTagLensOpenBlock(detail: TagLensOpenBlockDetail): void {
   const documentId = detail.documentId.trim()
   if (!documentId) return
-  void openDocumentFromShell({
-    graphId: currentGraphId,
-    documentId,
-    ...(detail.blockId ? { blockId: detail.blockId } : {}),
+  const view = currentTagLens?.tasks ? detail.taskView : undefined
+  const graphKey = currentGraphKey()
+  const origin = tagOrigin
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId: currentGraphId, documentId },
+    ...(detail.blockId ? { at: { blockId: detail.blockId } } : {}),
   })
+  // Navigation dispatches synchronously. Discard the return on refusal or
+  // redirect, and re-read task status from the live graph on the way back.
+  if (view && !currentTagLens && openDocId === documentId && graphKey === currentGraphKey()) {
+    taskReturn = { graphKey, paneId: centerPanesController.state.activePaneId, documentId, origin, view }
+    rerenderCurrentSource()
+  }
 }
 
 /** The bare id of the first TipTapDocument in the graph (the doc-list SELECT). */
@@ -12374,6 +12729,8 @@ async function firstDocumentId(s: OrganismSessionStore, graphId: string): Promis
 }
 
 function stopCellMode(): void {
+  taskReturn = null
+  resetDocumentSwitcherForGraphChange()
   customCssController?.dispose()
   customCssController = null
   stopWorkspaceFollow?.()
@@ -12398,24 +12755,22 @@ function stopCellMode(): void {
   configStore = null
   // Leaving cell mode closes any open document + its live editor claim (the live editor
   // only makes sense over a real cell).
-  openDocId = null
+  setOpenDocument(null)
   currentZoomBlockId = null
   currentBlockFocusRequest = null
-  teardownCommentsSource()
-  currentInspectorSelection = null
+  dropComments()
+  setInspectorSelection(null)
   currentPinnedWireDocs = []
   currentPinnedWireNodes = []
   currentPinnedWireBlocks = []
   currentPinnedWireBlockContexts = new Map()
   currentPinnedWireNodeContexts = new Map()
-  currentWireBundle = null
-  currentWireContexts = new Map()
+  dropWires()
   currentWireRadialContexts = new Map()
-  latestWireBundleRequest++
   currentSalienceBundle = null
   latestSalienceBundleRequest++
   salienceRatingRequestIds.clear()
-  currentSidebarSections = []
+  clearSidebarTree()
   currentSidebarStatus = 'idle'
   currentSidebarError = ''
   currentSidebarSearchQuery = ''
@@ -12428,7 +12783,6 @@ function stopCellMode(): void {
   clearTagLensState()
   clearZoteroSourceState()
   clearArtifactSurfaceState()
-  wireContextRequestIds.clear()
   wireRadialContextRequestIds.clear()
   pinnedWireBlockContextRequestIds.clear()
   pinnedWireNodeContextRequestIds.clear()
@@ -12466,11 +12820,14 @@ function renderEmporiumState(state: EmporiumStoreState): void {
   }
   if (state.status === 'error') {
     // Surface the REAL error verbatim — no faked catalogue.
-    err(
-      `live /emporium read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
+    report({
+      what: "Couldn't read the vocabulary catalogue.",
+      work: NOTHING_CHANGED,
+      next: 'Reload to try again.',
+      error: `live /emporium read error (NO fallback — the shell shows the real error):\n${state.error}\n\n` +
         `Is a current cell running? Start one with:  pnpm gardend:dev\n` +
         `(the release build serves /emporium; the debug build is stale.)`,
-    )
+    })
     return
   }
   if (state.status === 'ready' && state.read) {
@@ -12479,7 +12836,7 @@ function renderEmporiumState(state: EmporiumStoreState): void {
     if (emporiumView.kind === 'pack') {
       const pack = read.packs[emporiumView.name]
       if (!pack) {
-        err(`pack "${emporiumView.name}" not in the live catalogue (no faked data).`)
+        report({ what: "That vocabulary pack isn't in the catalogue.", work: NOTHING_CHANGED, next: "Go back to the catalogue and choose another.", error: `pack "${emporiumView.name}" not in the live catalogue (no faked data).` })
         return
       }
       litRender(
@@ -12584,8 +12941,17 @@ cellPoll.addEventListener('change', () => {
 })
 
 hostEl.addEventListener('mn-zoom-change', ((event: CustomEvent<{ blockId: string | null }>) => {
-  currentZoomBlockId = event.detail?.blockId ?? null
+  const path = event.composedPath()
+  const source = [...editorClaims.values()].find(claim => {
+    const host = editorHostElementForPane(claim.paneId)
+    return host && path.includes(host)
+  })
+  if (!source) return
+  source.zoomBlockId = event.detail?.blockId ?? null
+  if (source.paneId !== centerPanesController.state.activePaneId) return
+  currentZoomBlockId = source.zoomBlockId
   writeZoomBlockIdToUrl(currentZoomBlockId)
+  tellOutlinePage()
 }) as EventListener)
 
 hostEl.addEventListener('mn-editor-comment-inserted', ((event: CustomEvent<EditorCommentInsertedDetail>) => {
@@ -12669,7 +13035,15 @@ window.addEventListener('online', () => {
 })
 
 window.addEventListener(OPEN_DOCUMENT_EVENT, ((event: CustomEvent<OpenDocumentDetail>) => {
-  void openDocumentFromShell(event.detail)
+  const { graphId, documentId, blockId } = event.detail
+  if (!blockId && graphId === currentGraphId && documentId !== openDocId) {
+    focusOnEditorMount(graphId, documentId, true)
+  }
+  void shellServices.navigation.open({
+    target: { kind: 'document', graphId, documentId },
+    ...(event.detail.placement === 'split' ? { placement: { in: 'split' as const } } : {}),
+    ...(blockId ? { at: { blockId } } : {}),
+  })
 }) as EventListener)
 
 window.addEventListener('mn-open-daily-note', ((event: CustomEvent<DailyNoteOpenDetail>) => {
@@ -12680,7 +13054,11 @@ window.addEventListener('mn-open-zotero-source', ((event: CustomEvent<{ artifact
   const key = event.detail?.zoteroKey?.trim() ?? ''
   const artifactId = event.detail?.artifactId?.trim() || artifactIdFromZoteroKey(key)
   if (!artifactId) return
-  openZoteroSourceFromArtifact(artifactId, key || zoteroKeyFromArtifactId(artifactId), 'mn-open-zotero-source')
+  void shellServices.navigation.open({
+    target: { kind: 'artifact', graphId: currentGraphId, artifactId },
+    view: { faceId: NAVIGATION_FACE.zoteroSource, params: { zoteroKey: key || zoteroKeyFromArtifactId(artifactId) } },
+    origin: 'mn-open-zotero-source',
+  })
 }) as EventListener)
 
 document.addEventListener('mn-wire-created', ((event: CustomEvent<BlockWireCreatedDetail>) => {
@@ -12699,20 +13077,12 @@ document.addEventListener('mn-wire-deleted', () => {
   void refreshWireBundle()
 })
 
-hostEl.addEventListener('mn-wire-delete-request', ((event: CustomEvent<WireDeleteRequestDetail>) => {
-  void deleteWireFromPanel(event.detail)
-}) as EventListener)
-
 hostEl.addEventListener(SALIENCE_RATE_REQUEST_EVENT, ((event: CustomEvent<SalienceRateRequestDetail>) => {
   void rateSalienceBlock(event.detail)
 }) as EventListener)
 
 hostEl.addEventListener(SALIENCE_RENEW_REQUEST_EVENT, ((event: CustomEvent<SalienceRenewRequestDetail>) => {
   void renewSalienceBlock(event.detail)
-}) as EventListener)
-
-hostEl.addEventListener(WIRE_CONTEXT_REQUEST_EVENT, ((event: CustomEvent<WireContextRequestDetail>) => {
-  void loadWireContextFromPanel(event.detail)
 }) as EventListener)
 
 hostEl.addEventListener(WIRE_RADIAL_CONTEXT_REQUEST_EVENT, ((event: CustomEvent<WireRadialContextRequestDetail>) => {
@@ -12786,14 +13156,6 @@ hostEl.addEventListener(WIRE_PINNED_WIRE_UPDATE_REQUEST_EVENT, ((event: CustomEv
   void updatePinnedWireNode(event.detail)
 }) as EventListener)
 
-hostEl.addEventListener(WIRE_REFRESH_REQUEST_EVENT, ((event: CustomEvent<WireRefreshRequestDetail>) => {
-  void refreshWireFromPanel(event.detail)
-}) as EventListener)
-
-hostEl.addEventListener(WIRE_REFRESH_ALL_REQUEST_EVENT, () => {
-  void refreshAllWiresFromPanel()
-})
-
 // Live re-render as the user edits the triples (only in textarea modes).
 let editTimer: ReturnType<typeof setTimeout> | null = null
 editor.addEventListener('input', () => {
@@ -12823,7 +13185,7 @@ const initialAppearance = readAppearancePreferences(appearanceStorage())
  * `skin-observatory.css` is a whole identity — deep-field ink surfaces, lit
  * bezels, an instrument glow — written for this dashboard, and until now
  * nothing ever selected it, so `?graph=observatory` rendered in whatever skin
- * the visitor last chose (Garden by default). The dashboard is an instrument
+ * the visitor last chose (Sophia by default). The dashboard is an instrument
  * panel; dressing it as the writing surface misrepresents what it is.
  *
  * `observatory` is a first-class `Skin` but deliberately NOT a
@@ -12870,7 +13232,7 @@ function applyCurrent(): void {
 }
 
 skinSelect.addEventListener('change', () => {
-  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : 'garden'
+  currentSkin = isVisualIdentitySkin(skinSelect.value) ? skinSelect.value : DEFAULT_SKIN
   persistAppearancePreferences(appearanceStorage(), { skin: currentSkin })
   applyCurrent()
 })
@@ -12932,9 +13294,9 @@ hostEl.addEventListener('mn-left-mode-change', ((event: CustomEvent<{ mode?: unk
   rerenderCurrentSource()
   ok(`chrome event: mn-left-mode-change → leftPanelMode=${mode}`)
 }) as EventListener)
-hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknown }>) => {
+hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknown; openOnly?: boolean }>) => {
   const panel = event.detail?.panel
-  if (!isPanelId(panel)) return
+  if (!isPanelId(panel) || (event.detail.openOnly && currentRightPanel === panel)) return
   void shellCommandRegistry.exec(
     `panel.toggle.${panel}`,
     buildCommandContext({ origin: 'chrome event: mn-panel-toggle' }),
@@ -12942,7 +13304,7 @@ hostEl.addEventListener('mn-panel-toggle', ((event: CustomEvent<{ panel?: unknow
 }) as EventListener)
 hostEl.addEventListener('mn-document-export', () => {
   if (!openDocId) return
-  openDocumentExport(openDocId, sidebarNodeById(openDocId)?.label ?? openDocId)
+  openDocumentExport(openDocId, graphEntry(openDocId)?.title ?? openDocId)
 })
 // The bottom-bar mirror badges' destination (build bundle review finding 4,
 // 2026-07-31) — contested opens the contested centre route, parked opens
@@ -12952,10 +13314,10 @@ hostEl.addEventListener('mn-document-export', () => {
 hostEl.addEventListener('mn-source-badge-activate', ((event: CustomEvent<ChromeSourceBadgeActivateDetail>) => {
   const kind = event.detail?.kind
   if (kind === 'contested') {
-    openContestedRoute(currentGraphId)
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'contested', graphId: currentGraphId } })
     ok(`chrome event: mn-source-badge-activate → opened the contested route for ${currentGraphId}`)
   } else if (kind === 'parked') {
-    openParkedWorkRoute(currentGraphId, null)
+    void shellServices.navigation.open({ target: { kind: 'place', place: 'parked-work', graphId: currentGraphId } })
     ok(`chrome event: mn-source-badge-activate → opened the parked-work route for ${currentGraphId}`)
   }
 }) as EventListener)
@@ -12967,23 +13329,19 @@ hostEl.addEventListener('mn-breadcrumb-menu-open', ((event: CustomEvent<{ x?: un
 hostEl.addEventListener('mn-open-shortcuts', () => {
   showShortcutsDialog()
 })
-hostEl.addEventListener('mn-navigate-home', () => {
-  filesShell?.leave()
-  if (openDocId) closeOpenDocumentSurface(openDocId)
-  clearTagLensState()
-  clearZoteroSourceState()
-  clearArtifactSurfaceState()
-  clearDocHistoryState()
-  currentContestedSurface = null
-  currentParkedWorkRoute = null
+function showHome(): void {
+  retireRivals('home')
   currentSidebarSelectedId = null
-  currentInspectorSelection = {
+  setInspectorSelection({
     kind: 'graph',
     graphId: currentGraphId,
     label: currentGraphId,
-  }
+  })
   rerenderCurrentSource()
   ok(`home: ${currentGraphId}`)
+}
+hostEl.addEventListener('mn-navigate-home', () => {
+  void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } })
 })
 function settingsFocusReturn(event: Event): HTMLElement | null {
   return event.composedPath().find((candidate): candidate is HTMLElement => (
@@ -13191,6 +13549,7 @@ function hostedGardenHomeWorkspaces(
       title: graph.title,
       role: graph.role,
       cellState: graph.cellState,
+      deviceCopyEligible: !!graph.owner && !!graph.generation && !graph.localCreation,
       ...(graph.ownerName ? { ownerName: graph.ownerName } : {}),
       ...(graph.localCreation ? { localCreation: graph.localCreation } : {}),
       lastOpenedAt: recency[key] ?? null,
@@ -13353,7 +13712,7 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
           if (!workspace.disabled && !workspace.localCreation && workspace.role !== 'viewer') {
             // Each through its owner's contract: another owner's copy is filed under its own keys.
             const ref = workspaceRef(workspace)
-            hostedContractForOwner(ref.owner)?.sourceMirror.backgroundSync(ref.graphId)
+            void hostedContractForOwner(ref.owner)?.sourceMirror.resumePending(ref.graphId)
           }
         }
       } else {
@@ -13365,6 +13724,14 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
         workspaces,
       }
     },
+    ...(deploymentConfig.mode === 'hosted' ? { readerHref: '/try/' } : {}),
+    exploreHref(workspace) {
+      const { graphId, owner } = workspaceRef(workspace)
+      const params = new URLSearchParams({ graph: graphId })
+      if (owner) params.set('owner', owner)
+      if (new URL(window.location.href).searchParams.get('source') === 'cell') params.set('source', 'cell')
+      return '/explorer?' + params
+    },
     openGraph(workspace) {
       const ref = workspaceRef(workspace)
       navigateToGardenGraph(ref.graphId, false, ref.owner)
@@ -13374,6 +13741,29 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
       navigateToGardenGraph(ref.graphId, true, ref.owner)
     },
     ...(deploymentConfig.mode === 'hosted' && hostedGatewayContract ? {
+      async deviceCopy(workspace: GardenHomeWorkspaceSummary) {
+        const ref = workspaceRef(workspace)
+        const subject = hostedSelf()
+        const session = signInKey(contract.auth)
+        const match = () => hostedGraphs.find(graph => hostedGraphKey(graph) === (workspace.key || workspace.graphId))
+        const row = match()
+        const scoped = hostedContractForOwner(ref.owner)
+        if (!row || !subject || !session || !scoped || !row.owner || !row.generation || row.localCreation) return
+        const { showDeviceCopy } = await import('./cell/device-copy.js')
+        showDeviceCopy({
+          graphId: ref.graphId, name: workspace.title || workspace.graphId, auth: contract.auth,
+          mirror: scoped.sourceMirror,
+          scope: { account: subject, owner: row.owner, graphId: ref.graphId, generation: row.generation },
+          documentHref: id => gardenGraphHref(ref, { explorerDocument: id }),
+          current: () => {
+            if (hostedSelf() !== subject || !contract.auth.isAuthenticated() || signInKey(contract.auth) !== session) return false
+            const selected = match()
+            return !!selected && !selected.localCreation && selected.owner === row.owner &&
+              selected.graphId === ref.graphId && selected.generation === row.generation &&
+              (selected.role === 'editor' || selected.role === 'owner')
+          },
+        })
+      },
       // A workspace saved here that the cloud refused (e.g. at the workspace limit) or has not confirmed.
       async retryCreate(workspace: GardenHomeWorkspaceSummary) {
         const own = hostedGatewayContract
@@ -13435,6 +13825,53 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
 
 type OrganismRouteLocation = Pick<Location, 'href' | 'pathname' | 'search' | 'hash'> | URL
 
+/** Attribute a new document to the active directory entry, including its
+ * owner. A shared graph can have the same slug as one of the reader's own. */
+function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWorkspace | undefined {
+  const graphId = currentGraphId
+  const hosted = deploymentConfig.mode === 'hosted'
+  if (!graphId || !hosted) return undefined
+  const graph = currentHostedGraph()
+  const writable = (item?: HostedWorkspaceInfo) => item && !item.localCreation && (item.role === 'owner' || item.role === 'editor')
+  const account = hostedSelf()
+  const session = signInKey(contract.auth)
+  if (!graph || graph.localCreation || !account || !session || !graph.owner) return undefined
+  const owner = graph.owner
+  const generation = graph.generation
+  const rdf = deploymentConfig.mode === 'hosted' && deploymentConfig.session && generation != null
+    ? {
+        owner,
+        generation,
+        gateway: deploymentConfig.gatewayBaseUrl,
+        isCurrent: () => {
+          const current = currentHostedGraph()
+          return deploymentContract === contract && currentGraphId === graphId && hostedSelf() === account
+            && signInKey(contract.auth) === session && current?.owner === owner && current.generation === generation
+            && !current.localCreation
+        },
+      }
+    : undefined
+  return {
+    graphId,
+    ...(rdf ? { rdf } : {}),
+    ...(rdf && writable(graph) ? {
+      keepSelection: async (data: string, count: number) => {
+        const { selectionStore } = await import('./cell/saved-selection.js')
+        const current = () => rdf.isCurrent() && contract.auth.isAuthenticated() && Boolean(writable(currentHostedGraph()))
+        return selectionStore({ account, owner, graphId, generation: rdf.generation }, current).keep(data, count)
+      },
+    } : {}),
+    writable: Boolean(writable(graph)),
+    label: [graph.title || graphId, graphId === graph.title ? '' : graphId, graph.role === 'owner' ? 'your workspace' : 'shared by ' + owner].filter(Boolean).join(' · '),
+    documentHref: id => gardenGraphHref({ graphId, owner }, { explorerDocument: id }),
+    isCurrent: () => {
+      const current = currentHostedGraph()
+      return deploymentContract === contract && currentGraphId === graphId && hostedSelf() === account
+        && signInKey(contract.auth) === session && current?.owner === owner && Boolean(writable(current))
+    },
+  }
+}
+
 function organismAppRouteOptions(
   location: OrganismRouteLocation,
   onClose?: (route: OrganismAppRoute) => void,
@@ -13460,6 +13897,7 @@ function organismAppRouteOptions(
       choreographContract: contract,
       choreographGraphId: currentGraphId,
       choreographAppLinks: (graphId: string) => choreographRouteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
@@ -13468,7 +13906,9 @@ function organismAppRouteOptions(
       }),
       extensionContract: contract,
       extensionGraphId: currentGraphId,
+      ...(detectedRoute?.kind === 'extension' ? { notebookWorkspace: extensionNotebookWorkspace(contract) } : {}),
       extensionAppLinks: (graphId: string, id: string) => extensionRouteAppLinks({
+        owner: currentGraphOwner,
         deploymentMode: deploymentConfig.mode,
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
@@ -13566,7 +14006,7 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
   stopHostedAuthRefresh = auth.startAutoRefresh({
-    onError: error => err(`${config.session ? 'Session' : 'Cognito'} token refresh failed; retrying:\n${error instanceof Error ? error.message : String(error)}`),
+    onError: error => report({ what: "Couldn't renew your sign-in. Trying again.", work: 'not-known', next: "If this stays, copy any unsaved text and sign in again.", error: error, log: `${config.session ? 'Session' : 'Cognito'} token refresh failed; retrying` }),
   })
 }
 
@@ -13660,6 +14100,7 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
     const lifecycle = await contract.sourceMirror.openGraphLifecycle()
     ensureCurrent()
     contract.gateway.adoptGraphDirectory(catalog)
+    for (const scoped of hostedOwnerContracts.values()) scoped.gateway.adoptGraphDirectory(catalog)
     hostedGraphs = mergeHostedWorkspaceCreations(catalog, lifecycle.records())
     hostedGraphsStatus = 'ready'
     if (rerender && store) rerenderCurrentSource()
@@ -13695,7 +14136,7 @@ async function refreshHostedGraphs(rerender = true): Promise<readonly HostedWork
         title: typeof row.title === 'string' ? row.title : graphId,
         role: previous?.role ?? 'owner',
         cellState: 'stopped',
-        ...(previous?.owner ? { owner: previous.owner } : {}),
+        ...(previous?.owner ? { owner: previous.owner, generation: previous.generation } : {}),
         ...(localCreation ? { localCreation } : {}),
         lifetime: lifetimeFromOfflineGraphRow(row),
       }]
@@ -13831,7 +14272,7 @@ async function createHostedWorkspace(): Promise<void> {
   } catch (error) {
     hostedGraphsStatus = 'error'
     hostedGraphsError = error instanceof Error ? error.message : String(error)
-    err(`create workspace error:\n${hostedGraphsError}`)
+    report({ what: "Couldn't finish creating the workspace.", work: 'not-known', next: "Check the workspace list before you create it again.", error: hostedGraphsError, log: 'create workspace error' })
   } finally {
     hostedWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -13890,7 +14331,7 @@ async function deleteHostedWorkspace(workspace: WorkspaceSummary): Promise<void>
   } catch (error) {
     hostedGraphsStatus = 'error'
     hostedGraphsError = error instanceof Error ? error.message : String(error)
-    err(`delete workspace error:\n${hostedGraphsError}`)
+    report({ what: "Couldn't finish deleting the workspace.", work: 'not-known', next: "Check the workspace list before you try again.", error: hostedGraphsError, log: 'delete workspace error' })
   } finally {
     hostedWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -13958,6 +14399,13 @@ function selfHostWorkspaceChrome() {
 function openSelfHostWorkspace(graphId: string): void {
   if (!graphId || graphId === currentGraphId) return
   try { window.localStorage.setItem(SELF_HOST_GRAPH_STORAGE_KEY, graphId) } catch { /* best effort */ }
+  // A graph change replaces the entire workspace. Chromium can leave the
+  // incoming page frozen behind the previous snapshot on this navigation.
+  // Opt out before the swap, and restore normal transitions on a cached Back.
+  const swap = document.createElement('style')
+  swap.textContent = '@view-transition { navigation: none; }'
+  document.head.append(swap)
+  window.addEventListener('pageshow', () => swap.remove(), { once: true })
   window.location.assign(`/?graph=${encodeURIComponent(graphId)}`)
 }
 
@@ -13991,7 +14439,7 @@ async function createSelfHostWorkspace(): Promise<void> {
     }
     selfHostWorkspacesStatus = 'error'
     selfHostWorkspacesError = error instanceof Error ? error.message : String(error)
-    err(`create workspace error:\n${selfHostWorkspacesError}`)
+    report({ what: "Couldn't finish creating the workspace.", work: 'not-known', next: "Check the workspace list before you create it again.", error: selfHostWorkspacesError, log: 'create workspace error' })
   } finally {
     selfHostWorkspaceBusyId = ''
     if (store) rerenderCurrentSource()
@@ -14074,6 +14522,7 @@ async function bootSelfHost(): Promise<void> {
   if (bootOrganismAppRoute()) return
 
   document.body.dataset.organismMode = 'local-cell'
+  installNativeHistory(window, navigateNativeWorkspace)
   sourceSelect.value = 'CELL_LIVE'
   // Boot: the app has no prior mode, so this is always a genuine entry.
   cellControls.hidden = false
@@ -14098,7 +14547,7 @@ async function bootOrganism(): Promise<void> {
       const message = error instanceof Error ? error.message : String(error)
       document.body.dataset.organismMode = 'error'
       renderCellErrorPanel(hostEl, message, { onRetry: () => window.location.reload() })
-      err(`self-host boot failed:\n${message}`)
+      logFailure(`self-host boot failed:\n${message}`)
     }
     return
   }
@@ -14170,7 +14619,7 @@ async function bootOrganism(): Promise<void> {
       if (landing) {
         showShareLinkLanding(document, landing)
         if (landing.kind === 'joined') ok(`share link: joined ${landing.graphId} as ${landing.role}`)
-        else err(`share link: ${landing.message}`)
+        else logFailure(`share link: ${landing.message}`) // the landing toast says it
       }
     }
 
@@ -14265,9 +14714,10 @@ async function bootOrganism(): Promise<void> {
 // ── Boot: the hosted deployment selects real contracts; local stays a playground. ──
 void bootOrganism().catch(error => {
   document.body.dataset.organismMode = 'error'
-  err(`Organism boot failed:\n${error instanceof Error ? error.message : String(error)}`)
+  report({ what: "Sophia didn't start.", work: 'not-known', next: "Reload the page.", error: error, log: 'Organism boot failed' })
 })
 window.addEventListener('beforeunload', () => {
+  deferDepartingReads(window)
   customCssController?.dispose()
   stopWorkspaceFollow?.()
   stopHostedStarterStartup()

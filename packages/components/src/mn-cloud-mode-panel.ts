@@ -12,6 +12,7 @@ import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type { MnCloudMode } from './mn-cloud-mode-pill.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnCloudSignInState = 'signed-out' | 'connected' | 'stale'
 export type MnCloudOs = 'mac' | 'windows' | 'linux' | 'unknown'
@@ -51,7 +52,7 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       padding: var(--mn-space-6, 24px);
-      background: var(--mn-color-surface-overlay, rgba(0, 53, 107, 0.18));
+      background: var(--mn-color-backdrop, rgba(24, 29, 24, 0.26));
       backdrop-filter: blur(2px);
       animation: mn-cloud-fade 120ms ease-out;
       box-sizing: border-box;
@@ -62,10 +63,10 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       max-width: 480px;
       overflow: hidden;
       border: 1px solid var(--mn-color-border-accent, #93c5fd);
-      border-radius: var(--mn-radius-surface, 12px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 12px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-modal, 0 24px 64px rgba(15, 23, 42, 0.2)));
       animation: mn-cloud-rise 160ms ease-out;
     }
 
@@ -92,8 +93,8 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: var(--mn-type-ui-size, 13px);
       font-weight: 600;
-      letter-spacing: var(--mn-type-label-tracking, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-type-label-tracking, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .close {
@@ -104,7 +105,7 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       justify-content: center;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: transparent;
       color: var(--mn-color-text-tertiary, #6b7280);
       cursor: pointer;
@@ -144,8 +145,8 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-secondary, #374151);
       font-size: var(--mn-text-2xs, 10px);
       font-weight: 600;
-      letter-spacing: var(--mn-type-label-tracking, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-type-label-tracking, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .row {
@@ -214,13 +215,13 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
     .action {
       flex: 0 0 auto;
       padding: var(--mn-space-2, 8px) var(--mn-space-3-5, 14px);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       cursor: pointer;
       font: inherit;
       font-size: var(--mn-type-ui-xs-size, 11px);
       font-weight: 600;
-      letter-spacing: var(--mn-type-label-tracking, 0.05em);
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-type-label-tracking, 0.05em));
+      text-transform: var(--mn-flat-label-case, uppercase);
       transition:
         background var(--mn-transition-fast, 120ms ease),
         border-color var(--mn-transition-fast, 120ms ease),
@@ -322,7 +323,7 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
-        border-radius: var(--mn-radius-lg, 8px) var(--mn-radius-lg, 8px) 0 0;
+        border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) var(--mn-flat-control-radius, var(--mn-radius-lg, 8px)) 0 0;
       }
 
       .row {
@@ -341,6 +342,15 @@ export class MnCloudModePanel extends SkinAware(LitElement) {
         animation: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    :host([data-skin='emporium'][open]) { backdrop-filter: none; }
+    ${inkFocus('button')}
+    ${inkText('.ghost, .danger')}
+    /* Going back to local can be undone at any time, so it is not a danger. */
+    :host([data-skin='emporium']) .danger { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) :is(.section-label, .action, .footer) { font-size: 11px; }
+    :host([data-skin='emporium']) .card, :host([data-skin='emporium']) .title-bar, :host([data-skin='emporium']) .section, :host([data-skin='emporium']) .footer { border-color: var(--mn-color-border-default); }
   `
 
   @property({ type: Boolean, reflect: true }) open = false

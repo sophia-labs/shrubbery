@@ -50,7 +50,7 @@ export function gardenCodeSource(text: Y.XmlText): string {
 export class ShDevelopmentCodeEditor extends LitElement {
   static styles = css`
     :host { display:block; min-width:0; }
-    .editor { min-height:120px; border:1px solid var(--mn-color-border-subtle,#dadfd9); border-radius:6px; overflow:hidden; }
+    .editor { min-height:120px; border:1px solid var(--mn-color-border-subtle,#dadfd9); border-radius:var(--mn-flat-region-radius,6px); overflow:hidden; }
     .status { display:flex; justify-content:space-between; gap:8px; font:11px system-ui,sans-serif; color:var(--mn-color-text-tertiary,#647064); padding:5px 0; }
     .error { color:var(--mn-color-danger,#a33333); }
     :host([fill]) { height:100%; display:flex; flex-direction:column; min-height:0; }
@@ -212,9 +212,9 @@ export class ShDevelopmentCodeEditor extends LitElement {
             EditorView.theme({
               '&': { color: 'var(--mn-color-text-primary, #21302a)', backgroundColor: 'var(--mn-color-surface-base, #fff)', fontSize: '13px' },
               '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, monospace', padding: '12px 0', minHeight: '100px' },
-              '.cm-gutters': { backgroundColor: 'var(--mn-color-panel-bg, #f4f6f3)', color: '#788477', border: 'none' },
+              '.cm-gutters': { backgroundColor: 'var(--mn-color-panel-bg, #f4f6f3)', color: 'var(--mn-flat-quiet, #788477)', border: 'none' },
               '.cm-scroller': { overflow: 'auto' },
-              '.cm-activeLine': { backgroundColor: '#89a7850c' },
+              '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--mn-flat-quiet, #89a785) 4.7%, transparent)' },
               '&.cm-focused': { outline: '2px solid var(--mn-color-accent, #52855a)', outlineOffset: '-2px' },
             }),
             yCollab(text, provider.awareness, { undoManager: this.undoManager }),

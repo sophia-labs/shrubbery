@@ -10,6 +10,7 @@ import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
+import { inkChosen } from './ink-rules.js'
 
 export interface MnTagSuggestion {
   readonly name: string
@@ -48,17 +49,17 @@ export class MnTagAutocompletePopover extends SkinAware(LitElement) {
       max-height: var(--mn-tag-autocomplete-max-height, 280px);
       overflow-y: auto;
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-lg, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-lg, 8px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08)));
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
       font-size: var(--mn-text-sm, 13px);
       line-height: 1.4;
     }
 
     :host([data-skin='emporium']) {
-      border-radius: var(--mn-radius-surface, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 4px));
     }
 
     .empty {
@@ -139,12 +140,20 @@ export class MnTagAutocompletePopover extends SkinAware(LitElement) {
 
     .hint kbd {
       padding: 1px 4px;
-      border-radius: var(--mn-radius-sm, 3px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 3px));
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-secondary, #4b5563);
       font-family: var(--mn-font-mono, ui-monospace, monospace);
       font-size: 10px;
     }
+
+    /* Sophia: rules, not boxes. */
+    /* An ink edge at the left means the chosen row and nothing else, so a tag's tone goes to its sign. */
+    :host([data-skin='emporium']) .item { border-left-width: 0; }
+    ${inkChosen('.item.selected')}
+    :host([data-skin='emporium']) .item.core-todo .name::before { color: var(--mn-color-text-warning); }
+    :host([data-skin='emporium']) .item.core-decision .name::before { color: var(--mn-color-text-success); }
+    :host([data-skin='emporium']) .item.core-tension .name::before { color: var(--mn-color-text-danger); }
   `
 
   @property({ attribute: false }) items: readonly MnTagSuggestion[] = []

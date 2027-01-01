@@ -15,6 +15,8 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkFocus, inkRows, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnArtifactHistoryStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnArtifactRevisionTrigger = 'manual' | 'checkpoint' | string
@@ -136,7 +138,7 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
       align-items: center;
       justify-content: center;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-base, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -187,7 +189,7 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-md, 8px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 8px));
       background: var(--mn-color-surface-raised, #fff);
       box-sizing: border-box;
     }
@@ -199,7 +201,7 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
       width: 48px;
       height: 48px;
       overflow: hidden;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-sunken, #f8fafc);
       color: var(--mn-color-text-muted, #9ca3af);
       flex: 0 0 auto;
@@ -252,12 +254,12 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
       align-items: center;
       height: 18px;
       padding: 0 5px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent, #eff6ff);
       color: var(--mn-color-accent-strong, #1d4ed8);
       font-size: 10px;
       font-weight: 800;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
       flex: 0 0 auto;
     }
 
@@ -271,8 +273,14 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
     :host([data-skin='emporium']) .card,
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .restore {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.icon-button, .restore')}
+    ${inkRows('.card')}
+    :host([data-skin='emporium']) .badge { padding-inline: 0; background: transparent; }
   `
 
   @property({ type: String }) graphId = ''
@@ -351,7 +359,7 @@ export class MnArtifactHistory extends SkinAware(LitElement) {
         <span class="meta">
           <span class="label">
             <span class="label-text">${label}</span>
-            ${isCurrent ? html`<span class="badge">${t('current')}</span>` : nothing}
+            ${isCurrent ? html`<span class="badge">${displayValue('current')}</span>` : nothing}
           </span>
           <span class="sub" title=${absoluteTime(revision.createdAt)}>${sub}</span>
           ${filename ? html`<span class="file">${filename}</span>` : nothing}

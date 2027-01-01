@@ -1,3 +1,4 @@
+import { signPath } from '@shrubbery/nucleus/signs'
 /**
  * Ovillo's mark — an egg made out of one string — in the icon system, the
  * suite catalogue and the top bar (real elements, happy-dom).
@@ -33,17 +34,17 @@ describe('the mark', () => {
     expect(Math.max(...ns)).toBeLessThanOrEqual(23)
   })
 
-  it('the icon system draws it like a lucide glyph, in currentColor', () => {
+  it('the icon system uses the one-ink impression in currentColor', () => {
     expect(hasIcon('ovillo')).toBe(true)
     const host = document.createElement('div')
     render(icon('ovillo', { size: 16 }), host)
     const svg = host.querySelector('svg')!
     expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
-    expect(svg.getAttribute('stroke')).toBe('currentColor')
+    expect(svg.querySelector('path')?.getAttribute('fill')).toBe('currentColor')
     expect(svg.getAttribute('width')).toBe('16')
     const paths = svg.querySelectorAll('path')
     expect(paths).toHaveLength(1)
-    expect(paths[0].getAttribute('d')).toBe(OVILLO_MARK_PATH)
+    expect(paths[0].getAttribute('d')).toBe(signPath('ovillo'))
   })
 })
 
@@ -53,10 +54,16 @@ describe('Ovillo in the suite', () => {
     expect(sophiaApp('ovillo')).toMatchObject({ label: 'Ovillo', icon: 'ovillo', stage: 'experimental' })
   })
 
-  it('its tile is the carmine of Ariadne’s thread, a brand constant beside the others', () => {
+  it('prints Ovillo on the same white paper as the other app tiles', () => {
     const css = readFileSync(resolve(here, '../../../tokens/css/component.css'), 'utf8')
-    expect(css).toMatch(/--mn-app-tile-ovillo:\s*linear-gradient\(155deg, var\(--mn-ref-carmine-600\) 0 58%, var\(--mn-ref-carmine-700\) 58%\)/)
+    const rules = css.replace(/\s+/g, ' ')
+    expect(rules).toContain('--mn-app-tile-default: var(--mn-ref-sophia-mist-0)')
+    expect(rules).toContain('--mn-app-tile-ink: var(--mn-ref-parchment-1000)')
+    for (const id of ['garden', 'choreograph', 'hoja', 'ovillo']) {
+      expect(rules).toContain(`--mn-app-tile-${id}: var(--mn-app-tile-default)`)
+    }
     const bar = readFileSync(resolve(here, '../mn-top-bar.ts'), 'utf8')
+    expect(bar).toContain('color: var(--mn-app-tile-ink, #000)')
     expect(bar).toContain(".app-tile[data-app-id='ovillo'] { background: var(--mn-app-tile-ovillo, var(--mn-app-tile-default)); }")
   })
 
@@ -70,6 +77,6 @@ describe('Ovillo in the suite', () => {
     await el.updateComplete
     const tiles = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.app-tile[data-app-id="ovillo"]')]
     expect(tiles.length).toBeGreaterThanOrEqual(2)
-    for (const tile of tiles) expect(tile.querySelector('path')?.getAttribute('d')).toBe(OVILLO_MARK_PATH)
+    for (const tile of tiles) expect(tile.querySelector('path')?.getAttribute('d')).toBe(signPath('ovillo'))
   })
 })

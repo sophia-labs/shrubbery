@@ -164,6 +164,19 @@ export function isPlaceholderTitle(title: string | null | undefined): boolean {
   return !lowered || lowered.startsWith('new session - ') || PLACEHOLDER_TITLES.has(lowered)
 }
 
+/** A conversation is titled by what was first said in it, cut to about this many characters. */
+const TITLE_CHARS = 60
+
+/** Plain truncation of the first message, at a word where one falls near the end. */
+export function titleFromText(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  if (flat.length <= TITLE_CHARS) return flat
+  const cut = flat.slice(0, TITLE_CHARS)
+  const at = cut.lastIndexOf(' ')
+  const head = (at >= TITLE_CHARS / 2 ? cut.slice(0, at) : cut).replace(/[\s.,;:!?-]+$/, '')
+  return `${head}…`
+}
+
 /** What to call a conversation whose title is empty or a machine placeholder. */
 export function displayTitle(title: string | null | undefined, kind: ConversationKind): string {
   if (isPlaceholderTitle(title)) return kind === 'live' ? UNTITLED_LIVE : UNTITLED_IMPORTED

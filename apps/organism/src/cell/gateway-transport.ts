@@ -1,3 +1,4 @@
+import { pageReadDuringExit } from './page-departure.js'
 import {
   API_KEY_PATH,
   ApiKeyError,
@@ -34,11 +35,20 @@ import {
   type ControlShareWithEmailResult,
   type ControlSharingState,
 } from '@shrubbery/source/access-control'
+import { GatewayHttpError } from './gateway-http-error.js'
+import type { SourceAuthority } from '@shrubbery/source'
 import { ownerPrincipal } from '@shrubbery/source/graph-ref'
 // the mark the cloud-4 door reads (runtime's poll-gate.ts ACTIVITY_HEADER / BACKGROUND_ACTIVITY; spelled here to keep this module light)
 const ACTIVITY_HEADER = 'x-sophia-activity'
 const BACKGROUND_ACTIVITY = 'background'
 import type { MnWorkspaceLifetimeState } from '@shrubbery/components'
+
+export interface GatewayCallOptions {
+  /** The caller parses JSON text and can decline a second structured copy. */
+  readonly jsonText?: boolean
+  readonly background?: boolean
+  readonly authority?: SourceAuthority
+}
 
 export type GatewayGraphRole = 'viewer' | 'editor' | 'owner'
 export type GatewayCellState = 'running' | 'stopped'
@@ -377,17 +387,7 @@ interface GatewayActivationRecord {
   readonly error?: string | null
 }
 
-export class GatewayHttpError extends Error {
-  constructor(
-    readonly method: string,
-    readonly url: string,
-    readonly status: number,
-    readonly responseBody: string,
-  ) {
-    super(`Gateway ${method} ${url} failed with HTTP ${status}: ${responseBody.slice(0, 500)}`)
-    this.name = 'GatewayHttpError'
-  }
-}
+export { GatewayHttpError }
 
 export class GatewayMcpError extends Error {
   constructor(
@@ -576,6 +576,8 @@ export class GatewayTransport {
   readonly gatewayBaseUrl: string
   private readonly fetchImpl: typeof fetch
   private graphOwners = new Map<string, string | null>()
+  private directorySubject?: string
+  private graphLifetimes = new Map<string, SourceAuthority>()
   private explicitGraphOwners = new Map<string, string>()
   private nextId = 1
   private readonly accessControl = createControlAccessClient({
@@ -652,8 +654,15 @@ export class GatewayTransport {
   adoptGraphDirectory(graphs: readonly GatewayGraphInfo[]): void {
     const self = ownerPrincipal(this.options.auth.userId())
     const owners = new Map<string, string | null>()
+    const lifetimes = new Map<string, SourceAuthority>()
     for (const graph of graphs) {
       if (!graph.owner) continue
+      // A sibling contract has its own file namespace. Never file another
+      // owner's receipt under our bare id, even for an unambiguous slug.
+      if (graph.owner === (this.routeOwner ?? self) && graph.generation &&
+          (graph.role === 'owner' || graph.role === 'editor')) {
+        lifetimes.set(graph.graphId, { owner: graph.owner, generation: graph.generation })
+      }
       const prior = owners.get(graph.graphId)
       // The account's own graph keeps its id: another owner's same-id graph is opened through forOwner.
       if (prior === undefined || graph.owner === self) {
@@ -664,6 +673,14 @@ export class GatewayTransport {
     }
     for (const [graphId, owner] of this.explicitGraphOwners) owners.set(graphId, owner)
     this.graphOwners = owners
+    this.graphLifetimes = lifetimes
+    this.directorySubject = this.options.auth.userId()
+  }
+
+  sourceAuthority(graphId: string): SourceAuthority | undefined {
+    if (!this.options.ownerlessRoutesGone || this.directorySubject !== this.options.auth.userId()) return
+    const scope = this.graphLifetimes.get(graphId)
+    if (scope && this.ownerOf(graphId) === scope.owner) return scope
   }
 
   async createGraph(request: GatewayCreateGraphRequest = {}): Promise<GatewayCreatedGraph> {
@@ -793,9 +810,33 @@ export class GatewayTransport {
     graphId: string,
     name: string,
     args: Readonly<Record<string, unknown>>,
-    options: { readonly background?: boolean } = {},
+    options: GatewayCallOptions = {},
   ): Promise<GatewayMcpResult> {
-    return this.graphRpc(graphId, 'tools/call', { name, arguments: args }, name, options.background ? { [ACTIVITY_HEADER]: BACKGROUND_ACTIVITY } : undefined)
+    const headers: Record<string, string> = {}
+    if (options.background) headers[ACTIVITY_HEADER] = BACKGROUND_ACTIVITY
+    if (options.authority) {
+      const current = this.sourceAuthority(graphId)
+      if (!current || current.owner !== options.authority.owner || current.generation !== options.authority.generation) {
+        throw new Error('The workspace changed. Refresh the directory and try again.')
+      }
+      headers['x-sophia-graph-generation'] = String(current.generation)
+    }
+    try {
+      const params = {
+        name, arguments: args,
+        ...(options.jsonText ? { _meta: { 'sophia-labs.com/result': 'json-text' } } : {}),
+      }
+      return await this.graphRpc(graphId, 'tools/call', params, name, headers)
+    } catch (error) {
+      // A transient connection failure leaves a historical copy usable.
+      // An explicit refusal retires this hint until the next directory read.
+      if (options.authority && error instanceof GatewayHttpError &&
+          [401, 403, 404, 409, 410].includes(error.status) &&
+          this.graphLifetimes.get(graphId) === options.authority) {
+        this.graphLifetimes.delete(graphId)
+      }
+      throw error
+    }
   }
 
   /** The cell's advertised MCP tool surface (`tools/list`) for one graph. */
@@ -823,7 +864,9 @@ export class GatewayTransport {
       method,
       params,
     }
-    let rawResponse = await this.requestJson('POST', url, request, extraHeaders)
+    const subject = extraHeaders?.['x-sophia-graph-generation'] ? this.options.auth.userId() : undefined
+    const send = () => this.requestJson('POST', url, request, extraHeaders, subject, name)
+    let rawResponse = await send()
     for (let activationRound = 0; ; activationRound += 1) {
       const activation = activationEnvelope(rawResponse)
       if (!activation) break
@@ -833,7 +876,7 @@ export class GatewayTransport {
         )
       }
       await this.waitForActivation(activation)
-      rawResponse = await this.requestJson('POST', url, request, extraHeaders)
+      rawResponse = await send()
     }
     if (!rawResponse || typeof rawResponse !== 'object' || Array.isArray(rawResponse)) {
       throw new Error(`Gateway MCP response for ${name} is not a JSON-RPC object`)
@@ -1101,8 +1144,23 @@ export class GatewayTransport {
     }
   }
 
-  private async requestJson(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>): Promise<unknown> {
+  private async requestJson(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    body?: unknown,
+    extraHeaders?: Readonly<Record<string, string>>,
+    subject?: string,
+    tool?: string,
+  ): Promise<unknown> {
     await this.options.auth.whenReady()
+    const departure = pageReadDuringExit(tool)
+    if (departure) {
+      const account = this.options.auth.userId()
+      if (!await departure || this.options.auth.userId() !== account) {
+        throw new DOMException('The page or account changed before the read.', 'AbortError')
+      }
+    }
+    if (subject !== undefined && subject !== this.options.auth.userId()) throw new Error('The account changed during the request.')
     const token = this.options.auth.token()
     if (!token) throw new Error(`Gateway ${method} ${url}: authentication token is unavailable`)
 

@@ -133,8 +133,8 @@ export class ShBenchDashboard extends LitElement {
       margin: 0;
       font-size: var(--mn-text-sm, 13px);
       font-weight: 650;
-      font-variant-caps: all-small-caps;
-      letter-spacing: var(--mn-tracking-label, 0.05em);
+      font-variant-caps: var(--mn-flat-label-caps, all-small-caps);
+      letter-spacing: var(--mn-flat-label-tracking, var(--mn-tracking-label, 0.05em));
       color: var(--mn-color-text-muted);
     }
     section {
@@ -143,9 +143,10 @@ export class ShBenchDashboard extends LitElement {
       gap: var(--mn-space-2, 8px);
       padding: var(--mn-space-3, 12px);
       background: var(--mn-color-surface-raised);
-      border: 1px solid var(--mn-color-border-subtle);
-      border-radius: var(--mn-radius-surface, 8px);
-      box-shadow: var(--mn-shadow-card);
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-border-subtle));
+      border-top: 1px solid var(--mn-color-border-subtle);
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-surface, 8px));
+      box-shadow: var(--mn-flat-region-shadow, var(--mn-shadow-card));
       min-width: 0;
     }
     .row-head {
@@ -227,7 +228,7 @@ export class ShBenchDashboard extends LitElement {
     .pill {
       display: inline-block;
       padding: 0 8px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
       background: var(--mn-color-surface-sunken);
@@ -244,8 +245,9 @@ export class ShBenchDashboard extends LitElement {
     .judge {
       margin: 0 0 var(--mn-space-3, 12px);
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
-      border-radius: var(--mn-radius-md, 6px);
-      border: 1px solid var(--mn-color-warning-border, var(--mn-color-warning-strong, #92400e));
+      border-radius: var(--mn-flat-region-radius, var(--mn-radius-md, 6px));
+      border: var(--mn-flat-region-border, 1px solid var(--mn-color-warning-border, var(--mn-color-warning-strong, #92400e)));
+      border-block: 1px solid var(--mn-color-warning-border, var(--mn-color-warning-strong, #92400e));
       color: var(--mn-color-warning-strong, #92400e);
       background: var(--mn-color-warning-surface, #fff7ed);
       font-size: var(--mn-text-sm, 13px);
@@ -261,7 +263,7 @@ export class ShBenchDashboard extends LitElement {
       align-items: center;
       gap: 6px;
       padding: 0 8px;
-      border-radius: var(--mn-radius-full, 9999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 9999px));
       font-size: var(--mn-text-xs, 12px);
       font-weight: 600;
     }
@@ -307,7 +309,7 @@ export class ShBenchDashboard extends LitElement {
       color: var(--mn-color-text-secondary);
       background: var(--mn-color-surface-base);
       border: 1px solid var(--mn-color-border-default);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       padding: 3px 9px;
       cursor: pointer;
     }
@@ -341,7 +343,7 @@ export class ShBenchDashboard extends LitElement {
       stroke-width: 1;
     }
     .axis-text {
-      fill: var(--mn-chart-axis, var(--mn-color-text-tertiary));
+      fill: var(--mn-color-text-tertiary); /* not --mn-chart-axis: that is a line colour, 1.6:1 as text */
       font-size: 11px;
       font-variant-numeric: tabular-nums;
     }

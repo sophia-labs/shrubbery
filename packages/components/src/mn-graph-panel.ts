@@ -9,7 +9,7 @@
 
 import { LocaleController, t } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import type {
@@ -21,6 +21,7 @@ import type {
 import './mn-empty-state.js'
 import './mn-graph-three.js'
 import './mn-loading.js'
+import { inkFocus, inkText } from './ink-rules.js'
 
 export type MnGraphPanelStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type MnGraphPanelNodeKind = MnGraphThreeNodeKind
@@ -87,11 +88,14 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
+    :host { container-type: inline-size; }
+
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--mn-space-3, 12px);
+      flex-wrap: wrap;
+      gap: var(--mn-space-1, 4px) var(--mn-space-3, 12px);
       min-height: 48px;
       padding: var(--mn-space-2, 8px) var(--mn-space-3, 12px);
       border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
@@ -100,8 +104,21 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       flex: 0 0 auto;
     }
 
+    /* Below this width the title takes its own line and the controls wrap under it. */
     .title-wrap {
+      flex: 1 1 9rem;
       min-width: 0;
+    }
+
+    .title-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .title svg {
+      flex: 0 0 auto;
     }
 
     .title {
@@ -113,8 +130,8 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       font-size: var(--mn-text-sm, 13px);
       font-weight: 700;
       line-height: 1.2;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      text-transform: var(--mn-flat-label-case, uppercase);
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
     }
 
     .subtitle {
@@ -129,9 +146,11 @@ export class MnGraphPanel extends SkinAware(LitElement) {
 
     .actions {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--mn-space-1, 4px);
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-width: 0;
     }
 
     .count {
@@ -141,7 +160,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       min-width: 22px;
       height: 20px;
       padding: 0 7px;
-      border-radius: 999px;
+      border-radius: var(--mn-flat-control-radius, 999px);
       background: var(--mn-color-surface-accent, #eef2ff);
       color: var(--mn-color-text-accent, #1d4ed8);
       font-size: var(--mn-text-xs, 12px);
@@ -157,7 +176,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       height: 30px;
       padding: 0;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       cursor: pointer;
@@ -171,7 +190,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: 700 var(--mn-text-xs, 12px)/1 var(--mn-font-chrome, system-ui, sans-serif);
@@ -208,7 +227,18 @@ export class MnGraphPanel extends SkinAware(LitElement) {
 
     :host([data-skin='emporium']) .icon-button,
     :host([data-skin='emporium']) .text-button {
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
+    }
+
+    @container (max-width: 365px) {
+      .actions { gap: 2px; }
+      .actions .center-label { display: none; }
+      .actions .icon-button { width: 26px; }
+      .actions .text-button { padding-inline: 5px; }
+    }
+
+    @container (max-width: 298px) {
+      .actions .count { display: none; }
     }
 
     @media (max-width: 460px) {
@@ -221,8 +251,16 @@ export class MnGraphPanel extends SkinAware(LitElement) {
         display: none;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkText('.icon-button, .text-button')}
+    :host([data-skin='emporium']) .text-button { gap: 6px; }
+    :host([data-skin='emporium']) .count { padding: 0; background: transparent; color: var(--mn-color-text-muted); font-weight: 400; }
+    :host([data-skin='emporium']) .body { background: var(--mn-graph-stage); }
   `
 
+  @state() private moving = false
   @property({ type: String }) title = 'Workspace Graph'
   @property({ type: String }) subtitle = ''
   @property({ type: String }) status: MnGraphPanelStatus = 'idle'
@@ -324,7 +362,7 @@ export class MnGraphPanel extends SkinAware(LitElement) {
         .selectedNodeId=${this.selectedNodeId}
         dimension="3d"
         interactive
-        animated
+        .animated=${this.moving}
         hint=${this.subtitle || this.title}
         @mn-graph-node-select=${(event: CustomEvent<MnGraphPanelNode>) => this._selectNode(event.detail)}
         @mn-graph-node-activate=${(event: CustomEvent<MnGraphPanelNode>) => this._openNode(event.detail)}
@@ -343,8 +381,8 @@ export class MnGraphPanel extends SkinAware(LitElement) {
     return html`
       <header class="header">
         <span class="title-wrap">
-          <h2 class="title">${icon(documentMode ? 'file-text' : 'network', { size: 15 })}${title}</h2>
-          <span class="subtitle">${subtitle}</span>
+          <h2 class="title">${icon(documentMode ? 'file-text' : 'network', { size: 15 })}<span class="title-text" title=${title}>${title}</span></h2>
+          <span class="subtitle" title=${subtitle}>${subtitle}</span>
         </span>
         <span class="actions">
           <button
@@ -384,6 +422,13 @@ export class MnGraphPanel extends SkinAware(LitElement) {
                 @click=${() => this._setViewMode(documentMode ? 'workspace' : 'document')}
               >${documentMode ? t('Whole Workspace') : t('This Document')}</button>`
             : nothing}
+          <button
+            type="button"
+            class="icon-button"
+            title=${this.moving ? t('Pause graph animation') : t('Play graph animation')}
+            aria-label=${this.moving ? t('Pause graph animation') : t('Play graph animation')}
+            @click=${() => { this.moving = !this.moving }}
+          >${icon(this.moving ? 'pause' : 'play', { size: 14 })}</button>
           <button
             type="button"
             class="icon-button"

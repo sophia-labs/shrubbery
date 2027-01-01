@@ -139,8 +139,8 @@ export function documentSourceStates(
   return states
 }
 
-function decorateNode(node: SidebarNode, states: ReadonlyMap<string, FilePaneSourceState>): SidebarNode {
-  const children = node.children ? node.children.map((child) => decorateNode(child, states)) : node.children
+export function decorateSidebarNode(node: SidebarNode, states: ReadonlyMap<string, FilePaneSourceState>): SidebarNode {
+  const children = node.children ? node.children.map((child) => decorateSidebarNode(child, states)) : node.children
   const sourceState = node.kind === 'document' ? states.get(node.id) : undefined
   if (sourceState === undefined) {
     return children === node.children ? node : { ...node, children }
@@ -168,7 +168,7 @@ export function decorateSidebarSectionsWithSourceState(
   if (states.size === 0) return sections
   return sections.map((section) => ({
     ...section,
-    nodes: section.nodes ? section.nodes.map((node) => decorateNode(node, states)) : section.nodes,
+    nodes: section.nodes ? section.nodes.map((node) => decorateSidebarNode(node, states)) : section.nodes,
   }))
 }
 

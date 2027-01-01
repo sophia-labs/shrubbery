@@ -1,10 +1,8 @@
 /**
- * mn-doc-history-panel - controlled document history comparison surface.
- *
- * Garden's original doc-history-panel is a singleton overlay that fetches
- * snapshot lists, reads snapshot markdown/html, observes documentStore comments,
- * and restores via a window event. The Shrubbery lift keeps the timeline/diff
- * UI and user intents, but all IO and restore work are shell-owned props/events.
+ * mn-doc-history-panel - controlled document history comparison surface: the
+ * list of versions, the comparison, and the intents of a person. It reads and
+ * writes nothing, and has no head of its own: the Version history leaf that
+ * holds it does the work, and the leaf's frame has the title, Refresh and Close.
  */
 
 import { LocaleController, localeSource, t } from '@shrubbery/nucleus'
@@ -16,6 +14,8 @@ import { SkinAware } from './skin-aware.js'
 import { icon, iconStyles } from './icons.js'
 import './mn-empty-state.js'
 import './mn-loading.js'
+import { inkFocus, inkSegment, inkText } from './ink-rules.js'
+import { displayValue } from './display-value.js'
 
 export type MnDocHistoryCursorId = 'live' | string
 export type MnDocHistoryFocusedSide = 'older' | 'newer'
@@ -53,7 +53,9 @@ export interface MnDocHistoryRestoreDetail {
 }
 
 export interface MnDocHistoryDiffLine {
-  readonly index: number
+  /** Line numbers, counted on each side by itself. */
+  readonly olderNo?: number
+  readonly newerNo?: number
   readonly older?: string
   readonly newer?: string
   readonly kind: 'same' | 'added' | 'removed' | 'changed'
@@ -71,6 +73,8 @@ function timestamp(value: string | number | Date | null | undefined): number {
   if (value instanceof Date) return value.getTime()
   if (typeof value === 'number') return value
   if (typeof value === 'string') {
+    // gardend writes times as a string of epoch milliseconds, which Date.parse does not read.
+    if (/^\d{12,}$/.test(value)) return Number(value)
     const parsed = Date.parse(value)
     return Number.isFinite(parsed) ? parsed : 0
   }
@@ -79,7 +83,7 @@ function timestamp(value: string | number | Date | null | undefined): number {
 
 function relativeTime(value: string | number | Date): string {
   const then = timestamp(value)
-  if (!then) return 'unknown time'
+  if (!then) return t('Unknown date')
   const diff = Math.max(0, Date.now() - then)
   const min = Math.floor(diff / 60_000)
   const hr = Math.floor(min / 60)
@@ -93,8 +97,9 @@ function relativeTime(value: string | number | Date): string {
 }
 
 function absoluteTime(value: string | number | Date): string {
-  const date = new Date(timestamp(value))
-  if (!Number.isFinite(date.getTime())) return t('Unknown date')
+  const at = timestamp(value)
+  const date = new Date(at)
+  if (!at || !Number.isFinite(date.getTime())) return t('Unknown date')
   return date.toLocaleString(localeSource.get(), {
     month: 'short',
     day: 'numeric',
@@ -104,37 +109,60 @@ function absoluteTime(value: string | number | Date): string {
   })
 }
 
-function tierBadge(tier: string | null | undefined): string {
-  switch (tier) {
-    case '20min':
-      return '20m'
-    case '2h':
-      return '2h'
-    case '12h':
-      return '12h'
-    case 'daily':
-      return 'day'
-    case 'weekly':
-      return 'wk'
-    default:
-      return tier || 'snap'
+/** Beyond this many cells (about 2000 by 2000 changed lines) the exact comparison costs too much, and lines pair by position. */
+const MAX_DIFF_CELLS = 4_000_000
+
+/** Pairs of equal lines, in order, as many as there can be. */
+function commonLines(older: readonly string[], newer: readonly string[]): [number, number][] {
+  let start = 0
+  while (start < older.length && start < newer.length && older[start] === newer[start]) start += 1
+  let end = 0
+  while (end < older.length - start && end < newer.length - start && older.at(-1 - end) === newer.at(-1 - end)) end += 1
+  const pairs: [number, number][] = Array.from({ length: start }, (_, index) => [index, index])
+
+  const rows = older.length - start - end
+  const columns = newer.length - start - end
+  if (rows * columns <= MAX_DIFF_CELLS) {
+    /** `longest[row * width + column]`: how many lines the two remainders from there have in common. */
+    const width = columns + 1
+    const longest = new Uint32Array((rows + 1) * width)
+    for (let row = rows - 1; row >= 0; row -= 1) {
+      for (let column = columns - 1; column >= 0; column -= 1) {
+        longest[row * width + column] = older[start + row] === newer[start + column]
+          ? longest[(row + 1) * width + column + 1]! + 1
+          : Math.max(longest[(row + 1) * width + column]!, longest[row * width + column + 1]!)
+      }
+    }
+    for (let row = 0, column = 0; row < rows && column < columns;) {
+      if (older[start + row] === newer[start + column]) pairs.push([start + row++, start + column++])
+      else if (longest[(row + 1) * width + column]! >= longest[row * width + column + 1]!) row += 1
+      else column += 1
+    }
+  } else {
+    for (let index = start; index < start + Math.min(rows, columns); index += 1) {
+      if (older[index] === newer[index]) pairs.push([index, index])
+    }
   }
+  for (let left = end; left > 0; left -= 1) pairs.push([older.length - left, newer.length - left])
+  return pairs
 }
 
 export function diffHistoryLines(olderText: string, newerText: string): MnDocHistoryDiffLine[] {
   const older = olderText.split(/\r?\n/)
   const newer = newerText.split(/\r?\n/)
-  const length = Math.max(older.length, newer.length)
   const lines: MnDocHistoryDiffLine[] = []
-  for (let index = 0; index < length; index++) {
-    const oldLine = older[index]
-    const newLine = newer[index]
-    let kind: MnDocHistoryDiffLine['kind']
-    if (oldLine === newLine) kind = 'same'
-    else if (oldLine === undefined) kind = 'added'
-    else if (newLine === undefined) kind = 'removed'
-    else kind = 'changed'
-    lines.push({ index: index + 1, older: oldLine, newer: newLine, kind })
+  let row = 0
+  let column = 0
+  for (const [sameRow, sameColumn] of [...commonLines(older, newer), [older.length, newer.length] as const]) {
+    // What lies between two equal lines was rewritten: old beside new for as long as there are both.
+    while (row < sameRow || column < sameColumn) {
+      const removed = row < sameRow ? { olderNo: row + 1, older: older[row++]! } : null
+      const added = column < sameColumn ? { newerNo: column + 1, newer: newer[column++]! } : null
+      lines.push({ ...removed, ...added, kind: removed && added ? 'changed' : removed ? 'removed' : 'added' })
+    }
+    if (row < older.length && column < newer.length) {
+      lines.push({ olderNo: row + 1, newerNo: column + 1, older: older[row++]!, newer: newer[column++]!, kind: 'same' })
+    }
   }
   return lines
 }
@@ -153,6 +181,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       height: 100%;
       min-height: 0;
       overflow: hidden;
+      /* It answers to the box it is given, which may be a narrow leaf in a wide window. */
+      container-type: inline-size;
       background: var(--mn-color-surface-base, #fafaf8);
       color: var(--mn-color-text-primary, #111827);
       font-family: var(--mn-font-chrome, system-ui, sans-serif);
@@ -160,52 +190,23 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       box-sizing: border-box;
     }
 
-    .header,
     .footer {
       display: flex;
       align-items: center;
       gap: var(--mn-space-3, 12px);
       flex: 0 0 auto;
-      min-height: 48px;
+      min-height: 52px;
       padding: 0 var(--mn-space-4, 16px);
-      border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       background: var(--mn-color-surface-raised, #fff);
+      color: var(--mn-color-text-secondary, #4b5563);
+      font-size: var(--mn-text-xs, 12px);
       box-sizing: border-box;
     }
 
-    .footer {
-      min-height: 52px;
-      border-top: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-bottom: 0;
-      color: var(--mn-color-text-secondary, #4b5563);
-      font-size: var(--mn-text-xs, 12px);
-    }
-
-    .title-wrap {
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .title {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--mn-space-2, 8px);
-      margin: 0;
-      color: var(--mn-color-text-primary, #111827);
-      font-family: var(--mn-font-serif, Georgia, serif);
-      font-size: var(--mn-text-lg, 17px);
-      font-weight: 650;
-      line-height: 1.2;
-    }
-
-    .subtitle {
-      overflow: hidden;
-      color: var(--mn-color-text-tertiary, #6b7280);
-      font-size: var(--mn-text-xs, 12px);
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .action-error[hidden],
+    .footer[hidden] {
+      display: none;
     }
 
     .spacer {
@@ -222,7 +223,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
 
     .body {
       display: grid;
-      grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+      grid-template-columns: minmax(210px, 300px) minmax(0, 1fr);
       flex: 1 1 auto;
       min-height: 0;
       width: 100%;
@@ -254,8 +255,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       color: var(--mn-color-text-tertiary, #6b7280);
       font-size: var(--mn-text-xs, 12px);
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.06em);
+      text-transform: var(--mn-flat-label-case, uppercase);
+    }
+
+    .rail-buttons {
+      display: flex;
+      gap: 6px;
     }
 
     .cursor-summary {
@@ -356,17 +362,24 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       gap: 2px;
     }
 
+    /* With a pointer, a row keeps its width for its name until it is the one in hand. */
+    @media (hover: hover) {
+      .rail-row:not(:hover, :focus-within, [data-focused='true']) .icon-button {
+        display: none;
+      }
+    }
+
     .tier {
       display: inline-flex;
       align-items: center;
       height: 18px;
       padding: 0 5px;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-accent, #eef2ff);
       color: var(--mn-color-text-tertiary, #4b5563);
       font-size: 10px;
       font-weight: 700;
-      text-transform: uppercase;
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .icon-button,
@@ -380,7 +393,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       height: 30px;
       padding: 0 10px;
       border: 1px solid var(--mn-color-border-subtle, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-secondary, #374151);
       font: inherit;
@@ -456,7 +469,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       max-width: 16rem;
       align-items: center;
       padding: 2px 8px;
-      border-radius: var(--mn-radius-full, 999px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-full, 999px));
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -481,6 +494,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     .diff-table {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-content: start;
       min-height: 100%;
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: var(--mn-text-xs, 12px);
@@ -495,13 +509,18 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       line-height: 1.55;
     }
 
+    /* The sides share the table's rows, so a line that wraps keeps its partner beside it. */
     .diff-side {
-      min-width: 0;
+      display: contents;
+    }
+
+    .diff-side[data-side='older'] .diff-line {
+      grid-column: 1;
       border-right: 1px solid var(--mn-color-border-subtle, #e5e7eb);
     }
 
-    .diff-side:last-child {
-      border-right: 0;
+    .diff-side[data-side='newer'] .diff-line {
+      grid-column: 2;
     }
 
     .diff-line {
@@ -522,6 +541,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     .line-text {
       min-width: 0;
       padding: 2px 8px;
+      overflow-wrap: anywhere;
     }
 
     .diff-line[data-kind='added'] {
@@ -552,7 +572,17 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       white-space: nowrap;
     }
 
-    @media (max-width: 720px) {
+    .action-error {
+      flex: 0 0 auto;
+      padding: var(--mn-space-2, 8px) var(--mn-space-4, 16px);
+      border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+      color: var(--mn-color-danger-strong, #b91c1c);
+      font-size: var(--mn-text-xs, 12px);
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    @container (max-width: 720px) {
       .body {
         grid-template-columns: 1fr;
         grid-template-rows: minmax(170px, 34%) minmax(0, 1fr);
@@ -563,19 +593,39 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
         border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
       }
 
-      .diff-table {
-        grid-template-columns: 1fr;
+      /* The pair is named again just below, above the comparison. */
+      .cursor-summary {
+        display: none;
       }
 
-      .diff-side {
-        border-right: 0;
-        border-bottom: 1px solid var(--mn-color-border-subtle, #e5e7eb);
+      .rail-header {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding-block: 6px;
       }
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkFocus('button')}
+    ${inkFocus('.rail-row', -2)}
+    ${inkText(".ghost-button, .toggle-button:not([data-active='true'])")}
+    ${inkSegment(".toggle-button[data-active='true']")}
+    :host([data-skin='emporium']) .diff-line { border-bottom-color: var(--mn-color-border-subtle); }
+    :host([data-skin='emporium']) .diff-line[data-kind='added'] { background: color-mix(in srgb, var(--mn-color-success) 12%, transparent); }
+    :host([data-skin='emporium']) .diff-line[data-kind='removed'] { background: color-mix(in srgb, var(--mn-color-danger) 10%, transparent); }
+    :host([data-skin='emporium']) .diff-line[data-kind='changed'] { background: color-mix(in srgb, var(--mn-color-warning) 12%, transparent); }
+    /* The three tints share one lightness, so each line also carries its sign. */
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='added'] .line-text::before { content: '+ '; }
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='removed'] .line-text::before { content: '- '; }
+    :host([data-skin='emporium']) .diff-side .diff-line[data-kind='changed'] .line-text::before { content: '~ '; }
+    /* Older is not a warning: a lighter ink than newer's. Restoring the older one is, and keeps its colour. */
+    :host([data-skin='emporium']) .rail-row[data-cursor~='older'] { border-left-color: var(--mn-color-border-strong); }
+    :host([data-skin='emporium']) .rail-row[data-cursor~='newer'] { border-left-color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .cursor-mark [data-active='true'][data-side='older'] { color: var(--mn-color-text-primary); }
+    :host([data-skin='emporium']) .side-pill[data-side='older'] { background: transparent; color: var(--mn-color-text-secondary); }
   `
 
-  @property({ type: String }) title = 'Document History'
-  @property({ type: String }) subtitle = ''
   @property({ type: String }) status: MnDocHistoryStatus = 'ready'
   @property({ type: String }) error = ''
   @property({ attribute: false }) snapshots: readonly MnDocHistorySnapshot[] = []
@@ -586,9 +636,17 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   @property({ type: String }) newerText = ''
   @property({ type: String }) diffStatus: MnDocHistoryStatus = 'ready'
   @property({ type: String }) diffError = ''
+  /** A version from before a change was asked for and none is kept: nothing else is selected in its place. */
+  @property({ type: Boolean, attribute: 'before-missing' }) beforeMissing = false
   @property({ type: String }) diffStyle: MnDocHistoryDiffStyle = 'split'
-  @property({ type: Boolean, attribute: 'restore-disabled' }) restoreDisabled = false
-  @property({ type: Boolean, attribute: 'show-close' }) showClose = true
+  /** Hides everything that writes. */
+  @property({ type: Boolean, attribute: 'read-only' }) readOnly = false
+  /** A save, bookmark, delete or restore is under way. */
+  @property({ type: Boolean }) busy = false
+  /** Why the last save, bookmark, delete or restore failed. */
+  @property({ type: String }) actionError = ''
+  /** How many versions the engine keeps, when it lists fewer. */
+  @property({ attribute: false }) totalCount: number | null = null
 
   private _emit<T>(type: string, detail: T): void {
     this.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true }))
@@ -596,7 +654,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
 
   private _rows(): Row[] {
     return [
-      { id: 'live', kind: 'live', get label() { return t('Live (now)') }, sublabel: 'unsaved working copy' },
+      { id: 'live', kind: 'live', get label() { return t('Live (now)') }, get sublabel() { return t('The document as it is') } },
       ...this.snapshots.map((snapshot) => ({
         id: snapshot.id,
         kind: snapshot.isManual ? 'manual' as const : 'auto' as const,
@@ -649,16 +707,8 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   }
 
   private _restore(): void {
-    if (!this.olderId || this.olderId === 'live' || this.restoreDisabled) return
+    if (!this.olderId || this.olderId === 'live') return
     this._emit<MnDocHistoryRestoreDetail>('mn-doc-history-restore', { snapshotId: this.olderId })
-  }
-
-  private _refresh(): void {
-    this._emit('mn-doc-history-refresh', {})
-  }
-
-  private _close(): void {
-    this._emit('mn-doc-history-close', {})
   }
 
   private _setDiffStyle(diffStyle: MnDocHistoryDiffStyle): void {
@@ -669,13 +719,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     if (disabled) {
       return html`
         <button type="button" class="restore-button" disabled>
-          ${icon('rotate-ccw', { size: 14 })} Restore older
+          ${icon('rotate-ccw', { size: 14 })} ${t('Restore older')}
         </button>
       `
     }
     return html`
       <button type="button" class="restore-button" @click=${() => this._restore()}>
-        ${icon('rotate-ccw', { size: 14 })} Restore older
+        ${icon('rotate-ccw', { size: 14 })} ${t('Restore older')}
       </button>
     `
   }
@@ -705,15 +755,16 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
           <span data-side="newer" data-active=${isNewer ? 'true' : 'false'}>${isNewer ? '>' : ''}</span>
         </span>
         <span class="row-body">
-          <span class="row-label">${row.kind === 'manual' ? 'Manual: ' : ''}${row.label}</span>
+          <span class="row-label" title=${row.label}>${row.kind === 'manual' ? t('Manual: {label}', { label: row.label }) : row.label}</span>
           <span class="row-sublabel">${row.sublabel}</span>
         </span>
         <span class="row-actions">
-          ${row.snapshot ? html`<span class="tier">${tierBadge(row.snapshot.tier)}</span>` : nothing}
-          ${row.snapshot ? html`
+          ${row.snapshot ? html`<span class="tier">${displayValue(row.snapshot.tier || 'snap')}</span>` : nothing}
+          ${row.snapshot && !this.readOnly ? html`
             <button
               type="button"
               class="icon-button"
+              ?disabled=${this.busy}
               title=${t('Bookmark snapshot')}
               aria-label=${t('Bookmark snapshot')}
               @click=${(event: Event) => this._bookmark(row.snapshot!.id, event)}
@@ -724,6 +775,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
             <button
               type="button"
               class="icon-button"
+              ?disabled=${this.busy}
               title=${t('Delete snapshot')}
               aria-label=${t('Delete snapshot')}
               @click=${(event: Event) => this._delete(row.snapshot!.id, event)}
@@ -737,23 +789,31 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
     `
   }
 
+  private _countLabel(): string {
+    const count = this.snapshots.length
+    if (this.status !== 'ready' || this.totalCount === null) return t('Snapshots')
+    return this.totalCount > count
+      ? t('{shown} of {count} versions', { shown: count, count: this.totalCount })
+      : t('{count} versions', { count })
+  }
+
   private _renderRail(): TemplateResult {
     const rows = this._rows()
     return html`
       <aside class="rail">
         <div class="rail-header">
-          <span class="rail-title">${t('Snapshots')}</span>
+          <span class="rail-title">${this._countLabel()}</span>
           <span class="cursor-summary">
             <b>${t('Older:')}</b> ${this._rowLabel(this.olderId) || t('Select a snapshot')}<br>
             <b>${t('Newer:')}</b> ${this._rowLabel(this.newerId) || t('Select a snapshot')}
           </span>
-          <span>
+          <span class="rail-buttons">
             <button type="button" class="ghost-button" @click=${() => this._focusSide(this.focusedSide === 'older' ? 'newer' : 'older')}>
-              Focus ${this.focusedSide === 'older' ? 'newer' : 'older'}
+              ${this.focusedSide === 'older' ? t('Focus newer') : t('Focus older')}
             </button>
-            <button type="button" class="ghost-button" @click=${() => this._saveCurrent()}>
-              ${icon('save', { size: 14 })} Save
-            </button>
+            ${this.readOnly ? nothing : html`<button type="button" class="ghost-button" ?disabled=${this.busy} @click=${() => this._saveCurrent()}>
+              ${icon('save', { size: 14 })} ${t('Save')}
+            </button>`}
           </span>
         </div>
         <div class="rail-list" role="listbox" aria-label=${t('Document snapshots')}>
@@ -768,18 +828,18 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   private _renderSplitDiff(lines: readonly MnDocHistoryDiffLine[]): TemplateResult {
     return html`
       <div class="diff-table">
-        <div class="diff-side" aria-label=${t('Older snapshot text')}>
-          ${lines.map((line) => html`
-            <div class="diff-line" data-kind=${line.kind === 'added' ? 'same' : line.kind}>
-              <span class="line-no">${line.older === undefined ? '' : line.index}</span>
+        <div class="diff-side" data-side="older" role="group" aria-label=${t('Older snapshot text')}>
+          ${lines.map((line, row) => html`
+            <div class="diff-line" data-kind=${line.kind === 'added' ? 'same' : line.kind} style=${`grid-row:${row + 1}`}>
+              <span class="line-no">${line.olderNo ?? ''}</span>
               <span class="line-text">${line.older ?? ''}</span>
             </div>
           `)}
         </div>
-        <div class="diff-side" aria-label=${t('Newer snapshot text')}>
-          ${lines.map((line) => html`
-            <div class="diff-line" data-kind=${line.kind === 'removed' ? 'same' : line.kind}>
-              <span class="line-no">${line.newer === undefined ? '' : line.index}</span>
+        <div class="diff-side" data-side="newer" role="group" aria-label=${t('Newer snapshot text')}>
+          ${lines.map((line, row) => html`
+            <div class="diff-line" data-kind=${line.kind === 'removed' ? 'same' : line.kind} style=${`grid-row:${row + 1}`}>
+              <span class="line-no">${line.newerNo ?? ''}</span>
               <span class="line-text">${line.newer ?? ''}</span>
             </div>
           `)}
@@ -793,17 +853,17 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
       <div class="diff-unified" aria-label=${t('Unified snapshot diff')}>
         ${lines.map((line) => {
           if (line.kind === 'same') {
-            return html`<div class="diff-line" data-kind="same"><span class="line-no">${line.index}</span><span class="line-text"> ${line.older ?? ''}</span></div>`
+            return html`<div class="diff-line" data-kind="same"><span class="line-no">${line.newerNo}</span><span class="line-text"> ${line.older ?? ''}</span></div>`
           }
           if (line.kind === 'added') {
-            return html`<div class="diff-line" data-kind="added"><span class="line-no">${line.index}</span><span class="line-text">+${line.newer ?? ''}</span></div>`
+            return html`<div class="diff-line" data-kind="added"><span class="line-no">${line.newerNo}</span><span class="line-text">+${line.newer ?? ''}</span></div>`
           }
           if (line.kind === 'removed') {
-            return html`<div class="diff-line" data-kind="removed"><span class="line-no">${line.index}</span><span class="line-text">-${line.older ?? ''}</span></div>`
+            return html`<div class="diff-line" data-kind="removed"><span class="line-no">${line.olderNo}</span><span class="line-text">-${line.older ?? ''}</span></div>`
           }
           return html`
-            <div class="diff-line" data-kind="removed"><span class="line-no">${line.index}</span><span class="line-text">-${line.older ?? ''}</span></div>
-            <div class="diff-line" data-kind="added"><span class="line-no">${line.index}</span><span class="line-text">+${line.newer ?? ''}</span></div>
+            <div class="diff-line" data-kind="removed"><span class="line-no">${line.olderNo}</span><span class="line-text">-${line.older ?? ''}</span></div>
+            <div class="diff-line" data-kind="added"><span class="line-no">${line.newerNo}</span><span class="line-text">+${line.newer ?? ''}</span></div>
           `
         })}
       </div>
@@ -813,11 +873,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   private _renderDiff(): TemplateResult {
     if (!this.olderId) {
       return html`
-        <div class="status">
+        <div class="status" role="status">
           <mn-empty-state
             icon="clock"
-            title=${t('Select a snapshot')}
-            description=${t('Choose an older snapshot to compare against the live document.')}
+            title=${this.beforeMissing ? t('No version from before this change') : t('Select a snapshot')}
+            description=${this.beforeMissing
+              ? t('Choose a version from the list to compare it with the live document.')
+              : t('Choose an older snapshot to compare against the live document.')}
           ></mn-empty-state>
         </div>
       `
@@ -844,7 +906,7 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
           <mn-empty-state
             icon="file-text"
             title=${t('No changes')}
-            description=${t('These two versions have the same markdown text.')}
+            description=${t('These two versions have the same text.')}
           ></mn-empty-state>
         </div>
       `
@@ -874,9 +936,9 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
         <section class="diff-pane" aria-label=${t('Snapshot comparison')}>
           <div class="diff-toolbar">
             <span class="pair-label">
-              <span class="side-pill" data-side="older">${this._rowLabel(this.olderId) || 'Older'}</span>
+              <span class="side-pill" data-side="older">${this._rowLabel(this.olderId) || t('Older')}</span>
               <span>${t('vs')}</span>
-              <span class="side-pill" data-side="newer">${this._rowLabel(this.newerId) || 'Newer'}</span>
+              <span class="side-pill" data-side="newer">${this._rowLabel(this.newerId) || t('Newer')}</span>
             </span>
             <span class="spacer"></span>
             <button
@@ -899,25 +961,13 @@ export class MnDocHistoryPanel extends SkinAware(LitElement) {
   }
 
   render(): TemplateResult {
-    const restoreDisabled = !this.olderId || this.olderId === 'live' || this.restoreDisabled
+    const restoreDisabled = !this.olderId || this.olderId === 'live' || this.busy
     return html`
-      <header class="header">
-        <span class="title-wrap">
-          <h2 class="title">${icon('clock', { size: 17 })}${this.title}</h2>
-          <span class="subtitle">${this.subtitle || t('Compare snapshots against the live document')}</span>
-        </span>
-        <span class="spacer"></span>
-        <button type="button" class="ghost-button" @click=${() => this._refresh()}>
-          ${icon('refresh', { size: 14 })} Refresh
-        </button>
-        ${this.showClose
-          ? html`<button type="button" class="icon-button" aria-label=${t('Close history')} @click=${() => this._close()}>${icon('x', { size: 16 })}</button>`
-          : nothing}
-      </header>
+      <div class="action-error" role="alert" ?hidden=${!this.actionError}>${this.actionError}</div>
       <div class="body-host">${this._renderBody()}</div>
-      <footer class="footer">
+      <footer class="footer" ?hidden=${this.readOnly}>
         <span class="hint">${t('Restoring replaces the current document with this older snapshot.')}</span>
-        <span class="footer-action">${this._renderRestoreButton(restoreDisabled)}</span>
+        <span class="footer-action">${this.readOnly ? nothing : this._renderRestoreButton(restoreDisabled)}</span>
       </footer>
     `
   }

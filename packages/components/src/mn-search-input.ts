@@ -7,13 +7,14 @@
  * fields.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localizeLabel, t, formatShortcutLabel } from '@shrubbery/nucleus'
 import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles } from './icons.js'
+import { inkField } from './ink-rules.js'
 
 export interface MnSearchInputDetail {
   readonly value: string
@@ -40,7 +41,7 @@ export class MnSearchInput extends SkinAware(LitElement) {
       min-height: var(--mn-control-height, 28px);
       padding: 0 var(--mn-space-2, 8px);
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-control, 6px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 6px));
       background: var(--mn-color-surface-sunken, var(--mn-color-surface-base, #fff));
       color: var(--mn-color-text-primary, #111827);
       transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
@@ -99,7 +100,7 @@ export class MnSearchInput extends SkinAware(LitElement) {
       height: 16px;
       padding: 0 var(--mn-space-1, 4px);
       border: 1px solid var(--mn-color-border-subtle, #e5e7eb);
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: var(--mn-color-surface-hover, #f3f4f6);
       color: var(--mn-color-text-tertiary, #6b7280);
       font-family: var(--mn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -118,7 +119,7 @@ export class MnSearchInput extends SkinAware(LitElement) {
       height: 18px;
       padding: 0;
       border: 0;
-      border-radius: var(--mn-radius-sm, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-sm, 4px));
       background: transparent;
       color: var(--mn-color-text-muted, #6b7280);
       cursor: pointer;
@@ -164,6 +165,9 @@ export class MnSearchInput extends SkinAware(LitElement) {
       background: var(--mn-control-background);
       box-shadow: var(--mn-control-shadow);
     }
+
+    /* Sophia: rules, not boxes. */
+    ${inkField('.wrap')}
   `
 
   @property({ type: String }) value = ''
@@ -244,7 +248,7 @@ export class MnSearchInput extends SkinAware(LitElement) {
           @blur=${() => this.handleBlur()}
         />
         ${!hasValue && this.shortcut
-          ? html`<span class="shortcut-chip" aria-hidden="true">${this.shortcut}</span>`
+          ? html`<span class="shortcut-chip" aria-hidden="true">${formatShortcutLabel(this.shortcut)}</span>`
           : nothing}
         ${hasValue
           ? html`

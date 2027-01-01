@@ -1,11 +1,12 @@
+import { icon as uiIcon, statusGlyph } from './icons.js'
 /**
  * mn-bottom-bar — the CHROME bottom-bar shell (backend-free).
  *
  * STRUCTURE lifted from garden/frontend/src/components/layout/mn-bottom-bar.ts
  * (READ-ONLY source). Garden's bottom bar supplies three areas:
- *   left-section(panel toggles + item count) |
+ *   left-section(item count) |
  *   center-section(doc stats / selection / block-type) |
- *   right-section(presence + sync + cloud-pill + panel toggles).
+ *   right-section(presence + sync + cloud-pill).
  *
  * What was DROPPED in the lift (this is what makes it backend-free):
  *   - EVERY store import: sessionStore, filesystemStore, globalStatusStore,
@@ -22,27 +23,14 @@
  *   - the block-type dropdown + export (documentStore actions) — not lifted.
  *   - <mn-cloud-mode-pill> (reads runtimeConfig) — not lifted.
  *
- * What was KEPT as REAL chrome (no backend coupling — pure DOM + events):
- *   - the LEFT panel-mode toggles (Files / Graph): a controlled segmented
- *     control. `leftPanelMode` is a PROPERTY; clicking emits `mn-left-mode-change`
- *     (detail.mode) and mutates no store.
- *   - the RIGHT panel toggles (Sophia / Comments / Wires / Graph): controlled toggles.
- *     `panel` is a PROPERTY (the selected surface); clicking emits
- *     `mn-panel-toggle` and the shell applies the legacy select-or-close grammar.
- *     (detail.panel) and mutates no store.
- *
- * This is a REAL @customElement, not a stub-that-pretends: the layout + toggle
- * chrome work; the three data areas are inert, clearly-labeled slots rather than
- * faked data.
+ * NO NAVIGATION: the bar carries status only. Each pane's switch is at the head
+ * of that pane (`sh-pane-tabs` in @shrubbery/runtime).
  *
  * SKIN-AWARE (iteration 3b): mirrors the ambient [data-skin] / [data-theme] onto
  * its own host (SkinAware mixin — pure DOM, no backend) so its shadow CSS lights
- * up `:host([data-skin=emporium])` and consumes the skin density / radius /
- * label-display role tokens. Under Emporium (the "Sophia" skin) the floor sits
- * at the skin's row height with its own section rules; a skin that hides labels
- * (--mn-label-display: none) hides the toggle CAPTIONS — the label text stays in
- * the DOM for a11y, only its display is toggled. Garden keeps its rounded,
- * captioned fern floor. Accent / surface / font colors flow in via the inherited
+ * up `:host([data-skin=emporium])` and consumes the skin density / radius role
+ * tokens. Under Emporium (the "Sophia" skin) the floor sits at the skin's row
+ * height with its own section rules. Garden keeps its rounded fern floor. Accent / surface / font colors flow in via the inherited
  * --mn-* custom properties — no per-skin color code here.
  *
  * Dependencies: lit ONLY. The skin contract with @shrubbery/tokens is the
@@ -210,7 +198,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       user-select: none;
       position: relative;
       box-sizing: border-box;
-      box-shadow: 0 -1px 5px rgba(30, 45, 36, 0.045);
+      box-shadow: var(--mn-flat-region-shadow, 0 -1px 5px rgba(30, 45, 36, 0.045));
       z-index: 2;
     }
 
@@ -233,8 +221,14 @@ export class MnBottomBar extends SkinAware(LitElement) {
       padding-bottom: 2px;
       border-right: 1px solid var(--mn-bottom-bar-border, #e5e7eb);
     }
+    /* With the sidebar closed there is no pane above to line up with: the count takes its own width, or nothing. */
     :host([left-collapsed]) .left-section {
       display: none;
+    }
+    :host([left-collapsed]) .left-section[data-counting] {
+      display: flex;
+      flex: 0 0 auto;
+      border-right: 0;
     }
 
     /* ── CENTER section (inert data slot) ── */
@@ -291,7 +285,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
     .source-indicator {
       display: inline-flex; align-items: center; gap: 5px;
       min-height: 24px; padding: 2px 7px; border: 1px solid transparent;
-      border-radius: var(--mn-radius-control, 5px); background: transparent;
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 5px)); background: transparent;
       color: var(--mn-bottom-bar-text, #374151); font: inherit; cursor: pointer;
       white-space: nowrap;
     }
@@ -310,10 +304,10 @@ export class MnBottomBar extends SkinAware(LitElement) {
       box-sizing: border-box; width: min(320px, calc(100vw - 16px));
       max-height: calc(100vh - 16px); overflow: auto;
       padding: 12px; border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #fff);
       color: var(--mn-color-text-primary, #111827);
-      box-shadow: var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 10px 30px rgba(15, 23, 42, .18)));
       font: 12px/1.5 var(--mn-font-utility, system-ui, sans-serif);
       text-align: left; user-select: text; overflow-wrap: anywhere; z-index: 1000;
     }
@@ -376,7 +370,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       border: none;
       background: transparent;
       padding: 0;
-      color: var(--mn-bottom-bar-text, #374151);
+      color: var(--mn-flat-quiet, var(--mn-bottom-bar-text, #374151));
       font: inherit;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
@@ -452,6 +446,11 @@ export class MnBottomBar extends SkinAware(LitElement) {
       border-radius: 999px;
       background: var(--mn-color-text-muted, #94a3b8);
     }
+    /* Nothing is connected: a ring, so the state does not rest on a colour or on the word. */
+    :host([data-skin='emporium']) .sync-state:is([data-state='idle'], [data-state='disconnected'], [data-state='offline']) .sync-dot {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--mn-color-text-muted, #94a3b8);
+    }
     .sync-state[data-state='synced'] .sync-dot { background: var(--mn-color-success, #16a34a); }
     .sync-state[data-state='connecting'] .sync-dot,
     .sync-state[data-state='reconnecting'] .sync-dot { background: var(--mn-color-warning, #d97706); }
@@ -464,8 +463,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
       color: var(--mn-bottom-bar-text, #374151);
       font-size: 9px;
       font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      letter-spacing: var(--mn-flat-label-tracking, 0.04em);
+      text-transform: var(--mn-flat-label-case, uppercase);
     }
 
     .presence-overflow-trigger {
@@ -496,9 +495,9 @@ export class MnBottomBar extends SkinAware(LitElement) {
       overflow: auto;
       padding: 5px;
       border: 1px solid var(--mn-color-border-default, #d1d5db);
-      border-radius: var(--mn-radius-surface, 8px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-surface, 8px));
       background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2));
+      box-shadow: var(--mn-flat-float-shadow, var(--mn-shadow-lg, 0 12px 30px rgba(15, 23, 42, 0.2)));
     }
     .presence-overflow-person {
       display: grid;
@@ -508,7 +507,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       min-height: 30px;
       padding: 4px 6px;
       border: 0;
-      border-radius: var(--mn-radius-control, 4px);
+      border-radius: var(--mn-flat-control-radius, var(--mn-radius-control, 4px));
       background: transparent;
       color: var(--mn-color-text-primary, #111827);
       font: inherit;
@@ -536,87 +535,48 @@ export class MnBottomBar extends SkinAware(LitElement) {
       padding-right: var(--mn-space-4, 12px);
     }
 
-    /* ── Panel toggles (real controlled chrome) ── */
-    .panel-toggles {
-      display: flex;
-      flex: 0 0 auto;
-      flex-wrap: wrap;
-      max-width: 100%;
-      box-sizing: border-box;
-      align-items: center;
-      gap: 0;
-      background: var(--mn-color-surface-sunken, #f3f4f6);
-      border: 1px solid var(--mn-color-border-subtle, transparent);
-      /* Surface radius role: Garden rounded, Emporium square. */
-      border-radius: var(--mn-radius-surface, 4px);
-      padding: 2px;
-    }
-    .toggle-btn {
-      display: flex;
-      flex-shrink: 0;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      /* Density role: clamp the toggle height to the skin control height minus
-         the 2px padding wells above/below, so it tightens with the skin
-         (Garden 30px → 24px chip; Emporium 24px → 18px chip). */
-      height: calc(var(--mn-control-height, 22px) - 6px);
-      padding: 0 10px;
-      border: none;
-      /* Control radius role: Garden rounded, Emporium square (0). */
-      border-radius: var(--mn-radius-control, 2px);
-      background: transparent;
-      color: var(--mn-bottom-bar-text-muted, #6b7280);
-      font-size: var(--mn-text-2xs, 11px);
-      font-family: inherit;
-      font-weight: 500;
-      cursor: pointer;
-      transition:
-        background var(--mn-transition-fast, 120ms ease),
-        color var(--mn-transition-fast, 120ms ease),
-        box-shadow var(--mn-transition-fast, 120ms ease);
-      text-transform: uppercase;
-      letter-spacing: var(--mn-tracking-label, 0.04em);
-    }
-    .toggle-btn:hover {
-      color: var(--mn-bottom-bar-text, #111);
-      background: var(--mn-color-surface-hover, transparent);
-    }
-    .toggle-btn.active {
-      color: var(--mn-color-text-primary, #111);
-      background: var(--mn-color-surface-raised, #fff);
-      box-shadow: var(--mn-shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.08));
-    }
-    .toggle-btn:focus-visible {
-      outline: none;
-      box-shadow: var(--mn-focus-ring, 0 0 0 2px currentColor);
-    }
-    /* The toggle CAPTION — kept in the DOM for a11y / textContent, its DISPLAY
-       follows the skin label flag: 'inline' (Garden) | 'none' (Emporium). In
-       icon-only mode the button collapses to its icon glyph. */
-    .toggle-btn .toggle-label {
-      display: var(--mn-label-display, inline);
-    }
-    .toggle-btn .toggle-icon {
-      display: none;
-      font-size: 12px;
-      line-height: 1;
-    }
-
     /* ── EMPORIUM skin (the "Sophia" skin) overrides ─────────────────────────
        Host carries data-skin=emporium (mirrored by SkinAware). Tightens the
-       floor to the row-height density and swaps the section dividers for the
-       skin's rules. The Sophia skin shows its labels (--mn-label-display:
-       inline), so the toggles read like Garden's: caption only, no glyph. */
+       floor to the row-height density and draws no dividers between its parts. */
     :host([data-skin='emporium']) {
       min-height: var(--mn-row-height, 24px);
       border-top: var(--mn-chrome-rule, 2px solid var(--mn-color-border-strong, #e5e7eb));
     }
-    :host([data-skin='emporium']) .left-section {
-      border-right: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #e5e7eb));
+    /* One line above the floor, and none inside it unless the reader asks for more contrast. */
+    @media not (prefers-contrast: more) {
+      :host([data-skin='emporium']) .left-section { border-right: 0; }
+      :host([data-skin='emporium']) .right-section { border-left: 0; }
     }
-    :host([data-skin='emporium']) .right-section {
-      border-left: var(--mn-rule-line, 1px solid var(--mn-color-border-default, #e5e7eb));
+    /* Where the data lives, when nothing beside it says so: a word after a hairline, not a badge. */
+    :host([data-skin='emporium']) .runtime-pill {
+      padding: 0 0 0 var(--mn-space-2, 6px);
+      border-width: 0 0 0 1px;
+      border-radius: 0;
+      font-size: inherit;
+      font-weight: inherit;
+    }
+    :host([data-skin='emporium']) .runtime-pill::first-letter { text-transform: uppercase; }
+    /* One person needs no colour to be told from another: a ring of ink. From two on, each keeps the colour of
+       their cursor. */
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar {
+      border: 1px solid currentColor;
+      background: transparent;
+      color: var(--mn-color-text-secondary, #374151);
+    }
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar:is(:hover, [aria-expanded='true']) {
+      color: var(--mn-color-text-primary, #111827);
+    }
+    :host([data-skin='emporium']) .presence-stack[data-alone] .presence-avatar[aria-expanded='true'] {
+      box-shadow: 0 0 0 1px currentColor;
+    }
+    :host([data-skin='emporium']) :is(.export-btn, .presence-overflow-trigger):focus-visible {
+      color: var(--mn-color-text-primary, #111827);
+      outline: 2px solid var(--mn-color-border-focus, #2563eb);
+      outline-offset: 2px;
+    }
+    :host([data-skin='emporium']) .presence-overflow-person:focus-visible {
+      outline: 2px solid var(--mn-color-border-focus, #2563eb);
+      outline-offset: -2px;
     }
 
     :host(${BEVELLED}) {
@@ -630,27 +590,6 @@ export class MnBottomBar extends SkinAware(LitElement) {
     }
     :host(${BEVELLED}) .right-section {
       border-left: 2px groove var(--mn-98-face, #c0c0c0);
-    }
-    :host(${BEVELLED}) .panel-toggles {
-      padding: 3px;
-      border: 0;
-      border-radius: 0;
-      background: var(--mn-98-face, #c0c0c0);
-      box-shadow: var(--mn-98-sunken);
-    }
-    :host(${BEVELLED}) .toggle-btn {
-      color: var(--mn-color-text-primary, #000);
-    }
-    :host(${BEVELLED}) .toggle-btn:hover,
-    :host(${BEVELLED}) .toggle-btn.active {
-      background: var(--mn-98-face, #c0c0c0);
-      color: var(--mn-color-text-primary, #000);
-      box-shadow: var(--mn-98-raised);
-    }
-    :host(${BEVELLED}) .toggle-btn:active,
-    :host(${BEVELLED}) .toggle-btn.active:active {
-      box-shadow: var(--mn-98-sunken);
-      transform: translate(1px, 1px);
     }
     :host(${BEVELLED}) .runtime-pill {
       border: 0;
@@ -667,21 +606,10 @@ export class MnBottomBar extends SkinAware(LitElement) {
     :host([data-skin='glass']) .right-section {
       border-color: var(--mn-color-border-default);
     }
-    :host([data-skin='glass']) .panel-toggles,
-    :host([data-skin='glass']) .toggle-btn,
     :host([data-skin='glass']) .runtime-pill {
       border: var(--mn-control-border);
       background: var(--mn-control-background);
       box-shadow: var(--mn-control-shadow);
-    }
-    :host([data-skin='glass']) .toggle-btn:hover,
-    :host([data-skin='glass']) .toggle-btn.active {
-      background: var(--mn-control-background-hover);
-    }
-    :host([data-skin='glass']) .toggle-btn:active,
-    :host([data-skin='glass']) .toggle-btn.active:active {
-      background: var(--mn-control-background-active);
-      box-shadow: var(--mn-control-shadow-active);
     }
   `
 
@@ -689,23 +617,10 @@ export class MnBottomBar extends SkinAware(LitElement) {
   @property({ type: Boolean, reflect: true, attribute: 'left-collapsed' }) leftCollapsed = false
   @property({ type: Boolean, reflect: true, attribute: 'right-collapsed' }) rightCollapsed = false
 
-  /** Active left-rail content mode — CONTROLLED prop (not read from a store). */
-  @property({ type: String, attribute: 'left-panel-mode' }) leftPanelMode: ChromeLeftPanelMode = 'files'
-
-  /** The SELECTED right-rail panel — CONTROLLED prop (not read from a store). */
-  @property({ type: String }) panel: ChromePanelMode | undefined
-
-  /**
-   * Compatibility input for older embedders. The last entry is projected to
-   * the scalar selection; multiple active buttons are no longer possible.
-   */
-  @property({ type: Array }) panels: ChromePanelId[] = ['chat']
-
-  /** False where the deployment has no chat (a self-host): the Sophia toggle is left out. */
-  @property({ type: Boolean, attribute: 'chat-available' }) chatAvailable = true
-
   /** Live data projections supplied by the shell; null keeps the legacy slot. */
   @property({ attribute: false }) itemCount: number | null = null
+  /** The open sidebar shows the count at its head; the bar then gives it only while the sidebar is closed. */
+  @property({ type: Boolean, attribute: 'item-count-in-sidebar' }) itemCountInSidebar = false
   @property({ attribute: false }) documentStats: ChromeDocumentStats | null = null
   /** Whether the shell can export the currently open document right now. */
   @property({ type: Boolean, attribute: 'document-export-available' }) documentExportAvailable = false
@@ -790,22 +705,8 @@ export class MnBottomBar extends SkinAware(LitElement) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
   }
 
-  private _setLeftMode(mode: ChromeLeftPanelMode): void {
-    if (this.leftPanelMode === mode) return
-    this._emit('mn-left-mode-change', { mode })
-  }
-
-  private _togglePanel(panel: ChromePanelId): void {
-    this._emit('mn-panel-toggle', { panel })
-  }
-
-  private get _selectedPanel(): ChromePanelMode {
-    if (this.panel !== undefined) return this.panel
-    return this.panels.length > 0 ? this.panels[this.panels.length - 1] : 'none'
-  }
-
-  private _presenceInitial(person: ChromePresencePerson): string {
-    if (person.type === 'agent') return '✦'
+  private _presenceInitial(person: ChromePresencePerson) {
+    if (person.type === 'agent') return uiIcon('bot', { size: 14 })
     return person.name.trim().slice(0, 1) || '?'
   }
 
@@ -860,16 +761,18 @@ export class MnBottomBar extends SkinAware(LitElement) {
         aria-label=${`Local copy status: ${summary} Show details.`}
         aria-haspopup="dialog" aria-controls="source-details" aria-expanded=${String(this.sourceDetailsOpen)}
         @click=${() => void this.toggleSourceDetails()}>
-        <span aria-hidden="true">${primary?.kind === 'unknown' ? '?' : primary?.glyph ?? '✓'}</span><span>${t('Local copy')}</span>
+        <span aria-hidden="true">${statusGlyph(primary?.kind === 'unknown' ? '?' : primary?.glyph ?? '✓')}</span><span>${t('Local copy')}</span>
       </button>
       <section class="source-details" data-source-details id="source-details" popover="manual"
         role="dialog" aria-labelledby="source-details-title" aria-live="off">
         <header><h2 id="source-details-title">${t('This device’s local copy')}</h2>
-          <button type="button" class="source-close" data-source-close aria-label=${t('Close local copy details')} @click=${() => this.closeSourceDetails()}>×</button>
+          <button type="button" class="source-close" data-source-close aria-label=${t('Close local copy details')} @click=${() => this.closeSourceDetails()}>${uiIcon('x', { size: 13 })}</button>
         </header>
         ${badges.length ? html`<ul>${badges.map(badge => html`<li>
           ${this._renderSourceBadge(badge)}<p>${badge.accessibleName}</p><p class="source-note">${badge.hint}</p>
         </li>`)}</ul>` : html`<p>${summary}</p>`}
+        ${this.runtimeMode ? html`<p data-runtime-mode=${this.runtimeMode}>${this.runtimeMode === 'local'
+          ? t('This workspace is running in local mode.') : t('This workspace is running in hosted mode.')}</p>` : nothing}
         <p class="source-note">${t('Local-copy state is separate from connection and cloud-save status. Opening these details does not change your data.')}</p>
       </section>
     </span>`
@@ -917,6 +820,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
       .selfPresenceEditable=${this.selfPresenceEditable}
       .presenceColors=${this.presenceColors}
       .showClose=${true}
+      ?alone=${this.presence.length === 1}
     ></mn-presence-inspector>`
   }
 
@@ -926,31 +830,11 @@ export class MnBottomBar extends SkinAware(LitElement) {
     const inspectedPerson = this.openPresenceId
       ? this.presence.find(person => person.id === this.openPresenceId) ?? null
       : null
+    const showItemCount = this.itemCount != null && (this.leftCollapsed || !this.itemCountInSidebar)
+    // "Local copy", beside it, already says where the work is; its details give the mode. Hosted is always said.
+    const showRuntimeMode = this.runtimeMode != null && !(this.runtimeMode === 'local' && this.sourceStatus !== null)
     return html`
-      <div class="left-section" part="left-section">
-        <div class="panel-toggles" role="group" aria-label=${t('Left panel mode')}>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'files' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'files' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('files')}
-            aria-label=${t('Files')}
-            title=${t('Files')}
-          ><span class="toggle-icon" aria-hidden="true">🗂</span><span class="toggle-label">${t('Files')}</span></button>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'graph' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'graph' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('graph')}
-            aria-label=${t('Graph')}
-            title=${t('Graph')}
-          ><span class="toggle-icon" aria-hidden="true">◈</span><span class="toggle-label">${t('Graph')}</span></button>
-          <button
-            class="toggle-btn ${this.leftPanelMode === 'outline' ? 'active' : ''}"
-            aria-pressed=${this.leftPanelMode === 'outline' ? 'true' : 'false'}
-            @click=${() => this._setLeftMode('outline')}
-            aria-label=${t('Outline')}
-            title=${t('Outline')}
-          ><span class="toggle-icon" aria-hidden="true">☰</span><span class="toggle-label">${t('Outline')}</span></button>
-        </div>
+      <div class="left-section" part="left-section" ?data-counting=${showItemCount}>
         <!--
           INERT left-status slot. Garden shows a live item count here (sourced
           from the filesystem). Empty unless a shell binds a count in — never a
@@ -958,7 +842,9 @@ export class MnBottomBar extends SkinAware(LitElement) {
         -->
         ${this.itemCount == null
           ? html`<slot name="left-status" data-inert-slot="left-status"></slot>`
-          : html`<span class="status-value" data-item-count>${this.itemCount} ${this.itemCount === 1 ? 'item' : 'items'}</span>`}
+          : showItemCount
+            ? html`<span class="status-value" data-item-count>${this.itemCount} ${this.itemCount === 1 ? 'item' : 'items'}</span>`
+            : nothing}
       </div>
 
       <!--
@@ -989,7 +875,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
                     title=${t('Export document')}
                     aria-label=${t('Export document')}
                     @click=${() => this._emit('mn-document-export')}
-                  ><span aria-hidden="true">⬇</span> ${t('Export')}</button>`
+                  ><span aria-hidden="true">${uiIcon('download', { size: 13 })}</span> ${t('Export')}</button>`
                 : nothing}
             </span>`}
       </div>
@@ -1020,7 +906,7 @@ export class MnBottomBar extends SkinAware(LitElement) {
         ${this.presence.length > 0 || this.syncState !== 'idle' || this.runtimeMode != null
           ? html`<span class="status-group live-group" part="live-group" aria-live="off" aria-label=${t('Live session')} data-live-status>
               ${this.presence.length > 0
-                ? html`<span class="presence-stack" aria-label=${`${this.presence.length} present`}>
+                ? html`<span class="presence-stack" ?data-alone=${this.presence.length === 1} aria-label=${`${this.presence.length} present`}>
                     ${visiblePresence.map((person) => html`<button
                       type="button"
                       class="presence-avatar"
@@ -1052,39 +938,9 @@ export class MnBottomBar extends SkinAware(LitElement) {
               <span class="sync-state" data-state=${this.syncState} title=${this._syncLabel()}>
                 <span class="sync-dot" aria-hidden="true"></span><span>${this._syncLabel()}</span>
               </span>
-              ${this.runtimeMode ? html`<span class="runtime-pill">${this.runtimeMode}</span>` : nothing}
+              ${showRuntimeMode ? html`<span class="runtime-pill">${this.runtimeMode}</span>` : nothing}
             </span>`
           : nothing}
-        <div class="panel-toggles" role="group" aria-label=${t('Right panels')}>
-          ${this.chatAvailable ? html`<button
-            class="toggle-btn ${this._selectedPanel === 'chat' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'chat' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('chat')}
-            aria-label=${t('Toggle Sophia panel')}
-            title=${t('Toggle Sophia panel')}
-          ><span class="toggle-icon" aria-hidden="true">✦</span><span class="toggle-label">Sophia</span></button>` : nothing}
-          <button
-            class="toggle-btn ${this._selectedPanel === 'comments' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'comments' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('comments')}
-            aria-label=${t('Toggle comments panel')}
-            title=${t('Toggle comments panel')}
-          ><span class="toggle-icon" aria-hidden="true">💬</span><span class="toggle-label">${t('Comments')}</span></button>
-          <button
-            class="toggle-btn ${this._selectedPanel === 'wires' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'wires' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('wires')}
-            aria-label=${t('Toggle wires panel')}
-            title=${t('Toggle wires panel')}
-          ><span class="toggle-icon" aria-hidden="true">🔌</span><span class="toggle-label">${t('Wires')}</span></button>
-          <button
-            class="toggle-btn ${this._selectedPanel === 'graph' ? 'active' : ''}"
-            aria-pressed=${this._selectedPanel === 'graph' ? 'true' : 'false'}
-            @click=${() => this._togglePanel('graph')}
-            aria-label=${t('Toggle graph panel')}
-            title=${t('Toggle graph panel')}
-          ><span class="toggle-icon" aria-hidden="true">◈</span><span class="toggle-label">${t('Graph')}</span></button>
-        </div>
         ${this.presenceOverflowOpen && overflowPresence.length > 0
           ? this._renderPresenceOverflow(overflowPresence)
           : nothing}
