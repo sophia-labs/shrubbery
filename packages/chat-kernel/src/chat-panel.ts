@@ -207,6 +207,16 @@ export type ChatPromptSubmitDetail = {
   summary: string
 }
 
+/** Past this many characters, or with more than one paragraph, what the reader wrote is set as text
+ * and no longer as a heading. It is read off the message's own words, which do not change once sent,
+ * so a message never changes manner while it is on the page. */
+export const OWN_MESSAGE_HEADING_MAX_CHARS = 140
+
+export function isLongOwnMessage(content: string): boolean {
+  const text = content.trim()
+  return text.length > OWN_MESSAGE_HEADING_MAX_CHARS || /\n\s*\n/.test(text)
+}
+
 const DEFAULT_EMPTY_STATE_SUGGESTIONS: ChatEmptySuggestion[] = [
   {
     id: 'write',
@@ -1832,7 +1842,7 @@ export class ShChatPanel extends LitElement {
 
     return html`
       <article
-        class="message ${msg.role} ${isWindow ? 'window' : ''}"
+        class="message ${msg.role} ${isWindow ? 'window' : ''} ${msg.role === 'user' && isLongOwnMessage(msg.content) ? 'long' : ''}"
         data-message-id=${msg.id}
         data-origin=${isWindow ? 'window' : nothing}
         aria-label="${msg.role === 'user' ? t('Your message') : isWindow ? t('Earlier assistant message') : `${this.assistantLabel} message`}"
@@ -3482,13 +3492,15 @@ export class ShChatPanel extends LitElement {
         aria-label=${t('Chat composer')}
         @keydown=${(event: KeyboardEvent) => this.composerKeyDown(event)}
       >
-        ${this.renderComposerNotice()}
-        ${this.renderPromptCards()}
-        ${this.renderComposerControls()}
-        ${this.renderSendContinuity()}
-        ${this.renderAccessNote()}
-        ${this.referenceNotice ? html`<div class="reference-notice" role="status">${this.referenceNotice}</div>` : nothing}
-        ${this.renderContextLine()}
+        <div class="composer-apparatus" data-chat-apparatus>
+          ${this.renderComposerNotice()}
+          ${this.renderPromptCards()}
+          ${this.renderComposerControls()}
+          ${this.renderSendContinuity()}
+          ${this.renderAccessNote()}
+          ${this.referenceNotice ? html`<div class="reference-notice" role="status">${this.referenceNotice}</div>` : nothing}
+          ${this.renderContextLine()}
+        </div>
         <div class="composer-input-wrapper ${steering ? 'steering' : ''}">
           <hoja-editor
             posture="composer"
@@ -4056,11 +4068,12 @@ export class ShChatPanel extends LitElement {
     }
 
     /* MESSAGES */
+    /* The conversation keeps a real share of the pane whatever stands above the field. */
     sh-chat-panel .messages-wrapper {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
-      min-height: 0;
+      min-height: min(var(--sh-chat-min-conversation, 11rem), 40%);
       overflow: hidden;
       isolation: isolate;
     }
@@ -5430,11 +5443,29 @@ export class ShChatPanel extends LitElement {
       position: relative;
       z-index: 1;
       box-sizing: border-box;
-      flex: 0 0 auto;
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
       min-width: 0;
+      min-height: 0;
       padding: var(--mn-space-3, 12px);
       border-top: 1px solid var(--mn-color-border-default, var(--mn-color-border, #e5e5e5));
       background: color-mix(in srgb, var(--mn-color-surface-chrome, #eeeae2) 36%, var(--mn-color-surface-panel, #fbfaf7));
+    }
+
+    sh-chat-panel .composer > * {
+      flex: 0 0 auto;
+    }
+
+    /* What stands above the field (a notice, a question, what goes with the message) gives way first:
+       when the pane is short it is bounded and scrolls, so the conversation keeps its share and the
+       field, its buttons and the foot stay where they are. Nothing in it is hidden. */
+    sh-chat-panel .composer > .composer-apparatus {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
 
     /* The foot of the pane: who answers and what it costs at the left; what is happening
@@ -5449,14 +5480,18 @@ export class ShChatPanel extends LitElement {
       margin: 6px 2px 0;
     }
 
+    /* The state takes what the voice leaves on the line, and is its own size container: the key
+       hint is asked only whether it fits there. (The foot itself cannot be the container: the voice
+       picker hangs from inside it and must keep the composer as its frame.) */
     sh-chat-panel .composer-state {
+      container: sh-chat-state / inline-size;
       display: flex;
+      flex: 1 1 0;
       flex-wrap: wrap;
       align-items: baseline;
       justify-content: flex-end;
       gap: 0 8px;
-      min-width: 0;
-      margin-inline-start: auto;
+      min-width: 5rem;
       text-align: end;
     }
 
@@ -5472,6 +5507,26 @@ export class ShChatPanel extends LitElement {
     sh-chat-panel .composer-hint {
       color: var(--mn-color-text-tertiary, #817d75);
       font: 11px/1.3 var(--mn-font-utility, var(--mn-font-sans, system-ui, sans-serif));
+    }
+
+    /* Where the key hint does not fit beside the voice (a narrow rail) it would take a line of its
+       own. It is taken out of sight there and stays in the page for a screen reader. */
+    @container sh-chat-state (max-width: 14rem) {
+      sh-chat-panel .composer-hint {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
+    /* A narrow head gives the title the room: the three places and the menu stand closer. */
+    @container sh-chat-head (max-width: 17rem) {
+      sh-chat-panel .super-bar-slots { gap: 0; }
+      sh-chat-panel .slot-indicator { width: 19px; }
+      sh-chat-panel .compact-actions-trigger { width: 22px; letter-spacing: 0; }
     }
 
 
@@ -7760,6 +7815,12 @@ export class ShChatPanel extends LitElement {
       line-height: 1.5;
     }
 
+    /* A long message of one's own is text, not a heading: regular weight under the same rule. */
+    sh-chat-panel[data-skin='emporium'] .message.user.long .message-content {
+      font-weight: 400;
+      line-height: var(--mn-leading-prose, 1.72);
+    }
+
     sh-chat-panel[data-skin='emporium'] .message.user .message-actions {
       grid-area: 3 / 1 / auto / -1;
       margin-top: 2px;
@@ -8468,6 +8529,26 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel[data-skin='emporium'] .composer-notice-actions {
       gap: 16px;
+    }
+
+    /* In a narrow rail the notice's words keep the line and what it offers goes under them.
+       (A phone already stacks them.) */
+    @media (min-width: 601px) {
+      sh-chat-panel[data-skin='emporium'] .composer-notice {
+        flex-wrap: wrap;
+      }
+
+      sh-chat-panel[data-skin='emporium'] .composer-notice-copy {
+        flex: 1 1 11rem;
+      }
+    }
+
+    /* When what stands above the field is cut short, a hairline at its foot says there is more below;
+       at the end of it the paper covers the line. */
+    sh-chat-panel[data-skin='emporium'] .composer > .composer-apparatus {
+      background:
+        linear-gradient(var(--mn-color-surface-base), var(--mn-color-surface-base)) bottom / 100% 2px no-repeat local,
+        linear-gradient(var(--mn-color-text-primary), var(--mn-color-text-primary)) bottom / 100% 1px no-repeat scroll;
     }
 
     /* Nothing to submit yet: the same outline an empty Send wears. */

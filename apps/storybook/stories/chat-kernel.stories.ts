@@ -270,6 +270,8 @@ function apparatusMessages(): ChatMessage[] {
         voice: { basis: 'live', label: 'House', id: 'house' },
       }),
     } as ChatMessage,
+    { ...user('Before that, a longer note so you have the whole picture. The October readings were taken on a falling tide, and stake eight sits in a shallow panne that holds water after the creek has drained, so its salinity climbs through the afternoon.\n\nIf the figure still looks wrong against the September sheet, say so and leave it; I would rather re-read the stake than smooth the table.'), createdAt: at + 80_000 },
+    { ...assistant('Understood. I will compare against September and leave the figure as it stands.'), createdAt: at + 90_000, voice: { basis: 'live', label: 'House', id: 'house' } } as ChatMessage,
     { ...user('Good. Now delete the old draft.'), createdAt: at + 120_000 },
     {
       ...assistant('I could not delete it: this workspace lets me read the Drafts folder but not change it.', {

@@ -653,7 +653,7 @@ describe('<sh-chat-panel> Garden-style message autoscroll', () => {
 })
 
 describe('<sh-chat-panel> contained transcript layout', () => {
-  it('keeps one stable composer footer outside the only vertically scrolling panel slot', async () => {
+  it('keeps one stable composer footer outside the transcript’s scrolling slot', async () => {
     const el = mount()
     el.messages = Array.from({ length: 20 }, (_, index) => assistantMsg({
       id: `mLayout${index}`,
@@ -682,9 +682,12 @@ describe('<sh-chat-panel> contained transcript layout', () => {
     expect(footer?.querySelector('.send-button')).toBe(send)
 
     const css = (ShChatPanel.styles as unknown as { cssText: string }).cssText
-    expect(css).toMatch(/sh-chat-panel \.messages-wrapper\s*\{[^}]*flex: 1 1 0;[^}]*min-height: 0;[^}]*overflow: hidden;/s)
+    // The transcript's slot keeps a floor (chat-panel-page.test.ts): what stands above the field gives way, not the conversation.
+    expect(css).toMatch(/sh-chat-panel \.messages-wrapper\s*\{[^}]*flex: 1 1 0;[^}]*min-height: min\(var\(--sh-chat-min-conversation, 11rem\), 40%\);[^}]*overflow: hidden;/s)
     expect(css).toMatch(/sh-chat-panel \.messages-container\s*\{[^}]*position: absolute;[^}]*inset: 0;[^}]*box-sizing: border-box;[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;/s)
-    expect(css).toMatch(/sh-chat-panel \.composer\s*\{[^}]*position: relative;[^}]*flex: 0 0 auto;/s)
+    // The composer never grows; its field, buttons and foot never shrink; only the apparatus above the field may.
+    expect(css).toMatch(/sh-chat-panel \.composer\s*\{[^}]*position: relative;[^}]*flex: 0 1 auto;/s)
+    expect(css).toMatch(/sh-chat-panel \.composer > \*\s*\{[^}]*flex: 0 0 auto;/s)
     expect(css).not.toMatch(/sh-chat-panel \.composer\s*\{[^}]*position: sticky;/s)
   })
 })
