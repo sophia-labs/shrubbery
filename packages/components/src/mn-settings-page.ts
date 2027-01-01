@@ -3174,12 +3174,13 @@ export class MnSettingsPage extends SkinAware(LitElement) {
           <div class="row" data-action-id=${action.id}>
             <div class="row-main">
               <div class="row-title">${localizeLabel(action.label)}</div>
-              ${trimmed(action.description) ? html`<div class="row-description">${localizeLabel(action.description)}</div>` : nothing}
+              ${trimmed(action.description) ? html`<div class="row-description" id=${`action-${action.id}-about`}>${localizeLabel(action.description)}</div>` : nothing}
             </div>
             <button
               type="button"
               class="button"
               data-variant=${action.variant ?? 'default'}
+              aria-describedby=${trimmed(action.description) ? `action-${action.id}-about` : nothing}
               ?disabled=${action.disabled}
               @click=${() => this._action(action)}
             >

@@ -497,6 +497,8 @@ export interface WorkflowPlanOptions {
   readonly onFocus?: (focus: WorkflowFocus | null) => void
   /** The agents of the last run, in the order they were queued. */
   readonly agents?: readonly WorkflowAgentRunView[] | null
+  /** False where no workflow can run (the hosted service today): nothing then offers or announces a run. */
+  readonly runsOffered?: boolean
   readonly onRun?: () => void
   /** Stop the run in progress: Choreograph ends its sittings and marks it stopped. */
   readonly onStop?: () => void
@@ -2385,10 +2387,10 @@ const WORKFLOW_PLAN_STYLE = `
   font: 13px/1.2 var(--mn-font-chrome); color: var(--mn-color-text-primary);
 }
 .wfp-pill .words { overflow: hidden; text-overflow: ellipsis; color: var(--mn-color-text-secondary); font-variant-numeric: tabular-nums; }
-.wfp-pill .words[data-tone='invalid'] { color: var(--mn-color-text-danger); }
-.wfp-pill button {
 /* Why a run did not start is read whole: it may say what to type. */
 .wfp-pill .words[data-tone='refused'] { white-space: normal; text-wrap: pretty; line-height: 1.4; }
+.wfp-pill .words[data-tone='invalid'] { color: var(--mn-color-text-danger); }
+.wfp-pill button {
   font: 600 13px var(--mn-font-chrome); padding: 7px 16px; border-radius: var(--mn-flat-control-radius, 999px); cursor: pointer;
   border: 1px solid var(--mn-color-accent); background: var(--mn-color-accent); color: var(--mn-color-text-on-accent, #fff);
 }
@@ -2419,9 +2421,9 @@ function workflowPillWords(plan: WorkflowPlanOptions): { words: string; tone: st
     const n = plan.problemCount ?? plan.problems?.length ?? 0
     return { words: n ? `Not runnable · ${n} problem${n === 1 ? '' : 's'}` : 'Not runnable', tone: 'invalid', running }
   }
+  if (plan.run?.status === 'refused' && plan.run.message) return { words: plan.run.message, tone: 'refused', running }
   if (plan.run) {
     const status = plan.run.status === 'completed' ? 'Finished' : plan.run.status.charAt(0).toUpperCase() + plan.run.status.slice(1)
-  if (plan.run?.status === 'refused' && plan.run.message) return { words: plan.run.message, tone: 'refused', running }
     return { words: plan.run.message ? `${status} · ${plan.run.message}` : status, tone: 'done', running }
   }
   return { words: 'Ready', tone: 'ready', running }
@@ -2432,20 +2434,23 @@ export function renderWorkflowPlan(plan: WorkflowPlanOptions): TemplateResult {
   const pill = workflowPillWords(plan)
   const canRun = plan.status === 'ready' && Boolean(plan.digest) && !pill.running
   const publish = plan.publish && plan.publish.count > 0 && plan.publish.status !== 'done' ? plan.publish : null
+  const offered = plan.runsOffered !== false
+  // Where nothing runs, the pill is there only to say what is wrong with the plan, or to publish what an earlier run found.
+  const shown = offered || Boolean(publish) || pill.tone === 'loading' || pill.tone === 'invalid'
   return html`<section class="wfp" data-surface="workflow-plan" aria-label=${`Workflow: ${plan.title}`}>
     <style>${WORKFLOW_PLAN_STYLE}</style>
     <sh-workflow-scene .plan=${plan} ?inert=${Boolean(plan.focus)} aria-hidden=${plan.focus ? 'true' : 'false'}></sh-workflow-scene>
     ${plan.focus ? html`<sh-workflow-focus .plan=${plan}></sh-workflow-focus>` : nothing}
-    <div class="wfp-pill" role="group" aria-label=${t('Run')}>
-      ${pill.running ? html`<span class="spin" aria-hidden="true"></span>` : nothing}
-      <span class="words" role="status" aria-live="polite" data-tone=${pill.tone} title=${pill.words}
-        @click=${() => { if (pill.tone === 'invalid') plan.onSelect?.(null) }}>${pill.words}</span>
+    ${shown ? html`<div class="wfp-pill" role="group" aria-label=${offered ? t('Run') : t('Workflow')}>
+      ${offered && pill.running ? html`<span class="spin" aria-hidden="true"></span>` : nothing}
+      ${offered || pill.tone === 'loading' || pill.tone === 'invalid' ? html`<span class="words" role="status" aria-live="polite" data-tone=${pill.tone} title=${pill.words}
+        @click=${() => { if (pill.tone === 'invalid') plan.onSelect?.(null) }}>${pill.words}</span>` : nothing}
       ${publish ? html`<button data-quiet ?disabled=${publish.status === 'publishing'} @click=${() => plan.onPublish?.(publish.destination)}>${publish.status === 'publishing' ? 'Publishing…' : `Publish ${publish.count}`}</button>` : nothing}
-      ${pill.running && plan.onStop ? html`<button data-quiet ?disabled=${plan.run?.status === 'stopping'} title=${t('Stop this run: its agents end now')}
+      ${offered && pill.running && plan.onStop ? html`<button data-quiet ?disabled=${plan.run?.status === 'stopping'} title=${t('Stop this run: its agents end now')}
         @click=${() => plan.onStop?.()}>${plan.run?.status === 'stopping' ? 'Stopping…' : t('Stop')}</button>` : nothing}
-      <button ?disabled=${!canRun} title=${plan.digest ? `Approve and run this version (${plan.digest.slice(0, 19)}…)` : t('Approve and run this version')}
-        @click=${() => plan.onRun?.()}>${pill.running ? 'Running' : plan.run ? t('Run again') : t('Run')}</button>
-    </div>
+      ${offered ? html`<button ?disabled=${!canRun} title=${plan.digest ? `Approve and run this version (${plan.digest.slice(0, 19)}…)` : t('Approve and run this version')}
+        @click=${() => plan.onRun?.()}>${pill.running ? 'Running' : plan.run ? t('Run again') : t('Run')}</button>` : nothing}
+    </div>` : nothing}
   </section>`
 }
 

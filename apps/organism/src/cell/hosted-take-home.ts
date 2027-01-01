@@ -1,4 +1,6 @@
 import type { MnSettingsSection } from '@shrubbery/components'
+import { t, type MessageKey } from '@shrubbery/nucleus'
+import type { HostedSettingsCapabilities } from './settings-capabilities.js'
 
 /**
  * Settings → Account → "Download my gardens" (self-host, 2026-10-12).
@@ -10,17 +12,21 @@ import type { MnSettingsSection } from '@shrubbery/components'
  * So: `POST /me/export/garden` with the session's bearer mints a short-lived, one-time link, and the browser
  * fetches that link itself in a hidden frame and saves the file natively. Not a same-tab navigation: that
  * fires `beforeunload`, which tears the workspace down even though the page never leaves.
+ *
+ * A service that does not build the archive yet says so (`takeHome` in `GET /me/capabilities`): the button is then
+ * disabled, with that as its reason.
  */
 
 export const TAKE_HOME_ACTION = 'download-gardens'
 export const TAKE_HOME_DESCRIPTION =
-  'For running Sophia on your own computer: a copy of every garden you own, to open with gardend.'
+  'For running Sophia on your own computer: a copy of every garden you own, to open with gardend.' satisfies MessageKey
 /** The row beside the download: the public step-by-step guide, opened in a new tab. */
 export const SELF_HOST_GUIDE_ACTION = 'self-host-guide'
 export const SELF_HOST_GUIDE_URL =
   'https://github.com/sophia-labs/gardend/blob/main/docs/self-host-cloudflare-tunnel.md'
 export const SELF_HOST_GUIDE_DESCRIPTION =
-  'Step by step: install gardend, open your gardens, and reach them from your phone and your family.'
+  'Step by step: install gardend, open your gardens, and reach them from your phone and your family.' satisfies MessageKey
+export const TAKE_HOME_NOT_READY = 'Downloading all your gardens is not ready on the hosted service yet.' satisfies MessageKey
 const DOWNLOAD_PATH = '/me/export/garden.tar'
 
 export const TAKE_HOME_MESSAGES = {
@@ -30,9 +36,16 @@ export const TAKE_HOME_MESSAGES = {
   signIn: 'Sign in again to download your gardens.',
   unavailable: 'Your gardens could not be downloaded right now. Try again in a few minutes.',
   unreachable: 'Sophia could not be reached. Check your connection and try again.',
-} as const
+} as const satisfies Readonly<Record<string, MessageKey>>
 
-const CODES: Readonly<Record<string, string>> = {
+type TakeHomeMessage = typeof TAKE_HOME_MESSAGES[keyof typeof TAKE_HOME_MESSAGES]
+
+/** An outcome the person is told, kept as its key so that it follows the language. */
+class TakeHomeFailure extends Error {
+  constructor(readonly key: TakeHomeMessage) { super(key) }
+}
+
+const CODES: Readonly<Record<string, TakeHomeMessage>> = {
   take_home_daily_limit: TAKE_HOME_MESSAGES.dailyLimit,
   take_home_busy: TAKE_HOME_MESSAGES.busy,
   take_home_nothing_owned: TAKE_HOME_MESSAGES.nothingOwned,
@@ -80,8 +93,9 @@ export class HostedTakeHome {
   private readonly fetchImpl: typeof fetch
   private readonly listeners = new Set<() => void>()
   private pending = false
-  private status = ''
-  private error = ''
+  /** How many gardens the download that has started holds; 0, not said. Null before one has. */
+  private started: number | null = null
+  private error: TakeHomeMessage | null = null
 
   constructor(
     private readonly auth: TakeHomeAuth,
@@ -89,6 +103,7 @@ export class HostedTakeHome {
     fetchImpl: typeof fetch = globalThis.fetch,
     private readonly download: (url: string) => void = url => startFrameDownload(url),
     private readonly openGuideUrl: (url: string) => void = openInNewTab,
+    private readonly capabilities: Pick<HostedSettingsCapabilities, 'hostedCapability' | 'refresh' | 'subscribe'> | null = null,
   ) {
     // Native browser fetch requires the Window receiver, not this service.
     this.fetchImpl = fetchImpl.bind(globalThis) as typeof fetch
@@ -100,14 +115,16 @@ export class HostedTakeHome {
 
   subscribe(callback: () => void): () => void {
     this.listeners.add(callback)
-    return () => { this.listeners.delete(callback) }
+    const release = this.capabilities?.subscribe(callback)
+    if (this.capabilities?.hostedCapability('takeHome') === 'unknown') void this.capabilities.refresh()
+    return () => { this.listeners.delete(callback); release?.() }
   }
 
   private emit(): void { for (const listener of this.listeners) listener() }
 
-  private async failure(response: Response): Promise<string> {
+  private async failure(response: Response): Promise<TakeHomeMessage> {
     const code = await errorCode(response)
-    if (code && Object.hasOwn(CODES, code)) return CODES[code] as string
+    if (code && Object.hasOwn(CODES, code)) return CODES[code] as TakeHomeMessage
     if (response.status === 401 || response.status === 403) return TAKE_HOME_MESSAGES.signIn
     if (response.status === 429) return TAKE_HOME_MESSAGES.dailyLimit
     return TAKE_HOME_MESSAGES.unavailable
@@ -120,12 +137,12 @@ export class HostedTakeHome {
 
   /** Mint the one-time link, then hand it to the browser. Never throws: the outcome is a note on Account. */
   async start(): Promise<void> {
-    if (this.pending) return
-    this.pending = true; this.status = ''; this.error = ''; this.emit()
+    if (this.pending || this.capabilities?.hostedCapability('takeHome') === 'no') return
+    this.pending = true; this.started = null; this.error = null; this.emit()
     try {
       try { await this.auth.whenReady?.() } catch { /* the request reports an absent session */ }
       const subject = this.auth.userId(), token = this.auth.token() ?? ''
-      if (!subject || !token) throw new Error(TAKE_HOME_MESSAGES.signIn)
+      if (!subject || !token) throw new TakeHomeFailure(TAKE_HOME_MESSAGES.signIn)
       let response: Response
       try {
         response = await this.fetchImpl(new URL('/me/export/garden', this.base).href, {
@@ -133,22 +150,19 @@ export class HostedTakeHome {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(30_000),
         })
-      } catch { throw new Error(TAKE_HOME_MESSAGES.unreachable) }
-      if (!response.ok) throw new Error(await this.failure(response))
+      } catch { throw new TakeHomeFailure(TAKE_HOME_MESSAGES.unreachable) }
+      if (!response.ok) throw new TakeHomeFailure(await this.failure(response))
       let body: Record<string, unknown>
-      try { body = await response.json() as Record<string, unknown> } catch { throw new Error(TAKE_HOME_MESSAGES.unavailable) }
+      try { body = await response.json() as Record<string, unknown> } catch { throw new TakeHomeFailure(TAKE_HOME_MESSAGES.unavailable) }
       const link = new URL(typeof body.url === 'string' ? body.url : '', this.base)
       if (link.origin !== this.base.origin || link.pathname !== DOWNLOAD_PATH || !link.searchParams.get('ticket')) {
-        throw new Error(TAKE_HOME_MESSAGES.unavailable)
+        throw new TakeHomeFailure(TAKE_HOME_MESSAGES.unavailable)
       }
-      if (subject !== this.auth.userId() || token !== this.auth.token()) throw new Error(TAKE_HOME_MESSAGES.signIn)
+      if (subject !== this.auth.userId() || token !== this.auth.token()) throw new TakeHomeFailure(TAKE_HOME_MESSAGES.signIn)
       this.download(link.href)
-      const count = typeof body.graphs === 'number' && Number.isSafeInteger(body.graphs) && body.graphs > 0 ? body.graphs : 0
-      const what = count ? `${count} garden${count === 1 ? '' : 's'}` : 'your gardens'
-      this.status = `Your download has started (${what}). Your browser saves it as a .tar file; `
-        + 'the README inside says how to open it with gardend.'
+      this.started = typeof body.graphs === 'number' && Number.isSafeInteger(body.graphs) && body.graphs > 0 ? body.graphs : 0
     } catch (error) {
-      this.error = error instanceof Error && error.message ? error.message : TAKE_HOME_MESSAGES.unavailable
+      this.error = error instanceof TakeHomeFailure ? error.key : TAKE_HOME_MESSAGES.unavailable
     } finally {
       this.pending = false; this.emit()
     }
@@ -157,28 +171,31 @@ export class HostedTakeHome {
   /** The Account section, with the download action first, the guide beside it, and the outcome as a note. */
   decorate(section: MnSettingsSection): MnSettingsSection {
     if (section.id !== 'account') return section
+    const notReady = this.capabilities?.hostedCapability('takeHome') === 'no'
     return {
       ...section,
       actions: [
         {
           id: TAKE_HOME_ACTION,
-          label: this.pending ? 'Preparing your download…' : 'Download my gardens',
-          description: TAKE_HOME_DESCRIPTION,
+          label: this.pending ? t('Preparing your download…') : t('Download my gardens'),
+          description: notReady ? t(TAKE_HOME_NOT_READY) : t(TAKE_HOME_DESCRIPTION),
           icon: 'download',
-          disabled: this.pending,
+          disabled: this.pending || notReady,
         },
         {
           id: SELF_HOST_GUIDE_ACTION,
-          label: 'How to run it yourself',
-          description: SELF_HOST_GUIDE_DESCRIPTION,
+          label: t('How to run it yourself'),
+          description: t(SELF_HOST_GUIDE_DESCRIPTION),
           icon: 'external-link',
         },
         ...(section.actions ?? []),
       ],
       notes: [
         ...(section.notes ?? []),
-        ...(this.status ? [this.status] : []),
-        ...(this.error ? [this.error] : []),
+        ...(this.started === null ? [] : [this.started === 0
+          ? t('Your download has started (your gardens). Your browser saves it as a .tar file; the README inside says how to open it with gardend.')
+          : t('takeHome.started', { count: this.started })]),
+        ...(this.error ? [t(this.error)] : []),
       ],
     }
   }

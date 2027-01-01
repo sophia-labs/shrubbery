@@ -865,6 +865,14 @@ let deploymentContract: OrganismCellContract | null = null
 let hostedGatewayContract: HostedGatewayContract | null = null
 /** The hosted sign-in: the cloud-4 session (emailed link or code) or Cognito (the Sirin deployment). */
 let hostedAuthSession: CognitoAuthSession | SessionAuth | null = null
+/**
+ * Whether this Sophia can run workflows at all. A self-host can (its Compute may be off; Run then says so). The hosted
+ * service says so itself (`GET /me/capabilities`), and until it says yes nothing here offers a run.
+ */
+function workflowRunsOffered(): boolean {
+  return deploymentConfig.mode !== 'hosted'
+    || hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability('workflowRuns') === 'yes'
+}
 let hostedStarterStartup: HostedStarterStartup | null = null
 let hostedStarterRunId = 0
 let hostedEvidenceService: ReturnType<typeof createHostedEvidenceService> | null = null
@@ -2170,7 +2178,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
       if (last) {
         state.runId = last.runId
         state.runStatus = last.status
-        try {
+        if (workflowRunsOffered()) try {
           const run = await readGraphPlanRun(workflowPlanService(), last.runId)
           state.progress = run.byLabel
           state.agents = run.agents
@@ -2180,7 +2188,7 @@ async function pollWorkflowPlan(state: CurrentWorkflowPlan): Promise<void> {
         await loadWorkflowPlanResults(state)
       }
     }
-    if (state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
+    if (workflowRunsOffered() && state.runId && (state.runStatus === 'running' || state.runStatus === 'stopping')) {
       const run = await readGraphPlanRun(workflowPlanService(), state.runId)
       state.progress = run.byLabel
       state.agents = run.agents
@@ -2553,6 +2561,7 @@ function workflowPlanView(state: CurrentWorkflowPlan, now: number): WorkflowPlan
     focus: state.focus,
     onFocus: (focus) => focusWorkflowNode(state, focus),
     agents: state.agents,
+    runsOffered: workflowRunsOffered(),
     onRun: () => void runWorkflowPlan(state),
     onStop: () => void stopWorkflowRun(state),
     onPublish: (destination) => void publishWorkflowFindings(state, destination),
@@ -10323,6 +10332,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId: sourceSelect.value === 'CELL_LIVE' ? currentGraphId : null,
         shellApps: deriveAppTabs(config),
       }),
@@ -10332,7 +10342,6 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
       isDark: effectiveTheme(appliedSkin(), currentTheme) === 'dark',
       activeSkin: currentSkin,
       // The honest mirror state's bottom-bar projection (master §3 Slice 4).
-        choreographConfigured: selfHostHasCompute(),
       // Off CELL_LIVE there is no mirror at all — `null` keeps the legacy
       // inert slot rather than a fabricated "unknown" badge for a source
       // that was never going to have one.
@@ -10393,6 +10402,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
         : null,
       capabilities: {
         createDocument: filePaneWritable,
+        createWorkflow: workflowRunsOffered(),
         upload: filePaneWritable,
         createFolder: filePaneWritable,
         refresh: sourceSelect.value === 'CELL_LIVE',
@@ -11596,6 +11606,9 @@ function buildShellChatService(contract: OrganismCellContract): ChatService {
       storage: browserLocalStorage(),
       followActivity: pageActivity,
       account: { gatewayBaseUrl, userId: () => hostedAuthSession?.userId() ?? '' },
+      refusedOperation: operation => hostedCapabilitiesOf(hostedGatewayContract)?.hostedCapability(operation === 'branch' ? 'chatBranch' : 'chatDuplicate') !== 'no' ? null
+        : operation === 'branch' ? msg('Branching a conversation is not ready on the hosted service yet.')
+          : msg('Duplicating a conversation is not ready on the hosted service yet.'),
     })
   }
   if (deploymentConfig.mode === 'hosted') {
@@ -13801,6 +13814,7 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }),
       extensionContract: contract,
@@ -13812,9 +13826,9 @@ function organismAppRouteOptions(
         userId: hostedAuthSession?.userId() ?? null,
         env: import.meta.env,
         dev: import.meta.env.DEV,
+        choreographConfigured: selfHostHasCompute(),
         graphId,
       }, id),
-        choreographConfigured: selfHostHasCompute(),
       gardenHomeService: createGardenHomeService(contract),
     } : {}),
     ...(hostedAuthSession ? {
@@ -13826,7 +13840,6 @@ function organismAppRouteOptions(
         window.location.replace(safeAuthReturnUrl(location))
       },
     } : {}),
-        choreographConfigured: selfHostHasCompute(),
     lifetime: {
       state: lifetimeBannerStateFor(),
       onAdopt: handleLifetimeAdopt,
@@ -13903,6 +13916,9 @@ async function prepareHostedDeployment(config: HostedDeploymentConfig): Promise<
   })
   hostedGatewayContract = contract
   deploymentContract = contract
+  const capabilities = hostedCapabilitiesOf(contract)
+  capabilities?.subscribe(() => { if (hostedGatewayContract === contract && store) rerenderCurrentSource() })
+  void capabilities?.refresh()
   for (const scoped of hostedOwnerContracts.values()) scoped.crdt.destroyAll()
   hostedOwnerContracts.clear()
   stopHostedAuthRefresh?.()
@@ -14347,6 +14363,12 @@ async function createSelfHostWorkspace(): Promise<void> {
   }
 }
 
+/** This gardend has a Sophia Compute, running or not (a visitor to a public Sophia is offered none of it). */
+function selfHostHasCompute(): boolean {
+  const session = activeSelfHostSession()
+  return Boolean(session && !session.visitor && session.descriptor.services.choreograph?.configured)
+}
+
 async function bootSelfHost(): Promise<void> {
   const route = detectOrganismAppRoute(window.location)
   const goHome = (): void => window.history.replaceState(window.history.state, '', `/${window.location.hash}`)
@@ -14362,12 +14384,6 @@ async function bootSelfHost(): Promise<void> {
     replaceUrl: next => window.history.replaceState(window.history.state, '', next),
     assign: next => window.location.assign(next),
     requestedGraphId: gardenGraphLocation(url)?.graphId
-/** This gardend has a Sophia Compute, running or not (a visitor to a public Sophia is offered none of it). */
-function selfHostHasCompute(): boolean {
-  const session = activeSelfHostSession()
-  return Boolean(session && !session.visitor && session.descriptor.services.choreograph?.configured)
-}
-
       ?? url.searchParams.get('graph')
       ?? url.searchParams.get('graph_id'),
     storedGraphId,
@@ -14390,6 +14406,8 @@ function selfHostHasCompute(): boolean {
     return
   }
 
+  // Only now is it known whether this gardend has a Sophia Compute. Its page needs it to be there, not to be running.
+  if (route?.kind === 'choreograph' && !selfHostHasCompute()) goHome()
   selfHostContract = boot.contract
   selfHostMayCreateGraphs = boot.mayCreateGraphs
   deploymentContract = boot.contract
@@ -14406,8 +14424,6 @@ function selfHostHasCompute(): boolean {
   // Chat, when this gardend runs a Choreograph. Asked before the first render so the rail, the toggle
   // and the default panel are right from the start; any doubt leaves chat hidden.
   // The agent core when gardend runs it (`/self-host.json` lists `vehicle`), else the Choreograph chat.
-  // Only now is it known whether this gardend has a Sophia Compute. Its page needs it to be there, not to be running.
-  if (route?.kind === 'choreograph' && !selfHostHasCompute()) goHome()
   // An anonymous visitor talks to the agent on the site's own page (bring a key or sign in there).
   selfHostRide = boot.session.visitor?.kind === 'anonymous' ? null : selfHostRideEndpoint(boot.session)
   selfHostChat = selfHostRide || boot.session.visitor ? null : await readSelfHostChat(boot.session)

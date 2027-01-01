@@ -172,6 +172,8 @@ export const DEFAULT_FILE_PANE_GROUPING: FilePaneGrouping = Object.freeze({
 
 export interface FilePaneCapabilities {
   readonly createDocument?: boolean
+  /** Unlike the others, offered with `createDocument` unless it is `false` (a place where no workflow can run). */
+  readonly createWorkflow?: boolean
   readonly upload?: boolean
   readonly createFolder?: boolean
   readonly refresh?: boolean
