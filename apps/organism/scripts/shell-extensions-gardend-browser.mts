@@ -107,6 +107,12 @@ try {
   const edges = async (selector: string) => { const box = (await page.locator(selector).first().boundingBox())!; return { top: box.y, bottom: box.y + box.height } }
   const boxes = { bar: await edges('.organism-route-frame > mn-top-bar'), row: await edges(header), page: await edges('.organism-extension-route') }
   check('between the bar and the page', boxes.bar.bottom <= boxes.row.top + 1 && boxes.row.bottom <= boxes.page.top + 1 && boxes.row.bottom > boxes.row.top, boxes)
+  const ground = () => page.locator('.organism-extension-route').evaluate(element => getComputedStyle(element).backgroundColor)
+  const byDay = await ground()
+  await page.locator('mn-top-bar [data-action="theme"]').first().click()
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark', undefined, { timeout: 5_000 }).catch(() => undefined)
+  const byNight = await ground()
+  check('a page that paints no ground stands on the skin\'s, by day and by night', byDay !== byNight && ![byDay, byNight].includes('rgba(0, 0, 0, 0)'), [byDay, byNight])
   await shot(page, 'page-with-header')
   await page.getByText('Read the first document').click()
   check('it opens a document on the desk, with its face beside it', await shown(page, FACE, 'First letter, its text.') && new URL(page.url()).searchParams.get('doc') === 'first', page.url())
