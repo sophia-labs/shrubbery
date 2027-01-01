@@ -535,7 +535,7 @@ function ncxToc(book: Book, document: Document, ncxPath: string): TocBuild {
 // The chapter walk
 
 interface Walk {
-  readonly book: Book
+  readonly book: Pick<Book, 'resolveImage' | 'resolveLink'>
   readonly index: number
   readonly directory: string
   /** The chapter's own element ids (anchor keys), so a synthesized page-marker id cannot collide with one. */
@@ -942,4 +942,95 @@ export async function readEpubBook(bytes: Uint8Array, filename: string): Promise
     tocSource,
     version: (packageElement.getAttribute('version') ?? '').trim(),
   })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A page of HTML that is no EPUB
+
+/** More words than this are read a part at a time, as a book is a chapter at a time. */
+const LONG_PAGE = 4000
+const HEADING = /^h[1-6]$/
+
+/**
+ * A page of HTML (a saved page, Markdown, a Word document) as a book, through the same walk and so from the same
+ * allowlist: no script, no style, nothing fetched. A long page is divided at its headings.
+ */
+export function readHtmlBook(source: string, title: string): ReaderBook {
+  const document = parseChapter(source, false)
+  let root = bodyOf(document)
+  // A page that is one box is what the box holds.
+  for (;;) {
+    const inside: Element | undefined = root?.children.length === 1 ? root.children[0] : undefined
+    if (!inside || !['div', 'main', 'article', 'section'].includes(localNameOf(inside)) || collapse(root!.textContent) !== collapse(inside.textContent)) break
+    root = inside
+  }
+  const nodes = Array.from(root?.childNodes ?? []).filter(node => node.nodeType === 1 || collapse(node.textContent))
+  const headings = Array.from(document.getElementsByTagName('*')).filter(element => HEADING.test(localNameOf(element)) && collapse(element.textContent))
+  headings.forEach((heading, index) => { if (!anchorKey(heading.getAttribute('id') ?? '')) heading.setAttribute('id', `h-${index + 1}`) })
+
+  const levelOf = (node: Node): number => node.nodeType === 1 && HEADING.test(localNameOf(node as Element)) ? Number(localNameOf(node as Element)[1]) : 0
+  const words = nodes.map(node => countWords(node.textContent ?? ''))
+  const total = words.reduce((sum, count) => sum + count, 0)
+  // The highest level that divides the page at all: a single title above everything divides nothing.
+  const top = [1, 2, 3, 4, 5, 6].find(level => nodes.filter(node => levelOf(node) === level).length > 1) ?? 0
+  const parts: Node[][] = [[]]
+  let held = 0
+  nodes.forEach((node, index) => {
+    const divides = held > 0 && total > LONG_PAGE && ((top > 0 && levelOf(node) === top) || held > 2 * LONG_PAGE)
+    if (divides) { parts.push([]); held = 0 }
+    parts[parts.length - 1]!.push(node)
+    held += words[index]!
+  })
+
+  const chapterOf = new Map<string, number>()
+  const idsOf = parts.map((part, index) => {
+    const ids = new Set<string>()
+    for (const node of part) {
+      if (node.nodeType !== 1) continue
+      for (const element of [node as Element, ...Array.from((node as Element).querySelectorAll('*'))]) {
+        for (const id of [element.getAttribute('id'), localNameOf(element) === 'a' ? element.getAttribute('name') : null]) {
+          const key = anchorKey(id ?? '')
+          if (key) { ids.add(key); if (!chapterOf.has(key)) chapterOf.set(key, index) }
+        }
+      }
+    }
+    return ids
+  })
+  const book: Walk['book'] = {
+    resolveImage: (_directory, src) => { const value = urlForm(src ?? ''); return DATA_IMAGE.test(value) ? value : null },
+    resolveLink: (_directory, _from, href) => {
+      const value = urlForm(href)
+      const key = value.startsWith('#') ? anchorKey(safeDecode(value.slice(1))) : ''
+      const chapterIndex = chapterOf.get(key)
+      return chapterIndex === undefined ? null : { chapterIndex, anchor: readerAnchorId(chapterIndex, key) }
+    },
+  }
+  const language = documentLanguage(document)
+  const named = documentTitle(document)
+  const chapters = parts.map((part, index): ReaderChapter => {
+    const walk: Walk = { book, index, directory: '', ids: idsOf[index]!, out: [], text: [], pages: [], heading: null, headingText: '', pageSequence: 0 }
+    for (const node of part) {
+      if (node.nodeType === 1) walkElement(walk, node as Element, 1)
+      else if (node.nodeType === 3) { walk.out.push('<p>'); emitText(walk, node.nodeValue ?? ''); walk.out.push('</p>') }
+    }
+    return Object.freeze({
+      index, id: `part-${index + 1}`, path: '', title: walk.headingText || named || title,
+      html: walk.out.join(''), wordCount: countWords(walk.text.join('')), linear: true, language, pages: Object.freeze(walk.pages),
+    })
+  })
+
+  interface Entry extends ReaderTocEntry { readonly children: Entry[] }
+  const toc: Entry[] = []
+  const open: { readonly level: number; readonly entry: Entry }[] = []
+  for (const heading of headings) {
+    const key = anchorKey(heading.getAttribute('id') ?? '')
+    const chapterIndex = chapterOf.get(key)
+    if (chapterIndex === undefined) continue
+    const level = Number(localNameOf(heading)[1])
+    const entry: Entry = { label: cleanLabel(heading.textContent), chapterIndex, anchor: readerAnchorId(chapterIndex, key), children: [] }
+    while (open.length && open[open.length - 1]!.level >= level) open.pop()
+    ;(open[open.length - 1]?.entry.children ?? toc).push(entry)
+    open.push({ level, entry })
+  }
+  return Object.freeze({ title: named || title, author: '', language, publisher: '', cover: null, toc, chapters, tocSource: 'nav', version: '' })
 }

@@ -934,7 +934,7 @@ export class GardendDocumentTransferService {
       readonly artifactId: string
       readonly filename: string
       readonly mimeType: string
-      readonly fileType: BrowserBinaryFileType
+      readonly fileType: string
       readonly signal?: AbortSignal
     },
   ): Promise<void> {
@@ -1142,7 +1142,7 @@ export class GardendDocumentTransferService {
   }
 
   /**
-   * The document of a PDF or EPUB that the graph keeps as a file alone. The document's id comes from the file's, and
+   * The document of a file that the graph keeps as a file alone: a PDF or an EPUB, or a text whose words are given. The document's id comes from the file's, and
    * the same bytes give the same blocks, so doing this twice, here or on another device, leaves one document.
    */
   async documentOfStoredFile(
@@ -1153,8 +1153,12 @@ export class GardendDocumentTransferService {
       readonly file: File
       readonly parentId?: string | null
       readonly signal?: AbortSignal
+      /** The file's words, already read. */
+      readonly words?: { readonly content: string; readonly format: CellWriteFormat } | { readonly tiptapJson: unknown }
+      readonly fileType?: string
     },
   ): Promise<{ readonly documentId: string; readonly title: string }> {
+    if (input.words) return this.writeStoredWords(graphId, { ...input, words: input.words })
     if (!browserBinaryFileType(input.file)) throw new DocumentTransferError(`No document can be made of "${input.file.name}"`)
     const label = basenameWithoutExtension(input.file.name)
     const { documentId, parsedTitle } = await this.writeParsedFile(this.apiBase(graphId), graphId, {
@@ -1164,6 +1168,26 @@ export class GardendDocumentTransferService {
       mimeType: input.file.type || 'application/octet-stream',
     })
     return { documentId, title: parsedTitle }
+  }
+
+  private async writeStoredWords(
+    graphId: string,
+    input: Omit<Parameters<GardendDocumentTransferService['documentOfStoredFile']>[1], 'words'> & { readonly words: NonNullable<Parameters<GardendDocumentTransferService['documentOfStoredFile']>[1]['words']> },
+  ): Promise<{ readonly documentId: string; readonly title: string }> {
+    const { file, artifactId, parentId, signal, words } = input
+    const apiBase = this.apiBase(graphId)
+    const title = documentTitle(file.name)
+    // What was marked is what was in the file: its text is kept as it is until somebody makes it editable.
+    const held = { title, parentId, readOnly: true, signal }
+    await this.writeTextDocument(apiBase, graphId, {
+      ...held, documentId: input.documentId,
+      ...('tiptapJson' in words ? { tiptapJson: words.tiptapJson as TipTapJsonNode } : words),
+    })
+    await this.attachDocumentSource(apiBase, graphId, {
+      ...held, documentId: input.documentId, artifactId, filename: file.name, mimeType: file.type || 'text/plain', fileType: input.fileType ?? 'text',
+    })
+    await this.updateArtifactDocumentLink(apiBase, graphId, artifactId, input.documentId, signal)
+    return { documentId: input.documentId, title }
   }
 
   async uploadFile(

@@ -353,7 +353,11 @@ export interface GardendContract extends ShrubberyContract {
    * `rawMcp` exists specifically for `SourceObjectService`'s authority-path
    * fallback, which must reach the live cell directly.
    */
-  readonly rawMcp: { callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown> }
+  readonly rawMcp: {
+    callTool(name: string, args: Readonly<Record<string, unknown>>): Promise<unknown>
+    /** The tool's answer in its envelope, a refusal included. */
+    toolsCall(name: string, args: Record<string, unknown>): Promise<unknown>
+  }
   /**
    * The cell's workspace Y.Doc as one update, with the graph's incarnation, asked of the cell directly (what
    * the workspace room is given before it connects). The tree's source (workspace-tree.ts) asks it when the

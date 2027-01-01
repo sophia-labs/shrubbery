@@ -183,7 +183,7 @@ function draw(): void {
       breadcrumbs: files?.breadcrumbs.map(c => c.label) ?? [],
       status: files?.status ?? null,
       banner: files?.banner ?? null,
-      preview: files?.preview ? { kind: files.preview.kind, assertions: files.preview.kind === 'pdf' ? files.preview.assertions?.length ?? null : null, status: files.preview.status, name: files.preview.name, error: files.preview.error,
+      preview: files?.preview ? { kind: files.preview.kind, assertions: files.preview.kind === 'pdf' ? files.preview.assertions?.length ?? null : null, status: files.preview.kind === 'room' ? 'ready' : files.preview.status, name: files.preview.name, error: files.preview.kind === 'room' ? '' : files.preview.error,
         label: files.preview.kind === 'reader' ? files.preview.label : files.preview.kind === 'file' ? files.preview.typeLabel : null,
         variant: files.preview.kind === 'reader' ? files.preview.view?.variant ?? null : files.preview.kind === 'media' ? files.preview.media : null,
         source: files.preview.kind === 'reader' ? files.preview.source ?? null : null } : null,

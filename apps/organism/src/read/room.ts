@@ -42,6 +42,14 @@ export interface RoomWire {
   readonly href: string | null
   readonly blockId: string | null
   readonly incoming: boolean
+  readonly documentId?: string | null
+  readonly graphId?: string | null
+}
+
+/** In a pane of the app: the way out of it, and what else can be done from there. */
+export interface RoomCorner {
+  readonly back: { readonly label: string; run(): void }
+  readonly acts: readonly { readonly id: string; readonly label: string; run(): void }[]
 }
 
 export type RoomTheme = 'light' | 'dark' | 'system'
@@ -81,6 +89,8 @@ export class MnReadingRoom extends MnReader {
   @property({ attribute: false }) wires: readonly RoomWire[] = []
   @property({ attribute: false }) marks: MarksState | null = null
   @property({ attribute: false }) libraryHref = '/read.html'
+  /** Set: it stands in a pane of the app, which has its own light and its own window. */
+  @property({ attribute: false }) corner: RoomCorner | null = null
   /** The same document in the app, when it is one. */
   @property({ attribute: false }) appHref: string | null = null
   /** This is the text made from an original, which can be gone back to. */
@@ -133,6 +143,7 @@ export class MnReadingRoom extends MnReader {
   }
 
   private readonly onViewport = (): void => {
+    if (this.corner) return
     const viewport = window.visualViewport
     // Zoomed in, the visible part is not the window.
     if (viewport && viewport.scale <= 1.01 && window.innerHeight - viewport.height > 80) {
@@ -142,7 +153,8 @@ export class MnReadingRoom extends MnReader {
   }
 
   private readonly onDocumentKey = (event: KeyboardEvent): void => {
-    if (!event.defaultPrevented && !event.composedPath().includes(this)) this.key(event)
+    // In a pane, what is pressed elsewhere is meant for elsewhere.
+    if (!this.corner && !event.defaultPrevented && !event.composedPath().includes(this)) this.key(event)
   }
 
   protected override firstUpdated(): void {
@@ -207,6 +219,7 @@ export class MnReadingRoom extends MnReader {
     }
     super.willUpdate(changed)
     this.toggleAttribute('data-night', this.dark)
+    this.toggleAttribute('data-pane', this.corner !== null)
     this.toggleAttribute('data-printed', this.printed)
     this.toggleAttribute('data-scan', this.source?.kind === 'pdf' && (Boolean(this.source.ocr) || this.pdfState?.hasText === false))
     this.divide()
@@ -279,6 +292,9 @@ export class MnReadingRoom extends MnReader {
   }
 
   // --- the margin ---------------------------------------------------------------------------------------------------------
+
+  /** The keys are for the page from here on. */
+  takeKeys(): void { this.scrollBox()?.focus({ preventScroll: true }) }
 
   private scrollBox(): HTMLElement | null {
     return this.renderRoot?.querySelector<HTMLElement>(this.source?.kind === 'pdf' ? '.pdf' : '.book') ?? null
@@ -725,7 +741,14 @@ export class MnReadingRoom extends MnReader {
   }
 
   private wire(wire: RoomWire): TemplateResult {
-    const title = wire.href ? html`<a href=${wire.href}>${wire.title}</a>` : wire.title
+    const { documentId = null, graphId = null } = wire
+    const follow = (event: MouseEvent): void => {
+      // With a key held it is the browser's: another tab, another window.
+      if (!documentId || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      this.say('room-open', { documentId, graphId })
+    }
+    const title = wire.href ? html`<a href=${wire.href} @click=${follow}>${wire.title}</a>` : wire.title
     return html`<div class="wire" data-wire=${wire.id}>${wire.incoming ? html`${title} <i>${wire.words}</i>` : html`<i>${wire.words}</i> ${title}`}</div>`
   }
 
@@ -798,7 +821,8 @@ export class MnReadingRoom extends MnReader {
     const off = !this.source
     const title = this.source || this.title ? this.displayTitle(this.book) : ''
     return html`<header class="head">
-      <a href=${this.libraryHref} data-room="library">${t('read.library')}</a>
+      ${this.corner ? html`<button type="button" data-room="back" @click=${() => this.corner?.back.run()}>${this.corner.back.label}</button>`
+        : html`<a href=${this.libraryHref} data-room="library">${t('read.library')}</a>`}
       <h1 lang=${languageOf(title) || nothing}>${title}</h1>
       <nav aria-label=${t('read.room')}>
         <button type="button" data-room="contents" ?disabled=${off} aria-expanded=${this.panel === 'contents' ? 'true' : 'false'} @click=${() => this.toggle('contents')}>${t('Contents')}</button>
@@ -909,7 +933,7 @@ export class MnReadingRoom extends MnReader {
     const zoom = (value: PdfZoom, label: string): TemplateResult => html`<button type="button" aria-pressed=${pdf?.zoom === value ? 'true' : 'false'} @click=${() => this.surface?.setZoom(value)}>${label}</button>`
     const light = (value: RoomTheme, label: string): TemplateResult => html`<button type="button" aria-pressed=${this.theme === value ? 'true' : 'false'} @click=${() => this.say('room-theme', { theme: value })}>${label}</button>`
     return html`<aside class="panel right" aria-label=${t('read.type')}><div class="side-scroll">
-      <h2>${t('read.light')}</h2><div class="words">${light('light', t('read.day'))}${light('dark', t('read.night'))}${light('system', t('read.asSystem'))}</div>
+      ${this.corner ? nothing : html`<h2>${t('read.light')}</h2><div class="words">${light('light', t('read.day'))}${light('dark', t('read.night'))}${light('system', t('read.asSystem'))}</div>`}
       ${pdf ? html`
         ${this.dark ? html`<div class="words"><button type="button" aria-pressed=${this.printed ? 'true' : 'false'} @click=${() => { this.printed = !this.printed; keepPrefs({ printed: this.printed }) }}>${t('read.asPrinted')}</button></div>` : nothing}
         <h2>${t('Size')} <span>${Math.round(pdf.scale * 100)}%</span></h2>
@@ -928,6 +952,8 @@ export class MnReadingRoom extends MnReader {
         ${this.originalView ? html`<button type="button" data-room="original" @click=${() => this.say('mn-editor-original-view-toggle', {})}>${t('read.showOriginal')}</button>` : nothing}
         ${this.downloadable ? html`<button type="button" @click=${() => this.say('mn-original-viewer-download', {})}>${t('Download original')}</button>` : nothing}
         ${this.appHref ? html`<a href=${this.appHref} data-room="app">${t('read.openInApp')}</a>` : nothing}
+        ${this.corner?.acts.map(({ id, label, run }) => html`<button type="button" data-act=${id} @click=${run}>${label}</button>`) ?? nothing}
+        ${this.corner ? html`<a href=${this.libraryHref} target="_blank" rel="noopener" data-room="window">${t('read.ownWindow')}</a>` : nothing}
       </div>
     </div></aside>`
   }

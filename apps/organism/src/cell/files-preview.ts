@@ -30,6 +30,8 @@ type Status = 'loading' | 'ready' | 'error'
 
 export type FilesPreviewState =
   | { readonly kind: 'none' }
+  /** In the Reader, whole: its own line above the page, its margin beside it. */
+  | { readonly kind: 'room'; readonly artifactId: string; readonly name: string; readonly element: HTMLElement }
   | { readonly kind: 'pdf'; readonly artifactId: string; readonly name: string; readonly status: Status; readonly error: string
       /** The bytes, once downloaded: the reader (pdf.js's viewer) opens them. */
       readonly data: Uint8Array | null
@@ -58,6 +60,9 @@ export interface FilesPreviewFile extends FilesTypeFacts {
   readonly label: string
 }
 
+/** The Reader, open on a file. */
+export interface FilesReading { readonly element: HTMLElement; close(): void }
+
 type Viewers = typeof import('./files-viewers/render.js')
 
 export interface FilesPreviewDeps {
@@ -67,6 +72,8 @@ export interface FilesPreviewDeps {
   readonly save?: (blob: Blob, filename: string) => void | Promise<void>
   /** Text over this many bytes shows its start first (default 2 MB). */
   readonly textCapBytes?: number
+  /** A file whose name says nothing turned out to be text. True: somebody else shows it now. */
+  readonly onText?: (artifactId: string, kind: FileViewerKind) => boolean
   /** Let go of a data table's side-store entry (the reader module's `releaseDataTable`). */
   readonly releaseTable?: (ref: string) => void
 }
@@ -108,6 +115,7 @@ export class FilesPreviewController {
   private urls = new Set<string>()
   private abort: AbortController | null = null
   private sequence = 0
+  private reading: FilesReading | null = null
   private tables = new Set<string>()
   private loaded: Loaded | null = null
   private viewers: Promise<Viewers> | null = null
@@ -145,12 +153,22 @@ export class FilesPreviewController {
   }
 
   private release(): void {
+    this.reading?.close()
+    this.reading = null
     this.abort?.abort()
     this.abort = null
     for (const url of this.urls) this.url.revokeObjectURL(url)
     this.urls.clear()
     this.releaseTables()
     this.loaded = null
+  }
+
+  /** Open `file` in the Reader. */
+  read(file: FilesPreviewFile, reading: () => FilesReading): void {
+    this.release()
+    this.sequence += 1
+    this.reading = reading()
+    this.set({ kind: 'room', artifactId: file.id, name: file.originalFilename?.trim() || file.label, element: this.reading.element })
   }
 
   /** Open `file` on its page. Nothing is ever saved to the computer here; that is `download`'s, on the person's word. */
@@ -175,7 +193,6 @@ export class FilesPreviewController {
     const base = { kind: 'pdf', artifactId: file.id, name, pageCount: 0, pageNumber: 1 } as const
     // The reader (pdf.js's viewer layer) is a lazy chunk, loaded while the bytes come down.
     void import('./pdf-reader/pdf-reader.js')
-    const reader = import('./reader/mn-reader.js').catch(() => undefined)
     this.set({ ...base, status: 'loading', error: '', data: null, loaded: 0, total: 0 })
     try {
       let last = 0
@@ -186,8 +203,6 @@ export class FilesPreviewController {
         last = now
         this.set({ ...base, status: 'loading', error: '', data: null, loaded, total })
       } })
-      // The pane draws a plain PDF in the Reader once it is defined: wait, or the first open lands in the other viewer and Reload swaps it.
-      await reader
       if (!live()) return
       this.set({ ...base, status: 'ready', error: '', data, loaded: data.length, total: data.length })
     } catch (error) {
@@ -242,6 +257,7 @@ export class FilesPreviewController {
       if (!live()) return
       if (bytes.length > 0 && !looksBinary(bytes)) {
         const text: FileViewerKind = { id: 'text', label: 'Plain text', viewer: 'text' }
+        if (this.deps.onText?.(file.id, text)) return
         return this.showText(graphId, file, text, name, bytes)
       }
       return this.openPage(graphId, file, kind, name, live, signal, { sizeBytes: bytes.length })
@@ -348,7 +364,7 @@ export class FilesPreviewController {
     try {
       await this.save(graphId, { id: state.artifactId, name: state.name })
     } catch (error) {
-      if (this.state === state) this.set({ ...state, status: 'error', error: failure(error) } as FilesPreviewState)
+      if (this.state === state && state.kind !== 'room') this.set({ ...state, status: 'error', error: failure(error) } as FilesPreviewState)
     }
   }
 

@@ -478,17 +478,10 @@ export interface EditorOriginalFileView {
    * still made in Document View. `unavailable`: none are shown here. Either way the UI says so.
    */
   readonly annotationSupport: 'unavailable' | 'display'
-  /**
-   * The Reader's input, when the shell has the Reader (`<mn-reader>`, defined by the app): opaque here, it is the
-   * PDF's bytes or the parsed book. Present: the original opens in the Reader instead of the original viewer.
-   */
-  readonly reader?: unknown
-  /** The annotations the Reader draws (opaque here; the app's Reader types them). */
-  readonly readerAnnotations?: readonly unknown[]
-  /** May this person highlight and write notes on the original? */
-  readonly readerCanAnnotate?: boolean
-  /** The comments sidebar, where the Reader's notes and highlights are listed, is open. */
-  readonly readerNotesOpen?: boolean
+  /** The Reader, which the shell makes and keeps: shown in the editor's place while `active`, instead of the original viewer. */
+  readonly reading?: HTMLElement | null
+  /** What the toolbar calls this view, when it is not "View Original". */
+  readonly label?: string
   /**
    * The shell has the Reader's bar (`<mn-reader-bar>`): a read-only document with an original shows it, in Text as in
    * Original, so the two views have one bar with the Original / Text control at one place.
@@ -496,8 +489,6 @@ export interface EditorOriginalFileView {
   readonly readerBar?: boolean
   /** The work's own title and author (the PDF's metadata, the book's package), when the Reader has read them. */
   readonly readerMeta?: { readonly title: string; readonly author: string } | null
-  /** Reading a scan's text: offered, running (with pages done), failed, or not set up (opaque here; the Reader's). */
-  readonly readerScan?: unknown
 }
 
 /** Shell-owned access state for the open document. */
@@ -1095,7 +1086,6 @@ export class ShEditorHost extends LitElement {
       overflow: hidden;
       background: var(--mn-color-surface-base, #fff);
     }
-    .original-file-view mn-reader,
     .original-file-view mn-original-viewer {
       flex: 1 1 auto;
       min-width: 0;
@@ -5974,7 +5964,7 @@ export class ShEditorHost extends LitElement {
     const showTitle = title && title !== t('Untitled document') && title !== 'Untitled'
       && !this.zoomSnapshot.blockId && !showOriginal && !this.documentAccess?.readOnly
     // The Reader has its own bar (Original / Text, find, notes); the editor's toolbar steps aside while it shows.
-    const inReader = showOriginal && original?.reader != null && Boolean(customElements.get('mn-reader'))
+    const inReader = showOriginal && original?.reading != null
     // The text of a read-only document that has an original wears the same bar as the original does.
     const textBar = !showOriginal && original?.available === true && original.readerBar === true && this._toolbarReadOnly()
       && Boolean(customElements.get('mn-reader-bar'))
@@ -6007,6 +5997,7 @@ export class ShEditorHost extends LitElement {
         .makeEditableError=${this.documentAccess?.makeEditableError ?? ''}
         .originalViewAvailable=${original?.available ?? false}
         .originalViewActive=${showOriginal}
+        .originalViewLabel=${original?.label ?? ''}
         .originalAnnotationsShown=${original?.annotationSupport === 'display'}
         @mn-editor-font-family=${this._onFontFamilyChange}
         @mn-editor-font-size=${this._onFontSizeChange}
@@ -6043,19 +6034,7 @@ export class ShEditorHost extends LitElement {
         aria-label=${t('Original document view')}
       >
         ${inReader && original
-          ? html`<mn-reader
-              .source=${original.reader}
-              .title=${original.title}
-              .status=${original.status}
-              .error=${original.error}
-              .annotations=${original.readerAnnotations ?? []}
-              ?can-annotate=${original.readerCanAnnotate ?? false}
-              ?notes-open=${original.readerNotesOpen ?? false}
-              annotate-note=${original.readerCanAnnotate ? '' : t('Highlights and notes need the document to be open and connected.')}
-              ?text-view=${true}
-              ?downloadable=${original.downloadable}
-              .scan=${original.readerScan ?? null}
-            ></mn-reader>`
+          ? original.reading
           : showOriginal && original
           ? html`<mn-original-viewer
               .graphId=${original.graphId}

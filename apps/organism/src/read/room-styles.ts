@@ -67,13 +67,15 @@ export const ROOM_STYLES: CSSResult = css`
     -webkit-text-size-adjust: 100%;
   }
   :host([data-night]) { --room-red: #c8583e; }
+  /* In a pane of the app it is as large as the pane. */
+  :host([data-pane]) { flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 
   .head, .foot { flex: none; display: flex; align-items: center; color: var(--rd-muted); background: var(--rd-paper); font-family: var(--room-sans);
     padding: 0 max(22px, env(safe-area-inset-right)) 0 max(22px, env(safe-area-inset-left)); }
   .head { min-height: 46px; gap: 20px; font-size: 13px; padding-top: env(safe-area-inset-top); }
   .head h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: italic 400 14px/1.3 var(--room-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head nav { display: flex; gap: 18px; }
-  .head a, .head nav button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; min-width: 28px; color: var(--rd-muted); text-decoration: none; white-space: nowrap; }
+  .head a, .head > button, .head nav button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; min-width: 28px; color: var(--rd-muted); text-decoration: none; white-space: nowrap; }
   .head nav button[aria-pressed='true'], .head nav button[aria-expanded='true'] { color: var(--rd-ink); box-shadow: inset 0 -1px 0 var(--rd-ink); }
   .foot { min-height: 36px; gap: 16px; font-size: 12px; justify-content: space-between; padding-bottom: env(safe-area-inset-bottom); }
   .foot .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -81,7 +83,7 @@ export const ROOM_STYLES: CSSResult = css`
   .foot .waiting { color: var(--rd-ink); display: flex; gap: 12px; align-items: center; min-width: 0; }
   .foot .waiting span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .foot .waiting button { min-height: 44px; margin: -4px 0; flex: none; text-decoration: underline; text-underline-offset: 3px; }
-  @media (hover: hover) { .head a:hover, .head nav button:hover { color: var(--rd-ink); } }
+  @media (hover: hover) { .head a:hover, .head button:hover { color: var(--rd-ink); } }
   @media (max-width: 480px) { .head { gap: 12px; padding-left: 16px; padding-right: 16px; } .head nav { gap: 13px; } .foot { padding-left: 16px; padding-right: 16px; } }
 
   /* --- the text ------------------------------------------------------------------------------------------------------ */
@@ -99,6 +101,16 @@ export const ROOM_STYLES: CSSResult = css`
   .book .chapter .rd-item p { text-indent: 0; }
   .book .chapter pre { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; hyphens: manual; font-size: 0.82em; line-height: 1.5; border-left: 1px solid var(--rd-rule-strong); padding-left: 1em; }
   .book .chapter :is(table, pre, img) { max-width: 100%; }
+  /* Plain text: a paragraph typed to a width is set to this one, and lines set by hand stay lines. */
+  .book .chapter p.rd-typed { text-indent: 0; margin: 0 0 1em; }
+  .book .chapter p.rd-lines { text-indent: 0; margin: 0 0 1em; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; hyphens: manual; }
+  /* Code, its numbers drawn beside it: they are not in what is marked or copied. */
+  .book .chapter pre.rd-code { border: 0; padding: 0; margin: 0; counter-reset: line var(--first, 0); tab-size: 2; }
+  .book .chapter .rd-line { display: block; position: relative; padding-left: 4.2em; counter-increment: line; }
+  .book .chapter .rd-line::before { content: counter(line); position: absolute; left: 0; width: 3.2em; text-align: right; color: var(--rd-muted); user-select: none; -webkit-user-select: none; }
+  .hljs-keyword, .hljs-doctag, .hljs-type, .hljs-built_in { font-weight: 600; }
+  .hljs-comment, .hljs-quote { color: var(--rd-muted); font-style: italic; }
+  .hljs-string, .hljs-regexp, .hljs-number, .hljs-literal { color: var(--mn-color-text-accent, var(--rd-ink)); }
   .book .chapter .rd-absent { color: var(--rd-muted); font-style: italic; }
   .book .chapter a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: var(--rd-rule-strong); }
   .book .chapter .rd-pagenum { display: none; }

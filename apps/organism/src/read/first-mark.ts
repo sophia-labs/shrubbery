@@ -6,6 +6,7 @@
  * them. The file is read here, in the browser, as an upload is: an engine without a parser service cannot do it.
  */
 import { GardendDocumentTransferService } from '../cell/document-transfer.js'
+import type { FileViewerKind } from '../cell/files-viewers/registry.js'
 import { loadSidebarRows } from '../cell/sidebar-documents.js'
 import type { GraphDoor } from './engine.js'
 
@@ -34,6 +35,8 @@ export function documentOfFile(
   artifactId: string,
   file: File,
   userId: string,
+  /** A file of words, and which kind. */
+  kind: FileViewerKind | null = null,
 ): Promise<string> {
   return alone(`mn-read:first-mark:${door.base(graphId)}:${graphId}:${artifactId}`, async () => {
     const { artifacts } = await loadSidebarRows(door, graphId)
@@ -48,6 +51,7 @@ export function documentOfFile(
       auth: { token: () => door.headers().Authorization?.replace(/^Bearer /, '') ?? null, userId: () => userId },
       runtime: { graphBaseUrl: () => door.base(graphId), mode: () => 'hosted' },
     } as unknown as ConstructorParameters<typeof GardendDocumentTransferService>[0])
-    return (await transfer.documentOfStoredFile(graphId, { artifactId, documentId, file, parentId: artifact?.parentId ?? null })).documentId
+    const words = kind && (await import('./file-book.js')).fileDocument(kind, new Uint8Array(await file.arrayBuffer()))
+    return (await transfer.documentOfStoredFile(graphId, { artifactId, documentId, file, parentId: artifact?.parentId ?? null, ...(words ? { words, fileType: kind.id } : {}) })).documentId
   })
 }
