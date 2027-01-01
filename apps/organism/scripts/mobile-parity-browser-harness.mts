@@ -1066,7 +1066,11 @@ try {
 
   // The old separate-window affordance becomes a reversible spatial posture
   // for the exact same host, panel, Hoja element, and ProseMirror EditorView.
-  const expandConversation = chatPanel.getByRole('button', { name: 'Expand conversation' })
+  // In a rail the pane's actions are the lines of the head's menu, so the way there is the menu's button.
+  const moreActions = chatPanel.getByRole('button', { name: 'More chat actions' })
+  await moreActions.waitFor({ state: 'visible' })
+  await moreActions.click()
+  const expandConversation = chatPanel.getByRole('menu', { name: 'Chat actions' }).getByText('Expand conversation')
   await expandConversation.waitFor({ state: 'visible' })
   await expandConversation.click()
   await page.waitForFunction(() => {
