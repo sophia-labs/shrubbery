@@ -62,11 +62,16 @@ jobs:
 
   # Real gardend, real browsers, one command: the same `pnpm test:real` a contributor runs locally. It downloads the
   # prebuilt gardend (built by sophia-labs/gardend for every commit on its main), so no Rust toolchain is involved,
-  # and runs the suites in Chromium and WebKit. Gating: a browser regression is a regression.
+  # and runs the suites in Chromium and WebKit, each in a job of its own: together they take about an hour.
+  # Gating: a browser regression is a regression.
   browser:
-    name: Real gardend, Chromium and WebKit
+    name: Real gardend, ${{ matrix.engine }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
 
@@ -85,13 +90,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CI: "true"
-        run: pnpm test:real
+        run: pnpm test:real --engine ${{ matrix.engine }}
 
       - name: Preserve browser evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shrubbery-browser-evidence
+          name: shrubbery-browser-evidence-${{ matrix.engine }}
           path: |
             ${{ runner.temp }}/shrubbery-browser-artifacts
           if-no-files-found: ignore
