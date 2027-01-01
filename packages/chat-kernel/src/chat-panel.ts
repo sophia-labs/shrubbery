@@ -49,7 +49,7 @@
  * the lockfile tripwire grep + compose.test.ts.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localeSource, localizeLabel, t } from '@shrubbery/nucleus'
 import '@shrubbery/hoja'
 import type {
   HojaComposerDetail,
@@ -1878,7 +1878,7 @@ export class ShChatPanel extends LitElement {
       html`<span class="step-clause" data-state=${clause.state}>${clause.text}</span>`,
     ])
     return html`
-      <div class="step-run ${open ? 'open' : ''}" data-step-state=${runState(clauses)}>
+      <div class="step-run ${open ? 'open' : ''}" data-step-state=${runState(clauses)} data-locale=${localeSource.get()}>
         <div
           class="step-line"
           role="button"
@@ -8195,7 +8195,8 @@ export class ShChatPanel extends LitElement {
       overflow-wrap: anywhere;
     }
 
-    sh-chat-panel[data-skin='emporium'] .step-sentence::first-letter {
+    /* The sentence is stored as it is said ("read…"); where the language has capitals it opens with one. */
+    sh-chat-panel[data-skin='emporium'] .step-run[data-locale='en'] .step-sentence::first-letter {
       text-transform: uppercase;
     }
 
