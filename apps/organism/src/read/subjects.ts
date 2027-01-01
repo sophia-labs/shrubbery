@@ -4,10 +4,12 @@
  */
 import type { ReaderSource } from '../cell/reader/mn-reader.js'
 import { loadSidebarRows, type SidebarRows } from '../cell/sidebar-documents.js'
+import { NOTES_PREFIX } from '../cell/files-kinds/registry.js'
 import type { FilesTypeFacts } from '../cell/files-policy.js'
 import { viewerKindOf, type FileViewerKind } from '../cell/files-viewers/registry.js'
 import type { GraphDoor, ReadGraph } from './engine.js'
 import { HAS_WORDS, NOT_TEXT } from './has-words.js'
+import { isBusy } from './queue.js'
 
 export interface ReadItem {
   readonly graphId: string
@@ -41,7 +43,10 @@ const titleOf = (label: string, original: Original): string => original === 'wor
 
 export function readableItems(graph: Pick<ReadGraph, 'graphId' | 'owner'>, rows: Pick<SidebarRows, 'docs' | 'artifacts'>): ReadItem[] {
   const { graphId, owner } = graph
-  const documents = rows.docs.filter(({ documentKind }) => !NOT_TEXT.has(documentKind ?? '')).map((doc): ReadItem => ({
+  const names = new Set(rows.artifacts.map(({ id }) => id))
+  // Notes on a file are found with the file.
+  const beside = (id: string): boolean => id.startsWith(NOTES_PREFIX) && names.has(id.slice(NOTES_PREFIX.length))
+  const documents = rows.docs.filter(({ id, documentKind }) => !beside(id) && !NOT_TEXT.has(documentKind ?? '')).map((doc): ReadItem => ({
     graphId, owner, documentId: doc.id, artifactId: null, title: doc.label || doc.id,
     kind: (doc.sourceFile && shelved(originalKind(doc.sourceFile))) || 'document',
     at: doc.createdAt ?? 0,
@@ -59,13 +64,15 @@ export function readableItems(graph: Pick<ReadGraph, 'graphId' | 'owner'>, rows:
 }
 
 export const readGraph = async (door: GraphDoor, graph: ReadGraph): Promise<ReadItem[]> =>
-  readableItems(graph, await loadSidebarRows(door, graph.graphId))
+  readableItems(graph, await rowsOf(door, graph.graphId))
 
 /** What is known of the one thing that is opened. */
 export interface Subject {
   readonly title: string
   readonly documentId: string | null
   readonly artifactId: string | null
+  /** The page of a person's notes on the file, which holds its marks, when there is one. */
+  readonly notesId: string | null
   readonly original: Original | null
   /** What kind of words, for an original that is words. */
   readonly kind: FileViewerKind | null
@@ -74,6 +81,18 @@ export interface Subject {
 }
 
 export class NothingThere extends Error {}
+
+const BUSY_MS = 30_000
+/** What the graph holds. An engine that is busy with itself for a moment is asked again. */
+async function rowsOf(door: GraphDoor, graphId: string): Promise<SidebarRows> {
+  const until = Date.now() + BUSY_MS
+  for (;;) {
+    try { return await loadSidebarRows(door, graphId) } catch (error) {
+      if (!isBusy(error) || Date.now() > until) throw error
+      await new Promise((again) => setTimeout(again, 400))
+    }
+  }
+}
 
 export async function findSubject(
   door: GraphDoor,
@@ -85,7 +104,7 @@ export async function findSubject(
     readonly as?: FileViewerKind
   },
 ): Promise<Subject> {
-  const rows = await loadSidebarRows(door, graphId)
+  const rows = await rowsOf(door, graphId)
   const artifact = asked.artifactId ? rows.artifacts.find(({ id }) => id === asked.artifactId) : undefined
   const documentId = asked.documentId ?? (artifact?.ingestedDocumentId && rows.docs.some(({ id }) => id === artifact.ingestedDocumentId) ? artifact.ingestedDocumentId : null)
   const of = (facts: FilesTypeFacts, original: Original | null): Pick<Subject, 'original' | 'kind' | 'mimeType'> => ({
@@ -105,7 +124,7 @@ export async function findSubject(
     if (!doc) throw new NothingThere()
     const source = doc.sourceFile
     const from = /^local:\/\/artifacts\/([^/]+)\/original\//.exec(source?.storageKey ?? '')?.[1]
-    const own = { title: doc.label || documentId, documentId }
+    const own = { title: doc.label || documentId, documentId, notesId: null }
     // A file that was asked for is the file, though the document made from it says nothing of where it came from.
     const asFile = source ? null : file()
     if (asFile) return { ...own, ...asFile, artifactId: artifact!.id }
@@ -118,7 +137,11 @@ export async function findSubject(
   }
   const found = file()
   if (!artifact || !found) throw new NothingThere()
-  return { title: titleOf(artifact.label, found.original!), documentId: null, artifactId: artifact.id, ...found }
+  const notesId = `${NOTES_PREFIX}${artifact.id}`
+  return {
+    title: titleOf(artifact.label, found.original!), documentId: null, artifactId: artifact.id,
+    notesId: rows.docs.some(({ id }) => id === notesId) ? notesId : null, ...found,
+  }
 }
 
 /** The file as it was given. */

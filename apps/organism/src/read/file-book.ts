@@ -8,7 +8,7 @@
  */
 import type { FileViewerKind } from '../cell/files-viewers/registry.js'
 import { decodeText, looksBinary } from '../cell/files-viewers/text.js'
-import { codeDocument, markdownHtml, normalizeNewlines, prettyJson } from '../cell/files-viewers/words.js'
+import { markdownHtml, normalizeNewlines, prettyJson } from '../cell/files-viewers/words.js'
 import { readHtmlBook, type ReaderBook, type ReaderChapter } from '../cell/reader/epub-book.js'
 import { countWords } from './native-book.js'
 
@@ -34,17 +34,6 @@ export async function fileBook(kind: FileViewerKind, bytes: Uint8Array, filename
     case 'html': return readHtmlBook(wordsOf(kind, bytes), filename)
     case 'text': return bookOf(filename, plainParts(wordsOf(kind, bytes)))
     default: return bookOf(filename, await codeParts(wordsOf(kind, bytes), kind.language ?? (kind.viewer === 'json' ? 'json' : null)))
-  }
-}
-
-/** What is written as the document of the file. Nothing for a kind that the importer reads by itself. */
-export function fileDocument(kind: FileViewerKind, bytes: Uint8Array): { readonly content: string; readonly format: 'markdown' | 'html' | 'plain' } | { readonly tiptapJson: unknown } | null {
-  switch (kind.viewer) {
-    case 'docx': return null
-    case 'markdown': return { content: wordsOf(kind, bytes), format: 'markdown' }
-    case 'html': return { content: wordsOf(kind, bytes), format: 'html' }
-    case 'text': return { content: wordsOf(kind, bytes), format: 'plain' }
-    default: return { tiptapJson: codeDocument(wordsOf(kind, bytes), kind.language ?? (kind.viewer === 'json' ? 'json' : null)) }
   }
 }
 

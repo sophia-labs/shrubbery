@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { viewerKindOf } from '../../cell/files-viewers/registry.js'
-import { fileBook, fileDocument, isNoWords } from '../file-book.js'
+import { fileBook, isNoWords } from '../file-book.js'
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const kindOf = (name: string) => viewerKindOf({ originalFilename: name, mimeType: null, fileType: null })
@@ -54,11 +54,5 @@ describe('a file of words, read as a book', () => {
   it('says that a file of bytes has no words', async () => {
     const error = await fileBook(kindOf('not.txt'), new Uint8Array([0, 1, 0, 0, 255, 254, 0, 3]), 'not.txt').catch((reason: unknown) => reason)
     expect(isNoWords(error)).toBe(true)
-  })
-
-  it('is written as a document with the same words that were marked', () => {
-    expect(JSON.stringify(fileDocument(kindOf('a.md'), bytes('# One\r\n\r\ntwo')))).toContain('# One\\n\\ntwo')
-    expect(JSON.stringify(fileDocument(kindOf('a.ts'), bytes('let a = 1')))).toContain('let a = 1')
-    expect(fileDocument(kindOf('a.docx'), bytes('PK'))).toBeNull()
   })
 })

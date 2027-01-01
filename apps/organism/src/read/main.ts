@@ -82,11 +82,6 @@ function windowHost(graph: ReadGraph, subject: Subject): ReadingHost {
       carryAsk(detail)
       go(appHref(graphId, documentId, owner))
     },
-    became(documentId) {
-      history.replaceState(history.state, '', readHref({ graphId, owner, documentId }, path))
-      const room = document.querySelector('mn-reading-room')
-      if (room) room.appHref = appHref(graphId, documentId, owner)
-    },
   }
 }
 

@@ -628,6 +628,8 @@ import {
 } from '@shrubbery/runtime/editor-services/document-comments'
 import { appHref } from './read/address.js'
 import { answerOf } from './read/answer.js'
+import { findCompanions, withoutCompanions } from './cell/files-companions.js'
+import { STANDARD_COMPANIONS } from './cell/files-kinds/registry.js'
 import { ReadingPane, type ReadingPlace } from './cell/reading-pane.js'
 import type { ReaderAskDetail } from './cell/reader/mn-reader.js'
 import { readerAskText } from './cell/reader/ask-text.js'
@@ -3639,6 +3641,13 @@ function placeComments(graphId: string, documentId: string, comments: readonly W
 
 /** Where the Reader placed each annotation of an original ("p. 12", a chapter), by `graph:document`. */
 const readerPlaces = new Map<string, Map<string, { readonly location: string | null; readonly order: number }>>()
+
+/** The tree without the pages of notes that belong to a file: they hold what was marked in it, and the file shows them. */
+let withoutFileNotes: { readonly of: readonly SidebarSection[]; readonly sections: readonly SidebarSection[] } | null = null
+function sectionsWithoutFileNotes(sections: readonly SidebarSection[]): readonly SidebarSection[] {
+  if (withoutFileNotes?.of !== sections) withoutFileNotes = { of: sections, sections: withoutCompanions(sections, findCompanions(sections, STANDARD_COMPANIONS)) }
+  return withoutFileNotes.sections
+}
 
 /** What the pane in hand can show besides its text. */
 function activeOriginalView(): ReturnType<typeof originalViewOf> { return originalViewOf(activeEditorHostElement()) }
@@ -10755,7 +10764,7 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     },
     sidebar: {
       // The tree without companions (a reader's text beside its PDF, a person's notes on a file): the file's page reaches them.
-      sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : currentSidebarSections, filesShellNow?.visible() === true),
+      sections: filesSidebarSections(filesShellNow?.visible() ? filesShellNow.treeSections(currentSidebarSections) : sectionsWithoutFileNotes(currentSidebarSections), filesShellNow?.visible() === true),
       searchQuery: currentSidebarSearchQuery,
       searchPlaceholder: msg('Filter files'),
       pinnedDocuments: mobileHome?.pinned,

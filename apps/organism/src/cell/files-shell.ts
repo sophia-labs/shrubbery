@@ -459,11 +459,7 @@ export class FilesShell {
     const file = this.pages.current
     if (!file || this.aboutFile === file.id) return false
     const entry = this.tree().get('artifact', file.id)
-    if (!entry) {
-      // Its first mark made a document of it, which has its place in the tree now. The page being read stays as it is.
-      const opened = this.preview.snapshot()
-      return opened.kind === 'room' && opened.artifactId === file.id
-    }
+    if (!entry) return false
     const pdf = isPdf(entry)
     // A file that a kind has read (a datasheet) keeps the page that says what was read from it.
     if (this.kindPending(file.id) || this.evidence.get(file.id)?.kind || (pdf && !this.evidence.answered(file.id))) return false

@@ -23,8 +23,10 @@ export interface MarksOptions {
   readonly graphId: string
   readonly waiting: WaitingMarks
   readonly author: () => { readonly author: string; readonly authorId: string }
-  /** The document to write on. For a file this makes it, at the first mark. */
+  /** The document that holds the marks. For a file this makes its page of notes, at the first mark. */
   readonly documentId: () => Promise<string>
+  /** The marked words are in that document's text, where the engine is to find them. False for a file. */
+  readonly inText: boolean
   readonly room: () => MarkedRoom | null
   readonly changed: () => void
 }
@@ -215,6 +217,10 @@ export class Marks {
 
   /** The engine finds each passage in the text, marks it there, and signs the comment. */
   private async place(documentId: string, marks: readonly WaitingMark[]): Promise<void> {
+    if (!this.options.inText) {
+      for (const entry of marks) { await this.keep(documentId, entry); this.taken(entry) }
+      return
+    }
     const answer = await this.call('document.editComments', documentId, {
       comments: marks.map((entry) => ({
         commentId: entry.id, text: entry.mark.text, find: entry.mark.quote, quotedText: entry.mark.quote,
@@ -230,11 +236,16 @@ export class Marks {
       // The engine would take a comment for a document that is not there, and nobody would ever see it.
       if (/is not in graph/.test(why)) { this.options.waiting.refuse(entry, why); continue }
       // The words are on the original and not in the text made from it. The mark is kept with where it was made.
-      await this.edit(documentId, entry.id, {
-        text: entry.mark.text, quotedText: entry.mark.quote, kind: entry.mark.kind, color: entry.mark.color, anchor: anchorOf(entry), madeIn: 'reader',
-      })
+      await this.keep(documentId, entry)
       this.taken(entry)
     }
+  }
+
+  /** Signed by the engine, with its words and where they stand, and no place in the document's own text. */
+  private keep(documentId: string, entry: WaitingMark): Promise<unknown> {
+    return this.edit(documentId, entry.id, {
+      text: entry.mark.text, quotedText: entry.mark.quote, kind: entry.mark.kind, color: entry.mark.color, anchor: anchorOf(entry), madeIn: 'reader',
+    })
   }
 
   private edit(documentId: string, commentId: string, fields: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {

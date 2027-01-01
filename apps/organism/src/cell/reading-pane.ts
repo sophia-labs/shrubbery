@@ -121,7 +121,6 @@ export class ReadingPane {
       },
       open: (to, documentId) => place.openDocument(to, documentId),
       view: (_to, documentId, mark) => corner.showText(documentId, mark),
-      became: (documentId) => { reading.room.libraryHref = href(documentId) },
       noWords: corner.noWords,
     })
     await reading.open()

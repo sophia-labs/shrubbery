@@ -136,8 +136,7 @@ try {
     }
   })
   await page.locator('mn-reading-room .ink[data-color="green"]').first().tap()
-  await page.waitForURL(/doc=/, { timeout: 30_000 })
-  const id = new URL(page.url()).searchParams.get('doc')!
+  const id = 'notes-walden-pdf'
   for (let i = 0; i < 100 && !(await server.comments(id).catch(() => [])).length; i += 1) await page.waitForTimeout(100)
   const comments = await server.comments(id)
   assert(comments.length === 1 && comments[0]!.color === 'green', JSON.stringify(comments))
@@ -146,7 +145,7 @@ try {
   for (let i = 0; i < 100 && !await page.evaluate(() => [...(CSS as unknown as { highlights: Map<string, { size: number }> }).highlights].some(([key, { size }]) => key.endsWith('-green') && size)); i += 1) await page.waitForTimeout(100)
   assert(await page.evaluate(() => [...(CSS as unknown as { highlights: Map<string, { size: number }> }).highlights].some(([key, { size }]) => key.endsWith('-green') && size)), 'the mark is there after a reload')
   assert(routed.has(GRAPH) && !refused.some((path) => path.includes('/g/')), `refused: ${refused}`)
-  console.log('ok   signed in, a first mark makes the document through the graph’s own address, and stays')
+  console.log('ok   signed in, a first mark on a file is kept beside it through the graph’s own address, and stays')
 
   await page.goto(`${origin}/read.html`)
   await page.locator('#library [data-list="all"] li').nth(4).waitFor({ timeout: 30_000 })

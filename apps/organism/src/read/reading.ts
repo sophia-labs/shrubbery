@@ -17,7 +17,7 @@ import type { ReaderAnnotateDetail, ReaderAnnotationChangeDetail } from '../cell
 import type { OcrTextLayer } from '../cell/reader/ocr-text-layer.js'
 import { readHref } from './address.js'
 import type { GraphDoor, ReadEngine, ReadGraph } from './engine.js'
-import { documentOfFile } from './first-mark.js'
+import { marksOfFile } from './file-marks.js'
 import { rememberRecent } from './library.js'
 import { Marks } from './marks.js'
 import { languageOf, nativeBook, picturesOf } from './native-book.js'
@@ -40,8 +40,6 @@ export interface ReadingHost {
   view(to: 'text' | 'original', documentId: string, mark: string | null): void
   /** Left out, the question goes on up the page as the event it is. */
   ask?(detail: ReaderAskDetail, documentId: string | null): void
-  /** The file has been written on, and is this document from here on. */
-  became(documentId: string): void
   /** It was called a text, and there are no words in it. */
   noWords?(): void
 }
@@ -53,7 +51,10 @@ export class Reading {
   readonly room = document.createElement('mn-reading-room')
   private readonly pool: EditorRoomPool
   private readonly marks: Marks
-  private documentId: string | null
+  /** The document that is read. A file is none, also when it has been written on. */
+  private readonly documentId: string | null
+  /** Where the marks are kept: on the document, or for a file on the page of notes beside it, once there is one. */
+  private marksId: string | null
   private comments: DocumentCommentsLease | null = null
   private lease: EditorRoomLease | null = null
   private making: Promise<string> | null = null
@@ -76,6 +77,7 @@ export class Reading {
     private readonly host: ReadingHost,
   ) {
     this.documentId = subject.documentId
+    this.marksId = subject.documentId ?? subject.notesId
     this.pool = host.pool ?? new EditorRoomPool(door.crdt, { unsyncedLingerMs: 60_000 })
     const whose = { graphId: graph.graphId, owner: graph.owner }
     const storage = ((): Storage | null => { try { return window.localStorage } catch { return null } })()
@@ -84,11 +86,12 @@ export class Reading {
     if (subject.documentId && subject.artifactId) {
       waiting.adopt(new WaitingMarks(storage, waitingKey(engine.userId, { ...whose, documentId: null, artifactId: subject.artifactId })))
     }
-    if (this.documentId) this.openRoom(this.documentId)
+    if (this.marksId) this.openRoom(this.marksId)
     this.marks = new Marks({
       door, graphId: graph.graphId, waiting,
       author: () => engine.author(),
-      documentId: () => this.ensureDocument(),
+      documentId: () => this.ensurePlace(),
+      inText: subject.documentId !== null,
       room: () => this.comments && { comments: this.comments.comments, live: () => this.live() },
       changed: () => this.refresh(),
     })
@@ -127,6 +130,7 @@ export class Reading {
     this.comments = comments.acquire(graphId, documentId)
     this.letGo.push(this.comments.comments.subscribe(() => this.refresh()))
     this.lease = this.pool.acquire({ kind: 'doc', graphId, docId: documentId }, `reading-room:${documentId}`)
+    if (!this.documentId) return
     this.wires = createDocumentWires({
       rest: { query: (graph: string, sparql: string) => this.door.query(graph, sparql) } as Parameters<typeof createDocumentWires>[0]['rest'],
       wire: { delete: () => Promise.reject(new Error('The reading room removes no wires.')) } as unknown as Parameters<typeof createDocumentWires>[0]['wire'],
@@ -225,7 +229,8 @@ export class Reading {
       facts.set(comment.id, { who, agent, own, state: this.marks.stateOf(comment.id) })
       if (!comment.resolved && !comment.quotedText?.trim() && comment.text.trim()) whole.push({ id: comment.id, text: comment.text, who, agent, own })
     }
-    const doc = this.lease?.provider.doc
+    // The words of a file are in the file, not on the page that holds its marks.
+    const doc = this.documentId ? this.lease?.provider.doc : null
     const annotations = readerAnnotationsFor(list, doc ? documentQuoteState(doc as unknown as Parameters<typeof documentQuoteState>[0]) : null)
     const { room } = this
     room.facts = facts
@@ -250,33 +255,19 @@ export class Reading {
     this.room.wires = [...bundle.outgoingWires.map(wire(false)), ...bundle.incomingWires.map(wire(true))]
   }
 
-  /** The document to write on. A file becomes one here, at its first mark. */
-  private ensureDocument(): Promise<string> {
-    if (this.documentId) return Promise.resolve(this.documentId)
-    this.making ??= this.makeDocument().catch((error: unknown) => { this.making = null; throw error })
+  /** Where the next mark goes. For a file that nobody has written on, the place is made here. */
+  private ensurePlace(): Promise<string> {
+    if (this.marksId) return Promise.resolve(this.marksId)
+    this.making ??= this.makePlace().catch((error: unknown) => { this.making = null; throw error })
     return this.making
   }
 
-  private async makeDocument(): Promise<string> {
-    const { graph, subject } = this
-    const bytes = this.bytes ?? await originalBytes(this.door, graph.graphId, subject)
-    const file = new File([bytes.slice()], subject.filename, { type: subject.mimeType })
-    const documentId = await documentOfFile(this.door, graph.graphId, subject.artifactId!, file, this.engine.userId, subject.kind)
-    this.documentId = documentId
+  private async makePlace(): Promise<string> {
+    const made = await marksOfFile(this.door, this.graph.graphId, this.subject.artifactId!, this.subject.filename)
+    this.marksId = made
     // Marked and then left at once: the mark is on its way, and there is no page to keep up.
-    if (this.closed) return documentId
-    this.openRoom(documentId)
-    // The page goes on as it is; from here on its address is the document's, and so is the place it remembers.
-    for (const prefix of ['mn-reader:v1:book:', 'mn-pdf-reader:v1:']) {
-      try {
-        const place = localStorage.getItem(prefix + this.key(null))
-        if (place) localStorage.setItem(prefix + this.key(documentId), place)
-      } catch { /* it opens at the beginning */ }
-    }
-    this.host.became(documentId)
-    this.room.textView = true
-    this.remember()
-    return documentId
+    if (!this.closed) this.openRoom(made)
+    return made
   }
 
   private listen(): void {
@@ -301,7 +292,7 @@ export class Reading {
     rememberRecent(this.engine.userId, {
       ...item, documentId: this.documentId, artifactId: this.documentId ? null : subject.artifactId,
       where: this.where?.where ?? '', fraction: this.where?.fraction ?? 0, seen: Date.now(),
-    }, { ...item, documentId: null, artifactId: subject.artifactId })
+    })
   }
 
   private async download(): Promise<void> {

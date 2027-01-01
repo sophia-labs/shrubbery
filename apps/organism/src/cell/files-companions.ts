@@ -92,11 +92,18 @@ export function findCompanions(sections: readonly FilePaneSection[], rules: read
 /** The sections without the companions: what the place, the list and the tree show. */
 export function withoutCompanions<T extends FilePaneSection>(sections: readonly T[], companions: ReadonlyMap<string, Companion>): T[] {
   if (!companions.size) return [...sections]
+  let hidden = 0
   const prune = (nodes: readonly FilePaneNode[]): FilePaneNode[] => nodes.flatMap(n => {
-    if (companions.has(keyOf(n as Kindish))) return []
+    if (companions.has(keyOf(n as Kindish))) { hidden++; return [] }
     return [n.children?.length ? { ...n, children: prune(n.children) } : n]
   })
-  return sections.map(s => (s.id === 'tree' || s.id === 'documents' || s.id === 'artifacts') && s.nodes ? { ...s, nodes: prune(s.nodes) } : s)
+  // What is not shown is not counted.
+  const counted = (s: T, nodes: FilePaneNode[]): T => {
+    const less = hidden
+    hidden = 0
+    return { ...s, nodes, ...(typeof s.count === 'number' ? { count: s.count - less } : {}) }
+  }
+  return sections.map(s => (s.id === 'tree' || s.id === 'documents' || s.id === 'artifacts') && s.nodes ? counted(s, prune(s.nodes)) : s)
 }
 
 /** A file's companions. */

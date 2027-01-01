@@ -41,11 +41,11 @@ const wrapped = (text: string): string => text.split(' ').reduce<string[]>((line
 const MIME_WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const CODE = `/** How long a walk takes. */\nexport function walk(miles: number): number {\n  const pace = 20 // minutes for a mile\n  return miles * pace\n}\n`
 /** Each kind of file, some words that stand in it, and the name of its card. */
-const FILES: readonly { id: string; label: string; title?: string; mime: string; bytes: Uint8Array; mark: string; note: string }[] = [
+const FILES: readonly { id: string; label: string; mime: string; bytes: Uint8Array; mark: string; note: string }[] = [
   { id: 'notes-md', label: 'On the pond.md', mime: 'text/markdown', bytes: strToU8(`# On the pond\n\n${MORNING}\n\n## Evening\n\n${SOLITUDE} A *strange* liberty.\n\n- perch\n- pickerel\n\n<script>window.broken = true</script>\n`), mark: 'the awakening hour', note: 'the rippling wind' },
   { id: 'page-html', label: 'Saved page.html', mime: 'text/html', bytes: strToU8(`<!doctype html><html><head><title>Woods</title><style>p{color:red}</style></head><body><main><h1>Woods</h1><p onclick="window.broken=true">${WOODS}</p><p>${ANTS}</p></main><script>window.broken = true</script></body></html>`), mark: 'the marrow of life', note: 'error upon error' },
   { id: 'plain-txt', label: 'Stream.txt', mime: 'text/plain', bytes: strToU8(`${wrapped(STREAM)}\n\n${wrapped(MORNING)}\n`), mark: 'pebbly with stars', note: 'a religious exercise' },
-  { id: 'word-docx', label: 'Letter.docx', title: 'Letter', mime: MIME_WORD, bytes: wordFile([SOLITUDE, ANTS]), mark: 'a strange liberty', note: 'Simplicity, simplicity' },
+  { id: 'word-docx', label: 'Letter.docx', mime: MIME_WORD, bytes: wordFile([SOLITUDE, ANTS]), mark: 'a strange liberty', note: 'Simplicity, simplicity' },
   { id: 'walk-ts', label: 'walk.ts', mime: 'text/plain', bytes: strToU8(CODE), mark: 'minutes for a mile', note: 'miles * pace' },
 ]
 
@@ -151,34 +151,40 @@ const placed = (server: ReaderServer, documentId: string): Promise<unknown> => u
 })
 const clean = (errors: readonly string[]): void => same(errors, [], 'errors on the page')
 
-/** Open a file, mark it, write on it, and ask the engine what it has. */
-async function throughFiles(browser: Browser, server: ReaderServer, file: { id: string; label: string; title?: string; mark: string; note: string }): Promise<void> {
+/** Open a file, mark it, write on it: it is the same file afterwards, in the same place, with its marks. */
+async function throughFiles(browser: Browser, server: ReaderServer, file: { id: string; label: string; mark: string; note: string }): Promise<void> {
   const before = await server.documents()
   const { page, errors, close } = await visit(browser, server)
+  const listed = async (): Promise<string[]> => (await page.locator('mn-sidebar-panel [role=treeitem]').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim()).sort()
   await openFile(page, file.label)
   await shot(page, `file-${file.id}`)
+  const tree = await listed()
   same((await server.documents()).length, before.length, 'reading changes nothing')
   await mark(page, file.mark, 'green')
   await note(page, file.note, `About ${file.id}`)
-  const documentId = `from-${file.id}`
-  const comments = await until('both marks in the engine', async () => { const list = await server.comments(documentId); if (list.length !== 2) throw new Error(`it has ${JSON.stringify(quotes(list))}`); return list })
+  const beside = `notes-${file.id}`
+  const comments = await until('both marks in the engine', async () => { const list = await server.comments(beside); if (list.length !== 2) throw new Error(`it has ${JSON.stringify(quotes(list))}`); return list })
   same(quotes(comments), [file.mark, file.note].sort(), 'what was marked')
-  await placed(server, documentId)
-  same((await server.documents()).length, before.length + 1, 'one document was made')
+  assert(comments.every(({ anchor }) => anchor), 'each knows where in the file it stands')
   await noted(page, `About ${file.id}`)
   await shot(page, `file-${file.id}-marked`)
   assert(!await page.evaluate(() => (window as { broken?: boolean }).broken), 'something in the file ran')
-  // Away and back: the file is found with its marks.
+  // The file is the file it was: no document of its words, and nothing new to see beside it.
+  same((await server.documents()).filter(({ id }) => !before.some((other) => other.id === id)).map(({ id }) => id), [beside], 'only the page of notes was made')
+  assert(!JSON.stringify((await server.call('read_document', { graphId: GRAPH, documentId: beside })).content ?? '').includes(file.mark), 'the words of the file are not copied')
+  await page.waitForTimeout(500)
+  same(await listed(), tree, 'the list of the workspace')
+  // Away and back, and in a window opened anew: the file is found with its marks.
   await room(page).locator('[data-room="back"]').click()
   await room(page).waitFor({ state: 'detached' })
-  await openFile(page, file.title ?? file.label)
+  await openFile(page, file.label)
   await noted(page, `About ${file.id}`)
   clean(errors)
   await close()
 }
 
 const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>][] = [
-  ['files: a book', (browser, server) => throughFiles(browser, server, { id: 'woods-epub', label: 'A book of the woods', title: 'Life in the woods', mark: 'live deliberately', note: 'frittered away by detail' })],
+  ['files: a book', (browser, server) => throughFiles(browser, server, { id: 'woods-epub', label: 'A book of the woods', mark: 'live deliberately', note: 'frittered away by detail' })],
   ['files: a pdf', (browser, server) => throughFiles(browser, server, { id: 'higher-laws', label: 'Higher laws', mark: 'essential facts', note: 'religious exercise' })],
   ...FILES.map((file): [string, (browser: Browser, server: ReaderServer) => Promise<void>] => [`files: ${file.label}`, (browser, server) => throughFiles(browser, server, file)]),
 
@@ -230,11 +236,30 @@ const tests: [string, (browser: Browser, server: ReaderServer) => Promise<void>]
     await close()
   }],
 
-  ['documents: an import opens on its original, goes to its text and back', async (browser, server) => {
+  ['files: what is written on the page about a file and what is marked in it keep each other', async (browser, server) => {
     const { page, errors, close } = await visit(browser, server)
-    // The one that the marks made of the book.
-    await row(page, 'Walden').waitFor()
-    await page.goto(`${server.origin}/?source=cell&graph=${GRAPH}&explorerDocument=from-woods-epub`, { waitUntil: 'domcontentloaded' })
+    await openFile(page, 'Headings.md')
+    await mark(page, 'the awakening hour', 'pink')
+    await until('the mark in the engine', async () => (await server.comments('notes-headings')).length === 1)
+    await room(page).locator('[data-room="type"]').click()
+    await room(page).locator('[data-act="about"]').click()
+    const notes = page.locator('.mn-files-pane .fp-notes [contenteditable="true"]').first()
+    await notes.waitFor({ timeout: 20_000 })
+    await notes.click()
+    await page.keyboard.type('Read this one twice: the awakening hour.')
+    await until('the notes in the engine', async () => JSON.stringify(await server.call('read_document', { graphId: GRAPH, documentId: 'notes-headings' })).includes('Read this one twice'))
+    same((await server.comments('notes-headings')).map(({ quotedText }) => quotedText), ['the awakening hour'], 'the mark after the notes were written')
+    await page.locator('.mn-files-pane [data-action="back"]').click()
+    await readable(page)
+    await mark(page, 'strange liberty', 'blue')
+    await until('the second mark', async () => (await server.comments('notes-headings')).length === 2)
+    assert(JSON.stringify(await server.call('read_document', { graphId: GRAPH, documentId: 'notes-headings' })).includes('Read this one twice'), 'the notes after another mark')
+    clean(errors)
+    await close()
+  }],
+
+  ['documents: an import opens on its original, goes to its text and back', async (browser, server) => {
+    const { page, errors, close } = await visit(browser, server, undefined, 'imported')
     await readable(page)
     await shot(page, 'import-original')
     await room(page).locator('[data-room="back"]').click()
@@ -332,6 +357,11 @@ try {
   await server.putFile('headings', 'Headings.md', strToU8(`# The day\n\n${MORNING}\n\n## Evening\n\n${SOLITUDE}\n`), 'text/markdown', 'Headings.md')
   await server.putFile('not-really', 'Not really.txt', new Uint8Array([0, 1, 2, 3, 0, 0, 255, 254, 0, 7]), 'text/plain', 'Not really.txt')
   await server.operation('document.write', 'of-the-morning', { title: 'Of the morning', content: `${MORNING}\n\n${STREAM}`, format: 'markdown' })
+  // A book that somebody imported: a document of its words, read-only, that knows its original.
+  await server.putFile('imported-epub', 'An imported book', bookBytes('An imported book'), 'application/epub+zip', 'imported.epub')
+  await server.operation('document.write', 'imported', { title: 'An imported book', content: `# Where I Lived\n\n${WOODS}`, format: 'markdown', readOnly: true })
+  await server.operation('workspace.createDocument', 'imported', { ifExists: 'update', title: 'An imported book', parentId: null, readOnly: true,
+    sourceFile: { storageKey: 'local://artifacts/imported-epub/original/imported.epub', originalFilename: 'imported.epub', mimeType: 'application/epub+zip', fileType: 'epub' } })
   const browser = await bare.launch()
   try {
     for (const [name, run] of tests) {

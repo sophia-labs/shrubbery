@@ -24,8 +24,8 @@ export function recentItems(userId: string): readonly RecentItem[] {
 const same = (a: ReadItem, b: ReadItem): boolean => a.graphId === b.graphId && a.owner === b.owner
   && (a.documentId ? a.documentId === b.documentId : a.artifactId !== null && a.artifactId === b.artifactId)
 
-export function rememberRecent(userId: string, item: RecentItem, was?: ReadItem): void {
-  const others = recentItems(userId).filter((other) => !same(other, item) && !(was && same(other, was)))
+export function rememberRecent(userId: string, item: RecentItem): void {
+  const others = recentItems(userId).filter((other) => !same(other, item))
   try { localStorage.setItem(recentKey(userId), JSON.stringify([item, ...others].slice(0, 40))) } catch { /* the list is a convenience */ }
 }
 
