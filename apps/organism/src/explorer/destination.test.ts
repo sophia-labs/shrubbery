@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gardenDestination, previewDocument } from './destination.js'
-import { notebookLink } from '../cell/notebook-links.js'
+import { documentOfArrival } from '../cell/shell-address.js'
 import { type Finding } from './notebook.js'
 
 const entry: Finding = {
@@ -152,16 +152,12 @@ describe('Explicit Garden document creation', () => {
     expect(previewDocument([entry])).toContain('A · p. 2')
     expect(requests).toHaveLength(0)
   })
-  it('opens known notes once in the selected workspace', () => {
+  it('reads the address of a saved note in the selected workspace', () => {
     const id = 'note-' + crypto.randomUUID()
     const url = new URL('https://example.org/g/research?explorerDocument=' + id)
-    const once = notebookLink(url, 'research')!
-    expect(once('other', [{ id }])).toBeNull()
-    expect(once('research', [])).toBeNull()
-    expect(once('research', [{ id }])).toBe(id)
-    expect(once('research', [{ id }])).toBeNull()
-    expect(notebookLink(url, 'other')).toBeNull()
+    expect(documentOfArrival(url, 'research')).toBe(id)
+    expect(documentOfArrival(url, 'other')).toBeNull()
     url.searchParams.set('explorerDocument', '../../elsewhere')
-    expect(notebookLink(url, 'research')).toBeNull()
+    expect(documentOfArrival(url, 'research')).toBeNull()
   })
 })

@@ -1606,6 +1606,10 @@ export interface RenderWorkspaceOptions {
      * to remember to keep this in sync by hand.
      */
     readonly apps?: readonly AppId[]
+    /** The same tabs, named and described by the shell's app registry (the bar's `ChromeAppTab`); they win over `apps`. */
+    readonly tabs?: readonly { readonly id: AppId; readonly label: string }[]
+    /** What the shell calls the active app. Absent: its id, capitalized. */
+    readonly appLabel?: string
     /** External suite route. It does not become a graph-local workspace tab. */
     readonly hojaHref?: string
     /**
@@ -3221,20 +3225,9 @@ function renderRightPanel(
     : bodies}</section>`
 }
 
-/**
- * Cosmetic id → app-switcher tab shape (Slice 10). `deriveAppTabs` (nucleus)
- * only knows ids. Title-cased id IS the label for every suite app ('garden' →
- * 'Garden', 'choreograph' → 'Choreograph'); the tile glyph is left to the
- * bar, which draws every suite app from ONE catalogue (components'
- * sophia-suite.ts — the same one Hoja and the Choreograph route use), so an
- * app looks the same in every Sophia top bar. An unrecognized id still gets
- * an honest label and a letter tile rather than being dropped.
- */
+/** A tab for a config-derived app id, when the shell gave no list of its own: the bar's app registry names it. */
 function chromeAppTab(id: AppId): { readonly id: AppId; readonly label: string } {
-  return {
-    id,
-    label: id.length > 0 ? id.charAt(0).toUpperCase() + id.slice(1) : id,
-  }
+  return { id, label: '' }
 }
 
 function rightPanelModeForChrome(
@@ -3276,7 +3269,7 @@ function renderChromeSurface(
   if (tag === 'mn-top-bar') {
     return html`<mn-top-bar
       .activeApp=${opts.chrome.activeApp ?? opts.activeApp}
-      .apps=${(opts.chrome.apps ?? opts.apps).map(chromeAppTab)}
+      .apps=${opts.chrome.tabs ?? (opts.chrome.apps ?? opts.apps).map(chromeAppTab)}
       .hojaHref=${opts.chrome.hojaHref ?? ''}
       .appLinks=${opts.chrome.appLinks ?? []}
       .isDark=${opts.chrome.isDark ?? false}
@@ -5649,6 +5642,7 @@ function renderAppAbsentFrame(
 ): TemplateResult {
   const plan = planFor(config) // default spine's chrome ONLY — never the requested (undeclared) app
   const appTabs = deriveAppTabs(config)
+  const appLabel = chrome.appLabel ?? app.charAt(0).toUpperCase() + app.slice(1)
   const topBarTag = resolveSurfaceTag(config, 'region-top-bar')
   const bottomBarTag = resolveSurfaceTag(config, 'region-bottom-bar')
   const hasTopBar = plan.topChrome.includes('region-top-bar') && topBarTag !== null
@@ -5667,8 +5661,8 @@ function renderAppAbsentFrame(
       <div class="main" data-surface-main>
         <mn-empty-state
           icon="layers"
-          title="No “${app}” surface here"
-          description="This workspace declares no “${app}” app — nothing was substituted for it. Use the switcher above to reach one it does declare."
+          title=${t('No {app} here', { app: appLabel })}
+          description=${t('This workspace does not have {app}. Choose another app from the list above.', { app: appLabel })}
         ></mn-empty-state>
       </div>
       ${hasBottomBar

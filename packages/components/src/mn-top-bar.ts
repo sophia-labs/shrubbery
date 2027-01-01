@@ -62,7 +62,7 @@ import { CHROME_PICKER_SKINS, type ChromeSkinId } from './chrome-skin.js'
 import './mn-skin-picker.js'
 import { hidePopover, isPopoverOpen, positionPopover, showPopover } from './popover.js'
 import { appToolbarActions, type AppToolbarAction } from './app-toolbar.js'
-import { orderSophiaApps, sophiaApp, sophiaAppAccessibleName } from './sophia-suite.js'
+import { orderSophiaApps, sophiaApp, sophiaAppAccessibleName, type AppSubject } from './app-registry.js'
 import './mn-workspace-selector.js'
 import './mn-quick-clip.js'
 import './mn-access-manager.js'
@@ -90,6 +90,7 @@ export type ChromeAppId = string
  */
 export interface ChromeAppTab {
   readonly id: ChromeAppId
+  /** Empty ⇒ the app registry's name for the id. */
   readonly label: string
   /** An icons.ts glyph name. Absent ⇒ no icon, label-only tab. */
   readonly icon?: string
@@ -97,6 +98,10 @@ export interface ChromeAppTab {
   readonly description?: string
   /** Release stage tag ('experimental', …). Absent ⇒ a known app's catalogue stage, else none. */
   readonly stage?: string
+  /** What the app opens on. An app with a graph of its own, or none, says so in its line. */
+  readonly subject?: AppSubject
+  /** Why it cannot be used here. The row is then dimmed, says this in place of its line, and does nothing. */
+  readonly unavailable?: string
 }
 
 /**
@@ -107,6 +112,8 @@ export interface ChromeAppTab {
  */
 export interface ChromeAppLink extends ChromeAppTab {
   readonly href: string
+  /** A site of its own: it opens beside this one and does not take its place. */
+  readonly external?: boolean
 }
 
 /** The built-in right-side controls a shell may show (see `controls`). */
@@ -310,7 +317,11 @@ export class MnTopBar extends SkinAware(LitElement) {
     .app-grid {
       display: grid;
       gap: 2px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
+    .app-grid > li { min-width: 0; }
     .app-switcher-btn {
       display: grid;
       grid-template-columns: 36px 1fr auto;
@@ -401,6 +412,15 @@ export class MnTopBar extends SkinAware(LitElement) {
       visibility: hidden;
     }
     .app-switcher-btn--active .switcher-check { visibility: visible; }
+    /* A row that loads a page says so: the arrow stands where the current row has its check. */
+    .app-switcher-btn[data-app-link] .switcher-check {
+      visibility: visible;
+      color: var(--mn-material-popover-text-muted, var(--mn-color-text-secondary, #4b5563));
+    }
+    /* Not usable here: the picture and the name step back, the sentence that says why does not. */
+    .app-switcher-btn[aria-disabled='true'] { cursor: default; }
+    .app-switcher-btn[aria-disabled='true'] :is(.app-tile, .switcher-name) { opacity: 0.5; }
+    .app-switcher-btn[aria-disabled='true'] .switcher-description { display: inline; }
 
     /* ── Breadcrumbs (INERT data slot) ── */
     .breadcrumbs {
@@ -740,7 +760,7 @@ export class MnTopBar extends SkinAware(LitElement) {
    * The CURRENT APP's title when no `apps` are configured (a route with no
    * workspace config). With apps, the title is the active app's label.
    */
-  @property({ type: String }) brand = 'Garden'
+  @property({ type: String }) brand = sophiaApp('garden').label
 
   /** The suite name that captions the app launcher ("Sophia apps"). */
   @property({ type: String, attribute: 'suite-name' }) suiteName = 'Sophia'
@@ -757,7 +777,8 @@ export class MnTopBar extends SkinAware(LitElement) {
 
   /**
    * Suite route for the standalone Hoja app, separate from graph-local app
-   * tabs. Sugar for an `appLinks` Hoja entry; kept for existing shells.
+   * tabs. Unused since the app registry lists Hoja like any other app
+   * (app-registry.ts): kept for one release, for shells that still set it.
    */
   @property({ type: String }) hojaHref = ''
 
@@ -846,8 +867,14 @@ export class MnTopBar extends SkinAware(LitElement) {
     showPopover(panel)
     positionPopover(trigger, panel, { placement: 'bottom-start', gap: 8 })
     this._appsOpen = true
-    const first = panel.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])')
+    const first = panel.querySelector<HTMLElement>('[data-app-row]')
     first?.focus({ preventScroll: true })
+  }
+
+  /** Open the list of apps, with the first of them focused (the shell's command and key). Nothing to list, nothing opens. */
+  openApps(): void {
+    const panel = this._launcher()
+    if (panel && !panel.hidden && !isPopoverOpen(panel)) this._toggleLauncher()
   }
 
   private _closeLauncher(restoreFocus = false): void {
@@ -914,10 +941,10 @@ export class MnTopBar extends SkinAware(LitElement) {
     return this.toolbarActions ?? appToolbarActions(this.activeApp)
   }
 
-  /** Arrow-key roving focus inside a menu panel (Tab and Escape stay native). */
-  private _onMenuKeydown(event: KeyboardEvent): void {
+  /** The arrow keys, Home and End move between the apps (Tab and Escape stay native). */
+  private _onRowsKeydown(event: KeyboardEvent): void {
     const panel = event.currentTarget as HTMLElement
-    const items = Array.from(panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])'))
+    const items = Array.from(panel.querySelectorAll<HTMLElement>('[data-app-row]'))
     if (items.length === 0) return
     const index = items.indexOf(this.shadowRoot?.activeElement as HTMLElement)
     let next = -1
@@ -964,47 +991,56 @@ export class MnTopBar extends SkinAware(LitElement) {
     const app = entry.app
     const active = this.activeApp === app.id
     const identity = sophiaApp(app.id)
+    const label = app.label || identity.label
     const glyph = app.icon ?? (identity.description ? identity.icon : undefined)
     const tile = glyph
       ? html`<span class="app-tile switcher-icon" data-app-id=${app.id} aria-hidden="true">${app.id === 'garden' && glyph === 'sprout' ? sophiaMark(36) : icon(glyph, { size: 27 })}</span>`
-      : html`<span class="app-tile" data-app-id=${app.id} aria-hidden="true">${app.label.slice(0, 1)}</span>`
-    const description = app.description ?? identity.description
+      : html`<span class="app-tile" data-app-id=${app.id} aria-hidden="true">${label.slice(0, 1)}</span>`
+    const about = app.subject === 'own' ? t('Works on its own graph') : app.subject === 'none' ? t('Does not use a graph') : ''
+    const description = app.unavailable || [app.description ?? identity.description, about].filter(Boolean).join(' · ')
     const stage = app.stage ?? identity.stage ?? ''
-    const accessibleName = `${sophiaAppAccessibleName(app.label, stage)} app`
-    const stageTag = stage ? html`<span class="app-stage" data-stage=${stage} aria-hidden="true">${stage}</span>` : nothing
+    const name = sophiaAppAccessibleName(localizeLabel(label), localizeLabel(stage))
+    const stageTag = stage ? html`<span class="app-stage" data-stage=${stage} aria-hidden="true">${localizeLabel(stage)}</span>` : nothing
+    const line = `app-line-${app.id}`
     // The row markup is written out in each branch (not shared through one
     // nested template that OPENS with a part): under the pinned lit-html +
     // happy-dom pair such a template commits its values one part off.
-    if (entry.kind === 'link' && !active) {
-      return html`<a
+    if (entry.kind === 'link' && !active && !app.unavailable) {
+      return html`<li><a
         class="app-switcher-btn"
-        role="menuitemradio"
-        aria-checked="false"
-        aria-label=${accessibleName}
+        aria-label=${t('{app}, opens its own page', { app: name })}
+        aria-describedby=${description ? line : nothing}
+        data-app-row=""
         data-app-id=${app.id}
         data-app-link=""
         href=${entry.app.href}
+        target=${entry.app.external ? '_blank' : nothing}
+        rel=${entry.app.external ? 'noopener' : nothing}
         @click=${() => this._closeLauncher()}
-      >${tile}<span class="switcher-text"><span class="switcher-name"><span class="switcher-label">${localizeLabel(app.label)}</span>${stageTag}</span><span class="switcher-description">${description}</span></span><span class="switcher-check" aria-hidden="true">${icon('check', { size: 16 })}</span></a>`
+      >${tile}<span class="switcher-text"><span class="switcher-name"><span class="switcher-label">${localizeLabel(label)}</span>${stageTag}</span><span class="switcher-description" id=${line}>${description}</span></span><span class="switcher-check" aria-hidden="true">${icon('arrow-up-right', { size: 16 })}</span></a></li>`
     }
-    return html`<button
+    return html`<li><button
       type="button"
       class="app-switcher-btn ${active ? 'app-switcher-btn--active' : ''}"
-      role="menuitemradio"
-      aria-checked=${active ? 'true' : 'false'}
-      aria-label=${accessibleName}
+      aria-current=${active ? 'true' : 'false'}
+      aria-disabled=${app.unavailable && !active ? 'true' : nothing}
+      aria-label=${name}
+      aria-describedby=${description ? line : nothing}
+      data-app-row=""
       data-app-id=${app.id}
-      @click=${() => this._selectApp(app.id)}
-    >${tile}<span class="switcher-text"><span class="switcher-name"><span class="switcher-label">${localizeLabel(app.label)}</span>${stageTag}</span><span class="switcher-description">${description}</span></span><span class="switcher-check" aria-hidden="true">${icon('check', { size: 16 })}</span></button>`
+      @click=${() => { if (!app.unavailable || active) this._selectApp(app.id) }}
+    >${tile}<span class="switcher-text"><span class="switcher-name"><span class="switcher-label">${localizeLabel(label)}</span>${stageTag}</span><span class="switcher-description" id=${line}>${description}</span></span><span class="switcher-check" aria-hidden="true">${icon('check', { size: 16 })}</span></button></li>`
   }
 
   render() {
     const entries = this.launcherEntries()
     const activeTab = entries.find(entry => entry.app.id === this.activeApp)?.app
-    const appLabel = activeTab?.label ?? this.brand
+    const appLabel = activeTab ? localizeLabel(activeTab.label || sophiaApp(activeTab.id).label) : this.brand
     const appGlyph = activeTab
       ? activeTab.icon ?? (sophiaApp(activeTab.id).description ? sophiaApp(activeTab.id).icon : this.glyph)
       : this.glyph
+    // A page that is no app (Settings) has no current row, and wears the desk's picture.
+    const tileId = activeTab?.id ?? (this.activeApp || 'garden')
     const canPick = entries.length > 0
     const toolbar = this._toolbar()
     const visibleBreadcrumbs = this.workspaces === null
@@ -1017,14 +1053,13 @@ export class MnTopBar extends SkinAware(LitElement) {
           class="app-picker"
           part="app-picker"
           ?disabled=${!canPick}
-          aria-haspopup="menu"
           aria-expanded=${this._appsOpen ? 'true' : 'false'}
           aria-controls="app-launcher"
-          aria-label=${canPick ? `${appLabel}. Switch app` : appLabel}
+          aria-label=${canPick ? `${appLabel}. ${t('Switch app')}` : appLabel}
           @pointerdown=${() => this._notePointer()}
           @click=${() => this._toggleLauncher()}
         >
-          <span class="app-tile masthead-icon" data-app-id=${activeTab?.id ?? this.activeApp} aria-hidden="true">${(activeTab?.id ?? this.activeApp) === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 17 })}</span>
+          <span class="app-tile masthead-icon" data-app-id=${tileId} aria-hidden="true">${tileId === 'garden' && appGlyph === 'sprout' ? sophiaMark(22) : icon(appGlyph, { size: 17 })}</span>
           <span class="masthead-name">${appLabel}</span>
           <span class="masthead-badge" ?hidden=${!this.badge}>${this.badge}</span>
           <span class="app-picker-caret" aria-hidden="true" ?hidden=${!canPick}>${icon('chevron-down', { size: 12 })}</span>
@@ -1053,22 +1088,21 @@ export class MnTopBar extends SkinAware(LitElement) {
         >${icon(action.icon)}</button>`)}
       </div>
 
-      <div
+      <nav
         class="app-switcher"
         id="app-launcher"
         part="app-switcher"
         popover="auto"
-        role="menu"
         aria-label=${t('Switch app')}
         ?hidden=${entries.length === 0}
         @toggle=${(event: Event) => this._onToggle(event)}
-        @keydown=${this._onMenuKeydown}
+        @keydown=${this._onRowsKeydown}
       >
-        <div class="panel-caption" role="presentation">${this.suiteName} apps</div>
-        <div class="app-grid" role="presentation">
+        <div class="panel-caption">${t('{suite} apps', { suite: this.suiteName })}</div>
+        <ul class="app-grid" role="list">
         ${entries.map(entry => this._renderLauncherEntry(entry))}
-        </div>
-      </div>
+        </ul>
+      </nav>
 
       <!--
         INERT breadcrumb slot. In garden this renders live workspace + document

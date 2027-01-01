@@ -13,6 +13,7 @@ import type { MnDocumentSwitcherScope, MnShortcutCommand } from '@shrubbery/comp
  * editor's citation, ⇧⌘. adds a comment, and ⇧⌘W closes a browser window.
  */
 export const COMMAND_SHORTCUTS = {
+  'app.switcher': 'Mod+Shift+O',
   'panel.toggle.graph': 'Mod+Shift+G',
   'panel.toggle.inspector': 'Mod+Shift+I',
   'view.zen': 'Mod+\\',

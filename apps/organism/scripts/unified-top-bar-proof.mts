@@ -82,7 +82,7 @@ async function check(page: Page, shot: string): Promise<Check> {
     return {
       bars: bars.length,
       rows: [...root.querySelectorAll<HTMLElement>('.app-switcher-btn')].map(r => r.dataset.appId ?? ''),
-      checked: [...root.querySelectorAll<HTMLElement>('.app-switcher-btn[aria-checked="true"]')].map(r => r.dataset.appId ?? ''),
+      checked: [...root.querySelectorAll<HTMLElement>('.app-switcher-btn[aria-current="true"]')].map(r => r.dataset.appId ?? ''),
       toolbar: [...root.querySelectorAll<HTMLElement>('.app-toolbar button')].map(b => b.dataset.appAction ?? ''),
       controls: [...root.querySelectorAll<HTMLElement>('.actions > .action-btn')].filter(visible).map(b => b.dataset.action ?? b.className),
       overflow,

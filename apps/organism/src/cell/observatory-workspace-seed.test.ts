@@ -105,7 +105,7 @@ describe('observatory workspace seed (dashboard-center sux:Workspace)', () => {
       expect(absent!.getAttribute('data-missing-app')).toBe('choreograph')
       const empty = container.querySelector('mn-empty-state')
       expect(empty).not.toBeNull()
-      expect(empty!.getAttribute('title')).toContain('choreograph')
+      expect(empty!.getAttribute('title')).toBe('No Choreograph here')
       // Previously (the reported bug): "the usual dashboard keeps rendering."
       // Assert the dashboard-center marker is genuinely absent this time.
       expect(container.querySelector('[data-region="region-center"]')).toBeNull()

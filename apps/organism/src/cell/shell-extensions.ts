@@ -36,6 +36,8 @@ export interface ShellExtensionRoute {
   readonly description?: string
   /** Release stage tag for the launcher ('experimental', …). */
   readonly stage?: string
+  /** What the app opens on: the reader's graph (the default), a graph of its own, or none. Its links then name no graph. */
+  readonly subject?: 'graph' | 'own' | 'none'
   /** Mount the surface into `host`, which the shell has already framed. Resolves to its teardown. */
   mount(host: HTMLElement, context: ShellExtensionRouteContext): (() => void) | Promise<() => void>
 }

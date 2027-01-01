@@ -17,6 +17,7 @@ export function register(shell: ShellExtensionHost): void {
     icon: 'nidra',
     description: 'Ask your databases in plain words',
     stage: 'experimental',
+    subject: 'own',
     mount: mountNidraRoute,
   })
 }

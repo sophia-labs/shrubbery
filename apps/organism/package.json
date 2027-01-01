@@ -122,6 +122,8 @@
     "test:companions-gardend": "node --import tsx scripts/companions-gardend-browser.mts",
     "test:leaf-built": "node --import tsx scripts/leaf-built-gardend-browser.mts",
     "test:self-host-routes": "node --import tsx scripts/self-host-routes-gardend-browser.mts",
+    "test:app-address": "node --import tsx scripts/app-address-gardend-browser.mts",
+    "proof:top-bar": "node --import tsx scripts/unified-top-bar-proof.mts",
     "test:history-gardend": "vitest run tests/document-history.integration.test.ts",
     "test:comments-gardend": "vitest run tests/document-comments.integration.test.ts",
     "test:comments-leaf-gardend": "node --import tsx scripts/comments-leaf-gardend-browser.mts",

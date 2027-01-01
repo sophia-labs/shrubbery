@@ -22,6 +22,7 @@ import {
   type WorkspaceSurfaceModel,
 } from '@shrubbery/runtime/layout'
 import type { LayoutDocument } from '@shrubbery/nucleus/layout'
+import { listApps } from '@shrubbery/components/app-registry'
 import { persistAppearance, readAppearance } from './appearance.js'
 import { WebAudioMorsePlayer, WebAudioStraightKey } from './audio.js'
 import {
@@ -92,6 +93,12 @@ function browserStorage(): Storage | null {
 
 const GRAPH_ID = initialGraphId()
 const SURFACE_TAG = 'koch-practice-surface'
+/** The app registry's list as Koch's own page knows it. */
+const kochApps = () => listApps({
+  mode: 'local', allows: () => false, served: [], compute: false, routes: [], dev: false,
+  declared: [], inShell: false, current: 'koch', graphId: GRAPH_ID,
+  addresses: import.meta.env.VITE_GARDEN_APP_URL ? { garden: import.meta.env.VITE_GARDEN_APP_URL } : {},
+})
 const APPEARANCE = readAppearance(browserStorage())
 const FALLBACK_ROOM: KochRoom = Object.freeze({
   graphId: GRAPH_ID,
@@ -1612,10 +1619,9 @@ export class KochApp extends LitElement {
     return html`
       <div class="shell">
         <mn-top-bar
-          brand="Garden"
-          badge="Koch"
-          glyph="leaf"
-          activeApp="garden"
+          active-app="koch"
+          .apps=${kochApps().filter(app => app.inPlace)}
+          .appLinks=${kochApps().filter(app => !app.inPlace)}
           .breadcrumbs=${[{ id: 'koch', label: 'Koch method', kind: 'view', current: true }]}
           .workspaces=${workspaces}
           .workspaceStatus=${this.roomsStatus}

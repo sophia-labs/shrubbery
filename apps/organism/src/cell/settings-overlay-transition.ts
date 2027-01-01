@@ -10,6 +10,8 @@ import {
   detectOrganismAppRoute,
   type OrganismAppRouteMount,
 } from './app-routes.js'
+import { t } from '@shrubbery/nucleus'
+import { shellTitle } from './shell-address.js'
 import { settingsReturnPath } from './settings-navigation.js'
 
 export interface SettingsOverlayHistory {
@@ -101,9 +103,9 @@ export function createSettingsOverlayTransition(
     current.mount.destroy()
     current.element.remove()
     restoreBackground(current.background)
-    options.onAfterClose?.()
     document.body.removeAttribute('data-organism-settings-open')
     document.title = current.title
+    options.onAfterClose?.()
     if (current.focusReturn?.isConnected) {
       current.focusReturn.focus({ preventScroll: true })
     }
@@ -167,7 +169,7 @@ export function createSettingsOverlayTransition(
         .filter(([key]) => key !== 'organismOverlayRoute')),
     }
     document.body.setAttribute('data-organism-settings-open', '')
-    document.title = 'Settings — Garden'
+    document.title = shellTitle({ app: t('Settings') })
 
     overlay.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return

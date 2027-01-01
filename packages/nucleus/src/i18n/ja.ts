@@ -2847,6 +2847,28 @@ export const ja = {
   'chat.step.number.11': '11',
   'chat.step.number.12': '12',
   'Latest': '最新へ',
+  // The app list, addresses and commands (the app registry).
+  'Map relationships, trace paths and query RDF in this workspace.': 'このワークスペースの関係を地図にし、経路をたどり、RDFを検索します。',
+  'Practise Morse by ear and by hand': 'モールス信号を耳と手で練習',
+  'Works on its own graph': '専用のグラフを使用',
+  'Does not use a graph': 'グラフは使用しません',
+  '{app}, opens its own page': '{app}、専用のページを開きます',
+  '{suite} apps': '{suite}のアプリ',
+  'experimental': '試験版',
+  'beta': 'ベータ版',
+  'preview': 'プレビュー版',
+  'Open {app}': '{app}を開く',
+  'Switch app…': 'アプリを切り替え…',
+  'Open Settings': '設定を開く',
+  'Go to Home': 'ホームへ移動',
+  'Change between light and dark': '明るい表示と暗い表示を切り替え',
+  'No {app} here': 'ここに{app}はありません',
+  'This workspace does not have {app}. Choose another app from the list above.': 'このワークスペースに{app}はありません。上の一覧から別のアプリを選んでください。',
+  'This needs Sophia on the web. It does not work in a Sophia on your own computer.': 'Web版のSophiaが必要です。お使いのコンピューター上のSophiaでは動作しません。',
+  'Sign out with edits not yet saved?': '未保存の編集があります。ログアウトしますか？',
+  'Some edits have not reached the workspace yet. If you sign out now, they may be lost.': '一部の編集がまだワークスペースに届いていません。今ログアウトすると、失われるおそれがあります。',
+  'The document in this link is not in this workspace.': 'このリンクのドキュメントは、このワークスペースにありません。',
+  'Ask whoever sent the link, or look for the document by name.': 'リンクの送信者に確認するか、ドキュメントを名前で探してください。',
 } as const satisfies Catalog
 
 export const intentionallyIdentical = ['Sophia', 'Sophia Chat', 'Sophia Compute', 'Sophia Desk', 'Sophia Cloud', 'Sophia Labs', 'Hoja', 'Garden', 'Choreograph', 'Choreograph Studio', 'Mithras Flow', 'Grapevine', 'Phanes', 'OpenRouter', 'Discord', 'GitHub', 'IRI', 'Source Sans', 'DM Sans', 'Jakarta', 'Inter', 'Public Sans', 'Comic Neue', 'Literata', 'Lora', 'Crimson', 'Source Serif', 'Domitian', 'JetBrains Mono', 'XS', 'XL', 'Enter', 'Tab', 'Esc', 'Up/Down', 'Mod+Enter', 'Mod+Shift+S', 'A−', 'A+', 'language.english', 'language.japanese', 'chat.step.running'] as const

@@ -5,6 +5,7 @@ import {
   type GatewayTransport,
   gatewayMcpText,
 } from '@shrubbery/source/gateway'
+import { ownerPrincipal } from '@shrubbery/source/graph-ref'
 import { firstLineTitle, snippetOf } from './notes.js'
 import {
   requiredId,
@@ -107,6 +108,11 @@ export class CellStore implements SeedStore {
 
   get activeGraphId(): string | null {
     return this.resolvedGraph?.graphId ?? null
+  }
+
+  /** Whose graph it is, when the directory names an owner (`user:<sub>`). */
+  get activeGraphOwner(): string | null {
+    return this.resolvedGraph?.owner ?? null
   }
 
   /** The hosted workspace picker uses the same gateway directory as Garden. */
@@ -421,7 +427,11 @@ export class CellStore implements SeedStore {
       storedGraphId: this.storage?.getItem('shrubbery.hoja.active-graph') ?? '',
     })
     if (!graphId) throw new Error('No Garden graphs are available to this account.')
-    const graph = graphs.find(item => item.graphId === graphId)
+    // Two people may each have a graph of this name: the address says whose is meant.
+    const owner = ownerFromLocation(this.location)
+    const named = graphs.filter(item => item.graphId === graphId)
+    const graph = (owner ? named.find(item => ownerPrincipal(item.owner) === owner) : undefined)
+      ?? named.find(item => !owner || item.owner === undefined)
     if (!graph) throw new Error(`Graph "${graphId}" is not available to this account.`)
     this.resolvedGraph = graph
     this.storage?.setItem('shrubbery.hoja.active-graph', graph.graphId)
@@ -528,6 +538,11 @@ function graphIdFromLocation(location: Pick<Location, 'href'> | URL | undefined)
   } catch {
     return ''
   }
+}
+
+/** Whose graph the address means, when it is not the reader's own (`?owner=`). */
+function ownerFromLocation(location: Pick<Location, 'href'> | URL | undefined): string {
+  try { return location ? ownerPrincipal(new URL(location.href).searchParams.get('owner')) : '' } catch { return '' }
 }
 
 function browserLocation(): Pick<Location, 'href'> | undefined {

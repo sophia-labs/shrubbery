@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import '@shrubbery/components'
 import type { ShrubberyContract } from '@shrubbery/nucleus'
 import { detectOrganismAppRoute, mountOrganismAppRoute } from '../app-routes.js'
-import { extensionRouteAppLinks, suiteAppLinks } from '../hoja-suite.js'
+import { shellApps } from '../app-list.js'
 import {
   registerShellExtensions,
   resetShellExtensions,
@@ -12,7 +12,7 @@ import {
   shellExtensionRoutes,
 } from '../shell-extensions.js'
 
-const links = { deploymentMode: 'playground' as const, userId: null, env: {}, dev: false, graphId: 'notes' }
+const links = { deploymentMode: 'playground' as const, userId: null, env: {}, dev: false, graphId: 'notes', declared: ['garden'], inShell: true, current: 'garden' }
 
 function extension(route: Partial<ShellExtensionRoute> & Pick<ShellExtensionRoute, 'id'>) {
   return {
@@ -29,7 +29,7 @@ describe('shell extensions', () => {
     registerShellExtensions([])
     expect(shellExtensionRoutes()).toEqual([])
     expect(detectOrganismAppRoute(new URL('https://example.test/workbench'))).toBeNull()
-    expect(suiteAppLinks(links).map(link => link.id)).not.toContain('workbench')
+    expect(shellApps(links).map(link => link.id)).not.toContain('workbench')
   })
 
   it('refuses a module without register, a malformed id and a second registration of an id', () => {
@@ -55,19 +55,26 @@ describe('shell extensions', () => {
     expect(detectOrganismAppRoute(new URL('https://example.test/workbenches'))).toBeNull()
   })
 
-  it('lists its app in the suite links, in the same workspace, and leads back to Garden from its route', () => {
+  it('lists its app, in the same workspace, and leads back to Garden from its route', () => {
     registerShellExtensions([extension({ id: 'workbench', stage: 'experimental', description: 'One line' })])
-    expect(suiteAppLinks(links).find(link => link.id === 'workbench')).toEqual({
+    expect(shellApps(links).find(link => link.id === 'workbench')).toEqual({
       id: 'workbench',
       label: 'Workbench',
       icon: 'layers',
       href: '/workbench?graph=notes',
       description: 'One line',
       stage: 'experimental',
+      subject: 'graph',
+      inPlace: false,
     })
-    const own = extensionRouteAppLinks(links, 'workbench')
-    expect(own[0]).toEqual({ id: 'garden', label: 'Garden', icon: 'sprout', href: '/?graph=notes' })
-    expect(own.map(link => link.id)).not.toContain('workbench')
+    const own = shellApps({ ...links, inShell: false, current: 'workbench' })
+    expect(own[0]).toMatchObject({ id: 'garden', label: 'Sophia Desk', icon: 'sprout', href: '/?graph=notes', inPlace: false })
+    expect(own.find(link => link.id === 'workbench')?.inPlace).toBe(true)
+  })
+
+  it('an extension with a graph of its own says so, and its link names no workspace', () => {
+    registerShellExtensions([extension({ id: 'workbench', subject: 'own' })])
+    expect(shellApps(links).find(link => link.id === 'workbench')).toMatchObject({ subject: 'own', href: '/workbench' })
   })
 
   it('mounts in the standard route frame with the workspace and the contract, and tears down', async () => {

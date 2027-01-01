@@ -117,7 +117,7 @@ try {
   await page.evaluate(() => { (window as unknown as { __parkedEditor?: Element | null }).__parkedEditor = document.querySelector('#mn-editor-host') })
   const desktopAppPicker = page.locator('mn-top-bar .app-picker')
   await desktopAppPicker.click()
-  await page.locator('mn-top-bar [role="menuitemradio"][data-app-id="choreograph"]').click()
+  await page.locator('mn-top-bar [data-app-row][data-app-id="choreograph"]').click()
   await page.waitForFunction(() => (window as unknown as {
     __organism?: { state: { activeApp?: string } }
   }).__organism?.state.activeApp === 'choreograph')
@@ -130,7 +130,7 @@ try {
     'Garden status bar remained under Choreograph on desktop')
   if (checkpointDir) await page.screenshot({ path: resolve(checkpointDir, '00-choreograph-desktop.png') })
   await desktopAppPicker.click()
-  await page.locator('mn-top-bar [role="menuitemradio"][data-app-id="garden"]').click()
+  await page.locator('mn-top-bar [data-app-row][data-app-id="garden"]').click()
   await page.waitForFunction(() => (window as unknown as {
     __organism?: { state: { activeApp?: string } }
   }).__organism?.state.activeApp === 'garden')

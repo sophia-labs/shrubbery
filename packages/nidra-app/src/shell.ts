@@ -29,6 +29,8 @@ export interface ShellExtensionRoute {
   readonly icon: string
   readonly description?: string
   readonly stage?: string
+  /** What the app opens on. Nidra has a graph of its own. */
+  readonly subject?: 'graph' | 'own' | 'none'
   mount(host: HTMLElement, context: ShellExtensionRouteContext): (() => void) | Promise<() => void>
 }
 

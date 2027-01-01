@@ -108,7 +108,7 @@ const OPENER_USERS: Readonly<Record<string, readonly string[]>> = {
   openWhiteboardDocument: ['createWhiteboardFromSidebar', 'navigateToDocument', 'openCellDocument', 'openDocumentFromShell', 'startCellMode'],
   // A being is looked up first; its page is a part of its workflow's.
   openWorkflowDocument: ['createWorkflowFromSidebar', 'navigateToDocument', 'openBeingPage'],
-  openWorkflowPlan: ['navigateToDefinition', 'openWorkflowDocument', 'startCellMode'],
+  openWorkflowPlan: ['navigateToDefinition', 'openWorkflowDocument', 'openWorkflowNamed'],
   openObjectPage: ['navigateToObject', 'startCellMode'],
   openArtifactFromSidebar: ['handleArtifactEditorGenerate', 'navigateToArtifact'],
   openZoteroSourceFromArtifact: ['navigateToArtifact', 'openArtifactFromSidebar', 'openDocumentFromShell'],

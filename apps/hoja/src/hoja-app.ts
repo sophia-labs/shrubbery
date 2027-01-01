@@ -6,21 +6,21 @@ import type {
   HojaWikiLinkSuggestion,
 } from '@shrubbery/hoja'
 import type { AuthSessionSnapshot, CognitoAuthSession, GatewayGraphInfo } from '@shrubbery/source/gateway'
-import { isEnabled } from '@shrubbery/source/features'
+import { isEnabled, type FeatureId } from '@shrubbery/source/features'
+import { graphRefOwner } from '@shrubbery/source/graph-ref'
 import { HOJA_NEW_NOTE_ACTION } from '@shrubbery/components/app-toolbar'
-import { sophiaApp, sophiaAppHref } from '@shrubbery/components/sophia-suite'
+import { listApps, type AppRow } from '@shrubbery/components/app-registry'
 import { applySkinTheme } from '@shrubbery/tokens'
 import { css, html, LitElement, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { live } from 'lit/directives/live.js'
-import type { ChromeAppTab, ChromeControl } from '@shrubbery/components/top-bar'
+import type { ChromeControl } from '@shrubbery/components/top-bar'
 import { firstLineTitle, relativeTime, snippetOf } from './notes.js'
 import { CellStore } from './cell-store.js'
 import { SeedConflictError, type SeedStore, type SeedSummary, SoilStore } from './seed-store.js'
 import { setPageLeaving } from './unload.js'
 
 const SAVE_DEBOUNCE_MS = 500
-const suiteTab = (id: string): ChromeAppTab => ({ id, label: sophiaApp(id).label, icon: sophiaApp(id).icon })
 /** Hoja owns its theme (light/dark); it has no skins and no Garden settings page. */
 const HOJA_CONTROLS: readonly ChromeControl[] = Object.freeze(['theme'])
 const SAVE_RETRY_MAX_MS = 30_000
@@ -351,6 +351,9 @@ export class HojaApp extends LitElement {
       await this.store.switchGraph(graphId)
       const url = new URL(window.location.href)
       url.searchParams.set('graph', graphId)
+      const owner = graphRefOwner(this.store.activeGraphOwner, this.authSnapshot?.userId)
+      if (owner) url.searchParams.set('owner', owner)
+      else url.searchParams.delete('owner')
       url.searchParams.delete('doc')
       window.history.replaceState(window.history.state, '', url)
       this.seeds = []
@@ -369,31 +372,40 @@ export class HojaApp extends LitElement {
   }
 
   /**
-   * The Sophia picker, gated like Garden's (features.ts): Garden always,
-   * Choreograph for the `choreograph` audience, Hoja itself. The bar orders
-   * them in the suite's canonical order.
+   * The app registry's list, for the workspace on screen. What a workspace's own layout declares is not read here,
+   * so an app that only a layout has is listed on the desk and not in Hoja.
    */
-  private suiteApps(): readonly ChromeAppTab[] {
+  private suiteApps(): readonly AppRow[] {
+    const userId = this.authSession ? this.authSnapshot?.userId ?? null : null
     const session = this.authSession
-      ? { mode: 'hosted' as const, userId: this.authSnapshot?.userId ?? null }
+      ? { mode: 'hosted' as const, userId }
       : { mode: 'local' as const, localOptIns: this.localFeatures }
-    return [
-      suiteTab('hoja'),
-      suiteTab('garden'),
-      ...(isEnabled('choreograph', session) ? [suiteTab('choreograph')] : []),
-    ]
+    const store = this.store instanceof CellStore ? this.store : null
+    return listApps({
+      mode: session.mode,
+      allows: feature => isEnabled(feature as FeatureId, session),
+      served: ['hoja'],
+      compute: false,
+      routes: [],
+      dev: false,
+      declared: [],
+      inShell: false,
+      current: 'hoja',
+      graphId: store?.activeGraphId,
+      owner: graphRefOwner(store?.activeGraphOwner, userId),
+      addresses: { garden: this.gardenHref, choreograph: this.choreographHref },
+    })
   }
 
-  private async switchApp(app: string): Promise<void> {
-    if (this.appNavigationBusy || (app !== 'garden' && app !== 'choreograph')) return
-    if (!this.suiteApps().some(tab => tab.id === app)) return
+  /** Another app is a link that loads a page. A note still to be saved is saved first. */
+  private async leaveFor(event: MouseEvent): Promise<void> {
+    const link = event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.hasAttribute('data-app-link'))
+    if (!link || link.target === '_blank' || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    if (this.appNavigationBusy) return
     this.appNavigationBusy = true
     try {
-      if (!await this.flushPendingSave()) return
-      // Land in the same workspace: `?graph=` is the suite-wide parameter.
-      const graphId = this.store instanceof CellStore ? this.store.activeGraphId : null
-      const base = new URL(app === 'garden' ? this.gardenHref : this.choreographHref, window.location.href).href
-      window.location.assign(sophiaAppHref(base, graphId))
+      if (await this.flushPendingSave()) window.location.assign(link.href)
     } finally {
       this.appNavigationBusy = false
     }
@@ -649,10 +661,11 @@ export class HojaApp extends LitElement {
     const toolbar = canCreate
       ? [{ ...HOJA_NEW_NOTE_ACTION, disabled: this.workspaceReadOnly || this.workspaceBusy || this.appNavigationBusy }]
       : []
+    const apps = this.suiteApps()
     return html`<mn-top-bar class="suite-topbar" role="banner" active-app="hoja"
-      .apps=${this.suiteApps()} .toolbarActions=${toolbar} .controls=${HOJA_CONTROLS}
+      .apps=${apps.filter(app => app.inPlace)} .appLinks=${apps.filter(app => !app.inPlace)} .toolbarActions=${toolbar} .controls=${HOJA_CONTROLS}
       .isDark=${this.effectiveTheme === 'dark'}
-      @mn-app-change=${(event: CustomEvent<{ app: string }>) => { void this.switchApp(event.detail.app) }}
+      @click=${(event: MouseEvent) => { void this.leaveFor(event) }}
       @mn-hoja-new-note=${() => { void this.createSeed() }}
       @mn-theme-toggle=${() => this.toggleTheme()}>
       ${workspaceName ? html`<span slot="breadcrumbs" class="topbar-workspace" title=${workspaceName}>${workspaceName}</span>` : nothing}
