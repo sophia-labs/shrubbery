@@ -322,7 +322,8 @@ export class ShWorkflowInspector extends LitElement {
   }
 
   private renderOverview(plan: WorkflowPlanOptions): TemplateResult {
-    const running = workflowRunLive(plan.run?.status)
+    const offered = plan.runsOffered !== false
+    const running = offered && workflowRunLive(plan.run?.status)
     const tone = running ? 'running' : plan.status
     const statusWords = running ? (plan.run?.status === 'stopping' ? 'Stopping' : 'Running')
       : plan.status === 'loading' ? 'Reading the workflow…'
@@ -341,14 +342,14 @@ export class ShWorkflowInspector extends LitElement {
     return html`<div class="part">
       <div class="eyebrow"><span>${t('Workflow')}</span></div>
       <h1>${plan.title}</h1>
-      <div class="status"><span class="dot" data-tone=${tone}></span><span>${statusWords}</span></div>
+      ${offered || plan.status !== 'ready' ? html`<div class="status"><span class="dot" data-tone=${tone}></span><span>${statusWords}</span></div>` : nothing}
       ${(plan.problems?.length ?? 0) + named.length > 0 ? html`<section><h2>${t('What keeps it from running')}</h2><ul class="problems">
         ${(plan.problems ?? []).map((p) => html`<li>${p}</li>`)}
         ${named.map((n) => html`<li>${n.problem} <button class="link" @click=${() => this.select(n.key)}>${n.label}</button></li>`)}
       </ul></section>` : nothing}
-      <section>${this.runButton(plan)}</section>
+      ${offered ? html`<section>${this.runButton(plan)}</section>` : nothing}
       ${plan.run ? html`<section><h2>${t('The last run')}</h2>
-        <p>${plan.run.status === 'running' ? 'Running now.' : plan.run.status === 'stopping' ? 'Stopping now.' : `It ${plan.run.status === 'completed' ? 'finished' : plan.run.status}.`}${plan.run.message ? html` ${plan.run.message}.` : nothing}</p>
+        ${plan.run.status === 'refused' && plan.run.message ? html`<p>${plan.run.message}</p>` : html`<p>${plan.run.status === 'running' ? 'Running now.' : plan.run.status === 'stopping' ? 'Stopping now.' : `It ${plan.run.status === 'completed' ? 'finished' : plan.run.status}.`}${plan.run.message ? html` ${plan.run.message}.` : nothing}</p>`}
         ${this.publishButton(plan, null)}
       </section>` : nothing}
       ${phases.length > 0 ? html`<section><h2>${t('The order of work')}</h2><ol class="order">
@@ -361,7 +362,7 @@ export class ShWorkflowInspector extends LitElement {
       </ul><p class="sub">${t('Each is one being, sitting once for every item its post is given.')}</p></section>` : nothing}
       ${plan.authoring && plan.authoring.length > 0 ? html`<section><h2>${t('Changes')}</h2>${plan.authoring.slice(0, 6).map((e) => this.renderEvent(e))}</section>` : nothing}
       ${plan.digest ? html`<section><h2>${t('About')}</h2>
-        <p class="sub">${t('A run approves exactly this version: its digest is')} <code>${plan.digest}</code>, and any change to the plan makes a new one.</p>
+        ${offered ? html`<p class="sub">${t('A run approves exactly this version: its digest is')} <code>${plan.digest}</code>, and any change to the plan makes a new one.</p>` : nothing}
         <p class="sub">${t('Plan graph')} <code>${plan.definition}</code></p>
       </section>` : nothing}</div>`
   }

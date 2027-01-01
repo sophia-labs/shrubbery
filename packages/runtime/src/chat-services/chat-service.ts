@@ -192,7 +192,17 @@ export interface ChatCapabilities {
    * release: `{ owner: 'write', editor: 'write', viewer: 'read' }`). Absent or null: a reader-only chat.
    */
   readonly access?: ChatAccessAdvert | null
+  /**
+   * Whether a conversation can be branched or duplicated here. Absent: the service did not say, and having the
+   * method is the answer. Present and not available: show the item disabled, with the reason readable.
+   */
+  readonly branch?: ChatOperationAvailability
+  readonly duplicate?: ChatOperationAvailability
 }
+
+export type ChatOperationAvailability =
+  | { readonly available: true }
+  | { readonly available: false; readonly reason: string }
 
 export const NO_CAPABILITIES: ChatCapabilities = Object.freeze({ voice: false, continuation: false })
 

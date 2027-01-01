@@ -3,6 +3,7 @@ import { icon as uiIcon, statusGlyph } from './icons.js'
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { beingFaceMark, knownBeingFace } from './being-face-mark.js'
 import { customElement, property, state } from 'lit/decorators.js'
+import { LocaleController, t } from '@shrubbery/nucleus'
 import { descriptionLength, descriptionWords, estimatedDescriptionTokens, type DescriptionLength } from './choreo-tool-analysis.js'
 import './choreo-agent-profile.js'
 import {
@@ -40,7 +41,8 @@ export interface ChoreoRunOverviewItem {
 
 export type ChoreoRunOverviewResult =
   | { readonly kind: 'ok'; readonly runs: readonly ChoreoRunOverviewItem[] }
-  | { readonly kind: 'unavailable' }
+  /** `reason`: a sentence for the person, when one is known. */
+  | { readonly kind: 'unavailable'; readonly reason?: string }
   | { readonly kind: 'error'; readonly error: string }
 
 type ChoreoRunOverviewState = ChoreoRunOverviewResult | { readonly kind: 'loading' }
@@ -61,6 +63,24 @@ interface EditorState {
   readonly imageTransform: string | null
 }
 
+/** A mode being edited, and as it was when the editor opened. */
+interface EditorDraft {
+  readonly editor: EditorState
+  readonly opened: EditorState
+}
+
+const sameNames = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && [...a].sort().every((value, index) => value === [...b].sort()[index])
+
+function editorChanged(now: EditorState, opened: EditorState): boolean {
+  return now.label !== opened.label || now.slug !== opened.slug || now.access !== opened.access
+    || !sameNames(now.allowsTools, opened.allowsTools) || !sameNames(now.graphScopes, opened.graphScopes)
+    || !sameNames(now.requiresApproval, opened.requiresApproval)
+}
+
+/** Unsaved modes, by whose graphs they are (`draftScope`) and by graph id: they outlive the element, not the page. */
+const unsavedModes = new WeakMap<object, Map<string, EditorDraft>>()
+
 interface AgentDraft {
   readonly defaultMode: string | null
   readonly mayUseModes: readonly string[]
@@ -72,10 +92,15 @@ function errorText(error: unknown): string {
 
 @customElement('choreo-modes-surface')
 export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
+  protected readonly _locale = new LocaleController(this)
   /** The active graph's modes port; setting a new port reloads. */
   @property({ attribute: false }) port: ChoreoModesPort | null = null
   /** Optional workflow run history, separate from graph mode configuration. */
   @property({ attribute: false }) runOverviewPort: ChoreoRunOverviewPort | null = null
+  /** False where workflows do not run (the hosted service today): no run is listed, and none is asked for. */
+  @property({ attribute: false }) runsOffered = true
+  /** Whose graphs these are: an unsaved mode is offered again only for the same graph of the same one. */
+  @property({ attribute: false }) draftScope: object | null = null
   /** Graph ids the viewer can pick as a scope (suggestions; free entry is validated). */
   @property({ attribute: false }) graphIds: readonly string[] = []
 
@@ -86,6 +111,12 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   @state() private modes: readonly ChoreoMode[] = []
   @state() private agents: readonly ChoreoAgent[] = []
   @state() private editor: EditorState | null = null
+  /** The editor as it was opened; what differs from it is unsaved. */
+  private opened: EditorState | null = null
+  /** What the person asked for while a mode was unsaved: it waits for their answer. */
+  @state() private leaving: (() => void) | null = null
+  private askedFrom: HTMLElement | null = null
+  private guardingUnload = false
   @state() private editorBusy = false
   @state() private editorError = ''
   @state() private confirmingDelete = false
@@ -125,13 +156,81 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   override disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('mn-choreograph-overview', this.onToolbarOverview)
     this.ownerDocument.removeEventListener('mn-choreograph-new-mode', this.onToolbarNewMode)
+    this.keepDraft(this.draftScope, this.port)
+    this.guardUnload(false)
     super.disconnectedCallback()
+  }
+
+  /** The open mode has edits that are not saved. */
+  get dirty(): boolean {
+    return Boolean(this.editor && this.opened && editorChanged(this.editor, this.opened))
+  }
+
+  private openEditor(editor: EditorState | null): void {
+    this.editor = editor
+    this.opened = editor
+    this.leaving = null
+    this.confirmingDelete = false
+  }
+
+  /** Every way out of the editor goes through here: at once when nothing is unsaved, else after asking. */
+  private leaveEditor(next: () => void): void {
+    if (!this.dirty) {
+      this.openEditor(null)
+      next()
+      return
+    }
+    if (!this.leaving) {
+      const active = this.shadowRoot?.activeElement ?? this.ownerDocument.activeElement
+      this.askedFrom = active instanceof HTMLElement ? active : null
+    }
+    this.screen = 'modes'
+    this.leaving = next
+    void this.updateComplete.then(() => this.shadowRoot?.querySelector<HTMLElement>('[data-action="keep-editing"]')?.focus())
+  }
+
+  private answerLeaving(discard: boolean): void {
+    const next = this.leaving
+    const back = this.askedFrom
+    this.leaving = null
+    this.askedFrom = null
+    if (discard) {
+      this.openEditor(null)
+      next?.()
+    }
+    void this.updateComplete.then(() => {
+      const target = back?.isConnected ? back : this.shadowRoot?.querySelector<HTMLElement>(this.editor ? '.editor input[name="label"]' : '[data-action="new-mode"]')
+      target?.focus()
+    })
+  }
+
+  private keepDraft(scope: object | null, port: ChoreoModesPort | null): void {
+    if (!port) return
+    const drafts = unsavedModes.get(scope ?? this) ?? new Map<string, EditorDraft>()
+    if (this.dirty) drafts.set(port.graphId, { editor: this.editor!, opened: this.opened! })
+    else drafts.delete(port.graphId)
+    unsavedModes.set(scope ?? this, drafts)
+  }
+
+  private readonly onBeforeUnload = (event: BeforeUnloadEvent): void => { event.preventDefault() }
+
+  private guardUnload(on: boolean): void {
+    if (on === this.guardingUnload) return
+    this.guardingUnload = on
+    const view = this.ownerDocument.defaultView
+    if (on) view?.addEventListener('beforeunload', this.onBeforeUnload)
+    else view?.removeEventListener('beforeunload', this.onBeforeUnload)
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed)
+    this.guardUnload(this.isConnected && this.dirty)
   }
 
   /** Show one of the four screens (the toolbar's Overview is the home). */
   showScreen(screen: ChoreoScreen): void {
-    if (screen === 'overview') this.editor = null
-    this.screen = screen
+    if (screen === 'overview') this.leaveEditor(() => { this.screen = screen })
+    else this.screen = screen
   }
 
   /** Open the editor on a new, empty mode. */
@@ -140,12 +239,20 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
+    if (!this.runsOffered && this.screen === 'runs') this.screen = 'overview'
     if (changed.has('port')) {
-      this.editor = null
+      // Another graph: nothing can be asked here, so an unsaved mode is kept, and is open again on the way back.
+      this.keepDraft((changed.has('draftScope') ? changed.get('draftScope') : this.draftScope) ?? null, changed.get('port') ?? null)
+      const kept = this.port ? unsavedModes.get(this.draftScope ?? this)?.get(this.port.graphId) : undefined
+      this.openEditor(kept?.editor ?? null)
+      if (kept) {
+        this.opened = kept.opened
+        this.screen = 'modes'
+      }
       this.agentDrafts = new Map()
       this.agentErrors = new Map()
       void this.reload()
-    } else if (changed.has('runOverviewPort')) {
+    } else if (changed.has('runOverviewPort') || changed.has('runsOffered')) {
       void this.reloadRuns()
     }
   }
@@ -186,7 +293,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   private async reloadRuns(): Promise<void> {
     const port = this.runOverviewPort
     const token = ++this.runLoadToken
-    if (!port) {
+    if (!port || !this.runsOffered) {
       this.runOverview = { kind: 'unavailable' }
       return
     }
@@ -202,33 +309,41 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
   // ── editor ────────────────────────────────────────────────────────────────
 
   private openNew(): void {
-    this.screen = 'modes'
-    this.notice = ''
-    this.editorError = ''
-    this.confirmingDelete = false
-    this.inspectedTool = null
-    this.editor = {
-      isNew: true, iri: null, slug: '', label: '', access: 'read',
-      allowsTools: [], graphScopes: [], requiresApproval: [], imageTransform: null,
-    }
+    this.leaveEditor(() => {
+      this.screen = 'modes'
+      this.notice = ''
+      this.editorError = ''
+      this.inspectedTool = null
+      this.openEditor({
+        isNew: true, iri: null, slug: '', label: '', access: 'read',
+        allowsTools: [], graphScopes: [], requiresApproval: [], imageTransform: null,
+      })
+    })
   }
 
   private openMode(mode: ChoreoMode): void {
-    this.screen = 'modes'
-    this.notice = ''
-    this.editorError = ''
-    this.confirmingDelete = false
-    this.inspectedTool = mode.allowsTools.find(name => this.catalogue.some(tool => tool.name === name)) ?? null
-    this.editor = {
-      isNew: false, iri: mode.iri, slug: mode.slug, label: mode.label, access: mode.access,
-      allowsTools: [...mode.allowsTools], graphScopes: [...mode.graphScopes],
-      requiresApproval: [...mode.requiresApproval], imageTransform: mode.imageTransform,
+    if (this.dirty && this.editor?.iri === mode.iri) {
+      // It is the mode being edited.
+      this.screen = 'modes'
+      return
     }
+    this.leaveEditor(() => {
+      this.screen = 'modes'
+      this.notice = ''
+      this.editorError = ''
+      this.inspectedTool = mode.allowsTools.find(name => this.catalogue.some(tool => tool.name === name)) ?? null
+      this.openEditor({
+        isNew: false, iri: mode.iri, slug: mode.slug, label: mode.label, access: mode.access,
+        allowsTools: [...mode.allowsTools], graphScopes: [...mode.graphScopes],
+        requiresApproval: [...mode.requiresApproval], imageTransform: mode.imageTransform,
+      })
+    })
   }
 
   private patch(next: Partial<EditorState>): void {
     if (!this.editor) return
     this.editor = { ...this.editor, ...next }
+    this.leaving = null
     this.editorError = ''
   }
 
@@ -299,8 +414,10 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     this.editorBusy = true
     try {
       await port.saveMode(draft)
+      unsavedModes.get(this.draftScope ?? this)?.delete(port.graphId)
+      if (this.port !== port) return
       this.notice = `Saved ${draft.label.trim()}.`
-      this.editor = null
+      this.openEditor(null)
       await this.reload()
     } catch (error) {
       this.editorError = errorText(error)
@@ -317,8 +434,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     try {
       await port.deleteMode(editor.iri)
       this.notice = `Deleted ${editor.label}.`
-      this.editor = null
-      this.confirmingDelete = false
+      this.openEditor(null)
       this.agentDrafts = new Map()
       await this.reload()
     } catch (error) {
@@ -413,7 +529,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
               ['agents', 'Agents', '✦'],
               ['modes', 'Modes', '▤'],
               ['runs', 'Runs', '◷'],
-            ] as const).map(([id, label, symbol]) => html`
+            ] as const).filter(([id]) => id !== 'runs' || this.runsOffered).map(([id, label, symbol]) => html`
               <button class="studio-nav-item" data-screen=${id} aria-current=${this.screen === id ? 'page' : nothing}
                 @click=${() => { this.screen = id }}>
                 <span aria-hidden="true">${statusGlyph(symbol, 16)}</span><span>${label}</span>
@@ -466,8 +582,8 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
           <span><strong>${configuredTools.size}/${this.catalogue.length}</strong> tools exposed</span>
         </div>
       </section>
-      <div class="overview-grid">
-        <section class="card overview-run-panel" aria-label="Recent workflow runs">
+      <div class="overview-grid" data-runs=${String(this.runsOffered)}>
+        ${this.runsOffered ? html`<section class="card overview-run-panel" aria-label="Recent workflow runs">
           <div class="section-heading"><div><span class="overview-eyebrow">Choreograph · Workflow history</span><h2>Recent runs</h2></div>
             <button class="text-button" @click=${() => { this.screen = 'runs' }}>Open history ${uiIcon('arrow-right', { size: 14 })}</button></div>
           ${this.runOverview.kind === 'ok' && runs.length > 0 ? html`<div class="run-summary" aria-label="Loaded run metrics">
@@ -478,7 +594,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
           ${this.runOverview.kind === 'loading'
             ? html`<p class="muted">Loading run history…</p>`
             : this.runOverview.kind === 'unavailable'
-            ? html`<p class="muted">Run history is not available in this workspace.</p>`
+            ? html`<p class="muted">${this.runOverview.reason ?? t('Run history is not available in this workspace.')}</p>`
             : this.runOverview.kind === 'error'
               ? html`<p class="warning" role="alert">Run history could not be loaded: ${this.runOverview.error}</p>`
               : runs.length === 0
@@ -490,7 +606,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
                       <span class="run-detail"><strong>${run.status}</strong><small>${this.formatRunDate(run.startedAt)}${run.durationMs === null ? '' : ` · ${this.formatDuration(run.durationMs)}`}${run.totalTokens == null ? '' : ` · ${run.totalTokens.toLocaleString()} tokens`}</small></span>
                     </button>`)}</div>`}
           <p class="panel-provenance">Source: Choreograph workflow run list for this graph. Token totals appear only when recorded; this feed does not attribute them to modes or split input from output.</p>
-        </section>
+        </section>` : nothing}
         <section class="card overview-mode-panel" aria-label="Mode inventory">
           <div class="section-heading"><div><span class="overview-eyebrow">Configuration</span><h2>Mode inventory</h2></div>
             <button class="text-button" @click=${() => { this.screen = 'modes' }}>Open workspace ${uiIcon('arrow-right', { size: 14 })}</button></div>
@@ -516,7 +632,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
 
   private renderRuns(): TemplateResult {
     if (this.runOverview.kind === 'loading') return html`<div class="card empty">Loading run history…</div>`
-    if (this.runOverview.kind === 'unavailable') return html`<div class="card empty">Run history is not available in this workspace.</div>`
+    if (this.runOverview.kind === 'unavailable') return html`<div class="card empty">${this.runOverview.reason ?? t('Run history is not available in this workspace.')}</div>`
     if (this.runOverview.kind === 'error') return html`<div class="card error" role="alert">Run history could not be loaded: ${this.runOverview.error}</div>`
     const runs = this.runOverview.runs
     const selected = runs.find(run => run.runId === this.selectedRunId) ?? runs[0] ?? null
@@ -692,7 +808,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
             <h2 class="card-title">${editor.isNew ? 'New mode' : editor.label || editor.slug}</h2></div>
           <span class="count" data-role="exposes">Exposes ${exposed} of ${this.catalogue.length} tools</span>
         </div>
-        <p class="muted small editor-principle">A mode narrows each agent’s existing grant at session start. These are configuration choices, not a record of a running session.</p>
+        <p class="muted small editor-principle">${t('A mode narrows what an agent may use. Today only an agent defined in this graph and started by Sophia Compute reads it; Sophia Chat and workflow steps do not.')}</p>
 
         <label class="field">
           <span class="field-label">Name</span>
@@ -752,7 +868,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
 
         <div class="field">
           <span class="field-label">Approval required</span>
-          <span class="muted small">Calls to these tools pause until a person approves them.</span>
+          <span class="muted small">${t('These are marked as needing a person’s approval. Today a call that needs approval is refused, not held.')}</span>
           ${editor.allowsTools.length === 0
             ? html`<p class="muted small">Choose tools first.</p>`
             : html`<div class="chips" data-role="approvals">${[...editor.allowsTools].sort().map(name => html`
@@ -766,7 +882,13 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
         ${this.editorError ? html`<p class="error-text" role="alert" data-role="editor-error">${this.editorError}</p>` : nothing}
 
         <div class="actions">
-          ${!editor.isNew ? (this.confirmingDelete
+          ${this.leaving ? html`
+              <span class="small" id="leaving-question">${t('You have unsaved changes to this mode.')}</span>
+              <button class="button danger" data-action="discard-changes" aria-describedby="leaving-question"
+                @click=${() => this.answerLeaving(true)}>${t('Discard changes')}</button>
+              <button class="button" data-action="keep-editing" aria-describedby="leaving-question"
+                @click=${() => this.answerLeaving(false)}>${t('Keep editing')}</button>`
+            : !editor.isNew ? (this.confirmingDelete
             ? html`
               <span class="small">Delete this mode and remove it from every agent?</span>
               <button class="button danger" data-action="confirm-delete" ?disabled=${this.editorBusy}
@@ -775,7 +897,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
             : html`<button class="button danger" data-action="delete" @click=${() => { this.confirmingDelete = true }}>Delete mode</button>`)
             : nothing}
           <span class="spacer"></span>
-          <button class="button" data-action="cancel" @click=${() => { this.editor = null }}>Cancel</button>
+          ${this.leaving ? nothing : html`<button class="button" data-action="cancel" @click=${() => this.leaveEditor(() => {})}>${t('Cancel')}</button>`}
           <button class="button primary" data-action="save"
             ?disabled=${this.editorBusy || issues.errors.length > 0 || this.catalogue.length === 0}
             @click=${() => { void this.save() }}>${this.editorBusy ? 'Saving…' : 'Save mode'}</button>
@@ -1009,6 +1131,7 @@ export class ChoreoModesSurface extends SkinAware(LitElement, 'emporium') {
     .overview-metrics span { display: grid; gap: 5px; min-width: 62px; color: var(--mn-color-text-muted, #66736a); font: 11px/1.1 var(--mn-font-utility, system-ui, sans-serif); text-transform: var(--mn-flat-label-case, uppercase); letter-spacing: var(--mn-flat-label-tracking, 0.06em); }
     .overview-metrics strong { color: var(--mn-color-text-primary, #18211b); font: 650 26px/1 var(--mn-font-display, Georgia, serif); letter-spacing: -0.04em; }
     .overview-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); align-items: start; gap: 18px; }
+    .overview-grid[data-runs="false"] { grid-template-columns: minmax(0, 1fr); }
     .overview-grid .card { min-height: 250px; }
     .overview-grid .section-heading { align-items: center; }
     .source-tag { padding: 4px 8px; border: 1px solid var(--mn-color-border-subtle, #d8ded9); border-radius: var(--mn-flat-control-radius, 6px); color: var(--mn-color-text-muted, #66736a); font: 10px/1.2 var(--mn-font-utility, system-ui, sans-serif); white-space: nowrap; }

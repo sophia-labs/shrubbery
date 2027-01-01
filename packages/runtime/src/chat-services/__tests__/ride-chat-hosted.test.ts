@@ -167,7 +167,7 @@ const DOOR_MODELS = {
   ],
 }
 
-function service(options: { account?: boolean; userId?: string; token?: () => string | undefined } = {}) {
+function service(options: { refused?: (operation: 'branch' | 'duplicate') => string | null; account?: boolean; userId?: string; token?: () => string | undefined } = {}) {
   return makeRideChatService({
     baseUrl: () => `${door.base}/o/${encodeURIComponent(OWNER)}`,
     graphId: () => GRAPH,
@@ -175,6 +175,7 @@ function service(options: { account?: boolean; userId?: string; token?: () => st
     role: () => 'owner',
     storage,
     longPollMs: 500,
+    ...(options.refused ? { refusedOperation: options.refused } : {}),
     ...(options.account === false ? {} : { account: { gatewayBaseUrl: door.base, userId: () => options.userId ?? SUB } }),
   })
 }
@@ -226,6 +227,23 @@ describe('the hosted ride chat at the owner-scoped door', () => {
     token = 'a-different-bearer'
     await expect(svc.listSessions()).rejects.toThrow()
     expect(door.requests.at(-1)?.authorization).toBe('Bearer a-different-bearer')
+  })
+})
+
+describe('branching and duplicating', () => {
+  it('are available where nobody refuses them, and the answer is one object until it changes', () => {
+    const svc = service()
+    expect(svc.capabilities).toMatchObject({ branch: { available: true }, duplicate: { available: true } })
+    expect(svc.capabilities).toBe(svc.capabilities)
+  })
+
+  it('carry the reason when the service will refuse them, and open when it stops', () => {
+    let ready = false
+    const svc = service({ refused: operation => (ready ? null : `no ${operation} yet`) })
+    expect(svc.capabilities?.branch).toEqual({ available: false, reason: 'no branch yet' })
+    expect(svc.capabilities?.duplicate).toEqual({ available: false, reason: 'no duplicate yet' })
+    ready = true
+    expect(svc.capabilities?.branch).toEqual({ available: true })
   })
 })
 

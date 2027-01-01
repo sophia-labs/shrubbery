@@ -96,6 +96,7 @@ export const SETTINGS_PAGE_SECTION_IDS = [
   'api-keys',
   'api-mcp',
   'local-ai',
+  'zotero',
   'experimental',
   'privacy',
 ] as const

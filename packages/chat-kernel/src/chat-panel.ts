@@ -49,7 +49,7 @@
  * the lockfile tripwire grep + compose.test.ts.
  */
 
-import { LocaleController, localizeLabel, t } from '@shrubbery/nucleus'
+import { LocaleController, localeSource, localizeLabel, t } from '@shrubbery/nucleus'
 import '@shrubbery/hoja'
 import type {
   HojaComposerDetail,
@@ -83,6 +83,7 @@ import {
   turnChangesOf,
 } from './turn-changes.js'
 import { nothingChanged, toolWords, type ToolWords } from './tool-words.js'
+import { runState, stepClauses, type Step } from './step-sentence.js'
 import {
   filterVoices,
   formatContextLength,
@@ -818,6 +819,8 @@ export class ShChatPanel extends LitElement {
   @property({ attribute: false }) private expandedToolIds = new Set<string>()
   @property({ attribute: false }) private collapsedToolIds = new Set<string>()
   @property({ attribute: false }) private expandedReasoningIds = new Set<string>()
+  /** Runs of steps whose line was pressed: open where they start closed, and the reverse. */
+  @property({ attribute: false }) private toggledStepRuns = new Set<string>()
   @property({ attribute: false }) private copiedCodeBlockId: string | null = null
   @property({ attribute: false }) private copiedMessageId: string | null = null
   @property({ attribute: false }) private modelPickerOpen = false
@@ -1797,6 +1800,99 @@ export class ShChatPanel extends LitElement {
     return tool ? html`<div class="tool-calls" role="list">${this.renderToolCall(tool, msg.toolCalls)}</div>` : nothing
   }
 
+  /** A call drawn as an ordinary step. One with a face of its own, or the cards a surface call leaves, is not:
+   * those are things shown to the reader, and they stand in the reply. */
+  private isPlainStep(tool: ToolCall): boolean {
+    if (!this.transcriptOnly) {
+      const face = this.renderToolFace?.(tool)
+      if (face !== null && face !== undefined && face !== nothing) return false
+      if ((tool.tool === 'surface' || tool.tool === 'mnemosyne_surface') && tool.status === 'completed' && tool.output) return false
+    }
+    return true
+  }
+
+  /** The parts of a reply in order, with each run of consecutive steps (thinking, calls) under one line. */
+  private renderParts(msg: ChatMessage): TemplateResult[] {
+    const out: TemplateResult[] = []
+    let run: { index: number; part: MessagePart }[] = []
+    const flush = (): void => {
+      if (run.length === 0) return
+      const last = msg.parts.length - 1
+      const steps: Step[] = []
+      for (const { part, index } of run) {
+        if (part.type === 'reasoning') steps.push({ kind: 'thought', running: msg.isStreaming && index === last })
+        else if (part.type === 'tool') {
+          const call = msg.toolCalls.find(tool => tool.id === part.toolCallId)
+          if (call) steps.push({ kind: 'tool', call })
+        }
+      }
+      const details = run.map(({ part, index }) => this.renderPart(msg, part, index)).filter((p): p is TemplateResult => p !== nothing)
+      const drawn = this.renderStepRun(msg, String(run[0]!.index), steps, details)
+      if (drawn !== nothing) out.push(drawn)
+      run = []
+    }
+    msg.parts.forEach((part, index) => {
+      const step = part.type === 'reasoning'
+        || (part.type === 'tool' && (() => {
+          const call = msg.toolCalls.find(tool => tool.id === part.toolCallId)
+          return call !== undefined && this.isPlainStep(call)
+        })())
+      if (step) {
+        run.push({ index, part })
+        return
+      }
+      flush()
+      const drawn = this.renderPart(msg, part, index)
+      if (drawn !== nothing) out.push(drawn)
+    })
+    flush()
+    return out
+  }
+
+  /**
+   * A run of steps: one line that says in words what was done, and under it the steps themselves, exactly
+   * as they were (each call with its arguments and result). The line is a skin's to draw; where a skin
+   * does not draw it the steps stand as they always have. What failed keeps its reason in sight.
+   */
+  private renderStepRun(
+    msg: ChatMessage,
+    at: string,
+    steps: readonly Step[],
+    details: TemplateResult | TemplateResult[],
+  ): TemplateResult | typeof nothing {
+    if (Array.isArray(details) && details.length === 0) return nothing
+    if (steps.length === 0) return html`<div class="step-run open">${details}</div>`
+    const id = `${msg.id}:${at}`
+    const open = this.toolsExpandedByDefault !== this.toggledStepRuns.has(id)
+    const clauses = stepClauses(steps, documentId => this.safeChangeTitle('document', documentId))
+    const toggle = (): void => {
+      const next = new Set(this.toggledStepRuns)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      this.toggledStepRuns = next
+    }
+    const join = t('chat.step.join')
+    // Flat, one element per binding: happy-dom misplaces a text binding that sits beside an attribute binding.
+    const sentence = clauses.flatMap((clause, index) => [
+      ...(index > 0 ? [html`<span class="step-join">${join}</span>`] : []),
+      html`<span class="step-clause" data-state=${clause.state}>${clause.text}</span>`,
+    ])
+    return html`
+      <div class="step-run ${open ? 'open' : ''}" data-step-state=${runState(clauses)} data-locale=${localeSource.get()}>
+        <div
+          class="step-line"
+          role="button"
+          tabindex="0"
+          aria-expanded=${open ? 'true' : 'false'}
+          title=${open ? t('chat.step.close') : t('chat.step.open')}
+          @click=${toggle}
+          @keydown=${(event: KeyboardEvent) => this.pressOnKey(event, toggle)}
+        ><span class="step-sentence">${sentence}</span><span class="step-toggle" aria-hidden="true">▸</span></div>
+        <div class="step-run-details">${details}</div>
+      </div>
+    `
+  }
+
   /** A message from an earlier conversation, carried read-only in the window. */
   private isWindowMessage(msg: ChatMessage): boolean {
     return msg.origin === 'window'
@@ -1845,7 +1941,7 @@ export class ShChatPanel extends LitElement {
     // handled correctly.
     const body: TemplateResult | TemplateResult[] | typeof nothing =
       msg.parts && msg.parts.length > 0
-        ? msg.parts.map((part, index) => this.renderPart(msg, part, index)).filter((p): p is TemplateResult => p !== nothing)
+        ? this.renderParts(msg)
         : html`
             <div class="message-content">
               ${showTyping
@@ -1855,9 +1951,14 @@ export class ShChatPanel extends LitElement {
                   : html`<span class="placeholder">${t('Thinking…')}</span>`}
             </div>
             ${msg.toolCalls.length > 0
-              ? html`<div class="tool-calls" role="list" aria-label=${t('Tool calls')}>
-                  ${msg.toolCalls.map((t) => this.renderToolCall(t, msg.toolCalls))}
-                </div>`
+              ? this.renderStepRun(
+                  msg,
+                  'calls',
+                  msg.toolCalls.filter(call => this.isPlainStep(call)).map(call => ({ kind: 'tool' as const, call })),
+                  html`<div class="tool-calls" role="list" aria-label=${t('Tool calls')}>
+                    ${msg.toolCalls.map((t) => this.renderToolCall(t, msg.toolCalls))}
+                  </div>`,
+                )
               : nothing}
           `
 
@@ -1967,8 +2068,8 @@ export class ShChatPanel extends LitElement {
           : nothing}
         ${refused > 0
           ? html`<p class="turn-changes-refused" role="note">${refused === 1
-            ? '1 change was refused, so it changed nothing.'
-            : `${refused} changes were refused, so they changed nothing.`}</p>`
+            ? '1 change did not go through.'
+            : `${refused} changes did not go through.`}</p>`
           : nothing}
       </section>
     `
@@ -3502,6 +3603,7 @@ export class ShChatPanel extends LitElement {
                 aria-label="${this.hasNewMessages ? t('New messages - scroll to bottom') : t('Scroll to bottom')}"
                 title="${this.hasNewMessages ? t('New messages') : t('Scroll to bottom')}"
               >
+                <span class="control-word">${t('Latest')}</span>
                 <span aria-hidden="true">↓</span>
               </button>
             `
@@ -3859,6 +3961,16 @@ export class ShChatPanel extends LitElement {
 
     sh-chat-panel .header-action-menu-item.danger {
       color: var(--mn-color-danger, #dc2626);
+    }
+
+    /* A run of steps has a line that says it in words. A skin that draws the line folds the steps under
+       it; everywhere else the line is not drawn and the steps stand as they always have. */
+    sh-chat-panel .step-line {
+      display: none;
+    }
+
+    sh-chat-panel :is(.step-run, .step-run-details) {
+      display: contents;
     }
 
     /* A control may carry its word beside its glyph; a skin shows one of the two. */
@@ -7705,10 +7817,6 @@ export class ShChatPanel extends LitElement {
       margin-inline: 0;
     }
 
-    sh-chat-panel[data-skin='emporium'][presentation='fullscreen'] .scroll-to-bottom {
-      right: var(--sh-chat-inset);
-    }
-
     /* ── The head: the page's title, its three places, its menu ── */
     sh-chat-panel[data-skin='emporium'] .super-bar {
       gap: 2px;
@@ -7994,11 +8102,16 @@ export class ShChatPanel extends LitElement {
     @media (hover: hover) and (pointer: fine) {
       sh-chat-panel[data-skin='emporium'] .message .message-meta > .message-time {
         order: 1;
+      }
+
+      /* The whole record waits: when, in which voice, at what cost. None of it stands between two
+         paragraphs of a reply that went on in a second message. */
+      sh-chat-panel[data-skin='emporium'] .message .message-meta > :is(.message-time, .message-voice, .message-annotation) {
         opacity: 0;
         transition: opacity var(--mn-transition-fast, 110ms ease);
       }
 
-      sh-chat-panel[data-skin='emporium'] .message:is(:hover, :focus-within, :last-child) .message-meta > .message-time,
+      sh-chat-panel[data-skin='emporium'] .message:is(:hover, :focus-within, :last-child) .message-meta > :is(.message-time, .message-voice, .message-annotation),
       sh-chat-panel[data-skin='emporium'] .message:last-child .message-actions {
         opacity: 1;
       }
@@ -8054,6 +8167,113 @@ export class ShChatPanel extends LitElement {
       .prompt-card-count
     ) {
       font-size: 11px;
+    }
+
+    /* ── Stage directions: what she did between the words ──
+       A run of steps is one italic line, a sentence: "Read Transect protocol, edited two blocks". It opens
+       onto the steps themselves, each call with its arguments and result, hanging from a rule. What is
+       still running, waiting, failed or refused stands upright in the line, in ink, without being opened;
+       a failure keeps its reason under the line. */
+    sh-chat-panel[data-skin='emporium'] .step-run {
+      display: block;
+      margin: 2px 0 6px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 1px 0;
+      color: var(--sh-chat-quiet);
+      cursor: pointer;
+      font: italic 400 0.875rem/1.55 var(--mn-font-prose);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-sentence {
+      display: block;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    /* The sentence is stored as it is said ("read…"); where the language has capitals it opens with one. */
+    sh-chat-panel[data-skin='emporium'] .step-run[data-locale='en'] .step-sentence::first-letter {
+      text-transform: uppercase;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-toggle {
+      flex: 0 0 auto;
+      font-size: 9px;
+      font-style: normal;
+      opacity: 0.6;
+      transition: transform var(--mn-transition-fast, 110ms ease);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-run.open > .step-line .step-toggle {
+      transform: rotate(90deg);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-line:is(:hover, :focus-visible) {
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-line:focus-visible {
+      outline: 2px solid var(--mn-focus-ring-color, currentColor);
+      outline-offset: 2px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-clause:is([data-state='running'], [data-state='waiting']) {
+      color: var(--mn-color-text-primary);
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-clause:is([data-state='waiting'], [data-state='failed']) {
+      font-style: normal;
+      font-weight: 500;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-clause[data-state='failed'] {
+      color: var(--mn-color-text-danger, var(--mn-color-danger, currentColor));
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-run-details {
+      display: block;
+    }
+
+    @media (pointer: coarse) {
+      sh-chat-panel[data-skin='emporium'] .step-line {
+        align-items: center;
+        min-height: 44px;
+      }
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-run.open > .step-run-details {
+      margin: 2px 0 8px 4px;
+      padding-left: 15px;
+      border-left: 1px solid var(--sh-chat-rule);
+    }
+
+    /* Closed: the steps are folded away, except the reason something failed and thinking as it happens. */
+    sh-chat-panel[data-skin='emporium'] .step-run:not(.open) > .step-run-details :is(
+      .tool-call:not(.error):not(.tool-call-face),
+      .tool-call.error > :not(.tool-failure),
+      .tool-failure-summary,
+      .message-reasoning:not(.expanded),
+      .reasoning-header
+    ) {
+      display: none;
+    }
+
+    /* A folded step takes no room at all: neither do the wrappers that held it. */
+    sh-chat-panel[data-skin='emporium'] .step-run:not(.open) > .step-run-details > :not(.message-reasoning.expanded):not(:has(.tool-call.error, .tool-call-face, .surface-card)) {
+      display: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-run:not(.open) > .step-run-details .tool-calls {
+      margin: 0;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .step-run:not(.open) > .step-run-details .tool-failure {
+      padding-left: 0;
+      font-size: 0.8125rem;
     }
 
     /* ── Apparatus: steps ──
@@ -8192,17 +8412,54 @@ export class ShChatPanel extends LitElement {
     /* ── Apparatus: what the turn changed ──
        A short list under its label, hanging from the same rule as a step's evidence. */
     sh-chat-panel[data-skin='emporium'] .turn-changes {
-      margin: 8px 0 0 4px;
-      padding: 0 0 0 15px;
+      margin: 4px 0 0;
+      padding: 0;
       border: 0;
-      border-left: 1px solid var(--sh-chat-rule);
       background: transparent;
-      font-family: var(--mn-font-utility);
+      color: var(--sh-chat-quiet);
+      font: italic 400 0.875rem/1.55 var(--mn-font-prose);
+    }
+
+    /* What changed is the closing stage direction of a turn, in the same hand as the steps: the verbs,
+       then the page (which opens it) and the way back. Its label is the section's name, for a screen
+       reader; on the page the verbs say it. When nothing changed there are no verbs, so the label stays. */
+    sh-chat-panel[data-skin='emporium'] .turn-changes:has(.turn-change-list) .turn-changes-title {
+      display: none;
     }
 
     sh-chat-panel[data-skin='emporium'] .turn-changes-title {
+      margin: 0;
+      color: inherit;
+      font: inherit;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .turn-change-verbs {
+      color: inherit;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .turn-change-verbs::first-letter {
+      text-transform: uppercase;
+    }
+
+    sh-chat-panel[data-skin='emporium'] :is(.turn-change-name, .turn-change-open, .turn-change-history) {
+      font: inherit;
+      font-style: normal;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .turn-change-history {
       color: var(--sh-chat-quiet);
-      font-weight: 400;
+      font-family: var(--mn-font-utility);
+      font-size: 0.75rem;
+      text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+      text-underline-offset: 2px;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .turn-changes-refused {
+      margin: 0;
+      color: inherit;
     }
 
     sh-chat-panel[data-skin='emporium'] .transcript-part:not(.warning) {
@@ -8301,28 +8558,52 @@ export class ShChatPanel extends LitElement {
       padding-inline: 0;
     }
 
-    /* The way back to the end lies over the text: paper, with an edge where its shadow was. */
-    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom {
-      right: var(--sh-chat-inset);
-      bottom: 0;
-      width: 32px;
-      height: 24px;
-      border: 1px solid var(--mn-control-edge, color-mix(in srgb, var(--mn-color-text-primary) 56%, transparent));
-      border-bottom: 0;
-      border-radius: 0;
-      background: var(--mn-color-surface-base);
-      font-size: 13px;
+    /* The way back to the end is a line of its own at the foot of the text, under a rule. The text ends
+       above it: it lies over no word. */
+    sh-chat-panel[data-skin='emporium'] .messages-wrapper:has(> .scroll-to-bottom) > .messages-container {
+      bottom: var(--sh-chat-jump, 24px);
     }
 
-    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom:not(.has-new):hover {
-      border-color: var(--mn-color-text-primary);
+    @media (max-width: 600px), (pointer: coarse) {
+      sh-chat-panel[data-skin='emporium'] { --sh-chat-jump: 44px; }
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom {
+      right: 0;
+      bottom: 0;
+      left: 0;
+      box-sizing: border-box;
+      justify-content: flex-end;
+      gap: 6px;
+      width: auto;
+      min-width: 0;
+      height: var(--sh-chat-jump, 24px);
+      min-height: 0;
+      padding: 0 var(--sh-chat-inset);
+      border: 0;
+      border-top: 1px solid var(--sh-chat-rule);
+      border-radius: 0;
       background: var(--mn-color-surface-base);
+      box-shadow: none;
+      color: var(--sh-chat-quiet);
+      font: 400 0.75rem/1 var(--mn-font-utility);
+      animation: none;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom .control-word {
+      display: inline;
+    }
+
+    sh-chat-panel[data-skin='emporium'] .scroll-to-bottom:hover {
+      background: var(--mn-color-surface-base);
+      color: var(--mn-color-text-primary);
       transform: none;
     }
 
     sh-chat-panel[data-skin='emporium'] .scroll-to-bottom.has-new {
-      border-color: transparent;
-      animation: shChatFabIn var(--mn-transition-normal, 180ms ease) both;
+      color: var(--mn-color-text-primary);
+      font-weight: 600;
+      animation: none;
     }
 
     /* A banner keeps its colour in its words and its rule; the ground stays paper. */

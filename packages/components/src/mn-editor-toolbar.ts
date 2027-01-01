@@ -580,6 +580,8 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
   @property({ type: Number }) searchCurrentIndex = 0
   @property({ type: String }) ttsStatus: MnEditorTtsStatus = 'idle'
   @property({ type: Boolean }) ttsAvailable = false
+  /** False where no Zotero can be reached from here (hosted, or a Sophia built without it): no button then. */
+  @property({ attribute: false }) citationAvailable = true
   @property({ type: Boolean }) originalViewAvailable = false
   @property({ type: Boolean }) originalViewActive = false
   /** The original shows the document's comments and highlights (they are still added in Document View). */
@@ -1374,11 +1376,11 @@ export class MnEditorToolbar extends SkinAware(LitElement) {
         icon: 'footnote', label: t('Footnote'), shortcut: 'Mod+Shift+F',
         run: () => this.emitEmpty('mn-editor-footnote-insert'),
       }),
-      this.buttonItem({
+      ...(this.citationAvailable ? [this.buttonItem({
         id: 'citation', attr: 'data-citation-command', group: 'inline', priority: 14,
-        icon: 'quote', label: 'Citation', shortcut: 'Mod+Shift+C',
+        icon: 'quote', label: t('Cite from Zotero'), shortcut: 'Mod+Shift+C',
         run: () => this.emitEmpty('mn-editor-citation-open'),
-      }),
+      })] : []),
       this.buttonItem({
         id: 'comment', attr: 'data-comment-command', group: 'inline', priority: 5,
         icon: 'message-square', label: t('Add comment'), shortcut: 'Mod+Shift+.',

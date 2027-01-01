@@ -520,11 +520,68 @@ describe('keyboard and touch', () => {
       '.save-dialog .history-button',
       '.history-drawer sh-chat-panel .message-action-btn',
       '.history-drawer sh-chat-panel .tool-call-header',
+      '.history-drawer sh-chat-panel .step-line',
       '.history-drawer sh-chat-panel .reasoning-header',
       '.history-drawer sh-chat-panel .code-copy-btn',
     ]) {
       expect(block, `${selector} needs the 44 px floor`).toContain(selector)
     }
+  })
+})
+
+describe('the drawer in Sophia’s manner', () => {
+  const cssTextOf = (group: CSSResultGroup): string => (Array.isArray(group) ? group.map(cssTextOf).join('\n') : (group as CSSResult).cssText)
+  const sophia = (selector: string): string => {
+    const css = cssTextOf(ShChatHost.styles)
+    const at = css.indexOf(`.history-drawer[data-skin='emporium'] ${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at) + 1)
+  }
+
+  it('wears the skin of the pane it belongs to, and loses it with the pane', async () => {
+    const { host, panel } = await boot({ sessions: ['One'] })
+    panel.dataset.skin = 'emporium'
+    expect((await openDrawer(host)).getAttribute('data-skin')).toBe('emporium')
+    click(root(host).querySelector('[data-chat-history-close]'))
+    await settle(host)
+    delete panel.dataset.skin
+    expect((await openDrawer(host)).hasAttribute('data-skin')).toBe(false)
+  })
+
+  it('fills no button and boxes no row there, and marks the open conversation with an edge', () => {
+    const fresh = sophia(':is(.history-button[data-chat-history-new], .history-primary)')
+    expect(fresh).not.toBe('')
+    expect(fresh).not.toContain('background')
+    expect(sophia('.history-button')).toMatch(/border: 0;[^}]*background: transparent;/s)
+    const row = sophia('.history-row')
+    expect(row).toMatch(/border: 0;/)
+    expect(row).toMatch(/border-radius: 0;/)
+    expect(row).toMatch(/background: transparent;/)
+    expect(sophia('.history-row[data-active]')).toMatch(/background: transparent;[^}]*box-shadow: inset 2px 0 0/s)
+    expect(sophia('.history-chip[aria-pressed=\'true\']')).toMatch(/background: transparent;/)
+  })
+
+  it('keeps every function of the drawer where it was', async () => {
+    const archive = kimiArchive()
+    const { host, sessionIds } = await boot({ archive, sessions: ['One', 'Two'] })
+    host.panel!.dataset.skin = 'emporium'
+    const drawer = await openDrawer(host)
+    await until(() => rowIds(host).length === 3)
+    for (const control of ['[data-chat-history-new]', '[data-chat-history-close]', '[data-chat-history-search]', '[data-chat-history-filter]']) {
+      expect(drawer.querySelector(control), control).not.toBeNull()
+    }
+    const live = rowOf(host, sessionIds[0]!)
+    expect(live.querySelector('[data-chat-history-select]')).not.toBeNull()
+    expect(byAttr(root(host), 'data-chat-history-open', cid(7))).not.toBeNull()
+    expect(live.querySelector('[data-chat-history-rename]')).not.toBeNull()
+    expect(live.querySelector('[data-chat-history-delete]')).not.toBeNull()
+  })
+
+  it('keeps a 44 px floor for its own controls on touch', () => {
+    const css = cssTextOf(ShChatHost.styles)
+    const at = css.lastIndexOf('@media (max-width: 600px), (pointer: coarse) {')
+    const block = css.slice(at)
+    expect(block).toMatch(/\.history-drawer\[data-skin='emporium'\] :is\(\.history-button, \.history-chip\),\s*\.history-drawer\[data-skin='emporium'\] \.history-row > \.history-button \{ min-height: 44px; \}/)
+    expect(block).toContain(".history-drawer[data-skin='emporium'] .history-input { min-height: 44px; }")
   })
 })
 

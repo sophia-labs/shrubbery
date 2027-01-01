@@ -49,6 +49,28 @@ describe('server-bound settings capabilities', () => {
     await expect(test.capability.assertAllowed()).rejects.toThrow('not authorized')
   })
 
+  it('says what the service can do: yes, no (a service too old to name it), or unknown until it answers', async () => {
+    const test = fixture({ ...envelope(false), capabilities: { phanesControl: false, takeHome: true, chatBranch: false, workflowRuns: 'yes' } })
+    const heard = vi.fn()
+    test.capability.subscribe(heard)
+    expect(test.capability.hostedCapability('takeHome')).toBe('unknown')
+    await test.capability.refresh()
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect((['takeHome', 'chatBranch', 'chatDuplicate', 'workflowRuns'] as const).map(name => test.capability.hostedCapability(name)))
+      .toEqual(['yes', 'no', 'no', 'no'])
+    test.fetch.mockRejectedValueOnce(new TypeError('offline'))
+    await test.capability.refresh()
+    expect(test.capability.hostedCapability('takeHome')).toBe('yes')
+    test.session.subject = 'someone-else'
+    expect(test.capability.hostedCapability('takeHome')).toBe('unknown')
+  })
+
+  it.each([401, 403, 404, 500])('an HTTP %s says nothing about what the service can do', async status => {
+    const test = fixture(envelope(), status)
+    await test.capability.refresh()
+    expect(test.capability.hostedCapability('takeHome')).toBe('unknown')
+  })
+
   it.each([401, 403, 404, 500])('fails closed for HTTP %s', async status => {
     const test = fixture(envelope(), status)
     expect(await test.capability.refresh()).toBe(false)

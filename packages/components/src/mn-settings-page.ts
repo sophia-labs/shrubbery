@@ -29,6 +29,7 @@ export type MnSettingsSectionId =
   | 'api-keys'
   | 'api-mcp'
   | 'local-ai'
+  | 'zotero'
   | 'experimental'
   | 'privacy'
   | string
@@ -200,6 +201,7 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
       { id: 'api-keys', get label() { return t('AI Provider Keys') }, icon: 'hash' },
       { id: 'api-mcp', get label() { return t('API & MCP') }, icon: 'link' },
       { id: 'local-ai', get label() { return t('Local AI') }, icon: 'bot' },
+      { id: 'zotero', label: 'Zotero', icon: 'book-open' },
     ],
   },
   {
@@ -3174,12 +3176,13 @@ export class MnSettingsPage extends SkinAware(LitElement) {
           <div class="row" data-action-id=${action.id}>
             <div class="row-main">
               <div class="row-title">${localizeLabel(action.label)}</div>
-              ${trimmed(action.description) ? html`<div class="row-description">${localizeLabel(action.description)}</div>` : nothing}
+              ${trimmed(action.description) ? html`<div class="row-description" id=${`action-${action.id}-about`}>${localizeLabel(action.description)}</div>` : nothing}
             </div>
             <button
               type="button"
               class="button"
               data-variant=${action.variant ?? 'default'}
+              aria-describedby=${trimmed(action.description) ? `action-${action.id}-about` : nothing}
               ?disabled=${action.disabled}
               @click=${() => this._action(action)}
             >

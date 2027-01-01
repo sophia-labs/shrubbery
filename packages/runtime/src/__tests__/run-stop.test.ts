@@ -88,3 +88,55 @@ describe('the inspector', () => {
     expect(buttons(stopped).map((b) => b.words)).not.toContain('Stop this run')
   })
 })
+
+describe('a run that was refused', () => {
+  const why = 'Sophia Compute is turned off on this computer.'
+  it('is told in its own words, by the pill and by the inspector', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const refused: WorkflowPlanOptions = { ...plan('refused', []), run: { id: '-', status: 'refused', message: why } }
+    render(renderWorkflowPlan(refused), host)
+    expect(host.querySelector('.words')!.textContent).toBe(why)
+    const el = document.createElement('sh-workflow-inspector') as HTMLElement & { plan: WorkflowPlanOptions; updateComplete: Promise<boolean> }
+    el.plan = refused
+    document.body.append(el)
+    await el.updateComplete
+    expect(el.shadowRoot!.textContent).toContain(why)
+    expect(el.shadowRoot!.textContent).not.toContain('It refused')
+  })
+})
+
+describe('where no workflow can run', () => {
+  const still = (over: Partial<WorkflowPlanOptions>): WorkflowPlanOptions => ({ ...plan('completed', []), runsOffered: false, run: null, ...over })
+  const drawn = (options: WorkflowPlanOptions): HTMLElement | null => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    render(renderWorkflowPlan(options), host)
+    expect(host.querySelector('sh-workflow-scene')).not.toBeNull()
+    return host.querySelector('.wfp-pill')
+  }
+
+  it('there is no pill, whatever an earlier run left', () => {
+    expect(drawn(still({}))).toBeNull()
+    expect(drawn(still({ run: { id: 'r', status: 'running' } }))).toBeNull()
+    expect(drawn(still({ run: { id: 'r', status: 'completed' } }))).toBeNull()
+  })
+
+  it('the pill still says what is wrong with the plan, and publishes what was found, with no Run', () => {
+    const wrong = drawn(still({ status: 'invalid', problemCount: 2 }))!
+    expect(wrong.textContent).toContain('2 problems')
+    expect(buttons(wrong)).toEqual([])
+    const found = drawn(still({ run: { id: 'r', status: 'completed' }, publish: { count: 3, destination: null, status: 'ready' } }))!
+    expect(buttons(found).map((b) => b.words)).toEqual(['Publish 3'])
+  })
+
+  it('the inspector offers no run and does not say the plan is ready for one', async () => {
+    const el = document.createElement('sh-workflow-inspector') as HTMLElement & { plan: WorkflowPlanOptions; updateComplete: Promise<boolean> }
+    el.plan = still({})
+    document.body.append(el)
+    await el.updateComplete
+    expect(el.shadowRoot!.querySelector('.run-actions')).toBeNull()
+    expect(el.shadowRoot!.textContent).not.toMatch(/Ready to run|A run approves/)
+    expect(el.shadowRoot!.textContent).toContain('Sleepers, as Dream reports')
+  })
+})

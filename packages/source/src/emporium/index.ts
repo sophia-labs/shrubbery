@@ -1,16 +1,8 @@
 /**
- * @shrubbery/source/emporium — the U10 migration target for the shell-side
- * EMPORIUM cell reads (design §5, R3).
- *
- * Hoisted verbatim (transport logic byte-identical) from
- * apps/organism/src/cell/{emporium-client,emporium-store}.ts, the iteration-6
- * package-exports convention this subpath supersedes. apps/organism is
- * NO-TOUCH (its own copies stay in place, deprecated-in-place, zero external
- * consumers after this migration); apps/emporium is this subpath's sole
- * external consumer, reached over @shrubbery/source's explicit './emporium'
- * export (NOT the browser-safe '.' barrel — this subpath is a cell-read
- * client, not part of the lit-free '.' charter, but it stays DOM-free itself;
- * the DOM view (vocab-views.ts) lives in apps/emporium, its only consumer).
+ * @shrubbery/source/emporium: the live read of a cell's EMPORIUM, for every
+ * shell that shows it (Garden, the Emporium app, the storybook). It has its own
+ * entry and is not in the browser-safe '.' barrel; it touches no DOM, and the
+ * views live in the apps.
  */
 
 export * from './client.js'

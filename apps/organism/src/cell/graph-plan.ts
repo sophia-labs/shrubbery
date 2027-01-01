@@ -11,6 +11,7 @@
  * omitted when absent, so the digest pins the version and every older digest holds.
  */
 import { sha256Digest } from '@shrubbery/nucleus/web-crypto'
+import { ServiceRefusal, serviceFailure } from './compute-refusal.js'
 
 export const GRAPH_PLAN_WORKFLOW_NAME = "graph-plan-v1";
 export const GRAPH_PLAN_SCHEMA = "sophia.graph-plan.v1" as const;
@@ -573,11 +574,8 @@ export async function startGraphPlanRun(
       workflow_args: { definition: input.definition, digest: input.digest, inputs: input.inputs },
     }),
   })
-  const body = (await response.json().catch(() => ({}))) as { runId?: unknown; error?: { message?: unknown } }
-  if (!response.ok || typeof body.runId !== 'string') {
-    const message = typeof body.error?.message === 'string' ? body.error.message : `HTTP ${response.status}`
-    throw new Error(`the run did not start: ${message}`)
-  }
+  const body = (await response.json().catch(() => null)) as { runId?: unknown } | null
+  if (!response.ok || typeof body?.runId !== 'string') throw new ServiceRefusal('the run did not start', serviceFailure(response, body))
   return body.runId
 }
 
@@ -592,11 +590,8 @@ export async function stopGraphPlanRun(service: GraphPlanService, runId: string)
     headers: serviceHeaders(service),
     body: JSON.stringify({ reason: 'stopped from the workflow pane' }),
   })
-  const body = (await response.json().catch(() => ({}))) as { run?: { status?: unknown }; error?: unknown }
-  if (!response.ok || typeof body.run?.status !== 'string') {
-    const message = typeof body.error === 'string' ? body.error : `HTTP ${response.status}`
-    throw new Error(`the run did not stop: ${message}`)
-  }
+  const body = (await response.json().catch(() => null)) as { run?: { status?: unknown } } | null
+  if (!response.ok || typeof body?.run?.status !== 'string') throw new ServiceRefusal('the run did not stop', serviceFailure(response, body))
   return body.run.status
 }
 
@@ -612,7 +607,7 @@ export async function readGraphPlanRun(service: GraphPlanService, runId: string)
   const response = await fetch(`${service.origin}${service.mount}/api/workflows/runs/${encodeURIComponent(runId)}`, {
     headers: serviceHeaders(service),
   })
-  if (!response.ok) throw new Error(`the run could not be read: HTTP ${response.status}`)
+  if (!response.ok) throw new ServiceRefusal('the run could not be read', serviceFailure(response, await response.json().catch(() => null)))
   const body = (await response.json()) as { header?: { status?: string }; events?: readonly RunEvent[] }
   const events = body.events ?? []
   return { status: body.header?.status ?? 'unknown', byLabel: stepTallies(events), agents: agentRuns(events) }

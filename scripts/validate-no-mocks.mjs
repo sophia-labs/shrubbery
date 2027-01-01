@@ -102,7 +102,6 @@ const ALLOWLIST = [
   'apps/organism/src/cell/__tests__/tts-controller.test.ts',
   'apps/organism/src/cell/__tests__/usage-explorer.test.ts',
   'apps/organism/src/cell/__tests__/wire-mode-lifecycle.test.ts',
-  'apps/organism/src/cell/__tests__/zotero-source.test.ts',
   'apps/organism/src/harness/observatory-layout-source.test.ts',
   'packages/components/src/__tests__/icons-render-smoke.test.ts',
   'packages/components/src/__tests__/mn-api-key-manager.test.ts',

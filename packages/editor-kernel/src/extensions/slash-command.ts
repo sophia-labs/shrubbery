@@ -29,6 +29,7 @@ export type SlashCommandId =
   | 'queryBlock'
   | 'object'
   | 'math'
+  | 'citation'
   | 'horizontalRule'
 
 export interface SlashCommandItem {
@@ -128,6 +129,12 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     get label() { return t('Math Block') },
     get description() { return t('LaTeX math equation') },
     keywords: 'latex equation formula katex',
+  },
+  {
+    id: 'citation',
+    get label() { return t('Citation') },
+    get description() { return t('Cite a source from Zotero') },
+    keywords: 'cite citation source reference zotero bibliography paper book',
   },
   {
     id: 'horizontalRule',

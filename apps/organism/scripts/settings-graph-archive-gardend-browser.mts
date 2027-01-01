@@ -913,7 +913,11 @@ try {
       const status = page.waitForResponse((response) => response.url().endsWith('/export') && response.request().method() === 'POST')
       await press(page, 'Export graph')
       const code = (await status).status()
-      await report(page, 'export-graph').and(page.locator(`[data-status="${code === 409 ? 'failed' : 'succeeded'}"]`)).waitFor()
+      // A refusal that comes at once after an earlier failure is drawn as failed twice over, so the mark that `press`
+      // leaves on a report is not taken off: this one is known by its words.
+      await (code === 409
+        ? report(page, 'export-graph').getByText('Another archive of this graph is being made.')
+        : report(page, 'export-graph').and(page.locator('[data-status="succeeded"]'))).waitFor()
       if (code === 409) conflict = [await detail(report(page, 'export-graph')), await engine(report(page, 'export-graph'))]
     }
   } finally {

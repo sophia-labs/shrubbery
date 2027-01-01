@@ -1621,6 +1621,7 @@ export class ShEditorHost extends LitElement {
       cursor: pointer;
     }
     .editor-mount .ProseMirror .mn-citation-chip:hover,
+    .editor-mount .ProseMirror .mn-citation-chip.ProseMirror-selectednode,
     .editor-mount .ProseMirror .mn-citation-chip:focus-visible {
       background: var(--mn-color-surface-accent, rgba(61, 127, 95, 0.16));
       outline: 2px solid color-mix(in srgb, var(--mn-color-border-accent, #3d7f5f) 28%, transparent);
@@ -3000,6 +3001,10 @@ export class ShEditorHost extends LitElement {
    */
   @property({ attribute: false })
   imageInserter: EditorImageInserter | null = null
+
+  /** False where the shell knows that no source can be cited: the toolbar then has no button for it. */
+  @property({ attribute: false })
+  citationAvailable = true
 
   /**
    * Another address for an image of the document that did not load, or null. gardend signs an image's address for one
@@ -4386,7 +4391,7 @@ export class ShEditorHost extends LitElement {
 
     const text = promotion.text.trim()
     const comment = promotion.comment?.trim() ?? ''
-    const quote = comment ? `${text} \u2014 ${comment}` : text
+    const quote = [text, comment].filter(Boolean).join(' \u2014 ')
     const content = quote ? [{ type: 'text', text: quote }] : []
 
     const applied = editor
@@ -4506,6 +4511,10 @@ export class ShEditorHost extends LitElement {
     else if (commandId === 'queryBlock') applied = editor.commands.insertQueryBlock()
     else if (commandId === 'object') applied = await this._insertObjectFromPicker()
     else if (commandId === 'math') applied = editor.commands.insertBlockMath('')
+    else if (commandId === 'citation') {
+      this._openCitationPicker()
+      applied = true
+    }
 
     if (applied) {
       this._syncFormatState()
@@ -5146,6 +5155,11 @@ export class ShEditorHost extends LitElement {
   /** The live editor, when it is of this provider's document. While another is opening, the last one may still be here. */
   liveEditorOf(provider: NonNullable<EditorHostState['provider']>): LiveEditorHandle | null {
     return this._editorProvider === provider ? this._editorHandle : null
+  }
+
+  /** Someone can type in this editor now. */
+  get canEdit(): boolean {
+    return this._editor !== null && this._editorEditable === true
   }
 
   /** Focus the pane's live ProseMirror view without exposing the raw editor. */
@@ -5981,6 +5995,7 @@ export class ShEditorHost extends LitElement {
         .searchCurrentIndex=${this.searchCurrentIndex}
         .ttsStatus=${this.ttsStatus}
         .ttsAvailable=${this.ttsAvailable}
+        .citationAvailable=${this.citationAvailable}
         .readOnly=${this._toolbarReadOnly()}
         .activationPending=${!this._activationSynced}
         .activationState=${this._activationPhase}

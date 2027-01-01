@@ -13,13 +13,8 @@
  * state (status='error', error=<the real message>). The store never substitutes
  * a fake catalogue when the live read fails — the shell shows the real error.
  *
- * HOISTED from apps/organism/src/cell/emporium-store.ts (U10, the emporium
- * migration) — @shrubbery/source/emporium is the sole external
- * adapter-consumption convention; organism keeps its own copy in place (frozen
- * under active swarm ownership) but it no longer has an external consumer.
- *
- * This is SHELL state. The pure views (apps/emporium/src/vocab-views.ts, its
- * only external consumer) are handed finished VocabSummary[] / VocabPack
+ * This is SHELL state. The pure views (the vocab-views.ts of apps/organism and of
+ * apps/emporium) are handed finished VocabSummary[] / VocabPack
  * values; they never fetch.
  */
 

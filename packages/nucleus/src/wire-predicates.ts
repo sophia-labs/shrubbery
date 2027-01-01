@@ -75,6 +75,9 @@ export const LEGACY_PREDICATE_LABELS: Readonly<Record<string, string>> = {
   [`${MNEMO_NS}branchesTo`]: 'branches to',
   [`${MNEMO_NS}consumesWith`]: 'consumes with',
   [`${MNEMO_NS}synthesizes`]: 'synthesizes',
+  // Made by citing a source and by copying a passage from it, never picked from the list.
+  [`${MNEMO_NS}citesEvidence`]: 'cites',
+  [`${MNEMO_NS}quotesFrom`]: 'quotes from',
 }
 
 export function getAllWirePredicates(): readonly PredicateDef[] {

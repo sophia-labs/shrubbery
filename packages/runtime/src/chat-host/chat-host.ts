@@ -533,6 +533,174 @@ export class ShChatHost extends LitElement {
       .history-row > .history-button { min-height: 44px; }
     }
     ${conversationHomeStyles}
+
+    /* ── Sophia: the drawer in the pane's own manner ──
+       A list of conversations, not a stack of cards: one head row like the pane's, a field that is a line,
+       rows divided by rules, every action a word. The open conversation is marked by an edge and weight.
+       Nothing is filled. Every function stays where it was: new, close, search, the filters, open, rename,
+       duplicate, delete, branches, imported conversations and their reader. */
+    .history-drawer[data-skin='emporium'] {
+      --h-rule: var(--mn-color-border-default, currentColor);
+      --h-quiet: var(--mn-flat-quiet, var(--mn-color-text-secondary));
+      border-left: 1px solid var(--h-rule);
+      background: var(--mn-color-surface-base);
+      box-shadow: none;
+      font-family: var(--mn-font-utility, var(--mn-font-chrome, system-ui, sans-serif));
+    }
+    .history-drawer[data-skin='emporium'] .history-header {
+      min-height: 40px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--h-rule);
+    }
+    .history-drawer[data-skin='emporium'] .history-title {
+      font: 600 0.8125rem/1.5 var(--mn-font-prose, Georgia, serif);
+      font-variant-caps: all-small-caps;
+      letter-spacing: 0.07em;
+    }
+    .history-drawer[data-skin='emporium'] .history-actions { gap: 4px; }
+    .history-drawer[data-skin='emporium'] .history-button {
+      min-height: 28px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--h-quiet);
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+    .history-drawer[data-skin='emporium'] .history-button:not(:disabled):is(:hover, :focus-visible) {
+      background: transparent;
+      color: var(--mn-color-text-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .history-drawer[data-skin='emporium'] .history-button.icon {
+      width: 28px;
+      height: 28px;
+      font-size: 0.875rem;
+    }
+    .history-drawer[data-skin='emporium'] :is(.history-button[data-chat-history-new], .history-primary) {
+      color: var(--mn-color-text-primary);
+      font-weight: 600;
+    }
+    .history-drawer[data-skin='emporium'] .history-tools {
+      gap: 6px;
+      padding: 8px 16px 0;
+    }
+    .history-drawer[data-skin='emporium'] .history-input {
+      padding: 6px 0;
+      border: 0;
+      border-bottom: 1px solid var(--h-rule);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      font: 400 0.9375rem/1.4 var(--mn-font-prose, Georgia, serif);
+    }
+    .history-drawer[data-skin='emporium'] .history-input:focus-visible {
+      outline: 0;
+      border-bottom-color: var(--mn-color-text-primary);
+      box-shadow: 0 1px 0 var(--mn-color-text-primary);
+    }
+    .history-drawer[data-skin='emporium'] .history-filter { gap: 14px; }
+    .history-drawer[data-skin='emporium'] .history-chip {
+      min-height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--h-quiet);
+    }
+    .history-drawer[data-skin='emporium'] .history-chip[aria-pressed='true'] {
+      background: transparent;
+      box-shadow: inset 0 -2px 0 currentColor;
+      color: var(--mn-color-text-primary);
+      font-weight: 600;
+    }
+    /* The list (not the drawer: the reader's own menus are placed against the window) can be asked its width. */
+    .history-drawer[data-skin='emporium'] .history-list {
+      container: sh-chat-history / inline-size;
+      padding: 2px 16px 16px;
+    }
+    .history-drawer[data-skin='emporium'] .history-row {
+      min-height: 0;
+      margin: 0;
+      padding: 9px 0 7px;
+      border: 0;
+      border-bottom: 1px solid color-mix(in srgb, var(--h-rule) 55%, transparent);
+      border-radius: 0;
+      background: transparent;
+      align-items: end;
+      column-gap: 2px;
+    }
+    .history-drawer[data-skin='emporium'] .history-row[data-active] {
+      padding-left: 10px;
+      background: transparent;
+      box-shadow: inset 2px 0 0 var(--mn-color-text-primary);
+    }
+    .history-drawer[data-skin='emporium'] .history-row[data-chat-history-child] { margin-left: 1.25rem; }
+    .history-drawer[data-skin='emporium'] .history-select {
+      grid-column: 1;
+      padding: 0;
+    }
+    .history-drawer[data-skin='emporium'] .history-row-imported .history-select { grid-column: 1 / -1; }
+    .history-drawer[data-skin='emporium'] .history-select:hover { background: transparent; }
+    .history-drawer[data-skin='emporium'] .history-select:hover .history-name {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .history-drawer[data-skin='emporium'] .history-name {
+      font: 400 0.9375rem/1.45 var(--mn-font-prose, Georgia, serif);
+    }
+    .history-drawer[data-skin='emporium'] .history-row[data-active] .history-name { font-weight: 600; }
+    .history-drawer[data-skin='emporium'] :is(.history-meta, .history-lineage, .history-provenance, .history-note, .history-status:not(.error)) {
+      color: var(--h-quiet);
+    }
+    .history-drawer[data-skin='emporium'] .history-row > .history-button {
+      min-height: 22px;
+      padding-inline: 5px;
+    }
+    .history-drawer[data-skin='emporium'] .history-row > .history-button:hover { background: transparent; }
+    .history-drawer[data-skin='emporium'] .history-row > [data-chat-history-delete] {
+      color: var(--mn-color-text-danger, var(--h-quiet));
+    }
+    .history-drawer[data-skin='emporium'] .history-notice {
+      margin: 10px 16px 0;
+      padding: 8px 0;
+      border: 0;
+      border-top: 1px solid var(--h-rule);
+      border-bottom: 1px solid var(--h-rule);
+      border-radius: 0;
+      background: transparent;
+    }
+    .history-drawer[data-skin='emporium'] :is(.history-children-toggle, .history-link) {
+      margin-left: 0;
+      padding-left: 0;
+      color: var(--h-quiet);
+    }
+    .history-drawer[data-skin='emporium'] .history-note { margin-inline: 16px; }
+    .history-drawer[data-skin='emporium'] .history-more-row { padding-inline: 16px; }
+    .history-drawer[data-skin='emporium'] :is(.history-reader-bar, .history-reader-head) {
+      padding-inline: 16px;
+      border-bottom-color: var(--h-rule);
+    }
+    .history-drawer[data-skin='emporium'] .history-reader-title {
+      font: 600 1rem/1.35 var(--mn-font-prose, Georgia, serif);
+    }
+    /* In a narrow drawer the actions take the line under the title instead of squeezing it. */
+    @container sh-chat-history (max-width: 21rem) {
+      .history-drawer[data-skin='emporium'] .history-select { grid-column: 1 / -1; }
+    }
+    @media (max-width: 600px), (pointer: coarse) {
+      .history-drawer[data-skin='emporium'] .history-header {
+        min-height: calc(48px + env(safe-area-inset-top, 0px));
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      .history-drawer[data-skin='emporium'] :is(.history-button, .history-chip),
+      .history-drawer[data-skin='emporium'] .history-row > .history-button { min-height: 44px; }
+      .history-drawer[data-skin='emporium'] .history-button.icon { width: 44px; height: 44px; }
+      .history-drawer[data-skin='emporium'] .history-row { min-height: 0; }
+      .history-drawer[data-skin='emporium'] .history-input { min-height: 44px; }
+    }
   `
 
   /**
@@ -2062,6 +2230,7 @@ export class ShChatHost extends LitElement {
       >
         <section
           class="history-drawer"
+          data-skin=${this._panel?.dataset.skin ?? nothing}
           ?data-imported=${reader !== null}
           data-chat-history-drawer
           role="dialog"

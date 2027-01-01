@@ -387,6 +387,7 @@ async function proof(): Promise<void> {
   if (process.env.PROOF_STATES) for (const skin of skins) for (const theme of ['light', 'dark']) await group('proof', async () => {
     const p = await docPage({ settings: skin === 'default' ? { theme } : { skin, theme } })
     await conversation(p)
+    await openSteps(p)
     const tool = chatPanel(p).locator('.tool-call-header').last()
     await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await look(p, `${skin}-state-chat-tool-${theme}`)
     // The composer escapes a typed fence and the local driver writes none, so the fence goes to the panel's own send action.
@@ -641,6 +642,11 @@ async function shots(): Promise<void> {
 
 // ── chat helpers (group 25) ─────────────────────────────────────────────────
 const chatPanel = (p: Page) => p.locator('sh-chat-panel:visible').first()
+/** In Sophia a run of steps is one line with the calls folded under it: open the last, so a call can be pressed. */
+async function openSteps(p: Page): Promise<void> {
+  const line = chatPanel(p).locator('.step-line[aria-expanded="false"]:visible').last()
+  if (await line.count()) { await line.click(); await sleep(p, 300) }
+}
 const composer = (p: Page) => chatPanel(p).locator('hoja-editor [contenteditable="true"]')
 
 /** Wait until the thread holds `n` assistant turns and nothing is still streaming. */
@@ -701,6 +707,7 @@ async function chatShots(): Promise<void> {
     await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = 0 }); await sleep(p, 800)
     await shot(p, '25j-chat-thread-top')
     await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = el.scrollHeight }); await sleep(p, 800)
+    await openSteps(p)
     const tool = chatPanel(p).locator('.tool-call-header').last()
     if (await tool.count()) {
       await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded()
@@ -765,6 +772,9 @@ async function chatPaneShots(): Promise<void> {
       p = await docPage({ settings, dpr: 2 })
       await conversation(p)
       await both(p, `cp-thread-${theme}`)
+      // In Sophia a run of steps is a line; the calls are under it.
+      const line = chatPanel(p).locator('.step-line:visible').last()
+      if (await line.count()) { await line.scrollIntoViewIfNeeded(); await pane(p, `cp-steps-${theme}`); await line.click(); await sleep(p, 400) }
       const tool = chatPanel(p).locator('.tool-call-header').last()
       if (await tool.count()) { await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await pane(p, `cp-tool-open-${theme}`); await tool.click() } else notes.push('chatpane: no tool call rendered')
       await say(p, 'What else can you do here?', 3)
@@ -779,6 +789,12 @@ async function chatPaneShots(): Promise<void> {
       await end(p)
       await narrowRightPane(p)
       await both(p, `cp-narrow-${theme}`)
+      const narrowTitle = chatPanel(p).locator('[data-session-history]:visible').first()
+      if (await narrowTitle.count()) {
+        await narrowTitle.click(); await sleep(p, 1500)
+        await both(p, `cp-narrow-history-${theme}`)
+        await p.keyboard.press('Escape'); await sleep(p, 600)
+      } else notes.push('chatpane: no title to open history from in the narrow rail')
       const more = chatPanel(p).locator('.compact-actions-trigger:visible').first()
       if (await more.count()) { await more.click(); await sleep(p, 500); await pane(p, `cp-menu-${theme}`) }
       const wide = chatPanel(p).locator('[data-header-action="popout"]:visible').first()
@@ -813,6 +829,14 @@ async function chatPaneShots(): Promise<void> {
       await say(p, 'A second conversation, in slot two.', 1)
       await chatPanel(p).locator('button.super-bar-identity, [data-session-history]').first().click(); await sleep(p, 2000)
       await shot(p, `cp-history-${theme}`)
+      const host = p.locator('sh-chat-host').first()
+      const drawer = await host.locator('[data-chat-history-drawer]').boundingBox()
+      if (drawer) await shot(p, `cp-history-${theme}-pane`, { clip: drawer })
+      await host.locator('[data-chat-history-rename]').first().click(); await sleep(p, 500)
+      if (drawer) await shot(p, `cp-history-rename-${theme}-pane`, { clip: drawer })
+      await p.keyboard.press('Escape'); await sleep(p, 300)
+      await host.locator('[data-chat-history-search]').fill('transect'); await sleep(p, 600)
+      if (drawer) await shot(p, `cp-history-search-${theme}-pane`, { clip: drawer })
       await close(p)
 
       p = await boot({ w: 390, h: 844, settings })
@@ -820,6 +844,8 @@ async function chatPaneShots(): Promise<void> {
       await shot(p, `cp-mobile-empty-${theme}`)
       await conversation(p)
       await shot(p, `cp-mobile-thread-${theme}`)
+      const phoneTitle = chatPanel(p).locator('[data-session-history]:visible').first()
+      if (await phoneTitle.count()) { await phoneTitle.click(); await sleep(p, 1500); await shot(p, `cp-mobile-history-${theme}`) } else notes.push('chatpane: no title to open history from on the phone')
     })
   }
 }

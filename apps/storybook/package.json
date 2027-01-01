@@ -30,6 +30,7 @@
     "@shrubbery/organism": "workspace:*",
     "@shrubbery/render": "workspace:*",
     "@shrubbery/runtime": "workspace:*",
+    "@shrubbery/source": "workspace:*",
     "@shrubbery/tokens": "workspace:*",
     "lit": "^3.1.4",
     "yjs": "^13.6.18"
