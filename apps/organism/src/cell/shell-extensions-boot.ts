@@ -7,12 +7,9 @@
 import extensions from 'virtual:shrubbery-shell-extensions'
 import { registerShellExtensions } from './shell-extensions.js'
 
-// Explorer and Koch are built in. Neither draws nor reads a graph until its page or one of its faces opens.
+// Explorer, Koch and Emporium are built in. None draws nor reads a graph until its page or one of its faces opens.
 import { register as registerExplorer } from '../explorer/register.js'
 import { register as registerKoch } from '@shrubbery/koch/register'
-
-registerShellExtensions([{ register: registerExplorer }, { id: 'koch', register: registerKoch }, ...extensions])
-// The vocabularies, likewise: a page and two faces.
 import { register as registerEmporium } from '@shrubbery/emporium-views/register'
 
-registerShellExtensions([{ register: registerExplorer }, { register: registerEmporium }, ...extensions])
+registerShellExtensions([{ register: registerExplorer }, { id: 'koch', register: registerKoch }, { register: registerEmporium }, ...extensions])
