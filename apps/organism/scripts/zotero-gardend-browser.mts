@@ -201,6 +201,33 @@ await check('a source opens from the palette without being cited', async () => {
   equal(await source(page).locator('[data-zotero-incoming]').count(), 0, 'backlinks')
 })
 
+await check('words typed while Zotero is still being checked are searched once, so a row that is shown stays for Enter', async () => {
+  const isZotero = (url: URL): boolean => url.pathname.includes('/services/zotero')
+  const searches: string[] = []
+  let answered = 0
+  // The check on a slow machine: its two answers come after the words are typed and would have been searched.
+  await page.route(isZotero, async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/search')) searches.push(url.searchParams.get('q') ?? '')
+    else {
+      await new Promise(resolve => setTimeout(resolve, 800))
+      answered += 1
+    }
+    await route.continue()
+  })
+  await palette(page, 'zotero')
+  await run(page, 'zotero.open-source')
+  await picker(page).waitFor()
+  await page.keyboard.type('ferns')
+  await until('one result', async () => await picker(page).locator('[data-citation-row]').count() === 1)
+  await until('the check', async () => answered === 2)
+  await page.waitForTimeout(1_000)
+  equal(searches, ['ferns'], 'searches')
+  await page.unrouteAll({ behavior: 'wait' })
+  await page.keyboard.press('Enter')
+  await source(page).getByRole('heading', { level: 1, name: 'A Field Guide to Patient Ferns' }).waitFor()
+})
+
 await check('closed, switched off, too old, empty: the picker says which, and opens a closed Zotero', async () => {
   const says = async (title: string, name: string): Promise<void> => {
     await openDocument(page, 'year', 'A salt marsh is a meadow')
