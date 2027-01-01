@@ -42,6 +42,10 @@
  * narrow bar the badge folds away, the gaps tighten and the slotted nav may
  * scroll sideways instead of pushing the actions off the edge.
  *
+ * THE LIST OF APPS (2027-01-01): given `apps` or `appLinks`, the masthead's place is taken by the picker mn-top-bar has
+ * (app-switcher.ts: the app you are in, and the list it opens), and the way home becomes a button beside it. A bar that
+ * is given neither is as it was.
+ *
  * Dependencies: lit ONLY (+ the SkinAware mixin, which is DOM-only). NO stores,
  * NO auth, NO tauri, NO @shrubbery/runtime, NO @shrubbery/render.
  */
@@ -52,6 +56,7 @@ import { customElement, property } from 'lit/decorators.js'
 import { SkinAware } from './skin-aware.js'
 import { BEVELLED } from './bevelled-skins.js'
 import { icon, iconStyles, hasIcon } from './icons.js'
+import { AppSwitcher, appSwitcherStyles, type ChromeAppId, type ChromeAppLink, type ChromeAppTab } from './app-switcher.js'
 import { CHROME_PICKER_SKINS, type ChromeSkinId } from './chrome-skin.js'
 import './mn-skin-picker.js'
 
@@ -152,6 +157,9 @@ export class MnAppBar extends SkinAware(LitElement) {
       color: var(--mn-color-text-accent, #6366f1);
       margin-top: 1px;
     }
+
+    ${appSwitcherStyles}
+    a.action-btn { text-decoration: none; }
 
     /* ── Search / filter (controlled input) ── */
     .search-slot,
@@ -462,6 +470,25 @@ export class MnAppBar extends SkinAware(LitElement) {
    */
   @property({ type: String, attribute: 'home-href' }) homeHref = ''
 
+  /** The apps the picker lists (app-registry.ts `listApps`); with these or `appLinks` it stands in the masthead's place. */
+  @property({ attribute: false }) apps: readonly ChromeAppTab[] = []
+
+  /** The apps of the list that load a page. */
+  @property({ attribute: false }) appLinks: readonly ChromeAppLink[] = []
+
+  /** Which app of the list this is; the picker shows its name and picture. In no list, it shows `brand` and `glyph`. */
+  @property({ type: String, attribute: 'active-app' }) activeApp: ChromeAppId = ''
+
+  /** The suite name that captions the list ("Sophia apps"). */
+  @property({ type: String, attribute: 'suite-name' }) suiteName = 'Sophia'
+
+  private readonly _apps = new AppSwitcher(this)
+
+  /** Open the list of apps, with the first of them focused. Nothing to list, nothing opens. */
+  openApps(): void {
+    this._apps.open()
+  }
+
   private _emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
   }
@@ -515,9 +542,14 @@ export class MnAppBar extends SkinAware(LitElement) {
         </span>`
     return html`
       <div class="masthead-slot">
-        ${this.homeHref
-          ? html`<a class="masthead" part="masthead" href=${this.homeHref} @click=${this._onHomeLink}>${mastheadBody}</a>`
-          : html`<div class="masthead" part="masthead" @click=${() => this._emit('mn-navigate-home')}>${mastheadBody}</div>`}
+        ${this._apps.entries().length > 0
+          ? html`<div class="app-title" part="app-title">${this._apps.render()}</div>
+            ${this.homeHref
+              ? html`<a class="action-btn" part="home" data-action="home" href=${this.homeHref} aria-label=${t('Home')} title=${t('Home')} @click=${this._onHomeLink}>${icon('home')}</a>`
+              : html`<button type="button" class="action-btn" part="home" data-action="home" aria-label=${t('Home')} title=${t('Home')} @click=${() => this._emit('mn-navigate-home')}>${icon('home')}</button>`}`
+          : this.homeHref
+            ? html`<a class="masthead" part="masthead" href=${this.homeHref} @click=${this._onHomeLink}>${mastheadBody}</a>`
+            : html`<div class="masthead" part="masthead" @click=${() => this._emit('mn-navigate-home')}>${mastheadBody}</div>`}
       </div>
 
       <div class="search-slot">

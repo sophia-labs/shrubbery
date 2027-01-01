@@ -86,6 +86,17 @@ mn-api-key-manager | .secret | border-radius:7px
 mn-api-key-manager | .confirm | border-radius:7px
 mn-app-bar | .masthead-badge | letter-spacing: 0.08em
 mn-app-bar | .masthead-badge | text-transform: uppercase
+mn-app-bar | .app-picker | border-radius: var(--mn-radius-lg, 8px)
+mn-app-bar | .app-picker .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
+mn-app-bar | .app-picker .masthead-badge | letter-spacing: 0.07em
+mn-app-bar | .app-picker .masthead-badge | text-transform: uppercase
+mn-app-bar | .app-tile | border-radius: 6px
+mn-app-bar | .app-switcher | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
+mn-app-bar | .panel-caption | letter-spacing: var(--mn-tracking-label, 0.05em)
+mn-app-bar | .panel-caption | text-transform: uppercase
+mn-app-bar | .app-stage | border-radius: var(--mn-radius-full, 9999px)
+mn-app-bar | .app-stage | letter-spacing: 0.07em
+mn-app-bar | .app-stage | text-transform: uppercase
 mn-artifact-editor | button, select | border-radius: var(--mn-radius-control, 6px)
 mn-artifact-editor | input[type='color'] | border-radius: var(--mn-radius-control, 6px)
 mn-artifact-editor | .prompt | border-radius: var(--mn-radius-control, 6px)
@@ -541,9 +552,9 @@ mn-tooltip | [popover] | border-radius: var(--mn-radius-sm, 4px)
 mn-tooltip | [popover] | box-shadow: var(--mn-shadow-raised, 0 4px 12px rgba(15, 23, 42, 0.18))
 mn-tooltip | .tip-shortcut | border-radius: var(--mn-radius-sm, 4px)
 mn-top-bar | .app-picker | border-radius: var(--mn-radius-lg, 8px)
-mn-top-bar | .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
-mn-top-bar | .masthead-badge | letter-spacing: 0.07em
-mn-top-bar | .masthead-badge | text-transform: uppercase
+mn-top-bar | .app-picker .masthead-badge | border-radius: var(--mn-radius-full, 9999px)
+mn-top-bar | .app-picker .masthead-badge | letter-spacing: 0.07em
+mn-top-bar | .app-picker .masthead-badge | text-transform: uppercase
 mn-top-bar | .app-tile | border-radius: 6px
 mn-top-bar | .app-switcher | box-shadow: var(--mn-material-popover-shadow, var(--mn-shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.16)))
 mn-top-bar | .panel-caption | letter-spacing: var(--mn-tracking-label, 0.05em)
