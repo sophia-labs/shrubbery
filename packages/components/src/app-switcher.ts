@@ -464,7 +464,7 @@ export class AppSwitcher implements ReactiveController {
     panel.querySelector<HTMLElement>('[data-app-row]')?.focus({ preventScroll: true })
   }
 
-  private close(restoreFocus = false): void {
+  close(restoreFocus = false): void {
     const panel = this.panel()
     if (panel && isPopoverOpen(panel)) hidePopover(panel)
     this.setOpened(false)

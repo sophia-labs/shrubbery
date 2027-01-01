@@ -167,15 +167,33 @@ try {
   await arrives(desk, 'app', null)
   await desk.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await desk.keyboard.press('ControlOrMeta+Shift+O')
-  check('the key opens the list', await desk.locator('mn-top-bar .app-picker').first().getAttribute('aria-expanded') === 'true' || await shown(desk, 'mn-top-bar .app-switcher'), await desk.locator('mn-top-bar .app-picker').first().getAttribute('aria-expanded'))
+  const inList = (page = desk): Promise<boolean> => page.waitForFunction(() => document.querySelector('mn-top-bar')?.shadowRoot?.activeElement?.hasAttribute('data-app-row') === true, undefined, { timeout: 10_000 }).then(() => true, () => false)
+  const inPalette = (page = desk): Promise<boolean> => page.waitForFunction(() => document.querySelector('mn-document-switcher')?.shadowRoot?.activeElement instanceof HTMLInputElement, undefined, { timeout: 10_000 }).then(() => true, () => false)
+  check('the key opens the list', await inList())
   await desk.keyboard.press('Escape')
   await desk.keyboard.press('ControlOrMeta+K')
-  await desk.waitForFunction(() => document.querySelector('mn-document-switcher')?.shadowRoot?.activeElement instanceof HTMLInputElement, undefined, { timeout: 10_000 })
+  await inPalette()
   await desk.keyboard.type('open compute')
   await desk.getByText('Open Compute', { exact: true }).first().waitFor({ timeout: 10_000 }).catch(() => undefined)
   await desk.keyboard.press('Enter')
   check('the palette opens an app', await arrives(desk, 'app', 'choreograph'), desk.url())
   await desk.context().close()
+  // The list opens a frame after its key. A palette that is opened in that frame, or over the open list, has the keyboard.
+  for (const [when, pause] of [['right after', 0], ['over', 400]] as const) {
+    const keys = await open(`/?graph=${GRAPH}`)
+    await settled(keys)
+    await row(keys, 'First letter').waitFor({ timeout: 60_000 })
+    await keys.evaluate(async ({ mac, pause }) => {
+      for (const [key, code, shiftKey] of [['O', 'KeyO', true], ['k', 'KeyK', false]] as const) {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true, composed: true }))
+        if (shiftKey && pause) await new Promise(done => setTimeout(done, pause))
+      }
+    }, { mac: process.platform === 'darwin', pause })
+    await keys.waitForTimeout(600)
+    const listStands = await keys.evaluate(() => document.querySelector('mn-top-bar')?.shadowRoot?.querySelector('.app-switcher:popover-open') != null)
+    check(`the palette opened ${when} the list has the keyboard, and the list is gone`, await inPalette(keys) && !listStands, { listStands })
+    await keys.context().close()
+  }
 
   // ── An app the graph does not have, an app's own page, and the phone ──
   const absent = await open(`/?graph=${GRAPH}&app=atelier`)

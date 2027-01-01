@@ -7429,8 +7429,9 @@ shellCommandRegistry.register([
     surfaces: ['palette', 'shortcut'] as const,
     run: () => {
       exitZenMode()
-      // The palette gives the focus back as it closes, which would close the list again.
-      requestAnimationFrame(() => hostEl.querySelector<MnTopBar>('mn-top-bar')?.openApps())
+      // The palette gives the focus back as it closes, which would close the list again. And if the palette was opened
+      // in the meantime, the list must not come up over it and take the keyboard.
+      requestAnimationFrame(() => { if (!documentSwitcherEl.open) hostEl.querySelector<MnTopBar>('mn-top-bar')?.openApps() })
     },
   },
   {
@@ -8209,6 +8210,8 @@ function openDocumentSwitcher(
   query?: string,
   target: CenterPaneOpenTarget | null = null,
 ): void {
+  // The list of apps lies above the whole page, and would stand over the palette with the keyboard.
+  hostEl.querySelector<MnTopBar>('mn-top-bar')?.closeApps()
   // While visual wire mode is active, the switcher is a target picker. Hand
   // active-host ownership away from the editor first so its capture-phase
   // Enter/Escape keymap does not swallow the switcher's own keyboard controls.

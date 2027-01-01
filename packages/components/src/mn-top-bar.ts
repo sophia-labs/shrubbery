@@ -496,6 +496,11 @@ export class MnTopBar extends SkinAware(LitElement) {
     this._apps.open()
   }
 
+  /** Close the list, when something else is about to take the keyboard. */
+  closeApps(): void {
+    this._apps.close()
+  }
+
   /** Left/Right/Home/End move between toolbar buttons (Tab leaves the group). */
   private _onToolbarKeydown(event: KeyboardEvent): void {
     const bar = event.currentTarget as HTMLElement

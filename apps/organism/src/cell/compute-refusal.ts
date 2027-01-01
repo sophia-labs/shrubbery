@@ -44,7 +44,6 @@ interface ServiceStatus {
 }
 
 const STATUS_TIMEOUT_MS = 5_000
-const ENABLE_COMMAND = 'gardend service enable choreograph'
 
 async function readStatus(service: { readonly origin: string; readonly token: string | undefined }): Promise<ServiceStatus | null> {
   try {
@@ -70,22 +69,32 @@ export async function refusalWords(
   service: { readonly origin: string; readonly token: string | undefined },
   act: 'start' | 'other' = 'other',
 ): Promise<string> {
-  if (!(error instanceof ServiceRefusal)) return error instanceof Error ? error.message : String(error)
-  const off = (): string => [
+  return (await refusal(error, service, act)).words
+}
+
+/** The same, saying also whether Sophia Compute is turned off: then Settings, Services is where to go. */
+export async function refusal(
+  error: unknown,
+  service: { readonly origin: string; readonly token: string | undefined },
+  act: 'start' | 'other' = 'other',
+): Promise<{ readonly words: string; readonly off: boolean }> {
+  const said = (words: string): { words: string; off: boolean } => ({ words, off: false })
+  if (!(error instanceof ServiceRefusal)) return said(error instanceof Error ? error.message : String(error))
+  const off = (): { words: string; off: boolean } => ({ off: true, words: [
     act === 'start'
       ? t('Sophia Compute is turned off on this computer, so the workflow did not start.')
       : t('Sophia Compute is turned off on this computer.'),
-    t('To turn it on, run: {command}', { command: ENABLE_COMMAND }),
-  ].join(' ')
+    t('To turn it on, open Settings and choose Services.'),
+  ].join(' ') })
   switch (error.code) {
     case 'service_not_enabled': return off()
-    case 'service_not_installed': return t('Sophia Compute is not installed here.')
-    case 'service_unavailable': return error.said
+    case 'service_not_installed': return said(t('Sophia Compute is not installed here.'))
+    case 'service_unavailable': return said(error.said)
     case 'service_not_ready': {
       const status = await readStatus(service)
       if (status?.enabled === false && status.state === 'stopped') return off()
-      return status?.reason || t('Sophia Compute is starting. Try again in a moment.')
+      return said(status?.reason || t('Sophia Compute is starting. Try again in a moment.'))
     }
-    default: return error.message
+    default: return said(error.message)
   }
 }

@@ -19,6 +19,8 @@ import './views/settings.js'
 import './views/sources.js'
 
 const ENABLE_COMMAND = 'gardend service enable nidra --profile ~/sophia'
+/** Sophia's own Settings, at the services it runs; leaving them comes back here. */
+const servicesSettings = (): string => `/settings?${new URLSearchParams({ settings: 'services', returnTo: `${location.pathname}${location.search}` })}`
 
 export class NidraApp extends LitElement {
   @property({ attribute: false }) client!: NidraClient
@@ -170,7 +172,8 @@ export class NidraApp extends LitElement {
       <p class="nidra-quiet">${health.reason}</p>
       ${!absent && !health.unavailable ? html`<div class="nidra-actions"><mn-button variant="primary" size="sm" icon="play" ?loading=${this.starting} @click=${() => void this.start()}>Start Nidra</mn-button></div>` : nothing}
       ${problem(this.startError)}
-      <p class="nidra-quiet">${absent ? 'Nidra runs as a Sophia service. Once it is installed, turn it on:' : 'To start it with Sophia every time:'}</p>
+      <p class="nidra-quiet">${absent ? 'Nidra runs as a Sophia service. Once it is installed, turn it on:'
+        : html`To start it with Sophia every time, turn it on in <a href=${servicesSettings()}>Settings, Services</a>, or run:`}</p>
       <mn-code-block .code=${ENABLE_COMMAND} prompt language="sh"></mn-code-block>
     </section>`
   }
