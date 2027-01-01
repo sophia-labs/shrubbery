@@ -877,6 +877,11 @@ export class MnTopBar extends SkinAware(LitElement) {
     if (panel && !panel.hidden && !isPopoverOpen(panel)) this._toggleLauncher()
   }
 
+  /** Close the list, when something else is about to take the keyboard. */
+  closeApps(): void {
+    this._closeLauncher()
+  }
+
   private _closeLauncher(restoreFocus = false): void {
     const panel = this._launcher()
     if (panel && isPopoverOpen(panel)) hidePopover(panel)
