@@ -306,8 +306,8 @@ export function createLoopbackCellCaller(transport: LoopbackCellTransport): Mirr
 
 /** node:http(s) directly, bearer attached — Node's global fetch (undici)
  *  drops the Authorization header on loopback POSTs (documented finding in
- *  apps/atelier/src/cell/loopback-mcp.ts, duplicated here rather than
- *  imported so this package stays independent of the apps/atelier shell). */
+ *  apps/organism/src/cell/loopback-mcp.ts, duplicated here rather than
+ *  imported so this package stays independent of the apps). */
 async function nodeHttpRequest(
   method: 'GET' | 'POST' | 'PUT',
   url: string,

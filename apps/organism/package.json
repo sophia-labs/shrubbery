@@ -6,6 +6,8 @@
   "license": "LicenseRef-PolyForm-Noncommercial-1.0.0",
   "private": true,
   "exports": {
+    "./cell/gardend-contract": "./src/cell/gardend-contract.ts",
+    "./cell/session-store": "./src/cell/session-store.ts",
     "./cell/loopback-mcp": "./src/cell/loopback-mcp.ts",
     "./cell/app-routes": "./src/cell/app-routes.ts",
     "./cell/public-shell": "./src/cell/public-shell.ts",

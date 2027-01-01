@@ -39,9 +39,9 @@ import {
   createGraphAndSeedUxConfig,
   resolveGardendBin,
   type GardendCell,
-} from '../src/cell/spawn-gardend.js'
-import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
-import { loadConfigFromCell, countUxConfigTriples } from '../src/cell/session-store.js'
+} from '@shrubbery/organism/cell/spawn-gardend'
+import { createGardendContract, type GardendContract } from '@shrubbery/organism/cell/gardend-contract'
+import { loadConfigFromCell, countUxConfigTriples } from '@shrubbery/organism/cell/session-store'
 
 const GRAPH_ID = 'shrubbery-atelier-grow-it'
 

@@ -39,10 +39,10 @@ import {
   createGraphAndSeedUxConfig,
   resolveGardendBin,
   type GardendCell,
-} from '../src/cell/spawn-gardend.js'
-import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
-import { loadConfigFromCell, countUxConfigTriples } from '../src/cell/session-store.js'
-import { McpError } from '../src/cell/loopback-mcp.js'
+} from '@shrubbery/organism/cell/spawn-gardend'
+import { createGardendContract, type GardendContract } from '@shrubbery/organism/cell/gardend-contract'
+import { loadConfigFromCell, countUxConfigTriples } from '@shrubbery/organism/cell/session-store'
+import { McpError } from '@shrubbery/organism/cell/loopback-mcp'
 import { growDeltaNT } from './grow-delta.js'
 
 /** The bare graph ROOT IRI — a RESERVED authority graph the cell must protect. */

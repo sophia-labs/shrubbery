@@ -49,14 +49,14 @@ import {
   createGraphAndSeedUxConfig,
   resolveGardendBin,
   type GardendCell,
-} from '../src/cell/spawn-gardend.js'
-import { createGardendContract, type GardendContract } from '../src/cell/gardend-contract.js'
+} from '@shrubbery/organism/cell/spawn-gardend'
+import { createGardendContract, type GardendContract } from '@shrubbery/organism/cell/gardend-contract'
 import {
   createSessionStore,
   loadConfigFromCell,
   workspaceConfigStore,
   type SessionStore,
-} from '../src/cell/session-store.js'
+} from '@shrubbery/organism/cell/session-store'
 import { buildGrowCell } from '../src/chat-main.js'
 
 const GRAPH_ID = 'shrubbery-atelier-demo'

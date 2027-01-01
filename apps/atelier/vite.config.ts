@@ -30,6 +30,9 @@ const LOOPBACK_FILE = process.env.GARDEND_LOOPBACK_MANIFEST
 export default defineConfig({
   root: '.',
   plugins: [dynamicCellProxy({ manifestPath: LOOPBACK_FILE })],
+  // As in the organism, whose cell contract this page uses: its store is a module worker over Oxigraph's WASM.
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['oxigraph'] },
   server: {
     port: 5181,
   },
