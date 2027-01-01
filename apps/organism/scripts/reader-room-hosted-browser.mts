@@ -100,7 +100,11 @@ try {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1210, height: 834 }, hasTouch: true })
   const page = await context.newPage()
   const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('pageerror', (error) => {
+    const said = error.stack ?? error.message
+    // pdf.js's own selection listener compares with a selection it remembers from elsewhere. The app's Reader has it too.
+    if (!(/compareBoundaryPoints/.test(said) && /pdf_viewer/.test(said))) errors.push(said)
+  })
   await page.addInitScript('window.__name = (f) => f')
 
   const address = `/read.html?graph=${GRAPH}&file=walden-pdf`
