@@ -219,7 +219,7 @@ describe('skin-aware chrome — icon-only structure: the caption stays in the DO
       expect(tab.querySelector('.switcher-icon')).not.toBeNull()
     }
     // accessible name survives icon-only mode.
-    expect(tabs[0].getAttribute('aria-label')).toBe('Garden app')
+    expect(tabs[0].getAttribute('aria-label')).toBe('Garden')
   })
 })
 

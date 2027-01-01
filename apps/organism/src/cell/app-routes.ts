@@ -10,7 +10,7 @@
 import { rdfEndpoint } from './rdf-endpoint.js'
 import { pageActivity } from './page-activity.js'
 import { pollAllowed } from '@shrubbery/runtime'
-import { t, type ShrubberyContract } from '@shrubbery/nucleus'
+import { t, type ShellServices, type ShrubberyContract } from '@shrubbery/nucleus'
 import { html, noChange, nothing, render as litRender } from 'lit'
 import type {
   MnAuthPage,
@@ -40,7 +40,8 @@ import {
   type ChatSurfaceActionIntent,
 } from '@shrubbery/runtime'
 import { bindChoreographModesSurface } from './choreograph-modes-feature.js'
-import { shellExtensionRoute } from './shell-extensions.js'
+import { shellExtensionRoute, type ShellExtensionRouteContext } from './shell-extensions.js'
+import { extensionSection } from './settings-service.js'
 import type {
   OrganismSettingsService,
   OrganismSettingsSnapshot,
@@ -73,14 +74,16 @@ import './add-credits-view.js'
 import './credit-history-view.js'
 import './phanes-control-editor.js'
 import './usage-explorer-view.js'
-import type { ChoreoModesSurface, ChromeAppLink, ChromeAppTab, ChromeControl } from '@shrubbery/components'
+import type { ChoreoModesSurface, ChromeControl } from '@shrubbery/components'
+import { HOME_ACTION } from '@shrubbery/components/app-toolbar'
+import { barApps, shellApps, type BarApps } from './app-list.js'
 
-/** The route IS Choreograph: its one in-shell tab; everything else is a link. */
-const CHOREOGRAPH_ROUTE_TABS: readonly ChromeAppTab[] = Object.freeze([
-  { id: 'choreograph', label: 'Choreograph', icon: 'workflow' },
-])
 /** No live document here, so no Custom CSS / quick clip / sharing controls. */
 const CHOREOGRAPH_ROUTE_CONTROLS: readonly ChromeControl[] = Object.freeze(['theme', 'skin', 'settings'])
+/** Settings and the health page belong to no app, and keep the desk's way Home. */
+const BARE_FRAME_TOOLBAR = Object.freeze([HOME_ACTION])
+/** No button to Settings in Settings; the note and sharing controls have no note here. */
+const SETTINGS_CONTROLS: readonly ChromeControl[] = Object.freeze(['theme', 'skin'])
 /** An extension route keeps the same chrome as Choreograph's: its document controls are its own business. */
 const EXTENSION_ROUTE_CONTROLS: readonly ChromeControl[] = CHOREOGRAPH_ROUTE_CONTROLS
 
@@ -207,18 +210,21 @@ export interface MountOrganismAppRouteOptions {
   /** Graph the modes route edits when the URL names none (`?graph=`). */
   readonly choreographGraphId?: string
   /**
-   * The Sophia top bar's cross-app links for the Choreograph route, for the
-   * route's graph (Garden back into the same workspace; Hoja when permitted).
-   * Absent: the bar still renders, with Garden linking to `/`.
+   * The apps every frame's bar lists, for the frame's graph and with its own app current (null in Settings).
+   * Absent: the bar still renders, with the desk one click away.
    */
-  readonly choreographAppLinks?: (graphId: string) => readonly ChromeAppLink[]
+  readonly apps?: (graphId: string, current: string | null) => BarApps
+  /** An app the frame's bar switches to in place: Settings over the live desk. */
+  readonly onAppChange?: (app: string) => void
+  /** The Home button of a frame's bar. */
+  readonly onHome?: () => void
   /** The cell contract an extension route is handed (shell-extensions.ts). */
   readonly extensionContract?: ShrubberyContract | null
   /** Graph an extension route works in when the URL names none (`?graph=`). */
   readonly extensionGraphId?: string
+  /** The page's services, as an extension's route has them. */
+  readonly extensionShell?: ShellServices
   readonly notebookWorkspace?: import('./notebook-links.js').NotebookWorkspace
-  /** The top bar's cross-app links for extension route `id`, for the route's graph. */
-  readonly extensionAppLinks?: (graphId: string, id: string) => readonly ChromeAppLink[]
   /** Shell-owned settings state/effects. Components receive only controlled rows. */
   readonly settingsService?: OrganismSettingsService
   /**
@@ -532,6 +538,12 @@ export function reapplyOverlayTemplate(options: ShellReapplyOverlayOptions | und
   `
 }
 
+/** A frame that no shell gave a list still leads back to the desk. */
+function frameApps(options: MountOrganismAppRouteOptions, graphId: string, current: string | null): BarApps {
+  return options.apps?.(graphId, current)
+    ?? barApps(shellApps({ deploymentMode: 'playground', userId: null, env: undefined, dev: false, graphId, current }))
+}
+
 function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrganismAppRouteOptions): unknown {
   if (route.kind === 'home') {
     return html`<div class="organism-route-home" data-organism-route="home">${body}</div>`
@@ -578,13 +590,12 @@ function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrgani
     // Overview / New mode toolbar, Garden (and Hoja) one click away in the
     // same workspace. The workspace is the route's `?graph=`, else the shell's.
     const graphId = route.graphId || options.choreographGraphId?.trim() || ''
-    const appLinks = options.choreographAppLinks?.(graphId)
-      ?? [{ id: 'garden', label: 'Garden', icon: 'sprout', href: '/' }]
+    const { apps, appLinks } = frameApps(options, graphId, 'choreograph')
     return html`
       <div class="app-container organism-route-frame" data-organism-route="choreograph">
         <mn-top-bar
           active-app="choreograph"
-          .apps=${CHOREOGRAPH_ROUTE_TABS}
+          .apps=${apps}
           .appLinks=${appLinks}
           .controls=${CHOREOGRAPH_ROUTE_CONTROLS}
         ></mn-top-bar>
@@ -600,21 +611,17 @@ function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrgani
   if (route.kind === 'extension') {
     // Choreograph's frame: the Sophia top bar with the extension's app checked
     // and Garden one click away in the same workspace.
-    const extension = shellExtensionRoute(route.id)
     const graphId = route.graphId || options.extensionGraphId?.trim() || ''
-    const tabs: readonly ChromeAppTab[] = extension
-      ? [{ id: extension.id, label: extension.label, icon: extension.icon, description: extension.description, stage: extension.stage }]
-      : []
-    const appLinks = options.extensionAppLinks?.(graphId, route.id)
-      ?? [{ id: 'garden', label: 'Garden', icon: 'sprout', href: '/' }]
+    const { apps, appLinks } = frameApps(options, graphId, route.id)
     return html`
       <div class="app-container organism-route-frame" data-organism-route="extension" data-extension-route=${route.id}>
         <mn-top-bar
           active-app=${route.id}
-          .apps=${tabs}
+          .apps=${apps}
           .appLinks=${appLinks}
           .controls=${EXTENSION_ROUTE_CONTROLS}
         ></mn-top-bar>
+        ${shellExtensionRoute(route.id)?.header ? html`<div class="organism-extension-header" data-extension-header=${route.id}></div>` : nothing}
         ${lifetimeBannerTemplate(options.lifetime)}
         <mn-upgrade-banner></mn-upgrade-banner>
         <mn-storage-banner></mn-storage-banner>
@@ -624,9 +631,19 @@ function routeFrame(route: OrganismAppRoute, body: unknown, options: MountOrgani
     `
   }
 
+  // Settings and the health page are no app: nothing in the list is current, and every app in it leads out of them.
+  const { apps, appLinks } = frameApps(options, '', null)
   return html`
     <div class="app-container organism-route-frame" data-organism-route=${route.kind}>
-      <mn-top-bar></mn-top-bar>
+      <mn-top-bar
+        active-app=""
+        .apps=${apps}
+        .appLinks=${appLinks}
+        .toolbarActions=${BARE_FRAME_TOOLBAR}
+        .controls=${route.kind === 'settings' ? SETTINGS_CONTROLS : CHOREOGRAPH_ROUTE_CONTROLS}
+        @mn-app-change=${(event: CustomEvent<{ app: string }>) => { event.stopPropagation(); options.onAppChange?.(event.detail.app) }}
+        @mn-navigate-home=${(event: Event) => { if (options.onHome) { event.stopPropagation(); options.onHome() } }}
+      ></mn-top-bar>
       ${lifetimeBannerTemplate(options.lifetime)}
       <mn-upgrade-banner></mn-upgrade-banner>
       <mn-storage-banner></mn-storage-banner>
@@ -723,6 +740,20 @@ async function renderSettingsRoute(
   let snapshot: OrganismSettingsSnapshot = { userName: '', userEmail: '', sections: [] }
   let unsubscribe = (): void => undefined
 
+  // What an extension's section draws itself is mounted while that section is open, and only then.
+  let drawn: { readonly id: string; readonly place: HTMLElement; readonly unmount: void | (() => void) } | null = null
+  const closeExtensionContent = (): void => { drawn?.unmount?.(); drawn = null }
+  const extensionContent = (sectionId: string): unknown => {
+    if (drawn?.id === sectionId) return drawn.place
+    closeExtensionContent()
+    const section = extensionSection(sectionId)
+    if (!section?.mount) return nothing
+    const place = host.ownerDocument.createElement('div')
+    place.slot = sectionId
+    drawn = { id: sectionId, place, unmount: section.mount(place) }
+    return place
+  }
+
   const draw = (): void => {
     if (!isActive()) return
     litRender(routeFrame(route, html`
@@ -762,6 +793,7 @@ async function renderSettingsRoute(
         @mn-settings-close=${() => routeBack(route, options)}
       >
         ${activeSection === 'api-mcp' && service?.apiKeyStore ? html`<mn-api-key-manager slot="api-key-manager" .store=${service.apiKeyStore} .gatewayUrl=${service.apiKeyGatewayUrl ?? ''} .listGraphs=${service.apiKeyGraphs} .sparqlUrl=${rdfEndpoint}></mn-api-key-manager>` : nothing}
+        ${extensionContent(activeSection)}
         ${activeSection === 'usage' && service?.usageExplorer ? html`<mn-usage-explorer slot="usage-explorer" .reader=${service.usageExplorer} .feePercent=${credits?.feePercent() ?? null}></mn-usage-explorer>` : nothing}
         ${activeSection === 'billing' && credits ? html`
           <div slot="billing-credits" style="display:grid;gap:var(--mn-space-4,16px)">
@@ -883,6 +915,7 @@ async function renderSettingsRoute(
   }
   return () => {
     requestId += 1
+    closeExtensionContent()
     unsubscribe()
   }
 }
@@ -936,12 +969,22 @@ async function renderExtensionRoute(
   `, options), host)
   const mount = host.querySelector<HTMLElement>('.organism-extension-route')
   if (!mount) throw new Error(`Extension route ${route.id}: its mount was not rendered`)
-  return extension.mount(mount, {
+  const context: ShellExtensionRouteContext = {
     url,
     graphId: route.graphId || options.extensionGraphId?.trim() || '',
     contract: options.extensionContract ?? null,
     ...(options.notebookWorkspace ? { notebookWorkspace: options.notebookWorkspace } : {}),
-  })
+    ...(options.extensionShell ? { shell: options.extensionShell } : {}),
+  }
+  const header = host.querySelector<HTMLElement>('[data-extension-header]')
+  const removeHeader = header ? extension.header?.(header, context) : undefined
+  try {
+    const unmount = await extension.mount(mount, context)
+    return () => { removeHeader?.(); unmount() }
+  } catch (error) {
+    removeHeader?.()
+    throw error
+  }
 }
 
 function renderSyncRoute(

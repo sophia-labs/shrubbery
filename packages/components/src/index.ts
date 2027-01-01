@@ -182,7 +182,18 @@ export {
   sophiaAppHref,
   orderSophiaApps,
   type SophiaAppIdentity,
-} from './sophia-suite.js'
+  APP_ENTRIES,
+  appHref,
+  listApps,
+  type AppEntry,
+  type AppFacts,
+  type AppOpening,
+  type AppPlace,
+  type AppRoute,
+  type AppRow,
+  type AppSubject,
+  type ListAppsInput,
+} from './app-registry.js'
 export {
   MnQuickClip,
   type MnQuickClipKind,

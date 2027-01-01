@@ -19,7 +19,7 @@ import {
   results,
 } from './source.js'
 import { register } from './register.js'
-import { extensionRouteAppLinks, suiteAppLinks } from '../cell/hoja-suite.js'
+import { shellApps } from '../cell/app-list.js'
 import { registerShellExtensions, resetShellExtensions } from '../cell/shell-extensions.js'
 
 describe('Explorer', () => {
@@ -62,13 +62,16 @@ describe('Explorer', () => {
       dev: false,
       graphId: 'notes',
       owner: 'user:other',
+      declared: ['garden'],
+      inShell: false,
+      current: 'explorer',
     }
     try {
       registerShellExtensions([{ register }])
-      expect(suiteAppLinks(input).find((a) => a.id === 'explorer')?.href).toBe(
+      expect(shellApps(input).find((a) => a.id === 'explorer')?.href).toBe(
         '/explorer?graph=notes&owner=user%3Aother',
       )
-      expect(extensionRouteAppLinks(input, 'explorer')[0].href).toBe('/?graph=notes&owner=user%3Aother')
+      expect(shellApps(input)[0].href).toBe('/?graph=notes&owner=user%3Aother')
     } finally {
       resetShellExtensions()
     }

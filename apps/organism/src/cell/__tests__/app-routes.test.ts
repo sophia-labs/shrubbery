@@ -1,3 +1,4 @@
+import { barApps, shellApps } from '../app-list.js'
 import { describe, expect, it, vi } from 'vitest'
 import '@shrubbery/components'
 import type {
@@ -905,18 +906,18 @@ describe('Organism app route mounts', () => {
     host.remove()
   })
 
-  it('the Choreograph route wears the Sophia top bar: Choreograph checked, Garden/Hoja links in the same workspace', async () => {
+  it('the Choreograph route wears the Sophia top bar: Compute current, every other app a link in the same workspace', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
-    const asked: string[] = []
+    const asked: unknown[] = []
     const mount = mountOrganismAppRoute(host, {
       location: new URL('https://example.test/choreograph?graph=angels'),
-      choreographAppLinks: graphId => {
-        asked.push(graphId)
-        return [
-          { id: 'garden', label: 'Garden', icon: 'sprout', href: `/?graph=${graphId}` },
-          { id: 'hoja', label: 'Hoja', icon: 'leaf', href: `/hoja/?graph=${graphId}` },
-        ]
+      apps: (graphId, current) => {
+        asked.push([graphId, current])
+        return barApps(shellApps({
+          deploymentMode: 'hosted', userId: null, env: { VITE_SHRUBBERY_SERVED_APPS: 'hoja' }, dev: false,
+          graphId, current, declared: ['garden', 'grapevine'],
+        }))
       },
     })
     await mount!.ready
@@ -924,12 +925,11 @@ describe('Organism app route mounts', () => {
     const bar = host.querySelector('[data-organism-route="choreograph"] > mn-top-bar') as HTMLElement & { updateComplete: Promise<unknown> }
     expect(bar).not.toBeNull()
     await bar.updateComplete
-    expect(asked).toEqual(['angels'])
+    expect(asked).toEqual([['angels', 'choreograph']])
     const rows = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')]
-    expect(rows.map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'hoja'])
-    expect(rows.filter(row => row.getAttribute('aria-checked') === 'true').map(row => row.dataset.appId)).toEqual(['choreograph'])
-    expect(rows[0].getAttribute('href')).toBe('/?graph=angels')
-    expect(rows[2].getAttribute('href')).toBe('/hoja/?graph=angels')
+    expect(rows.map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'grapevine', 'reader', 'hoja', 'ovillo'])
+    expect(rows.filter(row => row.getAttribute('aria-current') === 'true').map(row => row.dataset.appId)).toEqual(['choreograph'])
+    expect(rows.map(row => row.getAttribute('href'))).toEqual(['/?graph=angels', null, '/?app=grapevine&graph=angels', '/read.html', '/hoja/?graph=angels', 'https://ovillo.sophia-labs.com/'])
     const toolbar = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-toolbar button')].map(b => b.dataset.appAction)
     expect(toolbar).toEqual(['overview', 'new-mode'])
     // No live document on this route: no Custom CSS menu.
@@ -954,7 +954,31 @@ describe('Organism app route mounts', () => {
     await mount!.ready
     const bar = host.querySelector('mn-top-bar') as HTMLElement & { updateComplete: Promise<unknown> }
     await bar.updateComplete
-    expect([...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')].map(row => row.dataset.appId)).toEqual(['garden', 'choreograph'])
+    expect([...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')].map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'reader', 'ovillo'])
+    mount!.destroy()
+    host.remove()
+  })
+
+  it('Settings has the same bar: no app is current, and every app leads out of it', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const chosen: string[] = []
+    const mount = mountOrganismAppRoute(host, {
+      location: new URL('https://example.test/settings'),
+      apps: (_graphId, current) => barApps(shellApps({
+        deploymentMode: 'playground', userId: null, env: {}, dev: false, graphId: 'notes', current, declared: ['garden', 'choreograph'], inShell: true,
+      })),
+      onAppChange: app => chosen.push(app),
+    })
+    await mount!.ready
+    const bar = host.querySelector('[data-organism-route="settings"] > mn-top-bar') as HTMLElement & { updateComplete: Promise<unknown> }
+    await bar.updateComplete
+    const picker = bar.shadowRoot!.querySelector<HTMLButtonElement>('.app-picker')!
+    expect(picker.disabled).toBe(false)
+    const rows = [...bar.shadowRoot!.querySelectorAll<HTMLElement>('.app-switcher-btn')]
+    expect(rows.map(row => [row.dataset.appId, row.getAttribute('aria-current')])).toEqual([['garden', 'false'], ['choreograph', 'false'], ['reader', null], ['ovillo', null]])
+    rows[1].click()
+    expect(chosen).toEqual(['choreograph'])
     mount!.destroy()
     host.remove()
   })

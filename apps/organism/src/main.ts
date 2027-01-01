@@ -33,7 +33,7 @@ import { localeSource, t as msg } from '@shrubbery/nucleus'
 import '@shrubbery/tokens/tokens.css'
 // The build's shell extensions register before any route is detected (cell/shell-extensions.ts).
 import './cell/shell-extensions-boot.js'
-import { notebookLink, type NotebookWorkspace } from './cell/notebook-links.js'
+import { type NotebookWorkspace } from './cell/notebook-links.js'
 import {
   applySkinTheme,
   effectiveTheme,
@@ -105,6 +105,7 @@ import {
 // 2) The real render host + the editor-seam wiring (assemble services, build the kernel
 //    options, the reactive editor-host binding, and the shipped wikilink picker glue).
 import {
+  companionLeafId,
   renderWorkspace,
   workspaceSurfaceReady,
   installEdgeInterpreter,
@@ -269,6 +270,7 @@ import {
   type WorkspaceContestedOptions,
   type ParkedWorkOptions,
   type SubjectRowActivateDetail,
+  setWorkspaceExtensionFaces,
   setWorkspaceNamedQueryRegistry,
   OBJECT_INTENT_EVENT,
   type ObjectCardIntent,
@@ -334,6 +336,7 @@ import {
   showPopover,
   hidePopover,
   positionPopover,
+  EDITOR_SHORTCUTS,
 } from '@shrubbery/nucleus'
 
 // 3) The real nucleus: literals + RDF codec + serializer.
@@ -395,6 +398,7 @@ import {
 import {
   createSessionStore,
   loadConfigFromCell,
+  rememberedWorkspaceConfig,
   workspaceConfigStore,
   type CellContract,
   type SessionStore,
@@ -487,6 +491,7 @@ import {
 } from './cell/keyboard-shortcuts.js'
 import { objectMenuEntries } from './cell/object-menu.js'
 import {
+  APP_KEY_SHORTCUTS,
   COMMAND_SHORTCUTS,
   OPEN_ROW_SHORTCUT,
   shortcutHelpRows,
@@ -665,11 +670,16 @@ import {
 import { makeStarterStartupNotice } from './cell/new-user-starter-notice.js'
 import { redeemShareLinkFromLocation, showShareLinkLanding } from './cell/share-link-redemption.js'
 import { withNotebookWorkspaceShell } from './cell/notebook-workspace-shell.js'
-import { withGrapevineWorkspace } from './cell/grapevine-workspace.js'
 import { refusalWords } from './cell/compute-refusal.js'
 import { hostedCapabilitiesOf } from './cell/settings-capabilities.js'
-import { choreographRouteAppLinks, extensionRouteAppLinks, suiteAppLinks } from './cell/hoja-suite.js'
-import { flowAppEnabled, withFlowWorkspace } from './cell/flow-workspace.js'
+import { localizeLabel } from '@shrubbery/nucleus'
+import { APP_ENTRIES, sophiaApp, type AppRow } from '@shrubbery/components/app-registry'
+import type { MnTopBar } from '@shrubbery/components'
+import { addShellExtensionCommands, shellExtensionFace, shellExtensionFaces, shellExtensionRoute } from './cell/shell-extensions.js'
+import { keepBeside, readBeside, type BesideDocument } from './cell/beside-document.js'
+import { appsOfWorkspace, barApps, shellApps, withHostApps, type BarApps, type ShellAppsInput } from './cell/app-list.js'
+import { swapAppLinksWithoutCrossfade, swapWithoutCrossfade } from './cell/page-swap.js'
+import { createShellAddress, documentOfArrival, graphOfAddress, NOWHERE, placeOfAddress, samePlace, shellTitle, type ShellPlace } from './cell/shell-address.js'
 import { acceptsGrapevineNavigation } from './cell/grapevine-feature.js'
 import type { MnGrapevinePane } from './cell/grapevine-pane.js'
 import { mountPublicShellRoute, mountPublicViewRoute, publicShellBaseUrl } from './cell/public-shell.js'
@@ -765,6 +775,7 @@ import { createShellFeatureHost } from './cell/shell-feature-host.js'
 import {
   createOrganismShellFeatureHost,
   ORGANISM_APPEARANCE_CHANGE_EVENT,
+  settingsAction,
   type OrganismAppearanceChangeDetail,
 } from './cell/shell-features.js'
 import {
@@ -822,6 +833,14 @@ type OrganismSessionStore = SessionStore<OrganismCellContract>
 // query carry {{focus}}?" for the fragments controller's focus binding.
 const shellNamedQueryRegistry = createShellNamedQueryRegistry()
 setWorkspaceNamedQueryRegistry(shellNamedQueryRegistry)
+// What the build's extensions can show, over the cell that is open when it is asked for.
+setWorkspaceExtensionFaces(shellExtensionFaces().map(({ registration, adapters }) => ({
+  registration,
+  createAdapters: () => adapters(() => {
+    if (!store) throw new Error(`${registration.faceId}: no workspace is open`)
+    return store.contract
+  }),
+})))
 
 const shellFeatureHost = createOrganismShellFeatureHost<OrganismCellContract>()
 const visualViewportFrameController = new OrganismVisualViewportFrameController()
@@ -1040,12 +1059,20 @@ const settingsOverlayTransition = createSettingsOverlayTransition({
       routeHost,
       organismAppRouteOptions(location, () => onClose()),
     )
+    // The overlay lies outside #host, whose listeners the bar's buttons reach on any other page.
+    routeHost.addEventListener('mn-theme-toggle', toggleTheme)
+    routeHost.addEventListener('mn-skin-select', selectSkin)
     // Settings brings a top bar of its own; it starts from the component's defaults, not from the live skin and theme.
     if (mounted) for (const when of [Promise.resolve(), mounted.ready]) void when.then(reflectChromeState, reflectChromeState)
     return mounted
   },
   onBeforeOpen: clearWorkspaceLifetimeAndReapply,
-  onAfterClose: reflectWorkspaceLifetimeAndReapply,
+  onAfterClose: () => {
+    reflectWorkspaceLifetimeAndReapply()
+    // What was opened while Settings was over the desk is named now.
+    shellAddress.moved()
+    reflectTitle()
+  },
 })
 document.body.appendChild(commandMenuEl)
 document.body.appendChild(documentSwitcherEl)
@@ -1443,6 +1470,121 @@ const shellServices: ShellServices = {
 let openDocId: string | null = null
 let currentGraphId = 'organism-dev'
 
+/** The address of what is on screen (cell/shell-address.ts): the one writer of it while the desk is open. */
+const shellAddress = createShellAddress({
+  window,
+  now() {
+    if (settingsOverlayTransition.isOpen || !store || sourceSelect.value !== 'CELL_LIVE' || document.body.dataset.organismMode === 'route') return null
+    const place = placeOnScreen()
+    if (awaitedDocument) {
+      // Nothing was opened meanwhile, so the address still says more than the screen does.
+      if (samePlace({ ...place, app: null }, NOWHERE)) return null
+      awaitedDocument = null
+    }
+    return { place, graphId: currentGraphId }
+  },
+})
+
+/** The document the address named on arrival, until the workspace's own list has it: a link must not make a document. */
+let awaitedDocument: { readonly graphId: string; readonly documentId: string } | null = null
+let arrivalRead = false
+
+/** What the centre shows, as the address says it. The places without an address of their own (a tag, a file) are nowhere. */
+function placeOnScreen(): ShellPlace {
+  const app = currentApp && currentApp !== 'garden' ? currentApp : null
+  if (openDocId) return { ...NOWHERE, app, doc: openDocId }
+  if (currentTagLens || currentZoteroSourceSurface || currentArtifactSurface) return { ...NOWHERE, app }
+  return {
+    app,
+    doc: null,
+    wb: openBoardForPanels()?.documentId ?? null,
+    wf: currentWorkflowPlan ? currentWorkflowPlan.documentId ?? currentWorkflowPlan.definition : null,
+    object: currentObjectPage?.iri ?? null,
+  }
+}
+
+const APP_HOST = { selfHost: SELF_HOST, env: import.meta.env as Readonly<Record<string, unknown>> }
+
+/** The app registry asked by this page: who is here, what this build and its services have, and the open graph. */
+function appsHere(where: Pick<ShellAppsInput, 'graphId' | 'current' | 'inShell' | 'declared'>): AppRow[] {
+  return shellApps({
+    owner: currentGraphOwner,
+    deploymentMode: deploymentConfig.mode,
+    userId: hostedAuthSession?.userId() ?? null,
+    env: APP_HOST.env,
+    dev: import.meta.env.DEV,
+    computeConfigured: selfHostHasCompute(),
+    ...where,
+  })
+}
+
+/** What each graph's layout was last seen to declare. An app's own page has no layout, and lists the same apps. */
+const declaredApps = new Map<string, readonly string[]>()
+
+let deskRows: AppRow[] = []
+
+/** The list as the desk shows it, which the palette opens from too. */
+function deskApps(declared: readonly string[]): AppRow[] {
+  const live = sourceSelect.value === 'CELL_LIVE'
+  if (live) declaredApps.set(currentGraphKey(), declared)
+  deskRows = appsHere({ graphId: live ? currentGraphId : null, declared, inShell: true, current: currentApp ?? 'garden' })
+  addAppCommands(deskRows)
+  return deskRows
+}
+
+/** The list for a page that is not the desk, or that lies over it. */
+function routeApps(graphId: string, current: string | null, overDesk: boolean): BarApps {
+  const graph = graphId || currentGraphId
+  return barApps(appsHere({ graphId: graph, declared: declaredApps.get(graphKeyFor(graph)) ?? [], inShell: overDesk, current }))
+}
+
+/** On an app's own page: read what the graph's layout declares, from this browser's copy if it has one, and list it. */
+async function listDeclaredApps(contract: OrganismCellContract, graphId: string, current: string | null): Promise<void> {
+  const config = await rememberedWorkspaceConfig(contract, graphId).catch(() => null)
+    ?? await loadConfigFromCell(contract, graphId).then(read => read.config).catch(() => null)
+  if (!config) return
+  declaredApps.set(graphKeyFor(graphId), appsOfWorkspace(config, APP_HOST))
+  const bar = hostEl.querySelector<MnTopBar>('.organism-route-frame > mn-top-bar')
+  if (bar) Object.assign(bar, routeApps(graphId, current, false))
+}
+
+/** A person chose an app of the desk. */
+function switchApp(app: string): void {
+  if (app === (currentApp ?? 'garden')) return
+  switchCurrentApp(app)
+  rerenderCurrentSource()
+}
+
+/** Open an app from the list: in place, as a page, or beside this one. */
+function openApp(row: AppRow): void {
+  if (row.unavailable) return
+  if (row.inPlace) switchApp(row.id)
+  else if (row.external) window.open(row.href, '_blank', 'noopener')
+  else {
+    shellAddress.settle()
+    swapWithoutCrossfade()
+    window.location.assign(row.href)
+  }
+}
+
+function workspaceTitle(): string {
+  const summary = SELF_HOST ? selfHostWorkspaces.find(workspace => workspace.graphId === currentGraphId) : currentHostedGraph()
+  return summary?.title || currentGraphId
+}
+
+/** The window is named after what is open in it. */
+function reflectTitle(): void {
+  if (settingsOverlayTransition.isOpen || sourceSelect.value !== 'CELL_LIVE') return
+  const desk = !currentApp || currentApp === 'garden'
+  const documentId = activeSurfaceDocumentId() ?? currentArtifactSurface?.artifactId ?? currentZoteroSourceSurface?.artifactId ?? null
+  const open = !desk ? null
+    : documentId ? graphEntry(documentId)?.title
+      : currentTagLens ? `#${currentTagLens.tagName}`
+        : currentObjectPage ? currentObjectPage.model?.title
+          : currentWorkflowPlan?.view.title
+  document.title = shellTitle({ app: sophiaApp(currentApp ?? 'garden').label, open, workspace: workspaceTitle() })
+}
+
 /** `active-document` is what the side panels speak of: the open text document, or else the open board. */
 function publishActiveDocument(): void {
   const documentId = activeSurfaceDocumentId()
@@ -1451,6 +1593,7 @@ function publishActiveDocument(): void {
     const block = shellServices.context.get('active-block')
     if (block && (block.graphId !== currentGraphId || block.documentId !== documentId)) shellServices.context.set('active-block', null)
   })
+  shellAddress.moved()
 }
 
 /** `active-block` is the heading that the active editor has scrolled to: what the outline has always marked. */
@@ -1873,17 +2016,6 @@ function whiteboardFromUrl(): string | null {
   }
 }
 
-function writeWhiteboardToUrl(documentId: string | null): void {
-  try {
-    const url = new URL(window.location.href)
-    if (documentId) url.searchParams.set('wb', documentId)
-    else url.searchParams.delete('wb')
-    window.history.replaceState(window.history.state, '', url)
-  } catch {
-    // URL reflection is best-effort; the shell state remains authoritative.
-  }
-}
-
 function closeWhiteboard(): void {
   const open = currentWhiteboard
   if (!open) return
@@ -1891,7 +2023,6 @@ function closeWhiteboard(): void {
   // The last release destroys the room's provider; what the board still holds must reach the room first.
   flushOpenWhiteboards()
   try { open.lease?.release() } catch { /* the lease is already gone */ }
-  writeWhiteboardToUrl(null)
 }
 
 function openWhiteboardDocument(documentId: string): void {
@@ -1913,7 +2044,6 @@ function openWhiteboardDocument(documentId: string): void {
   }
   setWhiteboard({ graphId, documentId, key: `${graphId}/${documentId}`, lease, error })
   setInspectorSelection(null)
-  writeWhiteboardToUrl(documentId)
   rerenderCurrentSource()
   // The board's wires panel, inspector and graph read the same bundle a document's do.
   void refreshWireBundle()
@@ -2166,6 +2296,12 @@ function workflowDraftGraph(documentId: string): string {
 function openWorkflowDocument(documentId: string, inputs: Record<string, unknown> = {}, focus: WorkflowFocus | null = null): void {
   openWorkflowPlan(currentGraphId, workflowDraftGraph(documentId), inputs, documentId, focus)
   rerenderCurrentSource()
+}
+
+/** A workflow as an address names it: its document, or the graph of a definition that has none. */
+function openWorkflowNamed(graphId: string, name: string, inputs: Record<string, unknown> = {}): void {
+  const isIri = /^[a-z][a-z0-9+.-]*:/i.test(name)
+  openWorkflowPlan(graphId, isIri ? name : workflowDraftGraph(name), inputs, isIri ? null : name)
 }
 
 function openWorkflowPlan(graphId: string, definition: string, inputs: Record<string, unknown>, documentId: string | null = null, focus: WorkflowFocus | null = null): void {
@@ -2898,17 +3034,6 @@ function objectPageFromUrl(): string | null {
   }
 }
 
-function writeObjectPageToUrl(iri: string | null): void {
-  try {
-    const url = new URL(window.location.href)
-    if (iri) url.searchParams.set('object', iri)
-    else url.searchParams.delete('object')
-    window.history.replaceState(window.history.state, '', url)
-  } catch {
-    // URL reflection is best-effort; the shell state remains authoritative.
-  }
-}
-
 /** The way back to a workflow from one of its items, opened as an object. */
 function workflowBack(state: CurrentWorkflowPlan): { label: string; onBack: () => void } {
   return { label: state.view.title, onBack: () => closeObjectPage() }
@@ -2953,7 +3078,6 @@ function openObjectPage(graphId: string, iri: string, back: CurrentObjectPage['b
   retireRivals('object')
   const page: CurrentObjectPage = { graphId, iri, status: 'loading', model: null, usedIn: null, error: null, back }
   currentObjectPage = page
-  writeObjectPageToUrl(iri)
   rerenderCurrentSource()
   void loadObjectPage(page)
 }
@@ -2962,7 +3086,6 @@ function openObjectPage(graphId: string, iri: string, back: CurrentObjectPage['b
 function leaveObjectPage(): void {
   if (!currentObjectPage) return
   currentObjectPage = null
-  writeObjectPageToUrl(null)
 }
 
 function closeObjectPage(): void {
@@ -3359,18 +3482,9 @@ function readRightPanelFromUrl(): RightPanelMode {
   }
 }
 
+/** Absence means the default panel; a closed one needs its own value, so that reload and Back do not open it. */
 function writeRightPanelToUrl(panel: RightPanelMode): void {
-  try {
-    const params = new URLSearchParams(window.location.search)
-    // Absence means the default Chat rail; collapse needs its own URL value so
-    // reload/back cannot silently reopen it.
-    params.set('r', panel === 'none' ? 'none' : panel)
-    const next = params.toString()
-    const nextUrl = `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`
-    window.history.replaceState(window.history.state, '', nextUrl)
-  } catch {
-    // URL reflection is best-effort; the shell state remains authoritative.
-  }
+  shellAddress.set('r', panel)
 }
 
 function describeRightPanel(): string {
@@ -4951,9 +5065,9 @@ function canDockCompanion(): boolean {
   return canShowHistory() && !onePaneWindow()
 }
 
-function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params']): void {
+function dockCompanion(slot: CompanionSlot, resource: ViewDescriptor['resource'], params?: ViewDescriptor['params'], faceId: string = DOC_HISTORY_FACE_ID): void {
   exitZenMode()
-  companions = { ...companions, [slot]: { schemaVersion: 1, faceId: DOC_HISTORY_FACE_ID, resource, ...(params ? { params } : {}) } }
+  companions = { ...companions, [slot]: { schemaVersion: 1, faceId, resource, ...(params ? { params } : {}) } }
   if (slot === 'right' && currentRightPanel === 'none') setRightPanel(defaultRightPanel(), 'companion under the panel')
   else rerenderCurrentSource()
 }
@@ -4974,6 +5088,36 @@ function resizeCompanion(slot: CompanionSlot, share: number): void {
   rerenderCurrentSource()
 }
 
+function tabStorage(): Storage | null {
+  try { return window.sessionStorage } catch { return null }
+}
+
+/** An extension's face that stood beside a document when this tab was last loaded, until that document is open again. */
+let awaitedBeside: BesideDocument | null = readBeside(tabStorage(), faceId => shellExtensionFace(faceId) !== undefined)
+/** What is kept, so that a draw which changes nothing writes nothing. */
+let keptBeside: ViewDescriptor | undefined
+
+/** Put back what stood beside this document, and keep what an extension shows there now. */
+function followBeside(): void {
+  if (!canShowHistory()) return
+  const documentId = activeSurfaceDocumentId()
+  if (awaitedBeside) {
+    if (documentId === null && !companions.centre) return
+    const beside = awaitedBeside
+    awaitedBeside = null
+    if (!companions.centre && beside.graph === currentGraphKey() && beside.documentId === documentId) {
+      const { faceId, params } = beside
+      companions = { ...companions, centre: { schemaVersion: 1, faceId, resource: { kind: 'document', graphId: currentGraphId, documentId }, ...(params ? { params } : {}) } }
+    }
+  }
+  const centre = companions.centre && shellExtensionFace(companions.centre.faceId) ? companions.centre : undefined
+  if (centre === keptBeside) return
+  keptBeside = centre
+  keepBeside(tabStorage(), centre?.resource.kind === 'document'
+    ? { graph: currentGraphKey(), documentId: centre.resource.documentId, faceId: centre.faceId, ...(centre.params ? { params: centre.params } : {}) }
+    : null)
+}
+
 /** The document the leaf beside the centre is fixed on, if it is on one. */
 function centreCompanionDocument(): { readonly graphId: string; readonly documentId: string } | null {
   const resource = companions.centre?.resource
@@ -4985,6 +5129,7 @@ function centreCompanionDocument(): { readonly graphId: string; readonly documen
  * draws it there). It goes when anything else is open: it would come back over that document days later.
  */
 function companionsToDraw(): typeof companions {
+  followBeside()
   if (!companions.centre || !onePaneWindow()) return companions
   const of = centreCompanionDocument()
   if (of?.graphId === currentGraphId && of.documentId === activeSurfaceDocumentId()) return companions
@@ -5555,8 +5700,34 @@ function sidebarSectionsWithParkedWork(sections: readonly SidebarSection[], grap
   return parked ? [...sections, parked] : sections
 }
 
-// A notebook document link is a one-shot navigation after catalog confirmation.
-let requestedNotebook: ReturnType<typeof notebookLink> | undefined
+/** The document of `awaitedDocument` is in the list: open it. Called with every list read. */
+function openAwaitedDocument(graphId: string): void {
+  const awaited = awaitedDocument
+  if (!awaited || awaited.graphId !== graphId || !store || sidebarRead?.store !== store || sidebarRead.graphId !== graphId) return
+  const { documentId } = awaited
+  const current = store
+  if (graphIndexes.index(graphId).entries().some(entry => entry.kind === 'document' && entry.id === documentId)) {
+    queueMicrotask(() => {
+      if (store !== current || awaitedDocument !== awaited) return
+      awaitedDocument = null
+      shellAddress.follow()
+      void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId } })
+    })
+    return
+  }
+  // The first list may be an older copy of this browser's. Say so only when a newer one had its time to come.
+  setTimeout(() => {
+    if (awaitedDocument !== awaited || store !== current) return
+    awaitedDocument = null
+    shellAddress.follow()
+    sayDocumentIsNotHere(documentId)
+  }, 8_000)
+}
+
+function sayDocumentIsNotHere(documentId: string): void {
+  report({ what: 'The document in this link is not in this workspace.', work: NOTHING_CHANGED, next: 'Ask whoever sent the link, or look for the document by name.', error: `no document ${documentId} in ${currentGraphId}` })
+}
+
 /** Draw the sidebar's tree from the index, with the tags last counted. */
 function commitSidebarSections(graphId: string): void {
   // Document-plane pending/parked decoration (master §3 Slice 4). A pure
@@ -5569,18 +5740,7 @@ function commitSidebarSections(graphId: string): void {
     ),
     graphId,
   )
-  if (requestedNotebook && store && sidebarRead?.store === store && sidebarRead.graphId === graphId) {
-    const id = requestedNotebook(graphId, graphIndexes.index(graphId).entries().filter(entry => entry.kind === 'document'))
-    if (id) {
-      requestedNotebook = null
-      const current = store
-      queueMicrotask(() => {
-        if (store === current && currentGraphId === graphId && openDocId !== id) {
-          void shellServices.navigation.open({ target: { kind: 'document', graphId, documentId: id } })
-        }
-      })
-    }
-  }
+  openAwaitedDocument(graphId)
 }
 
 /** What the graph was just read as: the index has it, and the sidebar is drawn from the index, before anything else runs. */
@@ -7241,6 +7401,100 @@ shellCommandRegistry.register([
   },
 ])
 
+/** "Open <app>", for every app that this page has listed. A command is there while its app is, and not on the app itself. */
+function addAppCommands(apps: readonly { readonly id: string; readonly icon?: string }[]): void {
+  const added = apps.filter(app => !shellCommandRegistry.get(`app.open.${app.id}`))
+  if (added.length === 0) return
+  const row = (id: string): AppRow | undefined => deskRows.find(candidate => candidate.id === id)
+  shellCommandRegistry.register(added.map(({ id, icon }) => ({
+    id: `app.open.${id}`,
+    get label() { return msg('Open {app}', { app: localizeLabel(row(id)?.label ?? sophiaApp(id).label) }) },
+    category: 'Go',
+    icon: icon ?? 'layers',
+    keywords: ['app', 'switch', 'open', id],
+    surfaces: ['palette'] as const,
+    when: () => { const app = row(id); return app !== undefined && !app.unavailable && id !== (currentApp ?? 'garden') },
+    run: () => { const app = row(id); if (app) openApp(app) },
+  })))
+}
+addAppCommands(APP_ENTRIES)
+
+/** An open document has edits that its workspace has not confirmed. */
+function editsUnsaved(): boolean {
+  return [...editorClaims.values()].some(({ provider }) => {
+    const activation = provider.activation?.get()
+    return activation ? activation.phase === 'offline-dirty' || activation.durability === 'pending' || activation.durability === 'failed' : false
+  })
+}
+
+shellCommandRegistry.register([
+  {
+    id: 'app.switcher',
+    get label() { return msg('Switch app…') },
+    category: 'Go',
+    icon: 'layers',
+    shortcut: COMMAND_SHORTCUTS['app.switcher'],
+    keywords: ['app', 'switch', 'launcher'],
+    surfaces: ['palette', 'shortcut'] as const,
+    run: () => {
+      exitZenMode()
+      // The palette gives the focus back as it closes, which would close the list again. And if the palette was opened
+      // in the meantime, the list must not come up over it and take the keyboard.
+      requestAnimationFrame(() => { if (!documentSwitcherEl.open) hostEl.querySelector<MnTopBar>('mn-top-bar')?.openApps() })
+    },
+  },
+  {
+    id: 'settings.open',
+    get label() { return msg('Open Settings') },
+    category: 'Go',
+    icon: 'settings',
+    keywords: ['settings', 'preferences', 'account'],
+    surfaces: ['palette'] as const,
+    run: () => navigateToSettings(),
+  },
+  {
+    id: 'home.open',
+    get label() { return msg('Go to Home') },
+    category: 'Go',
+    icon: 'home',
+    keywords: ['home', 'start', 'recent'],
+    surfaces: ['palette'] as const,
+    when: () => sourceSelect.value === 'CELL_LIVE' && store !== null,
+    run: () => {
+      switchApp('garden')
+      void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } })
+    },
+  },
+  {
+    id: 'theme.toggle',
+    get label() { return msg('Change between light and dark') },
+    category: 'View',
+    icon: 'moon',
+    keywords: ['theme', 'dark', 'light', 'appearance'],
+    surfaces: ['palette'] as const,
+    run: () => toggleTheme(),
+  },
+  {
+    id: 'account.sign-out',
+    get label() { return msg('Sign out') },
+    category: 'Account',
+    icon: 'log-out',
+    keywords: ['sign out', 'log out', 'account'],
+    surfaces: ['palette'] as const,
+    when: () => hostedAuthSession !== null || activeSelfHostSession()?.auth === 'cloudflare-access',
+    run: async () => {
+      if (editsUnsaved() && !(await confirmAction({
+        title: msg('Sign out with edits not yet saved?'),
+        message: msg('Some edits have not reached the workspace yet. If you sign out now, they may be lost.'),
+        confirmText: msg('Sign out'),
+      }))) return
+      const selfHost = activeSelfHostSession()
+      if (selfHost) selfHost.signOut()
+      else await settingsAction(currentShellContext(), { sectionId: 'account', actionId: 'sign-out' }, '', '')
+    },
+  },
+])
+
 shellCommandRegistry.register([
   {
     id: 'view.zen',
@@ -7776,6 +8030,13 @@ shellCommandRegistry.register([
   },
 ])
 
+// After the shell's own, so that an extension that takes one of their ids or keys is refused by name.
+addShellExtensionCommands(
+  shellCommandRegistry,
+  () => document.body.dataset.organismRoute === 'extension' ? extensionPageShell : shellServices,
+  [...APP_KEY_SHORTCUTS, ...EDITOR_SHORTCUTS].map(({ shortcut }) => shortcut),
+)
+
 commandMenuEl.addEventListener('mn-select', ((event: CustomEvent<MenuSelectDetail>) => {
   const detail = event.detail
   // master §3 Slice 6: the resolution menu (WS2 §6.6) reuses the SAME
@@ -7958,6 +8219,8 @@ function openDocumentSwitcher(
   query?: string,
   target: CenterPaneOpenTarget | null = null,
 ): void {
+  // The list of apps lies above the whole page, and would stand over the palette with the keyboard.
+  hostEl.querySelector<MnTopBar>('mn-top-bar')?.closeApps()
   // While visual wire mode is active, the switcher is a target picker. Hand
   // active-host ownership away from the editor first so its capture-phase
   // Enter/Escape keymap does not swallow the switcher's own keyboard controls.
@@ -8208,25 +8471,11 @@ shortcutsDialogEl.addEventListener('mn-shortcut-run', ((event: CustomEvent<MnSho
 }) as EventListener)
 
 function readZoomBlockIdFromUrl(): string | null {
-  try {
-    return new URLSearchParams(window.location.search).get('b')
-  } catch {
-    return null
-  }
+  return shellAddress.get('b')
 }
 
 function writeZoomBlockIdToUrl(blockId: string | null): void {
-  try {
-    const url = new URL(window.location.href)
-    if (blockId) {
-      url.searchParams.set('b', blockId)
-    } else {
-      url.searchParams.delete('b')
-    }
-    window.history.replaceState(window.history.state, '', url)
-  } catch {
-    // URL reflection is best-effort; the editor zoom state remains authoritative.
-  }
+  shellAddress.set('b', blockId)
 }
 
 function applyZoomBlockIdToLiveHost(blockId: string | null): void {
@@ -10374,6 +10623,7 @@ function renderConfig(config: WorkspaceConfig, app: string | undefined): string 
   try {
     return renderConfigUntimed(config, app)
   } finally {
+    reflectTitle()
     end()
   }
 }
@@ -10428,13 +10678,8 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     preferHostRoute: Boolean(openDocId || centerPanesVisible || tagLens || workflowPlan || whiteboardPage || objectPage || zoteroSource
       || artifactSurface || contested || parkedWork || files),
   })
-  // Grapevine (Sophia Chat) needs the hosted gateway: it does not join a self-host's picker.
-  if (!SELF_HOST) {
-    config = withGrapevineWorkspace(config)
-  }
-  // AFTER Grapevine: they attach only to a config that already declared
-  // an app dimension, and must not appear because Flow added one.
-  config = withFlowWorkspace(config, flowAppEnabled(import.meta.env))
+  config = withHostApps(config, APP_HOST)
+  const listed = barApps(deskApps(deriveAppTabs(config)))
   const fragments = currentFragmentOptions(config)
   const shellContext = currentShellContext()
   const filePaneState = filePaneController.snapshot(currentGraphKey())
@@ -10471,19 +10716,10 @@ function renderConfigUntimed(config: WorkspaceConfig, app: string | undefined): 
     },
     chrome: {
       activeApp: app ?? 'garden',
-      // Suite links, gated per feature ('hoja-v2', 'choreograph' — operator
-      // only) and pointed at this workspace; none for everyone else, whose
-      // picker then lists the config's own apps (Garden alone by default).
-      appLinks: suiteAppLinks({
-        owner: currentGraphOwner,
-        deploymentMode: deploymentConfig.mode,
-        userId: hostedAuthSession?.userId() ?? null,
-        env: import.meta.env,
-        dev: import.meta.env.DEV,
-        choreographConfigured: selfHostHasCompute(),
-        graphId: sourceSelect.value === 'CELL_LIVE' ? currentGraphId : null,
-        shellApps: deriveAppTabs(config),
-      }),
+      // The app registry's list: what this graph declares opens in place, and the rest are links.
+      tabs: listed.apps,
+      appLabel: sophiaApp(currentApp ?? 'garden').label,
+      appLinks: listed.appLinks,
       leftPanelMode: currentLeftPanelMode,
       rightPanel: currentRightPanel,
       panelShortcuts: isTauriHost() && (app === undefined || app === 'garden'),
@@ -11898,6 +12134,77 @@ function renderCellState(
 }
 
 /**
+ * The app and the document the page was opened at. The address wins over the panes this tab remembers: a document that
+ * a pane already shows is the one that is open, and any other waits for the workspace's list. Boards, workflows and
+ * objects are opened by startCellMode itself.
+ */
+function readArrival(graphId: string): void {
+  const url = new URL(window.location.href)
+  const named = graphOfAddress(url)
+  if (named !== null && named !== graphId) return
+  const place = placeOfAddress(url)
+  if (place.app) switchCurrentApp(place.app)
+  const doc = documentOfArrival(url, graphId)
+  if (!doc || doc === openDocId) return
+  const pane = paneShowing(doc)
+  if (pane) {
+    centerPanesController.dispatch({ type: 'focus', detail: { paneId: pane, reason: 'programmatic' } })
+    setOpenDocument(doc)
+    cellDocId.value = doc
+    return
+  }
+  setOpenDocument(null)
+  awaitedDocument = { graphId, documentId: doc }
+}
+
+/** The pane that shows a document of this graph, if one does. */
+function paneShowing(documentId: string): CenterPaneId | null {
+  const { primary, secondary } = centerPanesController.state
+  const pane = [primary, secondary].find(item => item?.current.kind === 'document' && item.current.graphId === currentGraphId && item.current.documentId === documentId)
+  return pane?.id ?? null
+}
+
+/** Back or Forward arrived at an address of the desk: show what it names. */
+function arriveFromHistory(url: URL): void {
+  if (!store || sourceSelect.value !== 'CELL_LIVE') return
+  const graphId = graphOfAddress(url)
+  if (graphId !== null && graphId !== currentGraphId) {
+    // A step taken in another graph. Its page is loaded whole, as a link to it would be.
+    window.location.reload()
+    return
+  }
+  awaitedDocument = null
+  const place = placeOfAddress(url)
+  const app = place.app ?? 'garden'
+  if (app !== (currentApp ?? 'garden')) switchCurrentApp(app)
+  const now = placeOnScreen()
+  if (!samePlace({ ...now, app: null }, { ...place, app: null })) {
+    if (place.doc) {
+      const pane = paneShowing(place.doc)
+      if (!pane && sidebarRead?.store === store && !graphEntry(place.doc)) {
+        showHome()
+        sayDocumentIsNotHere(place.doc)
+      } else if (pane && pane !== centerPanesController.state.activePaneId) handleCenterPaneFocus({ paneId: pane, reason: 'programmatic' })
+      else void shellServices.navigation.open({ target: { kind: 'document', graphId: currentGraphId, documentId: place.doc } })
+    } else if (samePlace({ ...place, app: null }, NOWHERE)) showHome()
+    else {
+      if (place.wf && place.wf !== now.wf) openWorkflowNamed(currentGraphId, place.wf)
+      if (place.wb && place.wb !== now.wb) {
+        void shellServices.navigation.open({
+          target: { kind: 'document', graphId: currentGraphId, documentId: place.wb }, view: { faceId: NAVIGATION_FACE.whiteboard },
+        })
+      }
+      if (!place.object) closeObjectPage()
+      else if (place.object !== now.object) {
+        void shellServices.navigation.open({ target: { kind: 'graph', graphId: currentGraphId, subjectIri: place.object }, back: currentWorkflowPlan ? workflowBack(currentWorkflowPlan) : null })
+      }
+    }
+  }
+  shellAddress.set('b', url.searchParams.get('b'))
+  shellAddress.follow()
+}
+
+/**
  * startCellMode is BOTH "enter cell/dev mode" AND "switch the active cell
  * graph while already in cell mode" (every callsite below re-invokes it on a
  * graph/workspace change). The dev debug-controls strip (#cell-controls) must
@@ -11928,6 +12235,8 @@ function startCellMode(): void {
   // A same-graph store refresh must retire its old reader and workspace lease.
   currentArtifactHtmlPreview?.dispose()
   currentArtifactHtmlPreview = null
+  // Until the address follows, it still says what was open in the graph being left: that is not opened in this one.
+  const addressSpeaks = !arrivalRead || graphKeyFor(graphId) === currentGraphKey() || graphOfAddress(new URL(window.location.href)) === graphId
   // A graph (re)build invalidates any open editor claim (different cell/graph).
   if (graphKeyFor(graphId) !== currentGraphKey()) {
     store?.contract.documentActivation.cancelPreparation()
@@ -11990,6 +12299,10 @@ function startCellMode(): void {
       setOpenDocument(null)
     }
   }
+  if (!arrivalRead) {
+    arrivalRead = true
+    readArrival(graphId)
+  }
   stopStoreSubscription?.()
   stopStoreSubscription = null
   stopSourceMirrorSubscription?.()
@@ -11998,16 +12311,12 @@ function startCellMode(): void {
   // storage stays for the next visit. The next session builds its own.
   roomMirrorFor?.mirror.closeAll()
   roomMirrorFor = null
-  if (requestedNotebook === undefined) requestedNotebook = notebookLink(new URL(window.location.href), graphId)
   const nextStore = buildCellStore(graphId)
   const nextConfigStore = workspaceConfigStore(nextStore)
   store = nextStore
-  {
+  if (addressSpeaks) {
     const fromUrl = workflowPlanFromUrl()
-    if (fromUrl) {
-      const isIri = /^[a-z][a-z0-9+.-]*:/i.test(fromUrl.definition)
-      openWorkflowPlan(graphId, isIri ? fromUrl.definition : workflowDraftGraph(fromUrl.definition), fromUrl.inputs, isIri ? null : fromUrl.definition)
-    }
+    if (fromUrl) openWorkflowNamed(graphId, fromUrl.definition, fromUrl.inputs)
     const whiteboardId = whiteboardFromUrl()
     if (whiteboardId) openWhiteboardDocument(whiteboardId)
     const objectIri = objectPageFromUrl()
@@ -12361,6 +12670,7 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
       const { inputs = {}, focus = null } = (view.params ?? {}) as { inputs?: Record<string, unknown>; focus?: WorkflowFocus | null }
       arrive(() => openWorkflowDocument(documentId, inputs, focus))
     } else if (view.faceId === NAVIGATION_FACE.whiteboard) arrive(() => openWhiteboardDocument(documentId))
+    else if (shellExtensionFace(view.faceId)) return openExtensionFace(documentId, view.faceId, view.params)
     else return navigationRefused('unsupported')
     return navigationOpened()
   }
@@ -12386,6 +12696,17 @@ async function navigateToDocument({ target, at, placement, view }: Navigation<'d
   }
   const shown = activeSurfaceDocumentId() === documentId || currentZoteroSourceSurface?.artifactId === documentId
   return shown ? navigationOpened() : navigationRefused('not-connected')
+}
+
+/** An extension's face, beside the document it is about, which is opened if it is not open. */
+async function openExtensionFace(documentId: string, faceId: string, params: ViewDescriptor['params']): Promise<NavigationOutcome> {
+  const graphId = currentGraphId
+  const resource = { kind: 'document', graphId, documentId } as const
+  if (!shellExtensionFace(faceId)?.registration.accepts(resource)) return navigationRefused('unsupported')
+  if (documentId !== activeSurfaceDocumentId()) await arrive(() => openDocumentFromShell({ graphId, documentId }))
+  if (currentGraphId !== graphId || documentId !== activeSurfaceDocumentId() || !canShowHistory()) return navigationRefused('not-connected')
+  dockCompanion('centre', resource, params, faceId)
+  return navigationOpened(companionLeafId('centre'))
 }
 
 /** A workflow named by its definition graph rather than by a document. */
@@ -12507,6 +12828,7 @@ function handleCenterPaneFocus(detail: CenterPaneFocusIntentDetail): void {
     }
     return
   }
+  shellAddress.follow()
   activateCenterPaneLocation(detail.paneId, 'center pane focus')
 }
 
@@ -12514,6 +12836,7 @@ function handleCenterPaneClose(detail: CenterPaneCloseIntentDetail): void {
   const changed = dispatchCenterPaneIntentChange(centerPanesController, { type: 'close', detail })
   if (!changed) return
   teardownPaneEditorClaim(detail.paneId)
+  shellAddress.follow()
   activateCenterPaneLocation(centerPanesController.state.activePaneId, 'center pane close')
 }
 
@@ -12524,6 +12847,7 @@ function handleCenterPaneNavigate(detail: CenterPaneNavigateIntentDetail): void 
   }
   const changed = dispatchCenterPaneIntentChange(centerPanesController, { type: 'navigate', detail })
   if (!changed) return
+  shellAddress.follow()
   activateCenterPaneLocation(detail.paneId, `center pane ${detail.direction}`)
 }
 
@@ -13073,8 +13397,10 @@ window.addEventListener('popstate', () => {
   if (
     (settingsOverlayTransition.isOpen || canOpenSettingsInPlace())
     && settingsOverlayTransition.handlePopState(location)
+    && settingsOverlayTransition.isOpen
   ) return
 
+  arriveFromHistory(location)
   const nextPanel = readRightPanelFromUrl()
   const panelChanged = nextPanel !== currentRightPanel
   if (panelChanged) {
@@ -13083,6 +13409,7 @@ window.addEventListener('popstate', () => {
   }
   currentZoomBlockId = readZoomBlockIdFromUrl()
   applyZoomBlockIdToLiveHost(currentZoomBlockId)
+  rerenderCurrentSource()
 })
 
 window.addEventListener('focus', () => currentArtifactHtmlPreview?.refresh())
@@ -13318,28 +13645,30 @@ document.addEventListener(ORGANISM_APPEARANCE_CHANGE_EVENT, ((event: CustomEvent
 // Chrome events bubble up here — the organism is the "shell". The theme/skin
 // toggles in the chrome FLIP the real skin/theme (via the same applier the
 // selects use); the rest are logged as shell-would-handle.
-hostEl.addEventListener('mn-theme-toggle', () => {
+function toggleTheme(): void {
   currentTheme = currentTheme === 'dark' ? 'light' : 'dark'
   persistAppearancePreferences(appearanceStorage(), { theme: currentTheme })
   applyCurrent()
   ok(`chrome event: mn-theme-toggle → theme=${currentTheme} (applied via @shrubbery/tokens)`)
-})
-hostEl.addEventListener('mn-skin-select', (event) => {
+}
+hostEl.addEventListener('mn-theme-toggle', toggleTheme)
+swapAppLinksWithoutCrossfade()
+function selectSkin(event: Event): void {
   const chosen = (event as CustomEvent<{ skin?: unknown }>).detail?.skin
   if (!isVisualIdentitySkin(chosen)) return
   currentSkin = chosen
   persistAppearancePreferences(appearanceStorage(), { skin: currentSkin })
   applyCurrent()
   ok(`chrome event: mn-skin-select → skin=${currentSkin} (applied via @shrubbery/tokens)`)
-})
+}
+hostEl.addEventListener('mn-skin-select', selectSkin)
 hostEl.addEventListener('mn-app-change', ((event: CustomEvent<{ app?: unknown }>) => {
   const app = event.detail?.app
   // The switcher is config-derived (Slice 10) — it emits whatever tab id the
   // ACTIVE config declared, not a closed 'garden'|'choreograph' pair, so the
   // shell no longer validates against that hardcoded union.
   if (typeof app !== 'string' || app.length === 0) return
-  switchCurrentApp(app)
-  rerenderCurrentSource()
+  switchApp(app)
   ok(`chrome event: mn-app-change → app=${app}`)
 }) as EventListener)
 // Explicit Agent → configured conversation navigation; never sends or launches.
@@ -13432,6 +13761,7 @@ function navigateToSettings(
   focusReturn: HTMLElement | null = null,
   graphId: string | null = sourceSelect.value === 'CELL_LIVE' ? currentGraphId : null,
 ): void {
+  shellAddress.settle()
   const target = settingsNavigationUrl(new URL(window.location.href), graphId, graphId === currentGraphId ? currentGraphOwner : null)
   if (section) target.hash = section
   openSettingsAt(target, focusReturn)
@@ -13821,7 +14151,7 @@ function createGardenHomeService(contract: OrganismCellContract): OrganismGarden
           graphId: ref.graphId, name: workspace.title || workspace.graphId, auth: contract.auth,
           mirror: scoped.sourceMirror,
           scope: { account: subject, owner: row.owner, graphId: ref.graphId, generation: row.generation },
-          documentHref: id => gardenGraphHref(ref, { explorerDocument: id }),
+          documentHref: id => gardenGraphHref(ref, { doc: id }),
           current: () => {
             if (hostedSelf() !== subject || !contract.auth.isAuthenticated() || signInKey(contract.auth) !== session) return false
             const selected = match()
@@ -13930,13 +14260,35 @@ function extensionNotebookWorkspace(contract: OrganismCellContract): NotebookWor
     } : {}),
     writable: Boolean(writable(graph)),
     label: [graph.title || graphId, graphId === graph.title ? '' : graphId, graph.role === 'owner' ? 'your workspace' : 'shared by ' + owner].filter(Boolean).join(' · '),
-    documentHref: id => gardenGraphHref({ graphId, owner }, { explorerDocument: id }),
+    documentHref: id => gardenGraphHref({ graphId, owner }, { doc: id }),
     isCurrent: () => {
       const current = currentHostedGraph()
       return deploymentContract === contract && currentGraphId === graphId && hostedSelf() === account
         && signInKey(contract.auth) === session && current?.owner === owner && Boolean(writable(current))
     },
   }
+}
+
+/**
+ * The services of an extension's page. Nothing of the desk is drawn there, so a document (and a face beside it) is
+ * opened by going to the desk at that document's address.
+ */
+const extensionPageShell: ShellServices = {
+  context: shellServices.context,
+  commands: shellServices.commands,
+  navigation: createShellNavigation({
+    document({ target: { graphId, documentId }, view }) {
+      if (view && !shellExtensionFace(view.faceId)) return navigationRefused('unsupported')
+      const desk = appsHere({ graphId, current: null }).find(app => app.id === 'garden')?.href
+      if (!desk || !documentId.trim()) return navigationRefused('invalid')
+      if (view) keepBeside(tabStorage(), { graph: graphKeyFor(graphId), documentId, faceId: view.faceId, ...(view.params ? { params: view.params } : {}) })
+      const address = new URL(desk, window.location.href)
+      address.searchParams.set('doc', documentId)
+      swapWithoutCrossfade()
+      window.location.assign(address)
+      return navigationOpened()
+    },
+  }),
 }
 
 function organismAppRouteOptions(
@@ -13949,6 +14301,7 @@ function organismAppRouteOptions(
       ? createLocalGardendContract()
       : null
   )
+  const overDesk = onClose !== undefined && detectedRoute !== null && store !== null && sourceSelect.value === 'CELL_LIVE'
   // Home is itself a route, but its real local contract must remain available
   // when Account Settings opens over it without rebooting the document.
   if (!deploymentContract && detectedRoute?.kind === 'home' && contract) deploymentContract = contract
@@ -13958,32 +14311,21 @@ function organismAppRouteOptions(
     replaceUrl: url => window.history.replaceState(window.history.state, '', url),
     clipboard: navigator.clipboard,
     onChatSurfaceAction: handleChatSurfaceAction,
+    // Over the live desk (Settings) an app the desk draws is switched to in place; any other page links to it.
+    apps: (graphId, current) => routeApps(graphId, current, overDesk),
+    ...(overDesk ? {
+      onAppChange: (app: string) => { onClose?.(detectedRoute!); switchApp(app) },
+      onHome: () => { onClose?.(detectedRoute!); void shellServices.navigation.open({ target: { kind: 'place', place: 'home', graphId: currentGraphId } }) },
+    } : { onHome: () => { swapWithoutCrossfade(); window.location.assign(appsHere({ graphId: currentGraphId, current: null }).find(app => app.id === 'garden')!.href) } }),
     ...(contract ? {
       chatService: () => buildShellChatService(contract),
       opsHealthService: makeOpsHealthService(contract),
       choreographContract: contract,
       choreographGraphId: currentGraphId,
-      choreographAppLinks: (graphId: string) => choreographRouteAppLinks({
-        owner: currentGraphOwner,
-        deploymentMode: deploymentConfig.mode,
-        userId: hostedAuthSession?.userId() ?? null,
-        env: import.meta.env,
-        dev: import.meta.env.DEV,
-        choreographConfigured: selfHostHasCompute(),
-        graphId,
-      }),
       extensionContract: contract,
       extensionGraphId: currentGraphId,
+      extensionShell: extensionPageShell,
       ...(detectedRoute?.kind === 'extension' ? { notebookWorkspace: extensionNotebookWorkspace(contract) } : {}),
-      extensionAppLinks: (graphId: string, id: string) => extensionRouteAppLinks({
-        owner: currentGraphOwner,
-        deploymentMode: deploymentConfig.mode,
-        userId: hostedAuthSession?.userId() ?? null,
-        env: import.meta.env,
-        dev: import.meta.env.DEV,
-        choreographConfigured: selfHostHasCompute(),
-        graphId,
-      }, id),
       gardenHomeService: createGardenHomeService(contract),
     } : {}),
     ...(hostedAuthSession ? {
@@ -14029,6 +14371,20 @@ function bootOrganismAppRoute(location: OrganismRouteLocation = window.location)
 
   document.body.dataset.organismMode = 'route'
   document.body.dataset.organismRoute = mount.route.kind
+  const { route } = mount
+  const routeApp = route.kind === 'extension' ? route.id : route.kind === 'choreograph' ? 'choreograph' : null
+  if (routeApp) {
+    const graphId = (route.kind === 'extension' || route.kind === 'choreograph' ? route.graphId : '') || currentGraphId
+    document.title = shellTitle({
+      app: shellExtensionRoute(routeApp)?.label ?? sophiaApp(routeApp).label,
+      workspace: graphId === currentGraphId ? workspaceTitle() : graphId,
+    })
+    if (deploymentContract && graphId) void listDeclaredApps(deploymentContract, graphId, routeApp)
+  } else if (route.kind === 'settings') {
+    document.title = shellTitle({ app: msg('Settings') })
+    const graphId = settingsCellGraph(new URL(window.location.href))
+    if (deploymentContract && graphId) void listDeclaredApps(deploymentContract, graphId, null)
+  }
   // A route frame's top bar shows the live theme / visual style too.
   reflectChromeState()
   ok(`route: loading ${mount.route.kind}`)
@@ -14471,13 +14827,7 @@ function selfHostWorkspaceChrome() {
 function openSelfHostWorkspace(graphId: string): void {
   if (!graphId || graphId === currentGraphId) return
   try { window.localStorage.setItem(SELF_HOST_GRAPH_STORAGE_KEY, graphId) } catch { /* best effort */ }
-  // A graph change replaces the entire workspace. Chromium can leave the
-  // incoming page frozen behind the previous snapshot on this navigation.
-  // Opt out before the swap, and restore normal transitions on a cached Back.
-  const swap = document.createElement('style')
-  swap.textContent = '@view-transition { navigation: none; }'
-  document.head.append(swap)
-  window.addEventListener('pageshow', () => swap.remove(), { once: true })
+  swapWithoutCrossfade()
   window.location.assign(`/?graph=${encodeURIComponent(graphId)}`)
 }
 
@@ -14652,7 +15002,6 @@ async function bootOrganism(): Promise<void> {
     try {
       window.localStorage.setItem('shrubbery.garden-native.active-graph', native.graphId)
     } catch { /* best effort */ }
-    document.title = 'Garden'
 
     const settingsGraphId = settingsCellGraph(localUrl)
     if (settingsGraphId) {

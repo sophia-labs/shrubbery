@@ -3,7 +3,7 @@ import { afterEach, expect, it, describe, vi } from 'vitest'
 import { catalogQuery, results, type Read } from './source.js'
 import { documentsQuery } from './documents.js'
 import { startExplorer, mount } from './mount.js'
-import { notebookLink } from '../cell/notebook-links.js'
+import { documentOfArrival } from '../cell/shell-address.js'
 
 function makeCollection() {
   const store = new Store()
@@ -218,20 +218,15 @@ describe('Reading a Garden document', () => {
     expect(query('") } UNION { ?s ?p ?o } #')).toHaveLength(0)
     expect(() => documentsQuery(workspace, '', -1)).toThrow()
   })
-  it('waits for a listed id, resolves once in the expected graph and respects other route targets', () => {
+  it('reads the id of a link in the expected graph and respects other route targets', () => {
     const url = new URL('https://example.org/g/research?owner=user%3Aabc&explorerDocument=note-1')
-    const resolve = notebookLink(url, 'research')!
-    expect(resolve('research', [])).toBeNull()
-    const docs = [{ id: 'note-1' }]
-    expect(resolve('unrelated', docs)).toBeNull()
-    expect(resolve('research', docs)).toBe('note-1')
-    expect(resolve('research', docs)).toBeNull()
-    expect(notebookLink(url, 'unrelated')).toBeNull()
+    expect(documentOfArrival(url, 'research')).toBe('note-1')
+    expect(documentOfArrival(url, 'unrelated')).toBeNull()
     url.searchParams.set('object', 'another-target')
-    expect(notebookLink(url, 'research')).toBeNull()
+    expect(documentOfArrival(url, 'research')).toBeNull()
     url.searchParams.delete('object')
     url.searchParams.set('explorerDocument', '../other')
-    expect(notebookLink(url, 'research')).toBeNull()
+    expect(documentOfArrival(url, 'research')).toBeNull()
   })
 })
 

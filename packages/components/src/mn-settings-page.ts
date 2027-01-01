@@ -32,6 +32,8 @@ export type MnSettingsSectionId =
   | 'zotero'
   | 'experimental'
   | 'privacy'
+  /** A section of a shell extension. */
+  | `ext:${string}`
   | string
 
 export type MnSettingsStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -48,6 +50,8 @@ export interface MnSettingsNavItem {
 }
 
 export interface MnSettingsNavGroup {
+  /** What a section names to join it (`MnSettingsSection.group`). */
+  readonly id?: string
   readonly label: string
   readonly items: readonly MnSettingsNavItem[]
 }
@@ -126,6 +130,10 @@ export interface MnSettingsSection {
   readonly id: MnSettingsSectionId
   readonly title: string
   readonly description?: string | null
+  /** For a section the page does not know: a group by its id (`integrations`), or the label of a new one. Absent: Other. */
+  readonly group?: string | null
+  /** For a section the page does not know: its glyph. */
+  readonly icon?: string | null
   readonly wide?: boolean
   readonly metrics?: readonly MnSettingsMetric[]
   readonly toggles?: readonly MnSettingsToggle[]
@@ -173,6 +181,7 @@ export interface MnSettingsJobActionDetail {
 
 const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
   {
+    id: 'personal',
     get label() { return t('Personal') },
     items: [
       { id: 'account', get label() { return t('Account') }, icon: 'user' },
@@ -181,6 +190,7 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
     ],
   },
   {
+    id: 'plan',
     get label() { return t('Plan') },
     items: [
       { id: 'billing', get label() { return t('Billing') }, icon: 'wallet' },
@@ -188,6 +198,7 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
     ],
   },
   {
+    id: 'workspace',
     get label() { return t('Workspace') },
     items: [
       { id: 'history', get label() { return t('Version History') }, icon: 'history' },
@@ -196,6 +207,7 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
     ],
   },
   {
+    id: 'integrations',
     get label() { return t('Integrations') },
     items: [
       { id: 'api-keys', get label() { return t('AI Provider Keys') }, icon: 'hash' },
@@ -205,12 +217,14 @@ const DEFAULT_NAV: readonly MnSettingsNavGroup[] = [
     ],
   },
   {
+    id: 'agents',
     get label() { return t('Agents') },
     items: [
       { id: 'phanes', label: 'Phanes', icon: 'bot' },
     ],
   },
   {
+    id: 'advanced',
     get label() { return t('Advanced') },
     items: [
       { id: 'experimental', get label() { return t('Experimental') }, icon: 'package' },
@@ -2805,9 +2819,17 @@ export class MnSettingsPage extends SkinAware(LitElement) {
     }
 
     const used = new Set<string>()
+    const known = new Set(DEFAULT_NAV.flatMap((group) => group.items.map((item) => item.id)))
+    const joining = (groupId: string | undefined): MnSettingsNavItem[] => this.sections
+      .filter((section) => !known.has(section.id) && !customGroupById.has(section.id) && groupId !== undefined && section.group === groupId)
+      .map((section) => {
+        used.add(section.id)
+        return { id: section.id, label: section.title, icon: section.icon ?? 'settings' }
+      })
     const groups: MnSettingsNavGroup[] = DEFAULT_NAV.map((group) => ({
+      id: group.id,
       label: group.label,
-      items: group.items
+      items: [...group.items
         .filter((item) => available.has(item.id))
         .map((item) => {
           used.add(item.id)
@@ -2818,22 +2840,22 @@ export class MnSettingsPage extends SkinAware(LitElement) {
             ? { ...configuredItem, label: available.get(item.id)?.title || configuredItem.label }
             : configuredItem
         })
-        .filter((item) => !item.hidden),
+        .filter((item) => !item.hidden), ...joining(group.id)],
     })).filter((group) => group.items.length)
 
     const customOrder: string[] = []
     for (const section of this.sections) {
       if (used.has(section.id)) continue
-      const label = customGroupById.get(section.id) ?? 'Other'
+      const label = customGroupById.get(section.id) ?? (section.group || 'Other')
       if (!customOrder.includes(label)) customOrder.push(label)
     }
     for (const label of customOrder) {
       const items = this.sections
-        .filter((section) => !used.has(section.id) && (customGroupById.get(section.id) ?? 'Other') === label)
+        .filter((section) => !used.has(section.id) && (customGroupById.get(section.id) ?? (section.group || 'Other')) === label)
         .map((section) => configured.get(section.id) ?? {
           id: section.id,
           label: section.title || SECTION_COPY[section.id]?.title || String(section.id),
-          icon: 'settings',
+          icon: section.icon ?? 'settings',
         })
         .filter((item) => !item.hidden)
       if (items.length) groups.push({ label, items })

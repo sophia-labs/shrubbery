@@ -887,6 +887,7 @@ export class GardendDocumentTransferService {
     graphId: string,
     input: {
       readonly title: string
+      readonly documentId?: string
       readonly parentId?: string | null
       readonly readOnly?: boolean
       readonly signal?: AbortSignal
@@ -895,7 +896,7 @@ export class GardendDocumentTransferService {
       | { readonly tiptapJson: TipTapJsonNode; readonly content?: never; readonly format?: never }
     ),
   ): Promise<JobEnvelope> {
-    const documentId = transferDocumentId()
+    const documentId = input.documentId ?? transferDocumentId()
     // The cell makes no document with a title over 96 characters (a file's name, a PDF's first heading can be longer).
     const title = documentTitle(input.title)
     const response = await this.fetchImpl(`${apiBase}/api/crdt/operations`, {
@@ -1057,6 +1058,114 @@ export class GardendDocumentTransferService {
     }
   }
 
+  /** A file's text, read in the browser, written as its document; the document names the file, and the file the document. */
+  private async writeParsedFile(
+    apiBase: string,
+    graphId: string,
+    input: {
+      readonly file: File
+      readonly artifactId: string
+      /** The file's own name without its ending, and the title that gives when the file has none of its own. */
+      readonly label: string
+      readonly title: string
+      readonly mimeType: string
+      /** Which document to write. A new one unless given. */
+      readonly documentId?: string
+      /** What the archive said of the bytes it took, checked against the bytes. */
+      readonly revision?: unknown
+      readonly parentId?: string | null
+      readonly signal?: AbortSignal
+      readonly onParsed?: () => void
+    },
+  ): Promise<{ readonly parsed: ParsedBrowserBinaryDocument; readonly parsedTitle: string; readonly documentId: string }> {
+    const { file, artifactId, label, title, mimeType, parentId, signal } = input
+    if (!this.binaryParser) throw new DocumentTransferError(`No document can be made of "${file.name}"`)
+    const parsed = await this.binaryParser(file, signal)
+    throwIfAborted(signal)
+    // A parsed title is the document's own (a PDF's heading, an EPUB's or a DOCX's title) or, failing one, the file's name.
+    const parsedTitle = parsed.title === label ? title : documentTitle(parsed.title)
+    if (parsed.fileType === 'pdf') {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const digest = await sha256PdfSourceBytes(bytes)
+      throwIfAborted(signal)
+      const revision = isRecord(input.revision) ? input.revision : {}
+      // The real accepted engine returns ArtifactRevisionEntry in camelCase.
+      // Missing revision IDs remain absent; a supplied hash/size is evidence
+      // to verify, never an identity to trust in place of the submitted bytes.
+      if (revision.contentHashSha256 !== undefined && revision.contentHashSha256 !== digest)
+        throw new DocumentTransferError('Archived PDF content hash does not match the submitted original')
+      if (revision.sizeBytes !== undefined && revision.sizeBytes !== bytes.byteLength)
+        throw new DocumentTransferError('Archived PDF byte length does not match the submitted original')
+      if (revision.revisionId !== undefined && (typeof revision.revisionId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(revision.revisionId)))
+        throw new DocumentTransferError('Archived PDF revision ID is malformed')
+      const stack: TipTapJsonNode[] = parsed.tiptapJson ? [parsed.tiptapJson] : []
+      while (stack.length) {
+        const node = stack.pop()!
+        const inspected = inspectPdfSourceAnchor(node.attrs?.[PDF_SOURCE_ANCHOR_ATTRIBUTE])
+        if (inspected.status === 'mapped') {
+          if (inspected.anchor.source.sha256 !== digest || inspected.anchor.source.byteLength !== bytes.byteLength)
+            throw new DocumentTransferError('Parsed PDF anchor does not identify the submitted original')
+          node.attrs![PDF_SOURCE_ANCHOR_ATTRIBUTE] = encodePdfSourceAnchor({ ...inspected.anchor,
+            source: { sha256: digest, byteLength: bytes.byteLength, artifactId,
+              ...(revision.revisionId === undefined ? {} : { revisionId: revision.revisionId as string }) } })
+        }
+        // Unknown/invalid strings are retained, not rewritten or interpreted.
+        if (node.content) stack.push(...node.content)
+      }
+    }
+    input.onParsed?.()
+    const written = await this.writeTextDocument(apiBase, graphId, {
+      ...(input.documentId ? { documentId: input.documentId } : {}),
+      title: parsedTitle,
+      ...(parsed.tiptapJson
+        ? { tiptapJson: parsed.tiptapJson }
+        : { content: parsed.markdown, format: 'markdown' as const }),
+      parentId,
+      readOnly: true,
+      signal,
+    })
+    const documentId = firstNestedString([written], ['documentId', 'document_id'])
+    if (!documentId) throw new DocumentTransferError(`Import "${file.name}" completed without a document id`)
+    await this.attachDocumentSource(apiBase, graphId, {
+      documentId,
+      title: parsedTitle,
+      parentId,
+      readOnly: true,
+      artifactId,
+      filename: file.name,
+      mimeType,
+      fileType: parsed.fileType,
+      signal,
+    })
+    await this.updateArtifactDocumentLink(apiBase, graphId, artifactId, documentId, signal)
+    return { parsed, parsedTitle, documentId }
+  }
+
+  /**
+   * The document of a PDF or EPUB that the graph keeps as a file alone. The document's id comes from the file's, and
+   * the same bytes give the same blocks, so doing this twice, here or on another device, leaves one document.
+   */
+  async documentOfStoredFile(
+    graphId: string,
+    input: {
+      readonly artifactId: string
+      readonly documentId: string
+      readonly file: File
+      readonly parentId?: string | null
+      readonly signal?: AbortSignal
+    },
+  ): Promise<{ readonly documentId: string; readonly title: string }> {
+    if (!browserBinaryFileType(input.file)) throw new DocumentTransferError(`No document can be made of "${input.file.name}"`)
+    const label = basenameWithoutExtension(input.file.name)
+    const { documentId, parsedTitle } = await this.writeParsedFile(this.apiBase(graphId), graphId, {
+      ...input,
+      label,
+      title: fileDocumentTitle('', label),
+      mimeType: input.file.type || 'application/octet-stream',
+    })
+    return { documentId, title: parsedTitle }
+  }
+
   async uploadFile(
     graphId: string,
     file: File,
@@ -1161,68 +1270,13 @@ export class GardendDocumentTransferService {
         message: `Parsing ${file.name}`,
         percent: 40,
       })
-      const parsed = await this.binaryParser(file, options.signal)
-      throwIfAborted(options.signal)
-      // A parsed title is the document's own (a PDF's heading, an EPUB's or a DOCX's title) or, failing one, the file's name.
-      const parsedTitle = parsed.title === label ? title : documentTitle(parsed.title)
-      if (parsed.fileType === 'pdf') {
-        const bytes = new Uint8Array(await file.arrayBuffer())
-        const digest = await sha256PdfSourceBytes(bytes)
-        throwIfAborted(options.signal)
-        const revision = isRecord(archivedRevision) ? archivedRevision : {}
-        // The real accepted engine returns ArtifactRevisionEntry in camelCase.
-        // Missing revision IDs remain absent; a supplied hash/size is evidence
-        // to verify, never an identity to trust in place of the submitted bytes.
-        if (revision.contentHashSha256 !== undefined && revision.contentHashSha256 !== digest)
-          throw new DocumentTransferError('Archived PDF content hash does not match the submitted original')
-        if (revision.sizeBytes !== undefined && revision.sizeBytes !== bytes.byteLength)
-          throw new DocumentTransferError('Archived PDF byte length does not match the submitted original')
-        if (revision.revisionId !== undefined && (typeof revision.revisionId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(revision.revisionId)))
-          throw new DocumentTransferError('Archived PDF revision ID is malformed')
-        const stack: TipTapJsonNode[] = parsed.tiptapJson ? [parsed.tiptapJson] : []
-        while (stack.length) {
-          const node = stack.pop()!
-          const inspected = inspectPdfSourceAnchor(node.attrs?.[PDF_SOURCE_ANCHOR_ATTRIBUTE])
-          if (inspected.status === 'mapped') {
-            if (inspected.anchor.source.sha256 !== digest || inspected.anchor.source.byteLength !== bytes.byteLength)
-              throw new DocumentTransferError('Parsed PDF anchor does not identify the submitted original')
-            node.attrs![PDF_SOURCE_ANCHOR_ATTRIBUTE] = encodePdfSourceAnchor({ ...inspected.anchor,
-              source: { sha256: digest, byteLength: bytes.byteLength, artifactId,
-                ...(revision.revisionId === undefined ? {} : { revisionId: revision.revisionId as string }) } })
-          }
-          // Unknown/invalid strings are retained, not rewritten or interpreted.
-          if (node.content) stack.push(...node.content)
-        }
-      }
-      options.onProgress?.(file, {
-        jobId: artifactId,
-        status: 'running',
-        message: `Writing ${file.name}`,
-        percent: 75,
-      })
-      const written = await this.writeTextDocument(apiBase, graphId, {
-        title: parsedTitle,
-        ...(parsed.tiptapJson
-          ? { tiptapJson: parsed.tiptapJson }
-          : { content: parsed.markdown, format: 'markdown' as const }),
+      const { parsed, parsedTitle, documentId } = await this.writeParsedFile(apiBase, graphId, {
+        file, artifactId, label, title, mimeType,
+        revision: archivedRevision,
         parentId: options.parentId,
-        readOnly: true,
         signal: options.signal,
+        onParsed: () => options.onProgress?.(file, { jobId: artifactId, status: 'running', message: `Writing ${file.name}`, percent: 75 }),
       })
-      const documentId = firstNestedString([written], ['documentId', 'document_id'])
-      if (!documentId) throw new DocumentTransferError(`Import "${file.name}" completed without a document id`)
-      await this.attachDocumentSource(apiBase, graphId, {
-        documentId,
-        title: parsedTitle,
-        parentId: options.parentId,
-        readOnly: true,
-        artifactId,
-        filename: file.name,
-        mimeType,
-        fileType: parsed.fileType,
-        signal: options.signal,
-      })
-      await this.updateArtifactDocumentLink(apiBase, graphId, artifactId, documentId, options.signal)
       options.onProgress?.(file, {
         jobId: artifactId,
         status: 'succeeded',

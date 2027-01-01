@@ -22,7 +22,7 @@ async function mount(setup: (el: MnTopBar) => void): Promise<MnTopBar> {
 const sr = (el: MnTopBar) => el.shadowRoot!
 const rows = (el: MnTopBar) => Array.from(sr(el).querySelectorAll<HTMLElement>('.app-switcher-btn'))
 const rowIds = (el: MnTopBar) => rows(el).map(row => row.dataset.appId)
-const checked = (el: MnTopBar) => rows(el).filter(row => row.getAttribute('aria-checked') === 'true').map(row => row.dataset.appId)
+const checked = (el: MnTopBar) => rows(el).filter(row => row.getAttribute('aria-current') === 'true').map(row => row.dataset.appId)
 const toolbarIds = (el: MnTopBar) => Array.from(sr(el).querySelectorAll<HTMLElement>('.app-toolbar button')).map(b => b.dataset.appAction)
 const tab = (id: string): ChromeAppTab => ({ id, label: sophiaApp(id).label, icon: sophiaApp(id).icon })
 const link = (id: string, href: string): ChromeAppLink => ({ ...tab(id), href })
@@ -30,14 +30,16 @@ const link = (id: string, href: string): ChromeAppLink => ({ ...tab(id), href })
 afterEach(() => { document.body.replaceChildren() })
 
 describe('the suite catalogue', () => {
-  it('orders apps Garden → Choreograph → Grapevine → Flow → Hoja, unknown ids last in given order', () => {
-    expect(SOPHIA_APP_ORDER).toEqual(['garden', 'choreograph', 'grapevine', 'flow', 'hoja'])
+  it('orders the known apps one way, unknown ids last in given order', () => {
+    expect(SOPHIA_APP_ORDER).toEqual(['garden', 'choreograph', 'grapevine', 'reader', 'explorer', 'flow', 'hoja', 'koch', 'ovillo'])
     const ordered = orderSophiaApps([{ id: 'hoja' }, { id: 'zeta' }, { id: 'garden' }, { id: 'alpha' }, { id: 'choreograph' }])
     expect(ordered.map(e => e.id)).toEqual(['garden', 'choreograph', 'hoja', 'zeta', 'alpha'])
   })
 
   it('names and draws each app one way everywhere', () => {
-    expect(sophiaApp('choreograph')).toMatchObject({ label: 'Choreograph', icon: 'workflow' })
+    expect(sophiaApp('choreograph')).toMatchObject({ label: 'Compute', icon: 'workflow' })
+    expect(sophiaApp('garden')).toMatchObject({ label: 'Sophia Desk', icon: 'sprout' })
+    expect(sophiaApp('grapevine')).toMatchObject({ label: 'Chat', icon: 'message-circle' })
     expect(sophiaApp('hoja')).toMatchObject({ label: 'Hoja', icon: 'leaf' })
     expect(sophiaApp('shrubbery-labs')).toMatchObject({ label: 'Shrubbery-labs', icon: 'layers', description: '' })
   })
@@ -65,6 +67,54 @@ describe('the suite catalogue', () => {
   })
 })
 
+describe('what a row says', () => {
+  const described = (el: MnTopBar, id: string): string => {
+    const row = rows(el).find(candidate => candidate.dataset.appId === id)!
+    return sr(el).getElementById(row.getAttribute('aria-describedby')!)!.textContent!.trim()
+  }
+
+  it('an app that cannot be used here is dimmed, says why, and does nothing', async () => {
+    const reason = 'This needs Sophia on the web.'
+    const el = await mount(e => { e.apps = [tab('garden'), { ...tab('grapevine'), unavailable: reason }] })
+    const chat = rows(el)[1]!
+    expect(chat.getAttribute('aria-disabled')).toBe('true')
+    expect(described(el, 'grapevine')).toBe(reason)
+    let changed = false
+    el.addEventListener('mn-app-change', () => { changed = true })
+    chat.click()
+    expect(changed).toBe(false)
+  })
+
+  it('a link that cannot be used here leads nowhere', async () => {
+    const el = await mount(e => { e.apps = [tab('garden')]; e.appLinks = [{ ...link('hoja', '/hoja/'), unavailable: 'Not today.' }] })
+    expect(rows(el)[1]!.tagName).toBe('BUTTON')
+    expect(rows(el)[1]!.hasAttribute('href')).toBe(false)
+  })
+
+  it('an app that leaves the graph behind says so', async () => {
+    const el = await mount(e => {
+      e.apps = [tab('garden')]
+      e.appLinks = [{ ...link('nidra', '/nidra'), description: 'Ask', subject: 'own' }, { ...link('ovillo', 'https://ovillo.example/'), subject: 'none', external: true }]
+    })
+    expect(described(el, 'nidra')).toBe('Ask · Works on its own graph')
+    expect(described(el, 'ovillo')).toMatch(/ · Does not use a graph$/)
+    const ovillo = rows(el).find(row => row.dataset.appId === 'ovillo')!
+    expect([ovillo.getAttribute('target'), ovillo.getAttribute('rel')]).toEqual(['_blank', 'noopener'])
+    expect(rows(el).find(row => row.dataset.appId === 'nidra')!.hasAttribute('target')).toBe(false)
+  })
+
+  it('opens from outside (the palette, a key) with the first row focused, and the arrows move', async () => {
+    const el = await mount(e => { e.activeApp = 'choreograph'; e.apps = [tab('garden'), tab('choreograph')] })
+    el.openApps()
+    await el.updateComplete
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(sr(el).querySelector('.app-picker')!.getAttribute('aria-expanded')).toBe('true')
+    expect((sr(el).activeElement as HTMLElement).dataset.appId).toBe('garden')
+    sr(el).activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect((sr(el).activeElement as HTMLElement).dataset.appId).toBe('choreograph')
+  })
+})
+
 describe('Garden (organism workspace)', () => {
   const garden = (el: MnTopBar) => {
     el.activeApp = 'garden'
@@ -75,7 +125,7 @@ describe('Garden (organism workspace)', () => {
   it('picker present; Garden checked; Garden → Choreograph → Hoja; Home toolbar; every right control', async () => {
     const el = await mount(garden)
     expect((sr(el).querySelector('.app-picker') as HTMLButtonElement).disabled).toBe(false)
-    expect(sr(el).querySelector('.masthead-name')?.textContent?.trim()).toBe('Garden')
+    expect(sr(el).querySelector('.masthead-name')?.textContent?.trim()).toBe('Sophia Desk')
     expect(rowIds(el)).toEqual(['garden', 'choreograph', 'hoja'])
     expect(checked(el)).toEqual(['garden'])
     expect(toolbarIds(el)).toEqual(['home'])
@@ -135,7 +185,7 @@ describe('Choreograph (in-organism app and the /choreograph route)', () => {
       e.apps = [tab('garden'), tab('choreograph')]
       e.appLinks = [link('hoja', '/hoja/?graph=g1')]
     })
-    expect(sr(el).querySelector('.masthead-name')?.textContent?.trim()).toBe('Choreograph')
+    expect(sr(el).querySelector('.masthead-name')?.textContent?.trim()).toBe('Compute')
     expect(sr(el).querySelector('.masthead-icon')?.getAttribute('data-app-id')).toBe('choreograph')
     expect(rowIds(el)).toEqual(['garden', 'choreograph', 'hoja'])
     expect(checked(el)).toEqual(['choreograph'])
@@ -164,7 +214,7 @@ describe('Choreograph (in-organism app and the /choreograph route)', () => {
     const el = await mount(e => { e.activeApp = 'choreograph'; e.appLinks = [link('garden', '/'), link('choreograph', '/choreograph')] })
     const row = sr(el).querySelector<HTMLElement>('.app-switcher-btn[data-app-id="choreograph"]')!
     expect(row.tagName).toBe('BUTTON')
-    expect(row.getAttribute('aria-checked')).toBe('true')
+    expect(row.getAttribute('aria-current')).toBe('true')
   })
 })
 
@@ -247,9 +297,9 @@ describe('release stage tag in the launcher', () => {
     expect(stageOf(el, 'hoja')?.textContent?.trim()).toBe('experimental')
     expect(stageOf(el, 'hoja')?.dataset.stage).toBe('experimental')
     expect(stageOf(el, 'hoja')?.getAttribute('aria-hidden')).toBe('true')
-    expect(rowOf(el, 'hoja')?.getAttribute('aria-label')).toBe('Hoja (experimental) app')
+    expect(rowOf(el, 'hoja')?.getAttribute('aria-label')).toBe('Hoja (experimental), opens its own page')
     expect(stageOf(el, 'garden')).toBeNull()
-    expect(rowOf(el, 'garden')?.getAttribute('aria-label')).toBe('Garden app')
+    expect(rowOf(el, 'garden')?.getAttribute('aria-label')).toBe('Sophia Desk')
   })
 
   it('Hoja as the checked tab row (inside Hoja) keeps the tag', async () => {
@@ -257,9 +307,9 @@ describe('release stage tag in the launcher', () => {
       el.apps = [tab('hoja'), tab('garden')]
       el.activeApp = 'hoja'
     })
-    expect(rowOf(el, 'hoja')?.getAttribute('aria-checked')).toBe('true')
+    expect(rowOf(el, 'hoja')?.getAttribute('aria-current')).toBe('true')
     expect(stageOf(el, 'hoja')?.textContent?.trim()).toBe('experimental')
-    expect(rowOf(el, 'hoja')?.getAttribute('aria-label')).toBe('Hoja (experimental) app')
+    expect(rowOf(el, 'hoja')?.getAttribute('aria-label')).toBe('Hoja (experimental)')
   })
 
   it('a shell may stage any app through its tab data, and that wins over the catalogue', async () => {
@@ -268,7 +318,7 @@ describe('release stage tag in the launcher', () => {
       el.activeApp = 'garden'
     })
     expect(stageOf(el, 'choreograph')?.textContent?.trim()).toBe('beta')
-    expect(rowOf(el, 'choreograph')?.getAttribute('aria-label')).toBe('Choreograph (beta) app')
+    expect(rowOf(el, 'choreograph')?.getAttribute('aria-label')).toBe('Compute (beta)')
     expect(stageOf(el, 'hoja')).toBeNull()
   })
 })

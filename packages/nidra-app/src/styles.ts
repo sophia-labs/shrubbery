@@ -1,7 +1,7 @@
 /**
  * Nidra's page styles, scoped under `.nidra` (the views draw in light DOM so Hoja's editor works as it
- * does everywhere else). Every colour is a role token: the Nidra skin, stamped while the route is open,
- * supplies light and dark.
+ * does everywhere else). Every colour is a role token: the skin that the reader wears
+ * supplies them, light and dark.
  */
 export const NIDRA_CSS = `
 .nidra-route-host { display: block; width: 100%; height: 100%; overflow: auto; background: var(--mn-color-surface-canvas); color: var(--mn-color-text-primary); }
@@ -25,7 +25,7 @@ export const NIDRA_CSS = `
 .nidra-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--mn-radius-lg, 10px); background: var(--mn-color-surface-sunken); overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .nidra-tab { appearance: none; border: 0; background: transparent; color: var(--mn-color-text-secondary); font: inherit; font-size: var(--mn-text-sm, 13px); font-weight: var(--mn-font-weight-medium, 500); padding: 6px 14px; border-radius: var(--mn-radius-md, 8px); cursor: pointer; white-space: nowrap; }
 .nidra-tab:hover:not([disabled]) { color: var(--mn-color-text-primary); background: var(--mn-color-interactive-hover); }
-.nidra-tab[aria-selected='true'] { background: var(--mn-color-surface-raised, var(--mn-color-surface-elevated)); color: var(--mn-color-text-accent); box-shadow: var(--mn-shadow-xs); }
+.nidra-tab[aria-selected='true'] { background: var(--mn-color-surface-raised, var(--mn-color-surface-elevated)); color: var(--mn-color-text-accent); box-shadow: inset 0 -2px 0 currentColor; }
 .nidra-tab[disabled] { opacity: 0.5; cursor: default; }
 .nidra-tab:focus-visible, .nidra button:focus-visible, .nidra input:focus-visible, .nidra select:focus-visible { outline: 2px solid var(--mn-color-focus, var(--mn-color-border-focus)); outline-offset: 2px; }
 

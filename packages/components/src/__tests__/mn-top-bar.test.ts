@@ -65,7 +65,7 @@ describe('mn-top-bar — real custom element', () => {
     expect(first.classList.contains('app-title')).toBe(true)
     const name = sr(el).querySelector('.masthead-name')
     const badge = sr(el).querySelector('.masthead-badge')
-    expect(name?.textContent?.trim()).toBe('Garden')
+    expect(name?.textContent?.trim()).toBe('Sophia Desk')
     expect(badge?.textContent?.trim()).toBe('')
     expect(badge?.hasAttribute('hidden')).toBe(true)
   })
@@ -75,7 +75,8 @@ describe('mn-top-bar — real custom element', () => {
     expect(sr(el).querySelector('.masthead-name')?.textContent?.trim()).toBe('Choreograph')
     const picker = sr(el).querySelector('.app-picker') as HTMLButtonElement
     expect(picker.disabled).toBe(false)
-    expect(picker.getAttribute('aria-haspopup')).toBe('menu')
+    // The panel is a list to move through, not a menu.
+    expect(picker.hasAttribute('aria-haspopup')).toBe(false)
     const descriptions = Array.from(sr(el).querySelectorAll('.switcher-description')).map(d => d.textContent?.trim())
     expect(descriptions).toEqual(['Notes, documents and the knowledge graph', 'Agents, runs and workflows'])
   })
@@ -148,11 +149,12 @@ describe('mn-top-bar — real custom element', () => {
     expect(garden.querySelector('.switcher-label')?.textContent?.trim()).toBe('Garden')
     expect(choreo.querySelector('.switcher-label')?.textContent?.trim()).toBe('Choreograph')
     expect(garden.classList.contains('app-switcher-btn--active')).toBe(true)
-    // Launcher rows are radio menu items (a menu, not a tablist).
-    expect(garden.getAttribute('role')).toBe('menuitemradio')
-    expect(garden.getAttribute('aria-checked')).toBe('true')
+    // A list in a navigation landmark: each row is a button or a link, and the app on screen is the current one.
+    expect(garden.closest('nav.app-switcher > ul > li')).not.toBeNull()
+    expect(garden.hasAttribute('role')).toBe(false)
+    expect(garden.getAttribute('aria-current')).toBe('true')
     expect(choreo.classList.contains('app-switcher-btn--active')).toBe(false)
-    expect(choreo.getAttribute('aria-checked')).toBe('false')
+    expect(choreo.getAttribute('aria-current')).toBe('false')
   })
 
   it('offers an explicitly configured Hoja route as a suite app', async () => {
@@ -161,9 +163,9 @@ describe('mn-top-bar — real custom element', () => {
 
     expect(hoja?.getAttribute('href')).toBe('/hoja/')
     expect(hoja?.querySelector('.switcher-label')?.textContent?.trim()).toBe('Hoja')
-    // One launcher: tabs and links are the same kind of row, unchecked unless current.
-    expect(sr(el).querySelectorAll('[role="menuitemradio"]')).toHaveLength(3)
-    expect(hoja?.getAttribute('aria-checked')).toBe('false')
+    // One list: an app in this window is a button, an app on a page of its own says so.
+    expect(sr(el).querySelectorAll('[data-app-row]')).toHaveLength(3)
+    expect(hoja?.getAttribute('aria-label')).toBe('Hoja (experimental), opens its own page')
   })
 
   it('a THIRD, config-declared app renders as a real tab (no hardcoded two-tab ceiling)', async () => {
@@ -180,15 +182,15 @@ describe('mn-top-bar — real custom element', () => {
   it('activeApp prop drives which tab is active (controlled, no store)', async () => {
     const el = await mount(e => { e.apps = GARDEN_CHOREOGRAPH_TABS; e.activeApp = 'choreograph' })
     const tabs = sr(el).querySelectorAll('.app-switcher-btn')
-    expect(tabs[0].getAttribute('aria-checked')).toBe('false')
-    expect(tabs[1].getAttribute('aria-checked')).toBe('true')
+    expect(tabs[0].getAttribute('aria-current')).toBe('false')
+    expect(tabs[1].getAttribute('aria-current')).toBe('true')
     expect(tabs[1].classList.contains('app-switcher-btn--active')).toBe(true)
   })
 
   it('an activeApp that matches NO tab (an undeclared/stale app) leaves every tab unselected — never a guess', async () => {
     const el = await mount(e => { e.apps = GARDEN_CHOREOGRAPH_TABS; e.activeApp = 'not-a-real-app' })
     const tabs = sr(el).querySelectorAll('.app-switcher-btn')
-    expect(Array.from(tabs).every(t => t.getAttribute('aria-checked') === 'false')).toBe(true)
+    expect(Array.from(tabs).every(t => t.getAttribute('aria-current') === 'false')).toBe(true)
     expect(Array.from(tabs).every(t => !t.classList.contains('app-switcher-btn--active'))).toBe(true)
   })
 

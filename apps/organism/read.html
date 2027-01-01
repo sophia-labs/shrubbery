@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-skin="emporium" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Reader</title>
+    <script src="/first-paint.js"></script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <!-- On the Home Screen of a tablet it opens without the browser's bars. -->
+    <link rel="manifest" href="/read.webmanifest" crossorigin="use-credentials" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Reader" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#f7f6f1" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+      body {
+        --paper: var(--mn-color-surface-editor, var(--mn-color-surface-base, #f7f6f1));
+        --ink: var(--mn-color-text-primary, #213438);
+        --quiet: var(--mn-color-text-secondary, #496361);
+        --hair: var(--mn-color-border-subtle, #e3e2db);
+        --serif: var(--mn-font-prose, 'Literata', 'Iowan Old Style', Georgia, serif);
+        background: var(--paper); color: var(--ink);
+        font: 14px/1.4 var(--mn-font-chrome, 'Public Sans', system-ui, sans-serif);
+        -webkit-tap-highlight-color: transparent;
+      }
+      [hidden] { display: none !important; }
+      button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+      a { color: inherit; }
+      :is(a, button):focus-visible { outline: 2px solid var(--mn-color-border-focus, currentColor); outline-offset: 2px; }
+      #library { position: absolute; inset: 0; overflow-y: auto; padding: calc(34px + env(safe-area-inset-top)) 0 60px; }
+      #library .col, #say { width: min(680px, calc(100% - 64px)); margin: 0 auto; }
+      #library .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+      #library .top a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--quiet); text-decoration: none; }
+      #library h1, #say h1 { font: 500 30px/1.1 var(--serif); margin: 0; }
+      #library .graphs { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; color: var(--quiet); }
+      #library .graphs button { min-height: 44px; }
+      #library .graphs button[aria-pressed='true'] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+      #library .find { width: 100%; min-height: 44px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: none; color: var(--ink);
+        font: 17px/1.3 var(--serif); padding: 8px 0; outline: none; margin: 6px 0 34px; appearance: none; -webkit-appearance: none; }
+      #library .find:focus { border-bottom-width: 2px; padding-bottom: 7px; }
+      #library .find::placeholder { color: var(--quiet); font-style: italic; opacity: 1; }
+      #library h2 { font: 500 12px/1 var(--mn-font-chrome, sans-serif); color: var(--quiet); margin: 0 0 4px; }
+      #library .find:lang(ja)::placeholder { font-style: normal; }
+      #library ul { list-style: none; margin: 0 0 40px; padding: 0; }
+      #library li { border-bottom: 1px solid var(--hair); content-visibility: auto; contain-intrinsic-size: auto 72px; }
+      #library li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 18px; padding: 15px 0 14px; text-decoration: none; }
+      #library .t { font: 19px/1.25 var(--serif); overflow-wrap: anywhere; }
+      #library .a { font-size: 13px; color: var(--quiet); grid-column: 1; }
+      #library .w { font-size: 12.5px; color: var(--quiet); text-align: right; grid-row: 1 / span 2; grid-column: 2; align-self: center; max-width: 13em; }
+      #library .state { font-size: 13px; line-height: 1.6; color: var(--quiet); }
+      #library .state button, #say button { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; margin-right: 10px; }
+      @media (max-width: 480px) { #library .col, #say { width: calc(100% - 36px); } }
+      #say { padding-top: 22vh; line-height: 1.6; }
+      #say h1 { font-size: 24px; margin-bottom: 12px; }
+      #say p { font: 17px/1.5 var(--serif); margin: 0 0 12px; }
+      mn-reading-room { position: fixed; inset: 0 0 auto 0; }
+    </style>
+  </head>
+  <body data-read="loading">
+    <main id="library" hidden></main>
+    <main id="say" hidden></main>
+    <script type="module" src="/src/read/main.ts"></script>
+  </body>
+</html>

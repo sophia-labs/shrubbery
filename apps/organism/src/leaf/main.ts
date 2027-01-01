@@ -6,6 +6,8 @@
  * (closure.test.ts keeps this).
  */
 import '@shrubbery/tokens/tokens.css'
+// Before the list of faces is read: a build's extensions add to it.
+import '../cell/shell-extensions-boot.js'
 import { html } from 'lit'
 import {
   CommandRegistryImpl,
@@ -25,7 +27,7 @@ import { LayoutSurfaceController } from '@shrubbery/runtime/layout/surface-host'
 import { applySkinTheme } from '@shrubbery/tokens'
 import { presentGardenConfirmation, presentGardenPrompt } from '../cell/garden-dialogs.js'
 import { leafAddress, type LeafAddress } from './address.js'
-import { LEAF_FACES } from './catalogue.js'
+import { leafFaces } from './catalogue.js'
 import { claimKey, findLeafEngine, SignInNeeded, type LeafEngine } from './engine.js'
 import { renderFrame, renderMessage } from './frame.js'
 import { createAddressViewStateStore } from './view-state.js'
@@ -79,6 +81,8 @@ const failAddress = (parameter: string, problem: string): void => fail(
   'This address does not open a leaf',
   html`<p>The problem is in <code>${parameter}</code>. ${problem}</p><p><a href="/leaf.html">What this page can show</a></p>`,
 )
+
+const LEAF_FACES = leafFaces()
 
 async function drawList(): Promise<void> {
   let engine: LeafEngine | null = null

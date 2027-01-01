@@ -91,3 +91,51 @@ describe('mn-app-bar — narrow bars', () => {
     expect(styles).toMatch(/@container mn-app-bar \(max-width: 560px\) \{ \.masthead-badge \{ display: none; \}/)
   })
 })
+
+describe('mn-app-bar — the list of apps', () => {
+  const apps = [{ id: 'garden', label: '' }, { id: 'choreograph', label: '' }]
+  const appLinks = [{ id: 'emporium', label: 'Emporium', icon: 'package', description: 'Shapes and packs', href: '/emporium' }]
+
+  it('a bar given no apps keeps its masthead and has no picker', async () => {
+    const el = await mount()
+    expect(sr(el).querySelector('.masthead')).not.toBeNull()
+    expect(sr(el).querySelector('.app-picker')).toBeNull()
+  })
+
+  it('given apps, the picker with the app you are in stands in the masthead\'s place, and opens the same list', async () => {
+    const el = await mount(b => { b.apps = apps; b.appLinks = appLinks; b.activeApp = 'emporium'; b.badge = 'live' })
+    expect(sr(el).querySelector('.masthead')).toBeNull()
+    const picker = sr(el).querySelector<HTMLButtonElement>('.app-picker')!
+    expect(picker.querySelector('.masthead-name')!.textContent).toBe('Emporium')
+    expect(picker.querySelector('.masthead-badge')!.textContent).toBe('live')
+    picker.click()
+    await el.updateComplete
+    expect(picker.getAttribute('aria-expanded')).toBe('true')
+    const rows = [...sr(el).querySelectorAll<HTMLElement>('[data-app-row]')]
+    expect(rows.map(row => row.querySelector('.switcher-label')!.textContent)).toEqual(['Sophia Desk', 'Compute', 'Emporium'])
+    expect(rows[2].getAttribute('aria-current')).toBe('true')
+    let chosen = ''
+    el.addEventListener('mn-app-change', event => { chosen = (event as CustomEvent<{ app: string }>).detail.app })
+    rows[1].click()
+    await el.updateComplete
+    expect(chosen).toBe('choreograph')
+    expect(picker.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('the way home is still there, as a link where it was one and as a button where it was not', async () => {
+    const link = await mount(b => { b.appLinks = appLinks; b.homeHref = '/' })
+    expect(sr(link).querySelector('a[data-action="home"]')!.getAttribute('href')).toBe('/')
+    const plain = await mount(b => { b.appLinks = appLinks })
+    let heard = 0
+    plain.addEventListener('mn-navigate-home', () => { heard++ })
+    sr(plain).querySelector<HTMLButtonElement>('button[data-action="home"]')!.click()
+    expect(heard).toBe(1)
+  })
+
+  it('openApps() opens it with the first app focused', async () => {
+    const el = await mount(b => { b.apps = apps })
+    el.openApps()
+    await el.updateComplete
+    expect((sr(el).activeElement as HTMLElement).dataset.appId).toBe('garden')
+  })
+})

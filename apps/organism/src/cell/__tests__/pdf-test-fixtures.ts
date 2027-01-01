@@ -2,7 +2,7 @@
 // These in-memory test fixtures do not model scans, graphics, or arbitrary PDFs.
 export interface PdfRow { x?: number; y?: number; text: string; size?: number; matrix?: readonly [number, number, number, number, number, number] }
 export interface PdfPageOptions { mediaBox?: readonly number[]; cropBox?: readonly number[]; rotation?: number; userUnit?: number }
-export function pdfBytes(pageRows: readonly (readonly PdfRow[])[], pageOptions: readonly PdfPageOptions[] = []): Uint8Array<ArrayBuffer> {
+export function pdfBytes(pageRows: readonly (readonly PdfRow[])[], pageOptions: readonly PdfPageOptions[] = [], font = 'Helvetica'): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const byteLength = (value: string) => encoder.encode(value).byteLength;
   const esc = (s: string) => s.replace(/([\\()])/g, '\\$1');
@@ -11,7 +11,7 @@ export function pdfBytes(pageRows: readonly (readonly PdfRow[])[], pageOptions: 
   const pageIds = streams.map((_, i) => 4 + i * 2);
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${streams.length} >>`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    `<< /Type /Font /Subtype /Type1 /BaseFont /${font} >>`];
   streams.forEach((stream, i) => {
     const options = pageOptions[i] ?? {};
     const frame = `/MediaBox [${(options.mediaBox ?? [0, 0, 2000, 2000]).join(' ')}]`

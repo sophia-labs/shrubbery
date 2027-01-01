@@ -323,6 +323,16 @@ export function readConfigFromNt(graphId: string, nt: string): CellConfigRead {
   }
 }
 
+/** The layout this browser last read for a graph, without asking the cell; null when it has none. */
+export async function rememberedWorkspaceConfig(
+  contract: CellContract,
+  graphId: string,
+  storage: CellConfigReadStorage = defaultCellConfigReadStorage(),
+): Promise<WorkspaceConfig | null> {
+  const read = await storage.get(contract.auth?.userId?.() ?? 'local-organism', contract.graphKey?.(graphId) ?? graphId)
+  return read ? withChoreographModesRegion(read.config) : null
+}
+
 /**
  * Cross-check via SPARQL COUNT over the named graph (the recipe's second read
  * path). Returns the COUNT row binding (authoritative), NOT the envelope

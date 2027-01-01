@@ -46,6 +46,9 @@ const engines = (() => {
 const SUITES = [
   { name: 'editor-arrow-across-blocks', filter: '@shrubbery/organism', script: 'test:editor-arrow-across-blocks', engines: ['chromium', 'webkit'] },
   { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
+  // The Reader in a window of its own, at the sizes of an iPad and with touch; and the same behind the hosted sign-in.
+  { name: 'reader-room', filter: '@shrubbery/organism', script: 'test:reader-room', engines: ['chromium', 'webkit'] },
+  { name: 'reader-room-hosted', filter: '@shrubbery/organism', script: 'test:reader-room-hosted', engines: ['chromium', 'webkit'] },
   { name: 'night-plates', filter: '@shrubbery/organism', script: 'test:night-plates', engines: ['chromium', 'webkit'] },
   { name: 'appearance', filter: '@shrubbery/organism', script: 'test:appearance', engines: ['chromium', 'webkit'] },
   { name: 'painted-contrast', filter: '@shrubbery/organism', script: 'test:painted-contrast', engines: ['chromium'] },
@@ -76,6 +79,9 @@ const SUITES = [
   { name: 'leaf-built', filter: '@shrubbery/organism', script: 'test:leaf-built', engines: ['chromium', 'webkit'] },
   // A Sophia with Sophia Compute, and one without: where /choreograph leads, and what Run and Runs say while it is off.
   { name: 'self-host-routes', filter: '@shrubbery/organism', script: 'test:self-host-routes', engines: ['chromium', 'webkit'] },
+  // The address says which app and which document: a reload stays, Back returns, a copied link opens the same.
+  { name: 'app-address', filter: '@shrubbery/organism', script: 'test:app-address', engines: ['chromium', 'webkit'] },
+  { name: 'shell-extensions', filter: '@shrubbery/organism', script: 'test:shell-extensions', engines: ['chromium', 'webkit'] },
   // The same leaf as the app docks it beside a document, by each way a person can ask for Version history.
   { name: 'history-docked', filter: '@shrubbery/organism', script: 'test:history-docked-gardend', engines: ['chromium', 'webkit'] },
   // The wires of a document as the engine has them, and the panel that shows them: in the app, and alone.

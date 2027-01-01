@@ -73,6 +73,10 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
   'packages/chat-kernel/src/chat-panel.ts': {
     '--mn-viewport-inset-bottom': SET_BY_ANOTHER_FILE,
   },
+  'packages/components/src/app-switcher.ts': {
+    '--mn-app-tile-flow': UNDEFINED_ROLE,
+    '--mn-app-tile-grapevine': UNDEFINED_ROLE,
+  },
   'packages/components/src/choreo-agent-profile.ts': {
     '--mn-color-surface-warning': UNDEFINED_ROLE,
   },
@@ -228,8 +232,6 @@ export const UNDEFINED_TOKEN_DEBT: Readonly<Record<string, Readonly<Record<strin
     '--mn-toolbar-overflow-min-width': LAYOUT_KNOB,
   },
   'packages/components/src/mn-top-bar.ts': {
-    '--mn-app-tile-flow': UNDEFINED_ROLE,
-    '--mn-app-tile-grapevine': UNDEFINED_ROLE,
     '--mn-top-bar-compact-padding': LAYOUT_KNOB,
   },
   'packages/components/src/mn-tts-player.ts': {

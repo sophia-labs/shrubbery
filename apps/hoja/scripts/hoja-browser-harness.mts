@@ -127,7 +127,7 @@ async function main(): Promise<void> {
         })
         await waitForAppPicker(navPage)
         await navPage.screenshot({ path: join(artifactDir, '05-mobile-app-picker.png') })
-        await navPage.locator('mn-top-bar [role="menuitemradio"][data-app-id="choreograph"]').click()
+        await navPage.locator('mn-top-bar [data-app-row][data-app-id="choreograph"]').click()
         await navPage.waitForURL(url => url.host === '127.0.0.1:5191')
         if (fixture.saveCount !== before + 1) throw new Error('pending Hoja edit was not saved before app navigation')
       } else {
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
         })
         await waitForAppPicker(navPage)
         await navPage.screenshot({ path: join(artifactDir, '05-desktop-app-picker.png') })
-        await navPage.locator('mn-top-bar [role="menuitemradio"][data-app-id="garden"]').click()
+        await navPage.locator('mn-top-bar [data-app-row][data-app-id="garden"]').click()
         await navPage.waitForURL(url => url.host === '127.0.0.1:5191')
       }
       const destination = new URL(navPage.url())

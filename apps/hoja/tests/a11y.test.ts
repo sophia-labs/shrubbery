@@ -105,8 +105,8 @@ describe('Hoja wears the shared Sophia top bar', () => {
 
   it('operator: Garden → Choreograph → Hoja, Hoja checked, New leaf toolbar, theme on the right', async () => {
     const app = await mounted(OPERATOR_SUBJECTS[0]!)
-    expect(rows(app).map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'hoja'])
-    expect(rows(app).filter(row => row.getAttribute('aria-checked') === 'true').map(row => row.dataset.appId)).toEqual(['hoja'])
+    expect(rows(app).map(row => row.dataset.appId)).toEqual(['garden', 'choreograph', 'reader', 'hoja', 'ovillo'])
+    expect(rows(app).filter(row => row.getAttribute('aria-current') === 'true').map(row => row.dataset.appId)).toEqual(['hoja'])
     expect(bar(app)?.shadowRoot?.querySelector('.masthead-name')?.textContent?.trim()).toBe('Hoja')
     expect(barAction(app, 'new-note')).not.toBeNull()
     expect(bar(app)?.shadowRoot?.querySelector<HTMLElement>('[data-action="theme"]')?.hidden).toBe(false)
@@ -115,9 +115,9 @@ describe('Hoja wears the shared Sophia top bar', () => {
 
   it('an ordinary user sees Garden + Hoja (Hoja tagged experimental) — Choreograph is operator-only', async () => {
     const app = await mounted('00000000-ordinary-user')
-    expect(rows(app).map(row => row.dataset.appId)).toEqual(['garden', 'hoja'])
+    expect(rows(app).map(row => row.dataset.appId)).toEqual(['garden', 'reader', 'hoja', 'ovillo'])
     const hoja = rows(app).find(row => row.dataset.appId === 'hoja')!
-    expect(hoja.getAttribute('aria-label')).toBe('Hoja (experimental) app')
+    expect(hoja.getAttribute('aria-label')).toBe('Hoja (experimental)')
     expect(hoja.querySelector('.app-stage')?.textContent?.trim()).toBe('experimental')
     expect(FEATURE_TEST_SUBJECTS['hoja-v2']).toEqual([])
   })

@@ -34,7 +34,7 @@ import type {
   MnMobileTabs,
   MnMobileWorkspaceDetail,
 } from '@shrubbery/components'
-import { workspaceDisambiguatedTitle } from '@shrubbery/components'
+import { sophiaApp, workspaceDisambiguatedTitle } from '@shrubbery/components'
 import { t } from '@shrubbery/nucleus'
 import type {
   RenderWorkspaceOptions,
@@ -360,7 +360,7 @@ function documentTitle(
   context: ShellContext<unknown>,
   snapshot: Readonly<RenderWorkspaceOptions>,
 ): string {
-  if (!context.documentId) return 'Garden'
+  if (!context.documentId) return sophiaApp('garden').label
   return snapshot.chrome?.breadcrumbs?.find((crumb) => crumb.kind === 'document')?.label
     ?? flattenNodes(snapshot.sidebar?.sections?.flatMap((section) => section.nodes ?? []) ?? [])
       .find((node) => node.id === context.documentId)?.label
@@ -451,7 +451,7 @@ const MOBILE_CSS = `
   [data-organism-mobile-shell='true'][data-mobile-root='sophia'] > .app-container {
     top: 0 !important;
   }
-  [data-organism-mobile-shell='true'][data-mobile-app='choreograph'] > .app-container {
+  [data-organism-mobile-shell='true'][data-mobile-app-page='true'] > .app-container {
     bottom: 0 !important;
   }
   [data-organism-mobile-shell='true'] > .app-container > header,
@@ -481,8 +481,8 @@ const MOBILE_CSS = `
   [data-organism-mobile-shell='true'] .main .split-pane {
     display: none !important;
   }
-  [data-organism-mobile-shell='true'][data-mobile-app='choreograph']
-    .main .split-pane[data-region='region-choreo-center'] {
+  [data-organism-mobile-shell='true'][data-mobile-app-page='true']
+    .main .split-pane[data-region$='-center'] {
     position: absolute !important;
     inset: 0 !important;
     display: flex !important;
@@ -795,8 +795,8 @@ const MOBILE_CSS = `
   }
   .organism-mobile-shell[data-keyboard='true'] > mn-mobile-tabs { display: none; }
   .organism-mobile-shell[data-modal='true'] > mn-mobile-tabs { display: none; }
-  .organism-mobile-shell[data-app='choreograph'] > mn-mobile-tabs { display: none; }
-  .organism-mobile-shell[data-app='choreograph'] :is(.organism-mobile-files, .organism-mobile-home) { display: none !important; }
+  .organism-mobile-shell[data-app-page='true'] > mn-mobile-tabs { display: none; }
+  .organism-mobile-shell[data-app-page='true'] :is(.organism-mobile-files, .organism-mobile-home) { display: none !important; }
   @media (min-width: 601px) {
     body[data-organism-mobile-shell-active],
     .organism-mobile-shell {
@@ -1334,9 +1334,10 @@ export class OrganismMobileShellController<TContract = unknown> {
     if (!this.host || !this.portal || !this.context) return
     const active = this.adaptiveMedia?.matches ?? false
     const posture = this.posture()
-    const choreograph = this.context.app === 'choreograph'
-    const view = choreograph ? 'root' : this.currentView()
-    const route = choreograph ? null : this.activeDocumentRoute()
+    // The desk is the app the phone's own pages belong to; any other app fills the page, and the bar above leads back.
+    const appPage = (this.context.app ?? 'garden') !== 'garden'
+    const view = appPage ? 'root' : this.currentView()
+    const route = appPage ? null : this.activeDocumentRoute()
     const home = this.mobileHome()
     const title = route
       ? route.title
@@ -1347,12 +1348,13 @@ export class OrganismMobileShellController<TContract = unknown> {
           : graphTitle(this.context as ShellContext<unknown>, this.snapshot)
     const sync = this.snapshot.chrome?.syncState ?? 'idle'
     const fileContinuity = projectMobileFileContinuity(this.snapshot)
-    const continuity = choreograph
+    const continuity = appPage
       ? quietContinuity()
       : projectMobileContinuity(this.snapshot, this.activeRoot, view, title)
 
     this.host.dataset.organismMobileShell = String(active)
     this.host.dataset.mobileApp = this.context.app
+    this.host.dataset.mobileAppPage = String(appPage)
     this.host.dataset.mobileRoot = this.activeRoot
     this.host.dataset.mobileView = view
     this.host.dataset.mobileHistory = String(view === 'document' && this.historyStands())
@@ -1361,6 +1363,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     this.host.dataset.mobileContinuity = String(continuity.visible)
     this.portal.dataset.active = String(active)
     this.portal.dataset.app = this.context.app
+    this.portal.dataset.appPage = String(appPage)
     this.portal.dataset.keyboard = String(this.keyboardOpen)
     this.portal.dataset.modal = String(this.activeModalOverlays.size > 0)
     this.portal.dataset.root = this.activeRoot
@@ -1376,7 +1379,7 @@ export class OrganismMobileShellController<TContract = unknown> {
       'aria-label',
       `Back to ${this.activeRoot === 'browse' ? 'Browse' : 'Home'}`,
     )
-    this.searchButton!.hidden = choreograph || this.activeRoot === 'sophia'
+    this.searchButton!.hidden = appPage || this.activeRoot === 'sophia'
       || (this.activeRoot === 'browse' && view === 'root')
     this.searchButton!.setAttribute(
       'aria-label',
@@ -1389,10 +1392,10 @@ export class OrganismMobileShellController<TContract = unknown> {
     this.continuityStatus!.actionLabel = continuity.actionLabel
     this.continuityAction = continuity.action
     this.filesPanel!.dataset.visible = String(
-      !choreograph && this.activeRoot === 'browse' && view === 'root',
+      !appPage && this.activeRoot === 'browse' && view === 'root',
     )
     this.homePanel!.dataset.visible = String(
-      !choreograph && this.activeRoot === 'home' && view === 'root'
+      !appPage && this.activeRoot === 'home' && view === 'root'
       && !this.snapshot.fragments?.regions?.[NOTEBOOK_REGION]?.surfaceIri.startsWith(NOTEBOOK_SURFACE_PREFIX),
     )
     this.applyNotebookProjection()
@@ -1485,7 +1488,7 @@ export class OrganismMobileShellController<TContract = unknown> {
     snapshot: Readonly<RenderWorkspaceOptions>,
   ): void {
     if (this.destroyed) return
-    if (context.app === 'choreograph' && this.context?.app !== 'choreograph') this.activeRoot = 'home'
+    if ((context.app ?? 'garden') !== 'garden' && context.app !== this.context?.app) this.activeRoot = 'home'
     if (context.graphId !== this.lastGraphId) {
       this.notebookGraphId = null
       this.lastGraphId = context.graphId

@@ -1,0 +1,14 @@
+{
+  "name": "Sophia Reader",
+  "short_name": "Reader",
+  "id": "/read.html",
+  "start_url": "/read.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f6f1",
+  "theme_color": "#f7f6f1",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

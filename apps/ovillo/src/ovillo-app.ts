@@ -25,9 +25,9 @@ import {
   type MnAudioDataLoader,
   type MnEnergyTrace,
 } from '@shrubbery/components/audio'
-import type { ChromeAppLink, ChromeAppTab, ChromeBreadcrumb } from '@shrubbery/components/top-bar'
+import type { ChromeBreadcrumb } from '@shrubbery/components/top-bar'
 import type { AppToolbarAction } from '@shrubbery/components/app-toolbar'
-import { sophiaApp } from '@shrubbery/components/sophia-suite'
+import { listApps } from '@shrubbery/components/app-registry'
 import { applySkinTheme, isSkin, type Skin, type Theme } from '@shrubbery/tokens'
 import { TripleSourceError, type TripleSource } from '@shrubbery/nucleus'
 import type { LayoutDocument, ViewDescriptor } from '@shrubbery/nucleus/layout'
@@ -78,10 +78,11 @@ const NAV_ACTIONS: readonly AppToolbarAction[] = [
   { id: 'tract', label: 'The tract', icon: 'mic', event: 'ovillo-go', detail: { route: 'tract' } },
 ]
 
-const OVILLO_TAB: ChromeAppTab = { id: 'ovillo', label: sophiaApp('ovillo').label, icon: sophiaApp('ovillo').icon }
-const APP_LINKS: readonly ChromeAppLink[] = [
-  { id: 'garden', label: 'Garden', icon: 'sprout', href: 'https://garden.sophia-labs.com/' },
-]
+/** Ovillo is a site of its own, with nobody signed in: it lists itself and the desk on the web. */
+const appRows = () => listApps({
+  mode: 'hosted', allows: () => false, served: [], compute: false, routes: [], dev: false,
+  declared: [], inShell: false, current: 'ovillo', addresses: { garden: 'https://garden.sophia-labs.com/' },
+})
 
 /** `wasm/<module>` beside index.html, or where `?muswasm=` / `?benchwasm=` / `?tractwasm=` say. */
 export function wasmUrls(search: string, base: string = document.baseURI): { mus: string; bench: string; tract: string } {
@@ -764,8 +765,8 @@ export class OvilloApp extends LitElement {
         role="banner"
         active-app="ovillo"
         brand="Ovillo"
-        .apps=${[OVILLO_TAB]}
-        .appLinks=${APP_LINKS}
+        .apps=${appRows().filter(app => app.inPlace)}
+        .appLinks=${appRows().filter(app => !app.inPlace)}
         .toolbarActions=${NAV_ACTIONS}
         .controls=${['theme', 'skin']}
         .skins=${SKINS}

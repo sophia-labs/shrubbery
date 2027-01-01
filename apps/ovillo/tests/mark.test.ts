@@ -40,6 +40,6 @@ describe('the mark’s files', () => {
 
   it('the app’s top bar shows Ovillo with its own mark', () => {
     expect(sophiaApp('ovillo').icon).toBe('ovillo')
-    expect(file('src/ovillo-app.ts')).toContain("icon: sophiaApp('ovillo').icon")
+    expect(file('src/ovillo-app.ts')).toContain("current: 'ovillo'")
   })
 })
