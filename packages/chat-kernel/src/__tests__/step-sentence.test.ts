@@ -74,11 +74,11 @@ describe('a run of steps in words', () => {
     expect(clauses.map(clause => [clause.state, clause.text])).toEqual([
       ['done', 'read Transect protocol'],
       ['failed', 'could not read Field notes, October'],
-      ['refused', 'was not allowed to edit Transect protocol'],
+      ['failed', 'could not edit Transect protocol'],
       ['waiting', 'waiting to comment on Transect protocol'],
       ['running', 'searching…'],
     ])
-    expect(runState(clauses)).toBe('refused')
+    expect(runState(clauses)).toBe('failed')
     expect(runState(clauses.slice(0, 1))).toBe('done')
     expect(runState([clauses[0]!, clauses[4]!])).toBe('running')
   })

@@ -2068,8 +2068,8 @@ export class ShChatPanel extends LitElement {
           : nothing}
         ${refused > 0
           ? html`<p class="turn-changes-refused" role="note">${refused === 1
-            ? '1 change was refused, so it changed nothing.'
-            : `${refused} changes were refused, so they changed nothing.`}</p>`
+            ? '1 change did not go through.'
+            : `${refused} changes did not go through.`}</p>`
           : nothing}
       </section>
     `
@@ -8225,12 +8225,12 @@ export class ShChatPanel extends LitElement {
       color: var(--mn-color-text-primary);
     }
 
-    sh-chat-panel[data-skin='emporium'] .step-clause:is([data-state='waiting'], [data-state='failed'], [data-state='refused']) {
+    sh-chat-panel[data-skin='emporium'] .step-clause:is([data-state='waiting'], [data-state='failed']) {
       font-style: normal;
       font-weight: 500;
     }
 
-    sh-chat-panel[data-skin='emporium'] .step-clause:is([data-state='failed'], [data-state='refused']) {
+    sh-chat-panel[data-skin='emporium'] .step-clause[data-state='failed'] {
       color: var(--mn-color-text-danger, var(--mn-color-danger, currentColor));
     }
 

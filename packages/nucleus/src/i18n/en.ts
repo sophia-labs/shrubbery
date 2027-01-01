@@ -2693,7 +2693,6 @@ export const en = {
   'chat.step.running': '{doing}…',
   'chat.step.waiting': 'waiting to {do}',
   'chat.step.failed': 'could not {do}',
-  'chat.step.refused': 'was not allowed to {do}',
   'chat.step.pages': { one: 'a page', other: '{n} pages' },
   'chat.step.pages.some': 'pages',
   'chat.step.edit.blocks': { one: 'edited a block in {page}', other: 'edited {n} blocks in {page}' },

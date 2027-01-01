@@ -97,17 +97,17 @@ describe('steps as a stage direction', () => {
     const clauses = Array.from(el.querySelectorAll('.step-clause')).map(node => [node.getAttribute('data-state'), node.textContent])
     expect(clauses).toEqual([
       ['failed', 'could not read a page'],
-      ['refused', 'was not allowed to delete Transect protocol'],
+      ['failed', 'could not delete Transect protocol'],
       ['waiting', 'waiting to comment on Transect protocol'],
       ['running', 'using bash…'],
     ])
-    expect(el.querySelector('.step-run')!.getAttribute('data-step-state')).toBe('refused')
+    expect(el.querySelector('.step-run')!.getAttribute('data-step-state')).toBe('failed')
     expect(Array.from(el.querySelectorAll('.tool-call-error')).map(node => node.textContent)).toEqual(['document not found', 'read only'])
     // Sophia folds the finished steps of a closed run and leaves the reason of a failure in sight.
     const closed = css().match(/\.step-run:not\(\.open\) > \.step-run-details :is\([^)]*\)[^{]*\{[^}]*\}/s)?.[0] ?? ''
     expect(closed).toContain('.tool-call:not(.error):not(.tool-call-face)')
     expect(closed).toContain('.tool-call.error > :not(.tool-failure)')
-    expect(css()).toMatch(/\.step-clause:is\(\[data-state='waiting'\], \[data-state='failed'\], \[data-state='refused'\]\) \{[^}]*font-style: normal/)
+    expect(css()).toMatch(/\.step-clause:is\(\[data-state='waiting'\], \[data-state='failed'\]\) \{[^}]*font-style: normal/)
   })
 
   it('shows thinking as it happens, and says only that she thought afterwards', async () => {

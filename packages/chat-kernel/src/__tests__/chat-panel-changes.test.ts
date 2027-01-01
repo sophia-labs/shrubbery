@@ -163,7 +163,7 @@ describe('Changed in this turn', () => {
     const [unnamed] = rows(el)
     expect(unnamed.textContent).toContain('a document')
     expect(unnamed.querySelector('button')).toBeNull()
-    expect(el.querySelector('.turn-changes-refused')!.textContent).toContain('1 change was refused')
+    expect(el.querySelector('.turn-changes-refused')!.textContent).toContain('1 change did not go through')
   })
 
   it('asks the host for a title it does not have, and uses it', async () => {

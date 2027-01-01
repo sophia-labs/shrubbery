@@ -2695,7 +2695,6 @@ export const ja = {
   'chat.step.running': '{doing}…',
   'chat.step.waiting': '{do}を待機中',
   'chat.step.failed': '{do}に失敗',
-  'chat.step.refused': '{do}は拒否された',
   'chat.step.pages': { other: '{n}ページ' },
   'chat.step.pages.some': 'ページ',
   'chat.step.edit.blocks': { other: '{page}の{n}ブロックを編集した' },

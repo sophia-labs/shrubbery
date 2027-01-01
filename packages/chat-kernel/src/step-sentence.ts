@@ -3,16 +3,16 @@
  *
  * Pure. Every word comes from what the pane really holds: the tool's name, its arguments, its result and
  * its status. A page whose title is not known is "a page"; a count is given only where the arguments give
- * it; a tool this file does not know keeps its own name. What is still running, what failed, what was
- * refused and what is waiting are separate clauses, each carrying its state, so that the pane can show
- * them without anything being opened.
+ * it; a tool this file does not know keeps its own name. What is still running, what failed and what is
+ * waiting are separate clauses, each carrying its state, so that the pane can show them without anything
+ * being opened. A refusal reads as a failure: the pane is not told which it was, and the reason stands below.
  */
 
 import { formatNumber, t, type MessageKey, type MessageParams } from '@shrubbery/nucleus'
-import { baseToolName, isWriteTool } from './turn-changes.js'
+import { baseToolName } from './turn-changes.js'
 import type { ToolCall } from './types.js'
 
-export type StepState = 'done' | 'running' | 'waiting' | 'failed' | 'refused'
+export type StepState = 'done' | 'running' | 'waiting' | 'failed'
 
 export type Step =
   | { readonly kind: 'thought'; readonly running?: boolean }
@@ -92,7 +92,7 @@ export function countWord(count: number): string {
 function stateOf(call: ToolCall): StepState {
   if (call.status === 'running') return 'running'
   if (call.status === 'pending') return 'waiting'
-  if (call.status === 'error') return isWriteTool(call.tool) ? 'refused' : 'failed'
+  if (call.status === 'error') return 'failed'
   return 'done'
 }
 
@@ -246,7 +246,7 @@ export function stepSentence(steps: readonly Step[], nameOf?: (documentId: strin
 
 /** The state a closed run must show: the most urgent among its clauses. */
 export function runState(clauses: readonly StepClause[]): StepState {
-  for (const state of ['refused', 'failed', 'waiting', 'running'] as const) {
+  for (const state of ['failed', 'waiting', 'running'] as const) {
     if (clauses.some(clause => clause.state === state)) return state
   }
   return 'done'
