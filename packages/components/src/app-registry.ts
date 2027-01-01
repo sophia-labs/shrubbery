@@ -56,7 +56,7 @@ export interface AppFacts {
   readonly mode: 'hosted' | 'local'
   /** May this session use the feature? (`isEnabled` of `@shrubbery/source/features`.) */
   allows(feature: string): boolean
-  /** Ids of the apps with files of their own that this hosted build's site serves. */
+  /** Ids of the apps with files of their own that are served beside this page. */
   readonly served: readonly string[]
   /** A local Sophia that has a Sophia Compute, running or not. */
   readonly compute: boolean
@@ -99,6 +99,11 @@ export const APP_ENTRIES: readonly AppEntry[] = Object.freeze([
     id: 'grapevine', label: 'Chat', icon: 'message-circle', subject: 'graph',
     get description() { return t('Conversations with your agents') },
     open: { kind: 'in-shell' }, offered: inShellOnly,
+  },
+  {
+    id: 'reader', label: 'Reader', icon: 'book-open', subject: 'none',
+    get description() { return t('Read and mark documents, PDFs and books') },
+    open: { kind: 'route', path: '/read.html' }, offered: facts => facts.served.includes('reader'),
   },
   {
     id: 'emporium', label: 'Emporium', icon: 'layers', subject: 'graph',

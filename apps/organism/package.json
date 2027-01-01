@@ -43,6 +43,8 @@
     "test:daily-note-browser": "node --import tsx scripts/daily-note-browser-harness.mts",
     "test:document-activation-browser": "node --import tsx scripts/document-activation-gardend-browser.mts",
     "test:emporium": "tsx scripts/emporium-gardend-browser.mts",
+    "test:reader-room": "node --import tsx scripts/reader-room-gardend-browser.mts",
+    "test:reader-room-hosted": "node --import tsx scripts/reader-room-hosted-browser.mts",
     "test:explorer": "node --import tsx scripts/explorer-browser.mts",
     "test:saved-workspace": "node --import tsx scripts/saved-workspace-browser.mts",
     "test:value-gutter-zone": "node --import tsx scripts/value-gutter-zone-browser.mts",

@@ -41,7 +41,8 @@ export function shellApps(input: ShellAppsInput): AppRow[] {
   return listApps({
     mode: session.mode,
     allows: feature => isEnabled(feature as FeatureId, session),
-    served: servedApps(input.env),
+    // The reading room (read.html) is a page of this very build; any other app's files are put beside it.
+    served: ['reader', ...servedApps(input.env)],
     compute: session.mode === 'local' && input.computeConfigured === true,
     routes: shellExtensionRoutes(),
     dev: input.dev,

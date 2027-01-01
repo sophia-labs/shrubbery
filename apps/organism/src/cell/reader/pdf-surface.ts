@@ -62,6 +62,9 @@ export class PdfSurface {
   private rememberTimer = 0
   private labels: readonly string[] | null = null
   private pageTexts: Promise<QuoteChapterText[]> | null = null
+  /** Width kept free beside the page, and the preset that is being applied with it. */
+  private reserve = 0
+  private fitting: 'page-width' | 'page-fit' | 'auto' | null = null
   private state: PdfSurfaceState = { pageCount: 0, page: 1, pageLabel: null, scale: 1, zoom: 'auto', hasText: true, outline: [], find: null, ready: false, docTitle: '', docAuthor: '' }
 
   constructor(private readonly host: PdfSurfaceHost, private readonly fileKey: string) {}
@@ -134,7 +137,8 @@ export class PdfSurface {
       const memory = readMemory(this.fileKey)
       const zoom: PdfZoom = memory?.zoom === 'page-width' || memory?.zoom === 'page-fit' ? memory.zoom
         : typeof memory?.zoom === 'number' ? memory.zoom : 'auto'
-      pv.currentScaleValue = typeof zoom === 'number' ? String(zoom) : zoom
+      if (typeof zoom === 'number') pv.currentScaleValue = String(zoom)
+      else this.fit(zoom)
       if (memory && memory.page > 1) pv.currentPageNumber = Math.min(memory.page, pv.pagesCount)
       this.set({ ready: true, zoom, scale: pv.currentScale, page: pv.currentPageNumber, pageLabel: this.labelOf(pv.currentPageNumber) })
     })
@@ -146,7 +150,7 @@ export class PdfSurface {
     bus.on('scalechanging', (e: { scale: number; presetValue?: string }) => {
       if (!live()) return
       const zoom: PdfZoom = e.presetValue === 'page-width' || e.presetValue === 'page-fit' || e.presetValue === 'auto'
-        ? e.presetValue : Math.round(e.scale * 100) / 100
+        ? e.presetValue : this.fitting ?? Math.round(e.scale * 100) / 100
       this.set({ scale: e.scale, zoom })
       this.remember()
     })
@@ -175,7 +179,7 @@ export class PdfSurface {
       if (!this.pv || container.clientWidth === last) return
       last = container.clientWidth
       // A preset (fit width, fit page, automatic) follows the box; a fixed scale stays.
-      if (typeof this.state.zoom !== 'number') this.pv.currentScaleValue = this.state.zoom
+      if (typeof this.state.zoom !== 'number') this.fit(this.state.zoom)
       else this.pv.update?.()
     })
     this.resize.observe(container)
@@ -255,7 +259,38 @@ export class PdfSurface {
 
   setZoom(value: PdfZoom): void {
     if (!this.pv) return
-    this.pv.currentScaleValue = typeof value === 'number' ? String(Math.max(MIN_SCALE, Math.min(MAX_SCALE, value))) : value
+    if (typeof value === 'number') this.pv.currentScaleValue = String(Math.max(MIN_SCALE, Math.min(MAX_SCALE, value)))
+    else this.fit(value)
+  }
+
+  /** Keep `width` free beside the page (a margin with notes in it): what fits the width fits what is left. */
+  setReserve(width: number): void {
+    if (width === this.reserve) return
+    this.reserve = width
+    if (this.pv && this.state.ready && typeof this.state.zoom !== 'number') this.fit(this.state.zoom)
+  }
+
+  /** pdf.js measures a preset against the whole container. With a reserve it is measured here, by the same rule. */
+  private fit(preset: 'page-width' | 'page-fit' | 'auto'): void {
+    const pv = this.pv
+    const page = pv?.getPageView(pv.currentPageNumber - 1)
+    if (!this.reserve || !page?.width) { pv.currentScaleValue = preset; return }
+    const width = Math.max(120, pv.container.clientWidth - this.reserve) / page.width * page.scale
+    const height = (pv.container.clientHeight - 5) / page.height * page.scale
+    const scale = preset === 'page-width' ? width
+      : preset === 'page-fit' ? Math.min(width, height)
+      : Math.min(1.25, page.width <= page.height ? width : Math.min(width, height))
+    this.fitting = preset
+    try { pv.currentScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale)) } finally { this.fitting = null }
+    this.set({ zoom: preset, scale: pv.currentScale })
+  }
+
+  /** Zoom about a point of the window, as two fingers do. The pages are drawn anew once the fingers rest. */
+  zoomAt(factor: number, x: number, y: number): void {
+    if (!this.pv || !Number.isFinite(factor)) return
+    const scale = this.pv.currentScale
+    const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor))
+    if (next !== scale) this.pv.updateScale({ scaleFactor: next / scale, origin: [x, y], drawingDelay: 350 })
   }
 
   zoomBy(factor: number): void {

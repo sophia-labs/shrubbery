@@ -31,7 +31,7 @@ afterEach(() => { document.body.replaceChildren() })
 
 describe('the suite catalogue', () => {
   it('orders the known apps one way, unknown ids last in given order', () => {
-    expect(SOPHIA_APP_ORDER).toEqual(['garden', 'choreograph', 'grapevine', 'emporium', 'explorer', 'flow', 'hoja', 'koch', 'ovillo'])
+    expect(SOPHIA_APP_ORDER).toEqual(['garden', 'choreograph', 'grapevine', 'reader', 'emporium', 'explorer', 'flow', 'hoja', 'koch', 'ovillo'])
     const ordered = orderSophiaApps([{ id: 'hoja' }, { id: 'zeta' }, { id: 'garden' }, { id: 'alpha' }, { id: 'choreograph' }])
     expect(ordered.map(e => e.id)).toEqual(['garden', 'choreograph', 'hoja', 'zeta', 'alpha'])
   })

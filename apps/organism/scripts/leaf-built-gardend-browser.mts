@@ -71,6 +71,20 @@ try {
   await stranger.page.context().close()
   console.log('ok   with no key it says where to sign in')
 
+  // The reading room is another page of the same build: the same key, and `/read` for short.
+  const reader = await (await browser.newContext({ viewport: { width: 1210, height: 834 } })).newPage()
+  const readerErrors: string[] = []
+  reader.on('pageerror', (error) => readerErrors.push(error.message))
+  await reader.goto(`${cell.apiUrl}/read.html`)
+  await reader.locator('[data-read-sign-in][href="/"]').waitFor()
+  await reader.goto(`${cell.apiUrl}/read?graph=${GRAPH}&doc=year#key=${cell.token}`)
+  await reader.waitForURL(/\/read\.html\?graph=/)
+  await reader.locator('mn-reading-room .chapter p').first().waitFor()
+  assert(!reader.url().includes(cell.token), `the key is left in the address: ${reader.url()}`)
+  assert(readerErrors.length === 0, readerErrors.join('\n'))
+  await reader.context().close()
+  console.log('ok   the reading room opens with the key, at /read too')
+
   // A public Sophia, read by someone who brings no key: gardend serves the app and admits them to look.
   const publicConfig = join(ui, 'public-config.json')
   writeFileSync(publicConfig, JSON.stringify({ graphs: [GRAPH], rateLimit: { perMinute: 60_000, burst: 10_000 } }))

@@ -46,6 +46,9 @@ const engines = (() => {
 const SUITES = [
   { name: 'editor-arrow-across-blocks', filter: '@shrubbery/organism', script: 'test:editor-arrow-across-blocks', engines: ['chromium', 'webkit'] },
   { name: 'explorer', filter: '@shrubbery/organism', script: 'test:explorer', engines: ['chromium', 'webkit'] },
+  // The Reader in a window of its own, at the sizes of an iPad and with touch; and the same behind the hosted sign-in.
+  { name: 'reader-room', filter: '@shrubbery/organism', script: 'test:reader-room', engines: ['chromium', 'webkit'] },
+  { name: 'reader-room-hosted', filter: '@shrubbery/organism', script: 'test:reader-room-hosted', engines: ['chromium', 'webkit'] },
   { name: 'night-plates', filter: '@shrubbery/organism', script: 'test:night-plates', engines: ['chromium', 'webkit'] },
   { name: 'appearance', filter: '@shrubbery/organism', script: 'test:appearance', engines: ['chromium', 'webkit'] },
   { name: 'painted-contrast', filter: '@shrubbery/organism', script: 'test:painted-contrast', engines: ['chromium'] },

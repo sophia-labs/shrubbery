@@ -82,3 +82,18 @@ describe('what a leaf page loads', () => {
     for (const barrel of ['runtime/src/index.ts', 'components/src/index.ts']) expect([...shell.keys()]).toContain(resolve(packages, barrel))
   })
 })
+
+describe('what the reading room loads', () => {
+  const loaded = closure(resolve(app, 'src/read/main.ts'), (_from, dynamic) => !dynamic)
+
+  it.each(BARRELS.map((file) => [file.slice(resolve(app, '../..').length + 1), file]))('is not %s', (_name, file) => {
+    expect(loaded.has(file!) ? path(loaded, file!) : []).toEqual([])
+  })
+
+  it('is no editor, and what this test can see', () => {
+    expect([...loaded.keys()].filter((file) => /packages\/(editor-kernel|hoja)\//.test(file))).toEqual([])
+    expect([...loaded.keys()]).toEqual(expect.arrayContaining([
+      resolve(app, 'src/cell/reader/mn-reader.ts'), resolve(packages, 'runtime/src/editor-services/document-comments.ts'),
+    ]))
+  })
+})

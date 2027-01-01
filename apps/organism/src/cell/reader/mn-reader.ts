@@ -117,24 +117,24 @@ export class MnReader extends LitElement {
 
   @state() private sidebar = false
   @state() private tab: 'contents' | 'pages' = 'contents'
-  @state() private menu: 'type' | 'fit' | null = null
-  @state() private findOpen = false
+  @state() protected menu: 'type' | 'fit' | null = null
+  @state() protected findOpen = false
   @state() private findQuery = ''
-  @state() private pdfState: PdfSurfaceState | null = null
-  @state() private chapter = 0
+  @state() protected pdfState: PdfSurfaceState | null = null
+  @state() protected chapter = 0
   /** The chapters in the page: one in By chapter, a few around the reading line in Continuous. */
-  @state() private win: ChapterWindow = { first: 0, last: 0 }
+  @state() protected win: ChapterWindow = { first: 0, last: 0 }
   /** Continuous: px per word of the chapters measured now (the estimate for the gaps of the chapters not in the page). */
   @state() private perWord = DEFAULT_PX_PER_WORD
   /** The measured height of each chapter that has been in the page at this type size and width. */
-  private measuredHeights = new Map<number, number>()
+  protected measuredHeights = new Map<number, number>()
   private measuredWidth = 0
-  @state() private progress = 0
-  @state() private type: TypeSettings = { size: 2, face: 'serif', measure: 'medium', justify: true, layout: 'continuous', ...readJson<Partial<TypeSettings>>(TYPE_KEY) }
-  @state() private pop: SelectionPop | null = null
-  @state() private composer: Composer | null = null
-  @state() private active: string | null = null
-  @state() private activePop: (Pop & { readonly id: string }) | null = null
+  @state() protected progress = 0
+  @state() protected type: TypeSettings = { size: 2, face: 'serif', measure: 'medium', justify: true, layout: 'continuous', ...readJson<Partial<TypeSettings>>(TYPE_KEY) }
+  @state() protected pop: SelectionPop | null = null
+  @state() protected composer: Composer | null = null
+  @state() protected active: string | null = null
+  @state() protected activePop: (Pop & { readonly id: string }) | null = null
   @state() private bookFind: { readonly results: readonly { chapter: number; nth: number }[]; readonly current: number } | null = null
   @state() private failure = ''
   @state() private pending: readonly ReaderAnnotation[] = []
@@ -143,16 +143,16 @@ export class MnReader extends LitElement {
   @state() private overlay: 'sidebar' | null = null
   private sizer: ResizeObserver | null = null
 
-  private readonly highlights = new ReaderHighlights(`rd${++instances}`)
+  protected readonly highlights = new ReaderHighlights(`rd${++instances}`)
   private readonly highlightSheet = typeof CSSStyleSheet === 'function' ? new CSSStyleSheet() : null
-  private surface: PdfSurface | null = null
+  protected surface: PdfSurface | null = null
   private openedKey = ''
   /** PDF: the page of each annotation; ranges per rendered page. EPUB: ranges in the open chapter. */
-  private pdfPages = new Map<string, number>()
+  protected pdfPages = new Map<string, number>()
   private pdfRanges = new Map<number, Map<string, Range>>()
   private bookRanges = new Map<string, Range>()
-  private chapterTexts = new Map<number, QuoteSearchText>()
-  private bookChapterOf = new Map<string, number>()
+  protected chapterTexts = new Map<number, QuoteSearchText>()
+  protected bookChapterOf = new Map<string, number>()
   private memoryTimer = 0
   private pendingSeq = 0
   private thumbsDrawn = new Set<number>()
@@ -202,7 +202,7 @@ export class MnReader extends LitElement {
 
   // --- what is drawn ------------------------------------------------------------------------------------------------------
 
-  private get shown(): readonly ReaderAnnotation[] {
+  protected get shown(): readonly ReaderAnnotation[] {
     return this.pending.length ? [...this.annotations, ...this.pending] : this.annotations
   }
 
@@ -308,7 +308,7 @@ export class MnReader extends LitElement {
 
   // --- annotations --------------------------------------------------------------------------------------------------------
 
-  private async placeAnnotations(): Promise<void> {
+  protected async placeAnnotations(): Promise<void> {
     const source = this.source
     if (!source) return
     const all = this.shown
@@ -366,7 +366,7 @@ export class MnReader extends LitElement {
     if (repaint) this.paint()
   }
 
-  private chapterText(book: ReaderBook, index: number): QuoteSearchText {
+  protected chapterText(book: ReaderBook, index: number): QuoteSearchText {
     let text = this.chapterTexts.get(index)
     if (!text) {
       const doc = new DOMParser().parseFromString(`<body>${book.chapters[index]?.html ?? ''}</body>`, 'text/html')
@@ -396,7 +396,7 @@ export class MnReader extends LitElement {
 
   private chapterEls(): HTMLElement[] { return Array.from(this.renderRoot.querySelectorAll<HTMLElement>('article.chapter[data-chapter]')) }
   private scroller(): HTMLElement | null { return this.renderRoot.querySelector<HTMLElement>('.book') }
-  private get continuous(): boolean { return this.source?.kind === 'epub' && this.type.layout !== 'chapter' }
+  protected get continuous(): boolean { return this.source?.kind === 'epub' && this.type.layout !== 'chapter' }
   private isRendered(chapter: number): boolean { return chapter >= this.win.first && chapter <= this.win.last }
 
   /** Ranges for every annotation in the chapters now in the page. */
@@ -414,20 +414,20 @@ export class MnReader extends LitElement {
     }
   }
 
-  private rangeOf(id: string): Range | null {
+  protected rangeOf(id: string): Range | null {
     if (this.source?.kind === 'epub') return this.bookRanges.get(id) ?? null
     for (const ranges of this.pdfRanges.values()) { const range = ranges.get(id); if (range) return range }
     return null
   }
 
-  private allRanges(): Map<string, Range> {
+  protected allRanges(): Map<string, Range> {
     if (this.source?.kind === 'epub') return this.bookRanges
     const all = new Map<string, Range>()
     for (const ranges of this.pdfRanges.values()) for (const [id, range] of ranges) all.set(id, range)
     return all
   }
 
-  private paint(): void {
+  protected paint(): void {
     const ranges = this.allRanges()
     const byColor = new Map<string, Range[]>(READER_COLORS.map(color => [color, []]))
     const notes: Range[] = []
@@ -444,7 +444,7 @@ export class MnReader extends LitElement {
     this.highlights.paint('active', active ? [active] : [])
   }
 
-  private readonly onScroll = (): void => {
+  protected readonly onScroll = (): void => {
     if (this.pop) this.pop = null
     if (this.activePop) this.activePop = null
     if (this.source?.kind === 'epub') this.trackBookProgress()
@@ -458,7 +458,7 @@ export class MnReader extends LitElement {
   private bookFrame = 0
 
   /** The chapter at the top of the page and how far down the page it starts, to keep it still while things change above it. */
-  private captureAnchor(): { chapter: number; offset: number } | null {
+  protected captureAnchor(): { chapter: number; offset: number } | null {
     const scroller = this.scroller()
     if (!scroller) return null
     const top = scroller.getBoundingClientRect().top
@@ -469,7 +469,7 @@ export class MnReader extends LitElement {
     return null
   }
 
-  private restoreAnchor(anchor: { chapter: number; offset: number } | null): void {
+  protected restoreAnchor(anchor: { chapter: number; offset: number } | null): void {
     const scroller = this.scroller()
     if (!scroller || !anchor) return
     const el = this.chapterEls().find(e => Number(e.dataset.chapter) === anchor.chapter)
@@ -478,7 +478,7 @@ export class MnReader extends LitElement {
   }
 
   /** Scroll so `fraction` of the way through `chapter` is at the top. */
-  private placeAt(chapter: number, fraction: number): void {
+  protected placeAt(chapter: number, fraction: number): void {
     const scroller = this.scroller()
     const el = this.chapterEls().find(e => Number(e.dataset.chapter) === chapter)
     if (!scroller || !el) return
@@ -528,7 +528,7 @@ export class MnReader extends LitElement {
    * Ask for the chapter. Continuous: it is put in the page (with its neighbours as they are reached) and scrolled to
    * (`align`: its top, or the `anchor` within it); By chapter: it replaces the page. `then` runs once it is there.
    */
-  private goChapter(index: number, anchor: string | null = null, then?: () => void, align = true): void {
+  protected goChapter(index: number, anchor: string | null = null, then?: () => void, align = true): void {
     const book = this.source?.kind === 'epub' ? this.source.book : null
     if (!book || index < 0 || index >= book.chapters.length) return
     const scrollTo = () => {
@@ -608,12 +608,12 @@ export class MnReader extends LitElement {
     this.win = windowAt(chapter, book.chapters.length)
   }
 
-  private trackBookProgress(): void {
+  protected trackBookProgress(): void {
     cancelAnimationFrame(this.bookFrame)
     this.bookFrame = requestAnimationFrame(() => this.syncBook())
   }
 
-  private onBookClick(event: MouseEvent): void {
+  protected onBookClick(event: MouseEvent): void {
     const link = (event.target as Element | null)?.closest?.('a')
     if (!link) return
     if (link.hasAttribute('data-rd-external')) {
@@ -632,10 +632,10 @@ export class MnReader extends LitElement {
   // --- selection, highlight, note -----------------------------------------------------------------------------------------
 
   /** How the last press on the stage was made: a touch selection ends without a pointerup, so it is read as it settles. */
-  private lastPointer = 'mouse'
-  private settleTimer = 0
+  protected lastPointer = 'mouse'
+  protected settleTimer = 0
 
-  private readonly onSelectionChange = (): void => {
+  protected readonly onSelectionChange = (): void => {
     if (this.composer) return
     const root = this.shadowRoot
     if (!root) return
@@ -646,7 +646,7 @@ export class MnReader extends LitElement {
   }
 
   /** What is selected in the page: its words with context, where it is, and where it is on the screen. */
-  private readSelection(): (SelectionQuote & { readonly rect: DOMRect }) | null {
+  protected readSelection(): (SelectionQuote & { readonly rect: DOMRect }) | null {
     const root = this.shadowRoot
     if (!root) return null
     const range = selectionIn(root)
@@ -662,7 +662,7 @@ export class MnReader extends LitElement {
     return { ...quoted, place, rect: within.getBoundingClientRect() }
   }
 
-  private selectionPop(): void {
+  protected selectionPop(): void {
     const stage = this.renderRoot.querySelector<HTMLElement>('.stage')
     if (!stage) return
     const found = this.readSelection()
@@ -676,7 +676,7 @@ export class MnReader extends LitElement {
     this.pop = { x, y, below, ...quoted }
   }
 
-  private placeOf(node: Node): ReaderPlace | null {
+  protected placeOf(node: Node): ReaderPlace | null {
     const element = node instanceof Element ? node : node.parentElement
     if (this.source?.kind === 'epub') { const chapter = element?.closest<HTMLElement>('.chapter'); return chapter ? { kind: 'chapter', chapterIndex: Number(chapter.dataset.chapter) } : null }
     const page = element?.closest<HTMLElement>('.page')
@@ -684,17 +684,17 @@ export class MnReader extends LitElement {
     return page && element?.closest('.textLayer') && n >= 1 ? { kind: 'page', page: n } : null
   }
 
-  private scopeOf(node: Node): Element | null {
+  protected scopeOf(node: Node): Element | null {
     const element = node instanceof Element ? node : node.parentElement
     return this.source?.kind === 'epub' ? element?.closest('.chapter') ?? null : element?.closest('.textLayer') ?? null
   }
 
-  private clearSelection(): void {
+  protected clearSelection(): void {
     const root = this.shadowRoot as (ShadowRoot & { getSelection?: () => Selection | null }) | null
     ;(root?.getSelection?.() ?? document.getSelection())?.removeAllRanges()
   }
 
-  private highlight(color: ReaderColor, from: SelectionQuote | null = this.pop): void {
+  protected highlight(color: ReaderColor, from: SelectionQuote | null = this.pop): void {
     const pop = from
     if (!pop || !this.canAnnotate) return
     const detail: ReaderAnnotateDetail = { kind: 'highlight', color, quote: pop.quote, prefix: pop.prefix, suffix: pop.suffix, place: pop.place, text: '' }
@@ -704,14 +704,14 @@ export class MnReader extends LitElement {
     this.clearSelection()
   }
 
-  private openComposer(from: Pop & { quote: string; prefix: string; suffix: string; place: ReaderPlace }, color: ReaderColor, editing: string | null, draft: string): void {
+  protected openComposer(from: Pop & { quote: string; prefix: string; suffix: string; place: ReaderPlace }, color: ReaderColor, editing: string | null, draft: string): void {
     this.composer = { x: from.x, y: from.y, below: from.below, quote: from.quote, prefix: from.prefix, suffix: from.suffix, place: from.place, color, editing, draft }
     this.pop = null
     this.activePop = null
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
   }
 
-  private saveComposer(): void {
+  protected saveComposer(): void {
     const c = this.composer
     if (!c) return
     const text = c.draft.trim()
@@ -770,7 +770,7 @@ export class MnReader extends LitElement {
     ]
   }
 
-  private onContextSelect(event: CustomEvent<MenuSelectDetail>): void {
+  protected onContextSelect(event: CustomEvent<MenuSelectDetail>): void {
     event.stopPropagation()
     const id = event.detail.id
     const { sel, x, y } = this.ctx ?? { sel: null, x: 0, y: 0 }
@@ -789,7 +789,7 @@ export class MnReader extends LitElement {
   }
 
   /** The passage (or the page or chapter in view) goes to the Sophia chat: the shell writes it into the composer. */
-  private askSophia(sel: SelectionQuote | null): void {
+  protected askSophia(sel: SelectionQuote | null): void {
     const book = this.source?.kind === 'epub' ? this.source.book : null
     const where = this.source?.kind === 'pdf'
       ? `page ${this.pdfState?.pageLabel ?? this.pdfState?.page ?? 1}`
@@ -803,7 +803,7 @@ export class MnReader extends LitElement {
     requestAnimationFrame(() => this.selectionPop())
   }
 
-  private onStageClick(event: MouseEvent): void {
+  protected onStageClick(event: MouseEvent): void {
     if (this.source?.kind === 'epub') this.onBookClick(event)
     if (event.defaultPrevented) return
     const root = this.shadowRoot
@@ -818,7 +818,7 @@ export class MnReader extends LitElement {
     this.showAnnotation(hit, ranges.get(hit)!)
   }
 
-  private showAnnotation(id: string, range: Range): void {
+  protected showAnnotation(id: string, range: Range): void {
     const stage = this.renderRoot.querySelector<HTMLElement>('.stage')
     if (!stage) return
     const rect = range.getBoundingClientRect()
@@ -831,7 +831,7 @@ export class MnReader extends LitElement {
   }
 
   /** Go to an annotation (the comments sidebar asks with `reader-reveal`). */
-  private reveal(annotation: ReaderAnnotation): void {
+  protected reveal(annotation: ReaderAnnotation): void {
     const show = () => {
       const range = this.rangeOf(annotation.id)
       if (!range) return
@@ -852,19 +852,19 @@ export class MnReader extends LitElement {
     }
   }
 
-  private change(detail: ReaderAnnotationChangeDetail): void {
+  protected change(detail: ReaderAnnotationChangeDetail): void {
     this.say('reader-annotation-change', detail)
     if (detail.action === 'delete') { this.active = null; this.activePop = null }
   }
 
   // --- find ---------------------------------------------------------------------------------------------------------------
 
-  private openFind(): void {
+  protected openFind(): void {
     this.findOpen = true
     void this.updateComplete.then(() => { const input = this.renderRoot.querySelector<HTMLInputElement>('.find input'); input?.focus(); input?.select() })
   }
 
-  private closeFind(): void {
+  protected closeFind(): void {
     this.findOpen = false
     this.surface?.closeFind()
     this.bookFind = null
@@ -926,7 +926,9 @@ export class MnReader extends LitElement {
 
   // --- keys ---------------------------------------------------------------------------------------------------------------
 
-  private readonly onKey = (event: KeyboardEvent): void => {
+  private readonly onKey = (event: KeyboardEvent): void => this.key(event)
+
+  protected key(event: KeyboardEvent): void {
     const path = event.composedPath()
     const target = path[0] as HTMLElement
     const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
@@ -952,12 +954,12 @@ export class MnReader extends LitElement {
     }
   }
 
-  private bigger(step: number): void {
+  protected bigger(step: number): void {
     if (this.source?.kind === 'pdf') this.surface?.zoomBy(step > 0 ? 1.15 : 1 / 1.15)
     else this.setType({ size: Math.max(0, Math.min(TYPE_SIZES.length - 1, this.type.size + step)) })
   }
 
-  private setType(patch: Partial<TypeSettings>): void {
+  protected setType(patch: Partial<TypeSettings>): void {
     if (this.source?.kind === 'epub') {
       this.measuredHeights.clear()
       if (patch.layout && patch.layout !== this.type.layout) {
@@ -981,14 +983,14 @@ export class MnReader extends LitElement {
     writeJson(PANEL_KEY, { sidebar: this.sidebar })
   }
 
-  private say<T>(type: string, detail: T): void {
+  protected say<T>(type: string, detail: T): void {
     this.dispatchEvent(new CustomEvent<T>(type, { bubbles: true, composed: true, detail }))
   }
 
   // --- render -------------------------------------------------------------------------------------------------------------
 
   /** The work's own title (the PDF's metadata, the book's package) over a file name. */
-  private displayTitle(book: ReaderBook | null): string {
+  protected displayTitle(book: ReaderBook | null): string {
     const fileName = /\.[a-z0-9]{2,5}$/i.test(this.title) || !this.title
     return (fileName ? this.pdfState?.docTitle || book?.title : '') || this.title || book?.title || 'Original'
   }
@@ -1005,6 +1007,7 @@ export class MnReader extends LitElement {
     const more: MenuEntry[] = [
       { id: 'download', get label() { return msg('Download original') }, icon: 'download', disabled: !this.downloadable },
       ...(this.textView ? [{ id: 'text', get label() { return msg('Show the text') }, icon: 'file-text' }] : []),
+      { id: 'window', get label() { return msg('read.window') }, icon: 'book-open' },
     ]
     const title = this.displayTitle(book)
     return html`<mn-reader-bar view="original" title=${this.hideFileName && title === this.title ? '' : title} author=${this.displayAuthor(book)}
@@ -1027,6 +1030,7 @@ export class MnReader extends LitElement {
   private onBarMenu(id: string): void {
     if (id === 'download') this.say('mn-original-viewer-download', {})
     else if (id === 'text') this.say('mn-editor-original-view-toggle', {})
+    else if (id === 'window') this.say('reader-window', { key: this.source?.key ?? '' })
   }
 
   private pdfLocation(pdf: PdfSurfaceState): TemplateResult {
@@ -1110,7 +1114,7 @@ export class MnReader extends LitElement {
     return html`<nav class="toc">${list(source.book.toc)}</nav>`
   }
 
-  private thumbs(): TemplateResult {
+  protected thumbs(): TemplateResult {
     const count = this.pdfState?.pageCount ?? 0
     const page = this.pdfState?.page ?? 1
     const pages = Array.from({ length: count }, (_, i) => i + 1)
@@ -1132,18 +1136,18 @@ export class MnReader extends LitElement {
   }
 
   /** Reading order: by page or chapter, then as given. */
-  private ordered(): ReaderAnnotation[] {
+  protected ordered(): ReaderAnnotation[] {
     const at = (a: ReaderAnnotation) => this.source?.kind === 'pdf' ? this.pdfPages.get(a.id) ?? Infinity : this.bookChapterOf.get(a.id) ?? Infinity
     return [...this.shown].map((a, i) => ({ a, i })).sort((x, y) => at(x.a) - at(y.a) || x.i - y.i).map(x => x.a)
   }
 
-  private stage(): TemplateResult {
+  protected stage(): TemplateResult {
     const source = this.source
     const book = source?.kind === 'epub' ? source.book : null
     const pdf = source?.kind === 'pdf' ? this.pdfState : null
     return html`<main class="stage" @pointerdown=${(e: PointerEvent) => { this.lastPointer = e.pointerType || 'mouse' }} @pointerup=${(e: PointerEvent) => this.onStagePointerUp(e)} @contextmenu=${(e: MouseEvent) => this.onStageContextMenu(e)} @click=${(e: MouseEvent) => this.onStageClick(e)}
         @keyup=${(e: KeyboardEvent) => { if (e.shiftKey) this.selectionPop() }}>
-      ${source?.kind === 'pdf' ? html`<div class="pdf" tabindex="0" role="document" aria-label=${this.title || 'PDF'}><div class="pdfViewer"></div></div>` : nothing}
+      ${source?.kind === 'pdf' ? html`<div class="pdf" tabindex="0" role="document" aria-label=${this.title || 'PDF'}><div class="pdfViewer"></div>${this.beside()}</div>` : nothing}
       ${book ? html`<div class="book" tabindex="0" role="document" aria-label=${book.title}>
         ${this.gap(book, 'before')}
         ${repeat(book.chapters.slice(this.win.first, this.win.last + 1), c => c.index, c => html`<article class="chapter" id=${`rd-c${c.index}`} data-chapter=${c.index} lang=${book.language || nothing}>${unsafeHTML(c.html)}</article>`)}
@@ -1152,14 +1156,20 @@ export class MnReader extends LitElement {
           ${this.chapter > 0 ? html`<button type="button" @click=${() => this.goChapter(this.chapter - 1)}><small>${msg('Previous')}</small>${book.chapters[this.chapter - 1]?.title}</button>` : nothing}
           ${this.chapter < book.chapters.length - 1 ? html`<button type="button" data-next @click=${() => this.goChapter(this.chapter + 1)}><small>${msg('Next')}</small>${book.chapters[this.chapter + 1]?.title}</button>` : nothing}
         </nav>`}
+        ${this.beside()}
       </div>` : nothing}
       ${pdf?.ready && !pdf.hasText ? this.scanBanner() : nothing}
-      ${this.findBar()}
-      ${this.selectionBar()}
-      ${this.annotationBar()}
-      ${this.composerView()}
+      ${this.floating()}
       ${this.veil()}
     </main>`
+  }
+
+  /** What scrolls with the text, beside it or after it: nothing here, the margin in the reading room. */
+  protected beside(): TemplateResult | typeof nothing { return nothing }
+
+  /** What lies over the page: the reading room, which has a margin for it, draws none of this. */
+  protected floating(): TemplateResult | typeof nothing {
+    return html`${this.findBar()}${this.selectionBar()}${this.annotationBar()}${this.composerView()}`
   }
 
   /** The unrendered chapters before or after the window, as one block of their estimated height: the scrollbar is the whole book. */
@@ -1184,7 +1194,7 @@ export class MnReader extends LitElement {
     </div>`
   }
 
-  private findBar(): TemplateResult | typeof nothing {
+  protected findBar(): TemplateResult | typeof nothing {
     if (!this.findOpen) return nothing
     const pdf = this.source?.kind === 'pdf' ? this.pdfState?.find : null
     const book = this.bookFind

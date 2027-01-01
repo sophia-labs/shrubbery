@@ -384,7 +384,7 @@ export class HojaApp extends LitElement {
     return listApps({
       mode: session.mode,
       allows: feature => isEnabled(feature as FeatureId, session),
-      served: ['hoja'],
+      served: session.mode === 'hosted' ? ['hoja', 'reader'] : ['hoja'],
       compute: false,
       routes: [],
       dev: false,

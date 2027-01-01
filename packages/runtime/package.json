@@ -45,6 +45,8 @@
     "./layout/hosts/define-react-face": "./src/layout/hosts/define-react-face.ts",
     "./layout/hosts/sh-guest-island": "./src/layout/hosts/sh-guest-island.ts",
     "./layout/hosts/scope-css": "./src/layout/hosts/scope-css.ts",
+    "./locale": "./src/locale.ts",
+    "./margins/margin-placement": "./src/margins/margin-placement.ts",
     "./mus": "./src/mus/index.ts",
     "./wasm": "./src/wasm/loader.ts"
   },
