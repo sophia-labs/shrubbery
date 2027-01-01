@@ -621,6 +621,7 @@ async function shots(): Promise<void> {
     await p.setViewportSize({ width: 820, height: 900 }); await sleep(p, 1500); await shot(p, '12h-history-one-pane-820')
   })
   await chatShots()
+  await chatPaneShots()
   // Last, because it stops the cell: the workspace with its gardend gone.
   await group('z', async () => {
     // A second page with version history already open, to ask the engine for something once it is gone.
@@ -740,6 +741,85 @@ async function chatShots(): Promise<void> {
     await conversation(p)
     await shot(p, '25h-chat-thread-mobile')
   })
+}
+
+/**
+ * ONLY=chatpane: the chat pane alone, in every state the local cell can really reach, by day and by night.
+ * Whole-page pictures show the pane in its place; `-pane` pictures are the pane's own box at 2x.
+ */
+async function chatPaneShots(): Promise<void> {
+  const pane = async (p: Page, name: string) => { const box = await chatPanel(p).boundingBox(); if (box) await shot(p, `${name}-pane`, { clip: box }) }
+  const both = async (p: Page, name: string) => { await shot(p, name); await pane(p, name) }
+  const end = (p: Page) => chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = el.scrollHeight })
+  for (const theme of ['light', 'dark'] as const) {
+    await group('chatpane', async () => {
+      const settings = { theme }
+      let p = await docPage({ settings, dpr: 2 })
+      await both(p, `cp-empty-${theme}`)
+      await composer(p).click(); await p.keyboard.type('Which stake sits on the panne edge?'); await sleep(p, 600)
+      await pane(p, `cp-draft-${theme}`)
+      await chatPanel(p).locator('button.model-selector-trigger').click(); await sleep(p, 1200)
+      await shot(p, `cp-voices-${theme}`)
+      await close(p)
+
+      p = await docPage({ settings, dpr: 2 })
+      await conversation(p)
+      await both(p, `cp-thread-${theme}`)
+      const tool = chatPanel(p).locator('.tool-call-header').last()
+      if (await tool.count()) { await tool.click(); await sleep(p, 800); await tool.scrollIntoViewIfNeeded(); await pane(p, `cp-tool-open-${theme}`); await tool.click() } else notes.push('chatpane: no tool call rendered')
+      await say(p, 'What else can you do here?', 3)
+      await chatPanel(p).evaluate((panel) => { (panel as HTMLElement & { onSend(text: string): void }).onSend('Is this right?\n\n```python\nQUADRAT_M2 = 0.25\nstakes = [0, 5, 10, 15]\n```\n\nAnd a list:\n\n- first stake\n- second stake') })
+      await replied(p, 4)
+      await say(p, 'add a header', 5)
+      await say(p, 'Thank you. One more question about the cordgrass page.', 6)
+      await end(p); await sleep(p, 600)
+      await both(p, `cp-long-${theme}`)
+      await chatPanel(p).locator('.messages-container').evaluate(el => { el.scrollTop = 0 }); await sleep(p, 800)
+      await pane(p, `cp-long-top-${theme}`)
+      await end(p)
+      await narrowRightPane(p)
+      await both(p, `cp-narrow-${theme}`)
+      const wide = chatPanel(p).locator('[data-header-action="popout"]:visible').first()
+      if (await wide.count()) { await wide.click(); await sleep(p, 1500); await shot(p, `cp-wide-${theme}`) } else notes.push('chatpane: no popout control visible')
+      await close(p)
+
+      // Mid-reply, held as in group 25: the driver's own request to the cell waits; nothing in the page is faked.
+      p = await docPage({ settings, dpr: 2 })
+      await referenceTurn(p)
+      let release = () => {}
+      const held = new Promise<void>(res => { release = res })
+      await p.route('**/cell/mcp**', async route => { await held; await route.continue().catch(() => {}) })
+      await composer(p).click(); await p.keyboard.type('add a footer'); await p.keyboard.press('Enter'); await sleep(p, 2500)
+      await both(p, `cp-streaming-${theme}`)
+      release(); await sleep(p, 1500)
+      await close(p)
+
+      // A step that fails: the same request is refused on the wire, so the cell's real error path draws.
+      p = await docPage({ settings, dpr: 2 })
+      await referenceTurn(p)
+      await p.route('**/cell/mcp**', route => route.abort('failed'))
+      await composer(p).click(); await p.keyboard.type('add a footer'); await p.keyboard.press('Enter'); await sleep(p, 6000)
+      await both(p, `cp-error-${theme}`)
+      await p.context().setOffline(true); await sleep(p, 4000)
+      await pane(p, `cp-offline-${theme}`)
+      await close(p)
+
+      p = await docPage({ settings, dpr: 2 })
+      await conversation(p)
+      await chatPanel(p).locator('button.slot-indicator, [data-session-slot]').nth(1).click(); await sleep(p, 1500)
+      await pane(p, `cp-second-slot-${theme}`)
+      await say(p, 'A second conversation, in slot two.', 1)
+      await chatPanel(p).locator('button.super-bar-identity, [data-session-history]').first().click(); await sleep(p, 2000)
+      await shot(p, `cp-history-${theme}`)
+      await close(p)
+
+      p = await boot({ w: 390, h: 844, settings })
+      await p.locator('mn-mobile-tabs button.destination:visible').filter({ hasText: 'Sophia' }).first().click(); await sleep(p, 2500)
+      await shot(p, `cp-mobile-empty-${theme}`)
+      await conversation(p)
+      await shot(p, `cp-mobile-thread-${theme}`)
+    })
+  }
 }
 
 try {
